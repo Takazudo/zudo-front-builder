@@ -7223,6 +7223,11 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         }
         snapshot.as_ref().and_then(serialize_content_snapshot)
     };
+    // #4900 — a content index that cannot be built fails the build: pages
+    // read collections only through it, so an empty fallback would publish
+    // silently wrong pages.
+    let content_index_json = try_build_content_index_json(project_root, config)
+        .map_err(|e| anyhow::anyhow!("content index build failed: {e}"))?;
     emit_build_phase_timing("content-snapshot", phase_started);
 
     if static_routes.is_empty() && still_deferred.is_empty() && ssr_deferred.is_empty() {
@@ -7406,6 +7411,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // and is NOT cloned — the cloned `node_modules_dir` `PathBuf` references
     // the path that handle keeps alive.
     bundler_input.mdx_module_cache = Some(std::sync::Arc::clone(&mdx_module_cache));
+    bundler_input.content_index_json = content_index_json;
     let bundler_input_for_runtime = bundler_input.clone();
     let bundler_out = runner
         .bundle(bundler_input)
@@ -8337,6 +8343,42 @@ fn build_content_snapshot_with_cache(
             None
         }
     }
+}
+
+/// The collection configs a project declares, resolved against its root.
+pub(crate) fn content_collection_configs(
+    project_root: &Path,
+    config: &Config,
+) -> Vec<zfb_content::CollectionConfig> {
+    config
+        .collections
+        .iter()
+        .map(|c| zfb_content::CollectionConfig {
+            name: c.name.clone(),
+            root: project_root.join(&c.path),
+            include: c.include.clone(),
+            exclude: c.exclude.clone(),
+            id_strip_suffix: c.id_strip_suffix.clone(),
+        })
+        .collect()
+}
+
+/// The metadata-only content index (#4900) the generated entry embeds as the
+/// snapshot content provider's data. `Ok(None)` when the project declares no
+/// collections. Parses frontmatter only; no body is compiled.
+pub(crate) fn try_build_content_index_json(
+    project_root: &Path,
+    config: &Config,
+) -> Result<Option<String>, String> {
+    if config.collections.is_empty() {
+        return Ok(None);
+    }
+    let index = zfb_content::content_index::build_content_index(&content_collection_configs(
+        project_root,
+        config,
+    ))
+    .map_err(|e| e.to_string())?;
+    index.to_json().map(Some).map_err(|e| e.to_string())
 }
 
 /// `Ok(None)` when the project declares no collections.

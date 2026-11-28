@@ -75,16 +75,19 @@ and is copied verbatim to `dist/` without any post-processing.
 
 ## Content collections
 
-`getCollection("posts")` reads `.md` files under `content/posts/` at build
-time. The Markdown frontmatter (between `---` lines) is parsed into the
-entry's `data` field; the body is plain text on `entry.body`.
+Each page receives a content view as `ctx`. `ctx.content.list("posts")`
+returns the metadata of every `.md` file under `content/posts/`: its `id`,
+its parsed frontmatter as `data`, its `path` and a source `digest`. Bodies
+are not part of the metadata. A page that renders one renders it through
+`ctx.content.prepare(entry.ref)` (see `pages/posts/[slug].tsx`), and
+`ctx.content.readSource(entry.ref)` returns the raw text.
 
 ```tsx
 // pages/index.tsx
-import { getCollection } from "zfb/content";
+import type { StaticPropsContext } from "@takazudo/zfb/content";
 
-export async function getStaticProps() {
-  const posts = await getCollection("posts");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list("posts");
   return { props: { posts } };
 }
 ```

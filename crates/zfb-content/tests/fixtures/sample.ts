@@ -1,29 +1,27 @@
-// Sample TypeScript file exercising the `zfb/content` surface declared
-// by `emit_types_dts` (Sub 48). This file is referenced from the
+// Sample TypeScript file exercising the content surface augmented by
+// `emit_types_dts` (#4900). Referenced from the
 // `dts_typechecks_against_sample_fixture` test in
-// `crates/zfb-content/src/collection.rs`. It is NOT compiled by
-// `cargo test` — the test asserts symbol presence via string match.
-// To verify it really typechecks, point `tsc` at it together with the
-// emitted `types.d.ts` (single-collection input `["blog"]`).
-//
-// Example (manual):
-//   cargo run --example emit-dts > /tmp/types.d.ts
-//   tsc --noEmit --strict --types . /tmp/types.d.ts sample.ts
+// `crates/zfb-content/src/collection.rs`; `cargo test` asserts symbol
+// presence only. To typecheck it, compile it together with the emitted
+// `types.d.ts` (single-collection input `["blog"]`) and `@takazudo/zfb`.
 
-import { getCollection, getEntry } from "zfb/content";
+import type { PathsContext } from "@takazudo/zfb-runtime/server";
+import type { ContentView, EntryMeta } from "@takazudo/zfb/content";
 
-// `K extends keyof ZfbCollections` infers to the literal "blog".
-const allBlog = getCollection("blog");
-// Element shape: { slug: string; data: Record<string, unknown>; body: string }
-const slugs: string[] = allBlog.map((entry) => entry.slug);
-const bodies: string[] = allBlog.map((entry) => entry.body);
-const titles: unknown[] = allBlog.map((entry) => entry.data["title"]);
+// `list("blog")` is typed by the augmented `ContentCollections["blog"]`.
+export async function titles(content: ContentView): Promise<unknown[]> {
+  const posts: readonly EntryMeta<Record<string, unknown>>[] = await content.list("blog");
+  return posts.map((entry) => entry.data["title"]);
+}
 
-// `getEntry` returns `T | undefined` so callers must narrow.
-const maybeOne = getEntry("blog", "hello-world");
-const oneSlug: string | undefined = maybeOne?.slug;
-const oneBody: string | undefined = maybeOne?.body;
+// Metadata never carries a body; rendering is an explicit, async step.
+export async function firstBody(content: ContentView) {
+  const [first] = await content.list("blog");
+  if (first === undefined) return undefined;
+  const prepared = await content.prepare(first.ref);
+  return prepared.Content;
+}
 
-// Re-export so the symbols are observable to a downstream typechecker
-// even when run with `--noUnusedLocals`.
-export { allBlog, slugs, bodies, titles, maybeOne, oneSlug, oneBody };
+export async function paths({ content }: PathsContext) {
+  return (await content.list("blog")).map((entry) => ({ params: { slug: entry.id } }));
+}

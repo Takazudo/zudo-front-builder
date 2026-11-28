@@ -46,6 +46,7 @@ fn make_input(root: &std::path::Path) -> BundlerInput {
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: None,
+        content_index_json: None,
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         pipeline_spec: zfb_content::PipelineSpec::default(),

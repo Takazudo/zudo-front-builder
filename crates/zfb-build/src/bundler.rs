@@ -415,6 +415,12 @@ pub struct BundlerInput {
     /// [`zfb_content::ContentSnapshot`] serializes to. The bundler
     /// inlines it verbatim; no validation is performed.
     pub content_snapshot_json: Option<String>,
+    /// Metadata-only content index (#4900) embedded in `entry.mjs` as the
+    /// snapshot content provider's data:
+    /// `zfb_content::content_index::ContentIndex::to_json`. `None` embeds an
+    /// empty index. `content_snapshot_json` stays the bundler's internal
+    /// compile/skip-cache input and is never embedded.
+    pub content_index_json: Option<String>,
     /// Optional directory to symlink into the shadow tree as
     /// `node_modules` before the native bundler runs. Useful in tests and
     /// tooling environments where the shadow tree (a tempdir) cannot
@@ -798,6 +804,7 @@ impl BundlerInput {
             minify: false,
             mock_bundle_output: None,
             content_snapshot_json,
+            content_index_json: None,
             node_modules_dir: None,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -995,6 +1002,10 @@ const SHADOW_TSCONFIG_FILENAME: &str = "tsconfig.json";
 /// active this package is staged solely because it is seeded here, and it is
 /// seeded from the same constant the entry actually imports.
 const ZFB_RUNTIME_SERVER_SPECIFIER: &str = "@takazudo/zfb-runtime/server";
+/// Content API subpath the generated `entry.mjs` imports the content runtime
+/// from (#4900). Seeded beside [`ZFB_RUNTIME_SERVER_SPECIFIER`] for the same
+/// reason: no project source file names it.
+const ZFB_CONTENT_SPECIFIER: &str = "@takazudo/zfb/content";
 /// Top-level directory names either handled by a dedicated materialise pass
 /// (`pages`/`content`/`components`/`layouts`) or that are never project source
 /// (`node_modules`, build output, VCS). Used both to enumerate the "extra"
@@ -5157,6 +5168,7 @@ pub fn bundle_with_session(
         // project source file, so the file-driven seed above can never discover
         // them.
         synthetic_entry_import_specifiers.insert(ZFB_RUNTIME_SERVER_SPECIFIER.to_string());
+        synthetic_entry_import_specifiers.insert(ZFB_CONTENT_SPECIFIER.to_string());
         synthetic_entry_import_specifiers
             .insert(zfb_types::owned_runtime::JSX_IMPORT_SOURCE.to_string());
         synthetic_entry_import_specifiers
@@ -6577,7 +6589,7 @@ pub fn bundle_with_session(
     let entry_routes_filtered_storage: Vec<RouteEntry>;
     let entry_routes_for_write: &[RouteEntry];
     let entry_content_imports_for_write: &[ContentImport];
-    let entry_snapshot_for_write: Option<&str>;
+    let entry_index_for_write: Option<&str>;
     if let Some(filter) = input.worker_only_routes.as_ref() {
         // `entry_key` is Hono-form (`/blog/:slug{.+}`); `worker_only_routes`
         // is also Hono-form (populated from `route.template()`). The
@@ -6594,18 +6606,18 @@ pub fn bundle_with_session(
         // listed follow-up if/when an SSR route legitimately needs
         // getCollection(...).
         entry_content_imports_for_write = &[];
-        entry_snapshot_for_write = None;
+        entry_index_for_write = None;
     } else {
         // No filter — preserve the existing single-bundle behavior verbatim.
         entry_routes_for_write = &routes;
         entry_content_imports_for_write = &content_imports;
-        entry_snapshot_for_write = input.content_snapshot_json.as_deref();
+        entry_index_for_write = input.content_index_json.as_deref();
     }
     write_entry_module(
         shadow,
         entry_routes_for_write,
         &EntryModuleInputs {
-            content_snapshot_json: entry_snapshot_for_write,
+            content_index_json: entry_index_for_write,
             content_imports: entry_content_imports_for_write,
             site: input.site.as_deref(),
             prefetch_disabled: input.prefetch_disabled,
@@ -14575,7 +14587,9 @@ fn write_synthetic_tsconfig(
 // future `globalThis.__zfb.*` slots add a field here instead of widening the
 // function signature.
 struct EntryModuleInputs<'a> {
-    content_snapshot_json: Option<&'a str>,
+    /// Metadata-only content index JSON (#4900) —
+    /// `zfb_content::content_index::ContentIndex::to_json`.
+    content_index_json: Option<&'a str>,
     content_imports: &'a [ContentImport],
     site: Option<&'a str>,
     prefetch_disabled: bool,
@@ -14683,7 +14697,6 @@ fn write_entry_module(
     routes: &[RouteEntry],
     inputs: &EntryModuleInputs<'_>,
 ) -> Result<()> {
-    let content_snapshot_json = inputs.content_snapshot_json;
     let content_imports = inputs.content_imports;
     let site = inputs.site;
     let prefetch_disabled = inputs.prefetch_disabled;
@@ -14728,6 +14741,11 @@ fn write_entry_module(
     writeln!(
         &mut src,
         "import {{ createPageRouter }} from \"{ZFB_RUNTIME_SERVER_SPECIFIER}\";"
+    )
+    .unwrap();
+    writeln!(
+        &mut src,
+        "import {{ createContentRuntime, createSnapshotProvider }} from \"{ZFB_CONTENT_SPECIFIER}\";"
     )
     .unwrap();
 
@@ -14832,40 +14850,6 @@ fn write_entry_module(
         .unwrap();
     }
     src.push_str("];\n\n");
-    // Embed the content snapshot. When the caller supplies a real
-    // snapshot (JSON-serialized `ContentSnapshot`), inline it so
-    // `getCollection(...)` resolves from memory inside the worker.
-    // The fallback empty snapshot is used for builds where content
-    // collections are not needed.
-    //
-    // Defensively validate that the supplied string is well-formed JSON
-    // (not just a JSON object) before inlining. The value is produced by
-    // `serde_json::to_string` in the build pipeline, so failures here
-    // would indicate a bug rather than user input, but the check prevents
-    // accidental JS injection if the call site ever changes.
-    let snapshot_literal = if let Some(json) = content_snapshot_json {
-        // Validate both syntax AND shape. The runtime expects a top-level
-        // object whose `collections` field is itself an object — anything
-        // else (a JSON array, a scalar, an object missing `collections`)
-        // would crash `getCollection` at request time. Fall back to the
-        // safe empty snapshot so the build still produces a working
-        // worker; the resolver will return empty collections, which is
-        // visible in the build summary (zero dynamic pages).
-        serde_json::from_str::<serde_json::Value>(json)
-            .ok()
-            .filter(|v| v.is_object() && v.get("collections").is_some_and(|c| c.is_object()))
-            .map(|_| json)
-            .unwrap_or(r#"{ "collections": {} }"#)
-    } else {
-        r#"{ "collections": {} }"#
-    };
-    writeln!(
-        &mut src,
-        "const __zfb_content_snapshot = {snapshot_literal};",
-    )
-    .unwrap();
-    src.push('\n');
-
     // ---------------------------------------------------------------
     // Site setter (sub-issue #254).
     //
@@ -14946,64 +14930,58 @@ fn write_entry_module(
     }
 
     // ---------------------------------------------------------------
-    // Content bridge installer (#506).
+    // Content runtime (#4900).
     //
-    // The JS-side `<entry.Content>` (in `@takazudo/zfb/content`)
-    // calls `globalThis.__zfb.content.get(entry.module_specifier)`
-    // and renders the returned `MDXContent({components})` function
-    // when present, falling back to a `<pre
-    // data-zfb-content-fallback>` block otherwise. We install the
-    // bridge before `createPageRouter` so the very first SSR call
-    // already sees the populated map.
-    //
-    // Both content module specifier forms are registered:
-    //
-    // - `mdx://<collection>/<slug>#<hash>` — the Rust snapshot's
-    //   `module_specifier`, baked by
-    //   `compile_mdx_to_jsx_module_cached` and serialized into
-    //   `EntrySnapshot.module_specifier`.
-    // - `mdx://<collection>/<slug>` — the hash-less form the JS stub
-    //   constructs in `buildModuleSpecifier(name, slug)` when reading
-    //   collections off disk (no JSX hash to compute).
-    //
-    // Both keys point at the same `__zfb_content_<i>.default` value
-    // so a `bridge.get(spec)` call succeeds regardless of which
-    // shape the caller obtained `entry.module_specifier` from.
+    // The build's metadata-only content index (ids, frontmatter, format,
+    // path, digest, raw source) is embedded as data. Each compiled entry
+    // module is registered as a lazy executable representation keyed by
+    // `(collection, id)`; nothing renders until a page calls
+    // `ctx.content.prepare(ref)`. There is no ambient content global.
     // ---------------------------------------------------------------
-    if !content_imports.is_empty() {
-        src.push_str("const __zfb_content_modules = new Map([\n");
-        for (idx, ci) in content_imports.iter().enumerate() {
-            // Hash-bearing form (Rust snapshot).
+    let index_literal = inputs
+        .content_index_json
+        .and_then(|json| {
+            serde_json::from_str::<serde_json::Value>(json)
+                .ok()
+                .filter(|v| {
+                    v.get("collections").is_some_and(serde_json::Value::is_object)
+                        && v.get("sources").is_some_and(serde_json::Value::is_object)
+                        && v.get("revision").is_some_and(serde_json::Value::is_string)
+                })
+                .map(|_| json)
+        })
+        .unwrap_or(r#"{ "revision": "s0", "collections": {}, "sources": {} }"#);
+    writeln!(&mut src, "const __zfb_content_index = {index_literal};").unwrap();
+    let mut modules_by_collection: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
+    for (idx, ci) in content_imports.iter().enumerate() {
+        if let Some((collection, id)) = content_specifier_key(&ci.specifier) {
+            modules_by_collection
+                .entry(collection)
+                .or_default()
+                .push((id, idx));
+        }
+    }
+    src.push_str("const __zfb_content_modules = {\n");
+    for (collection, ids) in &modules_by_collection {
+        writeln!(&mut src, "  {}: {{", json_str(collection)).unwrap();
+        for (id, idx) in ids {
             writeln!(
                 &mut src,
-                "  [{key}, __zfb_content_{idx}.default],",
-                key = json_str(&ci.specifier),
+                "    {}: () => __zfb_content_{idx},",
+                json_str(id)
             )
             .unwrap();
-            // Hash-stripped form (JS stub fallback). Skip when the
-            // specifier already has no `#` segment — should never
-            // happen for `compile_mdx_to_jsx_module_cached` output,
-            // but the bundler stays defensive in case the upstream
-            // contract changes.
-            if let Some((no_hash, _)) = ci.specifier.split_once('#') {
-                writeln!(
-                    &mut src,
-                    "  [{key}, __zfb_content_{idx}.default],",
-                    key = json_str(no_hash),
-                )
-                .unwrap();
-            }
         }
-        src.push_str("]);\n");
-        src.push_str("globalThis.__zfb = globalThis.__zfb ?? {};\n");
-        src.push_str(
-            "globalThis.__zfb.content = { get: (spec) => __zfb_content_modules.get(spec) };\n\n",
-        );
+        src.push_str("  },\n");
     }
+    src.push_str("};\n");
+    src.push_str(
+        "const __zfb_content = createContentRuntime({ providers: [createSnapshotProvider({ ...__zfb_content_index, modules: __zfb_content_modules })] });\n\n",
+    );
 
     src.push_str("const __zfb_router = createPageRouter({\n");
     src.push_str("  pages: __zfb_pages,\n");
-    src.push_str("  contentSnapshot: __zfb_content_snapshot,\n");
+    src.push_str("  content: __zfb_content,\n");
     if inputs.dev_trailing_slash_dispatch {
         src.push_str("  devTrailingSlashDispatch: true,\n");
     }
@@ -15023,6 +15001,15 @@ fn write_entry_module(
     let path = shadow.join(SHADOW_ENTRY_FILENAME);
     fs::write(&path, src.as_bytes()).with_context(|| format!("write {}", path.display()))?;
     Ok(())
+}
+
+/// `(collection, id)` of a compiled content module's specifier
+/// (`<scheme>://<collection>/<id>#<hash>`, `idStripSuffix` already applied).
+fn content_specifier_key(specifier: &str) -> Option<(String, String)> {
+    let (_, rest) = specifier.split_once("://")?;
+    let path = rest.rsplit_once('#').map_or(rest, |(p, _)| p);
+    let (collection, id) = path.split_once('/')?;
+    (!collection.is_empty() && !id.is_empty()).then(|| (collection.to_string(), id.to_string()))
 }
 
 /// Normalise a `pages_dir`-relative path to forward-slash form for use
@@ -19199,6 +19186,7 @@ mod tests {
             minify: false,
             mock_bundle_output: Some("// mock bundle\nexport const routes = {};\n".to_string()),
             content_snapshot_json: None,
+            content_index_json: None,
             node_modules_dir: None,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -19332,7 +19320,7 @@ mod tests {
                 tmp.path(),
                 &routes,
                 &EntryModuleInputs {
-                    content_snapshot_json: None,
+                    content_index_json: None,
                     content_imports: &[],
                     site: None,
                     prefetch_disabled: false,
@@ -19381,7 +19369,7 @@ mod tests {
             shadow,
             &routes,
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19474,7 +19462,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &imports,
                 site: None,
                 prefetch_disabled: false,
@@ -19553,7 +19541,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19591,7 +19579,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: Some("https://example.com"),
                 prefetch_disabled: false,
@@ -19641,7 +19629,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19674,7 +19662,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: true,
@@ -19724,7 +19712,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19757,7 +19745,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19807,7 +19795,7 @@ mod tests {
         fs::create_dir_all(&off).unwrap();
         fs::create_dir_all(&on).unwrap();
         let inputs = |emit_render_artifacts: bool| EntryModuleInputs {
-            content_snapshot_json: None,
+            content_index_json: None,
             content_imports: &[],
             site: Some("https://example.com"),
             prefetch_disabled: true,
@@ -19848,7 +19836,7 @@ mod tests {
 
     fn base_entry_inputs(base_prefix: Option<&str>) -> EntryModuleInputs<'_> {
         EntryModuleInputs {
-            content_snapshot_json: None,
+            content_index_json: None,
             content_imports: &[],
             site: None,
             prefetch_disabled: false,
@@ -20138,7 +20126,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20195,7 +20183,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[], // zero content imports
                 site: None,
                 prefetch_disabled: false,
@@ -20232,7 +20220,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20276,7 +20264,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20541,7 +20529,7 @@ mod tests {
             &shadow_root,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &imports,
                 site: None,
                 prefetch_disabled: false,
@@ -24352,7 +24340,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: None,
+                content_index_json: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -24383,7 +24371,7 @@ mod tests {
             shadow,
             &[],
             &EntryModuleInputs {
-                content_snapshot_json: snapshot,
+                content_index_json: snapshot,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -25420,6 +25408,7 @@ mod tests {
             minify: false,
             mock_bundle_output: None,
             content_snapshot_json: None,
+            content_index_json: None,
             node_modules_dir: nm_dir,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),

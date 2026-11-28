@@ -6,7 +6,7 @@
 //   user pages/ + content/ + layouts/ + components/
 //     → esbuild bundle (T3)            // single ESM file
 //     → embedded V8 host (T6)          // same WinterCG surface as CF Workers
-//     → createPageRouter({ pages, contentSnapshot })
+//     → createPageRouter({ pages, content })
 //     → (request) => Promise<Response>
 //
 // The bundle's Worker entry point shape is documented in the package
@@ -15,15 +15,15 @@
 // not depend on the Hono types leaking through. The exposed surface is
 // the four types here plus the `createPageRouter` function.
 //
-// Side effect on init: registers the supplied `ContentSnapshot` with
-// `zfb/content`'s module-level snapshot bridge so any page module
-// importing `getCollection("...")` resolves from memory rather than
-// touching the Node `fs` API (the Worker runtime has no `fs`).
+// Content (#4900): the router captures one revision-bound `ContentView` per
+// request from the supplied `ContentRuntime` and passes it explicitly as
+// `ctx.content` to `paths(ctx)`, `getStaticProps(ctx)` and
+// `default(props, ctx)`. There is no ambient content global.
 //
 // ## Synthetic `__paths__` endpoint
 //
 // The Rust build pipeline needs to evaluate non-literal `paths()` exports
-// (e.g. those that `await import("@takazudo/zfb/content")` and call `getCollection`)
+// (e.g. those that list a collection through `ctx.content`)
 // at runtime against the running embedded host. The router exposes a
 // synthetic internal endpoint:
 //
@@ -40,10 +40,17 @@
 
 import { Hono } from "hono";
 import { getPath as honoDefaultGetPath } from "hono/utils/url";
-import { setContentSnapshot } from "@takazudo/zfb/content";
+import type {
+  ContentRuntime,
+  ContentView,
+  PageContext,
+  PathsContext,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
+
+export type { PageContext, PathsContext, StaticPropsContext };
 
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
-import type { ContentSnapshot } from "./snapshot.js";
 import { isStablePaths } from "./stable-paths.js";
 import { isPathsEntry, type PathsEntry } from "./paths-entry.js";
 import { createHtmlAssetFinalizer, type PageAssetManifest } from "./page-assets.js";
@@ -97,22 +104,25 @@ export interface PageHeading {
  *   explicitly captures an owned snapshot eligible for validation reuse.
  *   Dev mode is safe because each file-save triggers a fresh bundle,
  *   which creates a new router instance with a clean memo.
- * - `getStaticProps`: optional async function for static routes that need
- *   to fetch data at build/render time. Called once per request (before
- *   `default`). Must return `{ props: Record<string, unknown> }`. The
- *   returned `props` are spread into the `default` component's props.
+ * - `getStaticProps`: optional async page-data step for any route. Called
+ *   once per request before `default`, with the matched `paths()` props.
+ *   This is where a page prepares documents (`ctx.content.prepare(ref)`).
+ *   Must return `{ props: Record<string, unknown> }`; the returned `props`
+ *   are spread over the matched props into the `default` component's props.
  *
  * `Paths` defaults to the legacy mutable array type. Annotated stable modules
  * can opt in with `PageModule<readonly StablePathsEntry[]>`; modules passed
  * directly to `createPageRouter` may instead infer their readonly return type.
  */
 export interface PageModule<Paths extends readonly unknown[] = unknown[]> {
-  readonly default: (props: Record<string, unknown>) => unknown;
+  readonly default: (props: Record<string, unknown>, ctx: PageContext) => unknown;
   readonly prerender?: boolean;
   readonly contentType?: string;
   readonly headings?: readonly PageHeading[];
-  readonly paths?: () => Paths | Promise<Paths>;
-  readonly getStaticProps?: () => Promise<{ props: Record<string, unknown> }>;
+  readonly paths?: (ctx: PathsContext) => Paths | Promise<Paths>;
+  readonly getStaticProps?: (
+    ctx: StaticPropsContext,
+  ) => Promise<{ props: Record<string, unknown> }>;
 }
 
 /**
@@ -133,11 +143,11 @@ export interface CreatePageRouterOptions<Paths extends readonly unknown[] = unkn
   /** Pages to register. Order does not affect routing — Hono dispatches by path. */
   readonly pages: readonly PageDefinition<Paths>[];
   /**
-   * In-memory content snapshot. Embedded into the bundle by T3; the
-   * router hands it to `zfb/content` so user pages reading content via
-   * `getCollection(...)` resolve synchronously from memory.
+   * Content sources. The generated entry installs the build/dev snapshot
+   * provider and, in native dev, any runtime providers. One view is captured
+   * per request and passed as `ctx.content`.
    */
-  readonly contentSnapshot: ContentSnapshot;
+  readonly content: ContentRuntime;
   /**
    * When `true`, the 500 body for render errors includes the full JS stack
    * trace. When `false`, only the message + route are included. When
@@ -224,41 +234,46 @@ function ensureHtml5Doctype(body: string, contentType: string): string {
 }
 
 /**
- * Evaluate `pathsFn` once per `routeKey`, sharing the result across all
- * concurrent and subsequent callers via a Promise stored in `memo`.
+ * Evaluate `pathsFn` once per `(routeKey, view.revision)`, sharing the result
+ * across all concurrent and subsequent callers that captured the same
+ * revision. Each route keeps only its latest revision, so a runtime source
+ * revision re-enumerates on the next request while snapshot-only routes
+ * evaluate once per router.
  *
  * Rejections are evicted from the memo so that a transient paths() failure
  * does not permanently poison the cache — the next request retries.
  */
 async function getOrEvalPaths(
-  memo: Map<string, Promise<readonly unknown[]>>,
+  memo: Map<string, { revision: string; promise: Promise<readonly unknown[]> }>,
   routeKey: string,
-  pathsFn: () => readonly unknown[] | Promise<readonly unknown[]>,
+  view: ContentView,
+  pathsFn: (ctx: PathsContext) => readonly unknown[] | Promise<readonly unknown[]>,
 ): Promise<readonly unknown[]> {
   const existing = memo.get(routeKey);
-  if (existing !== undefined) {
-    return existing;
+  if (existing !== undefined && existing.revision === view.revision) {
+    return existing.promise;
   }
-  const promise = Promise.resolve(pathsFn()).then(
-    (v) => v as readonly unknown[],
-    (err) => {
-      // Evict on rejection so the next request retries.
-      memo.delete(routeKey);
-      return Promise.reject(err) as Promise<readonly unknown[]>;
-    },
-  );
-  memo.set(routeKey, promise);
+  const promise = Promise.resolve()
+    .then(() => pathsFn({ content: view }))
+    .then(
+      (v) => v as readonly unknown[],
+      (err) => {
+        // Evict on rejection so the next request retries.
+        if (memo.get(routeKey)?.promise === promise) memo.delete(routeKey);
+        return Promise.reject(err) as Promise<readonly unknown[]>;
+      },
+    );
+  memo.set(routeKey, { revision: view.revision, promise });
   return promise;
 }
 
 /**
  * Build a page router for the SSG-first architecture (ADR-005).
  *
- * Side effects:
- *   1. Registers `opts.contentSnapshot` with the `zfb/content` module so
- *      `getCollection(name)` resolves from memory. Idempotent across
- *      calls — the latest snapshot wins (matches the documented dev-mode
- *      live-reload contract).
+ * Behavior:
+ *   1. Captures one `ContentView` from `opts.content` per request (and per
+ *      `/__paths__` evaluation). Prerendered pages (`prerender !== false`)
+ *      get a view that rejects runtime sources.
  *   2. Constructs an internal Hono app and registers an **all-methods**
  *      handler (`app.all`, not `app.get`) per `pages[i].route`, so an SSR
  *      route that dispatches on `request.method` — e.g. a POST endpoint
@@ -286,7 +301,7 @@ async function getOrEvalPaths(
  * directly.
  */
 export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[]>): PageRouter {
-  setContentSnapshot(opts.contentSnapshot);
+  const content = opts.content;
   // Snapshotted once per router: no per-request or global asset state.
   const finalizeAssets = createHtmlAssetFinalizer(opts.assets);
   const finalizeManagedHtml = (html: string): string =>
@@ -318,7 +333,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
   // (dev.rs reload_renderer), so stale paths() results never persist
   // across a file-save cycle. Watch-time invalidation is explicitly
   // out of scope per issue #507.
-  const pathsMemo = new Map<string, Promise<readonly unknown[]>>();
+  const pathsMemo = new Map<string, { revision: string; promise: Promise<readonly unknown[]> }>();
   // Weak, generation-local success memo. Only explicit owned snapshots qualify;
   // ordinary arrays retain per-request validation even in production. Neither
   // this set nor the private brand retains snapshots after their router dies.
@@ -384,7 +399,8 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
 
     let result: readonly unknown[];
     try {
-      result = await getOrEvalPaths(pathsMemo, routeKey, mod.paths);
+      const view = await content.view({ allowRuntime: mod.prerender === false });
+      result = await getOrEvalPaths(pathsMemo, routeKey, view, mod.paths);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       return c.body(`[zfb-runtime] /__paths__: paths() threw for "${routeKey}": ${msg}`, 500, {
@@ -447,12 +463,28 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       }
       const isDynamicRoute = declaredParams.length > 0;
 
+      // One coherent view for everything this request reads.
+      let view: ContentView;
+      try {
+        view = await content.view({ allowRuntime: mod.prerender === false });
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        return c.body(`[zfb-runtime] content view failed for "${page.route}": ${msg}`, 500, {
+          "Content-Type": "text/plain; charset=utf-8",
+        });
+      }
+      const pageContext: PageContext = Object.freeze({
+        content: view,
+        params: Object.freeze({ ...urlParams }),
+        request: c.req.raw,
+      });
+
       let componentInput: Record<string, unknown> = {};
 
       if (isDynamicRoute && typeof mod.paths === "function") {
         let pathsResult: unknown;
         try {
-          pathsResult = await getOrEvalPaths(pathsMemo, page.route, mod.paths);
+          pathsResult = await getOrEvalPaths(pathsMemo, page.route, view, mod.paths);
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           return c.body(`[zfb-runtime] paths() threw for "${page.route}": ${msg}`, 500, {
@@ -536,15 +568,19 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         // diagnostic, and no way to know which slug it is serving. Pass the
         // URL params through directly instead.
         componentInput = { params: urlParams };
-      } else if (!isDynamicRoute && typeof mod.getStaticProps === "function") {
-        // Static route with `getStaticProps`: call it to fetch build-time
-        // data and pass the returned props to the default component. This
-        // supports the `export async function getStaticProps()` pattern
-        // used by static pages that need to query content collections (e.g.
-        // a homepage listing all blog posts via `getCollection("blog")`).
+      }
+
+      if (typeof mod.getStaticProps === "function") {
+        // The async page-data step, for static and dynamic routes alike.
+        // It receives the request's view plus the props `paths()` matched
+        // (if any), so a dynamic page enumerates cheap metadata in `paths()`
+        // and prepares only its own document here (#4900). Its returned
+        // props are spread over the matched ones.
         let staticPropsResult: unknown;
         try {
-          staticPropsResult = await mod.getStaticProps();
+          staticPropsResult = await mod.getStaticProps(
+            Object.freeze({ ...pageContext, props: Object.freeze({ ...componentInput }) }),
+          );
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
           return c.body(`[zfb-runtime] getStaticProps() threw for "${page.route}": ${msg}`, 500, {
@@ -562,7 +598,10 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
             { "Content-Type": "text/plain; charset=utf-8" },
           );
         }
-        componentInput = (staticPropsResult as { props: Record<string, unknown> }).props;
+        componentInput = {
+          ...componentInput,
+          ...(staticPropsResult as { props: Record<string, unknown> }).props,
+        };
       }
 
       // `await` so async page modules (e.g. API routes typed as
@@ -576,13 +615,13 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       // Debug replay for `locateRenderFailure`: it must reach the same render
       // call as the request did, including an `htmlPage(...)` body.
       const renderPage = async (): Promise<Response | string> => {
-        const result = await mod.default(componentInput);
+        const result = await mod.default(componentInput, pageContext);
         if (result instanceof Response || typeof result === "string") return result;
         if (isHtmlPage(result)) return renderHtmlBody(result.body);
         return renderToString(result as never);
       };
       try {
-        const result = await mod.default(componentInput);
+        const result = await mod.default(componentInput, pageContext);
         // API route short-circuit: a page module that returns a Response
         // directly (e.g. `pages/api/*.tsx` handlers that use Web Fetch
         // primitives instead of returning JSX) is responsible for its own

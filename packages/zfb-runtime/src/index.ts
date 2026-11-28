@@ -17,7 +17,7 @@
 //
 //   const router = createPageRouter({
 //     pages: [...],
-//     contentSnapshot: __ZFB_CONTENT_SNAPSHOT__, // embedded by the bundler
+//     content: createContentRuntime({ providers }), // installed by the bundler
 //   });
 //
 //   export default { fetch: router };
@@ -26,12 +26,14 @@
 
 export type {
   CreatePageRouterOptions,
+  PageContext,
   PageDefinition,
   PageHeading,
   PageModule,
   PageRouter,
+  PathsContext,
+  StaticPropsContext,
 } from "./router.js";
-export type { ContentSnapshot, EntrySnapshot } from "./snapshot.js";
 export { ViewTransitions, type ViewTransitionsElement } from "./view-transitions.js";
 
 // Client-router public surface (W3D — mirrors @takazudo/zfb-runtime/client-router barrel).

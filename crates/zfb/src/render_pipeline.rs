@@ -2727,6 +2727,7 @@ export default function PostPage({ title, params }: Props) {
             minify: false,
             mock_bundle_output: None,
             content_snapshot_json: Some(snap_json),
+            content_index_json: None,
             node_modules_dir: Some(node_modules_path),
             node_modules_preserve_symlinks: true,
             pipeline_spec: zfb_content::PipelineSpec::default(),

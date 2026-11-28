@@ -92,7 +92,7 @@ A brace-delimited range after the language highlights those lines — here,
 line 2.
 
 ```ts {2}
-const posts = await getCollection("blog");
+const posts = await ctx.content.list("blog");
 const latest = posts.at(-1);
 console.log(latest?.data.title);
 ```
@@ -101,7 +101,7 @@ Trailing `[!code ++]` and `[!code --]` comments mark added and removed lines.
 The marker comment itself is stripped from the output.
 
 ```ts
-const posts = await getCollection("blog");
+const posts = await ctx.content.list("blog");
 const sorted = posts.sort(byDate); // [!code --]
 const sorted = [...posts].sort(byDate); // [!code ++]
 ```
@@ -110,9 +110,9 @@ Slash-delimited phrases in the fence metadata emphasise every occurrence of
 that phrase in the visible code.
 
 ```ts /slug/
-export async function paths() {
-  const posts = await getCollection("blog");
-  return posts.map((post) => ({ params: { slug: post.slug } }));
+export async function paths({ content }) {
+  const posts = await content.list("blog");
+  return posts.map((post) => ({ params: { slug: post.id } }));
 }
 ```
 

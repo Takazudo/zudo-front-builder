@@ -1,27 +1,38 @@
 import { defaultComponents } from "@takazudo/zfb";
+import type { PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
 
 import DefaultLayout from "~/layouts/default";
-import type { BlogEntry } from "~/lib/types";
+import type { BlogEntry, BlogFrontmatter, PreparedPost } from "~/lib/types";
 
 /**
- * Per-post route. The `paths()` export is what the renderer evaluates to
- * expand the dynamic `[slug]` segment into one concrete route per entry in
- * the `blog` collection.
+ * Per-post route. `paths()` reads only metadata — one cheap list of the
+ * `blog` collection — to expand the dynamic `[slug]` segment into one
+ * concrete route per post.
  */
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("blog")) as BlogEntry[];
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", BlogFrontmatter>("blog");
   return posts.map((post) => ({
-    params: { slug: post.slug },
+    params: { slug: post.id },
     props: { post },
   }));
 }
 
+/**
+ * The page-data step. It runs for this one route only, so only this post's
+ * body is prepared.
+ */
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: BlogEntry };
+  const prepared: PreparedPost = await content.prepare<BlogFrontmatter>(post.ref);
+  return { props: { prepared } };
+}
+
 type Props = {
   post: BlogEntry;
+  prepared: PreparedPost;
 };
 
-export default function BlogPostPage({ post }: Props) {
+export default function BlogPostPage({ post, prepared }: Props) {
   const tags = post.data.tags ?? [];
   return (
     <DefaultLayout title={post.data.title} description={post.data.description}>
@@ -42,11 +53,9 @@ export default function BlogPostPage({ post }: Props) {
           </div>
         </header>
         {/*
-          Body rendering — the `entry.Content` contract.
-
-          `getCollection("blog")` returns each entry with a `Content`
-          component. Rendering it as `<post.Content components={...} />`
-          passes element overrides down into the compiled markdown:
+          Body rendering. `prepared.Content` is a synchronous component.
+          Rendering it as `<prepared.Content components={...} />` passes
+          element overrides down into the compiled markdown:
 
           - `defaultComponents` from `zfb` is the htmlOverrides convention
             (passthroughs for `<p>`, `<a>`, headings, lists, …).
@@ -54,13 +63,9 @@ export default function BlogPostPage({ post }: Props) {
             They come from the project-root `mdx-components.tsx`, which zfb
             merges in for every entry — so any post can use `> [!NOTE]`
             without each route wiring it up.
-
-          Outside the production renderer (unit tests, dev sandboxes),
-          `Content` falls back to a `<pre data-zfb-content-fallback>` block
-          printing the raw body with a `[zfb fallback render]` marker.
         */}
         <div class="prose mt-vsp-stack">
-          <post.Content components={{ ...defaultComponents }} />
+          <prepared.Content components={{ ...defaultComponents }} />
         </div>
       </article>
       <p class="mt-vsp-section text-sm">

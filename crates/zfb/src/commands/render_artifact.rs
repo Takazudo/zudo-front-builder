@@ -161,11 +161,17 @@ impl RenderMetadataIndex {
     /// perturb the bundle bytes — and therefore cannot perturb rendered
     /// HTML, which is the epic's hard flag-on/flag-off invariant.
     pub(crate) fn drain_snapshot(&mut self, snapshot: &mut ContentSnapshot) {
-        for entries in snapshot.collections.values_mut() {
+        for (collection, entries) in snapshot.collections.iter_mut() {
             for entry in entries.iter_mut() {
                 if let Some(metadata) = entry.render_metadata.take() {
                     let specifier = entry.module_specifier.clone();
                     self.insert(&specifier, metadata);
+                    // #4900 — prepared entries mark their region with the
+                    // stable `content://<collection>/<id>` id.
+                    self.register(
+                        format!("content://{collection}/{}", entry.slug),
+                        self.entries.len() - 1,
+                    );
                 }
             }
         }

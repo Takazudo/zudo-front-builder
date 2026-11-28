@@ -99,6 +99,7 @@ fn ssr_catchall_survives_worker_only_routes_filter() {
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: None,
+        content_index_json: None,
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         content_collections: Vec::new(),

@@ -109,6 +109,7 @@ fn make_mock_input(tmp: &tempfile::TempDir, snapshot_json: Option<String>) -> Bu
         minify: false,
         mock_bundle_output: Some("// mock bundle\nexport const routes = {};\n".to_string()),
         content_snapshot_json: snapshot_json,
+        content_index_json: None,
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -658,6 +659,7 @@ async fn embedded_v8_renders_page_with_snapshot_data() {
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: Some(snap_json.clone()),
+        content_index_json: None,
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         // false (production default): esbuild resolves symlinks to realpaths,
         // collapsing the nested packages/zfb-runtime/node_modules/@takazudo/zfb
@@ -844,6 +846,7 @@ async fn embedded_v8_md_page_renders_to_html() {
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: None,
+        content_index_json: None,
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         node_modules_preserve_symlinks: true,
         pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -1301,6 +1304,7 @@ async fn paths_worker_resolves_collection_across_dual_zfb_instances() {
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: Some(snap_json.clone()),
+        content_index_json: None,
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         // `node_modules_preserve_symlinks` is a no-op today (see
         // `crates/zfb-build/src/bundler.rs` field doc) — the bundler
