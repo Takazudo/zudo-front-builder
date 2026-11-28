@@ -347,7 +347,7 @@ impl PluginWatchDirectories {
                     continue;
                 };
                 if entry.file_type().is_dir() {
-                    self.remember(index, rel.clone(), dir_identity_of(&entry.metadata().ok()));
+                    self.remember(index, rel.clone(), self.dir_identity(path));
                 }
                 let modified = entry
                     .metadata()
@@ -405,18 +405,19 @@ impl PluginWatchDirectories {
         self.inner
             .known_dirs
             .write()
-            .map(|mut dirs| match dirs.insert((index, rel), identity) {
-                None => true,
-                Some(previous) => previous != identity,
-            })
+            .map(
+                |mut dirs| match dirs.insert((index, rel), identity.clone()) {
+                    None => true,
+                    Some(previous) => previous != identity,
+                },
+            )
             .unwrap_or(false)
     }
 
     /// Walk `dir`'s subtree only when `dir` is new or was replaced since it
     /// was last walked.
     fn relearn_if_changed(&self, index: usize, rel: String, dir: &Path) {
-        let identity = dir_identity_of(&std::fs::metadata(dir).ok());
-        if self.remember(index, rel, identity) {
+        if self.remember(index, rel, self.dir_identity(dir)) {
             self.learn_subtree(index, dir);
         }
     }
@@ -450,36 +451,56 @@ impl PluginWatchDirectories {
                 })
                 .filter(|rel| !rel.is_empty());
             if let Some(rel) = key {
-                self.remember(index, rel, dir_identity_of(&entry.metadata().ok()));
+                self.remember(index, rel, self.dir_identity(entry.path()));
             }
         }
+    }
+
+    /// `dir`'s identity, read the same way at every call site: walk entries'
+    /// cached metadata is not used, because on Windows it is the parent
+    /// index's copy, which NTFS updates lazily.
+    fn dir_identity(&self, dir: &Path) -> Option<DirIdentity> {
+        let metadata = std::fs::metadata(dir).ok()?;
+        let mut child_dirs: Vec<String> = std::fs::read_dir(dir)
+            .ok()?
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                entry.file_type().is_ok_and(|kind| kind.is_dir())
+                    && entry.file_name() != GIT_DIR
+                    && !self.is_ignored(&entry.path())
+            })
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        child_dirs.sort_unstable();
+        Some(DirIdentity {
+            #[cfg(unix)]
+            inode: {
+                use std::os::unix::fs::MetadataExt;
+                (metadata.dev(), metadata.ino())
+            },
+            created: metadata.created().ok(),
+            child_dirs,
+        })
     }
 }
 
 /// What a directory is beyond its path: `(dev, inode)` on unix plus the
 /// birth time where the filesystem records one (a recreated directory can
-/// get its inode number back), and its mtime, which moves when a child is
-/// added, removed or renamed (a directory moved away and back keeps its
-/// inode and birth time but not the children it had when it was walked).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// get its inode number back), and the sorted names of its immediate child
+/// directories (a directory moved away and back keeps its inode and birth
+/// time but not the children it had when it was walked).
+///
+/// The child names stand in for the directory's mtime, which is not a
+/// reliable change signal (#4906): NTFS stamps it from a coarse clock, so a
+/// child added within the same tick leaves it unchanged, and Windows has no
+/// stable inode to fall back on. Adding a file no longer counts as a change,
+/// since the walk only learns directories.
+#[derive(Debug, Clone, PartialEq, Eq)]
 struct DirIdentity {
     #[cfg(unix)]
     inode: (u64, u64),
     created: Option<SystemTime>,
-    modified: Option<SystemTime>,
-}
-
-fn dir_identity_of(metadata: &Option<std::fs::Metadata>) -> Option<DirIdentity> {
-    let metadata = metadata.as_ref()?;
-    Some(DirIdentity {
-        #[cfg(unix)]
-        inode: {
-            use std::os::unix::fs::MetadataExt;
-            (metadata.dev(), metadata.ino())
-        },
-        created: metadata.created().ok(),
-        modified: metadata.modified().ok(),
-    })
+    child_dirs: Vec<String>,
 }
 
 fn file_matches(declaration: &Declaration, rel: &str) -> bool {
@@ -676,6 +697,9 @@ mod tests {
             assert!(!m.owners_of(&root.join("sub")).is_empty());
         }
         assert_eq!(walks(), after_boot, "no walk for unchanged directories");
+        write(&root.join("sub/c.md"));
+        assert!(m.is_match(&root.join("sub")));
+        assert_eq!(walks(), after_boot, "a new file is not a structure change");
         write(&root.join("fresh/b.md"));
         assert!(m.is_match(&root.join("fresh")));
         assert_eq!(walks(), after_boot + 1, "a new directory is walked once");
@@ -730,6 +754,53 @@ mod tests {
         assert!(
             m.is_match(&root.join("a/sub")),
             "the child added while the directory was away is known under its old name"
+        );
+    }
+
+    /// Set a directory's mtime, standing in for a filesystem whose clock is
+    /// too coarse to move it between two operations (NTFS, #4906).
+    fn set_dir_mtime(dir: &Path, mtime: SystemTime) {
+        #[cfg(unix)]
+        let handle = std::fs::File::open(dir).unwrap();
+        #[cfg(windows)]
+        let handle = {
+            use std::os::windows::fs::OpenOptionsExt;
+            const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+            const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+            std::fs::OpenOptions::new()
+                .access_mode(FILE_WRITE_ATTRIBUTES)
+                .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+                .open(dir)
+                .unwrap()
+        };
+        handle.set_modified(mtime).unwrap();
+        assert_eq!(std::fs::metadata(dir).unwrap().modified().unwrap(), mtime);
+    }
+
+    #[test]
+    fn child_added_within_one_clock_tick_is_still_learned() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("posts");
+        write(&root.join("a/x.md"));
+        let m = matcher(vec![(
+            "virtual:posts",
+            vec![directory(&root, Some(&["**/*.md"]), &[])],
+        )]);
+        let boot_mtime = std::fs::metadata(root.join("a"))
+            .unwrap()
+            .modified()
+            .unwrap();
+        std::fs::rename(root.join("a"), root.join("b")).unwrap();
+        assert!(m.is_match(&root.join("b")));
+        write(&root.join("b/sub/y.md"));
+        assert!(m.is_match(&root.join("b/sub")));
+        set_dir_mtime(&root.join("b"), boot_mtime);
+        std::fs::rename(root.join("b"), root.join("a")).unwrap();
+        assert!(m.is_match(&root.join("a")));
+        std::fs::remove_dir_all(root.join("a/sub")).unwrap();
+        assert!(
+            m.is_match(&root.join("a/sub")),
+            "a child added without moving the directory's mtime is still learned"
         );
     }
 
