@@ -649,7 +649,7 @@ mod parity_golden {
     fn cases() -> Vec<(String, String)> {
         let path = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures/static-parity/cases.mdx.txt");
-        let text = std::fs::read_to_string(path).unwrap();
+        let text = std::fs::read_to_string(path).unwrap().replace("\r\n", "\n");
         let mut out = Vec::new();
         for chunk in text.split("=== ").filter(|c| !c.trim().is_empty()) {
             let (name, body) = chunk.split_once('\n').unwrap();
@@ -686,12 +686,16 @@ mod parity_golden {
                 continue;
             }
             assert_eq!(
-                std::fs::read_to_string(&module_path).unwrap_or_default(),
+                std::fs::read_to_string(&module_path)
+                    .unwrap_or_default()
+                    .replace("\r\n", "\n"),
                 module_text,
                 "{name}: module golden drifted (UPDATE_GOLDEN=1 to refresh)"
             );
             assert_eq!(
-                std::fs::read_to_string(&json_path).unwrap_or_default(),
+                std::fs::read_to_string(&json_path)
+                    .unwrap_or_default()
+                    .replace("\r\n", "\n"),
                 json,
                 "{name}: static golden drifted (UPDATE_GOLDEN=1 to refresh)"
             );

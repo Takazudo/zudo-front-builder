@@ -93,6 +93,7 @@ fn make_input(root: &std::path::Path, bundle_exclude: Vec<String>) -> BundlerInp
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.node_modules_dir = Some(root.join("node_modules"));
     input.bundle_exclude = bundle_exclude;

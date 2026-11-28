@@ -103,6 +103,7 @@ fn make_input(root: &Path, outdir_name: &str) -> BundlerInput {
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         content_collections: vec![ContentCollectionSpec::new(
             "posts",

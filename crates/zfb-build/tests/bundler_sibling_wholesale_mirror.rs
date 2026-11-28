@@ -107,6 +107,7 @@ fn make_bundle_input(
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: project.join(outdir_name),
         mode: BundleMode::Production,

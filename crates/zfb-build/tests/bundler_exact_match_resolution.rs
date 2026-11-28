@@ -124,6 +124,7 @@ fn make_input(
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join(outdir_name),
         mode: BundleMode::Production,
@@ -2850,7 +2851,7 @@ fn generated_entry_framework_imports_are_staged_under_bundle_exclude() {
     fs::create_dir_all(&render).unwrap();
     fs::write(
         render.join("package.json"),
-        r#"{"name":"@takazudo/zfb","type":"module","exports":{"./zudo-react/server":"./server.js","./zudo-react/jsx-runtime":"./jsx-runtime.js"}}"#,
+        r#"{"name":"@takazudo/zfb","type":"module","exports":{"./zudo-react/server":"./server.js","./zudo-react/jsx-runtime":"./jsx-runtime.js","./content":"./content.js"}}"#,
     )
     .unwrap();
     fs::write(
@@ -2861,6 +2862,11 @@ fn generated_entry_framework_imports_are_staged_under_bundle_exclude() {
     fs::write(
         render.join("jsx-runtime.js"),
         "export function jsx() {} export function jsxs() {} export const Fragment = {};\n",
+    )
+    .unwrap();
+    fs::write(
+        render.join("content.js"),
+        "export function createContentRuntime() { return {}; }\nexport function createSnapshotProvider() { return {}; }\n",
     )
     .unwrap();
 

@@ -154,6 +154,7 @@ fn input(fixture: &Fixture, mode: BundleMode) -> BundlerInput {
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.node_modules_dir = Some(site.join("node_modules"));
     input.tsconfig_paths = BTreeMap::from([(

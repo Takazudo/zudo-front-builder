@@ -87,6 +87,7 @@ fn staging_stats(root: &Path, bundle_exclude: Vec<String>) -> NodeModulesStaging
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         mock_bundle_output: Some("export default {};\n".to_string()),
         node_modules_dir: Some(root.join("node_modules")),

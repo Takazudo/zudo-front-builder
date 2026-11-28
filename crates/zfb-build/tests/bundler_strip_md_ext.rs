@@ -86,6 +86,7 @@ fn make_input(root: &std::path::Path, outdir_name: &str, strip_md_ext: bool) -> 
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join(outdir_name),
         mode: BundleMode::Production,

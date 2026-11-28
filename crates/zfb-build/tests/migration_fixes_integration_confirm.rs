@@ -434,6 +434,7 @@ fn make_full_fixture_input(root: &std::path::Path) -> BundlerInput {
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join("dist"),
         mode: BundleMode::Production,
@@ -791,6 +792,7 @@ fn zzmod_all_five_migration_fixes_compose() {
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.node_modules_dir = Some(root.join("node_modules"));
     input.tsconfig_paths = paths; // #666 — non-empty → branch 4 (copy_mode + rebase)

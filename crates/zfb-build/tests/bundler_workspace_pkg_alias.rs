@@ -142,6 +142,7 @@ fn workspace_package_resolves_at_alias_via_synthetic_tsconfig() {
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     // Mirror production wiring: `commands/build.rs::run` sets
     // `node_modules_dir = Some(<project_root>/node_modules)` whenever
@@ -261,6 +262,7 @@ fn workspace_pkg_alias_target_is_css_module_resolves_and_transforms() {
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.node_modules_dir = Some(root.join("node_modules"));
 

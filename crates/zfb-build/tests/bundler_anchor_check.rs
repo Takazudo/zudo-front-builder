@@ -79,6 +79,7 @@ fn make_base_input(root: &Path, outdir_name: &str, pipeline_spec: PipelineSpec) 
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join(outdir_name),
         mode: BundleMode::Production,
