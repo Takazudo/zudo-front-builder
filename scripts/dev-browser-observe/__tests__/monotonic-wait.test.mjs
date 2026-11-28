@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -95,25 +95,30 @@ describe("ObserverPage.quietWindow: observedMs never falls short of the declared
 });
 
 describe("ObserverPage.goneCheck: the second read comes at least quietMs after the first", () => {
-  it("re-arms an early real-clock timer before the stable re-read", async () => {
+  it("re-arms an early timer before the stable re-read", async () => {
     const view = { ok: true, httpStatus: 404, notInCache: true, containsMarker: false };
-    const p = new ObserverPage(null, "", () => 1n);
-    const readsAt = [];
-    p.observePage = async (path) => {
-      readsAt.push(hrtimeNs());
-      return { path, ...view };
-    };
-    const calls = [];
-    // Real timer that wakes one millisecond before the requested delay.
-    p.timer = (ms) => {
-      calls.push(ms);
-      return new Promise((r) => setTimeout(r, Math.max(0, ms - 1)));
-    };
-    const r = await p.goneCheck({ kind: "gone", path: "/gone/" }, { quietMs: 30 });
-    expect(r.basis).toBe("stable-reads");
-    expect(readsAt).toHaveLength(2);
-    expect(readsAt[1] - readsAt[0]).toBeGreaterThanOrEqual(30n * MS);
-    expect(calls.length).toBeGreaterThan(1);
+    // The gap is held on the process monotonic clock. Drive that clock from the timer itself,
+    // waking 0.2 ms early every time, so a re-arm is required on any host and under any load;
+    // a real timer that happens to fire late would hide the early-wake case (#4883 follow-up).
+    const f = earlyClock();
+    const clock = vi.spyOn(process.hrtime, "bigint").mockImplementation(f.clock);
+    try {
+      const p = new ObserverPage(null, "", () => 1n);
+      const readsAt = [];
+      p.observePage = async (path) => {
+        readsAt.push(hrtimeNs());
+        return { path, ...view };
+      };
+      p.timer = f.timer;
+      const r = await p.goneCheck({ kind: "gone", path: "/gone/" }, { quietMs: 30 });
+      expect(r.basis).toBe("stable-reads");
+      expect(readsAt).toHaveLength(2);
+      expect(readsAt[1] - readsAt[0]).toBeGreaterThanOrEqual(30n * MS);
+      expect(f.calls[0]).toBe(30);
+      expect(f.calls.length).toBeGreaterThan(1);
+    } finally {
+      clock.mockRestore();
+    }
   });
 });
 
