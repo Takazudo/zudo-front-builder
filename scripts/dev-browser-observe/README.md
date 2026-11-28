@@ -10,6 +10,13 @@ code. `cli.mjs schema <name>` prints a JSON schema (`profile`, `receipt`,
 `field-notes-scales`, `field-notes-distributions`, `install-receipt`,
 `profile-fixed-distribution`, `series`, `aggregate`).
 
+The checked-in fixtures (`tiny-two-article`, `field-notes`) pin adapters written
+for the content API before #4900 (`getCollection`, `getContentSnapshot`). Their
+hashes are provenance records, so they are kept byte-for-byte. They only build
+against a zfb from before that change; observing a current zfb needs a new
+fixture written against the content view (`paths({ content })`,
+`getStaticProps({ content, props })`, `content.prepare(ref)`).
+
 ## Workflow
 
 1. Build the binary, then record it:
