@@ -152,6 +152,7 @@ fn base_input(project: &Path) -> BundlerInput {
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.tsconfig_paths = BTreeMap::from([
         (

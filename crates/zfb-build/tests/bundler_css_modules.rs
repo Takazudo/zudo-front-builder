@@ -48,6 +48,7 @@ fn make_input(
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join("dist"),
         mode: BundleMode::Production,

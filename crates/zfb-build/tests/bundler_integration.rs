@@ -153,6 +153,7 @@ fn end_to_end_bundles_aliases_mdx_islands_and_define() {
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime/server".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join("dist"),
         mode: BundleMode::Production,
@@ -321,6 +322,7 @@ fn import_meta_glob_eager_is_expanded_before_esbuild() {
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join("dist"),
         mode: BundleMode::Production,

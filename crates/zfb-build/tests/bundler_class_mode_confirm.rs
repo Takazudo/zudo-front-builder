@@ -112,6 +112,7 @@ fn bundler_class_mode_project_ties_emission_and_css_injection() {
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join("dist"),
         mode: BundleMode::Production,

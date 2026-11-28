@@ -73,6 +73,7 @@ fn branch4_input(
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     // The two conditions that, with non-empty tsconfig_paths, select branch 4
     // (no --preserve-symlinks → copy_mode on).

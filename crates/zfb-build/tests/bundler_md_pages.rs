@@ -40,6 +40,7 @@ fn make_input(root: &std::path::Path) -> BundlerInput {
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join("dist"),
         mode: BundleMode::Production,

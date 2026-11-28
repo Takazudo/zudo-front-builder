@@ -90,6 +90,7 @@ fn make_input(
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join(outdir_name),
         // Development mode — the dev bundle is what S2 targets.

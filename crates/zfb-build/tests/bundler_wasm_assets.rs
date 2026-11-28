@@ -52,6 +52,7 @@ fn make_input(root: &Path, bundle_basename: Option<&str>) -> BundlerInput {
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime/server".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.bundle_basename = bundle_basename.map(str::to_string);
     input
