@@ -442,7 +442,13 @@ pub type DynamicInjectedProbe = Arc<dyn Fn() -> bool + Send + Sync + 'static>;
 /// refresh (see the variant docs for the vanished-paths contract), or
 /// `Skipped` when the implementation proved nothing observable changed
 /// and the pipeline may bypass the render fan-out (issue #956).
-pub type RendererReloader = Arc<dyn Fn() -> Result<RefreshOutcome> + Send + Sync + 'static>;
+///
+/// The tick's plan is passed so an implementation can recognise a tick it
+/// can serve without rebuilding the bundle: `zfb dev` returns `Skipped` for
+/// in-place edits of static content documents, which its host content
+/// source re-prepares on demand (#4902).
+pub type RendererReloader =
+    Arc<dyn Fn(&RebuildPlan) -> Result<RefreshOutcome> + Send + Sync + 'static>;
 
 /// Per-build-tick context handed to [`AssetPipeline::apply`].
 ///

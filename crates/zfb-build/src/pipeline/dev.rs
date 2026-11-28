@@ -1359,7 +1359,7 @@ impl DevAssetPipeline {
                 // A `Skipped` outcome (issue #956) means the live host and
                 // route tables were left untouched — nothing vanished,
                 // nothing to prune.
-                let vanished = match reload()? {
+                let vanished = match reload(plan)? {
                     RefreshOutcome::Skipped => Vec::new(),
                     RefreshOutcome::Refreshed {
                         vanished,
@@ -1466,7 +1466,7 @@ impl DevAssetPipeline {
             // refresh via RebuildPlan::prune_paths (issue #804 P2).
             if !plan.renderer_fresh && !renderer_refreshed {
                 if let Some(reload) = &ctx.reload_renderer {
-                    match reload()? {
+                    match reload(plan)? {
                         RefreshOutcome::Skipped => renderer_refresh_skipped = true,
                         RefreshOutcome::Refreshed {
                             vanished,
@@ -2112,7 +2112,7 @@ mod tests {
                 }
                 Ok(true)
             })),
-            reload_renderer: Some(Arc::new(move || {
+            reload_renderer: Some(Arc::new(move |_: &crate::RebuildPlan| {
                 if reload_fails.load(Ordering::SeqCst) {
                     anyhow::bail!("dev generation rejected");
                 }
@@ -2627,7 +2627,7 @@ mod tests {
                 run_css: None,
                 run_islands: None,
                 run_client_scripts: None,
-                reload_renderer: Some(Arc::new(move || Ok(outcome.clone()))),
+                reload_renderer: Some(Arc::new(move |_: &crate::RebuildPlan| Ok(outcome.clone()))),
             };
             let mut plan = RebuildPlan::empty();
             plan.ssr_reload_needed = true;
@@ -2700,7 +2700,7 @@ mod tests {
                     Arc::new(|| anyhow::bail!("later client publication failed"))
                         as crate::pipeline::ClientScriptsRunner
                 }),
-                reload_renderer: Some(Arc::new(|| {
+                reload_renderer: Some(Arc::new(|_: &crate::RebuildPlan| {
                     panic!("renderer_fresh discovery must not reload twice")
                 })),
             };
@@ -3398,7 +3398,7 @@ mod tests {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(move || Ok(outcome.clone()))),
+            reload_renderer: Some(Arc::new(move |_: &crate::RebuildPlan| Ok(outcome.clone()))),
         }
     }
 
@@ -3615,7 +3615,9 @@ mod tests {
                 Ok(None)
             })),
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(|| Ok(RefreshOutcome::Skipped))),
+            reload_renderer: Some(Arc::new(|_: &crate::RebuildPlan| {
+                Ok(RefreshOutcome::Skipped)
+            })),
         };
 
         let mut plan = single_page_plan();
@@ -3696,7 +3698,7 @@ mod tests {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(|| {
+            reload_renderer: Some(Arc::new(|_: &crate::RebuildPlan| {
                 Ok(RefreshOutcome::Refreshed {
                     vanished: vec![],
                     changed_sources: vec![],
@@ -3720,7 +3722,9 @@ mod tests {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(|| Ok(RefreshOutcome::Skipped))),
+            reload_renderer: Some(Arc::new(|_: &crate::RebuildPlan| {
+                Ok(RefreshOutcome::Skipped)
+            })),
         };
         let plan_b = plan_selecting("/p/r2.tsx");
         let b = pipeline.apply(&plan_b, &ctx_b).unwrap();
@@ -3802,7 +3806,9 @@ mod tests {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(|| Ok(RefreshOutcome::Skipped))),
+            reload_renderer: Some(Arc::new(|_: &crate::RebuildPlan| {
+                Ok(RefreshOutcome::Skipped)
+            })),
         };
         let mut plan = single_page_plan();
         plan.pages = PageSelection::none();
@@ -3861,7 +3867,7 @@ mod tests {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(move || Ok(outcome.clone()))),
+            reload_renderer: Some(Arc::new(move |_: &crate::RebuildPlan| Ok(outcome.clone()))),
         }
     }
 
@@ -4105,7 +4111,7 @@ mod tests {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(move || {
+            reload_renderer: Some(Arc::new(move |_: &crate::RebuildPlan| {
                 reloads.fetch_add(1, Ordering::SeqCst);
                 Ok(outcome.clone())
             })),
@@ -4221,7 +4227,7 @@ mod tests {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(|| {
+            reload_renderer: Some(Arc::new(|_: &crate::RebuildPlan| {
                 Ok(RefreshOutcome::Refreshed {
                     vanished: vec![],
                     changed_sources: vec![pid("/p/archive/[page].tsx")],

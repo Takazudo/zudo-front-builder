@@ -115,6 +115,7 @@ fn make_input_with_resolve(
         content_snapshot_json: None,
         content_index_json: None,
         runtime_content_collections: Default::default(),
+        dev_host_content_collections: None,
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         content_collections: vec![ContentCollectionSpec::new(
@@ -175,6 +176,7 @@ fn make_input_without_resolve(root: &std::path::Path, outdir_name: &str) -> Bund
         content_snapshot_json: None,
         content_index_json: None,
         runtime_content_collections: Default::default(),
+        dev_host_content_collections: None,
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         content_collections: vec![ContentCollectionSpec::new(

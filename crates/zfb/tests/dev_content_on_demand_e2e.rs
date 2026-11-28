@@ -1,0 +1,410 @@
+//! Demand-driven content preparation in `zfb dev` (#4902).
+//!
+//! `zfb dev` serves snapshot collections through the native host's `"dev"`
+//! content source: the SSR bundle carries only executable content modules,
+//! and each request prepares exactly the documents it reads. A tick of
+//! in-place edits to static documents whose metadata is unchanged skips the
+//! SSR rebundle.
+//!
+//! One real `zfb dev --port 0` session (Cold boot, so nothing renders
+//! eagerly) over `tests/fixtures/dev-content-on-demand/` asserts structural
+//! counters, never timings. `ZFB_DEV_TIMING=1` makes the binary print:
+//!
+//! - `[zfb-timing] ssr-bundle: start` once per SSR bundle;
+//! - `[zfb-timing] content-prepare: source=dev entry=<collection>/<id> ...`
+//!   once per host document compilation (a prepared-cache miss);
+//! - `[zfb-timing] content-fast-path: rebundle=skipped|required ...` for each
+//!   content-only tick.
+//!
+//! Scenarios, in order:
+//!
+//! 1. requesting `/docs/a` prepares only `docs/a`;
+//! 2. an executable MDX document renders through its bundled module;
+//! 3. a body-only edit of `a` is served fresh with zero SSR bundles and
+//!    `docs/b` still unprepared;
+//! 4. a shared component edit rebundles, `a` and later `b` show the new
+//!    component, and `b` is prepared only when requested;
+//! 5. a frontmatter edit of `b` takes the rebundle path and is served;
+//! 6. invalid frontmatter keeps serving the last good document with a
+//!    diagnostic, and the correction recovers.
+//!
+//! The session runs with `ZFB_DEV_CONTENT_RETAINED=1` so every request and
+//! tick works against the smallest generation table. The `revision-retired`
+//! and re-open codes themselves are pinned by `runtime_content`'s unit tests,
+//! which a single-request-at-a-time HTTP client cannot reach.
+//!
+//! Spawns `zfb dev`: flock-adopting, registered in nextest's
+//! `e2e-heavy-locked` group. Not `#[ignore]`d.
+
+#![cfg(unix)]
+
+use std::fs;
+use std::os::unix::process::CommandExt;
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::time::{Duration, Instant};
+
+use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
+
+const BOOT_DEADLINE: Duration = Duration::from_secs(90);
+const SCENARIO_DEADLINE: Duration = Duration::from_secs(60);
+const POLL_INTERVAL: Duration = Duration::from_millis(100);
+const WARMUP_REWRITE: Duration = Duration::from_millis(1000);
+
+fn fixture_dir() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests")
+        .join("fixtures")
+        .join("dev-content-on-demand")
+}
+
+fn copy_dir(src: &Path, dst: &Path) {
+    fs::create_dir_all(dst).unwrap();
+    for entry in fs::read_dir(src).unwrap() {
+        let entry = entry.unwrap();
+        let target = dst.join(entry.file_name());
+        if entry.file_type().unwrap().is_dir() {
+            copy_dir(&entry.path(), &target);
+        } else {
+            fs::copy(entry.path(), target).unwrap();
+        }
+    }
+}
+
+struct Dev {
+    child: std::process::Child,
+    stdout: PathBuf,
+    stderr: PathBuf,
+}
+
+impl Drop for Dev {
+    fn drop(&mut self) {
+        unsafe { libc::kill(-(self.child.id() as libc::pid_t), libc::SIGKILL) };
+        let _ = self.child.wait();
+    }
+}
+
+impl Dev {
+    fn stderr(&self) -> String {
+        fs::read_to_string(&self.stderr).unwrap_or_default()
+    }
+
+    fn logs(&self) -> String {
+        format!(
+            "--- stdout ---\n{}\n--- stderr ---\n{}",
+            fs::read_to_string(&self.stdout).unwrap_or_default(),
+            self.stderr()
+        )
+    }
+
+    fn bundles(&self) -> usize {
+        self.stderr()
+            .lines()
+            .filter(|l| l.trim() == "[zfb-timing] ssr-bundle: start")
+            .count()
+    }
+
+    fn compiles_of(&self, entry: &str) -> usize {
+        let needle = format!("content-prepare: source=dev entry={entry} ");
+        self.stderr()
+            .lines()
+            .filter(|l| l.contains(&needle))
+            .count()
+    }
+
+    fn compiled_entries(&self) -> Vec<String> {
+        self.stderr()
+            .lines()
+            .filter_map(|l| l.split("content-prepare: source=dev entry=").nth(1))
+            .filter_map(|rest| rest.split_whitespace().next())
+            .map(str::to_string)
+            .collect()
+    }
+}
+
+fn parse_port(log: &str) -> Option<u16> {
+    let idx = log.find("http://")?;
+    let token = log[idx + "http://".len()..].split_whitespace().next()?;
+    let digits: String = token[token.find(':')? + 1..]
+        .chars()
+        .take_while(char::is_ascii_digit)
+        .collect();
+    digits.parse().ok()
+}
+
+async fn get(client: &reqwest::Client, url: &str) -> Option<(u16, String)> {
+    let response = client.get(url).send().await.ok()?;
+    let status = response.status().as_u16();
+    Some((status, response.text().await.ok()?))
+}
+
+async fn poll_until(
+    dev: &Dev,
+    client: &reqwest::Client,
+    url: &str,
+    phase: &str,
+    accept: impl Fn(&str) -> bool,
+) -> String {
+    let start = Instant::now();
+    let mut last = String::from("(no response)");
+    while start.elapsed() < SCENARIO_DEADLINE {
+        if let Some((status, body)) = get(client, url).await {
+            if status == 200 && accept(&body) {
+                return body;
+            }
+            last = format!("{status}: {body}");
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    panic!("{phase}: {url} never matched; last: {last}\n{}", dev.logs());
+}
+
+async fn wait_for_log(dev: &Dev, phase: &str, accept: impl Fn(&str) -> bool) {
+    let start = Instant::now();
+    while start.elapsed() < SCENARIO_DEADLINE {
+        if dev.stderr().lines().any(&accept) {
+            return;
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    panic!("{phase}: expected log line never appeared\n{}", dev.logs());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn content_bodies_are_prepared_on_demand_without_rebundling() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("site");
+    copy_dir(&fixture_dir(), &root);
+    let docs = root.join("content/docs");
+
+    let stdout = root.join(".zfb-dev-stdout.log");
+    let stderr = root.join(".zfb-dev-stderr.log");
+    let mut command = Command::new(zfb_binary!());
+    command
+        .args(["dev", "--port", "0"])
+        .current_dir(&root)
+        .env("ZFB_DEV_TIMING", "1")
+        .env("ZFB_DEV_BOOT_LAZY", "cold")
+        .env("ZFB_DEV_CONTENT_RETAINED", "1")
+        .env_remove("ZFB_DEV_EAGER")
+        .env_remove("ZFB_LAZY_DEV_RENDER")
+        .env_remove("ZFB_DEV_DEFER_BUNDLE")
+        .stdout(Stdio::from(fs::File::create(&stdout).unwrap()))
+        .stderr(Stdio::from(fs::File::create(&stderr).unwrap()))
+        .process_group(0);
+    let mut dev = Dev {
+        child: command.spawn().expect("spawn zfb dev"),
+        stdout,
+        stderr,
+    };
+
+    let boot = Instant::now();
+    let port = loop {
+        if let Some(status) = dev.child.try_wait().unwrap() {
+            panic!("zfb dev exited early ({status:?})\n{}", dev.logs());
+        }
+        if let Some(port) = parse_port(&fs::read_to_string(&dev.stdout).unwrap_or_default()) {
+            break port;
+        }
+        assert!(
+            boot.elapsed() < BOOT_DEADLINE,
+            "no ready banner\n{}",
+            dev.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    };
+    let base = format!("http://localhost:{port}");
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(30))
+        .build()
+        .unwrap();
+    poll_until(&dev, &client, &format!("{base}/"), "boot", |b| {
+        b.contains("home")
+    })
+    .await;
+
+    // 1. A request prepares exactly its own document.
+    let a = poll_until(&dev, &client, &format!("{base}/docs/a"), "first A", |b| {
+        b.contains("ALPHA-BODY-1")
+    })
+    .await;
+    assert!(a.contains("BANNER-V1") && a.contains("TITLE:Alpha"), "{a}");
+    assert_eq!(
+        dev.compiled_entries(),
+        vec!["docs/a".to_string()],
+        "requesting /docs/a must prepare docs/a only\n{}",
+        dev.logs()
+    );
+
+    // 2. An executable document renders through its bundled module.
+    let c = poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/c"),
+        "executable C",
+        |b| b.contains("COMPUTED-42-VALUE"),
+    )
+    .await;
+    assert!(c.contains("TITLE:Computed"), "{c}");
+    assert_eq!(dev.compiles_of("docs/b"), 0, "{}", dev.logs());
+
+    // The watcher must be live before the measured edits: rewrite a
+    // dedicated entry until its tick is observed.
+    let warmup = docs.join("__warmup.md");
+    let start = Instant::now();
+    let mut revision = 0;
+    while !dev
+        .stderr()
+        .lines()
+        .any(|l| l.contains("tick(): kinds=[__warmup.md:"))
+    {
+        assert!(
+            start.elapsed() < BOOT_DEADLINE,
+            "watcher never ticked\n{}",
+            dev.logs()
+        );
+        revision += 1;
+        fs::write(
+            &warmup,
+            format!("---\ntitle: Warmup\n---\n\nWarmup revision {revision}.\n"),
+        )
+        .unwrap();
+        tokio::time::sleep(WARMUP_REWRITE).await;
+    }
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/__warmup"),
+        "warmup served",
+        |b| b.contains(&format!("Warmup revision {revision}.")),
+    )
+    .await;
+
+    // 3. A body-only edit is served fresh with zero SSR bundles.
+    let bundles_before = dev.bundles();
+    let skipped_before = dev
+        .stderr()
+        .matches("content-fast-path: rebundle=skipped")
+        .count();
+    fs::write(
+        docs.join("a.md"),
+        "---\ntitle: Alpha\n---\n\nALPHA-BODY-2 second, longer body.\n",
+    )
+    .unwrap();
+    let a = poll_until(&dev, &client, &format!("{base}/docs/a"), "edited A", |b| {
+        b.contains("ALPHA-BODY-2")
+    })
+    .await;
+    assert!(!a.contains("ALPHA-BODY-1"), "{a}");
+    wait_for_log(&dev, "fast path", |l| {
+        l.contains("content-fast-path: rebundle=skipped")
+    })
+    .await;
+    assert!(
+        dev.stderr()
+            .matches("content-fast-path: rebundle=skipped")
+            .count()
+            > skipped_before,
+        "{}",
+        dev.logs()
+    );
+    assert_eq!(
+        dev.bundles(),
+        bundles_before,
+        "a body-only edit must not rebundle the SSR application\n{}",
+        dev.logs()
+    );
+    assert_eq!(dev.compiles_of("docs/b"), 0, "{}", dev.logs());
+
+    // 4. A shared component edit rebundles; documents are re-prepared only
+    //    when requested.
+    let bundles_before = dev.bundles();
+    fs::write(
+        root.join("components/Banner.tsx"),
+        "export function Banner() {\n  return <p class=\"banner\">BANNER-V2-EDITED</p>;\n}\n",
+    )
+    .unwrap();
+    let a = poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/a"),
+        "component A",
+        |b| b.contains("BANNER-V2-EDITED"),
+    )
+    .await;
+    assert!(a.contains("ALPHA-BODY-2"), "{a}");
+    assert!(dev.bundles() > bundles_before, "{}", dev.logs());
+    assert_eq!(
+        dev.compiles_of("docs/b"),
+        0,
+        "a component edit must not prepare every document eagerly\n{}",
+        dev.logs()
+    );
+    let b = poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/b"),
+        "component B",
+        |b| b.contains("BANNER-V2-EDITED"),
+    )
+    .await;
+    assert!(b.contains("BETA-BODY-1"), "{b}");
+    assert!(dev.compiles_of("docs/b") >= 1, "{}", dev.logs());
+
+    // 5. A frontmatter edit changes metadata and takes the rebundle path.
+    let bundles_before = dev.bundles();
+    fs::write(
+        docs.join("b.md"),
+        "---\ntitle: Beta Renamed\n---\n\nBETA-BODY-1 untouched body.\n",
+    )
+    .unwrap();
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/b"),
+        "retitled B",
+        |b| b.contains("TITLE:Beta Renamed"),
+    )
+    .await;
+    wait_for_log(&dev, "metadata reason", |l| {
+        l.contains("content-fast-path: rebundle=required reason=collection metadata changed")
+    })
+    .await;
+    assert!(dev.bundles() > bundles_before, "{}", dev.logs());
+
+    // 6. Invalid frontmatter keeps the last good document; a correction
+    //    recovers.
+    fs::write(
+        docs.join("a.md"),
+        "---\ntitle: [unclosed\n---\n\nALPHA-BROKEN never served.\n",
+    )
+    .unwrap();
+    wait_for_log(&dev, "invalid frontmatter diagnostic", |l| {
+        l.contains("content-fast-path: rebundle=required reason=content refresh failed")
+    })
+    .await;
+    let (status, a) = get(&client, &format!("{base}/docs/a"))
+        .await
+        .expect("GET /docs/a after invalid edit");
+    assert_eq!(status, 200, "{a}\n{}", dev.logs());
+    assert!(
+        a.contains("ALPHA-BODY-2") && !a.contains("ALPHA-BROKEN"),
+        "the last good document must keep serving\n{a}\n{}",
+        dev.logs()
+    );
+    fs::write(
+        docs.join("a.md"),
+        "---\ntitle: Alpha\n---\n\nALPHA-BODY-3 recovered after the fix.\n",
+    )
+    .unwrap();
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/a"),
+        "recovered A",
+        |b| b.contains("ALPHA-BODY-3") && b.contains("TITLE:Alpha"),
+    )
+    .await;
+}

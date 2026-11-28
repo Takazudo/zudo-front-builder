@@ -2729,6 +2729,7 @@ export default function PostPage({ title, params }: Props) {
             content_snapshot_json: Some(snap_json),
             content_index_json: Some(index_json),
             runtime_content_collections: Default::default(),
+            dev_host_content_collections: None,
             node_modules_dir: Some(node_modules_path),
             node_modules_preserve_symlinks: true,
             pipeline_spec: zfb_content::PipelineSpec::default(),

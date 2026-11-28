@@ -886,15 +886,30 @@ interface HostOpenResult {
   readonly collections: Readonly<Record<string, readonly ContentRecord[]>>;
 }
 
+/** Options for `createHostRuntimeProvider`. */
+export interface HostProviderOptions {
+  readonly name: string;
+  readonly collections: readonly string[];
+  /**
+   * Lifetime the source reports. `"runtime"` (default) is a request-time
+   * source. `zfb dev` serves its snapshot collections through the host as
+   * well (#4902) and passes `"snapshot"` so prerendered routes may read them.
+   */
+  readonly lifetime?: ContentLifetime;
+  /**
+   * Bundled executable modules keyed by collection then id. The host answers
+   * `prepare` with `{ kind: "module" }` for an entry it cannot represent
+   * statically; the provider then loads the module from this table.
+   */
+  readonly modules?: SnapshotProviderInput["modules"];
+}
+
 /**
- * Runtime source served by the native Rust host. `open()` asks the host to
+ * Content source served by the native Rust host. `open()` asks the host to
  * validate the source at read time and returns the latest committed
  * generation. Unavailable outside the native host (`unsupported-source`).
  */
-export function createHostRuntimeProvider(options: {
-  readonly name: string;
-  readonly collections: readonly string[];
-}): ContentProvider {
+export function createHostRuntimeProvider(options: HostProviderOptions): ContentProvider {
   const call = async (operation: string, payload: unknown): Promise<unknown> => {
     const host = hostContent();
     if (host === undefined) {
@@ -912,9 +927,22 @@ export function createHostRuntimeProvider(options: {
     }
     return parsed.value;
   };
+  const prepareModule = async (collection: string, id: string): Promise<PreparedDocument> => {
+    const load = options.modules?.[collection]?.[id];
+    if (load === undefined) {
+      throw new ContentError(
+        "prepare-failed",
+        `"${collection}/${id}" needs executable preparation, but the current bundle carries ` +
+          "no module for it; a rebundle is pending — reload once it completes",
+        { collection, id },
+      );
+    }
+    const mod = await load();
+    return { kind: "executable", component: mod.default, headings: mod.headings ?? [] };
+  };
   return {
     name: options.name,
-    lifetime: "runtime",
+    lifetime: options.lifetime ?? "runtime",
     collections: Object.freeze([...options.collections]),
     async open() {
       const opened = (await call("open", { source: options.name })) as HostOpenResult;
@@ -922,13 +950,15 @@ export function createHostRuntimeProvider(options: {
       return Object.freeze({
         revision,
         entries: (collection: string) => opened.collections[collection] ?? [],
-        prepare: async (collection: string, id: string) =>
-          (await call("prepare", {
+        prepare: async (collection: string, id: string): Promise<PreparedDocument> => {
+          const prepared = (await call("prepare", {
             source: options.name,
             revision,
             collection,
             id,
-          })) as PreparedDocument,
+          })) as PreparedDocument | { readonly kind: "module" };
+          return prepared.kind === "module" ? prepareModule(collection, id) : prepared;
+        },
         readSource: async (collection: string, id: string) =>
           (await call("source", { source: options.name, revision, collection, id })) as {
             body: string;
