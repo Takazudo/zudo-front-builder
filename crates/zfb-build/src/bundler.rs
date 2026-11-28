@@ -16725,6 +16725,8 @@ mod tests {
 
         {
             let input = BundlerInput {
+                // The content runtime is not under test here (#4900).
+                external: vec!["@takazudo/zfb/content".into()],
                 node_modules_dir: Some(project.join("node_modules")),
                 zudo_react_island_names: Some(vec![]),
                 zudo_react_build: None,
@@ -20676,25 +20678,20 @@ mod tests {
         .unwrap();
         let entry = fs::read_to_string(shadow_root.join(SHADOW_ENTRY_FILENAME)).unwrap();
 
-        // The bridge import line must reference the `.md` shadow path.
+        // A plain `.md` body converts to the static representation (#4901):
+        // it is embedded as a document keyed collection → id, and its
+        // compiled module is not imported.
         assert!(
-            entry.contains("from \"./content/posts/hello.md\";"),
-            "entry.mjs bridge import must reference hello.md; got:\n{entry}"
-        );
-
-        // The bridge map must contain the specifier key.
-        let spec_no_hash = ci.specifier.split('#').next().unwrap();
-        assert!(
-            entry.contains(&format!("[\"{}\",", ci.specifier))
-                || entry.contains(&format!("[\"{}\", ", ci.specifier)),
-            "entry.mjs bridge map must contain hash-bearing specifier {}; got:\n{entry}",
-            ci.specifier
+            ci.static_json.is_some(),
+            "plain markdown must convert to a static document; got {ci:?}"
         );
         assert!(
-            entry.contains(&format!("[\"{}\",", spec_no_hash))
-                || entry.contains(&format!("[\"{}\", ", spec_no_hash)),
-            "entry.mjs bridge map must contain no-hash specifier {}; got:\n{entry}",
-            spec_no_hash
+            entry.contains("const __zfb_content_documents = {\n  \"posts\": {\n    \"hello\": {"),
+            "entry.mjs must embed hello as a static document; got:\n{entry}"
+        );
+        assert!(
+            !entry.contains("./content/posts/hello.md"),
+            "a static document must not import its compiled module; got:\n{entry}"
         );
 
         // Loader constant must load `.md` as JSX so the bundler can parse
@@ -23062,6 +23059,7 @@ mod tests {
                 "@takazudo/zfb/zudo-react/server".into(),
                 "@takazudo/zfb-runtime".into(),
                 "@takazudo/zfb-runtime/*".into(),
+                "@takazudo/zfb/content".into(),
             ],
             ..BundlerInput::for_project(
                 root.to_path_buf(),

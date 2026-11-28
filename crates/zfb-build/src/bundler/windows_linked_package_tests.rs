@@ -504,6 +504,7 @@ fn zfb_input(fixture: &Fixture, mode: BundleMode) -> BundlerInput {
     input.zudo_react_island_names = Some(vec![]);
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
+        "@takazudo/zfb/content".into(),
         "@takazudo/zfb-runtime".into(),
     ];
     input.mock_bundle_output = None;
