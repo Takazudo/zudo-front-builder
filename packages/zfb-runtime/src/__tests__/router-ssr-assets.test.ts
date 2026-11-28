@@ -4,6 +4,7 @@
 // JSX cases prove what a built SSR bundle sends.
 
 import { describe, expect, it } from "vite-plus/test";
+import { createContentRuntime } from "@takazudo/zfb/content";
 import { jsx } from "@takazudo/zfb/zudo-react/jsx-runtime";
 
 import { createPageRouter, type PageModule } from "../router.js";
@@ -40,7 +41,7 @@ const layoutPage = (text: string) => jsx(Layout, { children: jsx("main", { child
 function routerFor(page: PageModule, assets: PageAssetManifest | null = ASSETS) {
   return createPageRouter({
     pages: [{ route: "/", module: async () => page }],
-    contentSnapshot: { collections: {} },
+    content: createContentRuntime({ providers: [] }),
     ...(assets !== null && { assets }),
   });
 }
@@ -266,7 +267,7 @@ describe("htmlPage in the router", () => {
           }),
         },
       ],
-      contentSnapshot: { collections: {} },
+      content: createContentRuntime({ providers: [] }),
       includeErrorStack: true,
       assets: ASSETS,
     });

@@ -25,7 +25,7 @@ zfb は静的サイト**エンジン**です。`pages/` をスキャンし、コ
 
 1. **[フロントマター](./frontmatter.mdx)** — `.md`、`.mdx`、`.tsx` のソースをまたぐ統一された契約。下流では 1 つの JSON 形状になります。
 2. **[コンテンツコレクション](./content-collections.mdx)** — 型付けされたマークダウンコンテンツのディレクトリで、ビルド時に走査されます。
-3. **ビルド時コンテンツクエリブリッジ** — ページから同期的な `getCollection` / `getEntry` 呼び出しを可能にする、決定論的な Rust→JS スナップショット。契約は安定しており、[コンテンツコレクション](./content-collections.mdx)に文書化されています。
+3. **コンテンツビュー** — ページの各関数が受け取る、リビジョンに束縛された `ctx.content`。メタデータは `list` / `get` から、ドキュメントは明示的な `prepare` から得ます。スナップショットコレクションはビルド時にインデックスされ、ランタイムコレクションはオプトインです。[コンテンツビュー](../api/get-collection.mdx)に文書化されています。
 4. **[動的ルート](./dynamic-routes.mdx)** — `paths()` が `[slug].tsx` / `[...slug].tsx` ページとしてビルドする具体的な URL を列挙します。
 5. **[カスタムディレクティブ](./custom-directives.mdx)** — Rust を書くことなく、コンテナ・リーフ・テキストの MDX ディレクティブを登録し、JSX コンポーネントにマッピングします。
 6. **[HTML 以外のページ](./non-html-pages.mdx)** — `pages/sitemap.xml.tsx`、`pages/llms.txt.tsx`、`pages/feed.rss.tsx` など。独自の拡張子と `Content-Type` を持つ第一級の出力です。

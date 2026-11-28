@@ -1,26 +1,18 @@
-import type { ContentProps } from "@takazudo/zfb/content";
+import type { PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
 
-type ContentElement = {
-  readonly type: string | ((...args: unknown[]) => unknown);
-  readonly props: Readonly<Record<string, unknown>>;
-  readonly key: unknown;
-};
+type PostData = { title: string; date: string };
 
-type Post = {
-  slug: string;
-  data: { title: string; date: string };
-  Content: (props: ContentProps) => ContentElement;
-};
-
-export async function getStaticProps() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  const sorted = [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date));
   return {
-    props: { posts: [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date)) },
+    props: {
+      posts: await Promise.all(sorted.map((post) => content.prepare<PostData>(post.ref))),
+    },
   };
 }
 
-export default function PostIndex({ posts }: { posts: Post[] }) {
+export default function PostIndex({ posts }: { posts: PreparedEntry<PostData>[] }) {
   return (
     <html lang="en">
       <head>
@@ -31,8 +23,8 @@ export default function PostIndex({ posts }: { posts: Post[] }) {
         <h1>Post index</h1>
         <ul>
           {posts.map((post) => (
-            <li key={post.slug}>
-              <h2>{post.data.title}</h2>
+            <li key={post.meta.id}>
+              <h2>{post.meta.data.title}</h2>
               <post.Content components={{}} />
             </li>
           ))}

@@ -84,9 +84,9 @@ category: Concepts
 
 ## 対象となるルート
 
-アーティファクトには、Markdown/MDX のコンテンツブリッジ（`entry.Content`。[コンテンツコレクション](./content-collections.mdx)を参照）か、直接の Markdown ページ用に zfb が生成する同等の外枠で描画された*コンテンツ領域*が必要です。具体的には次のとおりです。
+アーティファクトには、準備済みのコレクションエントリー（`prepared.Content`。[コンテンツビュー](../api/get-collection.mdx)を参照）か、直接の Markdown ページ用に zfb が生成する同等の外枠で描画された*コンテンツ領域*が必要です。具体的には次のとおりです。
 
-- **`entry.Content` で描画するコンテンツコレクションのエントリ** — [コンテンツコレクション](./content-collections.mdx)の通常の `getCollection()` / `getEntry()` 経路 — は、描画するページにかかわらず対象になります。
+- **`prepared.Content` で描画するコンテンツコレクションのエントリ** — [コンテンツビュー](../api/get-collection.mdx)で説明している通常の `ctx.content.prepare(ref)` 経路 — は、描画するページや、エントリーが準備された表現（`static` または `executable`）にかかわらず対象になります。
 - **直接の `pages/*.md` ファイル**（[Markdown と HTML のページ](./md-html-pages.mdx)を参照）は対象です。zfb はコンパイル済み本文を生成 HTML の外枠で囲み、そこに領域マーカーを出力します。
 - **直接の `pages/*.mdx` ファイルは対象になりません。** `.md` と異なり、そのコンパイル済みモジュール自体がルートのページモジュールになります。計測用の生成外枠がないので、内容が単純でもコンテンツ領域やアーティファクトは生成されません。
 - **HTML 以外のルート**（JSON、XML、フィードなど、`zfb build` が HTML ページとして出力しないもの）は対象外です。フラグメントを取り出す HTML ページがありません。

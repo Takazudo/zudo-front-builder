@@ -52,6 +52,9 @@ export default defineConfig({
       "crates/zfb-content/tests/fixtures/two-collections-schemas/expected.d.ts",
       // Markdown sources and compiler output are byte-exact cross-language goldens.
       "packages/zfb/src/__tests__/zudo-react/fixtures/md-roundtrip/**",
+      // Static/executable parity corpus (#4901), pinned byte-exact by
+      // crates/zfb-build/src/static_document.rs's parity_golden test.
+      "packages/zfb/src/__tests__/fixtures/static-parity/**",
       // Real emitted island bytes copied from the v4.3.1 Linux x64 artifact
       // (#4131); the identity-normalization tests hash and gzip them as-is.
       "scripts/__tests__/fixtures/island-size/**",

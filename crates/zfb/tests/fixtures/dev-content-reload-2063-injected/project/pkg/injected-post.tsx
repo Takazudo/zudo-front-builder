@@ -13,34 +13,31 @@
  * because the dev session's whole known-page universe is empty and
  * `outcome_to_events`'s gate never fires.
  */
-import type { ContentProps } from "@takazudo/zfb/content";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-type ContentElement = {
-  readonly type: string | ((...args: unknown[]) => unknown);
-  readonly props: Readonly<Record<string, unknown>>;
-  readonly key: unknown;
-};
+type PostData = { title: string };
 
-type Post = {
-  slug: string;
-  data: { title: string };
-  Content: (props: ContentProps) => ContentElement;
-};
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
 
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
-  return posts.map((post) => ({
-    params: { slug: post.slug },
-    props: { post },
-  }));
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { prepared: await content.prepare<PostData>(post.ref) };
 }
 
 type Props = {
-  post: Post;
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
 };
 
-export default function InjectedPostPage({ post }: Props) {
+export default function InjectedPostPage({ post, prepared }: Props) {
   return (
     <html lang="en">
       <head>
@@ -50,7 +47,7 @@ export default function InjectedPostPage({ post }: Props) {
       <body>
         <h1>{post.data.title}</h1>
         <article>
-          <post.Content components={{}} />
+          <prepared.Content components={{}} />
         </article>
       </body>
     </html>

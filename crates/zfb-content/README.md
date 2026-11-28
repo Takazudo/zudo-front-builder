@@ -66,7 +66,7 @@ The public surface is JSON-only; `serde_yaml::Value` is an implementation detail
 Sibling literal exports `extension` and `contentType` in `.tsx` files are also
 captured and used by the engine when computing output filenames and response types.
 
-### 4. Content collections (`collection`, `content_bridge`, `schema`)
+### 4. Content collections (`collection`, `content_bridge`, `content_index`, `schema`)
 
 `collection` mirrors Astro-style content collections: a typed directory of
 markdown/MDX/TSX entries walking to validated `Entry<T: Validate>` values.
@@ -74,8 +74,23 @@ markdown/MDX/TSX entries walking to validated `Entry<T: Validate>` values.
 `rel_path` computation, frontmatter parsing, and `module_specifier` generation
 (`mdx://` or `tsx://` scheme).
 
-`content_bridge` defines the serializable Rust → JS bridge contract so TSX
-page modules can call `getCollection("docs")` synchronously during SSR:
+`content_index` builds the metadata-only index pages read through the
+content view (`ctx.content.list("docs")`, `ctx.content.get("docs", id)` from
+`@takazudo/zfb/content`). Indexing parses frontmatter only; no body is
+compiled. The generated entry embeds the index and hands it to the snapshot
+provider:
+
+```rust,ignore
+use zfb_content::content_index::build_content_index;
+
+let index = build_content_index(&configs)?;
+// index.collections: BTreeMap<String, Vec<IndexEntry>> (id, data, format, path, digest)
+// index.sources: raw text per (collection, id), read by ctx.content.readSource(ref)
+let json = index.to_json()?;
+```
+
+`content_bridge` builds the compile-side snapshot the bundler uses to compile
+each entry and key its prepared representation:
 
 ```rust,ignore
 use zfb_content::{build_snapshot, CollectionConfig, ContentSnapshot};
@@ -84,10 +99,10 @@ let snapshot: ContentSnapshot = build_snapshot(&configs)?;
 // snapshot.collections: BTreeMap<String, Vec<EntrySnapshot>>
 ```
 
-`build_snapshot` is deterministic: collections are keyed in a `BTreeMap`
-(sorted by collection name) and each `Vec<EntrySnapshot>` is sorted by slug.
-Two calls with identical input always produce byte-identical `serde_json`
-output, which the build cache relies on.
+Both are deterministic: collections are keyed in a `BTreeMap` (sorted by
+collection name) and entries are sorted by id. Two calls with identical input
+always produce byte-identical `serde_json` output, which the build cache and
+the index revision rely on.
 
 `schema` implements a minimal JSON-Schema subset used to (a) generate
 `.zfb/types.d.ts` TypeScript declarations and (b) validate frontmatter at

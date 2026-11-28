@@ -95,8 +95,8 @@ function extractPageImportsAndContent(source) {
     .split("\n")
     .filter((line) => /^import\s/u.test(line))
     .join("\n");
-  const contentCall = source.match(/<post\.Content[\s\S]*?\/>/u)?.[0];
-  assert.ok(imports && contentCall, "the page recipe needs its imports and post.Content call");
+  const contentCall = source.match(/<prepared\.Content[\s\S]*?\/>/u)?.[0];
+  assert.ok(imports && contentCall, "the page recipe needs its imports and prepared.Content call");
   return { imports, contentCall };
 }
 
@@ -262,9 +262,13 @@ async function writeConsumer(consumer, docsBlocks) {
   const rootPageImports = imports
     .replace("../../mdx-components", "../mdx-components")
     .replace("../_mdx-components", "./_mdx-components");
-  const pageSource = `import { getCollection } from "zfb/content";\n${rootPageImports}\n\nexport default function HomePage() {
-  const post = getCollection("blog").find((entry) => entry.slug === "alias-recipe");
-  if (!post) return <html><body><p>Missing recipe entry</p></body></html>;
+  const pageSource = `import type { PreparedEntry, StaticPropsContext } from "zfb/content";\n${rootPageImports}\n\nexport async function getStaticProps({ content }: StaticPropsContext) {
+  const post = await content.get("blog", "alias-recipe");
+  return { props: { prepared: post ? await content.prepare(post.ref) : null } };
+}
+
+export default function HomePage({ prepared }: { prepared: PreparedEntry | null }) {
+  if (!prepared) return <html><body><p>Missing recipe entry</p></body></html>;
   return (
     <html lang="en">
       <head><title>SDK alias recipe</title></head>

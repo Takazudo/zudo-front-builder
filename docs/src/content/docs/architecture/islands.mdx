@@ -529,10 +529,10 @@ export const panelComponents = {
 Import this server-only map into a page and pass it to the MDX entry:
 
 ~~~tsx
-// pages/blog/[slug].tsx
+// pages/blog/[slug].tsx — prepared = await ctx.content.prepare(post.ref) in getStaticProps
 import { panelComponents } from "../../components/panel-components";
 
-<post.Content components={panelComponents} />
+<prepared.Content components={panelComponents} />
 ~~~
 
 The map module must be reachable from a page. The Fragment adds no DOM element and leaves the

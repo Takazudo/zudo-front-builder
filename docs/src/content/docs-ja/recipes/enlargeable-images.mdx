@@ -152,10 +152,11 @@ export default function EnlargeableImg({ src, alt, title, ...rest }: Props) {
 import { defaultComponents } from "zfb";
 import EnlargeableImg from "../../components/enlargeable-img";
 
-export default function PostPage({ post }) {
+// `prepared` は getStaticProps の `await ctx.content.prepare(post.ref)` で得たもの。
+export default function PostPage({ prepared }) {
   return (
     <article>
-      <post.Content
+      <prepared.Content
         components={{ ...defaultComponents, img: EnlargeableImg }}
       />
     </article>
@@ -176,7 +177,7 @@ export default {
 };
 ```
 
-プロジェクトルートに `mdx-components.tsx` が存在すると、zfb はビルド時にそれを自動的に `globalThis.__zfb.mdxComponents` へインストールします。すべての `entry.Content` レンダリングは、`defaultComponents` → ルートのグローバルマップ → 呼び出しごとの `components` prop の順にマージし、後のマップが優先されるため、すべてのルートで `img: EnlargeableImg` を渡す必要はありません。
+プロジェクトルートに `mdx-components.tsx` が存在すると、zfb はビルド時にそれを自動的に `globalThis.__zfb.mdxComponents` へインストールします。準備済みエントリーの `Content`（`prepared.Content`）のレンダリングはすべて、`defaultComponents` → ルートのグローバルマップ → 呼び出しごとの `components` prop の順にマージし、後のマップが優先されるため、すべてのルートで `img: EnlargeableImg` を渡す必要はありません。
 
 ## バリアント B — インタラクティブなアイランド
 

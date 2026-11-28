@@ -50,7 +50,7 @@
 //!   only one wording, so every assertion below checks for the two
 //!   distinct RAW HREFS, never two different message shapes.
 //!
-//! No page ever calls `getCollection(...)` — `content/docs` is compiled by
+//! No page ever reads the content view — `content/docs` is compiled by
 //! the bundler unconditionally once `config.collections` is non-empty
 //! (`commands/bundler_input.rs`), matching the precedent in
 //! `crates/zfb-build/tests/bundler_anchor_check.rs`.

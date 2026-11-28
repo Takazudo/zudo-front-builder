@@ -167,6 +167,7 @@ fn embedded_extraction_resolves_owned_runtime_and_hono_with_no_consumer_node_mod
         mock_bundle_output: None,
         content_snapshot_json: None,
         content_index_json: None,
+        runtime_content_collections: Default::default(),
         node_modules_dir: Some(nm_path.clone()),
         // Vendored mode: the simulated project has NO node_modules — the
         // bundler injected the embedded @takazudo extraction. The bundler

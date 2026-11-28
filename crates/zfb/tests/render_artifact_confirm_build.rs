@@ -29,12 +29,12 @@
 //!   this is a real, in-content asset reference that gets hash-rewritten
 //!   by the SAME pass the epic's fixed pipeline position runs before.
 //! - `pages/docs/[slug].tsx` — one entry per route, exactly one
-//!   `<entry.Content />` region each → each gets an artifact.
+//!   prepared `<Content />` region each → each gets an artifact.
 //! - `pages/index.tsx` — a listing page rendering BOTH entries'
-//!   `<entry.Content />` — two top-level sibling regions → the
+//!   prepared `<Content />` — two top-level sibling regions → the
 //!   deterministic multi-region warning, no artifact.
-//! - `pages/about.md` — a direct markdown page (bypasses the `Content`
-//!   bridge; wrapped by `render_md_page_shell` instead) → its own
+//! - `pages/about.md` — a direct markdown page (bypasses prepared
+//!   `Content`; wrapped by `render_md_page_shell` instead) → its own
 //!   artifact, proving the direct-`.md` join.
 //! - `pages/skip.mdx` — a direct MDX page. Its own compiled JSX module
 //!   IS the route module (no shell seam `render_md_page_shell` can hook
@@ -193,13 +193,16 @@ fn write_fixture(root: &Path, emit_render_artifacts: bool, minify_html: bool) {
     fs::create_dir_all(root.join("pages/docs")).unwrap();
     fs::write(
         root.join("pages/docs/[slug].tsx"),
-        r#"export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const entries = await getCollection("docs");
-  return entries.map((entry) => ({ params: { slug: entry.slug }, props: { entry } }));
+        r#"export async function paths({ content }) {
+  const entries = await content.list("docs");
+  return entries.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
 }
 
-export default function DocPage({ entry }) {
+export async function getStaticProps({ content, props }) {
+  return { props: { prepared: await content.prepare(props.entry.ref) } };
+}
+
+export default function DocPage({ entry, prepared }) {
   return (
     <html lang="en">
       <head>
@@ -207,7 +210,7 @@ export default function DocPage({ entry }) {
       </head>
       <body>
         <main>
-          <entry.Content />
+          <prepared.Content />
         </main>
       </body>
     </html>
@@ -217,14 +220,13 @@ export default function DocPage({ entry }) {
     )
     .unwrap();
 
-    // Listing page: renders BOTH entries' `<entry.Content />` — two
+    // Listing page: renders BOTH entries' prepared `<Content />` — two
     // top-level sibling regions on one route.
     fs::write(
         root.join("pages/index.tsx"),
-        r#"export async function getStaticProps() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const entries = await getCollection("docs");
-  return { props: { entries } };
+        r#"export async function getStaticProps({ content }) {
+  const entries = await content.list("docs");
+  return { props: { entries: await Promise.all(entries.map((entry) => content.prepare(entry.ref))) } };
 }
 
 export default function Home({ entries }) {
@@ -236,7 +238,7 @@ export default function Home({ entries }) {
       <body>
         <main>
           {entries.map((entry) => (
-            <article key={entry.slug}>
+            <article key={entry.meta.id}>
               <entry.Content />
             </article>
           ))}
@@ -249,7 +251,7 @@ export default function Home({ entries }) {
     )
     .unwrap();
 
-    // Direct `pages/*.md` route — bypasses the `Content` bridge, wrapped
+    // Direct `pages/*.md` route — bypasses prepared `Content`, wrapped
     // by `render_md_page_shell` instead (epic #2421).
     fs::write(
         root.join("pages/about.md"),

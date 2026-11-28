@@ -4,7 +4,7 @@
 //! markdown / MDX / TSX files with frontmatter that conforms to a schema.
 //! Build-time consumers call [`walk_collection`] to get validated entries.
 //! We also emit a `.zfb/types.d.ts` declaration so the TS rendering layer
-//! (Epic 3) gets strong typing for `getCollection<"blog">()`.
+//! (Epic 3) gets strong typing for `content.list("blog")`.
 
 use std::fs;
 use std::io::Write as _;
@@ -873,7 +873,7 @@ where
     // posix relative path with extension stripped) AND the specifier's
     // <slug> segment (the bare file stem). The two are independent
     // derivations from different roots — strip both so a call like
-    // `getEntry('notes-en', 'col003-mixers')` and a bridge lookup of
+    // `content.get('notes-en', 'col003-mixers')` and a bridge lookup of
     // `mdx://notes-en/col003-mixers#hash` both resolve.
     let strip = filter.id_strip_suffix();
     let slug = maybe_strip_slug_suffix(&slug, strip).to_string();

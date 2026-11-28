@@ -72,7 +72,7 @@ Plain components and **islands**. The template ships two components and one type
 
 ## content/
 
-Content collections. `content/blog/` holds the three seed entries of a `blog` collection: Markdown and MDX files in a named directory, queryable from pages via `getCollection("blog")`:
+Content collections. `content/blog/` holds the three seed entries of a `blog` collection: Markdown and MDX files in a named directory, read from pages via `ctx.content.list("blog")`:
 
 - `hello-zfb.mdx` — how a page becomes HTML, and what MDX adds over plain Markdown.
 - `markdown-showcase.md` — worked examples of the markdown features the template turns on (tables, strikethrough, task lists, footnotes, alerts, enriched code blocks, and the heading-marker TOC), each linked to its reference page.
@@ -98,7 +98,7 @@ starter does not depend on the Design System Workshop at runtime.
 
 ## mdx-components.tsx
 
-A project-root component map applied to **every** rendered content entry. zfb discovers this file next to `zfb.config.ts`, copies it into the build, and installs its default export before any page renders — so `<entry.Content />` picks it up with no per-call wiring.
+A project-root component map applied to **every** rendered content entry. zfb discovers this file next to `zfb.config.ts`, copies it into the build, and installs its default export before any page renders — so `<prepared.Content />` picks it up with no per-call wiring.
 
 The template's map exports the five alert components from `components/callout.tsx`. That is what makes `> [!NOTE]` work in a plain `.md` post: the `githubAlerts` feature produces a `<Note>` element, and an unresolved PascalCase name throws while rendering. Merge order is `defaultComponents` → this file → the `components` prop on the call site, so a single page can still override any of them locally. See [MDX Components](../architecture/mdx-components.mdx).
 

@@ -1,22 +1,22 @@
-//! ContentSnapshot end-to-end verification under the embedded-V8 host.
+//! Content index and content view end-to-end verification under the
+//! embedded-V8 host.
 //!
 //! ## What this test suite covers
 //!
-//! 1. **Bundler literal embedding** — `bundle()` with a real
-//!    `build_snapshot()` result embeds the snapshot as a JSON literal in
-//!    the generated `entry.mjs`, and the literal equals the serde_json
-//!    serialisation of the snapshot byte-for-byte.
+//! 1. **Bundler index embedding** — `bundle()` accepts a real
+//!    `build_content_index()` result as `content_index_json`, and the index
+//!    is serde-stable so the bundler can embed it verbatim.
 //!
-//! 2. **Snapshot determinism** — two `build_snapshot()` calls over the
-//!    same fixture directory produce byte-identical JSON. SHA-256 hashes
-//!    must match. This pins the sort-by-(collection, slug) contract
-//!    documented in `crates/zfb-content/src/content_bridge.rs`.
+//! 2. **Determinism** — two `build_snapshot()` / `build_content_index()`
+//!    calls over the same fixture directory produce byte-identical JSON.
+//!    SHA-256 hashes must match. This pins the sort-by-(collection, id)
+//!    contract documented in `crates/zfb-content/src/content_bridge.rs`.
 //!
 //! 3. **EmbeddedV8 render path** (gated on the default `direct-v8` JS
-//!    runtime feature) — a
-//!    bundle built with a real esbuild renders a page that calls
-//!    `getCollection("blog")` and the HTML contains snapshot data.
-//!    Skips gracefully when esbuild is unavailable or pnpm deps are missing.
+//!    runtime feature) — a bundle built natively renders a page that calls
+//!    `ctx.content.list("blog")` and `ctx.content.prepare(ref)`, and the HTML
+//!    contains indexed metadata plus the prepared body.
+//!    Skips gracefully when pnpm deps are missing.
 //!
 //! ## Dependency note
 //!
@@ -38,6 +38,7 @@ use zfb_build::{
     bundle, render_all, Backend, BundleManifest, BundleMode, BundlerInput, RendererInput,
     RouteUniverseEntry,
 };
+use zfb_content::content_index::build_content_index;
 use zfb_content::{build_snapshot, CollectionConfig};
 #[cfg(feature = "direct-v8")]
 use zfb_content::{build_snapshot_with_config, PipelineSpec};
@@ -72,9 +73,9 @@ fn owned_pipeline_spec() -> PipelineSpec {
 }
 
 /// Build a minimal `BundlerInput` that uses `mock_bundle_output` so
-/// the test doesn't need a real esbuild binary. The mock output satisfies
+/// the test doesn't need a real bundler pass. The mock output satisfies
 /// the bundler's post-processing expectations (routes export).
-fn make_mock_input(tmp: &tempfile::TempDir, snapshot_json: Option<String>) -> BundlerInput {
+fn make_mock_input(tmp: &tempfile::TempDir, index_json: Option<String>) -> BundlerInput {
     let root = tmp.path().to_path_buf();
     fs::create_dir_all(root.join("pages")).unwrap();
     fs::create_dir_all(root.join("content")).unwrap();
@@ -108,8 +109,9 @@ fn make_mock_input(tmp: &tempfile::TempDir, snapshot_json: Option<String>) -> Bu
         mode: BundleMode::Production,
         minify: false,
         mock_bundle_output: Some("// mock bundle\nexport const routes = {};\n".to_string()),
-        content_snapshot_json: snapshot_json,
-        content_index_json: None,
+        content_snapshot_json: None,
+        content_index_json: index_json,
+        runtime_content_collections: Default::default(),
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -131,96 +133,79 @@ fn make_mock_input(tmp: &tempfile::TempDir, snapshot_json: Option<String>) -> Bu
 }
 
 // ---------------------------------------------------------------------------
-// Group 1 — bundler embeds a real ContentSnapshot as a JS literal
+// Group 1 — bundler accepts a real content index
 // ---------------------------------------------------------------------------
 
-/// Build a real `ContentSnapshot` from a fixture, serialise it, pass it to
-/// `bundle()`, and assert the bundle pipeline accepts the snapshot without
-/// error and that the JSON is stable across a serde round-trip.
+/// Build a real `ContentIndex` from a fixture, serialise it, pass it to
+/// `bundle()` as `content_index_json`, and assert the bundle pipeline
+/// accepts it and that the JSON is stable across a serde round-trip.
 ///
-/// This covers the path:
-///   `build_snapshot()` → `serde_json::to_string()` → `BundlerInput::content_snapshot_json`
-///   → `bundle()` internal `write_entry_module()` validation → no fallback to empty snapshot.
-///
-/// Note: the shadow `entry.mjs` is an internal tempdir artefact cleaned up
-/// inside `bundle()`. The public contract we can assert is that `bundle()`
-/// succeeds (the validation inside `write_entry_module` must not fall back to
-/// the empty snapshot) AND the JSON is serde-stable (bundler embeds it
-/// verbatim, so a corrupt or truncated snapshot would surface as a mismatch
-/// on round-trip).
+/// The shadow `entry.mjs` is an internal tempdir artefact cleaned up inside
+/// `bundle()`; the emitted index literal itself is pinned by the bundler's
+/// `entry_module_*` unit tests and by the real bundle in group 3.
 #[test]
-fn bundle_embeds_real_snapshot_as_js_literal() {
+fn bundle_accepts_real_content_index() {
     let fixture_tmp = tempfile::tempdir().unwrap();
     let blog_dir = write_blog_fixture(fixture_tmp.path());
 
-    let snap = build_snapshot(&[CollectionConfig::new("blog", &blog_dir)])
-        .expect("build_snapshot from fixture");
-    let snap_json = serde_json::to_string(&snap).expect("serialise snapshot");
+    let index = build_content_index(&[CollectionConfig::new("blog", &blog_dir)])
+        .expect("build_content_index from fixture");
+    let index_json = index.to_json().expect("serialise index");
 
-    // Sanity: the snapshot must carry the two blog entries.
+    let value: serde_json::Value = serde_json::from_str(&index_json).unwrap();
     assert!(
-        snap_json.contains("\"alpha\""),
-        "snapshot JSON should mention slug 'alpha'; got: {snap_json}"
+        value["revision"]
+            .as_str()
+            .is_some_and(|r| r.starts_with('s')),
+        "index must carry a revision; got: {index_json}"
+    );
+    let ids: Vec<&str> = value["collections"]["blog"]
+        .as_array()
+        .expect("blog collection present")
+        .iter()
+        .filter_map(|entry| entry["id"].as_str())
+        .collect();
+    assert_eq!(ids, vec!["alpha", "zulu"], "entries sorted by id");
+    assert_eq!(
+        value["collections"]["blog"][0]["data"]["title"],
+        "Alpha Post"
     );
     assert!(
-        snap_json.contains("\"zulu\""),
-        "snapshot JSON should mention slug 'zulu'; got: {snap_json}"
+        value["sources"]["blog"]["alpha"]
+            .as_str()
+            .is_some_and(|raw| raw.contains("Body of alpha.")),
+        "raw sources are keyed by collection then id; got: {index_json}"
     );
     assert!(
-        snap_json.contains("\"collections\""),
-        "snapshot JSON must have top-level 'collections' key; got: {snap_json}"
+        !index_json.contains("module_specifier") && !index_json.contains("\"slug\""),
+        "the index is metadata only; got: {index_json}"
     );
 
-    // Pass the real snapshot JSON to bundle(). The bundler's
-    // `write_entry_module` validates the shape; a malformed value would
-    // silently substitute `{ collections: {} }` instead — that would
-    // not fail bundle(), but the serde round-trip check below would
-    // catch it if the snap_json itself were somehow corrupt.
     let bundle_tmp = tempfile::tempdir().unwrap();
-    let input = make_mock_input(&bundle_tmp, Some(snap_json.clone()));
-    let out = bundle(input).expect("mock bundle should succeed with real snapshot");
-
+    let input = make_mock_input(&bundle_tmp, Some(index_json.clone()));
+    let out = bundle(input).expect("mock bundle should succeed with a real index");
     assert!(
         out.bundle_path.exists(),
         "bundle.mjs must be written even in mock mode"
     );
     assert_eq!(out.manifest.routes.len(), 1, "single route expected");
 
-    // Serde round-trip: serde_json serialises BTreeMap keys in sorted
-    // order; the snapshot's collections are stored in a BTreeMap so
-    // two serialise calls must produce identical bytes. This asserts
-    // the bundler can receive and embed the snapshot verbatim without
-    // any mutation.
-    let back: zfb_content::ContentSnapshot =
-        serde_json::from_str(&snap_json).expect("snapshot JSON round-trips through serde");
-    let back_json = serde_json::to_string(&back).expect("re-serialise");
+    let back: zfb_content::content_index::ContentIndex =
+        serde_json::from_str(&index_json).expect("index JSON round-trips through serde");
     assert_eq!(
-        snap_json, back_json,
-        "snapshot JSON must be stable across serde round-trips (bundler embeds verbatim)"
+        back.to_json().expect("re-serialise"),
+        index_json,
+        "index JSON must be stable across serde round-trips (bundler embeds verbatim)"
     );
-
-    // The blog collection must have two entries in slug-sorted order.
-    let blog = back
-        .collections
-        .get("blog")
-        .expect("blog collection present");
-    assert_eq!(blog.len(), 2, "two blog entries expected");
-    assert_eq!(blog[0].slug, "alpha", "first slug alphabetically");
-    assert_eq!(blog[1].slug, "zulu", "second slug alphabetically");
 }
 
-/// Confirm that the bundler validates the snapshot shape: a JSON string
-/// that is NOT a `{ collections: {...} }` object must not cause the build
-/// to fail — the bundler falls back to the empty snapshot. This ensures the
-/// validation logic in `bundler.rs` (`write_entry_module`) is exercised
-/// when a real snapshot is provided alongside the mock path.
+/// A `content_index_json` that is not an index object must not fail the
+/// build: the bundler embeds the empty index instead.
 #[test]
-fn bundle_falls_back_gracefully_for_invalid_snapshot() {
+fn bundle_falls_back_gracefully_for_invalid_index() {
     let tmp = tempfile::tempdir().unwrap();
-    // Pass an invalid snapshot — plain array. The bundler should fall
-    // back to the empty `{ collections: {} }` and still succeed.
     let input = make_mock_input(&tmp, Some("[\"not\", \"an\", \"object\"]".to_string()));
-    let out = bundle(input).expect("bundle must succeed even with malformed snapshot");
+    let out = bundle(input).expect("bundle must succeed even with a malformed index");
     assert!(out.bundle_path.exists());
 }
 
@@ -370,6 +355,41 @@ fn snapshot_json_is_stable_under_reversed_config_order() {
     );
 }
 
+/// `build_content_index()` over the same inputs, supplied in either config
+/// order, is byte-identical, including its revision.
+#[test]
+fn content_index_json_is_deterministic() {
+    let fixture_tmp = tempfile::tempdir().unwrap();
+    let a_dir = fixture_tmp.path().join("a");
+    let b_dir = fixture_tmp.path().join("b");
+    fs::create_dir_all(&a_dir).unwrap();
+    fs::create_dir_all(&b_dir).unwrap();
+    fs::write(a_dir.join("two.md"), "---\ntitle: \"Two\"\n---\ntwo\n").unwrap();
+    fs::write(a_dir.join("one.md"), "---\ntitle: \"One\"\n---\none\n").unwrap();
+    fs::write(
+        b_dir.join("three.md"),
+        "---\ntitle: \"Three\"\n---\nthree\n",
+    )
+    .unwrap();
+
+    let forward = vec![
+        CollectionConfig::new("a", &a_dir),
+        CollectionConfig::new("b", &b_dir),
+    ];
+    let reversed = vec![
+        CollectionConfig::new("b", &b_dir),
+        CollectionConfig::new("a", &a_dir),
+    ];
+    let first = build_content_index(&forward).unwrap().to_json().unwrap();
+    let second = build_content_index(&forward).unwrap().to_json().unwrap();
+    let rev = build_content_index(&reversed).unwrap().to_json().unwrap();
+    assert_eq!(first, second, "two index builds must be byte-identical");
+    assert_eq!(first, rev, "config order must not affect index bytes");
+    let one = first.find("\"one\"").expect("one id");
+    let two = first.find("\"two\"").expect("two id");
+    assert!(one < two, "entries sorted by id: {first}");
+}
+
 // ---------------------------------------------------------------------------
 // Group 3 — EmbeddedV8 render path
 // ---------------------------------------------------------------------------
@@ -479,17 +499,15 @@ fn make_test_node_modules() -> Option<tempfile::TempDir> {
 
 #[cfg(feature = "direct-v8")]
 /// Create a minimal fixture project on disk: a `pages/index.tsx` that
-/// reads from a `blog` content collection via `getCollection("blog")` and
-/// renders post titles plus the first post's `Content` component, plus a
-/// `content/blog/` directory with two `.md` posts.
+/// lists a `blog` content collection through `ctx.content.list("blog")`,
+/// prepares the first post with `ctx.content.prepare(ref)` and renders
+/// post titles plus that post's `Content`, plus a `content/blog/` directory
+/// with two `.md` posts.
 ///
 /// The alpha post body uses `**bold alpha**` (GFM strong) so the rendered
 /// HTML contains `<strong>bold alpha</strong>`. This allows the
-/// `embedded_v8_renders_page_with_snapshot_data` test to assert on rendered
-/// body HTML rather than raw markdown source, confirming that
-/// `materialise_collection` registers `.md` entries in the content bridge
-/// so `<post.Content />` produces real HTML output instead of the
-/// `<pre data-zfb-content-fallback>` raw-body fallback.
+/// `embedded_v8_renders_page_through_content_view` test to assert on rendered
+/// body HTML rather than raw markdown source.
 fn write_blog_fixture_project(root: &Path) -> PathBuf {
     fs::create_dir_all(root.join("pages")).unwrap();
     fs::create_dir_all(root.join("content/blog")).unwrap();
@@ -499,42 +517,32 @@ fn write_blog_fixture_project(root: &Path) -> PathBuf {
     fs::write(
         root.join("pages/index.tsx"),
         r#"import { defaultComponents } from "zfb";
-import type { ContentProps } from "zfb/content";
+import type { EntryMeta, PreparedEntry, StaticPropsContext } from "zfb/content";
 
-type ContentElement = {
-  readonly type: string | ((...args: unknown[]) => unknown);
-  readonly props: Readonly<Record<string, unknown>>;
-  readonly key: unknown;
-};
+type PostData = { title: string };
 
-type Post = {
-  slug: string;
-  data: { title: string };
-  Content: (props: ContentProps) => ContentElement;
-};
-
-export async function getStaticProps() {
-  const { getCollection } = await import("zfb/content");
-  const posts = (await getCollection("blog")) as Post[];
-  return { props: { posts } };
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"blog", PostData>("blog");
+  const first = posts[0] ? await content.prepare<PostData>(posts[0].ref) : undefined;
+  return { props: { posts, first } };
 }
 
 type Props = {
-  posts: Post[];
+  posts: EntryMeta<PostData>[];
+  first?: PreparedEntry<PostData>;
 };
 
-export default function HomePage({ posts }: Props) {
-  const first = posts[0];
+export default function HomePage({ posts, first }: Props) {
   return (
     <html lang="en">
       <head>
-        <title>blog-snapshot-fixture</title>
+        <title>blog-content-view-fixture</title>
       </head>
       <body>
         <h1>Posts</h1>
         <ul>
           {posts.map((p) => (
-            <li key={p.slug}>{p.data.title}</li>
+            <li key={p.id}>{p.data.title}</li>
           ))}
         </ul>
         {first ? (
@@ -552,8 +560,8 @@ export default function HomePage({ posts }: Props) {
 
     // alpha.md uses `**bold alpha**` (GFM strong emphasis) so the rendered
     // HTML contains `<strong>bold alpha</strong>` — a discriminating marker
-    // that proves the Content component ran the markdown renderer rather than
-    // falling back to the raw `<pre data-zfb-content-fallback>` path.
+    // that proves the prepared Content rendered the markdown rather than
+    // printing the raw source.
     fs::write(
         root.join("content/blog/alpha.md"),
         "---\ntitle: \"Alpha Post\"\ndate: \"2026-01-01\"\n---\nBody of **bold alpha**.\n",
@@ -569,33 +577,30 @@ export default function HomePage({ posts }: Props) {
 }
 
 /// End-to-end render test: a bundle built with a populated
-/// `content_snapshot_json` and dispatched through the in-process V8
-/// host renders a page that calls `getCollection("blog")` inside
-/// `getStaticProps`. The rendered HTML must contain the post titles
-/// from the snapshot, proving:
+/// `content_index_json` and dispatched through the in-process V8 host
+/// renders a page whose `getStaticProps` lists `ctx.content.list("blog")`
+/// and prepares the first entry. The rendered HTML must contain the post
+/// titles from the index and the prepared body, proving:
 ///
-/// 1. `bundle()` embeds the snapshot literal into `entry.mjs`
-///    (`bundler.rs:2258`).
-/// 2. The generated `createPageRouter({...})` call hands the literal to
-///    the runtime's `setContentSnapshot` (`router.ts:159`).
-/// 3. `getCollection("blog")` resolves from the installed snapshot
-///    (`packages/zfb/src/content.ts:425-427`) — i.e. without falling
-///    through to `node:fs`.
+/// 1. `bundle()` embeds the index literal into `entry.mjs` and registers
+///    the collection's entries with `createSnapshotProvider`.
+/// 2. The generated `createPageRouter({ pages, content })` hands the content
+///    runtime to the router, which passes a view to `getStaticProps(ctx)`.
+/// 3. `ctx.content.prepare(ref)` renders the entry's body.
 ///
-/// This is the previously-deferred stub from sub-162 / #392, now
-/// implemented. Drives the host directly via `EmbeddedV8RenderHost`
-/// rather than `render_all(Backend::EmbeddedV8 { .. })`: the
-/// `EmbeddedV8Host` trait requires `Send`, and the only impl
-/// (`ThreadedV8Host`) lives in the `zfb` crate, which is downstream of
-/// this crate — depending on it from here would form a cycle. Driving
-/// the host directly here gives the same proof with no extra wiring.
+/// Drives the host directly via `EmbeddedV8RenderHost` rather than
+/// `render_all(Backend::EmbeddedV8 { .. })`: the `EmbeddedV8Host` trait
+/// requires `Send`, and the only impl (`ThreadedV8Host`) lives in the `zfb`
+/// crate, which is downstream of this crate — depending on it from here
+/// would form a cycle. Driving the host directly gives the same proof with
+/// no extra wiring.
 ///
-/// Skips with an `eprintln!` when esbuild is unavailable (mirroring
-/// `integration_e2e_routing_rendering`). Gated on
-/// `direct-v8`; only the V8-off (`--no-default-features`) build drops it.
+/// Skips with an `eprintln!` when the pnpm runtime deps are missing.
+/// Gated on `direct-v8`; only the V8-off (`--no-default-features`) build
+/// drops it.
 #[cfg(feature = "direct-v8")]
 #[tokio::test]
-async fn embedded_v8_renders_page_with_snapshot_data() {
+async fn embedded_v8_renders_page_through_content_view() {
     use zfb_render::{BundleModuleLoader, EmbeddedV8RenderHost, HttpRequestLike};
 
     // --- Fixture: pages/index.tsx + content/blog/*.md ---
@@ -603,26 +608,26 @@ async fn embedded_v8_renders_page_with_snapshot_data() {
     let project_root = write_blog_fixture_project(fixture_tmp.path());
     let blog_dir = project_root.join("content/blog");
 
-    // --- Snapshot: build the real ContentSnapshot off disk ---
+    // --- Snapshot + index: built off disk as the build pipeline does ---
     let pipeline_spec = owned_pipeline_spec();
-    let snap =
-        build_snapshot_with_config(&[CollectionConfig::new("blog", &blog_dir)], &pipeline_spec)
-            .expect("build_snapshot from fixture");
+    let collections = [CollectionConfig::new("blog", &blog_dir)];
+    let snap = build_snapshot_with_config(&collections, &pipeline_spec)
+        .expect("build_snapshot from fixture");
     let snap_json = serde_json::to_string(&snap).expect("serialise snapshot");
+    let index_json = build_content_index(&collections)
+        .expect("build_content_index from fixture")
+        .to_json()
+        .expect("serialise index");
 
-    // Sanity: the snapshot must carry both entries with their titles in
-    // the frontmatter — otherwise the in-bundle render below cannot
-    // surface them either.
+    // Sanity: the index must carry both entries with their titles in the
+    // frontmatter — otherwise the in-bundle render below cannot surface
+    // them either.
     assert!(
-        snap_json.contains("Alpha Post"),
-        "snapshot JSON should embed 'Alpha Post' from frontmatter; got: {snap_json}"
-    );
-    assert!(
-        snap_json.contains("Zulu Post"),
-        "snapshot JSON should embed 'Zulu Post' from frontmatter; got: {snap_json}"
+        index_json.contains("Alpha Post") && index_json.contains("Zulu Post"),
+        "index JSON should embed both titles from frontmatter; got: {index_json}"
     );
 
-    // --- Bundle: real esbuild, real node_modules symlinks ---
+    // --- Bundle: real bundler, real node_modules symlinks ---
     let Some(node_modules) = make_test_node_modules() else {
         eprintln!(
             "[embedded_v8_snapshot_e2e] missing runtime deps in pnpm store; \
@@ -659,14 +664,15 @@ async fn embedded_v8_renders_page_with_snapshot_data() {
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: Some(snap_json.clone()),
-        content_index_json: None,
+        content_index_json: Some(index_json.clone()),
+        runtime_content_collections: Default::default(),
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         // false (production default): esbuild resolves symlinks to realpaths,
         // collapsing the nested packages/zfb-runtime/node_modules/@takazudo/zfb
         // symlink and the top-level @takazudo/zfb symlink into a single
         // packages/zfb/src/content.ts — preventing a dual-module instance.
         // true would cause the zfb/content module to be bundled twice (once per
-        // symlink path), breaking the content snapshot bridge (tracked in #413).
+        // symlink path) (tracked in #413).
         node_modules_preserve_symlinks: false,
         pipeline_spec,
         resolve_markdown_links: None,
@@ -688,20 +694,33 @@ async fn embedded_v8_renders_page_with_snapshot_data() {
     let out = bundle(input).expect("bundle should succeed for fixture project");
     let bundle_source = fs::read_to_string(&out.bundle_path).expect("read produced bundle.mjs");
 
+    // Spot-check the bundler-level wiring; the V8 host dispatch below
+    // proves the runtime side.
+    let index_revision = serde_json::from_str::<serde_json::Value>(&index_json).unwrap()
+        ["revision"]
+        .as_str()
+        .expect("index revision")
+        .to_string();
     assert!(
-        bundle_source.contains("__zfb_content_modules"),
-        "owned bundle must install the compiled Content bridge; fallback pages: {:?}",
-        out.content_bridge_fallback_pages
-    );
-
-    // Spot-check: the snapshot literal made it into the bundle. This
-    // guarantees the bundler-level wiring is correct; the V8 host
-    // dispatch below proves the runtime side.
-    assert!(
-        bundle_source.contains("Alpha Post"),
-        "bundle.mjs must embed snapshot literal containing 'Alpha Post'; \
+        bundle_source.contains("__zfb_content_index") && bundle_source.contains(&index_revision),
+        "bundle.mjs must embed the index literal (revision {index_revision}); \
          got (first 500 chars):\n{}",
         &bundle_source[..bundle_source.len().min(500)],
+    );
+    assert!(
+        bundle_source.contains("__zfb_content_documents")
+            && bundle_source.contains("__zfb_content_modules"),
+        "bundle must register the collection's prepared representations; fallback pages: {:?}",
+        out.content_bridge_fallback_pages
+    );
+    assert!(
+        bundle_source.contains("createContentRuntime")
+            && bundle_source.contains("createSnapshotProvider"),
+        "bundle must construct the content runtime"
+    );
+    assert!(
+        !bundle_source.contains("globalThis.__zfb.content ="),
+        "bundle must not install an ambient content global"
     );
 
     // --- Dispatch through the embedded V8 host ---
@@ -727,33 +746,32 @@ async fn embedded_v8_renders_page_with_snapshot_data() {
         .body_utf8()
         .expect("response body must be valid UTF-8")
         .to_string();
-    // The load-bearing assertion: post titles from the snapshot are
-    // present in the rendered HTML. If `getCollection` were silently
-    // returning `[]` (e.g. because the snapshot wasn't installed) the
+    // The load-bearing assertion: post titles from the index are present
+    // in the rendered HTML. If `content.list("blog")` returned nothing the
     // `<ul>` would be empty and these substrings would be absent.
     assert!(
         body.contains("Alpha Post"),
-        "rendered homepage must contain 'Alpha Post' from getCollection(\"blog\"); \
+        "rendered homepage must contain 'Alpha Post' from content.list(\"blog\"); \
          got body:\n{body}",
     );
     assert!(
         body.contains("Zulu Post"),
-        "rendered homepage must contain 'Zulu Post' from getCollection(\"blog\"); \
+        "rendered homepage must contain 'Zulu Post' from content.list(\"blog\"); \
          got body:\n{body}",
     );
 
     // Body-content rendering assertion: the fixture's alpha.md body contains
-    // `**bold alpha**`. The `<post.Content />` render must produce
-    // `<strong>bold alpha</strong>` in the HTML output. If materialise_collection
-    // failed to register the .md module in the content bridge, Content would
-    // fall back to `<pre data-zfb-content-fallback>` printing the raw body, and
-    // this substring would be absent.
+    // `**bold alpha**`. The prepared `Content` must produce
+    // `<strong>bold alpha</strong>`; raw markdown must not pass through.
     assert!(
         body.contains("<strong>bold alpha</strong>"),
-        "rendered homepage must contain '<strong>bold alpha</strong>' from Content render; \
-         raw markdown '**bold alpha**' must not pass through literally. \
-         This would fail without #405's fix to materialise_collection. \
+        "rendered homepage must contain '<strong>bold alpha</strong>' from the prepared \
+         Content; raw markdown '**bold alpha**' must not pass through literally. \
          got body:\n{body}",
+    );
+    assert!(
+        !body.contains("**bold alpha**"),
+        "raw markdown must not reach the HTML; got body:\n{body}"
     );
 }
 
@@ -847,6 +865,7 @@ async fn embedded_v8_md_page_renders_to_html() {
         mock_bundle_output: None,
         content_snapshot_json: None,
         content_index_json: None,
+        runtime_content_collections: Default::default(),
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         node_modules_preserve_symlinks: true,
         pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -1037,14 +1056,11 @@ fn html_page_written_verbatim_via_render_all() {
 /// Both `path A` and `path B` resolve to the same source file
 /// (`packages/zfb/dist/content.js`), but under `--preserve-symlinks`
 /// esbuild treats them as distinct sources and inlines the module
-/// body once per path. That is precisely the dual-instance shape that
-/// the bug #442 / #449 fix needs to survive: the worker bundle
-/// receives one `setContentSnapshot` call (on the instance reached
-/// from `@takazudo/zfb-runtime`) but the user `paths()` calls
-/// `getCollection()` on the other instance — and without the
-/// `globalThis`-backed snapshot slot, the second instance sees
-/// `installedSnapshot === undefined` and falls through to `node:fs`,
-/// which throws because `node:*` is externalized.
+/// body once per path. That is the dual-instance shape #442 / #449 hit:
+/// the runtime is constructed on the instance reached from
+/// `@takazudo/zfb-runtime` while the user `paths()` imports the other one.
+/// The content view reaches `paths(ctx)` as an argument, so the two
+/// instances share no module-level state that could diverge.
 fn make_dual_zfb_node_modules() -> Option<tempfile::TempDir> {
     let worktree_root = workspace_root();
     let pnpm_store = locate_pnpm_node_modules()?;
@@ -1174,7 +1190,7 @@ fn copy_dir_recursive(src: &Path, dst: &Path) -> std::io::Result<()> {
 
 #[cfg(feature = "direct-v8")]
 /// Write a fixture project that has a dynamic route `[slug].tsx` whose
-/// `paths()` calls `getCollection("blog")`. The synthetic
+/// `paths(ctx)` calls `ctx.content.list("blog")`. The synthetic
 /// `/__paths__/<encoded-route-key>` endpoint should return the resolved
 /// path list when dispatched against this bundle.
 fn write_paths_via_collection_fixture(root: &Path) {
@@ -1185,13 +1201,11 @@ fn write_paths_via_collection_fixture(root: &Path) {
 
     fs::write(
         root.join("pages/[slug].tsx"),
-        r#"import { getCollection } from "@takazudo/zfb/content";
+        r#"import type { PathsContext } from "@takazudo/zfb/content";
 
-type Post = { slug: string; data: { title: string } };
-
-export async function paths() {
-  const posts = getCollection("blog") as Post[];
-  return posts.map((p) => ({ params: { slug: p.slug }, props: { title: p.data.title } }));
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", { title: string }>("blog");
+  return posts.map((p) => ({ params: { slug: p.id }, props: { title: p.data.title } }));
 }
 
 type Props = { title: string; params: { slug: string } };
@@ -1220,30 +1234,16 @@ export default function PostPage({ title, params }: Props) {
     .unwrap();
 }
 
-/// Regression test for #442 / #449 — `paths()` worker must NOT throw
-/// when the bundle ends up with two `zfb/content` module instances.
+/// Regression test for #442 / #449 — `paths()` worker must resolve the
+/// collection when the bundle ends up with two `zfb/content` module
+/// instances.
 ///
-/// Reproduces the production-pnpm-strict failure mode: a consumer
-/// project whose `node_modules` exposes two physical paths to
-/// `@takazudo/zfb` (top-level + nested inside zfb-runtime's private
-/// `node_modules`), bundled with `--preserve-symlinks` (the bundler's
-/// default whenever `node_modules_dir` is set — see
-/// `crates/zfb-build/src/bundler.rs` around `--external:node:*`).
-/// Under that shape esbuild inlines `content.js` twice, so the
-/// runtime's `setContentSnapshot` call and the user `paths()`'s
-/// `getCollection` call target distinct module-level slots.
-///
-/// Without the `globalThis.__zfb.contentSnapshot` fix in
-/// `packages/zfb/src/content.ts`, the user-side instance falls
-/// through to `loadNodeModules()` and throws:
-///
-/// > zfb/content: cannot load node:fs / node:path — no Node-style
-/// > require available.
-///
-/// With the fix, both instances read the snapshot from the shared
-/// `globalThis.__zfb.contentSnapshot` slot, the user `paths()`
-/// returns the expected array, and the `/__paths__/` endpoint returns
-/// 200 + a JSON list with the two slugs.
+/// Reproduces the production-pnpm-strict shape: a consumer project whose
+/// `node_modules` exposes two physical paths to `@takazudo/zfb`
+/// (top-level + nested inside zfb-runtime's private `node_modules`).
+/// The runtime builds the content runtime on one instance and the user
+/// `paths()` imports the other; because the view arrives as `paths(ctx)`,
+/// the `/__paths__/` endpoint must return 200 + a JSON list with both ids.
 #[cfg(feature = "direct-v8")]
 #[tokio::test]
 async fn paths_worker_resolves_collection_across_dual_zfb_instances() {
@@ -1254,17 +1254,20 @@ async fn paths_worker_resolves_collection_across_dual_zfb_instances() {
     write_paths_via_collection_fixture(project_root);
     let blog_dir = project_root.join("content/blog");
 
-    // Build a real ContentSnapshot from the fixture so the bundle's
-    // `__zfb_content_snapshot` literal carries the same data the
-    // build pipeline would inject.
+    // Build the snapshot (bundler compile input) and the index (embedded
+    // content data) the build pipeline would pass.
     let pipeline_spec = owned_pipeline_spec();
-    let snap =
-        build_snapshot_with_config(&[CollectionConfig::new("blog", &blog_dir)], &pipeline_spec)
-            .expect("build_snapshot from paths-dual fixture");
+    let collections = [CollectionConfig::new("blog", &blog_dir)];
+    let snap = build_snapshot_with_config(&collections, &pipeline_spec)
+        .expect("build_snapshot from paths-dual fixture");
     let snap_json = serde_json::to_string(&snap).expect("serialise snapshot");
+    let index_json = build_content_index(&collections)
+        .expect("build_content_index from paths-dual fixture")
+        .to_json()
+        .expect("serialise index");
     assert!(
-        snap_json.contains("alpha"),
-        "snapshot must contain the alpha slug; got: {snap_json}"
+        index_json.contains("\"alpha\""),
+        "index must contain the alpha id; got: {index_json}"
     );
 
     let Some(node_modules) = make_dual_zfb_node_modules() else {
@@ -1304,7 +1307,8 @@ async fn paths_worker_resolves_collection_across_dual_zfb_instances() {
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: Some(snap_json.clone()),
-        content_index_json: None,
+        content_index_json: Some(index_json.clone()),
+        runtime_content_collections: Default::default(),
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         // `node_modules_preserve_symlinks` is a no-op today (see
         // `crates/zfb-build/src/bundler.rs` field doc) — the bundler
@@ -1332,10 +1336,10 @@ async fn paths_worker_resolves_collection_across_dual_zfb_instances() {
     let out = bundle(input).expect("bundle should succeed for paths-dual fixture");
     let bundle_source = fs::read_to_string(&out.bundle_path).expect("read bundle.mjs");
 
-    // Spot-check: the snapshot literal made it into the bundle.
+    // Spot-check: the index literal made it into the bundle.
     assert!(
-        bundle_source.contains("alpha"),
-        "bundle.mjs must embed the snapshot literal containing 'alpha'; \
+        bundle_source.contains("__zfb_content_index") && bundle_source.contains("alpha"),
+        "bundle.mjs must embed the index literal containing 'alpha'; \
          got (first 500 chars):\n{}",
         &bundle_source[..bundle_source.len().min(500)],
     );
@@ -1369,18 +1373,6 @@ async fn paths_worker_resolves_collection_across_dual_zfb_instances() {
         resp.status, 200,
         "/__paths__/{route_key} must return 200; got status {} body: {body}",
         resp.status,
-    );
-
-    // Verify the dual-instance case did NOT regress: the throw from
-    // content.ts:308 is the bug we are guarding against. If it ever
-    // reappears, the body will contain this string and the status
-    // would have been 500 — the assertion above already fails first,
-    // but we also surface the throw text here in case future router
-    // edits start returning the throw with a 200.
-    assert!(
-        !body.contains("cannot load node:fs"),
-        "paths() must not throw 'cannot load node:fs' — that means the dual \
-         zfb/content instance broke the snapshot bridge again. body: {body}"
     );
 
     let json: serde_json::Value = serde_json::from_str(&body)

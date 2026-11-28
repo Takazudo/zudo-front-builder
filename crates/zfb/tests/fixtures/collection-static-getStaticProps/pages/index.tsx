@@ -1,16 +1,14 @@
-type Post = {
-  slug: string;
-  data: { title: string };
-};
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 
-export async function getStaticProps() {
-  const { getCollection } = await import("zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
+type PostData = { title: string };
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
   return { props: { posts, count: posts.length } };
 }
 
 type Props = {
-  posts: Post[];
+  posts: readonly EntryMeta<PostData>[];
   count: number;
 };
 
@@ -26,7 +24,7 @@ export default function HomePage({ posts, count }: Props) {
         <p data-testid="count">post-count:{count}</p>
         <ul>
           {posts.map((p) => (
-            <li key={p.slug}>{p.data.title}</li>
+            <li key={p.id}>{p.data.title}</li>
           ))}
         </ul>
       </body>

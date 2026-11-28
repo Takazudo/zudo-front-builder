@@ -10,9 +10,9 @@
  * whitespace / stripped chars emit nothing rather than a stray dash.
  *
  * ⚠️  These functions produce heading-anchor slugs (e.g. `"hello-world"`
- * for `<h2 id="hello-world">`).  They are **different** from
- * `_relPathToSlug` in `content.ts`, which converts a file-system relative
- * path into a URL slug for `CollectionEntry.slug`.
+ * for `<h2 id="hello-world">`).  They are **different** from content
+ * entry ids (`EntryMeta.id` in `@takazudo/zfb/content`), which the content
+ * indexer derives from an entry's path relative to its collection root.
  *
  * Parity is enforced by the shared fixture at
  * `crates/zfb-content/tests/fixtures/slugify-parity.json`, consumed by

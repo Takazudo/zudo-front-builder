@@ -1,9 +1,15 @@
-import { getCollection } from "@takazudo/zfb/content";
+import type { PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
 import defaultComponents from "../mdx-components";
 import { components as pageComponents } from "./_mdx-components";
 
-export default function HomePage() {
-  const post = getCollection("blog").find((entry) => entry.slug === "entry");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const meta = await content.get("blog", "entry");
+  return {
+    props: { post: meta ? await content.prepare(meta.ref) : undefined },
+  };
+}
+
+export default function HomePage({ post }: { post?: PreparedEntry }) {
   if (!post)
     return (
       <html>

@@ -406,7 +406,7 @@ pub struct BundlerInput {
     /// Optional JSON-serialized content snapshot to embed in the worker
     /// bundle. When `Some`, the bundler replaces the placeholder empty
     /// `{ collections: {} }` with the supplied JSON so the worker's
-    /// `getCollection(...)` calls resolve real content entries. When
+    /// `content.list(...)` calls resolve real content entries. When
     /// `None`, the placeholder is used (safe for builds where content
     /// collections are not needed or not yet built).
     ///
@@ -421,6 +421,10 @@ pub struct BundlerInput {
     /// empty index. `content_snapshot_json` stays the bundler's internal
     /// compile/skip-cache input and is never embedded.
     pub content_index_json: Option<String>,
+    /// Collections served at request time by the native host (#4900,
+    /// `lifetime: "runtime"`). Non-empty adds a `createHostRuntimeProvider`
+    /// named `runtime` to the generated entry's content runtime.
+    pub runtime_content_collections: Vec<String>,
     /// Optional directory to symlink into the shadow tree as
     /// `node_modules` before the native bundler runs. Useful in tests and
     /// tooling environments where the shadow tree (a tempdir) cannot
@@ -591,12 +595,12 @@ pub struct BundlerInput {
     /// every route to write static HTML.
     ///
     /// Additional side-effects when `Some`:
-    /// - `content_imports` is emptied for the entry — getCollection()
+    /// - `content_imports` is emptied for the entry — content.list()
     ///   bridge entries do not reach the runtime bundle. Combined with
     ///   the content snapshot suppression below, this drops MDX-derived
     ///   data (incl. inline image / blurhash data URIs) from the worker.
     /// - [`Self::content_snapshot_json`] is treated as if it were `None`,
-    ///   so `getCollection(...)` inside SSR routes resolves against an
+    ///   so `content.list(...)` inside SSR routes resolves against an
     ///   empty snapshot. Refine if a real consumer needs SSR-time content
     ///   access.
     pub worker_only_routes: Option<std::collections::BTreeSet<String>>,
@@ -805,6 +809,7 @@ impl BundlerInput {
             mock_bundle_output: None,
             content_snapshot_json,
             content_index_json: None,
+            runtime_content_collections: Default::default(),
             node_modules_dir: None,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -6604,7 +6609,7 @@ pub fn bundle_with_session(
         // Content imports + snapshot are intentionally dropped from the
         // runtime bundle slice; see field docs for the rationale and the
         // listed follow-up if/when an SSR route legitimately needs
-        // getCollection(...).
+        // content.list(...).
         entry_content_imports_for_write = &[];
         entry_index_for_write = None;
     } else {
@@ -6618,6 +6623,7 @@ pub fn bundle_with_session(
         entry_routes_for_write,
         &EntryModuleInputs {
             content_index_json: entry_index_for_write,
+            runtime_content_collections: &input.runtime_content_collections,
             content_imports: entry_content_imports_for_write,
             site: input.site.as_deref(),
             prefetch_disabled: input.prefetch_disabled,
@@ -11141,6 +11147,10 @@ struct ContentImport {
     /// `content/docs/getting-started/installation.mdx`). Used both as
     /// the `import` target string and as the deterministic sort key.
     shadow_rel_path: String,
+    /// Static representation (#4901) as `{ document, headings }` JSON when
+    /// the compiled module is eligible; such an entry is embedded as data
+    /// and its module is never imported into the SSR bundle.
+    static_json: Option<std::sync::Arc<str>>,
 }
 
 /// On-disk state of one source/dependency file captured at materialise
@@ -11615,9 +11625,13 @@ fn decide_content_bridge_import(
     // the snapshot↔bridge byte-for-byte invariant.
     let specifier =
         zfb_content::collection::maybe_strip_specifier_suffix(&compiled.specifier, strip_suffix);
+    let static_json = crate::static_document::static_document_from_module(&compiled.jsx_source)
+        .and_then(|prepared| serde_json::to_string(&prepared).ok())
+        .map(std::sync::Arc::<str>::from);
     ImportDecision::Bridge(ContentImport {
         specifier,
         shadow_rel_path,
+        static_json,
     })
 }
 
@@ -11696,7 +11710,7 @@ fn materialise_collection(
     // shared `CollectionFilter` MUST match `CollectionConfig::*` on the
     // snapshot side byte-for-byte — both surfaces feed the same JSON
     // bridge, so any divergence in which files survive (or which slug
-    // each gets) silently turns every consumer-side `getCollection` /
+    // each gets) silently turns every consumer-side `content.list` /
     // `<Content />` lookup into a `<pre data-zfb-content-fallback>`
     // block.
     let filter = zfb_content::collection::CollectionFilter::new(include, exclude, id_strip_suffix)
@@ -14590,6 +14604,8 @@ struct EntryModuleInputs<'a> {
     /// Metadata-only content index JSON (#4900) —
     /// `zfb_content::content_index::ContentIndex::to_json`.
     content_index_json: Option<&'a str>,
+    /// Runtime collections (#4900) served by the native host provider.
+    runtime_content_collections: &'a [String],
     content_imports: &'a [ContentImport],
     site: Option<&'a str>,
     prefetch_disabled: bool,
@@ -14781,6 +14797,9 @@ fn write_entry_module(
     // module; its `.default` is the `MDXContent({components}) → JSX`
     // function the JS-side `<entry.Content>` invokes.
     for (idx, ci) in content_imports.iter().enumerate() {
+        if ci.static_json.is_some() {
+            continue;
+        }
         writeln!(
             &mut src,
             "import * as __zfb_content_{idx} from \"./{path}\";",
@@ -14826,12 +14845,9 @@ fn write_entry_module(
     //     the module thunk returns the already-loaded namespace (no
     //     code splitting today; the bundler emits everything in one
     //     ESM file).
-    //   - `contentSnapshot`: a placeholder empty snapshot. Wave 2 will
-    //     embed the real snapshot here so user pages calling
-    //     `getCollection(...)` resolve from memory; until then,
-    //     content-using pages must still be authored to handle an
-    //     empty snapshot. The wrapper is emitted unconditionally so
-    //     embedded V8 host boot is decoupled from the snapshot deliverable.
+    //   - `content`: the content runtime built from the embedded
+    //     metadata index, static documents and lazy executable modules
+    //     (#4900/#4901); an empty index when the project has none.
     // -----------------------------------------------------------------
     // The `__zfb_pages` array feeds Hono's router via `createPageRouter`.
     // Hono uses `:param` / `:param{.+}` syntax for dynamic segments, not
@@ -14944,7 +14960,8 @@ fn write_entry_module(
             serde_json::from_str::<serde_json::Value>(json)
                 .ok()
                 .filter(|v| {
-                    v.get("collections").is_some_and(serde_json::Value::is_object)
+                    v.get("collections")
+                        .is_some_and(serde_json::Value::is_object)
                         && v.get("sources").is_some_and(serde_json::Value::is_object)
                         && v.get("revision").is_some_and(serde_json::Value::is_string)
                 })
@@ -14953,31 +14970,53 @@ fn write_entry_module(
         .unwrap_or(r#"{ "revision": "s0", "collections": {}, "sources": {} }"#);
     writeln!(&mut src, "const __zfb_content_index = {index_literal};").unwrap();
     let mut modules_by_collection: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
+    let mut documents_by_collection: BTreeMap<String, Vec<(String, &str)>> = BTreeMap::new();
     for (idx, ci) in content_imports.iter().enumerate() {
         if let Some((collection, id)) = content_specifier_key(&ci.specifier) {
-            modules_by_collection
-                .entry(collection)
-                .or_default()
-                .push((id, idx));
+            match &ci.static_json {
+                Some(json) => documents_by_collection
+                    .entry(collection)
+                    .or_default()
+                    .push((id, json)),
+                None => modules_by_collection
+                    .entry(collection)
+                    .or_default()
+                    .push((id, idx)),
+            }
         }
     }
-    src.push_str("const __zfb_content_modules = {\n");
-    for (collection, ids) in &modules_by_collection {
+    src.push_str("const __zfb_content_documents = {\n");
+    for (collection, docs) in &documents_by_collection {
         writeln!(&mut src, "  {}: {{", json_str(collection)).unwrap();
-        for (id, idx) in ids {
-            writeln!(
-                &mut src,
-                "    {}: () => __zfb_content_{idx},",
-                json_str(id)
-            )
-            .unwrap();
+        for (id, json) in docs {
+            writeln!(&mut src, "    {}: {json},", json_str(id)).unwrap();
         }
         src.push_str("  },\n");
     }
     src.push_str("};\n");
-    src.push_str(
-        "const __zfb_content = createContentRuntime({ providers: [createSnapshotProvider({ ...__zfb_content_index, modules: __zfb_content_modules })] });\n\n",
-    );
+    src.push_str("const __zfb_content_modules = {\n");
+    for (collection, ids) in &modules_by_collection {
+        writeln!(&mut src, "  {}: {{", json_str(collection)).unwrap();
+        for (id, idx) in ids {
+            writeln!(&mut src, "    {}: () => __zfb_content_{idx},", json_str(id)).unwrap();
+        }
+        src.push_str("  },\n");
+    }
+    src.push_str("};\n");
+    if inputs.runtime_content_collections.is_empty() {
+        src.push_str(
+            "const __zfb_content = createContentRuntime({ providers: [createSnapshotProvider({ ...__zfb_content_index, documents: __zfb_content_documents, modules: __zfb_content_modules })] });\n\n",
+        );
+    } else {
+        let names = serde_json::to_string(inputs.runtime_content_collections)
+            .expect("collection names serialize");
+        writeln!(
+            &mut src,
+            "import {{ createHostRuntimeProvider }} from \"{ZFB_CONTENT_SPECIFIER}\";\n\
+             const __zfb_content = createContentRuntime({{ providers: [createSnapshotProvider({{ ...__zfb_content_index, documents: __zfb_content_documents, modules: __zfb_content_modules }}), createHostRuntimeProvider({{ name: \"runtime\", collections: {names} }})] }});\n"
+        )
+        .unwrap();
+    }
 
     src.push_str("const __zfb_router = createPageRouter({\n");
     src.push_str("  pages: __zfb_pages,\n");
@@ -19187,6 +19226,7 @@ mod tests {
             mock_bundle_output: Some("// mock bundle\nexport const routes = {};\n".to_string()),
             content_snapshot_json: None,
             content_index_json: None,
+            runtime_content_collections: Default::default(),
             node_modules_dir: None,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -19321,6 +19361,7 @@ mod tests {
                 &routes,
                 &EntryModuleInputs {
                     content_index_json: None,
+                    runtime_content_collections: Default::default(),
                     content_imports: &[],
                     site: None,
                     prefetch_disabled: false,
@@ -19370,6 +19411,7 @@ mod tests {
             &routes,
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19438,31 +19480,40 @@ mod tests {
     }
 
     #[test]
-    fn entry_module_emits_content_bridge_for_provided_imports() {
-        // #506 acceptance: when the bundler hands `write_entry_module`
-        // a non-empty `content_imports`, the synthetic `entry.mjs`
-        // must (a) emit one `import * as __zfb_content_<i>` line per
-        // entry, (b) populate a `__zfb_content_modules` Map keyed on
-        // BOTH the hash-bearing and hash-stripped specifier forms,
-        // and (c) install `globalThis.__zfb.content.get(...)` BEFORE
-        // `createPageRouter` so the very first SSR call sees the map.
+    fn entry_module_emits_content_runtime_for_provided_imports() {
+        // #4900: the synthetic `entry.mjs` embeds the metadata-only index,
+        // registers each executable compiled entry module lazily as
+        // `modules[collection][id]`, embeds each static document as
+        // `documents[collection][id]` without importing its module, and hands
+        // the resulting runtime to `createPageRouter` as `content`.
         let tmp = tempfile::tempdir().unwrap();
         let shadow = tmp.path();
         let imports = vec![
             ContentImport {
                 specifier: "mdx://docs/intro#abc12345".to_string(),
                 shadow_rel_path: "content/docs/intro.mdx".to_string(),
+                static_json: None,
             },
             ContentImport {
                 specifier: "mdx://docs-ja/intro#def67890".to_string(),
                 shadow_rel_path: "content/docs-ja/intro.mdx".to_string(),
+                static_json: None,
+            },
+            ContentImport {
+                specifier: "mdx://docs/plain#0123abcd".to_string(),
+                shadow_rel_path: "content/docs/plain.md".to_string(),
+                static_json: Some(std::sync::Arc::from(
+                    r#"{"document":{"children":["STATIC-PLAIN"]},"headings":[]}"#,
+                )),
             },
         ];
+        let index = r#"{"revision":"s1","collections":{"docs":[{"id":"intro","data":{"title":"INDEX-TITLE"}}]},"sources":{"files":{"revision":"s1"}}}"#;
         write_entry_module(
             shadow,
             &[],
             &EntryModuleInputs {
-                content_index_json: None,
+                content_index_json: Some(index),
+                runtime_content_collections: Default::default(),
                 content_imports: &imports,
                 site: None,
                 prefetch_disabled: false,
@@ -19477,7 +19528,14 @@ mod tests {
 
         let body = fs::read_to_string(shadow.join(SHADOW_ENTRY_FILENAME)).unwrap();
 
-        // Per-import namespace import lines.
+        assert!(
+            body.contains(
+                "import { createContentRuntime, createSnapshotProvider } from \"@takazudo/zfb/content\";"
+            ),
+            "missing content runtime import; got:\n{body}"
+        );
+
+        // Executable entries keep their namespace imports.
         assert!(
             body.contains("import * as __zfb_content_0 from \"./content/docs/intro.mdx\";"),
             "missing __zfb_content_0 import; got:\n{body}"
@@ -19486,55 +19544,102 @@ mod tests {
             body.contains("import * as __zfb_content_1 from \"./content/docs-ja/intro.mdx\";"),
             "missing __zfb_content_1 import; got:\n{body}"
         );
-
-        // Bridge map carries both hash-bearing and no-hash keys.
+        // A static document is embedded as data, never imported.
         assert!(
-            body.contains("[\"mdx://docs/intro#abc12345\", __zfb_content_0.default]"),
-            "hash-bearing key for entry 0 missing; got:\n{body}"
-        );
-        assert!(
-            body.contains("[\"mdx://docs/intro\", __zfb_content_0.default]"),
-            "no-hash key for entry 0 missing; got:\n{body}"
-        );
-        assert!(
-            body.contains("[\"mdx://docs-ja/intro#def67890\", __zfb_content_1.default]"),
-            "hash-bearing key for entry 1 missing; got:\n{body}"
-        );
-        assert!(
-            body.contains("[\"mdx://docs-ja/intro\", __zfb_content_1.default]"),
-            "no-hash key for entry 1 missing; got:\n{body}"
+            !body.contains("__zfb_content_2") && !body.contains("content/docs/plain.md"),
+            "a static document must not import its compiled module; got:\n{body}"
         );
 
-        // Bridge installer assigns onto `globalThis.__zfb.content`.
+        // The index is embedded verbatim.
         assert!(
-            body.contains("globalThis.__zfb = globalThis.__zfb ?? {};"),
-            "missing globalThis.__zfb namespacing; got:\n{body}"
+            body.contains(&format!("const __zfb_content_index = {index};")),
+            "index literal missing; got:\n{body}"
         );
+
+        // Static documents keyed by collection then id.
         assert!(
             body.contains(
-                "globalThis.__zfb.content = { get: (spec) => __zfb_content_modules.get(spec) };"
+                "const __zfb_content_documents = {\n  \"docs\": {\n    \"plain\": {\"document\":{\"children\":[\"STATIC-PLAIN\"]},\"headings\":[]},\n  },\n};"
             ),
-            "missing globalThis.__zfb.content installer; got:\n{body}"
+            "documents map must be keyed by collection then id; got:\n{body}"
         );
 
-        // The installer must run BEFORE createPageRouter is constructed.
-        let bridge_idx = body
-            .find("globalThis.__zfb.content = ")
-            .expect("bridge install line present");
+        // Executable modules keyed by collection then id, registered lazily.
+        assert!(
+            body.contains(
+                "const __zfb_content_modules = {\n  \"docs\": {\n    \"intro\": () => __zfb_content_0,\n  },\n  \"docs-ja\": {\n    \"intro\": () => __zfb_content_1,\n  },\n};"
+            ),
+            "modules map must be keyed by collection then id; got:\n{body}"
+        );
+
+        assert!(
+            body.contains(
+                "const __zfb_content = createContentRuntime({ providers: [createSnapshotProvider({ ...__zfb_content_index, documents: __zfb_content_documents, modules: __zfb_content_modules })] });"
+            ),
+            "missing content runtime construction; got:\n{body}"
+        );
+        assert!(
+            body.contains("  content: __zfb_content,\n"),
+            "createPageRouter must receive the content runtime; got:\n{body}"
+        );
+        let runtime_idx = body
+            .find("const __zfb_content = createContentRuntime(")
+            .expect("runtime construction present");
         let router_idx = body
             .find("createPageRouter({")
             .expect("createPageRouter call present");
         assert!(
-            bridge_idx < router_idx,
-            "bridge installer must precede createPageRouter; bridge at {bridge_idx}, router at {router_idx}"
+            runtime_idx < router_idx,
+            "content runtime must be built before createPageRouter; runtime at {runtime_idx}, router at {router_idx}"
+        );
+
+        // No ambient content global.
+        assert!(
+            !body.contains("globalThis.__zfb.content"),
+            "entry.mjs must not install a content global; got:\n{body}"
         );
     }
 
     #[test]
-    fn entry_module_omits_content_bridge_when_no_imports() {
-        // No collections → no bridge installer (back-compat: legacy
-        // builds with an empty content_dir keep producing a clean
-        // `entry.mjs` without the bridge symbols).
+    fn entry_module_adds_host_runtime_provider_for_runtime_collections() {
+        // #4900 — `lifetime: "runtime"` collections are served by the native
+        // host, so the entry adds a host provider beside the snapshot one.
+        let tmp = tempfile::tempdir().unwrap();
+        let runtime = vec!["notes".to_string(), "drafts".to_string()];
+        write_entry_module(
+            tmp.path(),
+            &[],
+            &EntryModuleInputs {
+                content_index_json: None,
+                runtime_content_collections: &runtime,
+                content_imports: &[],
+                site: None,
+                prefetch_disabled: false,
+                emit_render_artifacts: false,
+                mdx_components_import_spec: None,
+                base_prefix: None,
+                dev_trailing_slash_dispatch: false,
+                ssr_assets: None,
+            },
+        )
+        .unwrap();
+        let body = fs::read_to_string(tmp.path().join(SHADOW_ENTRY_FILENAME)).unwrap();
+        assert!(
+            body.contains("import { createHostRuntimeProvider } from \"@takazudo/zfb/content\";"),
+            "missing host provider import; got:\n{body}"
+        );
+        assert!(
+            body.contains(
+                "createHostRuntimeProvider({ name: \"runtime\", collections: [\"notes\",\"drafts\"] })] });"
+            ),
+            "missing host runtime provider; got:\n{body}"
+        );
+    }
+
+    #[test]
+    fn entry_module_emits_empty_content_runtime_when_no_imports() {
+        // No collections → an empty index, empty document and module maps,
+        // no per-entry imports, and still a content runtime for the router.
         let tmp = tempfile::tempdir().unwrap();
         let shadow = tmp.path();
         write_entry_module(
@@ -19542,6 +19647,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19556,12 +19662,27 @@ mod tests {
 
         let body = fs::read_to_string(shadow.join(SHADOW_ENTRY_FILENAME)).unwrap();
         assert!(
-            !body.contains("__zfb_content_modules"),
-            "no imports → no bridge map; got:\n{body}"
+            !body.contains("import * as __zfb_content_"),
+            "no imports → no per-entry imports; got:\n{body}"
         );
         assert!(
+            body.contains(
+                "const __zfb_content_index = { \"revision\": \"s0\", \"collections\": {}, \"sources\": {} };"
+            ),
+            "no index → the empty index; got:\n{body}"
+        );
+        assert!(
+            body.contains("const __zfb_content_documents = {\n};"),
+            "no imports → empty documents map; got:\n{body}"
+        );
+        assert!(
+            body.contains("const __zfb_content_modules = {\n};"),
+            "no imports → empty modules map; got:\n{body}"
+        );
+        assert!(body.contains("  content: __zfb_content,\n"), "{body}");
+        assert!(
             !body.contains("globalThis.__zfb.content"),
-            "no imports → no bridge installer; got:\n{body}"
+            "entry.mjs must not install a content global; got:\n{body}"
         );
     }
 
@@ -19571,7 +19692,7 @@ mod tests {
     fn entry_module_emits_site_setter_when_some() {
         // When `site` is `Some`, the entry module must emit
         // `globalThis.__zfb.site = <json-encoded-url>` BEFORE the
-        // content bridge and `createPageRouter` so any SSR call to
+        // content runtime and `createPageRouter` so any SSR call to
         // `globalThis.__zfb.site` sees the value from the first request.
         let tmp = tempfile::tempdir().unwrap();
         let shadow = tmp.path();
@@ -19580,6 +19701,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: Some("https://example.com"),
                 prefetch_disabled: false,
@@ -19630,6 +19752,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19663,6 +19786,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: true,
@@ -19713,6 +19837,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19746,6 +19871,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19796,6 +19922,7 @@ mod tests {
         fs::create_dir_all(&on).unwrap();
         let inputs = |emit_render_artifacts: bool| EntryModuleInputs {
             content_index_json: None,
+            runtime_content_collections: Default::default(),
             content_imports: &[],
             site: Some("https://example.com"),
             prefetch_disabled: true,
@@ -19837,6 +19964,7 @@ mod tests {
     fn base_entry_inputs(base_prefix: Option<&str>) -> EntryModuleInputs<'_> {
         EntryModuleInputs {
             content_index_json: None,
+            runtime_content_collections: Default::default(),
             content_imports: &[],
             site: None,
             prefetch_disabled: false,
@@ -20127,6 +20255,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20184,6 +20313,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[], // zero content imports
                 site: None,
                 prefetch_disabled: false,
@@ -20201,11 +20331,11 @@ mod tests {
             body.contains("globalThis.__zfb.mdxComponents = __zfb_mdx_components;"),
             "mdxComponents installer must be emitted with zero content imports; got:\n{body}"
         );
-        // The content bridge installer is gated on content_imports and must
-        // stay absent — proving the two installers are independent.
+        // Content entry imports are gated on content_imports and must stay
+        // absent — proving the installer is independent of content.
         assert!(
-            !body.contains("globalThis.__zfb.content = "),
-            "content bridge installer must NOT appear with zero content imports; got:\n{body}"
+            !body.contains("import * as __zfb_content_"),
+            "no content entry import may appear with zero content imports; got:\n{body}"
         );
     }
 
@@ -20221,6 +20351,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20265,6 +20396,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20530,6 +20662,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &imports,
                 site: None,
                 prefetch_disabled: false,
@@ -24341,6 +24474,7 @@ mod tests {
             &[],
             &EntryModuleInputs {
                 content_index_json: None,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -24362,16 +24496,17 @@ mod tests {
         assert!(body.contains("const __zfb_pages = [\n];"));
     }
 
-    /// Helper: emit `entry.mjs` with a given snapshot string and return
-    /// the snapshot literal embedded in the generated source.
-    fn entry_module_snapshot_literal(snapshot: Option<&str>) -> String {
+    /// Helper: emit `entry.mjs` with a given content index string and
+    /// return the index literal embedded in the generated source.
+    fn entry_module_index_literal(index: Option<&str>) -> String {
         let tmp = tempfile::tempdir().unwrap();
         let shadow = tmp.path();
         write_entry_module(
             shadow,
             &[],
             &EntryModuleInputs {
-                content_index_json: snapshot,
+                content_index_json: index,
+                runtime_content_collections: Default::default(),
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -24385,8 +24520,8 @@ mod tests {
         .unwrap();
         let body = fs::read_to_string(shadow.join(SHADOW_ENTRY_FILENAME)).unwrap();
         // Pull just the assignment line so the assertion is precise.
-        let prefix = "const __zfb_content_snapshot = ";
-        let idx = body.find(prefix).expect("snapshot literal assignment");
+        let prefix = "const __zfb_content_index = ";
+        let idx = body.find(prefix).expect("index literal assignment");
         let after = &body[idx + prefix.len()..];
         // The line ends with `;\n`. Strip from the first `;` onward.
         let end = after.find(';').expect("statement terminator");
@@ -24394,47 +24529,51 @@ mod tests {
     }
 
     #[test]
-    fn snapshot_literal_falls_back_when_json_is_malformed() {
-        // M3: validation must reject bare-syntax JSON values that aren't
-        // objects with a `collections` field. Each of these would crash
-        // `getCollection` at request time, so the bundler swaps in the
-        // safe empty-snapshot literal instead.
-        for malformed in &["null", "42", "[]", "\"string\"", "{}", "{ \"foo\": 1 }"] {
-            let literal = entry_module_snapshot_literal(Some(malformed));
+    fn index_literal_falls_back_when_json_is_malformed() {
+        // Validation must reject JSON values that are not objects with a
+        // `collections` object, a `sources` object and a `revision` string.
+        // Each would break the snapshot provider at request time, so the
+        // bundler swaps in the empty index instead.
+        const EMPTY: &str = "{ \"revision\": \"s0\", \"collections\": {}, \"sources\": {} }";
+        for malformed in &[
+            "null",
+            "42",
+            "[]",
+            "\"string\"",
+            "{}",
+            "{ \"foo\": 1 }",
+            "{\"collections\":{}}",
+            "{\"collections\":{},\"sources\":{}}",
+            "{\"collections\":{},\"sources\":{},\"revision\":1}",
+            "{\"collections\":[],\"sources\":{},\"revision\":\"s1\"}",
+        ] {
+            let literal = entry_module_index_literal(Some(malformed));
             assert_eq!(
-                literal, "{ \"collections\": {} }",
-                "malformed snapshot {malformed:?} should fall back to empty; got {literal:?}"
+                literal, EMPTY,
+                "malformed index {malformed:?} should fall back to empty; got {literal:?}"
             );
         }
         // Truly invalid JSON also falls back.
-        let literal = entry_module_snapshot_literal(Some("not json at all"));
-        assert_eq!(literal, "{ \"collections\": {} }");
+        let literal = entry_module_index_literal(Some("not json at all"));
+        assert_eq!(literal, EMPTY);
     }
 
     #[test]
-    fn snapshot_literal_preserves_valid_snapshot() {
-        // A well-formed snapshot — a top-level object with a
-        // `collections` object — must round-trip through the validator
-        // unchanged so the worker sees the real content map.
-        let valid = r#"{"collections":{"blog":[{"slug":"hello","frontmatter":{"title":"Hello"},"body":"","module_specifier":"mdx://blog/hello","rel_path":"hello.mdx"}]}}"#;
-        let literal = entry_module_snapshot_literal(Some(valid));
+    fn index_literal_preserves_valid_index() {
+        // A well-formed index must round-trip through the validator
+        // unchanged so the worker sees the real metadata.
+        let valid = r#"{"revision":"s1","collections":{"blog":[{"id":"hello","data":{"title":"Hello"},"format":"md","path":"hello.md"}]},"sources":{"files":{"revision":"s1"}}}"#;
+        let literal = entry_module_index_literal(Some(valid));
         assert_eq!(literal, valid);
     }
 
     #[test]
-    fn snapshot_literal_falls_back_when_collections_is_not_object() {
-        // The `collections` field exists but is the wrong shape (an
-        // array). The validator must still reject — the runtime indexes
-        // collections by name, so an array would crash.
-        let bad = r#"{"collections":["a","b"]}"#;
-        let literal = entry_module_snapshot_literal(Some(bad));
-        assert_eq!(literal, "{ \"collections\": {} }");
-    }
-
-    #[test]
-    fn snapshot_literal_uses_empty_when_input_is_none() {
-        let literal = entry_module_snapshot_literal(None);
-        assert_eq!(literal, "{ \"collections\": {} }");
+    fn index_literal_uses_empty_when_input_is_none() {
+        let literal = entry_module_index_literal(None);
+        assert_eq!(
+            literal,
+            "{ \"revision\": \"s0\", \"collections\": {}, \"sources\": {} }"
+        );
     }
 
     #[test]
@@ -25409,6 +25548,7 @@ mod tests {
             mock_bundle_output: None,
             content_snapshot_json: None,
             content_index_json: None,
+            runtime_content_collections: Default::default(),
             node_modules_dir: nm_dir,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -29391,10 +29531,10 @@ mod tests {
     /// this file. Level: 1 (unit — real call site, mocked subprocess).
     ///
     /// Still NOT covered by this test (or any other in this file): the
-    /// entry-module bridge-map keying and the JS-side runtime lookup
-    /// (`globalThis.__zfb.content.get(specifier)` in
-    /// `packages/zfb/src/content.ts`) that decide whether a *registered*
-    /// bridge import is actually reachable at request time — that seam
+    /// JS-side snapshot provider lookup (`modules[collection][id]`, reached
+    /// through `ctx.content.prepare(ref)` in
+    /// `packages/zfb/src/content-view.ts`) that decides whether a
+    /// *registered* import is actually reachable at request time — that seam
     /// needs a real V8/esbuild render pass, out of scope for this
     /// mocked-subprocess unit test.
     #[test]

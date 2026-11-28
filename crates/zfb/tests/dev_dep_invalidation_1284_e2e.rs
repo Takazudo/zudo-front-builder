@@ -563,23 +563,20 @@ async fn e2e_src_component_edit_rerenders_route() {
     fs::write(
         root.join("pages/index.tsx"),
         r#"
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 import { SharedNote } from "../components/shared-note";
 import { Widget } from "../src/components/Widget";
 
-type Post = {
-  slug: string;
-  data: { title: string };
-};
+type PostData = { title: string };
 
-export async function getStaticProps() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
-  const sorted = [...posts].sort((a, b) => a.slug.localeCompare(b.slug));
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  const sorted = [...posts].sort((a, b) => a.id.localeCompare(b.id));
   return { props: { posts: sorted } };
 }
 
 type Props = {
-  posts: Post[];
+  posts: EntryMeta<PostData>[];
 };
 
 export default function HomePage({ posts }: Props) {
@@ -595,8 +592,8 @@ export default function HomePage({ posts }: Props) {
         <Widget />
         <ul>
           {posts.map((post) => (
-            <li key={post.slug}>
-              <a href={`/posts/${post.slug}`}>{post.data.title}</a>
+            <li key={post.id}>
+              <a href={`/posts/${post.id}`}>{post.data.title}</a>
             </li>
           ))}
         </ul>
@@ -1130,23 +1127,20 @@ async fn e2e_new_utility_class_in_component_is_emitted() {
     fs::write(
         root.join("pages/index.tsx"),
         r#"
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 import { SharedNote } from "../components/shared-note";
 import { CardWidget } from "../src/components/CardWidget";
 
-type Post = {
-  slug: string;
-  data: { title: string };
-};
+type PostData = { title: string };
 
-export async function getStaticProps() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
-  const sorted = [...posts].sort((a, b) => a.slug.localeCompare(b.slug));
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  const sorted = [...posts].sort((a, b) => a.id.localeCompare(b.id));
   return { props: { posts: sorted } };
 }
 
 type Props = {
-  posts: Post[];
+  posts: EntryMeta<PostData>[];
 };
 
 export default function HomePage({ posts }: Props) {
@@ -1162,8 +1156,8 @@ export default function HomePage({ posts }: Props) {
         <CardWidget />
         <ul>
           {posts.map((post) => (
-            <li key={post.slug}>
-              <a href={`/posts/${post.slug}`}>{post.data.title}</a>
+            <li key={post.id}>
+              <a href={`/posts/${post.id}`}>{post.data.title}</a>
             </li>
           ))}
         </ul>

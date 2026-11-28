@@ -37,8 +37,11 @@ type PathEntry<P = Record<string, unknown>> = {
   props?: P;
 };
 
-export function paths(): PathEntry[] | Promise<PathEntry[]>;
+export function paths(ctx: PathsContext): PathEntry[] | Promise<PathEntry[]>;
 ```
+
+`ctx.content` は、この評価のために取得された[コンテンツビュー](../api/get-collection.mdx)です。
+コレクションのメタデータの列挙に使い、本文の準備は後の `getStaticProps()` で行います。
 
 - `params` のキーは、ファイル名の角かっこ内の名前と一致する必要があります。
   `[slug].tsx` ならキーは `slug` です。`[lang]/[slug].tsx` なら `lang` と
@@ -85,30 +88,42 @@ entrypoint を並行して用意する必要はありません。ファイルシ
 
 ## ブログ記事ページ
 
-`paths()` の典型的な用途は、コンテンツコレクションから slug を列挙する
-ことです。
+`paths()` の典型的な用途は、コンテンツコレクションから id を列挙し、
+マッチしたエントリを `getStaticProps()` で準備することです。
 
 ```tsx
 // pages/blog/[slug].tsx
-import { getCollection } from "zfb/content";
+import { defaultComponents } from "@takazudo/zfb";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-export const frontmatter = { title: "Blog post" };
+type PostData = { title: string };
 
-export function paths() {
-  const posts = getCollection("blog");
-  return posts.map((post) => ({
-    params: { slug: post.slug },
-    props: { title: post.data.title },
-  }));
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", PostData>("blog"); // メタデータのみ
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
 }
 
-export default function BlogPost({ params, title }) {
-  const post = getCollection("blog").find((e) => e.slug === params.slug);
-  if (!post) return <p>Not found.</p>;
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } };
+}
+
+export default function BlogPost({
+  post,
+  prepared,
+}: {
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
+}) {
   return (
     <article>
-      <h2>{title}</h2>
-      <post.Content />
+      <h2>{post.data.title}</h2>
+      <prepared.Content components={{ ...defaultComponents }} />
     </article>
   );
 }
@@ -116,16 +131,17 @@ export default function BlogPost({ params, title }) {
 
 いくつか注目すべき点があります。
 
-- `getCollection` は同期的です。完全なコンテンツのスナップショットは、
-  どの TSX が実行されるよりも前に Rust 側で事前構築されています。そのため、
-  この例では `async` は不要です。ルート列挙に async module loading や
-  Promise を返す別のヘルパーが必要な場合は、`export async function paths()` を使ってください。
-- `params.slug` が URL に現れるものです。`slug: "hello-zfb"` の記事は
+- `content.list()` が返すのはメタデータだけです。そのためすべての記事を
+  列挙するコストは frontmatter インデックス 1 回分で、記事ごとにコンパイル
+  済みドキュメントを用意することはありません。`content.prepare()` は本文の
+  ための明示的なステップで、実際にレンダリングされるページについて 1 回だけ
+  実行されます。
+- `params.slug` が URL に現れるものです。`id: "hello-zfb"` の記事は
   `/blog/hello-zfb` になります。
-- `title` は — `props` に入れた他のキーと同様に — エンジンにとって
-  不透明です。`props` というキーの下にネストされるのではなく、上で
-  説明したとおり `params` と並んでコンポーネントのトップレベル props
-  に展開されて届きます。シリアライズ可能なものなら何でも入れられます。
+- `post` は — `props` に入れた他のキーと同様に — 上で説明したとおり
+  `params` と並んでコンポーネントのトップレベル props に展開されて届きます。
+  `getStaticProps()` も同じマッチしたエントリを `ctx.props`（`{ params, post }`）
+  として受け取り、返した props はコンポーネントが呼ばれる前にその上に展開されます。
 
 ## キャッチオール: ツリー全体のドキュメントページ
 
@@ -135,30 +151,31 @@ export default function BlogPost({ params, title }) {
 
 ```tsx
 // pages/docs/[...slug].tsx
-import { getCollection } from "zfb/content";
+import type { EntryMeta, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
 
-export const frontmatter = { title: "Docs" };
-
-export function paths() {
-  const entries = getCollection("docs");
+export async function paths({ content }: PathsContext) {
+  const entries = await content.list("docs");
   return entries.map((entry) => ({
-    // entry.slug looks like "guides/setup" or "architecture/routing"
-    params: { slug: entry.slug.split("/") },
+    // entry.id looks like "guides/setup" or "architecture/routing"
+    params: { slug: entry.id.split("/") },
+    props: { entry },
   }));
 }
 
-export default function DocsPage({ params }) {
-  const slugPath = params.slug.join("/");
-  const entry = getCollection("docs").find((e) => e.slug === slugPath);
-  if (!entry) return <p>Not found.</p>;
-  return <entry.Content />;
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { entry } = props as { entry: EntryMeta };
+  return { props: { prepared: await content.prepare(entry.ref) } };
+}
+
+export default function DocsPage({ prepared }) {
+  return <prepared.Content />;
 }
 ```
 
 `/docs/architecture/routing` は `params.slug === ["architecture", "routing"]` で
 マッチします。`/docs/guides/setup` は `params.slug === ["guides", "setup"]`
-でマッチします。エントリをスラッシュ区切りの形で検索する必要があるときは、
-ルーターがその形（`slug.join("/")`）を再構築します。
+でマッチします。エントリを `props` で運ぶので、ページが `slug.join("/")` で
+コレクションを検索し直す必要はありません。
 
 ## 静的・動的・キャッチオール — どう組み合わさるか
 
@@ -186,15 +203,18 @@ export default function DocsPage({ params }) {
   するには、ファイルをオプショナル形（`[[...slug]]`）にリネームし、
   明示的に `{ params: { slug: [] } }` エントリを返してください。`[""]` と
   `""` はどちらの形でも無効のままです。
-- `paths()` は **同期的にも async にも** できます。コンテンツのスナップショット全体は、どの
-  ページが評価されるよりも前に読み込まれるため、コンテンツだけのルートはたいてい同期のままで
-  十分です。Promise を返す `paths()` export もサポートされています。結果は純粋なデータで
-  決定論的に保ってください。ルーターはレンダーのはるか前、ルート列挙の段階でこれを呼び出します。
-- ルート列挙はルートごと・ビルドごとに 1 回だけ行われます。静的にリテラルな
-  `paths` の結果はモジュールを実行せずに読み取れます。実行時の `paths()` の結果は
-  1 回評価され、その後メモ化されて同じルートテンプレートからレンダリングされる
-  すべてのページで再利用されます。`paths()` 内のエントリごとの処理（コレクションの
-  マッピングなど）は安全で、出力 URL ごとに繰り返されることはありません。
+- `paths()` は **同期的にも async にも** できます。コンテンツの読み取りは非同期
+  （`await ctx.content.list(...)`）なので、コレクションを列挙するルートは `async` 関数に
+  なります。結果は決定論的に保ってください。ルーターはレンダーのはるか前、ルート列挙の段階で
+  これを呼び出します。また、扱うのはメタデータだけにして、本文の準備は `getStaticProps()` で
+  行ってください。
+- 静的にリテラルな `paths` の結果はモジュールを実行せずに読み取れます。実行時の
+  `paths()` の結果は **（ルート, ビューのリビジョン）** ごとにメモ化され、ソースが
+  変わらない間はそのルートからレンダリングされるすべてのページで再利用されます。
+  `paths()` 内のエントリごとの処理（コレクションのマッピングなど）は安全で、出力 URL
+  ごとに繰り返されることはありません。ランタイムコレクション（`lifetime: "runtime"`、
+  リクエスト時のルート専用）が新しいリビジョンをコミットすると、次のリクエストで
+  リビルドなしに `paths()` が再評価されます。
 - 同じテンプレートに解決される 2 つのルートは、ビルド時に
   `RouterError::AmbiguousRoute` を発生させます。また、2 つのルートが
   パラメータ名だけ異なり、同じ URL にマッチする場合（たとえば
@@ -216,9 +236,9 @@ export default function DocsPage({ params }) {
 
 - [Routing](./routing.mdx) — 静的ルートの基礎。
 - [Content Collections](./content-collections.mdx) — ほとんどの
-  `paths()` 呼び出しがデータソースとして参照するもの。同期的な
-  `getCollection` / `getEntry` API についても解説しています。
-- [静的ルートの props](../api/meta-export.mdx#getstaticprops) —
-  `paths()` は動的ルート・キャッチオールルートの URL を列挙するもの
-  で、`getStaticProps()` はそれに相当する、角かっこの区切りを持たない
-  単一の静的ルートがビルド時データを必要とする場合の仕組みです。
+  `paths()` 呼び出しがデータソースとして参照するもの。
+- [コンテンツビュー](../api/get-collection.mdx) — `paths()` と
+  `getStaticProps()` が読み取る `ctx.content` API。
+- [`getStaticProps()`](../api/meta-export.mdx#getstaticprops) — 静的ルートと
+  動的ルートの両方で実行され、マッチした `paths()` エントリを `ctx.props`
+  として受け取る非同期のページデータ処理ステップ。

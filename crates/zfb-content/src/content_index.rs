@@ -272,7 +272,11 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         write(tmp.path(), "a.md", "---\ntitle: A\n---\n# Hi\n");
         // A body the MDX compiler would reject: indexing must not care.
-        write(tmp.path(), "nested/b.mdx", "---\ntitle: B\n---\n{ unclosed\n");
+        write(
+            tmp.path(),
+            "nested/b.mdx",
+            "---\ntitle: B\n---\n{ unclosed\n",
+        );
         write(tmp.path(), "c.md", "no frontmatter\n");
         let index =
             build_content_index(&[CollectionConfig::new("docs", tmp.path())]).expect("index");
@@ -298,7 +302,10 @@ mod tests {
         write(tmp.path(), "a.md", "---\ntitle: A\n---\nbody changed\n");
         let second = build_content_index(&cfg).unwrap();
         assert_ne!(first.revision, second.revision);
-        assert_eq!(first.collections["docs"][0].data, second.collections["docs"][0].data);
+        assert_eq!(
+            first.collections["docs"][0].data,
+            second.collections["docs"][0].data
+        );
     }
 
     #[test]
@@ -320,8 +327,8 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         write(tmp.path(), "keep.md", "k");
         write(tmp.path(), "drop.md", "d");
-        let cfg = CollectionConfig::new("docs", tmp.path())
-            .with_exclude(Some(vec!["drop.md".into()]));
+        let cfg =
+            CollectionConfig::new("docs", tmp.path()).with_exclude(Some(vec!["drop.md".into()]));
         let index =
             build_content_index(&[cfg, CollectionConfig::new("none", tmp.path().join("nope"))])
                 .unwrap();

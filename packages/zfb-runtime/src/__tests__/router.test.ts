@@ -1,10 +1,22 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
-import { setContentSnapshot } from "@takazudo/zfb/content";
+import { createContentRuntime, createMemoryProvider } from "@takazudo/zfb/content";
+import type {
+  ContentProvider,
+  ContentRuntime,
+  ContentView,
+  EntryMeta,
+  PreparedDocument,
+} from "@takazudo/zfb/content";
 
 import { createPageRouter } from "../router.js";
-import type { PageDefinition, PageModule } from "../router.js";
-import type { ContentSnapshot } from "../snapshot.js";
+import type {
+  PageContext,
+  PageDefinition,
+  PageModule,
+  PathsContext,
+  StaticPropsContext,
+} from "../router.js";
 
 // ---------------------------------------------------------------------------
 // Test helpers
@@ -50,18 +62,22 @@ function escapeHtml(s: string): string {
     .replace(/"/g, "&quot;");
 }
 
+/** A content runtime with no sources, for pages that read no content. */
+function emptyContent(): ContentRuntime {
+  return createContentRuntime({ providers: [] });
+}
+
 /**
  * Fixture: two pages + one collection + one MDX-with-headings module.
  *
  * Mirrors the acceptance criteria: the sub-task's contract is "a fixture
  * with two pages + one collection + one MDX-with-headings module". The
- * collection is wired through the in-memory snapshot so `getCollection`
- * reads from memory; the MDX-with-headings shape exercises the
- * `headings` export contract that T4 emits.
+ * collection is an in-memory provider; the MDX-with-headings shape
+ * exercises the `headings` export contract that T4 emits.
  */
 function buildFixture(): {
   pages: PageDefinition[];
-  contentSnapshot: ContentSnapshot;
+  content: ContentRuntime;
 } {
   const blogIndex: PageModule = {
     default: () => ({
@@ -98,21 +114,24 @@ function buildFixture(): {
     { route: "/blog/hello", module: () => Promise.resolve(postModule) },
   ];
 
-  const contentSnapshot: ContentSnapshot = {
-    collections: {
-      blog: [
-        {
-          slug: "hello",
-          frontmatter: { title: "Hello, world", date: "2026-04-20" },
-          body: "First post body.\n",
-          module_specifier: "mdx://blog/hello",
-          rel_path: "hello.mdx",
+  const content = createContentRuntime({
+    providers: [
+      createMemoryProvider({
+        collections: {
+          blog: [
+            {
+              id: "hello",
+              data: { title: "Hello, world", date: "2026-04-20" },
+              format: "mdx",
+              raw: "First post body.\n",
+            },
+          ],
         },
-      ],
-    },
-  };
+      }),
+    ],
+  });
 
-  return { pages, contentSnapshot };
+  return { pages, content };
 }
 
 // ---------------------------------------------------------------------------
@@ -120,23 +139,16 @@ function buildFixture(): {
 // ---------------------------------------------------------------------------
 
 describe("createPageRouter", () => {
-  // Restore the snapshot slot between tests so we don't leak across
-  // suites. `zfb/content` exposes `setContentSnapshot(undefined)` for
-  // exactly this purpose.
-  afterEach(() => {
-    setContentSnapshot(undefined);
-  });
-
   it("returns a function that takes a Request and returns a Promise<Response>", () => {
-    const { pages, contentSnapshot } = buildFixture();
-    const router = createPageRouter({ pages, contentSnapshot });
+    const { pages, content } = buildFixture();
+    const router = createPageRouter({ pages, content });
     expect(typeof router).toBe("function");
     expect(router.length).toBe(1);
   });
 
   it("routes a GET to a registered page and returns 200 + text/html with the rendered body", async () => {
-    const { pages, contentSnapshot } = buildFixture();
-    const router = createPageRouter({ pages, contentSnapshot });
+    const { pages, content } = buildFixture();
+    const router = createPageRouter({ pages, content });
 
     const res = await router(new Request("http://test.local/"));
     expect(res.status).toBe(200);
@@ -147,8 +159,8 @@ describe("createPageRouter", () => {
   });
 
   it("routes a second registered path independently", async () => {
-    const { pages, contentSnapshot } = buildFixture();
-    const router = createPageRouter({ pages, contentSnapshot });
+    const { pages, content } = buildFixture();
+    const router = createPageRouter({ pages, content });
 
     const res = await router(new Request("http://test.local/blog/hello"));
     expect(res.status).toBe(200);
@@ -158,8 +170,8 @@ describe("createPageRouter", () => {
   });
 
   it("returns 404 for an unregistered route", async () => {
-    const { pages, contentSnapshot } = buildFixture();
-    const router = createPageRouter({ pages, contentSnapshot });
+    const { pages, content } = buildFixture();
+    const router = createPageRouter({ pages, content });
     const res = await router(new Request("http://test.local/missing"));
     expect(res.status).toBe(404);
   });
@@ -177,7 +189,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/api/echo", module: () => Promise.resolve(apiPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const res = await router(
       new Request("http://test.local/api/echo", { method: "POST", body: "{}" }),
@@ -203,7 +215,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/api/post-only", module: () => Promise.resolve(methodPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const res = await router(new Request("http://test.local/api/post-only", { method: "POST" }));
     expect(res.status).toBe(201);
@@ -221,58 +233,31 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/feed.xml", module: () => Promise.resolve(xmlPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const res = await router(new Request("http://test.local/feed.xml"));
     expect(res.status).toBe(200);
     expect(res.headers.get("Content-Type")).toBe("application/xml; charset=utf-8");
   });
 
-  it("registers the supplied ContentSnapshot with zfb/content (in-memory bridge)", async () => {
-    const { pages, contentSnapshot } = buildFixture();
-    createPageRouter({ pages, contentSnapshot });
-
-    // After init, `getCollection("blog")` should resolve from memory
-    // rather than touching `fs`. We import lazily so the import fans
-    // through the same module-level state the router writes to.
-    const { getCollection } = await import("@takazudo/zfb/content");
-    const items = await getCollection<{ title: string; date: string }>("blog");
-    expect(items).toHaveLength(1);
-    expect(items[0]?.slug).toBe("hello");
-    expect(items[0]?.data.title).toBe("Hello, world");
-    expect(items[0]?.module_specifier).toBe("mdx://blog/hello");
-  });
-
-  it("returns an empty array for an unknown collection name (snapshot path)", async () => {
-    const { pages, contentSnapshot } = buildFixture();
-    createPageRouter({ pages, contentSnapshot });
-    const { getCollection } = await import("@takazudo/zfb/content");
-    const items = await getCollection("nope");
-    expect(items).toEqual([]);
-  });
-
-  it("normalises null frontmatter to an empty object (snapshot path)", async () => {
-    const router = createPageRouter({
-      pages: [],
-      contentSnapshot: {
-        collections: {
-          notes: [
-            {
-              slug: "raw",
-              frontmatter: null,
-              body: "raw body",
-              module_specifier: "mdx://notes/raw",
-              rel_path: "raw.md",
-            },
-          ],
-        },
+  it("hands the supplied content runtime's view to the page as ctx.content", async () => {
+    const { pages, content } = buildFixture();
+    let seen: ContentView | undefined;
+    const listing: PageModule = {
+      default: async (_props, ctx) => {
+        seen = ctx.content;
+        const posts = await ctx.content.list<"blog", { title: string }>("blog");
+        return posts.map((post) => `${post.id}:${post.data.title}`).join(",");
       },
+    };
+    const router = createPageRouter({
+      pages: [...pages, { route: "/list", module: () => Promise.resolve(listing) }],
+      content,
     });
-    void router; // not used here; we only care that the snapshot was registered
-    const { getCollection } = await import("@takazudo/zfb/content");
-    const items = await getCollection<{ title?: string }>("notes");
-    expect(items).toHaveLength(1);
-    expect(items[0]?.data).toEqual({});
+    const res = await router(new Request("http://test.local/list"));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("hello:Hello, world");
+    expect(seen?.sources().map((source) => source.name)).toEqual(["memory"]);
   });
 
   it("spreads paths() props to top-level when paths() finds a match", async () => {
@@ -293,7 +278,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/blog/:slug", module: () => Promise.resolve(dynamicPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const res = await router(new Request("http://test.local/blog/hello"));
@@ -318,7 +303,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/blog/:slug", module: () => Promise.resolve(dynamicPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const res = await router(new Request("http://test.local/blog/hello"));
@@ -344,7 +329,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/blog/:slug", module: () => Promise.resolve(ssrPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const res = await router(new Request("http://test.local/blog/hello"));
@@ -359,7 +344,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/blog/:slug", module: () => Promise.resolve(dynamicPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const res = await router(new Request("http://test.local/blog/missing"));
@@ -373,7 +358,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/blog/:slug", module: () => Promise.resolve(brokenPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const res = await router(new Request("http://test.local/blog/hello"));
@@ -386,7 +371,7 @@ describe("createPageRouter", () => {
     const broken = { default: undefined as unknown as PageModule["default"] };
     const router = createPageRouter({
       pages: [{ route: "/x", module: () => Promise.resolve(broken as unknown as PageModule) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const res = await router(new Request("http://test.local/x"));
     expect(res.status).toBe(500);
@@ -410,7 +395,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/throws", module: () => Promise.resolve(throwingPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const res = await router(new Request("http://test.local/throws"));
     expect(res.status).toBe(500);
@@ -435,7 +420,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/ruby-page", module: () => Promise.resolve(page) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const res = await router(new Request("http://test.local/ruby-page"));
     expect(res.status).toBe(500);
@@ -461,7 +446,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/throws", module: () => Promise.resolve(throwingPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
       includeErrorStack: false,
     });
     const res = await router(new Request("http://test.local/throws"));
@@ -481,7 +466,7 @@ describe("createPageRouter", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/throws", module: () => Promise.resolve(throwingPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
       includeErrorStack: true,
     });
     const res = await router(new Request("http://test.local/throws"));
@@ -495,8 +480,8 @@ describe("createPageRouter", () => {
 
   it("successful renders are unaffected after adding the render try/catch", async () => {
     // Happy-path guard: the try/catch must not interfere with 200 renders.
-    const { pages, contentSnapshot } = buildFixture();
-    const router = createPageRouter({ pages, contentSnapshot });
+    const { pages, content } = buildFixture();
+    const router = createPageRouter({ pages, content });
     const res = await router(new Request("http://test.local/"));
     expect(res.status).toBe(200);
     const body = await res.text();
@@ -509,10 +494,6 @@ describe("createPageRouter", () => {
 // ---------------------------------------------------------------------------
 
 describe("createPageRouter — SSR doctype prepend (issue #530)", () => {
-  afterEach(() => {
-    setContentSnapshot(undefined);
-  });
-
   /**
    * Helper: build a router whose single page returns a canned string body
    * via renderToString.
@@ -527,7 +508,7 @@ describe("createPageRouter — SSR doctype prepend (issue #530)", () => {
     };
     return createPageRouter({
       pages: [{ route: "/", module: () => Promise.resolve(page) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
   }
 
@@ -609,13 +590,7 @@ describe("createPageRouter — SSR doctype prepend (issue #530)", () => {
 });
 
 describe("createPageRouter — determinism", () => {
-  beforeEach(() => {
-    setContentSnapshot(undefined);
-  });
-  afterEach(() => {
-    setContentSnapshot(undefined);
-  });
-
+  beforeEach(() => {});
   /**
    * Identical input → identical output bytes.
    *
@@ -659,10 +634,6 @@ describe("createPageRouter — determinism", () => {
 // ---------------------------------------------------------------------------
 
 describe("createPageRouter — __paths__ endpoint", () => {
-  afterEach(() => {
-    setContentSnapshot(undefined);
-  });
-
   it("returns the paths() array as JSON for a registered route", async () => {
     const slugPage: PageModule & { paths: () => unknown[] } = {
       default: () => null,
@@ -670,7 +641,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/blog/:slug", module: () => Promise.resolve(slugPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const encoded = encodeURIComponent("/blog/:slug");
@@ -688,7 +659,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/tags/:tag", module: () => Promise.resolve(asyncPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const encoded = encodeURIComponent("/tags/:tag");
@@ -701,7 +672,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
   it("returns 404 when the route key is not registered", async () => {
     const router = createPageRouter({
       pages: [],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const encoded = encodeURIComponent("/no-such/:slug");
@@ -715,7 +686,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
     const staticPage: PageModule = { default: () => null };
     const router = createPageRouter({
       pages: [{ route: "/about", module: () => Promise.resolve(staticPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const encoded = encodeURIComponent("/about");
@@ -734,7 +705,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/broken/:slug", module: () => Promise.resolve(brokenPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const encoded = encodeURIComponent("/broken/:slug");
@@ -764,7 +735,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
         { route: "/:rest{.+}", module: () => Promise.resolve(wildcardPage) },
         { route: "/blog/:slug", module: () => Promise.resolve(slugPage) },
       ],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const encoded = encodeURIComponent("/blog/:slug");
@@ -786,7 +757,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/r/:x", module: () => Promise.resolve(page) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     const encoded = encodeURIComponent("/r/:x");
@@ -796,40 +767,30 @@ describe("createPageRouter — __paths__ endpoint", () => {
     expect(body).toEqual([{ params: { x: "1" } }]);
   });
 
-  it("can read content via getCollection() inside paths()", async () => {
-    // Simulate a page whose paths() calls getCollection — the canonical
-    // bundled basic-blog template pattern. The snapshot must be registered before paths()
-    // runs; createPageRouter registers it on construction.
-    const contentPage: PageModule & { paths: () => Promise<unknown[]> } = {
+  it("can list content through ctx.content inside paths()", async () => {
+    // The canonical bundled basic-blog template pattern: paths() lists
+    // metadata from the view the router passes in.
+    const contentPage: PageModule = {
       default: () => null,
-      paths: async () => {
-        const { getCollection } = await import("@takazudo/zfb/content");
-        const posts = await getCollection<{ title: string }>("blog");
-        return posts.map((p) => ({ params: { slug: p.slug } }));
+      paths: async ({ content }: PathsContext) => {
+        const posts = await content.list("blog");
+        return posts.map((p) => ({ params: { slug: p.id } }));
       },
     };
     const router = createPageRouter({
       pages: [{ route: "/blog/:slug", module: () => Promise.resolve(contentPage) }],
-      contentSnapshot: {
-        collections: {
-          blog: [
-            {
-              slug: "hello",
-              frontmatter: { title: "Hello" },
-              body: "",
-              module_specifier: "mdx://blog/hello",
-              rel_path: "hello.mdx",
+      content: createContentRuntime({
+        providers: [
+          createMemoryProvider({
+            collections: {
+              blog: [
+                { id: "hello", data: { title: "Hello" } },
+                { id: "world", data: { title: "World" } },
+              ],
             },
-            {
-              slug: "world",
-              frontmatter: { title: "World" },
-              body: "",
-              module_specifier: "mdx://blog/world",
-              rel_path: "world.mdx",
-            },
-          ],
-        },
-      },
+          }),
+        ],
+      }),
     });
 
     const encoded = encodeURIComponent("/blog/:slug");
@@ -846,7 +807,6 @@ describe("createPageRouter — __paths__ endpoint", () => {
 
 describe("createPageRouter — __paths__ shadow warning", () => {
   afterEach(() => {
-    setContentSnapshot(undefined);
     vi.restoreAllMocks();
   });
 
@@ -857,7 +817,7 @@ describe("createPageRouter — __paths__ shadow warning", () => {
 
       createPageRouter({
         pages: [{ route, module: () => Promise.resolve({ default: () => null }) }],
-        contentSnapshot: { collections: {} },
+        content: emptyContent(),
       });
 
       expect(warnSpy).toHaveBeenCalledTimes(1);
@@ -874,7 +834,7 @@ describe("createPageRouter — __paths__ shadow warning", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/__paths__/foo", module: () => Promise.resolve(page) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     expect(warnSpy).toHaveBeenCalledTimes(1);
@@ -902,7 +862,7 @@ describe("createPageRouter — __paths__ shadow warning", () => {
 
       createPageRouter({
         pages: [{ route, module: () => Promise.resolve({ default: () => null }) }],
-        contentSnapshot: { collections: {} },
+        content: emptyContent(),
       });
 
       expect(warnSpy).not.toHaveBeenCalled();
@@ -915,10 +875,6 @@ describe("createPageRouter — __paths__ shadow warning", () => {
 // ---------------------------------------------------------------------------
 
 describe("createPageRouter — optional catchall (issue #812)", () => {
-  afterEach(() => {
-    setContentSnapshot(undefined);
-  });
-
   /**
    * Helper: build a router with one optional-catchall page whose paths()
    * covers the zero-segment case (`slug: []`) and a nested path. Captures
@@ -941,7 +897,7 @@ describe("createPageRouter — optional catchall (issue #812)", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/docs/:slug{.+}?", module: () => Promise.resolve(page) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     return { router, received: () => received };
   }
@@ -990,7 +946,7 @@ describe("createPageRouter — optional catchall (issue #812)", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/docs/:slug{.+}", module: () => Promise.resolve(page) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const bare = await router(new Request("http://test.local/docs"));
     expect(bare.status).toBe(404);
@@ -1005,7 +961,7 @@ describe("createPageRouter — optional catchall (issue #812)", () => {
     };
     const router = createPageRouter({
       pages: [{ route: "/docs/:slug{.+}?", module: () => Promise.resolve(page) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const res = await router(new Request("http://test.local/docs"));
     expect(res.status).toBe(404);
@@ -1013,21 +969,17 @@ describe("createPageRouter — optional catchall (issue #812)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// Issue #974 — paths() memo: once per router instance (not per request)
+// Issue #974 — paths() memo: once per content revision (not per request)
 // ---------------------------------------------------------------------------
 
 describe("createPageRouter — paths() invocation-count memo (issue #974)", () => {
-  afterEach(() => {
-    setContentSnapshot(undefined);
-  });
-
   it("invokes paths() exactly once across __paths__ + all page renders (not per-request)", async () => {
     // Regression test for #974: before the memo, paths() was called on
     // every request — GET /__paths__/<route> and each GET /blog/<slug>
     // each triggered a fresh invocation. With 3 entries and 4 requests
     // (1 __paths__ + 3 page renders) the counter reached 4 instead of 1.
-    // After the fix, the result is memoised per router instance so paths()
-    // runs exactly once regardless of how many requests are dispatched.
+    // The result is memoised per (route, content view revision); with no
+    // content change paths() runs exactly once across every request.
     let counter = 0;
     const blogPage: PageModule & { paths: () => unknown[] } = {
       default: () => null,
@@ -1042,7 +994,7 @@ describe("createPageRouter — paths() invocation-count memo (issue #974)", () =
     };
     const router = createPageRouter({
       pages: [{ route: "/blog/:slug", module: () => Promise.resolve(blogPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     // The Rust build pipeline calls /__paths__ first to enumerate routes.
@@ -1076,7 +1028,7 @@ describe("createPageRouter — paths() invocation-count memo (issue #974)", () =
     };
     const router = createPageRouter({
       pages: [{ route: "/retry/:slug", module: () => Promise.resolve(flakyPage) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     // First call throws → 500.
@@ -1108,11 +1060,11 @@ describe("createPageRouter — paths() invocation-count memo (issue #974)", () =
 
     const routerA = createPageRouter({
       pages: [{ route: "/a/:slug", module: () => Promise.resolve(modA) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
     const routerB = createPageRouter({
       pages: [{ route: "/a/:slug", module: () => Promise.resolve(modB) }],
-      contentSnapshot: { collections: {} },
+      content: emptyContent(),
     });
 
     // Drive both routers — each should invoke paths() exactly once.
@@ -1125,5 +1077,266 @@ describe("createPageRouter — paths() invocation-count memo (issue #974)", () =
 
     expect(cA.n).toBe(1);
     expect(cB.n).toBe(1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// #4900 — explicit content contexts
+// ---------------------------------------------------------------------------
+
+describe("createPageRouter — content contexts (#4900)", () => {
+  type PostData = { title: string };
+
+  function executable(text: string): PreparedDocument {
+    return { kind: "executable", component: () => text, headings: [] };
+  }
+
+  function postsProvider() {
+    return createMemoryProvider({
+      name: "posts-src",
+      collections: {
+        posts: [
+          { id: "a", data: { title: "A" }, prepared: executable("body A") },
+          { id: "b", data: { title: "B" }, prepared: executable("body B") },
+        ],
+      },
+    });
+  }
+
+  it("runs getStaticProps for a dynamic route with the matched paths() props, spreading its result over them", async () => {
+    const provider = postsProvider();
+    const staticCalls: StaticPropsContext[] = [];
+    let defaultProps: Record<string, unknown> | undefined;
+    let defaultCtx: PageContext | undefined;
+    const page: PageModule = {
+      async paths({ content }) {
+        const posts = await content.list<"posts", PostData>("posts");
+        return posts.map((post) => ({
+          params: { slug: post.id },
+          props: { post, title: `paths ${post.data.title}` },
+        }));
+      },
+      async getStaticProps(ctx) {
+        staticCalls.push(ctx);
+        const { post } = ctx.props as { post: EntryMeta<PostData> };
+        const prepared = await ctx.content.prepare<PostData>(post.ref);
+        return { props: { prepared, title: `static ${post.data.title}` } };
+      },
+      default(props, ctx) {
+        defaultProps = props;
+        defaultCtx = ctx;
+        const { prepared } = props as { prepared: { Content: () => unknown } };
+        return `${String(props["title"])}|${String(prepared.Content())}`;
+      },
+    };
+    const router = createPageRouter({
+      pages: [{ route: "/posts/:slug", module: () => Promise.resolve(page) }],
+      content: createContentRuntime({ providers: [provider] }),
+    });
+
+    const res = await router(new Request("http://test.local/posts/b?x=1"));
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("static B|body B");
+
+    expect(staticCalls).toHaveLength(1);
+    const ctx = staticCalls[0] as StaticPropsContext;
+    expect(Object.keys(ctx.props).sort()).toEqual(["params", "post", "title"]);
+    expect(ctx.props["params"]).toEqual({ slug: "b" });
+    expect(ctx.props["title"]).toBe("paths B");
+    expect(ctx.params).toEqual({ slug: "b" });
+    expect(ctx.request.url).toBe("http://test.local/posts/b?x=1");
+    expect(Object.isFrozen(ctx)).toBe(true);
+    expect(Object.isFrozen(ctx.props)).toBe(true);
+
+    // getStaticProps' props win over the matched props; the rest survive.
+    expect(defaultProps?.["title"]).toBe("static B");
+    expect(defaultProps?.["params"]).toEqual({ slug: "b" });
+    expect((defaultProps?.["post"] as EntryMeta<PostData>).id).toBe("b");
+
+    // default() receives the same request context and view.
+    expect(defaultCtx?.content).toBe(ctx.content);
+    expect(defaultCtx?.params).toEqual({ slug: "b" });
+    expect(defaultCtx?.request).toBe(ctx.request);
+
+    // Only the requested entry was prepared; listing prepared nothing.
+    expect(provider.prepareCount).toBe(1);
+  });
+
+  it("passes {} to getStaticProps on a static route and { params } on a dynamic route without paths()", async () => {
+    const seen: Record<string, unknown>[] = [];
+    const capture: PageModule = {
+      async getStaticProps(ctx) {
+        seen.push({ ...ctx.props });
+        return { props: { extra: true } };
+      },
+      default: (props) => JSON.stringify(props),
+    };
+    const router = createPageRouter({
+      pages: [
+        { route: "/about", module: () => Promise.resolve(capture) },
+        { route: "/live/:id", module: () => Promise.resolve(capture) },
+      ],
+      content: emptyContent(),
+    });
+    const about = await router(new Request("http://test.local/about"));
+    expect(await about.text()).toBe('{"extra":true}');
+    const live = await router(new Request("http://test.local/live/42"));
+    expect(await live.text()).toBe('{"params":{"id":"42"},"extra":true}');
+    expect(seen).toEqual([{}, { params: { id: "42" } }]);
+  });
+
+  it("captures one view per request", async () => {
+    const views: ContentView[] = [];
+    const page: PageModule = {
+      async getStaticProps({ content }) {
+        views.push(content);
+        return { props: {} };
+      },
+      default: (_props, ctx) => {
+        views.push(ctx.content);
+        return "ok";
+      },
+    };
+    const router = createPageRouter({
+      pages: [{ route: "/", module: () => Promise.resolve(page) }],
+      content: createContentRuntime({ providers: [postsProvider()] }),
+    });
+    await router(new Request("http://test.local/"));
+    await router(new Request("http://test.local/"));
+    expect(views).toHaveLength(4);
+    expect(views[0]).toBe(views[1]);
+    expect(views[2]).toBe(views[3]);
+    expect(views[0]).not.toBe(views[2]);
+    expect(views[0]?.revision).toBe(views[2]?.revision);
+  });
+
+  it("re-evaluates paths() on the next request after a memory provider commit", async () => {
+    const provider = postsProvider();
+    let pathsCalls = 0;
+    const page: PageModule = {
+      async paths({ content }) {
+        pathsCalls += 1;
+        return (await content.list("posts")).map((post) => ({ params: { slug: post.id } }));
+      },
+      default: (props) => String((props["params"] as { slug: string }).slug),
+    };
+    const router = createPageRouter({
+      pages: [{ route: "/posts/:slug", module: () => Promise.resolve(page) }],
+      content: createContentRuntime({ providers: [provider] }),
+    });
+    const encoded = encodeURIComponent("/posts/:slug");
+
+    expect((await router(new Request("http://test.local/posts/a"))).status).toBe(200);
+    expect((await router(new Request("http://test.local/posts/c"))).status).toBe(404);
+    expect(
+      await (await router(new Request(`http://test.local/__paths__/${encoded}`))).json(),
+    ).toEqual([{ params: { slug: "a" } }, { params: { slug: "b" } }]);
+    expect(pathsCalls).toBe(1);
+
+    provider.commit({ posts: [{ id: "a" }, { id: "c" }] });
+
+    expect((await router(new Request("http://test.local/posts/c"))).status).toBe(200);
+    expect(pathsCalls).toBe(2);
+    expect((await router(new Request("http://test.local/posts/b"))).status).toBe(404);
+    expect(
+      await (await router(new Request(`http://test.local/__paths__/${encoded}`))).json(),
+    ).toEqual([{ params: { slug: "a" } }, { params: { slug: "c" } }]);
+    expect(pathsCalls).toBe(2);
+  });
+
+  describe("runtime sources", () => {
+    function runtimeContent(): { content: ContentRuntime; opens: () => number } {
+      const live = createMemoryProvider({
+        name: "drafts-src",
+        lifetime: "runtime",
+        collections: {
+          drafts: [{ id: "d1", data: { title: "Draft" }, prepared: executable("draft body") }],
+        },
+      });
+      let opens = 0;
+      const counted: ContentProvider = {
+        name: live.name,
+        lifetime: live.lifetime,
+        collections: live.collections,
+        open: () => {
+          opens += 1;
+          return live.open();
+        },
+      };
+      return { content: createContentRuntime({ providers: [counted] }), opens: () => opens };
+    }
+
+    const listingPage = (prerender: boolean | undefined): PageModule => ({
+      ...(prerender === undefined ? {} : { prerender }),
+      async getStaticProps({ content }) {
+        const drafts = await content.list<"drafts", { title: string }>("drafts");
+        return { props: { titles: drafts.map((d) => d.data.title) } };
+      },
+      default: (props) => (props["titles"] as string[]).join(","),
+    });
+
+    it("rejects a runtime source read from a prerendered route with unsupported-source", async () => {
+      const { content, opens } = runtimeContent();
+      const router = createPageRouter({
+        pages: [{ route: "/drafts", module: () => Promise.resolve(listingPage(undefined)) }],
+        content,
+      });
+      const res = await router(new Request("http://test.local/drafts"));
+      expect(res.status).toBe(500);
+      const body = await res.text();
+      expect(body).toContain("getStaticProps() threw");
+      expect(body).toContain("[zfb content:unsupported-source]");
+      expect(body).toContain("prerender = false");
+      expect(opens()).toBe(0);
+    });
+
+    it("rejects a runtime source read from a prerendered route's paths()", async () => {
+      const { content } = runtimeContent();
+      const page: PageModule = {
+        async paths({ content: view }) {
+          return (await view.list("drafts")).map((d) => ({ params: { slug: d.id } }));
+        },
+        default: () => "never",
+      };
+      const router = createPageRouter({
+        pages: [{ route: "/drafts/:slug", module: () => Promise.resolve(page) }],
+        content,
+      });
+      const res = await router(new Request("http://test.local/drafts/d1"));
+      expect(res.status).toBe(500);
+      expect(await res.text()).toContain("[zfb content:unsupported-source]");
+      const encoded = encodeURIComponent("/drafts/:slug");
+      const paths = await router(new Request(`http://test.local/__paths__/${encoded}`));
+      expect(paths.status).toBe(500);
+      expect(await paths.text()).toContain("[zfb content:unsupported-source]");
+    });
+
+    it("serves a runtime source to a `prerender = false` route", async () => {
+      const { content, opens } = runtimeContent();
+      const router = createPageRouter({
+        pages: [{ route: "/drafts", module: () => Promise.resolve(listingPage(false)) }],
+        content,
+      });
+      const res = await router(new Request("http://test.local/drafts"));
+      expect(res.status).toBe(200);
+      expect(await res.text()).toBe("Draft");
+      expect(opens()).toBe(1);
+      await router(new Request("http://test.local/drafts"));
+      expect(opens()).toBe(2);
+    });
+  });
+
+  it("returns 500 when the content runtime cannot capture a view", async () => {
+    const broken: ContentRuntime = {
+      providers: [],
+      view: () => Promise.reject(new Error("runtime offline")),
+    };
+    const router = createPageRouter({
+      pages: [{ route: "/", module: () => Promise.resolve({ default: () => "ok" }) }],
+      content: broken,
+    });
+    const res = await router(new Request("http://test.local/"));
+    expect(res.status).toBe(500);
+    expect(await res.text()).toContain("runtime offline");
   });
 });

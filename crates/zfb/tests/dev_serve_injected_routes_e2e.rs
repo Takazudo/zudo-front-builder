@@ -1686,7 +1686,7 @@ async fn dev_e2e_dynamic_injected_route_renders() {
 //
 // This test exercises the DYNAMIC channel (#1227 item (h)): the injected
 // route is `/preset-articles/[slug]` whose top-level `paths()` calls
-// `getCollection("articles")`. That is the supported data-loading path for
+// `content.list("articles")`. That is the supported data-loading path for
 // injected routes — a STATIC injected route's own `getStaticProps` is NOT
 // forwarded by the static overlay synthesizer (see `setup_hmr_fixture` and
 // `commands::package_routes::synthesize_static_overlay_module`), so it could
@@ -1715,7 +1715,7 @@ async fn dev_e2e_dynamic_injected_route_renders() {
 /// 2. Create two initial article files.
 /// 3. Write `pkg/articles-page.tsx` — a **DYNAMIC** injected page
 ///    (`/preset-articles/[slug]`) whose top-level `paths()` calls
-///    `getCollection("articles")` and returns one path per article, each
+///    `content.list("articles")` and returns one path per article, each
 ///    carrying the article's title as a prop. The default component renders
 ///    the per-article title.
 /// 4. Write `preset.mjs` to inject `/preset-articles/[slug]` backed by it.
@@ -1733,8 +1733,8 @@ async fn dev_e2e_dynamic_injected_route_renders() {
 /// top-level `paths()`, which the dynamic overlay synthesizer
 /// (`synthesize_dynamic_overlay_module`) DOES surface. This mirrors the real
 /// downstream shape (zudo-doc's `[[...slug]]` doc routes whose `paths()`
-/// reads `getCollection`) and matches the build-side coverage in
-/// `build_package_routes.rs::dynamic_package_route_runtime_getcollection_paths_enumerates`.
+/// list the collection) and matches the build-side coverage in
+/// `build_package_routes.rs::dynamic_package_route_runtime_content_list_paths_enumerates`.
 ///
 /// Returns the path to the article used as the HMR edit target.
 fn setup_hmr_fixture(root: &Path) -> PathBuf {
@@ -1766,21 +1766,17 @@ fn setup_hmr_fixture(root: &Path) -> PathBuf {
     .expect("write feature.md");
 
     // 3. Write the dynamic injected page. `paths()` reads the collection at
-    //    request time (runtime getCollection — non-literal, so it is enumerated
-    //    via the V8 `__paths__` worker each tick against the fresh content
-    //    snapshot) and returns one path per article carrying its title prop.
+    //    request time (runtime `content.list` — non-literal, so it is
+    //    enumerated via the V8 `__paths__` worker each tick against the fresh
+    //    content view) and returns one path per article carrying its title prop.
     let articles_page = r#"
-type Article = {
-  slug: string;
-  data: { title: string };
-};
+import type { PathsContext } from "@takazudo/zfb/content";
 
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const articles = (await getCollection("articles")) as Article[];
+export async function paths({ content }: PathsContext) {
+  const articles = await content.list<"articles", { title: string }>("articles");
   return articles.map((a) => ({
-    params: { slug: a.slug },
-    props: { slug: a.slug, title: a.data.title },
+    params: { slug: a.id },
+    props: { slug: a.id, title: a.data.title },
   }));
 }
 
@@ -1830,7 +1826,7 @@ async fn subscribe_sse(base: &str) -> reqwest::Response {
 
 /// S5 HMR contract: editing a watched collection file (content/articles/…)
 /// causes a DYNAMIC injected route (`/preset-articles/[slug]`) whose
-/// `paths()` reads that collection via `getCollection(…)` to re-render and
+/// `paths()` reads that collection via `content.list(…)` to re-render and
 /// serve the updated content at the same concrete URL — without a `zfb dev`
 /// restart (#1227 item (h)).
 ///

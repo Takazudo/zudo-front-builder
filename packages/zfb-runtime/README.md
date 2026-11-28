@@ -21,9 +21,9 @@ npm install @takazudo/zfb-runtime @takazudo/zfb
 # or: pnpm add @takazudo/zfb-runtime @takazudo/zfb
 ```
 
-`@takazudo/zfb` is a peer dependency — `createPageRouter` shares
-module-level state (`ContentSnapshot`) with `@takazudo/zfb/content`, so
-both packages must resolve to the same instance.
+`@takazudo/zfb` is a peer dependency — `createPageRouter` takes a content
+runtime built by `@takazudo/zfb/content` and passes its views to your pages,
+so both packages must resolve to the same instance.
 
 ## What this package does
 
@@ -65,8 +65,9 @@ import type {
   PageModule,
   PageHeading,
   PageRouter,
-  ContentSnapshot,
-  EntrySnapshot,
+  PageContext,
+  PathsContext,
+  StaticPropsContext,
 } from "@takazudo/zfb-runtime";
 ```
 
@@ -91,11 +92,10 @@ import {
 } from "@takazudo/zfb-runtime";
 ```
 
-The `./snapshot` and `./client-router` subpath exports are also available for
-consumers that only need part of the surface:
+The `./client-router` subpath export is also available for consumers that only
+need the router:
 
 ```ts
-import type { ContentSnapshot } from "@takazudo/zfb-runtime/snapshot";
 import { ClientRouter } from "@takazudo/zfb-runtime/client-router";
 ```
 
@@ -303,30 +303,55 @@ function is shape-compatible with a Worker `default.fetch`.
 
 ```ts
 const router = createPageRouter({
-  pages,            // PageDefinition[]
-  contentSnapshot,  // ContentSnapshot embedded by the bundler
+  pages,    // PageDefinition[]
+  content,  // ContentRuntime from @takazudo/zfb/content
 });
 
 export default { fetch: router };
 ```
 
-**Side effects.**
+**Behavior.**
 
-1. Calls `setContentSnapshot(contentSnapshot)` on the `zfb/content`
-   module so any user page importing `getCollection(name)` resolves
-   from memory rather than the Node `fs` API. Workers have no `fs`,
-   so this branch is the production path. Idempotent; subsequent
-   calls overwrite (matches the dev-mode live-reload contract).
+1. Captures one `ContentView` from `content` per request (and per
+   `/__paths__` evaluation) and passes it to the page as `ctx.content`.
+   A prerendered route (any route without `prerender = false`) gets a view
+   that rejects runtime sources with `unsupported-source`.
 2. Constructs an internal Hono app and registers `app.all(page.route, …)`
-   for every entry in `pages`. The handler imports the page module, awaits
-   the page function, renders its result with the owned renderer, and
-   returns the string in a `Response`.
+   for every entry in `pages`. The handler imports the page module, resolves
+   its props (below), awaits `default(props, ctx)`, renders the result with
+   the owned renderer, and returns the string in a `Response`.
 3. When `options.assets` (the build's finalized asset record, passed only
    by `zfb build` to the SSR-only runtime bundle) is non-empty, a page that
    returns JSX with a `text/html` content type, or an `htmlPage(...)`
    result, has its stable asset URLs replaced with the hashed URLs and the
    stylesheet and islands entry added before `</head>` when missing. Raw
    `Response` results, plain strings and non-HTML pages are not changed.
+
+**Page props.** For a dynamic route with `paths(ctx)`, the URL params are
+matched against the returned entries and the props start as
+`{ params, ...entry.props }` (404 when nothing matches). A dynamic route
+without `paths()` starts with `{ params }`, a static route with `{}`. When
+the module exports `getStaticProps(ctx)` it runs for every route, receives
+those props as `ctx.props`, and the `props` it returns are spread over them.
+`paths()` is memoised per `(route, ctx.content.revision)`: snapshot content
+enumerates once per router, and a runtime source revision re-enumerates on the
+next request.
+
+```tsx
+import type { EntryMeta, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
+
+type PostData = { title: string };
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts"); // metadata only
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } }; // one body
+}
+```
 
 ### `htmlPage(body, init?)`
 
@@ -368,12 +393,26 @@ The shape every page module must export:
 
 ```ts
 interface PageModule {
-  readonly default: (props: Record<string, unknown>) => unknown;
-  readonly prerender?: boolean;          // literal `false` excludes from SSG
+  readonly default: (props: Record<string, unknown>, ctx: PageContext) => unknown;
+  readonly prerender?: boolean;          // literal `false` excludes from SSG and admits runtime sources
   readonly contentType?: string;         // overrides Content-Type (e.g. "application/xml")
   readonly headings?: readonly PageHeading[]; // MDX-emitted TOC data
-  readonly paths?: () => unknown[] | Promise<unknown[]>; // enumerates concrete URLs for dynamic routes (SSG)
-  readonly getStaticProps?: () => Promise<{ props: Record<string, unknown> }>; // fetches props at build/render time; result spread into default()
+  readonly paths?: (ctx: PathsContext) => unknown[] | Promise<unknown[]>; // enumerates concrete URLs for dynamic routes
+  readonly getStaticProps?: (ctx: StaticPropsContext) => Promise<{ props: Record<string, unknown> }>; // page-data step; result spread over the matched props
+}
+
+interface PathsContext {
+  readonly content: ContentView;
+}
+
+interface PageContext {
+  readonly content: ContentView;
+  readonly params: Readonly<Record<string, string>>;
+  readonly request: Request;
+}
+
+interface StaticPropsContext extends PageContext {
+  readonly props: Readonly<Record<string, unknown>>; // matched paths() props, { params } or {}
 }
 
 interface PageHeading {
@@ -385,31 +424,8 @@ interface PageHeading {
 
 Default `Content-Type` is `text/html; charset=utf-8`.
 
-### `ContentSnapshot` / `EntrySnapshot`
-
-Direct TypeScript mirror of the Rust contract in
-`crates/zfb-content/src/content_bridge.rs`. Field names are snake_case
-(`module_specifier`, `rel_path`) to match the JSON serialization.
-
-```ts
-interface EntrySnapshot {
-  readonly slug: string;
-  readonly frontmatter: unknown;        // null when source had none; getCollection normalises to {}
-  readonly body: string;                // empty for .tsx entries
-  readonly module_specifier: string;
-  readonly rel_path: string;
-}
-
-interface ContentSnapshot {
-  readonly collections: Readonly<Record<string, readonly EntrySnapshot[]>>;
-}
-```
-
-The Rust side guarantees deterministic order (collections sorted by
-name, entries sorted by slug). The TS side does **not** re-sort — it
-preserves the order the bundle delivers, so the determinism story is
-"identical Rust input → identical bundle bytes → identical render
-output" without an extra sort step.
+`ContentView`, `EntryMeta`, `PreparedEntry` and the provider factories are
+documented with `@takazudo/zfb/content`.
 
 ## Bundle shape consumed by the embedded V8 host
 
@@ -419,10 +435,17 @@ bundler step. The bundle's entry point must look like this:
 ```ts
 // dist/worker.mjs (shape — generated by the bundler, not committed)
 import { createPageRouter } from "@takazudo/zfb-runtime/server";
+import { createContentRuntime, createSnapshotProvider } from "@takazudo/zfb/content";
 
 import HomePage from "./pages/index.tsx";
 import BlogPost from "./pages/blog/[slug].tsx";
 // ... user content + layouts + components, bundled flat
+
+// Embedded by the bundler: the metadata-only index and raw sources, static
+// documents, and one lazy loader per compiled content module.
+const content = createContentRuntime({
+  providers: [createSnapshotProvider({ ...contentIndex, documents, modules })],
+});
 
 const router = createPageRouter({
   pages: [
@@ -430,11 +453,7 @@ const router = createPageRouter({
     { route: "/blog/:slug",  module: () => Promise.resolve({ default: BlogPost }) },
     // ... one entry per route, expanded from `paths()` static evaluation
   ],
-  contentSnapshot: {
-    // Embedded JSON literal — the Rust bundler injects the snapshot via
-    // an `import.meta.env`-style replacement or a top-level inline.
-    collections: { /* ... */ },
-  },
+  content,
 });
 
 export default { fetch: router };
@@ -453,11 +472,8 @@ enumerated route and writing the response body to `dist/{route}/index.html`.
 - Errors in page evaluation surface as 500 responses with a diagnostic
   text body; the host's source-map plumbing projects those back to the
   user's TSX line.
-- The `ContentSnapshot` registration is idempotent and observable via
-  `getContentSnapshot()` re-exported from `zfb/content`. Dev-mode hosts
-  can call `setContentSnapshot(undefined)` to clear between rebuilds if
-  needed (today the runtime overwrites on each `createPageRouter` call,
-  which is the documented happy path).
+- Content reaches pages only through `ctx.content`; the router installs no
+  global content state. Each router keeps its own `paths()` memo.
 
 ## Local development
 
@@ -481,9 +497,8 @@ route") is exercised by the host crate's test suite, not here.
 
 ## Why a peer dependency on `zfb`
 
-`createPageRouter` calls `setContentSnapshot` from `zfb/content`. The
-two modules share module-level state, so they must resolve to the same
-instance — pinning `zfb` as a peer dep makes that explicit and lets pnpm
-hoist a single shared copy. Install matching published versions of
-`@takazudo/zfb-runtime` and `@takazudo/zfb` so that shared state remains
-single-instanced.
+`createPageRouter` consumes the `ContentRuntime` and `ContentView` types of
+`zfb/content` and renders with `zfb/zudo-react`, so the two packages must
+resolve to the same instance — pinning `zfb` as a peer dep makes that
+explicit and lets pnpm hoist a single shared copy. Install matching published
+versions of `@takazudo/zfb-runtime` and `@takazudo/zfb`.

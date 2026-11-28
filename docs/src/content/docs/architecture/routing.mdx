@@ -127,9 +127,11 @@ Dynamic and catchall routes need to know which concrete URLs to render at build 
 
 ```tsx
 // pages/blog/[slug].tsx
-export function paths() {
-  const posts = getCollection("blog");
-  return posts.map((p) => ({ params: { slug: p.slug } }));
+import type { PathsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog");
+  return posts.map((p) => ({ params: { slug: p.id } }));
 }
 
 export default function BlogPost({ params }: { params: { slug: string } }) {

@@ -1,12 +1,11 @@
-//! Content query Rust contract for the Rust → JS bridge.
+//! Compile-side content snapshot.
 //!
-//! This module defines the serializable shape that flows from the Rust
-//! build into the JS runtime so TSX page modules can call
-//! `getCollection("docs")` and `getEntry("docs", "slug")` synchronously
-//! during SSR. The actual JS-side wiring (embedding the snapshot into
-//! `globalThis.__zfb.content` via the embedded V8 host)
-//! lands in a follow-up epic — this module delivers ONLY the Rust contract
-//! and the TypeScript surface.
+//! This module defines the per-entry snapshot the build walks and compiles
+//! each collection into: frontmatter, body and the compiled module
+//! specifier the bundler uses to key each entry's prepared representation.
+//! It is the bundler's compile and cache input. What pages read is the
+//! metadata-only [`crate::content_index`] the generated entry hands to the
+//! snapshot provider behind `ctx.content` (`@takazudo/zfb/content`).
 //!
 //! # Determinism
 //!
@@ -93,8 +92,8 @@ pub struct ContentSnapshot {
 }
 
 impl ContentSnapshot {
-    /// Look up a collection by name, the runtime counterpart of the JS
-    /// `getCollection(name)` call.
+    /// Look up a collection by name, the Rust counterpart of the JS
+    /// `ctx.content.list(name)` call.
     ///
     /// `call_site` is caller-supplied (e.g. the TSX page module path) so
     /// the error can point back at the code that asked for a bad name.
@@ -163,7 +162,7 @@ impl ContentSnapshot {
 /// Configuration for one content collection in the snapshot.
 ///
 /// `name` is the public-facing collection name JS code uses with
-/// `getCollection(name)`. `root` is the directory the walker scans —
+/// `ctx.content.list(name)`. `root` is the directory the walker scans —
 /// any `.md`, `.mdx`, or `.tsx` file under it becomes an
 /// [`EntrySnapshot`]. A non-existent `root` is treated as an empty
 /// collection (matches [`walk_collection`] today; documented on
@@ -260,9 +259,8 @@ pub enum BridgeError {
     PipelineConfig(String),
     /// [`ContentSnapshot::get_collection`] was asked for a name that
     /// isn't a key in [`ContentSnapshot::collections`]. Mirrors the
-    /// `getCollection(name)` failure mode on the JS side, but as a Rust
-    /// `Result` (the JS surface returns `[]` instead — see ADR-004 /
-    /// `packages/zfb-runtime/src/__tests__/router.test.ts:253`).
+    /// `ctx.content.list(name)` failure mode on the JS side, which rejects
+    /// with a `ContentError` coded `unknown-collection`.
     #[error(
         "unknown collection `{name}` requested from {call_site}: available collections are: {available}",
         call_site = call_site.display(),
@@ -279,7 +277,7 @@ pub enum BridgeError {
         available: Vec<String>,
     },
     /// Two entries in the same collection derived the same slug (e.g.
-    /// `foo.md` and `foo.tsx` sitting side by side) — `getEntry` would
+    /// `foo.md` and `foo.tsx` sitting side by side) — `ctx.content.get` would
     /// otherwise resolve to whichever one the arbitrary walk/sort order
     /// happened to place last, silently dropping the other. Caught right
     /// after the slug-ascending sort in [`build_snapshot_with_config`].
@@ -327,10 +325,8 @@ pub fn build_snapshot(collections: &[CollectionConfig]) -> Result<ContentSnapsho
 /// [`module_specifier`](EntrySnapshot::module_specifier) hash baked
 /// from it) is **byte-identical** to what the bundler emits in
 /// `crates/zfb-build/src/bundler.rs`. Snapshot specifiers MUST agree
-/// with the bundler's bridge-map keys byte-for-byte; otherwise every
-/// `globalThis.__zfb.content.get(specifier)` lookup misses and the
-/// page renders the raw-markdown `<pre data-zfb-content-fallback>`
-/// fallback.
+/// with the bundler's keys byte-for-byte; otherwise the bundler cannot
+/// reuse the compiled module for that entry.
 ///
 /// The pipeline shape is described by the shared [`PipelineSpec`] —
 /// the same type the bundler carries on its `BundlerInput` — and built
@@ -499,7 +495,7 @@ pub fn build_snapshot_with_options_and_cache(
         snapshots.sort_by(|a, b| a.slug.cmp(&b.slug));
 
         // A duplicate slug (e.g. `foo.md` + `foo.tsx`) would otherwise
-        // silently coexist in the sorted vec, and `getEntry` would
+        // silently coexist in the sorted vec, and `ctx.content.get` would
         // resolve to whichever one the sort happened to place first —
         // arbitrary from the caller's point of view. Adjacent-pair scan
         // is sufficient because the vec is already slug-sorted: any two
@@ -871,7 +867,7 @@ mod tests {
     // #1392: `foo.md` and `foo.tsx` sitting side by side derive the same
     // slug ("foo") — the walker's extension-based slug derivation is
     // otherwise happy to admit both, and the pre-fix code silently
-    // sorted them next to each other with no signal that `getEntry`
+    // sorted them next to each other with no signal that `ctx.content.get`
     // would resolve to an arbitrary one of the two.
     #[test]
     #[cfg(feature = "compiler")]
@@ -989,8 +985,8 @@ mod tests {
         // the pipeline actually transformed — admonitions, mermaid,
         // syntect-highlighted fences, heading-links,
         // CJK-friendly emphasis — produced two divergent specifiers,
-        // and `globalThis.__zfb.content.get(snapshot.module_specifier)`
-        // missed at render time → silent fallback render.
+        // and the bundler's lookup by `snapshot.module_specifier` missed
+        // → silent fallback render.
         //
         // We reproduce that hazard with the cheapest signal we have:
         // an `## Intro` heading. `HeadingLinksPlugin` (always on in

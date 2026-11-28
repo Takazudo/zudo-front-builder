@@ -1,24 +1,29 @@
-import type { ContentProps } from "@takazudo/zfb/content";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-type ContentElement = {
-  readonly type: string | ((...args: unknown[]) => unknown);
-  readonly props: Readonly<Record<string, unknown>>;
-  readonly key: unknown;
-};
+type PostData = { title: string; date: string; tags?: string[] };
 
-type Post = {
-  slug: string;
-  data: { title: string; date: string; tags?: string[] };
-  Content: (props: ContentProps) => ContentElement;
-};
-
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
-  return posts.map((post) => ({ params: { slug: post.slug }, props: { post } }));
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
 }
 
-export default function EntryPage({ post }: { post: Post }) {
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } };
+}
+
+export default function EntryPage({
+  post,
+  prepared,
+}: {
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
+}) {
   return (
     <html lang="en">
       <head>
@@ -28,7 +33,7 @@ export default function EntryPage({ post }: { post: Post }) {
       <body>
         <h1>{post.data.title}</h1>
         <article>
-          <post.Content components={{}} />
+          <prepared.Content components={{}} />
         </article>
       </body>
     </html>

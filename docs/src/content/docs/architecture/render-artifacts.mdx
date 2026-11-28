@@ -87,9 +87,9 @@ A route's content is organized around **content regions** — the areas of a pag
 
 ## Which routes participate
 
-An artifact requires a *content region* — something rendered through the markdown/MDX content-bridge (`entry.Content`, see [Content Collections](./content-collections.mdx)) or through the equivalent shell zfb generates for a direct markdown page. Concretely:
+An artifact requires a *content region* — something rendered through a prepared collection entry (`prepared.Content`, see [Content view](../api/get-collection.mdx)) or through the equivalent shell zfb generates for a direct markdown page. Concretely:
 
-- **Content-collection entries** rendered via `entry.Content` — the normal `getCollection()` / `getEntry()` path described in [Content Collections](./content-collections.mdx) — participate, whatever page renders them.
+- **Content-collection entries** rendered via `prepared.Content` — the normal `ctx.content.prepare(ref)` path described in [Content view](../api/get-collection.mdx) — participate, whatever page renders them and whichever representation (`static` or `executable`) the entry was prepared as.
 - **Direct `pages/*.md` files** (see [Markdown and HTML Pages](./md-html-pages.mdx)) participate: zfb wraps their compiled body in a generated HTML shell, and that shell is where the region markers are emitted.
 - **Direct `pages/*.mdx` files do not participate.** Unlike `.md`, a `pages/*.mdx` file's compiled module *is* the route's page module directly — there is no generated shell around it to instrument, so it never produces a content region and never gets an artifact, no matter how simple its content.
 - **Non-HTML routes** (JSON, XML, feeds, and anything else `zfb build` doesn't emit as an HTML page) never participate — there is no HTML page to extract a fragment from.

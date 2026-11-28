@@ -45,11 +45,13 @@ export default defineConfig({
 - **ページごとのデータ** — ページの `paths()` エクスポートから返します。これは 11ty の `eleventyComputed` におおよそ相当します:
 
 ```ts
-export function paths() {
-  const posts = getCollection("blog");  // synchronous — no await
+import type { PathsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", { pubDate: string }>("blog");
   return posts.map((post) => ({
-    params: { slug: post.slug },
-    props: { post, year: post.data.pubDate.getFullYear() },
+    params: { slug: post.id },
+    props: { post, year: new Date(post.data.pubDate).getFullYear() },
   }));
 }
 ```
@@ -59,11 +61,11 @@ export function paths() {
 11ty の `pagination` フロントマターキーは、`paths()` の内部で使う `paginate()` ヘルパーになります。全体の API については [`paginate`](../api/paginate.mdx) を参照してください。形は次のとおりです:
 
 ```tsx
-import { getCollection } from "zfb/content";
+import type { PathsContext } from "@takazudo/zfb/content";
 import { paginate } from "zfb/paginate";
 
-export function paths() {
-  const posts = getCollection("blog");  // synchronous — no await
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog");
   return paginate(posts, { pageSize: 10, param: "page" });
 }
 
@@ -82,9 +84,9 @@ export default function BlogPage({ page }) {
 
 ## Markdown フロントマター
 
-この部分はほとんど変わりません。`.md` ファイルの先頭で区切りとして `---` を使います。zfb-content はフロントマターを `entry.data` に、本文を `entry.body` にパースします。利用できるフィールドは、`zfb.config` で宣言したコレクションスキーマに依存します。
+この部分はほとんど変わりません。`.md` ファイルの先頭で区切りとして `---` を使います。zfb-content はフロントマターを `entry.data` にパースします。本文は、ページが `ctx.content.prepare(entry.ref)`（レンダリング用）または `ctx.content.readSource(entry.ref)`（生テキスト用）を呼び出すまで読み取られません。利用できるフィールドは、`zfb.config` で宣言したコレクションスキーマに依存します。
 
-Content collections が列挙するのは `.md`、`.mdx`、`.tsx` エントリだけです。コレクションディレクトリ内のその他のファイルは、`getCollection()` に表面化されるのではなく無視されます。
+Content collections が列挙するのは `.md`、`.mdx`、`.tsx` エントリだけです。コレクションディレクトリ内のその他のファイルは、`ctx.content.list()` に表面化されるのではなく無視されます。
 
 ## 率直な注記
 

@@ -152,10 +152,11 @@ Per-route mounting:
 import { defaultComponents } from "zfb";
 import EnlargeableImg from "../../components/enlargeable-img";
 
-export default function PostPage({ post }) {
+// `prepared` comes from `await ctx.content.prepare(post.ref)` in getStaticProps.
+export default function PostPage({ prepared }) {
   return (
     <article>
-      <post.Content
+      <prepared.Content
         components={{ ...defaultComponents, img: EnlargeableImg }}
       />
     </article>
@@ -176,7 +177,7 @@ export default {
 };
 ```
 
-When `mdx-components.tsx` exists at the project root, zfb automatically installs it on `globalThis.__zfb.mdxComponents` at build time. Every `entry.Content` render merges `defaultComponents` first, then the root global map, then the per-call `components` prop (later maps win), so you do not need to pass `img: EnlargeableImg` on every route.
+When `mdx-components.tsx` exists at the project root, zfb automatically installs it on `globalThis.__zfb.mdxComponents` at build time. Every prepared entry's `Content` render (`prepared.Content`) merges `defaultComponents` first, then the root global map, then the per-call `components` prop (later maps win), so you do not need to pass `img: EnlargeableImg` on every route.
 
 ## Variant B — interactive island
 

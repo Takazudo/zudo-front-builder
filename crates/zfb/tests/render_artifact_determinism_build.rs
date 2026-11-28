@@ -139,13 +139,16 @@ fn write_multi_page_fixture(root: &Path) {
     fs::create_dir_all(root.join("pages/docs")).unwrap();
     fs::write(
         root.join("pages/docs/[slug].tsx"),
-        r#"export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const entries = await getCollection("docs");
-  return entries.map((entry) => ({ params: { slug: entry.slug }, props: { entry } }));
+        r#"export async function paths({ content }) {
+  const entries = await content.list("docs");
+  return entries.map((entry) => ({ params: { slug: entry.id }, props: { entry } }));
 }
 
-export default function DocPage({ entry }) {
+export async function getStaticProps({ content, props }) {
+  return { props: { prepared: await content.prepare(props.entry.ref) } };
+}
+
+export default function DocPage({ entry, prepared }) {
   return (
     <html lang="en">
       <head>
@@ -153,7 +156,7 @@ export default function DocPage({ entry }) {
       </head>
       <body>
         <main>
-          <entry.Content />
+          <prepared.Content />
         </main>
       </body>
     </html>

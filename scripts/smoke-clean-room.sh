@@ -288,7 +288,7 @@ pnpm build
 # pages/index.tsx renders an <h1> reading "basic-blog" and lists every post
 # in the `blog` content collection, including the seed post's frontmatter
 # title "Hello, zfb" (content/blog/hello-zfb.mdx) — so both markers only
-# appear if getCollection("blog") resolved AND the page template rendered
+# appear if the page's `ctx.content.list("blog")` resolved AND the page template rendered
 # correctly. Both greps match on text, not markup: the heading carries
 # utility CSS classes, so the literal tag string is not in the HTML.
 

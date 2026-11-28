@@ -46,18 +46,24 @@ need to move that work into a `paths()` export or a data collection.
 
 ## Content collections
 
-Astro's `getCollection("blog")` from `astro:content` has a near-direct
-equivalent in zfb:
+Astro's `getCollection("blog")` from `astro:content` maps to the content
+view zfb passes to every page function as `ctx.content`. There is no
+module-level import to call; read it from the context:
 
 ```ts
-import { getCollection } from "zfb/content";
+import type { PathsContext } from "@takazudo/zfb/content";
 
-const posts = getCollection("blog");  // synchronous — no await
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog"); // metadata only
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
 ```
 
-The return shape is similar — each entry exposes `slug`, `data`
-(frontmatter), and `body`. See
-[`getCollection`](../api/get-collection.mdx) for the full surface.
+Each entry exposes `id` (Astro's `id`/`slug`), `data` (frontmatter) and an
+opaque `ref`. Listing never renders bodies: where Astro calls `render(entry)`,
+zfb calls `await content.prepare(post.ref)` in `getStaticProps()` and renders
+the returned `Content`. Raw text comes from `content.readSource(post.ref)`.
+See [Content view](../api/get-collection.mdx) for the full surface.
 
 Schemas move from inline Zod to declarative config. Declare collections in
 `zfb.config.ts` using `defineConfig`:

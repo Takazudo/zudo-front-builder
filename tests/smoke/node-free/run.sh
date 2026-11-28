@@ -30,8 +30,8 @@ EXPECTED_CONTENT="node-free"
 # Title from the seed post `content/posts/hello.md`. Surfaces in both
 # `dist/index.html` (the homepage post list) and the dedicated per-post page
 # `dist/posts/hello/index.html`. The presence of this string in the per-post
-# HTML proves that `getCollection("posts")` resolved correctly under the
-# embedded V8 host (i.e. without a Node `node:fs` fallback).
+# HTML proves that the page's `ctx.content.list("posts")` resolved the
+# embedded content index under the embedded V8 host (no filesystem reads).
 EXPECTED_POST_TITLE="Hello, zfb"
 
 pass() { printf '[PASS] %s\n' "$1"; }
@@ -98,16 +98,18 @@ fi
 pass "dist/index.html contains expected content"
 
 # Homepage must list the seed post (proving the index page's
-# `getCollection("posts")` call resolved entries from the snapshot).
+# `ctx.content.list("posts")` call resolved entries from the content index).
 if ! grep -q "$EXPECTED_POST_TITLE" dist/index.html; then
     fail "dist/index.html does not contain expected post title: $EXPECTED_POST_TITLE"
 fi
 pass "dist/index.html lists the seed post"
 
 # The dynamic `pages/posts/[slug].tsx` route must materialise into a
-# per-post HTML file. Static-site-generation expands `[slug]` via `paths()`,
-# which calls `getCollection("posts")` — so a missing file or missing
-# title here means the snapshot didn't reach the route at SSG time.
+# per-post HTML file. Static-site-generation expands `[slug]` via `paths(ctx)`,
+# which lists `posts` metadata through `ctx.content` — so a missing file or
+# missing title here means the content index didn't reach the route at SSG
+# time. The rendered body below additionally proves `content.prepare(ref)`
+# ran for the post.
 if [ ! -f dist/posts/hello/index.html ]; then
     fail "dist/posts/hello/index.html not found after build"
 fi

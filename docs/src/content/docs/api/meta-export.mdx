@@ -23,22 +23,24 @@ The shipped named exports are `paths()`, `getStaticProps()`, `prerender`, `conte
 ## `paths()`
 
 ```ts
-export function paths():
+export function paths(ctx: PathsContext):
   | Array<{ params: Record<string, string | string[]>; props?: Record<string, unknown> }>
   | Promise<Array<{ params: Record<string, string | string[]>; props?: Record<string, unknown> }>>;
 ```
 
 Dynamic routes such as `pages/blog/[slug].tsx`, `pages/docs/[...slug].tsx`, and `pages/docs/[[...slug]].tsx` use `paths()` to enumerate concrete URLs. Each entry must include a `params` object with one key for every dynamic segment in the route. Optional `props` are spread into the page component's top-level props alongside `params`.
 
+`paths()` receives a `PathsContext` whose `content` is the [content view](./get-collection.mdx) captured for this evaluation. The result is memoised per route and view revision.
+
 For SSG routes, zfb first tries to statically extract literal `paths()` results. Non-literal functions are evaluated through the bundled runtime during the build. A dynamic route with `prerender = false` is served at request time and does not need a concrete build-time URL list.
 
 ```tsx
-import { getCollection } from "@takazudo/zfb/content";
+import type { PathsContext } from "@takazudo/zfb/content";
 
-export async function paths() {
-  const posts = getCollection<{ title: string }>("blog");
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", { title: string }>("blog");
   return posts.map((post) => ({
-    params: { slug: post.slug },
+    params: { slug: post.id },
     props: { title: post.data.title },
   }));
 }
@@ -57,18 +59,18 @@ export default function PostPage({
 ## `getStaticProps()`
 
 ```ts
-export function getStaticProps():
+export function getStaticProps(ctx: StaticPropsContext):
   | { props: Record<string, unknown> }
   | Promise<{ props: Record<string, unknown> }>;
 ```
 
-Static routes can export `getStaticProps()` to compute props before the page component renders. It is intended for static, non-dynamic routes. For dynamic routes, return per-entry props from `paths()` instead.
+Any route can export `getStaticProps(ctx)` to compute props before the page component renders. It runs once per rendered page, on static and dynamic routes alike. `ctx` carries `content` (the request's [content view](./get-collection.mdx)), `params`, `request` and `props` — the matched `paths()` entry as `{ params, ...props }` on a dynamic route, or `{}` on a static route. The returned `props` are spread over the matched props. This is the step where a page prepares documents with `content.prepare(ref)`; keep `paths()` to metadata.
 
 ```tsx
-import { getCollection } from "@takazudo/zfb/content";
+import type { StaticPropsContext } from "@takazudo/zfb/content";
 
-export function getStaticProps() {
-  const posts = getCollection<{ title: string }>("blog");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"blog", { title: string }>("blog");
   return {
     props: {
       postCount: posts.length,
@@ -145,6 +147,8 @@ export const headings: readonly Array<{
 ```
 
 MDX compilation emits a `headings` export for every compiled Markdown/MDX module. It is a document-order table of contents derived from headings in the source. Empty documents still export `[]`, so consumers can import it unconditionally.
+
+For a collection entry, read the same list from the prepared entry: `(await ctx.content.prepare(ref)).headings`.
 
 You normally do not hand-author `headings` in TSX pages; import it from an MDX module or read it from the page module namespace when building framework-level UI.
 

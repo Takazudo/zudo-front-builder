@@ -23,22 +23,24 @@ export default function Page(props: Record<string, unknown>) {
 ## `paths()`
 
 ```ts
-export function paths():
+export function paths(ctx: PathsContext):
   | Array<{ params: Record<string, string | string[]>; props?: Record<string, unknown> }>
   | Promise<Array<{ params: Record<string, string | string[]>; props?: Record<string, unknown> }>>;
 ```
 
 `pages/blog/[slug].tsx`、`pages/docs/[...slug].tsx`、`pages/docs/[[...slug]].tsx` のような動的ルートは、`paths()` を使って具体的な URL を列挙します。各エントリは、ルート内のすべての動的セグメントに対応するキーを持つ `params` オブジェクトを含む必要があります。任意の `props` は `params` とともに、ページコンポーネントのトップレベル props へ展開されます。
 
+`paths()` は `PathsContext` を受け取り、その `content` はこの評価のために取得された[コンテンツビュー](./get-collection.mdx)です。結果はルートとビューのリビジョンごとにメモ化されます。
+
 SSG ルートでは、zfb はまずリテラルな `paths()` 結果を静的に抽出しようとします。リテラルではない関数は、ビルド中にバンドル済みランタイムを通じて評価されます。`prerender = false` の動的ルートはリクエスト時に配信されるため、ビルド時の具体的な URL 一覧は不要です。
 
 ```tsx
-import { getCollection } from "@takazudo/zfb/content";
+import type { PathsContext } from "@takazudo/zfb/content";
 
-export async function paths() {
-  const posts = getCollection<{ title: string }>("blog");
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", { title: string }>("blog");
   return posts.map((post) => ({
-    params: { slug: post.slug },
+    params: { slug: post.id },
     props: { title: post.data.title },
   }));
 }
@@ -57,18 +59,18 @@ export default function PostPage({
 ## `getStaticProps()`
 
 ```ts
-export function getStaticProps():
+export function getStaticProps(ctx: StaticPropsContext):
   | { props: Record<string, unknown> }
   | Promise<{ props: Record<string, unknown> }>;
 ```
 
-静的ルートは `getStaticProps()` をエクスポートして、ページコンポーネントがレンダリングされる前に props を計算できます。これは静的な非動的ルート向けです。動的ルートでは、代わりに `paths()` からエントリごとの props を返してください。
+どのルートでも `getStaticProps(ctx)` をエクスポートして、ページコンポーネントがレンダリングされる前に props を計算できます。静的ルートでも動的ルートでも、レンダリングされるページごとに 1 回実行されます。`ctx` には `content`（リクエストの[コンテンツビュー](./get-collection.mdx)）、`params`、`request`、`props` が含まれます。`props` は、動的ルートではマッチした `paths()` エントリーを `{ params, ...props }` の形で、静的ルートでは `{}` を保持します。返した `props` はマッチした props の上に展開されます。ページが `content.prepare(ref)` でドキュメントを準備するのはこのステップです。`paths()` ではメタデータだけを扱ってください。
 
 ```tsx
-import { getCollection } from "@takazudo/zfb/content";
+import type { StaticPropsContext } from "@takazudo/zfb/content";
 
-export function getStaticProps() {
-  const posts = getCollection<{ title: string }>("blog");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"blog", { title: string }>("blog");
   return {
     props: {
       postCount: posts.length,
@@ -145,6 +147,8 @@ export const headings: readonly Array<{
 ```
 
 MDX コンパイルは、コンパイル済みのすべての Markdown / MDX モジュールに `headings` export を出力します。これはソース内の見出しから導出される、文書順の目次です。空の文書でも `[]` を export するため、利用側は無条件に import できます。
+
+コレクションのエントリーについては、準備済みエントリーから同じ一覧を読み取れます: `(await ctx.content.prepare(ref)).headings`。
 
 通常、TSX ページで `headings` を手書きすることはありません。MDX モジュールから import するか、フレームワークレベルの UI を構築するときにページモジュール namespace から読み取ってください。
 

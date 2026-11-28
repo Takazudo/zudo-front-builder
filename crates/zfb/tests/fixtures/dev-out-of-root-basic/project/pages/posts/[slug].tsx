@@ -3,40 +3,37 @@
  * `posts` collection whose configured root lives OUTSIDE this project
  * (`../shared-content/posts`, `allowOutsideRoot: true` in zfb.config.json).
  * Modeled on dev-loop-basic's `[slug].tsx` so the render contract under
- * test (per-entry eager re-render, `entry.Content` body) is identical to
+ * test (per-entry eager re-render, prepared `Content` body) is identical to
  * the proven in-root harness — only the collection's root location differs.
  */
-import type { ContentProps } from "@takazudo/zfb/content";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-// Structural alias for the JSX-element shape returned by `entry.Content`
-// (mirrors `zfb/content`'s `ContentElement` so this fixture stays
-// renderer-agnostic).
-type ContentElement = {
-  readonly type: string | ((...args: unknown[]) => unknown);
-  readonly props: Readonly<Record<string, unknown>>;
-  readonly key: unknown;
-};
+type PostData = { title: string };
 
-type Post = {
-  slug: string;
-  data: { title: string };
-  Content: (props: ContentProps) => ContentElement;
-};
-
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
   return posts.map((post) => ({
-    params: { slug: post.slug },
+    params: { slug: post.id },
     props: { post },
   }));
 }
 
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } };
+}
+
 type Props = {
-  post: Post;
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
 };
 
-export default function PostPage({ post }: Props) {
+export default function PostPage({ post, prepared }: Props) {
   return (
     <html lang="en">
       <head>
@@ -46,7 +43,7 @@ export default function PostPage({ post }: Props) {
       <body>
         <h1>{post.data.title}</h1>
         <article>
-          <post.Content components={{}} />
+          <prepared.Content components={{}} />
         </article>
       </body>
     </html>

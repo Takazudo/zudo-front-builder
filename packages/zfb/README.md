@@ -54,11 +54,44 @@ surface. Today it covers:
   client router after body swaps.
 - `When`, `WHEN_VALUES`, `DEFAULT_WHEN`, `isWhen`, `resolveWhen` — type
   and runtime utilities pinning the spelling of the four modes.
-- `getCollection(name)`, `getEntry(name, slug)`, and
-  `parseFrontmatter(raw)` — content collection helpers exported from
-  `zfb/content`. `parseFrontmatter` is part of the public SDK surface so
-  consumers can write custom content loaders that reuse the v0
-  frontmatter parser without re-implementing it.
+- Content views, exported from `zfb/content`. The page router passes a
+  revision-bound `ContentView` as `ctx.content` to `paths(ctx)`,
+  `getStaticProps(ctx)` and `default(props, ctx)`:
+  - `list(collection)` / `get(collection, id)` return frozen metadata
+    (`EntryMeta`: `id`, `data`, `format`, `path`, `digest` and an opaque
+    `ref`) and never prepare a body.
+  - `prepare(ref)` is the explicit, asynchronous document step. It returns a
+    `PreparedEntry` whose `Content` component is synchronous, plus `headings`.
+  - `readSource(ref)` returns the raw text (`raw`) and the body without
+    frontmatter (`body`) without preparing the document.
+  - `ContentError` carries a stable `code` (`unknown-collection`,
+    `entry-not-found`, `ref-mismatch`, `prepare-failed`, `unsupported-source`, …).
+  - `createContentRuntime({ providers })` with `createMemoryProvider(...)`
+    builds a view without a build, for tests and embedders.
+
+  ```tsx
+  import { defaultComponents } from "@takazudo/zfb";
+  import type { EntryMeta, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
+
+  type PostData = { title: string };
+
+  export async function paths({ content }: PathsContext) {
+    const posts = await content.list<"posts", PostData>("posts");
+    return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+  }
+
+  export async function getStaticProps({ content, props }: StaticPropsContext) {
+    const { post } = props as { post: EntryMeta<PostData> };
+    return { props: { prepared: await content.prepare<PostData>(post.ref) } };
+  }
+  ```
+
+  Collections are typed through the `ContentCollections` interface
+  (`declare module "@takazudo/zfb/content" { interface ContentCollections { … } }`)
+  or explicit generics.
+- `parseFrontmatter(raw)` — the frontmatter parser, exported from
+  `zfb/content` and `zfb/frontmatter`, so consumers can write custom content
+  loaders without re-implementing it.
 - `defaultComponents` — eleven-entry per-element override map (`h2`, `h3`,
   `h4`, `p`, `a`, `strong`, `blockquote`, `ul`, `ol`, `table`, `code`)
   ported from zudo-doc's `htmlOverrides` convention. **`h1` is deliberately
@@ -69,9 +102,9 @@ surface. Today it covers:
   overrides:
 
   ```tsx
-  import { defaultComponents } from "zfb";
+  import { defaultComponents } from "@takazudo/zfb";
 
-  <entry.Content components={{ ...defaultComponents, h2: MyFancyH2 }} />
+  <prepared.Content components={{ ...defaultComponents, h2: MyFancyH2 }} />
   ```
 - `mergeMdxComponents(globalSlot, perCall)` — precedence merge helper for
   the MDX component map (`defaultComponents` < global slot < per-call

@@ -51,8 +51,8 @@
 //!      compile hash byte-for-byte (`959febef` for the live file at
 //!      the time of writing). The bridge map in the live worker
 //!      bundle (`<project_root>/.zfb-build/bundle.mjs`, relocated out
-//!      of `dist/` per zfb#231) registers exactly this hash, so
-//!      `globalThis.__zfb.content.get(specifier)` lands.
+//!      of `dist/` per zfb#231) registers exactly this hash, so the
+//!      entry's compiled module is found.
 //!
 //! Inspection of the live `dist/docs/claude-skills/l-lessons-zfb-migration-parity/index.html`
 //! found ZERO occurrences of the actual fallback marker

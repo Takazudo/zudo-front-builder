@@ -72,7 +72,7 @@ my-site/
 
 ## content/
 
-コンテンツコレクションです。`content/blog/` は `blog` コレクションの 3 つのシードエントリを保持します。名前付きディレクトリ内の Markdown・MDX ファイルで、ページから `getCollection("blog")` でクエリできます。
+コンテンツコレクションです。`content/blog/` は `blog` コレクションの 3 つのシードエントリを保持します。名前付きディレクトリ内の Markdown・MDX ファイルで、ページから `ctx.content.list("blog")` で読み取れます。
 
 - `hello-zfb.mdx` — ページがどのように HTML になるか、そして MDX が素の Markdown に何を加えるか。
 - `markdown-showcase.md` — テンプレートが有効にしている markdown 機能（テーブル、打ち消し線、タスクリスト、フットノート、アラート、エンリッチされたコードブロック、見出しマーカー TOC）の実例を、リファレンスページへのリンク付きで掲載。
@@ -98,7 +98,7 @@ my-site/
 
 ## mdx-components.tsx
 
-レンダリングされる**すべて**のコンテンツエントリに適用される、プロジェクトルートのコンポーネントマップです。zfb はこのファイルを `zfb.config.ts` の隣で検出してビルドに取り込み、ページがレンダリングされる前にその default export をインストールします。そのため `<entry.Content />` は、呼び出しごとの配線なしにこのマップを拾います。
+レンダリングされる**すべて**のコンテンツエントリに適用される、プロジェクトルートのコンポーネントマップです。zfb はこのファイルを `zfb.config.ts` の隣で検出してビルドに取り込み、ページがレンダリングされる前にその default export をインストールします。そのため `<prepared.Content />` は、呼び出しごとの配線なしにこのマップを拾います。
 
 テンプレートのマップは、`components/callout.tsx` の 5 つのアラートコンポーネントをエクスポートします。素の `.md` 記事で `> [!NOTE]` が動くのはこれがあるからです。`githubAlerts` 機能は `<Note>` 要素を生成し、解決できない PascalCase の名前はレンダリング時に例外を投げます。マージ順は `defaultComponents` → このファイル → 呼び出し側の `components` prop なので、個別のページからローカルに上書きすることもできます。[MDX Components](../architecture/mdx-components.mdx) を参照してください。
 

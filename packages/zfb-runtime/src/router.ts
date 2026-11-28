@@ -74,9 +74,10 @@ export interface PageHeading {
 /**
  * The shape every page module must export.
  *
- * - `default`: the JSX page component. Called with the props returned by
- *   `getStaticProps` (if exported) or the `props` from the matching
- *   `paths()` entry (for dynamic routes). The return value is fed straight
+ * - `default`: the JSX page component, called as `default(props, ctx)`.
+ *   `props` are the matching `paths()` entry's props (for dynamic routes)
+ *   with `getStaticProps`' returned props (if exported) spread over them;
+ *   `ctx` is the request's `PageContext`. The return value is fed straight
  *   to the owned server renderer's `renderToString`. A dynamic route with no
  *   `paths()` export is called with `{ params: urlParams }` instead of
  *   `{}` — see `createPageRouter`'s JSDoc for the full componentInput
@@ -96,14 +97,14 @@ export interface PageHeading {
  *   for this route template. May be async. Returns an array of
  *   `{ params, props? }` objects identical in shape to the Astro/zfb
  *   `paths()` contract.
- *   **Evaluated once per router instance** — the result is memoised and
- *   shared across the `/__paths__` handler and all per-page render
- *   requests. This matches the build-time-enumerator contract: every
- *   entry rendered within a single build sees the same returned array. Ordinary
- *   arrays remain mutable and are validated on each request; `stablePaths()`
+ *   **Evaluated once per content revision** — the result is memoised per
+ *   `(route, ctx.content.revision)` and shared across the `/__paths__`
+ *   handler and all per-page render requests that captured that revision.
+ *   Snapshot-only routes therefore evaluate once per router, so every entry
+ *   rendered within a single build sees the same returned array; a runtime
+ *   source revision re-enumerates on the next request. Ordinary arrays
+ *   remain mutable and are validated on each request; `stablePaths()`
  *   explicitly captures an owned snapshot eligible for validation reuse.
- *   Dev mode is safe because each file-save triggers a fresh bundle,
- *   which creates a new router instance with a clean memo.
  * - `getStaticProps`: optional async page-data step for any route. Called
  *   once per request before `default`, with the matched `paths()` props.
  *   This is where a page prepares documents (`ctx.content.prepare(ref)`).
@@ -289,12 +290,14 @@ async function getOrEvalPaths(
  * derived from the route pattern and the page module's exports:
  *   - Dynamic route + `paths()` export: match the URL params against the
  *     `paths()` entries and pass `{ params, ...props }` (404 on no match).
- *   - Static route + `getStaticProps()` export: pass the returned `props`.
  *   - Dynamic route with NO `paths()` export (e.g. a per-request SSR page
  *     whose slugs can't be enumerated ahead of time): pass `{ params:
  *     urlParams }` so the component still knows which URL params it is
  *     serving, rather than being invoked with `{}`.
- *   - Anything else (static route, no `getStaticProps`): pass `{}`.
+ *   - Static route: `{}`.
+ *   - Then, when the module exports `getStaticProps()`, it is called with
+ *     the props above as `ctx.props` and its returned `props` are spread
+ *     over them.
  *
  * The returned function is a plain `(request) => Promise<Response>` so a
  * Worker entry point can `export default { fetch: createPageRouter(...) }`
@@ -321,18 +324,13 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
 
   // Per-router-instance memo for paths() results.
   //
-  // Keyed on page.route (e.g. "/blog/:slug"). Stores the in-flight or
-  // settled Promise so that concurrent requests share one evaluation.
-  // Rejections are NOT cached: if paths() throws the Promise is removed
-  // from the map so the next request retries rather than re-propagating
-  // the same error indefinitely.
-  //
-  // Production SSR isolates evaluate paths() once per isolate, which
-  // matches the documented build-time-enumerator contract. Dev mode is
-  // safe because each re-bundle creates a fresh router instance
-  // (dev.rs reload_renderer), so stale paths() results never persist
-  // across a file-save cycle. Watch-time invalidation is explicitly
-  // out of scope per issue #507.
+  // Keyed on page.route (e.g. "/blog/:slug") and tagged with the content
+  // view revision it was evaluated against. Stores the in-flight or
+  // settled Promise so that concurrent requests with the same revision
+  // share one evaluation; a request that captured a different revision
+  // re-evaluates. Rejections are NOT cached: if paths() throws the Promise
+  // is removed from the map so the next request retries rather than
+  // re-propagating the same error indefinitely.
   const pathsMemo = new Map<string, { revision: string; promise: Promise<readonly unknown[]> }>();
   // Weak, generation-local success memo. Only explicit owned snapshots qualify;
   // ordinary arrays retain per-request validation even in production. Neither
@@ -562,11 +560,10 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       } else if (isDynamicRoute) {
         // Dynamic route with no `paths()` export: the natural shape for a
         // per-request SSR page whose slugs can't be enumerated ahead of
-        // time. Neither branch above applies (no paths() to match against,
-        // and getStaticProps only fires for static routes), so without this
-        // the component would be invoked with `{}` — no params, no
-        // diagnostic, and no way to know which slug it is serving. Pass the
-        // URL params through directly instead.
+        // time. There is no paths() entry to match against, so pass the URL
+        // params through directly; without this the component (and
+        // getStaticProps' ctx.props) would see `{}` and no way to know which
+        // slug it is serving.
         componentInput = { params: urlParams };
       }
 

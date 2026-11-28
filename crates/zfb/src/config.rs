@@ -245,9 +245,17 @@ pub struct Config {
     #[serde(default)]
     pub allowed_hosts: Vec<String>,
 
-    /// Content collections.
+    /// Content collections served from the build/dev snapshot. After
+    /// loading, this holds only `lifetime: "snapshot"` collections; runtime
+    /// ones are moved to [`Config::runtime_collections`].
     #[serde(default)]
     pub collections: Vec<CollectionDef>,
+
+    /// Collections declared with `lifetime: "runtime"` (#4900): read by the
+    /// native host's local-directory provider at request time, never
+    /// indexed, bundled or watched as snapshot content. Filled by the loader.
+    #[serde(skip)]
+    pub runtime_collections: Vec<CollectionDef>,
 
     /// zudo-wind v1 configuration. Absent enables the default empty configuration.
     #[serde(
@@ -727,6 +735,7 @@ impl Default for Config {
             port: None,
             allowed_hosts: Vec::new(),
             collections: Vec::new(),
+            runtime_collections: Vec::new(),
             wind: None,
             prefetch: None,
             minify_html: false,
@@ -834,7 +843,7 @@ pub struct CollectionDef {
     /// Example: with `idStripSuffix: ".en"`, `col003-mixers.en.mdx` ->
     /// slug `col003-mixers`, specifier
     /// `mdx://notes-en/col003-mixers#<hash>`. Consumer code calls
-    /// `getEntry('notes-en', 'col003-mixers')` without knowing about
+    /// `content.get('notes-en', 'col003-mixers')` without knowing about
     /// the suffix.
     ///
     /// Useful for multi-locale layouts where one source directory
@@ -851,6 +860,34 @@ pub struct CollectionDef {
     /// flag — only `..`-relative escapes are relaxed. See `validate`.
     #[serde(default)]
     pub allow_outside_root: bool,
+    /// `"snapshot"` (default): indexed into the build/dev generation.
+    /// `"runtime"`: read at request time by the native host (#4900); only
+    /// `prerender = false` routes may read it, and adapter (Worker) builds
+    /// reject it.
+    #[serde(default)]
+    pub lifetime: CollectionLifetime,
+}
+
+/// How a collection's data is served (#4900).
+#[derive(Debug, Clone, Copy, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CollectionLifetime {
+    /// Fixed for a build / dev generation.
+    #[default]
+    Snapshot,
+    /// Read from the local directory per request (native host only).
+    Runtime,
+}
+
+impl Config {
+    /// Move `lifetime: "runtime"` collections out of `collections`.
+    pub(crate) fn partition_runtime_collections(&mut self) {
+        let (runtime, snapshot): (Vec<_>, Vec<_>) = std::mem::take(&mut self.collections)
+            .into_iter()
+            .partition(|c| c.lifetime == CollectionLifetime::Runtime);
+        self.collections = snapshot;
+        self.runtime_collections.extend(runtime);
+    }
 }
 
 /// The top-level wind setting: `false` disables wind, while an object enables it.
@@ -2214,6 +2251,7 @@ pub async fn load_from_file_with_options(path: &Path, opts: &LoadOptions) -> Res
     if let Some(WindSetting::Enabled(wind)) = &mut cfg.wind {
         wind.config_dir = Some(dir.to_path_buf());
     }
+    cfg.partition_runtime_collections();
     Ok(cfg)
 }
 

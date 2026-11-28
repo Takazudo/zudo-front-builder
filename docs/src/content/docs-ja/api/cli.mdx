@@ -129,8 +129,8 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 | `--no-minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを無効にします。config や preset の `minifyHtml: true` より優先されます。 |
 | `--strict-broken` | boolean flag | config/default | マークダウンのリンク検証が壊れたリンクを見つけたとき、このビルドを失敗させます（非ゼロ終了）。`strictBrokenLinks: false` または設定の省略より優先されます。`linkValidation` の設定がまったくないプロジェクトでは、何もしないのではなく、デフォルト設定でリンク検証を強制的に有効化します。 |
 | `--no-strict-broken` | boolean flag | config/default | このビルドを壊れたリンクで失敗させません。config や preset の `strictBrokenLinks: true` より優先されます。無効にするのはトップレベルの strict オーバーレイだけで、`failOnBroken: true` を明示的に設定した `linkValidation` ブロックは有効なままです。 |
-| `--strict-content-bridge` | boolean flag | config/default | MDX ブリッジ用にパースできないコンテンツコレクションの `.md` / `.mdx` エントリが `<pre data-zfb-content-fallback>` にフォールバックする場合、このビルドを失敗させます（非ゼロ終了）。`strictContentBridge: false` または設定の省略より優先されます。 |
-| `--no-strict-content-bridge` | boolean flag | config/default | MDX コンテンツブリッジのフォールバックではこのビルドを失敗させません。zfb は引き続き警告を出してフォールバックを出力します。config や preset の `strictContentBridge: true` より優先されます。 |
+| `--strict-content-bridge` | boolean flag | config/default | コンテンツコレクションの `.md` / `.mdx` エントリのコンパイル済み JSX がパースできず、準備済みの表現を持たないエントリが残る（`ctx.content.prepare()` が `prepare-failed` で失敗する）場合、このビルドを失敗させます（非ゼロ終了）。`strictContentBridge: false` または設定の省略より優先されます。 |
+| `--no-strict-content-bridge` | boolean flag | config/default | パースできないコンテンツエントリがあってもこのビルドを失敗させません。zfb は引き続き警告を出し、そのエントリの準備は `prepare-failed` で失敗します。config や preset の `strictContentBridge: true` より優先されます。 |
 | `--strict-plain-css-imports` | boolean flag | config/default | バンドラーが JavaScript / TypeScript からのプレーンな `.css` import を解決したものの、CSS のバイト列が出力されない場合にこのビルドを失敗させます。`strictPlainCssImports: false` または設定の省略より優先されます。 |
 | `--no-strict-plain-css-imports` | boolean flag | config/default | 出力されないプレーン CSS import を警告にとどめてビルドを続けます。config や preset の `strictPlainCssImports: true` より優先されます。 |
 | `--emit-render-artifacts` | boolean flag | config/default | トップレベルのコンテンツ領域がちょうど 1 つある Markdown/MDX 由来の各 HTML ルートについて、`__zfb/render/` の下に JSON レンダーアーティファクトを出力します。`emitRenderArtifacts: false` または設定の省略より優先されます。 |
@@ -143,7 +143,7 @@ HTML ミニファイは、`minifyHtml: true` を設定するか `--minify-html` 
 
 壊れたリンクによる strict なゲートも同様にデフォルトではオフです。`--strict-broken` と `--no-strict-broken` は排他で、同時に渡すとエラーになります。どちらも `strictBrokenLinks` 設定フィールドより優先され、その設定フィールドがデフォルトの `false` より優先されます。どちらのフラグも `zfb build` にのみ影響します。`zfb dev` が strict オーバーレイを見ることはなく、自分で書いた `linkValidation` 設定どおりのリンク検証の挙動をそのまま保ちます。`resolveMarkdownLinks.onBrokenLinks` との違いを含む挙動の全体は[リンク検証 — strict モード](../markdown-features/link-validation.mdx)を参照してください。
 
-MDX コンテンツブリッジとプレーン CSS import のゲートもデフォルトではオフです。それぞれの有効・無効フラグを同時に渡すとエラーになり、どちらかを明示すると対応する設定フィールド（デフォルト `false`）より優先されます。これらのフラグが影響するのは `zfb build` だけです。`zfb dev` は引き続き MDX のフォールバックを警告して配信し、プレーン CSS import の警告もエラーにしません。設定フィールドは [define-config](./define-config.mdx) を参照してください。
+MDX コンテンツブリッジとプレーン CSS import のゲートもデフォルトではオフです。それぞれの有効・無効フラグを同時に渡すとエラーになり、どちらかを明示すると対応する設定フィールド（デフォルト `false`）より優先されます。これらのフラグが影響するのは `zfb build` だけです。`zfb dev` はパースできないコンテンツエントリを引き続き警告し（その準備は `prepare-failed` で失敗します）、プレーン CSS import の警告もエラーにしません。設定フィールドは [define-config](./define-config.mdx) を参照してください。
 
 レンダーアーティファクトの出力もデフォルトではオフです。`--emit-render-artifacts` と `--no-emit-render-artifacts` は排他で、同時に渡すとエラーになります。どちらも `emitRenderArtifacts` 設定フィールドより優先され、その設定フィールドがデフォルトの `false` より優先されます。両フラグが影響するのは `zfb build` だけで、`zfb dev` はレンダーアーティファクトを出力しません。JSON の契約全体、領域のルール、対象ルートは[レンダーアーティファクト](../architecture/render-artifacts.mdx)を参照してください。
 

@@ -1,11 +1,18 @@
+import type { EntryMeta, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
 import { getArticles } from "../../src/article-index";
 
-export function paths() {
-  return getArticles().map((article) => ({ params: { slug: article.slug } }));
+export async function paths({ content }: PathsContext) {
+  return (await getArticles(content)).map((article) => ({
+    params: { slug: article.id },
+  }));
 }
 
-export default function ArticlePage({ params }: { params: { slug: string } }) {
-  const article = getArticles().find((entry) => entry.slug === params.slug);
+export async function getStaticProps({ content, params }: StaticPropsContext) {
+  const article = (await getArticles(content)).find((entry) => entry.id === params.slug);
+  return { props: { article } };
+}
+
+export default function ArticlePage({ article }: { article?: EntryMeta<{ title: string }> }) {
   const title = article ? article.data.title : "missing";
   return (
     <html lang="en">

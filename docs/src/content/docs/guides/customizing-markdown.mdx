@@ -17,34 +17,40 @@ your own visitors in-tree — see the
 
 ## Rendering Markdown in a page
 
-The standard pattern is to receive a content entry through `paths()` and
-render its `Content` component:
+The standard pattern is to list entry metadata in `paths()`, prepare the
+matched entry in `getStaticProps()`, and render its `Content` component:
 
 ```tsx
-import { getCollection } from "zfb/content";
+import type { EntryMeta, PathsContext, PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
 
-export function paths() {
-  const posts = getCollection("blog");
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog");
   return posts.map((post) => ({
-    params: { slug: post.slug },
+    params: { slug: post.id },
     props: { post },
   }));
 }
 
-export default function PostPage({ post }) {
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta };
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
+
+export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
   return (
     <article class="prose">
-      <post.Content />
+      <prepared.Content />
     </article>
   );
 }
 ```
 
-`entry.Content` is the JSX component zfb compiles from your Markdown. It
-renders MDX-aware output including syntect-highlighted code blocks and any
-custom directives you have registered. If you only need the raw markdown
-source (for example, to compute a summary or feed an RSS generator), reach
-for `entry.body` instead.
+`prepared.Content` is the synchronous component zfb prepares from your
+Markdown. It renders MDX-aware output including syntect-highlighted code
+blocks and any custom directives you have registered. If you only need the
+raw markdown source (for example, to compute a summary or feed an RSS
+generator), call `ctx.content.readSource(post.ref)` and use its `body`
+instead — it reads the text without preparing the document.
 
 ## Extension points
 

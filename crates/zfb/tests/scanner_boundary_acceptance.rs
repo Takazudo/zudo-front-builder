@@ -1366,10 +1366,13 @@ export const components = { Counter: WrappedCounter };
     write(
         &opaque_map_wrapper,
         "pages/index.tsx",
-        r#"import { getCollection } from "@takazudo/zfb/content";
+        r#"import type { PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
 import { components } from "./_mdx-components";
-export default function Home() {
-  const entry = getCollection("content").find((candidate) => candidate.slug === "index");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const meta = await content.get("content", "index");
+  return { props: { entry: meta ? await content.prepare(meta.ref) : undefined } };
+}
+export default function Home({ entry }: { entry?: PreparedEntry }) {
   return <html><body>{entry ? <entry.Content components={components} /> : null}</body></html>;
 }
 "#,

@@ -7,13 +7,13 @@ category: Concepts
 
 <Info title="このページの内容">
 
-`.mdx` コンテンツコレクションのエントリがどのようにレンダリング可能な JSX コンポーネントになるのか、`getCollection()` を通じてデフォルトで何が届くのか、個々の HTML 要素を自前のコンポーネントでオーバーライドする方法、グローバルな `mdx-components.tsx` 規約の仕組み、そして各オーバーライドが受け取る基本 props と追加属性を解説します。
+`.mdx` コンテンツコレクションのエントリがどのようにレンダリング可能な JSX コンポーネントになるのか、`ctx.content.prepare()` が何を返すのか、個々の HTML 要素を自前のコンポーネントでオーバーライドする方法、グローバルな `mdx-components.tsx` 規約の仕組み、そして各オーバーライドが受け取る基本 props と追加属性を解説します。
 
 </Info>
 
 ## メンタルモデル
 
-コンテンツコレクション内のすべての `.mdx` ファイルは、ビルド時に JSX モジュールへコンパイルされます。コンパイル後のモジュールは `MDXContent({ components })` 関数をエクスポートします。これは投稿本文をレンダリングするだけが役割の通常のコンポーネントで、`components` prop を通じて要素ごとのオーバーライドを任意に差し込めます。
+コンテンツコレクション内のすべての `.mdx` ファイルは、ビルド時に JSX モジュールへコンパイルされます。コンパイル後のモジュールは `MDXContent({ components })` 関数をエクスポートします。これは投稿本文をレンダリングするだけが役割の通常のコンポーネントで、`components` prop を通じて要素ごとのオーバーライドを任意に差し込めます。ページがエントリを準備すると、zfb はそのモジュールを評価する（`executable` 表現）か、同等のシリアライズ済み要素ツリーをレンダリングします（`static` 表現。出力に式、ESM、リテラルでない属性、合成されたエクスポートがない場合に使われます）。どちらも以下で説明する `components` のルックアップに従います。
 
 これは Astro の `@astrojs/mdx` が `<Content components={...} />` で公開しているものと同じ契約です。zfb はこれをそのまま採用しているため、Astro エコシステム全体でメンタルモデルがそのまま通用します。
 
@@ -28,23 +28,27 @@ export default function MDXContent({ components }: { components?: Record<string,
 
 MDX が `<p>some text</p>`（Markdown の段落がコンパイルされた結果）に出会うと、`components` マップから `p` を探します。自前のコンポーネントを渡していればそれがレンダリングされ、渡していなければ素の HTML 要素がレンダリングされます。同じルックアップはカスタム JSX にも適用されます。投稿本文中の `<Note>...</Note>` は、評価時に `components.Note` に対して解決されます。ソース TSX コンポーネントはルートの `mdx-components.tsx` または呼び出しごとのマップに登録してください。現在のエミッターは元の MDX ESM（`import`／`export`）文を削除するため、`.mdx` 内で TSX コンポーネントを import しても利用可能な binding は作られません。
 
-## `getCollection()` がすでに与えてくれるもの
+## `ctx.content.prepare()` が返すもの
 
-`MDXContent` を自分で組み立てることはありません。コレクション層が各エントリのコンパイル済みモジュールを `Content` コンポーネントでラップし、エントリに付与します。つまり次のようになります。
+`MDXContent` を自分で組み立てることはありません。コレクションの一覧が返すのはメタデータだけで、本文のレンダリングは明示的なステップです。`ctx.content.prepare(ref)` を — 通常は `getStaticProps()` の中で — 呼び出すと、同期的でレンダリング可能なコンポーネント `Content` を持つ `PreparedEntry` が返ります。
 
 ```tsx
-import { getCollection } from "@takazudo/zfb/content";
+import type { EntryMeta, PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
 
-const posts = getCollection("blog");
-const post = posts[0];
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta };
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
 
-// `post.Content` is a renderable component:
-<post.Content />;
+export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
+  // `prepared.Content` is a renderable component:
+  return <prepared.Content />;
+}
 ```
 
-`post.data`（パース済みのフロントマター）、`post.slug`、そして `post.Content`（レンダリング可能な本文）が得られます。`.md` と `.mdx` で形は同じです。CommonMark は MDX の厳密なサブセットなので、同じパイプラインが両方を扱います。プレーンな Markdown エントリにはオーバーライドすべき JSX ノードがそもそもありませんが、それでも `components` prop はそれらが出力する HTML 要素に適用されます。
+準備済みエントリには `meta`（`data` と `id` を持つ同じ `EntryMeta`）、`Content`（レンダリング可能な本文）、`headings`、`representation` が含まれます。`.md` と `.mdx` で形は同じです。CommonMark は MDX の厳密なサブセットなので、同じパイプラインが両方を扱います。プレーンな Markdown エントリにはオーバーライドすべき JSX ノードがそもそもありませんが、それでも `components` prop はそれらが出力する HTML 要素に適用されます。
 
-`post.Content` を実際のコンパイル済み JSX モジュールに繋ぐブリッジは `globalThis.__zfb.content.get(specifier)` にあり、ページモジュールが評価される前に Rust 側のレンダラーがインストールします。ブリッジが存在しない場合（ユニットテストや開発用サンドボックスなど）、`Content` は明示的にマークされた `<pre data-zfb-content-fallback>` ブロックにフォールバックし、欠落がひと目で分かるようになっています。プロダクションビルドでも、コンパイル済みの `.md` / `.mdx` モジュールをブリッジ用にパースできない場合は同じフォールバックになり、バンドラは警告を出してエントリをスキップします。[`strictContentBridge`](../api/define-config.mdx) を `true` にするか `--strict-content-bridge` を渡すと、該当するエントリがある場合にビルドを失敗させられます。このゲートは build 専用で、`zfb dev` は引き続き警告を出してフォールバックを配信します。
+準備は成功するか、コード `prepare-failed`（原因を添付）の `ContentError` を投げるかのどちらかで、暗黙のフォールバックレンダリングはありません。プロダクションビルドでエントリのコンパイル済み `.md` / `.mdx` モジュールをパースできない場合、バンドラは警告を出し、そのエントリを準備済みの表現なしのまま残すため、準備は失敗します。代わりに該当エントリがある場合にビルドを失敗させるには、[`strictContentBridge`](../api/define-config.mdx) を `true` にするか `--strict-content-bridge` を渡してください。このゲートは build 専用です。API 全体は[コンテンツビュー](../api/get-collection.mdx)を参照してください。
 
 ## `defaultComponents` をスプレッドする
 
@@ -54,7 +58,7 @@ zfb はルートエクスポートから `defaultComponents` マップを提供�
 import { defaultComponents } from "@takazudo/zfb";
 import { Note } from "../../components/callout";
 
-<post.Content components={{ ...defaultComponents, ...mine, Note }} />;
+<prepared.Content components={{ ...defaultComponents, ...mine, Note }} />;
 ```
 
 スプレッドの順序が重要です。右側のキーが勝ちます。`defaultComponents` を最初に置くことで、衝突時には個々のオーバーライドが優先され、オーバーライドしていないものはすべてデフォルトの挙動を引き継ぎます。
@@ -81,7 +85,7 @@ import { Note } from "../../components/callout";
 
 ## グローバルな `mdx-components.tsx` 規約
 
-すべての `<entry.Content />` 呼び出しに対して、呼び出しごとのスプレッドなしで適用したいプロジェクト全体の要素オーバーライドには、プロジェクトルート（`zfb.config.ts` の隣）に `mdx-components.tsx` ファイルを置き、フラットな `{ tag: Component }` マップを**デフォルトエクスポート**します。
+すべての `<prepared.Content />` 呼び出しに対して、呼び出しごとのスプレッドなしで適用したいプロジェクト全体の要素オーバーライドには、プロジェクトルート（`zfb.config.ts` の隣）に `mdx-components.tsx` ファイルを置き、フラットな `{ tag: Component }` マップを**デフォルトエクスポート**します。
 
 ```tsx
 // mdx-components.tsx（プロジェクトルート）
@@ -92,7 +96,7 @@ export default {
 };
 ```
 
-ビルドパイプラインはこのファイルを検出してシャドウバンドルにコピーし、ページルーターが走る前にそのデフォルトエクスポートを `globalThis.__zfb.mdxComponents` にインストールします。その時点以降、すべての `<entry.Content />` 呼び出しが自動的にこれを拾います。呼び出し側でのスプレッドは不要です。
+ビルドパイプラインはこのファイルを検出してシャドウバンドルにコピーし、ページルーターが走る前にそのデフォルトエクスポートを `globalThis.__zfb.mdxComponents` にインストールします。その時点以降、すべての `<prepared.Content />` 呼び出しが自動的にこれを拾います。呼び出し側でのスプレッドは不要です。
 
 ### 優先順位
 
@@ -100,7 +104,7 @@ export default {
 
 1. `defaultComponents`（最も優先度が低い。組み込みの 11 個のパススルー）
 2. `mdx-components.tsx` のデフォルトエクスポート（プロジェクト全体のオーバーライド）
-3. `<entry.Content />` の `components` prop（最も優先度が高い。呼び出しごとのオーバーライド）
+3. `<prepared.Content />` の `components` prop（最も優先度が高い。呼び出しごとのオーバーライド）
 
 したがって、呼び出しごとの `components={{ h2: MyCallSiteH2 }}` はプロジェクトルートのファイルに勝ち、そのファイルは組み込みのデフォルトに勝ちます。内部的には `mergeMdxComponents`（`"zfb"` からエクスポート）がこの三方向のスプレッドを実行します。
 
@@ -275,11 +279,11 @@ export const components = { NamedCounter: WrappedNamedCounter };
 ページから import して entry renderer に渡します。
 
 ```tsx
-// pages/blog/[slug].tsx — post は選択した collection entry
+// pages/blog/[slug].tsx — getStaticProps で prepared = await ctx.content.prepare(post.ref)
 import defaultComponents from "../../mdx-components";
 import { components as pageComponents } from "../_mdx-components";
 
-<post.Content components={{ ...defaultComponents, ...pageComponents }} />
+<prepared.Content components={{ ...defaultComponents, ...pageComponents }} />
 ```
 
 map の値は server-only です。map 自体はシリアライズせず、JSON 対応の
@@ -329,7 +333,7 @@ locked `factory-map-default`、`factory-map-host-override`、
 
 ## ドキュメント全体のラップ
 
-一部の MDX 実装は `components.wrapper` をドキュメント全体の特別なラッパーとして扱いますが、zfb はそうしません。エミッターはそのキーを参照せず、本文を直接 `<_Fragment>` で包みます。全体のコンテナーが必要なら、ページやレイアウトで `<entry.Content />` を明示的にラップしてください。
+一部の MDX 実装は `components.wrapper` をドキュメント全体の特別なラッパーとして扱いますが、zfb はそうしません。エミッターはそのキーを参照せず、本文を直接 `<_Fragment>` で包みます。全体のコンテナーが必要なら、ページやレイアウトで `<prepared.Content />` を明示的にラップしてください。
 
 ## カスタムコンポーネントを使って `.mdx` を書く
 
@@ -359,11 +363,11 @@ validate every post's frontmatter against the collection schema.
 // pages/blog/[slug].tsx
 import { defaultComponents } from "@takazudo/zfb";
 
-export default function BlogPostPage({ post }: Props) {
+export default function BlogPostPage({ post, prepared }: Props) {
   return (
     <article>
       <h1>{post.data.title}</h1>
-      <post.Content components={{ ...defaultComponents }} />
+      <prepared.Content components={{ ...defaultComponents }} />
     </article>
   );
 }
@@ -421,7 +425,8 @@ export function Note({ children }: { children: Child }) {
 
 ## あわせて読む
 
-- [Content Collections](./content-collections.mdx) — エントリがどのように発見され、`getCollection()` を通じて公開されるか。
+- [Content Collections](./content-collections.mdx) — エントリがどのように発見され、`ctx.content` を通じて公開されるか。
+- [コンテンツビュー](../api/get-collection.mdx) — `list`、`get`、`prepare`、`readSource`。
 - [Build Pipeline](./build-pipeline.mdx) — MDX から JSX へのコンパイルがエンドツーエンドのフローのどこに位置するか。
 - [Custom Directives](./custom-directives.mdx) — 自前の JSX コンポーネントにマッピングされる新しい MDX ディレクティブ構文（例: `:::callout`）を追加する。
 - [Islands](./islands.mdx) — コンテンツエントリ内でインタラクティブなコンポーネントを動かす方法。

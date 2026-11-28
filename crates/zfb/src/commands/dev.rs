@@ -141,7 +141,7 @@ use zfb_render::paths::PathsCache;
 // live-refresh — a content edit triggers a tick that rebuilds the
 // snapshot, which the route sees. The supported data-loading channel for
 // an injected route is a DYNAMIC route whose top-level `paths()` calls
-// `getCollection(…)` (a static injected route's own `getStaticProps` is
+// `content.list(…)` (a static injected route's own `getStaticProps` is
 // NOT forwarded by the static overlay synthesizer — see
 // `commands::package_routes::synthesize_static_overlay_module`). The
 // per-swap stale-marks force a re-render on the next request:
@@ -1312,6 +1312,36 @@ pub async fn run(args: &DevArgs) -> Result<()> {
     result
 }
 
+/// #4900 — back `lifetime: "runtime"` collections with the native host's
+/// content service for this process. Without runtime collections any stale
+/// service is cleared so `__zfbHost.content` reports `unsupported-source`.
+#[cfg(feature = "direct-v8")]
+fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
+    use zfb_render::content_host;
+    if cfg.runtime_collections.is_empty() {
+        content_host::clear();
+        return;
+    }
+    let configs = cfg
+        .runtime_collections
+        .iter()
+        .map(|c| zfb_content::CollectionConfig {
+            name: c.name.clone(),
+            root: project_root.join(&c.path),
+            include: c.include.clone(),
+            exclude: c.exclude.clone(),
+            id_strip_suffix: c.id_strip_suffix.clone(),
+        })
+        .collect();
+    content_host::install(std::sync::Arc::new(
+        crate::runtime_content::RuntimeContentService::new(
+            "runtime",
+            configs,
+            super::bundler_input::pipeline_spec_from_config(project_root, cfg),
+        ),
+    ));
+}
+
 #[cfg(feature = "direct-v8")]
 async fn run_dev(args: &DevArgs) -> Result<()> {
     // 1. Resolve the project root and load configuration.
@@ -1322,6 +1352,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         .await
         .context("failed to load project configuration")?;
     config::apply_define_overrides(&mut cfg, &args.define.define);
+    install_runtime_content_service(&project_root, &cfg);
 
     // Configured `outDir` is dev's read-only production seed; live dev HTML
     // and assets use the isolated scratch roots established below.
@@ -7492,7 +7523,7 @@ impl DevRenderSession {
         false
     }
 
-    /// Drain actual `getCollection()` observations from the current worker and
+    /// Drain actual `content.list()` observations from the current worker and
     /// reconcile the graph atomically. Any failure removes Content edges for
     /// this worker generation so the existing unknown-path fallback remains
     /// conservative.
@@ -9036,7 +9067,7 @@ impl Drop for DevRenderInner {
 // ---------------------------------------------------------------------------
 
 /// Private worker endpoint used only by the Rust dev session to drain actual
-/// `getCollection()` reads from the current embedded worker.
+/// `content.list()` reads from the current embedded worker.
 ///
 /// The generated wrapper rejects requests without the per-bundle nonce, so a
 /// normal browser request cannot read or alter the trace state.
@@ -9077,7 +9108,7 @@ struct DevContentTraceEvent {
 }
 
 /// Whether a trace event marks a route as having run, or records one
-/// `getCollection()` property access during that route's execution.
+/// `content.list()` property access during that route's execution.
 #[cfg(feature = "direct-v8")]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -9100,7 +9131,7 @@ enum DevContentTracePhase {
 }
 
 /// One independent observation slot in the current worker. A dynamic page can
-/// call `getCollection()` while evaluating `paths()` yet make no collection
+/// call `content.list()` while evaluating `paths()` yet make no collection
 /// read during its ordinary render; those two executions must not erase one
 /// another's provenance.
 #[cfg(feature = "direct-v8")]
@@ -9684,11 +9715,9 @@ fn assemble_and_bundle_dev(
 ) -> Result<AssembledBundleResult> {
     // Embed the content snapshot so a page's `getStaticProps()` (and any
     // runtime `paths()`) sees the same collection data the production
-    // build does. The published `zfb/content` `getCollection(...)` reads
-    // `globalThis.__zfb.contentSnapshot`, which `createPageRouter`
-    // installs from this JSON at worker boot. Without it, dev resolves
-    // against the bundler's placeholder empty snapshot and every
-    // `getCollection(...)` returns `[]` — the symptom in #493 where the
+    // build does. The bundler compiles from it and the entry embeds the
+    // metadata index computed below (#4900). Without it every
+    // `content.list(...)` returns `[]` — the symptom in #493 where the
     // scaffolded homepage rendered an empty post list under `zfb dev`
     // even though `zfb build` produced the full list. Built via the same
     // `build_content_snapshot_json` helper `zfb build` uses, so dev and
@@ -9797,6 +9826,11 @@ fn assemble_and_bundle_dev(
         injected_route_entrypoints,
     )?;
     bundler_input.content_index_json = content_index_json;
+    bundler_input.runtime_content_collections = cfg
+        .runtime_collections
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
     let assemble_ms = asm_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
 
     let bnd_start = if timing_enabled {
@@ -10317,7 +10351,7 @@ fn build_dev_route_tables_inner(
     // mirrors the build path: phase 1 statically extracts literal `paths()`
     // arrays; phase 2 evaluates the remainder at runtime through the same
     // embedded V8 host the SSG renderer already owns (basic-blog's `paths()`
-    // resolves slugs from `getCollection()`, which only the runtime path
+    // resolves slugs from `content.list()`, which only the runtime path
     // can answer).
     //
     // SSR (`prerender = false`) dynamic routes are deliberately excluded
@@ -11277,7 +11311,7 @@ fn decode_content_trace_payload(body: &[u8]) -> Result<DevContentTracePayload> {
 }
 
 /// Convert worker trace events into route observations and pure provenance
-/// reads. A visit is meaningful even when it made no `getCollection()` call:
+/// reads. A visit is meaningful even when it made no `content.list()` call:
 /// it is the positive evidence needed to drop that route phase's prior worker
 /// generation observations.
 #[cfg(feature = "direct-v8")]
@@ -12945,6 +12979,7 @@ pub(crate) fn content_consumers_from_trace_for_adapter_tests(
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: false,
+                lifetime: Default::default(),
             })
             .collect(),
         ..config::Config::default()
@@ -16508,6 +16543,7 @@ mod tests {
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: false,
+                lifetime: Default::default(),
             }],
             ..Default::default()
         };
@@ -16944,6 +16980,7 @@ mod tests {
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: false,
+                lifetime: Default::default(),
             }],
             ..Default::default()
         };
@@ -17041,6 +17078,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: false,
+                    lifetime: Default::default(),
                 })
                 .collect(),
             ..config::Config::default()
@@ -17158,6 +17196,7 @@ mod tests {
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: true,
+                lifetime: Default::default(),
             }],
             ..config::Config::default()
         }
@@ -17327,6 +17366,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: true,
+                    lifetime: Default::default(),
                 },
                 config::CollectionDef {
                     name: "b".into(),
@@ -17337,6 +17377,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: true,
+                    lifetime: Default::default(),
                 },
             ],
             ..config::Config::default()
@@ -18023,6 +18064,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: false,
+                    lifetime: Default::default(),
                 }],
                 ..config::Config::default()
             };
@@ -20857,6 +20899,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: false,
+                    lifetime: Default::default(),
                 }],
                 ..config::Config::default()
             }

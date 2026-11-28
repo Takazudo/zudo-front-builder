@@ -1,25 +1,19 @@
-import type { ContentProps } from "@takazudo/zfb/content";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-type ContentElement = {
-  readonly type: string | ((...args: unknown[]) => unknown);
-  readonly props: Readonly<Record<string, unknown>>;
-  readonly key: unknown;
-};
-
-type Post = {
-  slug: string;
-  data: { title: string; date: string };
-  Content: (props: ContentProps) => ContentElement;
-};
+type PostData = { title: string; date: string };
 
 type Page = {
-  data: Post[];
+  data: EntryMeta<PostData>[];
 };
 
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
+export async function paths({ content }: PathsContext) {
   const { paginate } = await import("@takazudo/zfb/paginate");
-  const posts = (await getCollection("posts")) as Post[];
+  const posts = await content.list<"posts", PostData>("posts");
   return paginate(
     [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date)),
     {
@@ -29,7 +23,16 @@ export async function paths() {
   );
 }
 
-export default function PaginatedPosts({ page }: { page: Page }) {
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { page } = props as { page: Page };
+  return {
+    props: {
+      prepared: await Promise.all(page.data.map((post) => content.prepare<PostData>(post.ref))),
+    },
+  };
+}
+
+export default function PaginatedPosts({ prepared }: { prepared: PreparedEntry<PostData>[] }) {
   return (
     <html lang="en">
       <head>
@@ -39,9 +42,9 @@ export default function PaginatedPosts({ page }: { page: Page }) {
       <body>
         <h1>Paginated posts</h1>
         <ul>
-          {page.data.map((post) => (
-            <li key={post.slug}>
-              <h2>{post.data.title}</h2>
+          {prepared.map((post) => (
+            <li key={post.meta.id}>
+              <h2>{post.meta.data.title}</h2>
               <post.Content components={{}} />
             </li>
           ))}

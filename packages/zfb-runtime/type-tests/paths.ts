@@ -7,27 +7,32 @@ import type {
   CreatePageRouterOptions,
   PageDefinition,
   PageModule,
+  PathsContext,
   StablePathsEntry,
 } from "../src/server.js";
+import type { ContentRuntime } from "@takazudo/zfb/content";
 
 void isStablePaths;
+
+declare const content: ContentRuntime;
+declare const ctx: PathsContext;
 
 // Existing bare public annotations must keep their mutable paths() return type,
 // including consumers that obtain a module through a definition/options object.
 declare const legacyModule: PageModule;
-const moduleEntries: unknown[] = await legacyModule.paths!();
+const moduleEntries: unknown[] = await legacyModule.paths!(ctx);
 moduleEntries.push({ params: { slug: "new" } });
-(await legacyModule.paths!()).push({ params: { slug: "direct" } });
+(await legacyModule.paths!(ctx)).push({ params: { slug: "direct" } });
 
 declare const legacyDefinition: PageDefinition;
-const definitionEntries: unknown[] = await (await legacyDefinition.module()).paths!();
+const definitionEntries: unknown[] = await (await legacyDefinition.module()).paths!(ctx);
 definitionEntries.push({ params: { slug: "new" } });
-(await (await legacyDefinition.module()).paths!()).push({ params: { slug: "direct" } });
+(await (await legacyDefinition.module()).paths!(ctx)).push({ params: { slug: "direct" } });
 
 declare const legacyOptions: CreatePageRouterOptions;
-const optionsEntries: unknown[] = await (await legacyOptions.pages[0]!.module()).paths!();
+const optionsEntries: unknown[] = await (await legacyOptions.pages[0]!.module()).paths!(ctx);
 optionsEntries.push({ params: { slug: "new" } });
-(await (await legacyOptions.pages[0]!.module()).paths!()).push({ params: { slug: "direct" } });
+(await (await legacyOptions.pages[0]!.module()).paths!(ctx)).push({ params: { slug: "direct" } });
 createPageRouter(legacyOptions);
 
 const directSnapshot = directStablePaths([{ params: { slug: "direct" } }]);
@@ -38,7 +43,7 @@ createPageRouter({
       module: async () => ({ paths: () => directSnapshot, default: () => "ok" }),
     },
   ],
-  contentSnapshot: { collections: {} },
+  content,
 });
 // @ts-expect-error The lightweight public entry preserves readonly membership.
 directSnapshot.push({ params: { slug: "other" } });
@@ -90,7 +95,7 @@ const definition: PageDefinition<typeof snapshot> = {
 };
 const options: CreatePageRouterOptions<typeof snapshot> = {
   pages: [definition],
-  contentSnapshot: { collections: {} },
+  content,
 };
 createPageRouter(options);
 createPageRouter({
@@ -103,7 +108,7 @@ createPageRouter({
     },
     legacyDefinition,
   ],
-  contentSnapshot: { collections: {} },
+  content,
 });
 
 snapshot[0]!.props!.title = "still mutable";
@@ -114,11 +119,11 @@ snapshot[0]!.params.slug = "b";
 // @ts-expect-error parameter arrays are readonly
 (snapshot[0]!.params.slug as readonly string[]).push("b");
 // @ts-expect-error explicitly stable module returns a readonly array
-(await synchronous.paths!()).push({ params: { slug: "b" } });
+(await synchronous.paths!(ctx)).push({ params: { slug: "b" } });
 // @ts-expect-error stable typing propagates through definitions
-(await (await definition.module()).paths!()).push({ params: { slug: "b" } });
+(await (await definition.module()).paths!(ctx)).push({ params: { slug: "b" } });
 // @ts-expect-error stable typing propagates through options
-(await (await options.pages[0]!.module()).paths!()).push({ params: { slug: "b" } });
+(await (await options.pages[0]!.module()).paths!(ctx)).push({ params: { slug: "b" } });
 // @ts-expect-error a readonly snapshot cannot satisfy the mutable default
 const mutablePromise: PageModule = asynchronous;
 // @ts-expect-error coercion objects are outside the opt-in contract

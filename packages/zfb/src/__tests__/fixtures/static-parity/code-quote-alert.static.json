@@ -1,0 +1,104 @@
+{
+  "document": {
+    "tags": [
+      "blockquote",
+      "code",
+      "div",
+      "hr",
+      "p",
+      "pre",
+      "span",
+      "strong"
+    ],
+    "components": [],
+    "root": [
+      [
+        1,
+        "blockquote",
+        null,
+        [
+          1,
+          "p",
+          null,
+          "plain quote\nspanning lines"
+        ]
+      ],
+      [
+        1,
+        "blockquote",
+        null,
+        [
+          1,
+          "p",
+          null,
+          "[!NOTE]\nAn alert with ",
+          [
+            1,
+            "strong",
+            null,
+            "strong"
+          ],
+          " text."
+        ]
+      ],
+      [
+        1,
+        "div",
+        {
+          "class": "code-block-container"
+        },
+        [
+          1,
+          "div",
+          {
+            "class": "code-block-title"
+          },
+          "greet.js"
+        ],
+        [
+          1,
+          "pre",
+          {
+            "class": "syntect-base16-ocean-dark"
+          },
+          [
+            1,
+            "code",
+            null,
+            [
+              1,
+              "span",
+              {
+                "class": "line"
+              },
+              [
+                3,
+                "span",
+                {
+                  "rawHtml": "<span style=\"color:#b48ead;\">export const </span><span style=\"color:#bf616a;\">a </span><span style=\"color:#c0c5ce;\">= </span><span style=\"color:#d08770;\">1</span><span style=\"color:#c0c5ce;\">;</span>"
+                }
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        1,
+        "pre",
+        null,
+        [
+          1,
+          "code",
+          null,
+          "plain fence"
+        ]
+      ],
+      [
+        1,
+        "hr",
+        null
+      ]
+    ]
+  },
+  "headings": []
+}

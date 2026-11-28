@@ -42,6 +42,10 @@ pub use zfb_js_host::{
 #[cfg(feature = "renderer-memory-observe")]
 pub use zfb_js_host::native::HeapObservation;
 
+/// Process-wide runtime content service behind `__zfbHost.content` (#4900).
+#[cfg(feature = "direct-v8")]
+pub use zfb_js_host::content_host;
+
 /// Call on the process main thread before starting any host threads.
 #[cfg(feature = "direct-v8")]
 pub use zfb_js_host::process::initialize as initialize_v8;

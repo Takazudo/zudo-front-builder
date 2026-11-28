@@ -8,8 +8,8 @@
 //! - what went wrong
 //! - what was expected
 //!
-//! Companion to `zfb-render/tests/error_messages.rs`. The
-//! `getCollection("doesnotexist")` failure mode is covered below; the
+//! Companion to `zfb-render/tests/error_messages.rs`. The unknown
+//! collection (`content.list("doesnotexist")`) failure mode is covered below; the
 //! `zfb.config.ts` failure mode is tracked separately (see
 //! `zfb-render/tests/error_messages.rs`).
 
@@ -82,7 +82,7 @@ fn malformed_frontmatter_error_points_at_file_and_yaml_location() {
 }
 
 // ---------------------------------------------------------------------------
-// Failure mode 4 — getCollection("doesnotexist").
+// Failure mode 4 — unknown collection name ("doesnotexist").
 //
 // `ContentSnapshot::get_collection(name, call_site)` (crate root:
 // `content_bridge.rs`) is the runtime lookup surface for a name string

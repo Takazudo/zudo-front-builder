@@ -23,7 +23,7 @@ imports and in these docs:
 | Part | What you import or run | What it is responsible for |
 | --- | --- | --- |
 | **zfb** (CLI and build engine) | the `zfb` command, installed through `@takazudo/zfb` | Reads your project, bundles it, renders pages, writes `dist/`. A native binary delivered by *carrier packages* — one small npm package per platform (for example `@takazudo/zfb-linux-x64-gnu`) that contains the prebuilt binary. |
-| **Pages and content pipeline** | files under `pages/`, MDX/Markdown, content collections | File-system routes, `paths()` for dynamic routes, collections read with `getCollection()`. |
+| **Pages and content pipeline** | files under `pages/`, MDX/Markdown, content collections | File-system routes, `paths()` for dynamic routes, collections read through `ctx.content` (the content view). |
 | **zudo-react** | `@takazudo/zfb/zudo-react` and its subpaths | zfb's JSX runtime and signal-based component model. It is not React and not a separate npm package. |
 | **zudo-wind** | the top-level `wind` key; `zfb css`; `@takazudo/zfb/css` | zfb's utility-CSS compiler. It finds class candidates in your source and generates CSS for the ones your configuration defines. |
 | **Runtime package** | `@takazudo/zfb-runtime` | Runtime code on both sides: the server page router (`@takazudo/zfb-runtime/server`) that maps URLs to pages on the build machine and the Worker, and the optional `<ClientRouter />` for in-page navigation in the browser. |

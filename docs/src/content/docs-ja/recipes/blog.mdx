@@ -29,7 +29,7 @@ category: Recipes
 - `.md` と `.mdx` の記事を 1 つのディレクトリに混在させた `blog` という[コンテンツコレクション](/ja/docs/architecture/content-collections)。
 - 3 つのルートファイルによる 3 種類の[動的ルート](/ja/docs/architecture/dynamic-routes) — 記事個別ページ（`pages/blog/[slug].tsx`）、ページネーション付き一覧（`pages/blog/page/[page].tsx`）、タグ別ページ（`pages/tags/[tag].tsx`）。それぞれが独自の `paths()` を持ちます。
 - ソート済みの配列をそのまま `paths()` の戻り値に変換する [`paginate()`](/ja/docs/api/paginate)。
-- `entry.Content` の `components` プロパティ経由でページに届く独自の MDX コンポーネント（`<Note>`） — [MDX コンポーネント](/ja/docs/architecture/mdx-components)を参照。
+- 準備済みエントリの `prepared.Content` の `components` プロパティ経由でページに届く独自の MDX コンポーネント（`<Note>`） — [MDX コンポーネント](/ja/docs/architecture/mdx-components)を参照。
 - 初回レンダリングが SSR セーフな zudo-react の[アイランド](/ja/docs/architecture/islands) 1 つ（`ThemeToggle`）と、誤ったテーマで描画されないようにするインラインの事前スクリプト。
 - `prefers-color-scheme` ではなく `data-theme` 属性で切り替える、`styles/global.css` にすべて記述したテーマ。
 
@@ -70,17 +70,17 @@ category: Recipes
 
 ページ数はビルド設定ではなく、それぞれの `paths()` が返すものから決まります。追いかける価値のある部分です。
 
-`pages/index.tsx` は静的ルートなので 1 ページ。`pages/blog/[slug].tsx` は記事 1 本につき 1 エントリを返すので、記事 5 本で 5 ページ。`pages/tags/[tag].tsx` は各記事の `tags` フロントマターを `Map<string, BlogEntry[]>` に集約し、キーごとに 1 ページを出力します。5 本の記事が言及しているタグは `deploy`、`framework`、`intro`、`perf`、`ssr`、`tooling` の 6 つなので 6 ページです。
+`pages/index.tsx` は静的ルートなので 1 ページ。`pages/blog/[slug].tsx` は記事 1 本につき 1 エントリを返すので、記事 5 本で 5 ページ。`pages/tags/[tag].tsx` は各記事の `tags` フロントマターを `Map<string, EntryMeta<BlogFrontmatter>[]>` に集約し、キーごとに 1 ページを出力します。5 本の記事が言及しているタグは `deploy`、`framework`、`intro`、`perf`、`ssr`、`tooling` の 6 つなので 6 ページです。
 
 残る 2 ページはページネーション付き一覧で、計算は [`paginate()`](/ja/docs/api/paginate) が引き受けます。その戻り値が**そのまま** `paths()` の戻り値になり、間に変換処理を挟む必要はありません。
 
 ```tsx title="pages/blog/page/[page].tsx"
-import type { BlogEntry, BlogFrontmatter } from "../../../lib/types";
+import type { PathsContext } from "@takazudo/zfb/content";
+import { paginate } from "@takazudo/zfb/paginate";
+import type { BlogFrontmatter } from "../../../lib/types";
 
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const { paginate } = await import("@takazudo/zfb/paginate");
-  const posts = await getCollection<BlogFrontmatter>("blog");
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", BlogFrontmatter>("blog");
   const sorted = [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date));
   return paginate(sorted, { pageSize: 3, param: "page" });
 }
@@ -88,7 +88,7 @@ export async function paths() {
 
 記事 5 本に対する `pageSize: 3` で `/blog/page/1` と `/blog/page/2` の 2 ページ。合計 1 + 5 + 6 + 2 = **14** ページです。
 
-`.sort()` の前に `[...posts]` でコピーしている点にも注目してください。このサンプルはソートするすべてのルートで意図的にこうしています。[`getCollection()`](/ja/docs/api/get-collection) が返す配列は複数のルート間で共有される可能性があり、その場でソートすると他のルートの並び順まで黙って変えてしまうからです。
+`.sort()` の前に `[...posts]` でコピーしている点にも注目してください。このサンプルはソートするすべてのルートで意図的にこうしています。[`content.list()`](/ja/docs/api/get-collection) が返す配列はフリーズされており、同じビューのリビジョンを読むすべての利用者で共有されるため、ソートする前にコピーする必要があります。
 
 ### 誤ったテーマでの一瞬の描画を避ける
 
@@ -119,10 +119,10 @@ const THEME_BOOTSTRAP_SCRIPT = `(() => {
 
 ### MDX の中の独自コンポーネント
 
-`content/blog/hello-zfb.mdx` には `<Note title="MDX in basic-blog">` と書かれています。これが解決できるのは、記事ページのルートが本文を描画する際に `defaultComponents` と一緒に `Note` を渡しているからです。
+`content/blog/hello-zfb.mdx` には `<Note title="MDX in basic-blog">` と書かれています。これが解決できるのは、記事ページのルートが `getStaticProps()` でエントリーを準備し（`await ctx.content.prepare(post.ref)`）、準備済みの本文を描画する際に `defaultComponents` と一緒に `Note` を渡しているからです。
 
 ```tsx title="pages/blog/[slug].tsx"
-<post.Content components={{ ...defaultComponents, Note }} />
+<prepared.Content components={{ ...defaultComponents, Note }} />
 ```
 
 `defaultComponents` は HTML タグの上書き（`<p>`、`<a>`、見出し、リストなど）を提供します。先にスプレッドしているので、キーが衝突した場合は右側の個別指定が勝ちます。`<Note>` コンポーネント自体はあえて素朴な作りです。このサンプルでの役割は見栄えのする admonition になることではなく、受け渡しの仕組みが機能していることを示すことだからです。

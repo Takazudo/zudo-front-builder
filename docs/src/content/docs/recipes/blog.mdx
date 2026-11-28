@@ -37,7 +37,7 @@ smallest realistic shape of a content-driven zfb site.
   (`pages/tags/[tag].tsx`) — each built by its own `paths()` export.
 - [`paginate()`](../api/paginate.mdx) turning a sorted array into the `paths()` return value directly.
 - A custom MDX component (`<Note>`) reaching the page through the `components` prop on
-  `entry.Content` — see [MDX components](../architecture/mdx-components.mdx).
+  `prepared.Content` (the entry prepared with `ctx.content.prepare()`) — see [MDX components](../architecture/mdx-components.mdx).
 - One zudo-react [island](../architecture/islands.mdx) (`ThemeToggle`) whose first render is SSR-safe, paired with
   an inline pre-hydration script so the page never paints in the wrong theme.
 - A theme authored entirely in `styles/global.css`, with light and dark CSS custom properties
@@ -96,19 +96,19 @@ worth tracing.
 
 `pages/index.tsx` is a static route: 1 page. `pages/blog/[slug].tsx` returns one entry per post, so
 5 posts give 5 pages. `pages/tags/[tag].tsx` walks every post's `tags` frontmatter into a
-`Map<string, BlogEntry[]>` and emits one page per distinct key — the five posts mention `deploy`,
+`Map<string, EntryMeta<BlogFrontmatter>[]>` and emits one page per distinct key — the five posts mention `deploy`,
 `framework`, `intro`, `perf`, `ssr`, and `tooling`, so that is 6 pages.
 
 The remaining 2 come from the paginated index, where [`paginate()`](../api/paginate.mdx) does the
 arithmetic for you. Its return value *is* the `paths()` return value — no adapter step in between:
 
 ```tsx title="pages/blog/page/[page].tsx"
-import type { BlogEntry, BlogFrontmatter } from "../../../lib/types";
+import type { PathsContext } from "@takazudo/zfb/content";
+import { paginate } from "@takazudo/zfb/paginate";
+import type { BlogFrontmatter } from "../../../lib/types";
 
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const { paginate } = await import("@takazudo/zfb/paginate");
-  const posts = await getCollection<BlogFrontmatter>("blog");
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", BlogFrontmatter>("blog");
   const sorted = [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date));
   return paginate(sorted, { pageSize: 3, param: "page" });
 }
@@ -117,8 +117,8 @@ export async function paths() {
 `pageSize: 3` over 5 posts yields `/blog/page/1` and `/blog/page/2`. Total: 1 + 5 + 6 + 2 = **14**.
 
 Note the `[...posts]` copy before `.sort()`. The example does this in every route that sorts, on
-purpose: [`getCollection()`](../api/get-collection.mdx) may hand back an array shared between routes,
-and an in-place sort would silently re-order it for every other consumer.
+purpose: the array [`content.list()`](../api/get-collection.mdx) returns is frozen and shared by
+every reader of that view revision, so it must be copied before sorting.
 
 ### Avoiding the flash of the wrong theme
 
@@ -164,10 +164,11 @@ The layout itself stays a plain server component; only the toggle ships JavaScri
 ### A custom component inside MDX
 
 `content/blog/hello-zfb.mdx` writes `<Note title="MDX in basic-blog">`. That resolves because the
-per-post route passes `Note` in alongside `defaultComponents` when it renders the entry body:
+per-post route prepares the entry in `getStaticProps()` (`await ctx.content.prepare(post.ref)`) and
+passes `Note` in alongside `defaultComponents` when it renders the prepared body:
 
 ```tsx title="pages/blog/[slug].tsx"
-<post.Content components={{ ...defaultComponents, Note }} />
+<prepared.Content components={{ ...defaultComponents, Note }} />
 ```
 
 `defaultComponents` supplies the HTML-tag overrides (`<p>`, `<a>`, headings, lists); spreading it

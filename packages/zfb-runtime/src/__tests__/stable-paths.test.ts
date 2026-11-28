@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import { createContentRuntime } from "@takazudo/zfb/content";
 import { createPageRouter, stablePaths } from "../server.js";
 import { stablePaths as directStablePaths } from "@takazudo/zfb-runtime/stable-paths";
 import * as pathsApi from "@takazudo/zfb-runtime/stable-paths";
@@ -20,7 +21,7 @@ afterEach(() => {
 function router(module: PageModule<readonly unknown[]>, route = "/posts/:slug") {
   const fetch = createPageRouter({
     pages: [{ route, module: async () => module }],
-    contentSnapshot: { collections: {} },
+    content: createContentRuntime({ providers: [] }),
   });
   return (path: string) => fetch(new Request(`https://example.test${path}`));
 }

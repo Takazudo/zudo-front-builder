@@ -5,7 +5,7 @@ sidebar_position: 13
 category: Concepts
 ---
 
-A **content collection** is a directory of `.md`, `.mdx`, or `.tsx` entries declared in your project config. zfb scans the directory at build time, parses each entry's frontmatter, and exposes the entries through `getCollection()` and `getEntry()` helpers your pages can call.
+A **content collection** is a directory of `.md`, `.mdx`, or `.tsx` entries declared in your project config. zfb indexes the directory, parses each entry's frontmatter, and exposes the entries to your pages through the content view every page function receives as `ctx.content`.
 
 ## Declaring a collection
 
@@ -22,15 +22,15 @@ export default {
 };
 ```
 
-The `name` is the identifier you pass to `getCollection()` or `getEntry()`. The `path` is the directory (relative to the project root) holding the entries. zfb walks that directory, accepts `.md`, `.mdx`, and `.tsx` files, and exposes the resulting entries through `getCollection("blog")`.
+The `name` is the identifier you pass to `ctx.content.list()` or `ctx.content.get()`. The `path` is the directory (relative to the project root) holding the entries. zfb walks that directory, accepts `.md`, `.mdx`, and `.tsx` files, and exposes the resulting entries through `ctx.content.list("blog")`.
 
-Markdown and MDX entries parse YAML frontmatter and compile the body through the MDX pipeline. TSX entries use a literal `export const frontmatter = { ... }` and carry the TSX source as the entry module; their `body` field is empty because there is no separate Markdown body.
+Markdown and MDX entries parse YAML frontmatter and compile the body through the MDX pipeline. TSX entries use a literal `export const frontmatter = { ... }` and carry the TSX source as the entry module; their raw-source `body` is empty because there is no separate Markdown body.
 
 You can additionally supply an optional `schema` field — a JSON Schema subset that validates each entry's frontmatter when you run `zfb check` (the build itself does not enforce it). The supported keywords (`type`, `properties`, `items`, `required`, `enum`) are documented on the [`defineConfig`](../api/define-config.mdx) page. The `[{ name, path }]` form remains supported for projects that don't need per-field validation.
 
-## Filtering and slug rewriting
+## Filtering and id rewriting
 
-Two more fields narrow which files count as entries and normalize slugs across locale variants.
+Two more fields narrow which files count as entries and normalize ids across locale variants.
 
 ### `include` / `exclude`
 
@@ -58,32 +58,36 @@ prefixing a pattern with `!`.
 
 ### `idStripSuffix`
 
-When an entry's derived slug ends with this fixed string, the suffix
-is stripped from **both** the entry's `slug` and its
-`module_specifier`; entries that don't end with the suffix pass
-through unchanged. The main use case is a multi-locale layout where
-one directory holds both the default-locale file and a
+When an entry's derived id ends with this fixed string, the suffix
+is stripped from the entry's `id`; entries that don't end with the
+suffix pass through unchanged. The main use case is a multi-locale
+layout where one directory holds both the default-locale file and a
 locale-suffixed override (`foo.mdx` and `foo.en.mdx`): declare a
 second collection over the same `path` with `idStripSuffix: ".en"`,
-and that collection's slugs round-trip as `foo` instead of `foo.en`.
-Because the strip is applied consistently to the specifier as well
-as the slug, `getEntry("blog-en", "foo")` still resolves correctly
-even though the underlying file is `foo.en.mdx`.
+and that collection's ids round-trip as `foo` instead of `foo.en`.
+`ctx.content.get("blog-en", "foo")` resolves even though the
+underlying file is `foo.en.mdx`; `path` still reports the real file.
 
 ## Loading entries from a page
 
-Pages use `getCollection()` to enumerate every entry:
+Pages never import a content function. Every page-module function receives a context whose `content` is an immutable content view: `paths(ctx)`, `getStaticProps(ctx)` and `default(props, ctx)`. A listing page reads metadata only:
 
 ```tsx
-import { getCollection } from "zfb/content";
+// pages/blog/index.tsx
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 
-export default function BlogIndex() {
-  const posts = getCollection("blog");
+type PostData = { title: string };
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  return { props: { posts: await content.list<"blog", PostData>("blog") } };
+}
+
+export default function BlogIndex({ posts }: { posts: EntryMeta<PostData>[] }) {
   return (
     <ul>
       {posts.map((post) => (
-        <li key={post.slug}>
-          <a href={`/blog/${post.slug}`}>{post.data.title}</a>
+        <li>
+          <a href={`/blog/${post.id}/`}>{post.data.title}</a>
         </li>
       ))}
     </ul>
@@ -91,31 +95,45 @@ export default function BlogIndex() {
 }
 ```
 
-Use `getEntry(name, slug)` when you already know the slug:
+Use `content.get(name, id)` when you already know the id. To render a body, prepare it explicitly in `getStaticProps()`:
 
 ```tsx
-import { getEntry } from "zfb/content";
+// pages/index.tsx
+import type { StaticPropsContext } from "@takazudo/zfb/content";
 
-export default function FeaturedPost() {
-  const featured = getEntry("blog", "hello-zfb");
-  if (!featured) return null;
-  return <featured.Content />;
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const featured = await content.get("blog", "hello-zfb");
+  return { props: { featured: featured ? await content.prepare(featured.ref) : null } };
+}
+
+export default function Home({ featured }) {
+  return featured ? <featured.Content /> : null;
 }
 ```
 
-`getCollection()` and `getEntry()` are **synchronous**. The entire content snapshot is built
-in Rust before any TSX module runs and embedded on `globalThis.__zfb`,
-so there's no I/O at call time and no `await` to thread through. The
-Rust↔JS bridge contract that backs this surface is stable and versioned
-with the `zfb` package.
+The view separates three kinds of read:
 
-Each entry has three things you can rely on:
+- `list(name)` / `get(name, id)` — metadata: `id`, `data` (the parsed frontmatter), `format`, `path`, `digest` and an opaque `ref`. No body is compiled or rendered. A supplied collection schema is validated by `zfb check`, not automatically by every build; generic type hints do not perform runtime validation.
+- `prepare(ref)` — explicit document preparation. Returns a `PreparedEntry` whose synchronous `Content` component you render as `<prepared.Content components={...} />`; see [MDX Components](./mdx-components.mdx) for `components` and `defaultComponents`.
+- `readSource(ref)` — the raw text (`body` without frontmatter, and `raw`), without preparation.
 
-- `data` — the parsed frontmatter. A supplied collection schema is validated by `zfb check`, not automatically by every build; generic type hints do not perform runtime validation.
-- `Content` — a renderable zudo-react component compiled from the body. Render it as `<post.Content components={...} />` and pass element-level overrides through the `components` prop. This is the same contract Astro's `@astrojs/mdx` exposes; see [MDX Components](./mdx-components.mdx) for details and `defaultComponents` recipes.
-- `slug` — derived from the file name (`my-first-post.md` → `my-first-post`). Nested directories become slash-separated slugs.
+`id` is derived from the file path (`my-first-post.md` → `my-first-post`); nested directories become slash-separated ids.
 
-The function signature is documented at [`getCollection`](../api/get-collection.mdx).
+The router captures one view per request, so everything a request reads comes from one revision of each source. The complete API — shapes, `ContentError` codes, typed collections and testing with `createMemoryProvider` — is documented at [Content view](../api/get-collection.mdx).
+
+## Snapshot and runtime collections
+
+A collection is a **snapshot** collection by default: it is indexed when the build (or a `zfb dev` generation) is produced, by parsing frontmatter only. A clean `zfb build` fails on invalid required input; in dev, a failed regeneration keeps the last-good generation and reports diagnostics.
+
+Set `lifetime: "runtime"` on a collection entry to opt into a **runtime** collection instead:
+
+```ts
+export default {
+  collections: [{ name: "notes", path: "content/notes", lifetime: "runtime" }],
+};
+```
+
+A runtime collection is served by a native local-directory provider owned by the Rust host. Each request validates the directory and commits a new immutable generation, so an edit saved before a request is visible to it without a rebuild. It is native-host only: it is read by request-time routes (`export const prerender = false`) in `zfb dev` and native serving. A prerendered route that reads it fails with `unsupported-source`, and a Worker/Cloudflare adapter build that contains one fails with `unsupported-source`.
 
 ## Collections outside the project root
 
@@ -144,6 +162,6 @@ Keep these in mind before enabling the flag:
 
 ## How parsing works
 
-Under the hood, the `zfb-content` crate handles three jobs: it walks the configured directory, parses each file's frontmatter, and compiles the entry to JSX source for the native Rolldown transform/bundle pass. Markdown/MDX entries use the MDX emitter and get an `mdx://<collection>/<slug>#<hash>` specifier; TSX entries use their source module directly (no separate compile step) and get a `tsx://<collection>/<slug>#<hash>` specifier. In both cases the trailing hash is derived from the compiled JSX source. The generated application installs the compiled modules in the content bridge. Embedded V8 executes its `fetch` entry, and zudo-react renders `entry.Content` when the page uses it.
+Under the hood, the `zfb-content` crate walks the configured directory, parses each file's frontmatter into a metadata-only index, and compiles each entry for the native Rolldown transform/bundle pass. Markdown/MDX entries use the MDX emitter; TSX entries use their source module directly. The generated application embeds the index, registers each compiled entry module lazily by collection and id, and installs a snapshot provider. Embedded V8 executes its `fetch` entry; a body is only prepared — and its module only evaluated when the entry needs the `executable` representation — when a page calls `ctx.content.prepare(ref)`.
 
-The compilation and surface contract are stable. See [MDX Components](./mdx-components.mdx) for the rendering side.
+See [MDX Components](./mdx-components.mdx) for the rendering side.

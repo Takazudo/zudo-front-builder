@@ -4,18 +4,18 @@
 //! ## What this tests
 //!
 //! A project shaped as "static homepage lists a collection via `getStaticProps`
-//! and `getCollection`, but has NO dynamic `[slug].tsx` page" used to get empty
-//! `getCollection(...)` results in the production build. The bug was that
-//! `build.rs` only called `build_content_snapshot_json` when
-//! `!still_deferred.is_empty()`, so a project with no deferred `paths()` routes
-//! received a `None` snapshot and `getCollection` silently returned `[]`.
+//! and `ctx.content.list`, but has NO dynamic `[slug].tsx` page" used to get
+//! an empty collection in the production build. The bug was that `build.rs`
+//! only built the content data when `!still_deferred.is_empty()`, so a project
+//! with no deferred `paths()` routes received no content and the listing
+//! silently came back empty.
 //!
 //! ## Fixture
 //!
 //! `tests/fixtures/collection-static-getStaticProps/` contains:
 //! - `zfb.config.json` with one `posts` collection
 //! - `content/posts/hello.md` — one post with frontmatter `title: "Hello World"`
-//! - `pages/index.tsx` — calls `getCollection("posts")` inside `getStaticProps`,
+//! - `pages/index.tsx` — calls `content.list("posts")` inside `getStaticProps`,
 //!   renders `post-count:<N>` and the post title; no `[slug].tsx` page
 //!
 //! ## Assertion
@@ -102,20 +102,20 @@ fn getstaticprops_collection_appears_in_rendered_html() {
     );
     let html = fs::read_to_string(&index_html).expect("read dist/index.html");
 
-    // The load-bearing assertion for issue #495: the content snapshot must
-    // be embedded and getCollection("posts") must see the one fixture post.
+    // The load-bearing assertion for issue #495: the content data must be
+    // embedded and content.list("posts") must see the one fixture post.
     //
-    // Before the fix (gate present): snapshot was skipped because
-    // `still_deferred.is_empty()` was true, so getCollection returned `[]`
+    // Before the fix (gate present): content was skipped because
+    // `still_deferred.is_empty()` was true, so the listing came back empty
     // and the rendered HTML contained `post-count:0`.
     //
-    // After the fix (gate removed): snapshot is always built when collections
-    // are configured, so getCollection returns the real entry and the rendered
+    // After the fix (gate removed): content is always built when collections
+    // are configured, so the listing returns the real entry and the rendered
     // HTML contains `post-count:1`.
     assert!(
         html.contains("post-count:1"),
         "rendered dist/index.html must contain 'post-count:1' — \
-         getCollection(\"posts\") must see the fixture's hello.md entry. \
+         content.list(\"posts\") must see the fixture's hello.md entry. \
          This assertion fails on main HEAD (issue #495: gate skips snapshot \
          when there are no deferred paths()). \
          Got html:\n{html}"
