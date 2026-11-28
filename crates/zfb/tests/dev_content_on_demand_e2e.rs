@@ -22,6 +22,8 @@
 //! 2. an executable MDX document renders through its bundled module;
 //! 3. a body-only edit of `a` is served fresh with zero SSR bundles and
 //!    `docs/b` still unprepared;
+//! 3b. an edit of `d`, which `pages/direct.tsx` imports as a module, is
+//!    refused by the fast path ("imported by a bundled module") and rebundles;
 //! 4. a shared component edit rebundles, `a` and later `b` show the new
 //!    component, and `b` is prepared only when requested;
 //! 5. a frontmatter edit of `b` takes the rebundle path and is served;
@@ -56,6 +58,9 @@ const METADATA_REASON: &str =
 const REFRESH_FAILED_REASON: &str =
     "content-fast-path: rebundle=required reason=content refresh failed";
 const BUNDLE_START: &str = "[zfb-timing] ssr-bundle: start";
+const FAST_PATH_DECISION: &str = "content-fast-path: rebundle=";
+const IMPORTED_REASON: &str = "is imported by a bundled module";
+const BODY_EDIT_ATTEMPTS: usize = 5;
 
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -167,6 +172,17 @@ async fn poll_until(
 
 fn log_count(dev: &Dev, needle: &str) -> usize {
     dev.stderr().matches(needle).count()
+}
+
+async fn wait_until(dev: &Dev, phase: &str, done: impl Fn() -> bool) {
+    let start = Instant::now();
+    while start.elapsed() < SCENARIO_DEADLINE {
+        if done() {
+            return;
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    panic!("{phase}: condition never held\n{}", dev.logs());
 }
 
 /// Waits for an occurrence of `needle` beyond the `before` already logged,
@@ -297,27 +313,96 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
     )
     .await;
 
-    // 3. A body-only edit is served fresh with zero SSR bundles.
-    let bundles_before = dev.bundles();
-    let skipped_before = log_count(&dev, SKIPPED);
-    fs::write(
-        docs.join("a.md"),
-        "---\ntitle: Alpha\n---\n\nALPHA-BODY-2 second, longer body.\n",
-    )
-    .unwrap();
-    let a = poll_until(&dev, &client, &format!("{base}/docs/a"), "edited A", |b| {
-        b.contains("ALPHA-BODY-2")
-    })
-    .await;
-    assert!(!a.contains("ALPHA-BODY-1"), "{a}");
-    wait_for_new_log(&dev, "fast path", SKIPPED, skipped_before).await;
-    assert_eq!(
-        dev.bundles(),
-        bundles_before,
-        "a body-only edit must not rebundle the SSR application\n{}",
+    // 3. A body-only edit is served fresh with zero SSR bundles. A platform
+    //    watcher may coalesce an in-place write into a non-Modified kind
+    //    (macOS FSEvents, #1058), which is not a fast-path tick; such an
+    //    attempt is let settle and the edit is repeated. The zero-rebundle
+    //    assertion applies to the attempt whose tick took the fast path.
+    let mut fast_path_attempt = None;
+    for attempt in 1..=BODY_EDIT_ATTEMPTS {
+        let bundles_before = dev.bundles();
+        let skipped_before = log_count(&dev, SKIPPED);
+        let decided_before = log_count(&dev, FAST_PATH_DECISION) + bundles_before;
+        let body = format!("ALPHA-BODY-2 attempt {attempt}, a longer body.");
+        fs::write(
+            docs.join("a.md"),
+            format!("---\ntitle: Alpha\n---\n\n{body}\n"),
+        )
+        .unwrap();
+        wait_until(&dev, "body edit decision", || {
+            log_count(&dev, FAST_PATH_DECISION) + dev.bundles() > decided_before
+        })
+        .await;
+        let skipped = log_count(&dev, SKIPPED) > skipped_before;
+        if skipped {
+            assert_eq!(
+                dev.bundles(),
+                bundles_before,
+                "a body-only edit must not rebundle the SSR application\n{}",
+                dev.logs()
+            );
+        }
+        let a = poll_until(&dev, &client, &format!("{base}/docs/a"), "edited A", |b| {
+            b.contains(&body)
+        })
+        .await;
+        assert!(!a.contains("ALPHA-BODY-1"), "{a}");
+        if skipped {
+            assert_eq!(dev.bundles(), bundles_before, "{}", dev.logs());
+            fast_path_attempt = Some(attempt);
+            break;
+        }
+    }
+    assert!(
+        fast_path_attempt.is_some(),
+        "no body edit took the fast path in {BODY_EDIT_ATTEMPTS} attempts\n{}",
         dev.logs()
     );
     assert_eq!(dev.compiles_of("docs/b"), 0, "{}", dev.logs());
+
+    // 3b. A static entry a page imports as a module is baked into the
+    //     bundle, so its edit must rebundle rather than take the fast path.
+    poll_until(&dev, &client, &format!("{base}/direct"), "direct", |b| {
+        b.contains("DIRECT-BODY-1")
+    })
+    .await;
+    let mut decided = false;
+    for attempt in 1..=BODY_EDIT_ATTEMPTS {
+        let bundles_before = dev.bundles();
+        let decisions_before = log_count(&dev, FAST_PATH_DECISION);
+        let skipped_before = log_count(&dev, SKIPPED);
+        let imported_before = log_count(&dev, IMPORTED_REASON);
+        let body = format!("DIRECT-BODY-2 attempt {attempt}.");
+        fs::write(
+            docs.join("d.md"),
+            format!("---\ntitle: Direct\n---\n\n{body}\n"),
+        )
+        .unwrap();
+        poll_until(
+            &dev,
+            &client,
+            &format!("{base}/direct"),
+            "edited direct",
+            |b| b.contains(&body),
+        )
+        .await;
+        assert!(dev.bundles() > bundles_before, "{}", dev.logs());
+        if log_count(&dev, FAST_PATH_DECISION) > decisions_before {
+            assert_eq!(log_count(&dev, SKIPPED), skipped_before, "{}", dev.logs());
+            assert!(
+                log_count(&dev, IMPORTED_REASON) > imported_before,
+                "{}",
+                dev.logs()
+            );
+            decided = true;
+            break;
+        }
+    }
+    assert!(
+        decided,
+        "no edit of the imported entry reached the fast-path decision\n{}",
+        dev.logs()
+    );
 
     // 4. A shared component edit rebundles; documents are re-prepared only
     //    when requested.

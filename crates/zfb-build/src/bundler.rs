@@ -899,6 +899,11 @@ pub struct BundlerOutput {
     /// `(collection, id)` of every content entry this bundle carries as an
     /// executable module (#4902); static documents are not listed.
     pub content_executable_entries: BTreeSet<(String, String)>,
+    /// Canonical real paths of every source module this bundle imports
+    /// (#4902). Development bundles only; empty otherwise. `zfb dev` refuses
+    /// to refresh a content entry through the host when the bundle imports
+    /// it directly, because its compiled module is baked into the bundle.
+    pub module_inputs: BTreeSet<PathBuf>,
 }
 
 /// Counters describing one `node_modules` dependency-staging closure walk.
@@ -6932,6 +6937,15 @@ pub fn bundle_with_session(
     // Parse the metafile into per-route `Module` edges while the shadow tree
     // still exists. This remains development-only and best-effort: a missing
     // or malformed metafile falls back to the previous empty dependency set.
+    let module_inputs = match (want_metafile_deps, metafile_bytes.as_deref()) {
+        (true, Some(bytes)) => crate::metafile_deps::all_module_inputs_with_staged_copies(
+            bytes,
+            shadow,
+            &input.project_root,
+            &staged_copy_sources,
+        ),
+        _ => BTreeSet::new(),
+    };
     let mut route_module_deps: Vec<crate::metafile_deps::RouteModuleDeps> = if want_metafile_deps {
         match metafile_bytes.as_deref() {
             Some(bytes) => {
@@ -7026,6 +7040,7 @@ pub fn bundle_with_session(
         dropped_plain_css_inputs,
         node_modules_staging_stats,
         content_executable_entries,
+        module_inputs,
     })
 }
 
@@ -11954,7 +11969,7 @@ fn materialise_collection(
 /// the field corpus's 8–51 KB, smaller than the MDX compile that just
 /// ran; the render path parses the same module again later anyway). No
 /// caching, no size guard, no scanner pre-filter.
-fn jsx_module_parse_failure(jsx: &str) -> Option<String> {
+pub fn jsx_module_parse_failure(jsx: &str) -> Option<String> {
     use swc_core::common::sync::Lrc;
     use swc_core::common::{FileName, SourceMap, Spanned};
     use swc_core::ecma::ast::EsVersion;

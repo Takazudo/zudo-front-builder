@@ -1323,6 +1323,8 @@ fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
     use crate::runtime_content::{ContentSources, RuntimeContentService};
     use zfb_render::content_host;
     let pipeline = super::bundler_input::pipeline_spec_from_config(project_root, cfg);
+    let resolve_links_routes =
+        crate::commands::build::resolve_links_routes_from_config(project_root, cfg);
     let mut sources = ContentSources::default();
     if !cfg.runtime_collections.is_empty() {
         let configs = cfg
@@ -1336,11 +1338,14 @@ fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
                 id_strip_suffix: c.id_strip_suffix.clone(),
             })
             .collect();
-        sources = sources.with(std::sync::Arc::new(RuntimeContentService::new(
-            crate::runtime_content::RUNTIME_SOURCE,
-            configs,
-            pipeline.clone(),
-        )));
+        sources = sources.with(std::sync::Arc::new(
+            RuntimeContentService::new(
+                crate::runtime_content::RUNTIME_SOURCE,
+                configs,
+                pipeline.clone(),
+            )
+            .with_resolve_links_routes(resolve_links_routes.clone()),
+        ));
     }
     let dev_source = (!cfg.collections.is_empty()).then(|| {
         let retained = std::env::var("ZFB_DEV_CONTENT_RETAINED")
@@ -1354,6 +1359,7 @@ fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
                 pipeline,
             )
             .with_executable_modules()
+            .with_resolve_links_routes(resolve_links_routes)
             .with_limits(retained, crate::runtime_content::PREPARED_PER_GENERATION),
         )
     });
@@ -9758,7 +9764,11 @@ fn commit_content_baseline(
 ) {
     if let (Some(generation), Some(dev)) = (baseline, crate::runtime_content::dev_snapshot_source())
     {
-        dev.commit_baseline(generation, bundler_out.content_executable_entries.clone());
+        dev.commit_baseline(crate::runtime_content::Baseline {
+            generation: std::sync::Arc::clone(generation),
+            executable_entries: bundler_out.content_executable_entries.clone(),
+            module_inputs: bundler_out.module_inputs.clone(),
+        });
     }
 }
 
@@ -13077,6 +13087,7 @@ pub(crate) fn content_trace_wrapper_for_adapter_tests(
         dropped_plain_css_inputs: Vec::new(),
         node_modules_staging_stats: Default::default(),
         content_executable_entries: Default::default(),
+        module_inputs: Default::default(),
     };
     wrap_dev_bundle_with_content_trace(&output, routes).expect("canonical wrapper generation")
 }
@@ -22921,6 +22932,7 @@ mod tests {
             dropped_plain_css_inputs: Vec::new(),
             node_modules_staging_stats: Default::default(),
             content_executable_entries: Default::default(),
+            module_inputs: Default::default(),
         }
     }
 

@@ -28,13 +28,16 @@
 //! - prepares lazily, per entry, into a bounded per-generation cache.
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::SystemTime;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 use zfb_content::content_index::{build_content_index, ContentIndex, EntryFormat};
+use zfb_content::plugins::util::source_map::{
+    build_docs_source_map, CollectionRoute, DocsSourceMapOptions,
+};
 use zfb_content::{CollectionConfig, PipelineSpec};
 use zfb_render::content_host::{ContentHostError, ContentHostService};
 
@@ -94,6 +97,13 @@ pub(crate) struct Generation {
     revision: String,
     index: ContentIndex,
     roots: BTreeMap<String, PathBuf>,
+    /// `roots`, canonicalized once, for matching watcher paths that arrive
+    /// through a symlink or a `..` (out-of-root) spelling.
+    canonical_roots: BTreeMap<String, PathBuf>,
+    /// The compile spec for this generation, with the resolve-links map
+    /// derived from the files present when it was committed (the bundler
+    /// derives the same map per bundle).
+    pipeline: PipelineSpec,
     prepared: Mutex<PreparedCache>,
 }
 
@@ -121,20 +131,28 @@ impl Generation {
         value
     }
 
-    /// `(collection, id)` of the entry stored at absolute `path`.
+    /// `(collection, id)` of the entry stored at absolute `path`, matched
+    /// lexically and then canonically.
     fn entry_at(&self, path: &Path) -> Option<EntryKey> {
-        for (collection, root) in &self.roots {
-            let Ok(rel) = path.strip_prefix(root) else {
-                continue;
-            };
-            let rel = rel.to_string_lossy().replace('\\', "/");
-            if let Some(entry) = self
-                .index
-                .collections
-                .get(collection)
-                .and_then(|entries| entries.iter().find(|e| e.path == rel))
-            {
-                return Some((collection.clone(), entry.id.clone()));
+        let canonical = std::fs::canonicalize(path).ok();
+        let candidates = [
+            (path, &self.roots),
+            (canonical.as_deref().unwrap_or(path), &self.canonical_roots),
+        ];
+        for (path, roots) in candidates {
+            for (collection, root) in roots {
+                let Ok(rel) = path.strip_prefix(root) else {
+                    continue;
+                };
+                let rel = rel.to_string_lossy().replace('\\', "/");
+                if let Some(entry) = self
+                    .index
+                    .collections
+                    .get(collection)
+                    .and_then(|entries| entries.iter().find(|e| e.path == rel))
+                {
+                    return Some((collection.clone(), entry.id.clone()));
+                }
             }
         }
         None
@@ -148,10 +166,21 @@ struct State {
     retained: VecDeque<Arc<Generation>>,
     serial: u64,
     force_new: bool,
-    /// The generation the published dev bundle and route tables were
-    /// computed against (#4902), and that bundle's executable entries.
-    /// Only the dev source uses it.
-    baseline: Option<(Arc<Generation>, BTreeSet<EntryKey>)>,
+    /// The published dev bundle's view of this source (#4902). Only the dev
+    /// source uses it.
+    baseline: Option<Baseline>,
+}
+
+/// What the published dev bundle and route tables were computed against.
+#[derive(Clone)]
+pub(crate) struct Baseline {
+    pub(crate) generation: Arc<Generation>,
+    /// Entries the bundle carries as executable modules.
+    pub(crate) executable_entries: BTreeSet<EntryKey>,
+    /// Canonical paths of every source module the bundle imports. A static
+    /// entry imported directly (by an executable document or a page) is
+    /// baked into the bundle and cannot be refreshed through the host.
+    pub(crate) module_inputs: BTreeSet<PathBuf>,
 }
 
 /// A host-served content source.
@@ -164,8 +193,17 @@ pub struct RuntimeContentService {
     executable_modules: bool,
     retained_limit: usize,
     prepared_limit: usize,
+    /// `resolveMarkdownLinks` routes; the map is rebuilt per generation.
+    resolve_links_routes: Option<Vec<CollectionRoute>>,
     state: Mutex<State>,
     compiles: AtomicU64,
+    /// A `prepare`/`source` call arrived while a route's `paths()` was being
+    /// evaluated. Sticky: route tables then depend on document bodies, so a
+    /// body edit can change them (#4902).
+    bodies_read_by_paths: AtomicBool,
+    /// The `paths()` evaluation counter this service consults; the
+    /// process-wide one outside unit tests.
+    paths_expansions: &'static AtomicUsize,
 }
 
 #[derive(Deserialize)]
@@ -192,9 +230,20 @@ impl RuntimeContentService {
             executable_modules: false,
             retained_limit: RETAINED_GENERATIONS,
             prepared_limit: PREPARED_PER_GENERATION,
+            resolve_links_routes: None,
             state: Mutex::new(State::default()),
             compiles: AtomicU64::new(0),
+            bodies_read_by_paths: AtomicBool::new(false),
+            paths_expansions: &PATHS_EXPANSIONS,
         }
+    }
+
+    /// Resolve relative Markdown links like the bundler does, from the
+    /// `resolveMarkdownLinks` routes (`None` when the feature is off).
+    #[must_use]
+    pub fn with_resolve_links_routes(mut self, routes: Option<Vec<CollectionRoute>>) -> Self {
+        self.resolve_links_routes = routes;
+        self
     }
 
     /// Answer `{ "kind": "module" }` for executable entries (dev snapshot
@@ -264,13 +313,31 @@ impl RuntimeContentService {
                             .is_some_and(|g| g.index.revision == index.revision);
                     if !unchanged {
                         state.serial += 1;
+                        let roots: BTreeMap<String, PathBuf> = self
+                            .configs
+                            .iter()
+                            .map(|c| (c.name.clone(), c.root.clone()))
+                            .collect();
+                        let canonical_roots = roots
+                            .iter()
+                            .map(|(name, root)| {
+                                let canonical =
+                                    std::fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+                                (name.clone(), canonical)
+                            })
+                            .collect();
+                        let mut pipeline = self.pipeline.clone();
+                        pipeline.resolve_source_map =
+                            self.resolve_links_routes.as_ref().map(|routes| {
+                                build_docs_source_map(DocsSourceMapOptions {
+                                    collections: routes.clone(),
+                                })
+                            });
                         let generation = Arc::new(Generation {
                             revision: format!("{}.{}", index.revision, state.serial),
-                            roots: self
-                                .configs
-                                .iter()
-                                .map(|c| (c.name.clone(), c.root.clone()))
-                                .collect(),
+                            roots,
+                            canonical_roots,
+                            pipeline,
                             index,
                             prepared: Mutex::new(PreparedCache::new(self.prepared_limit)),
                         });
@@ -326,12 +393,8 @@ impl RuntimeContentService {
 
     /// Record the generation the published dev bundle and route tables
     /// were computed against.
-    pub(crate) fn commit_baseline(
-        &self,
-        generation: &Arc<Generation>,
-        bundled_executable: BTreeSet<EntryKey>,
-    ) {
-        self.lock().baseline = Some((Arc::clone(generation), bundled_executable));
+    pub(crate) fn commit_baseline(&self, baseline: Baseline) {
+        self.lock().baseline = Some(baseline);
     }
 
     /// #4902 — decide whether a tick of in-place content edits can skip the
@@ -341,16 +404,24 @@ impl RuntimeContentService {
     /// published route tables were computed from is unchanged. The new
     /// generation becomes the baseline. `Err(reason)` means rebundle.
     pub(crate) fn admit_body_only_edits(&self, paths: &[PathBuf]) -> Result<usize, String> {
-        let (baseline, bundled_executable) = self
-            .lock()
-            .baseline
-            .clone()
-            .ok_or_else(|| "no published content baseline".to_string())?;
+        let baseline = {
+            let mut state = self.lock();
+            // The stat fingerprint cannot see a same-size edit inside the
+            // filesystem's mtime granularity; re-read so digests decide.
+            state.fingerprint = None;
+            state
+                .baseline
+                .clone()
+                .ok_or_else(|| "no published content baseline".to_string())?
+        };
+        if self.bodies_read_by_paths.load(Ordering::Relaxed) {
+            return Err("a route's paths() reads document bodies".to_string());
+        }
         let (current, failure) = self.refresh().map_err(|e| e.message)?;
         if let Some(failure) = failure {
             return Err(format!("content refresh failed ({failure})"));
         }
-        if current.metadata() != baseline.metadata() {
+        if current.metadata() != baseline.generation.metadata() {
             return Err("collection metadata changed".to_string());
         }
         let mut admitted = 0;
@@ -358,9 +429,16 @@ impl RuntimeContentService {
             let key = current
                 .entry_at(path)
                 .ok_or_else(|| format!("{} is not a collection entry", path.display()))?;
-            if bundled_executable.contains(&key) {
+            if baseline.executable_entries.contains(&key) {
                 return Err(format!(
                     "{}/{} was an executable module of the bundle",
+                    key.0, key.1
+                ));
+            }
+            let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+            if baseline.module_inputs.contains(&canonical) {
+                return Err(format!(
+                    "{}/{} is imported by a bundled module",
                     key.0, key.1
                 ));
             }
@@ -370,8 +448,17 @@ impl RuntimeContentService {
                 Err(e) => return Err(e.message),
             }
         }
-        self.commit_baseline(&current, bundled_executable);
+        self.commit_baseline(Baseline {
+            generation: current,
+            ..baseline
+        });
         Ok(admitted)
+    }
+
+    fn note_body_read(&self) {
+        if self.paths_expansions.load(Ordering::SeqCst) > 0 {
+            self.bodies_read_by_paths.store(true, Ordering::Relaxed);
+        }
     }
 
     fn check_source(&self, source: &str) -> Result<(), ContentHostError> {
@@ -394,7 +481,7 @@ impl RuntimeContentService {
             .retained
             .iter()
             .rev()
-            .chain(state.baseline.iter().map(|(g, _)| g))
+            .chain(state.baseline.iter().map(|b| &b.generation))
             .find(|g| g.revision == revision)
             .map(Arc::clone)
             .ok_or_else(|| {
@@ -459,10 +546,9 @@ impl RuntimeContentService {
                 format!("cannot prepare {collection}/{id}: {message}"),
             )
         };
-        let module = json!({ "kind": "module" });
         if entry.format == EntryFormat::Tsx {
             if self.executable_modules {
-                return Ok(module);
+                return Ok(json!({ "kind": "module" }));
             }
             return Err(failed(
                 "runtime sources support Markdown and MDX only; .tsx entries need a snapshot collection".into(),
@@ -476,10 +562,13 @@ impl RuntimeContentService {
             .unwrap_or_default();
         let path: PathBuf = root.join(Path::new(&entry.path));
         let body = zfb_content::render_metadata::markdown_page_body(&path, &raw);
-        let mut pipeline = self
+        let mut pipeline = generation
             .pipeline
             .build_pipeline()
             .map_err(|e| failed(e.to_string()))?;
+        if generation.pipeline.resolve_source_map.is_some() {
+            pipeline.set_resolve_links_source_file(path.clone());
+        }
         self.compiles.fetch_add(1, Ordering::Relaxed);
         if crate::commands::dev::dev_timing_enabled() {
             eprintln!(
@@ -491,21 +580,16 @@ impl RuntimeContentService {
         let compiled =
             zfb_content::compile_mdx_to_jsx_module_cached(&body, &path, None, Some(&mut pipeline))
                 .map_err(|e| failed(e.to_string()))?;
-        let value = match zfb_build::static_document::static_document_from_module(
-            &compiled.jsx_source,
-        ) {
-            Some(prepared) => json!({
-                "kind": "static",
-                "document": prepared.document,
-                "headings": prepared.headings,
-            }),
-            None if self.executable_modules => module,
-            None => {
-                return Err(failed(
-                    "runtime sources support the static representation only; this document needs executable output (imports, expressions or exports)".into(),
-                ))
-            }
-        };
+        let value =
+            match zfb_build::static_document::static_document_from_module(&compiled.jsx_source) {
+                Some(prepared) => json!({
+                    "kind": "static",
+                    "document": prepared.document,
+                    "headings": prepared.headings,
+                }),
+                None => non_static_answer(&compiled.jsx_source, self.executable_modules)
+                    .map_err(failed)?,
+            };
         generation
             .prepared
             .lock()
@@ -531,6 +615,21 @@ impl RuntimeContentService {
     }
 }
 
+/// The answer for a compiled document that is not canonical static output.
+/// A module that does not parse never reaches the bundle (the bundler
+/// renders it as a fallback and records no import), so asking the provider
+/// to load its module would wrongly report a pending rebundle.
+fn non_static_answer(jsx_source: &str, executable_modules: bool) -> Result<Value, String> {
+    if let Some(diagnostic) = zfb_build::bundler::jsx_module_parse_failure(jsx_source) {
+        return Err(format!("its compiled module does not parse: {diagnostic}"));
+    }
+    if executable_modules {
+        Ok(json!({ "kind": "module" }))
+    } else {
+        Err("runtime sources support the static representation only; this document needs executable output (imports, expressions or exports)".into())
+    }
+}
+
 fn parse<'a, T: Deserialize<'a>>(op: &str, payload: &'a str) -> Result<T, ContentHostError> {
     serde_json::from_str(payload)
         .map_err(|e| ContentHostError::new("source-failed", format!("malformed {op} payload: {e}")))
@@ -547,11 +646,13 @@ impl ContentHostService for RuntimeContentService {
             "prepare" => {
                 let p: EntryPayload = parse(op, payload)?;
                 self.check_source(&p.source)?;
+                self.note_body_read();
                 self.prepare(&p)
             }
             "source" => {
                 let p: EntryPayload = parse(op, payload)?;
                 self.check_source(&p.source)?;
+                self.note_body_read();
                 self.read_source(&p)
             }
             other => Err(ContentHostError::new(
@@ -602,6 +703,31 @@ impl ContentHostService for ContentSources {
     }
 }
 
+/// Routes whose `paths()` is being evaluated right now, process-wide.
+static PATHS_EXPANSIONS: AtomicUsize = AtomicUsize::new(0);
+
+/// Marks a `paths()` evaluation for its lifetime. Body reads made meanwhile
+/// disable the dev body-only fast path; a read from a render that happens to
+/// interleave is attributed conservatively the same way.
+pub(crate) struct PathsExpansion(&'static AtomicUsize);
+
+impl PathsExpansion {
+    pub(crate) fn enter() -> Self {
+        Self::enter_on(&PATHS_EXPANSIONS)
+    }
+
+    fn enter_on(counter: &'static AtomicUsize) -> Self {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Self(counter)
+    }
+}
+
+impl Drop for PathsExpansion {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
 static DEV_SNAPSHOT_SOURCE: RwLock<Option<Arc<RuntimeContentService>>> = RwLock::new(None);
 
 /// Register (or clear) the dev snapshot source the refresh path consults.
@@ -642,6 +768,17 @@ mod tests {
     fn dev_service(root: &Path) -> RuntimeContentService {
         RuntimeContentService::new(DEV_SOURCE, config(root), PipelineSpec::default())
             .with_executable_modules()
+    }
+
+    fn commit(s: &RuntimeContentService, executable: BTreeSet<EntryKey>, inputs: &[&Path]) {
+        s.commit_baseline(Baseline {
+            generation: s.open_generation().unwrap(),
+            executable_entries: executable,
+            module_inputs: inputs
+                .iter()
+                .map(|p| fs::canonicalize(p).unwrap())
+                .collect(),
+        });
     }
 
     fn call(
@@ -847,7 +984,7 @@ mod tests {
         let s = dev_service(dir.path());
         let none = BTreeSet::new;
         assert!(s.admit_body_only_edits(&[a.clone()]).is_err());
-        s.commit_baseline(&s.open_generation().unwrap(), none());
+        commit(&s, none(), &[]);
 
         // Body-only edit: admitted; only `a` is compiled.
         write(&a, "---\ntitle: A\n---\nalpha two, longer\n");
@@ -870,7 +1007,7 @@ mod tests {
         assert!(reason.contains("metadata"), "{reason}");
 
         // A document that becomes executable needs a rebundle.
-        s.commit_baseline(&s.open_generation().unwrap(), none());
+        commit(&s, none(), &[]);
         write(
             &a,
             "---\ntitle: A changed\n---\nexport const n = 2;\n\n{n}\n",
@@ -881,7 +1018,7 @@ mod tests {
         // An entry that was an executable module of the bundle needs one too.
         write(&a, "---\ntitle: A changed\n---\nstatic again\n");
         let bundled: BTreeSet<EntryKey> = [("notes".to_string(), "a".to_string())].into();
-        s.commit_baseline(&s.open_generation().unwrap(), bundled);
+        commit(&s, bundled, &[]);
         write(&a, "---\ntitle: A changed\n---\nstatic again, longer\n");
         let reason = s.admit_body_only_edits(&[a.clone()]).unwrap_err();
         assert!(
@@ -890,7 +1027,7 @@ mod tests {
         );
 
         // Invalid frontmatter keeps the last good generation and rebundles.
-        s.commit_baseline(&s.open_generation().unwrap(), none());
+        commit(&s, none(), &[]);
         write(&a, "---\ntitle: [unclosed\n---\nbroken\n");
         let reason = s.admit_body_only_edits(&[a.clone()]).unwrap_err();
         assert!(reason.contains("refresh failed"), "{reason}");
@@ -900,5 +1037,153 @@ mod tests {
         let stray = dir.path().join("notes.txt");
         write(&stray, "x");
         assert!(s.admit_body_only_edits(&[stray]).is_err());
+    }
+
+    #[test]
+    fn a_same_size_edit_within_mtime_granularity_is_re_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        write(&a, "---\ntitle: A\n---\nAAAA\n");
+        let s = dev_service(dir.path());
+        commit(&s, BTreeSet::new(), &[]);
+        let r1 = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        let mtime = fs::metadata(&a).unwrap().modified().unwrap();
+        write(&a, "---\ntitle: A\n---\nBBBB\n");
+        fs::File::options()
+            .write(true)
+            .open(&a)
+            .unwrap()
+            .set_modified(mtime)
+            .unwrap();
+        assert_eq!(s.admit_body_only_edits(&[a.clone()]), Ok(1));
+        let r2 = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        assert_ne!(r1, r2, "the admitted edit must commit a new generation");
+        let prepared = call(
+            &s,
+            "prepare",
+            json!({"source": "dev", "revision": r2, "collection": "notes", "id": "a"}),
+        )
+        .unwrap();
+        assert!(
+            prepared["document"].to_string().contains("BBBB"),
+            "{prepared}"
+        );
+    }
+
+    #[test]
+    fn an_entry_imported_by_a_bundled_module_is_not_admitted() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        let b = dir.path().join("b.md");
+        write(&a, "---\ntitle: A\n---\nalpha\n");
+        write(&b, "---\ntitle: B\n---\nbeta\n");
+        let s = dev_service(dir.path());
+        commit(&s, BTreeSet::new(), &[&a]);
+        write(&a, "---\ntitle: A\n---\nalpha, edited\n");
+        let reason = s.admit_body_only_edits(&[a.clone()]).unwrap_err();
+        assert!(reason.contains("imported by a bundled module"), "{reason}");
+        write(&b, "---\ntitle: B\n---\nbeta, edited\n");
+        commit(&s, BTreeSet::new(), &[&a]);
+        assert_eq!(s.admit_body_only_edits(&[b]), Ok(1));
+    }
+
+    #[test]
+    fn a_body_read_during_paths_disables_the_fast_path() {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        write(&a, "---\ntitle: A\n---\nalpha\n");
+        let mut s = dev_service(dir.path());
+        s.paths_expansions = &COUNTER;
+        commit(&s, BTreeSet::new(), &[]);
+        let r = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        let entry = json!({"source": "dev", "revision": r, "collection": "notes", "id": "a"});
+
+        // A render-time read leaves the fast path available.
+        call(&s, "prepare", entry.clone()).unwrap();
+        write(&a, "---\ntitle: A\n---\nalpha, edited\n");
+        assert_eq!(s.admit_body_only_edits(&[a.clone()]), Ok(1));
+
+        // A read while paths() runs disables it for the session.
+        {
+            let _paths = PathsExpansion::enter_on(&COUNTER);
+            call(&s, "source", entry).unwrap();
+        }
+        write(&a, "---\ntitle: A\n---\nalpha, edited again\n");
+        let reason = s.admit_body_only_edits(&[a]).unwrap_err();
+        assert!(reason.contains("paths()"), "{reason}");
+    }
+
+    #[test]
+    fn edits_reached_through_symlinked_or_dotted_roots_are_admitted() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("shared-docs");
+        fs::create_dir_all(dir.path().join("site")).unwrap();
+        fs::create_dir_all(&real).unwrap();
+        let a = real.join("a.md");
+        write(&a, "---\ntitle: A\n---\nalpha\n");
+
+        // Out-of-root spelling: `site/../shared-docs`.
+        let dotted = dir.path().join("site").join("..").join("shared-docs");
+        let s = RuntimeContentService::new(DEV_SOURCE, config(&dotted), PipelineSpec::default())
+            .with_executable_modules();
+        commit(&s, BTreeSet::new(), &[]);
+        write(&a, "---\ntitle: A\n---\nalpha, edited\n");
+        assert_eq!(s.admit_body_only_edits(&[a.clone()]), Ok(1));
+
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("linked-docs");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            let s = RuntimeContentService::new(DEV_SOURCE, config(&link), PipelineSpec::default())
+                .with_executable_modules();
+            commit(&s, BTreeSet::new(), &[]);
+            write(&a, "---\ntitle: A\n---\nalpha, edited via the link\n");
+            assert_eq!(s.admit_body_only_edits(&[a]), Ok(1));
+        }
+    }
+
+    #[test]
+    fn relative_markdown_links_resolve_like_the_bundler() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            &dir.path().join("a.md"),
+            "---\ntitle: A\n---\nSee [b](./b.md).\n",
+        );
+        write(&dir.path().join("b.md"), "---\ntitle: B\n---\nbeta\n");
+        let routes = vec![CollectionRoute {
+            name: "docs".into(),
+            dir: dir.path().to_path_buf(),
+            route_prefix: "/docs/".into(),
+        }];
+        // The bundler derives its map from the same routes with this helper.
+        let map = build_docs_source_map(DocsSourceMapOptions {
+            collections: routes.clone(),
+        });
+        let expected = map.get(&dir.path().join("b.md")).unwrap().clone();
+        assert_eq!(expected, "/docs/b/");
+        let s = dev_service(dir.path()).with_resolve_links_routes(Some(routes));
+        let r = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        let prepared = call(
+            &s,
+            "prepare",
+            json!({"source": "dev", "revision": r, "collection": "notes", "id": "a"}),
+        )
+        .unwrap();
+        let document = prepared["document"].to_string();
+        assert!(document.contains(&format!("\"{expected}\"")), "{document}");
+        assert!(!document.contains("./b.md"), "{document}");
+    }
+
+    #[test]
+    fn an_unparsable_compiled_module_fails_instead_of_asking_for_a_module() {
+        // The bundler's own fallback test uses this compiled JSX.
+        let reason = non_static_answer("<a>{\\bad}</a>", true).unwrap_err();
+        assert!(reason.contains("does not parse"), "{reason}");
+        assert_eq!(
+            non_static_answer("export const n = 1;\nexport default () => n;\n", true),
+            Ok(json!({ "kind": "module" }))
+        );
+        assert!(non_static_answer("export const n = 1;\n", false).is_err());
     }
 }

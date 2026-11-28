@@ -149,6 +149,29 @@ pub(crate) fn route_module_deps_with_staged_copies(
         .collect()
 }
 
+/// Every real source module the bundle imports (synthetic inputs excluded),
+/// mapped and canonicalised like [`route_module_deps_with_staged_copies`].
+/// A malformed metafile yields an empty set.
+pub(crate) fn all_module_inputs_with_staged_copies(
+    metafile_bytes: &[u8],
+    shadow_root: &Path,
+    project_root: &Path,
+    staged_copy_sources: &[(PathBuf, PathBuf)],
+) -> BTreeSet<PathBuf> {
+    let Ok(meta) = serde_json::from_slice::<Metafile>(metafile_bytes) else {
+        return BTreeSet::new();
+    };
+    let staged_copy_sources: Vec<(PathBuf, &PathBuf)> = staged_copy_sources
+        .iter()
+        .map(|(dest, source)| (normalize_path_lexical(dest), source))
+        .collect();
+    meta.inputs
+        .keys()
+        .filter(|key| !is_synthetic_input(key))
+        .filter_map(|key| map_to_real(key, shadow_root, project_root, &staged_copy_sources))
+        .collect()
+}
+
 /// Collect every input transitively reachable from `entry` via the metafile's
 /// per-input `imports` lists (including `entry` itself).
 fn transitive_inputs(meta: &Metafile, entry: &str) -> HashSet<String> {
@@ -2248,6 +2271,38 @@ mod tests {
         ];
         expected.sort();
         assert_eq!(detected, expected);
+    }
+
+    #[test]
+    fn all_module_inputs_cover_lazy_content_imports_and_skip_synthetic_ones() {
+        let project = tempfile::tempdir().unwrap();
+        let shadow = tempfile::tempdir().unwrap();
+        let mdx = write(project.path(), "content/docs/c.mdx", "x");
+        let snippet = write(project.path(), "content/docs/_snippet.md", "x");
+        let page = write(project.path(), "pages/index.tsx", "x");
+        // `entry.mjs` reaches `c.mdx` only through a lazy content import; the
+        // set is every bundled input, not a route closure.
+        let metafile = br#"{"inputs": {
+            "entry.mjs": {"imports": [{"path": "content/docs/c.mdx"}]},
+            "content/docs/c.mdx": {"imports": [{"path": "content/docs/_snippet.md"}]},
+            "content/docs/_snippet.md": {"imports": []},
+            "pages/index.tsx": {"imports": []},
+            ".zfb-virtual-x.mjs": {"imports": []}
+        }}"#;
+        let inputs =
+            all_module_inputs_with_staged_copies(metafile, shadow.path(), project.path(), &[]);
+        let expected: BTreeSet<PathBuf> = [mdx, snippet, page]
+            .into_iter()
+            .map(|p| std::fs::canonicalize(p).unwrap())
+            .collect();
+        assert_eq!(inputs, expected);
+        assert!(all_module_inputs_with_staged_copies(
+            b"not json",
+            shadow.path(),
+            project.path(),
+            &[]
+        )
+        .is_empty());
     }
 
     #[test]

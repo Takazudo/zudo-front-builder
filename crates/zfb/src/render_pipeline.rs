@@ -816,6 +816,7 @@ pub fn eval_deferred_paths_via_worker(
     if deferred.is_empty() {
         return DynamicExpansion::default();
     }
+    let _expansion = crate::runtime_content::PathsExpansion::enter();
 
     match dispatch {
         WorkerDispatch::Http { base_url, .. } => {
