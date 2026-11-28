@@ -50,6 +50,12 @@ const BOOT_DEADLINE: Duration = Duration::from_secs(90);
 const SCENARIO_DEADLINE: Duration = Duration::from_secs(60);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
 const WARMUP_REWRITE: Duration = Duration::from_millis(1000);
+const SKIPPED: &str = "content-fast-path: rebundle=skipped";
+const METADATA_REASON: &str =
+    "content-fast-path: rebundle=required reason=collection metadata changed";
+const REFRESH_FAILED_REASON: &str =
+    "content-fast-path: rebundle=required reason=content refresh failed";
+const BUNDLE_START: &str = "[zfb-timing] ssr-bundle: start";
 
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -159,15 +165,24 @@ async fn poll_until(
     panic!("{phase}: {url} never matched; last: {last}\n{}", dev.logs());
 }
 
-async fn wait_for_log(dev: &Dev, phase: &str, accept: impl Fn(&str) -> bool) {
+fn log_count(dev: &Dev, needle: &str) -> usize {
+    dev.stderr().matches(needle).count()
+}
+
+/// Waits for an occurrence of `needle` beyond the `before` already logged,
+/// so a line from an earlier tick never satisfies a later scenario.
+async fn wait_for_new_log(dev: &Dev, phase: &str, needle: &str, before: usize) {
     let start = Instant::now();
     while start.elapsed() < SCENARIO_DEADLINE {
-        if dev.stderr().lines().any(&accept) {
+        if log_count(dev, needle) > before {
             return;
         }
         tokio::time::sleep(POLL_INTERVAL).await;
     }
-    panic!("{phase}: expected log line never appeared\n{}", dev.logs());
+    panic!(
+        "{phase}: expected a new `{needle}` log line\n{}",
+        dev.logs()
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -284,10 +299,7 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
 
     // 3. A body-only edit is served fresh with zero SSR bundles.
     let bundles_before = dev.bundles();
-    let skipped_before = dev
-        .stderr()
-        .matches("content-fast-path: rebundle=skipped")
-        .count();
+    let skipped_before = log_count(&dev, SKIPPED);
     fs::write(
         docs.join("a.md"),
         "---\ntitle: Alpha\n---\n\nALPHA-BODY-2 second, longer body.\n",
@@ -298,18 +310,7 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
     })
     .await;
     assert!(!a.contains("ALPHA-BODY-1"), "{a}");
-    wait_for_log(&dev, "fast path", |l| {
-        l.contains("content-fast-path: rebundle=skipped")
-    })
-    .await;
-    assert!(
-        dev.stderr()
-            .matches("content-fast-path: rebundle=skipped")
-            .count()
-            > skipped_before,
-        "{}",
-        dev.logs()
-    );
+    wait_for_new_log(&dev, "fast path", SKIPPED, skipped_before).await;
     assert_eq!(
         dev.bundles(),
         bundles_before,
@@ -355,6 +356,7 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
 
     // 5. A frontmatter edit changes metadata and takes the rebundle path.
     let bundles_before = dev.bundles();
+    let metadata_before = log_count(&dev, METADATA_REASON);
     fs::write(
         docs.join("b.md"),
         "---\ntitle: Beta Renamed\n---\n\nBETA-BODY-1 untouched body.\n",
@@ -368,22 +370,25 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
         |b| b.contains("TITLE:Beta Renamed"),
     )
     .await;
-    wait_for_log(&dev, "metadata reason", |l| {
-        l.contains("content-fast-path: rebundle=required reason=collection metadata changed")
-    })
-    .await;
-    assert!(dev.bundles() > bundles_before, "{}", dev.logs());
+    wait_for_new_log(&dev, "metadata reason", METADATA_REASON, metadata_before).await;
+    // The host serves fresh metadata on its own, so the title can appear
+    // before the rebundle this tick schedules; wait for that bundle.
+    wait_for_new_log(&dev, "metadata rebundle", BUNDLE_START, bundles_before).await;
 
     // 6. Invalid frontmatter keeps the last good document; a correction
     //    recovers.
+    let refresh_failed_before = log_count(&dev, REFRESH_FAILED_REASON);
     fs::write(
         docs.join("a.md"),
         "---\ntitle: [unclosed\n---\n\nALPHA-BROKEN never served.\n",
     )
     .unwrap();
-    wait_for_log(&dev, "invalid frontmatter diagnostic", |l| {
-        l.contains("content-fast-path: rebundle=required reason=content refresh failed")
-    })
+    wait_for_new_log(
+        &dev,
+        "invalid frontmatter diagnostic",
+        REFRESH_FAILED_REASON,
+        refresh_failed_before,
+    )
     .await;
     let (status, a) = get(&client, &format!("{base}/docs/a"))
         .await
