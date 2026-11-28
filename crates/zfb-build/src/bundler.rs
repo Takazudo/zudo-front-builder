@@ -7027,7 +7027,7 @@ pub fn bundle_with_session(
     let content_executable_entries = content_imports
         .iter()
         .filter(|ci| ci.static_json.is_none())
-        .filter_map(|ci| content_specifier_key(&ci.specifier))
+        .map(|ci| (ci.collection.clone(), ci.id.clone()))
         .collect();
     Ok(BundlerOutput {
         bundle_path,
@@ -19732,11 +19732,15 @@ mod tests {
             ContentImport {
                 specifier: "mdx://docs/intro#abc12345".to_string(),
                 shadow_rel_path: "content/docs/intro.mdx".to_string(),
+                collection: "docs".to_string(),
+                id: "intro".to_string(),
                 static_json: None,
             },
             ContentImport {
                 specifier: "mdx://docs/plain#0123abcd".to_string(),
                 shadow_rel_path: "content/docs/plain.md".to_string(),
+                collection: "docs".to_string(),
+                id: "plain".to_string(),
                 static_json: Some(std::sync::Arc::from(
                     r#"{"document":{"children":["STATIC-PLAIN"]},"headings":[]}"#,
                 )),
