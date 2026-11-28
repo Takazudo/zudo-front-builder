@@ -11151,6 +11151,12 @@ struct ContentImport {
     /// the compiled module is eligible; such an entry is embedded as data
     /// and its module is never imported into the SSR bundle.
     static_json: Option<std::sync::Arc<str>>,
+    /// Configured collection name and entry id (#4900), the keys the
+    /// content runtime's `documents`/`modules` maps use. Derived from the
+    /// collection root exactly as the metadata index derives ids; never from
+    /// the specifier, whose segments are only the parent directory and stem.
+    collection: String,
+    id: String,
 }
 
 /// On-disk state of one source/dependency file captured at materialise
@@ -11598,6 +11604,7 @@ fn decide_content_bridge_import(
     from: &Path,
     strip_suffix: Option<&str>,
     shadow_rel_path: String,
+    entry_key: (String, String),
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> ImportDecision {
     if let Some(parse_err) = jsx_module_parse_failure(&compiled.jsx_source) {
@@ -11628,10 +11635,13 @@ fn decide_content_bridge_import(
     let static_json = crate::static_document::static_document_from_module(&compiled.jsx_source)
         .and_then(|prepared| serde_json::to_string(&prepared).ok())
         .map(std::sync::Arc::<str>::from);
+    let (collection, id) = entry_key;
     ImportDecision::Bridge(ContentImport {
         specifier,
         shadow_rel_path,
         static_json,
+        collection,
+        id,
     })
 }
 
@@ -11856,6 +11866,14 @@ fn materialise_collection(
             };
             let rel_str = path_to_posix_string(rel);
             let shadow_rel_path = format!("content/{}/{}", collection_name, rel_str);
+            let entry_id = zfb_content::collection::derive_slug_for_file(src, from, &filter)
+                .unwrap_or_else(|| {
+                    let stem = rel_str
+                        .rsplit_once('.')
+                        .map_or(rel_str.as_str(), |(stem, _)| stem);
+                    zfb_content::collection::maybe_strip_slug_suffix(stem, strip_suffix).to_string()
+                });
+            let entry_key = (collection_name.to_string(), entry_id);
             // The shared incremental-materialise core does the skip-check /
             // compile / write / store. `decide_content_bridge_import`
             // decides the bridge import after the compile: the collection
@@ -11878,7 +11896,14 @@ fn materialise_collection(
                 cross_file_links_out,
                 file_headings_out,
                 |compiled| {
-                    decide_content_bridge_import(compiled, from, strip_suffix, shadow_rel_path, ctx)
+                    decide_content_bridge_import(
+                        compiled,
+                        from,
+                        strip_suffix,
+                        shadow_rel_path,
+                        entry_key,
+                        ctx,
+                    )
                 },
             )?;
         } else {
@@ -14972,17 +14997,16 @@ fn write_entry_module(
     let mut modules_by_collection: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
     let mut documents_by_collection: BTreeMap<String, Vec<(String, &str)>> = BTreeMap::new();
     for (idx, ci) in content_imports.iter().enumerate() {
-        if let Some((collection, id)) = content_specifier_key(&ci.specifier) {
-            match &ci.static_json {
-                Some(json) => documents_by_collection
-                    .entry(collection)
-                    .or_default()
-                    .push((id, json)),
-                None => modules_by_collection
-                    .entry(collection)
-                    .or_default()
-                    .push((id, idx)),
-            }
+        let (collection, id) = (ci.collection.clone(), ci.id.clone());
+        match &ci.static_json {
+            Some(json) => documents_by_collection
+                .entry(collection)
+                .or_default()
+                .push((id, json)),
+            None => modules_by_collection
+                .entry(collection)
+                .or_default()
+                .push((id, idx)),
         }
     }
     src.push_str("const __zfb_content_documents = {\n");
@@ -15040,15 +15064,6 @@ fn write_entry_module(
     let path = shadow.join(SHADOW_ENTRY_FILENAME);
     fs::write(&path, src.as_bytes()).with_context(|| format!("write {}", path.display()))?;
     Ok(())
-}
-
-/// `(collection, id)` of a compiled content module's specifier
-/// (`<scheme>://<collection>/<id>#<hash>`, `idStripSuffix` already applied).
-fn content_specifier_key(specifier: &str) -> Option<(String, String)> {
-    let (_, rest) = specifier.split_once("://")?;
-    let path = rest.rsplit_once('#').map_or(rest, |(p, _)| p);
-    let (collection, id) = path.split_once('/')?;
-    (!collection.is_empty() && !id.is_empty()).then(|| (collection.to_string(), id.to_string()))
 }
 
 /// Normalise a `pages_dir`-relative path to forward-slash form for use
@@ -19494,16 +19509,22 @@ mod tests {
             ContentImport {
                 specifier: "mdx://docs/intro#abc12345".to_string(),
                 shadow_rel_path: "content/docs/intro.mdx".to_string(),
+                collection: "docs".to_string(),
+                id: "intro".to_string(),
                 static_json: None,
             },
             ContentImport {
                 specifier: "mdx://docs-ja/intro#def67890".to_string(),
                 shadow_rel_path: "content/docs-ja/intro.mdx".to_string(),
+                collection: "docs-ja".to_string(),
+                id: "intro".to_string(),
                 static_json: None,
             },
             ContentImport {
                 specifier: "mdx://docs/plain#0123abcd".to_string(),
                 shadow_rel_path: "content/docs/plain.md".to_string(),
+                collection: "docs".to_string(),
+                id: "plain".to_string(),
                 static_json: Some(std::sync::Arc::from(
                     r#"{"document":{"children":["STATIC-PLAIN"]},"headings":[]}"#,
                 )),
@@ -20538,6 +20559,54 @@ mod tests {
     }
 
     #[test]
+    fn materialise_collection_keys_prepared_entries_by_collection_and_entry_id() {
+        // The entry module keys `__zfb_content_documents`/`__zfb_content_modules`
+        // by the content index's `(collection, id)`. A nested entry's id keeps
+        // its directory path and `idStripSuffix`, and two collections holding
+        // the same relative path must not collide, so the key comes from the
+        // collection walk, not from the compiled module's specifier.
+        let tmp = tempfile::tempdir().unwrap();
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(tmp.path(), &exclude);
+        let mut imports: Vec<ContentImport> = Vec::new();
+        for (name, body) in [("docs", "# EN\n"), ("docs-ja", "# JA\n")] {
+            let src = tmp.path().join(name);
+            fs::create_dir_all(src.join("getting-started")).unwrap();
+            fs::write(src.join("getting-started/index.mdx"), body).unwrap();
+            fs::write(src.join("guide.data.md"), body).unwrap();
+            materialise_collection(
+                &src,
+                &tmp.path().join("shadow_content").join(name),
+                name,
+                &mut imports,
+                &ctx,
+                None,
+                None,
+                Some(".data"),
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+            )
+            .unwrap();
+        }
+        let mut keys: Vec<(&str, &str)> = imports
+            .iter()
+            .map(|i| (i.collection.as_str(), i.id.as_str()))
+            .collect();
+        keys.sort_unstable();
+        assert_eq!(
+            keys,
+            vec![
+                ("docs", "getting-started/index"),
+                ("docs", "guide"),
+                ("docs-ja", "getting-started/index"),
+                ("docs-ja", "guide"),
+            ]
+        );
+    }
+
+    #[test]
     fn materialise_collection_rejects_bundle_excluded_markdown_for_snapshot_parity() {
         for extension in ["md", "mdx"] {
             let project = tempfile::tempdir().unwrap();
@@ -20749,6 +20818,7 @@ mod tests {
             from,
             None,
             "content/docs/broken.mdx".to_string(),
+            ("docs".to_string(), "broken".to_string()),
             &ctx,
         );
 
@@ -20791,6 +20861,7 @@ mod tests {
             from,
             Some(".data"),
             "content/docs/broken.data.mdx".to_string(),
+            ("docs".to_string(), "broken".to_string()),
             &ctx,
         );
 
