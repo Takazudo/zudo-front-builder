@@ -983,12 +983,12 @@ mod tests {
         write(&b, "---\ntitle: B\n---\nbeta\n");
         let s = dev_service(dir.path());
         let none = BTreeSet::new;
-        assert!(s.admit_body_only_edits(&[a.clone()]).is_err());
+        assert!(s.admit_body_only_edits(std::slice::from_ref(&a)).is_err());
         commit(&s, none(), &[]);
 
         // Body-only edit: admitted; only `a` is compiled.
         write(&a, "---\ntitle: A\n---\nalpha two, longer\n");
-        assert_eq!(s.admit_body_only_edits(&[a.clone()]), Ok(1));
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
         assert_eq!(s.compile_count(), 1);
         let opened = call(&s, "open", json!({"source": "dev"})).unwrap();
         let r = opened["revision"].clone();
@@ -1003,7 +1003,9 @@ mod tests {
 
         // A frontmatter change is a metadata change.
         write(&a, "---\ntitle: A changed\n---\nalpha two, longer\n");
-        let reason = s.admit_body_only_edits(&[a.clone()]).unwrap_err();
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
         assert!(reason.contains("metadata"), "{reason}");
 
         // A document that becomes executable needs a rebundle.
@@ -1012,7 +1014,9 @@ mod tests {
             &a,
             "---\ntitle: A changed\n---\nexport const n = 2;\n\n{n}\n",
         );
-        let reason = s.admit_body_only_edits(&[a.clone()]).unwrap_err();
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
         assert!(reason.contains("executable"), "{reason}");
 
         // An entry that was an executable module of the bundle needs one too.
@@ -1020,7 +1024,9 @@ mod tests {
         let bundled: BTreeSet<EntryKey> = [("notes".to_string(), "a".to_string())].into();
         commit(&s, bundled, &[]);
         write(&a, "---\ntitle: A changed\n---\nstatic again, longer\n");
-        let reason = s.admit_body_only_edits(&[a.clone()]).unwrap_err();
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
         assert!(
             reason.contains("executable module of the bundle"),
             "{reason}"
@@ -1029,7 +1035,9 @@ mod tests {
         // Invalid frontmatter keeps the last good generation and rebundles.
         commit(&s, none(), &[]);
         write(&a, "---\ntitle: [unclosed\n---\nbroken\n");
-        let reason = s.admit_body_only_edits(&[a.clone()]).unwrap_err();
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
         assert!(reason.contains("refresh failed"), "{reason}");
 
         // Paths outside the collection's entries are not admitted.
@@ -1055,7 +1063,7 @@ mod tests {
             .unwrap()
             .set_modified(mtime)
             .unwrap();
-        assert_eq!(s.admit_body_only_edits(&[a.clone()]), Ok(1));
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
         let r2 = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
         assert_ne!(r1, r2, "the admitted edit must commit a new generation");
         let prepared = call(
@@ -1080,7 +1088,9 @@ mod tests {
         let s = dev_service(dir.path());
         commit(&s, BTreeSet::new(), &[&a]);
         write(&a, "---\ntitle: A\n---\nalpha, edited\n");
-        let reason = s.admit_body_only_edits(&[a.clone()]).unwrap_err();
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
         assert!(reason.contains("imported by a bundled module"), "{reason}");
         write(&b, "---\ntitle: B\n---\nbeta, edited\n");
         commit(&s, BTreeSet::new(), &[&a]);
@@ -1102,7 +1112,7 @@ mod tests {
         // A render-time read leaves the fast path available.
         call(&s, "prepare", entry.clone()).unwrap();
         write(&a, "---\ntitle: A\n---\nalpha, edited\n");
-        assert_eq!(s.admit_body_only_edits(&[a.clone()]), Ok(1));
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
 
         // A read while paths() runs disables it for the session.
         {
@@ -1129,7 +1139,7 @@ mod tests {
             .with_executable_modules();
         commit(&s, BTreeSet::new(), &[]);
         write(&a, "---\ntitle: A\n---\nalpha, edited\n");
-        assert_eq!(s.admit_body_only_edits(&[a.clone()]), Ok(1));
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
 
         #[cfg(unix)]
         {

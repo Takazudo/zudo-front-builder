@@ -22,8 +22,9 @@
 //! 2. an executable MDX document renders through its bundled module;
 //! 3. a body-only edit of `a` is served fresh with zero SSR bundles and
 //!    `docs/b` still unprepared;
-//! 3b. an edit of `d`, which `pages/direct.tsx` imports as a module, is
-//!    refused by the fast path ("imported by a bundled module") and rebundles;
+//!    An edit of `d`, which `pages/direct.tsx` imports as a module, is
+//!    refused by the fast path ("imported by a bundled module") and
+//!    rebundles (scenario 3b);
 //! 4. a shared component edit rebundles, `a` and later `b` show the new
 //!    component, and `b` is prepared only when requested;
 //! 5. a frontmatter edit of `b` takes the rebundle path and is served;
