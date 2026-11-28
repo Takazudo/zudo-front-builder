@@ -11,6 +11,7 @@ import type {
   PreparedEntry,
   StaticPropsContext,
 } from "@takazudo/zfb/content";
+import { SharedNote } from "../../components/shared-note";
 
 type PostData = { title: string };
 
