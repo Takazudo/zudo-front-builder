@@ -29,7 +29,7 @@ export async function paths({ content }: PathsContext) {
 
 export async function getStaticProps({ content, props }: StaticPropsContext) {
   const { post } = props as { post: EntryMeta<PostData> };
-  return { prepared: await content.prepare<PostData>(post.ref) };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } };
 }
 
 type Props = {
