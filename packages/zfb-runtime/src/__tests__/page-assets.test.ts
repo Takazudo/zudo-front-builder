@@ -208,3 +208,43 @@ describe("snapshotPageAssets", () => {
     ).toThrow(/assets\.assets\[0\]/);
   });
 });
+
+describe("finalizeHtmlAssets: injectHeadTags false (#4914)", () => {
+  it("rewrites known references but adds no head tags", () => {
+    const html = doc(
+      "<title>t</title>",
+      `<script src="/assets/menu.js"></script><a href="/assets/other.css">x</a>`,
+    );
+    expect(finalizeHtmlAssets(html, manifest(), { injectHeadTags: false })).toBe(
+      doc(
+        "<title>t</title>",
+        `<script src="/assets/menu-ccc333.js"></script><a href="/assets/other.css">x</a>`,
+      ),
+    );
+  });
+
+  it("keeps and resolves authored CSS and islands tags without duplicating them", () => {
+    const html = doc(
+      CSS_LINK("/docs/assets/styles.css") + MODULE_SCRIPT("/docs/assets/islands.js"),
+    );
+    expect(finalizeHtmlAssets(html, manifest("/docs"), { injectHeadTags: false })).toBe(
+      doc(
+        CSS_LINK("/docs/assets/styles-aaa111.css") +
+          MODULE_SCRIPT("/docs/assets/islands-bbb222.js"),
+      ),
+    );
+  });
+
+  it("is a no-op on a page with nothing to rewrite", () => {
+    const html = doc("<style>h1{color:red}</style>");
+    expect(finalizeHtmlAssets(html, manifest(), { injectHeadTags: false })).toBe(html);
+  });
+
+  it("treats true and omitted options as the default", () => {
+    const html = doc("<title>t</title>");
+    const expected = finalizeHtmlAssets(html, manifest());
+    expect(expected).toContain(CSS_LINK("/assets/styles-aaa111.css"));
+    expect(finalizeHtmlAssets(html, manifest(), { injectHeadTags: true })).toBe(expected);
+    expect(finalizeHtmlAssets(html, manifest(), {})).toBe(expected);
+  });
+});

@@ -283,6 +283,142 @@ describe("htmlPage in the router", () => {
   });
 });
 
+describe("injectHeadAssets: false (#4914)", () => {
+  // Same layout without automatic tags: the client-script reference still
+  // resolves, nothing is added to <head>.
+  const MANUAL_LAYOUT_HTML =
+    "<!doctype html>\n<html><head><title>t</title></head><body><main>hi</main>" +
+    '<script src="/assets/menu-ccc333.js"></script></body></html>';
+
+  it("skips automatic tags for ordinary JSX but keeps the URL rewrite", async () => {
+    const res = await get(routerFor({ injectHeadAssets: false, default: () => layoutPage("hi") }));
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+    expect(await res.text()).toBe(MANUAL_LAYOUT_HTML);
+  });
+
+  it("keeps the automatic tags when the export is true or omitted", async () => {
+    for (const page of [
+      { injectHeadAssets: true, default: () => layoutPage("hi") },
+      { default: () => layoutPage("hi") },
+    ] satisfies PageModule[]) {
+      expect(await (await get(routerFor(page))).text()).toBe(EXPECTED_LAYOUT_HTML);
+    }
+  });
+
+  it("applies to htmlPage(JSX) with status, headers and cookies intact", async () => {
+    const res = await get(
+      routerFor({
+        injectHeadAssets: false,
+        default: () =>
+          htmlPage(layoutPage("hi"), {
+            status: 404,
+            statusText: "Not Here",
+            headers: [
+              ["Cache-Control", "no-store"],
+              ["Set-Cookie", "a=1; Path=/"],
+              ["Set-Cookie", "b=2; Path=/"],
+            ],
+          }),
+      }),
+    );
+    expect(res.status).toBe(404);
+    expect(res.statusText).toBe("Not Here");
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    expect(res.headers.getSetCookie()).toEqual(["a=1; Path=/", "b=2; Path=/"]);
+    expect(await res.text()).toBe(MANUAL_LAYOUT_HTML);
+  });
+
+  it("applies to htmlPage(string): authored tags resolve, unknown ones stay, nothing is added", async () => {
+    const res = await get(
+      routerFor({
+        injectHeadAssets: false,
+        default: () =>
+          htmlPage(
+            '<html><head><link rel="stylesheet" href="/assets/styles.css">' +
+              '<link rel="stylesheet" href="/assets/unknown.css"></head><body></body></html>',
+          ),
+      }),
+    );
+    expect(await res.text()).toBe(
+      '<!doctype html>\n<html><head><link rel="stylesheet" href="/assets/styles-aaa111.css">' +
+        '<link rel="stylesheet" href="/assets/unknown.css"></head><body></body></html>',
+    );
+  });
+
+  it("sends no body for HEAD", async () => {
+    const res = await get(
+      routerFor({ injectHeadAssets: false, default: () => layoutPage("hi") }),
+      "HEAD",
+    );
+    expect(res.status).toBe(200);
+    expect(await res.text()).toBe("");
+  });
+
+  it("leaves strings, non-HTML JSX and raw Responses untouched", async () => {
+    const html = '<html><head></head><body><script src="/assets/menu.js"></script></body></html>';
+    expect(
+      await (await get(routerFor({ injectHeadAssets: false, default: () => html }))).text(),
+    ).toBe(`<!doctype html>\n${html}`);
+    const raw = new Response("<html><head></head></html>", {
+      headers: { "content-type": "text/html" },
+    });
+    const res = await get(routerFor({ injectHeadAssets: false, default: () => raw }));
+    expect(res).toBe(raw);
+    expect(raw.bodyUsed).toBe(false);
+  });
+
+  it("is byte-identical without an assets option", async () => {
+    const res = await get(
+      routerFor({ injectHeadAssets: false, default: () => layoutPage("hi") }, null),
+    );
+    expect(await res.text()).toBe(
+      '<!doctype html>\n<html><head><title>t</title></head><body><main>hi</main><script src="/assets/menu.js"></script></body></html>',
+    );
+  });
+
+  it("does not leak between routes or concurrent requests", async () => {
+    const manifest = {
+      assets: ASSETS.assets.map((a) => ({ ...a })),
+    };
+    const before = JSON.stringify(manifest);
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const router = createPageRouter({
+      pages: [
+        { route: "/auto", module: async () => ({ default: () => layoutPage("hi") }) },
+        {
+          route: "/manual",
+          module: async () => ({
+            injectHeadAssets: false,
+            default: async () => {
+              await gate;
+              return layoutPage("hi");
+            },
+          }),
+        },
+      ],
+      content: createContentRuntime({ providers: [] }),
+      assets: manifest,
+    });
+    const at = (path: string) => router(new Request(`https://example.test${path}`));
+    // A held opted-out request is in flight while automatic requests finish.
+    const pending = [at("/manual"), at("/manual")];
+    const autos = await Promise.all([at("/auto"), at("/auto")]);
+    release();
+    const manuals = await Promise.all(pending);
+    for (const res of autos) expect(await res.text()).toBe(EXPECTED_LAYOUT_HTML);
+    for (const res of manuals) expect(await res.text()).toBe(MANUAL_LAYOUT_HTML);
+    // Alternating sequential requests keep each route's own policy.
+    for (const path of ["/manual", "/auto", "/manual", "/auto"]) {
+      expect(await (await at(path)).text()).toBe(
+        path === "/auto" ? EXPECTED_LAYOUT_HTML : MANUAL_LAYOUT_HTML,
+      );
+    }
+    expect(JSON.stringify(manifest)).toBe(before);
+  });
+});
+
 describe("htmlPage descriptor", () => {
   it("is frozen, branded across module copies and not a Response", () => {
     const page = htmlPage("<p>x</p>");

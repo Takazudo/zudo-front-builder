@@ -326,6 +326,12 @@ export default { fetch: router };
    result, has its stable asset URLs replaced with the hashed URLs and the
    stylesheet and islands entry added before `</head>` when missing. Raw
    `Response` results, plain strings and non-HTML pages are not changed.
+   A page module exporting `injectHeadAssets = false` (literal `false`)
+   keeps the URL rewrite but gets no added stylesheet or islands tag, for
+   both JSX and `htmlPage(...)` results. Such a page must load the islands
+   entry itself (`<script type="module" src="/assets/islands.js">`, with the
+   base) if it renders islands. The export only affects this production
+   request-time step; SSG output and `zfb dev` ignore it.
 
 **Page props.** For a dynamic route with `paths(ctx)`, the URL params are
 matched against the returned entries and the props start as

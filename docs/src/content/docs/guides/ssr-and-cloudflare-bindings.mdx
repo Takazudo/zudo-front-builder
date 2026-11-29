@@ -177,6 +177,46 @@ and then builds the `Response`:
 - Every other header is kept, including `Cache-Control`, `Vary` and
   multiple `Set-Cookie` values. HEAD requests get no body.
 
+### Turning off the automatic tags: `injectHeadAssets`
+
+The stylesheet and islands entry are one record for the whole build, not
+per page, so every managed SSR page gets them by default even when only a
+prerendered page needed them. A page whose `<head>` is already complete
+(for example, inline critical CSS and no shared stylesheet) can opt out:
+
+```tsx
+// pages/index.tsx
+export const prerender = false;
+export const injectHeadAssets = false;
+
+export default function Home() {
+  return (
+    <html>
+      <head>
+        <title>Home</title>
+        <style>{"body { margin: 0; }"}</style>
+      </head>
+      <body>Home</body>
+    </html>
+  );
+}
+```
+
+- Only literal `false` turns it off. Omitting the export, or `true`, keeps
+  the automatic tags.
+- It applies to the page's ordinary JSX result and to its `htmlPage()`
+  result, with a JSX or string body.
+- Only the added `<link rel="stylesheet">` and islands
+  `<script type="module">` tags are skipped. Stable asset URLs the page
+  writes itself (`/assets/styles.css`, `/assets/islands.js`,
+  `clientScript("name")`) are still rewritten to their hashed URLs, and
+  tags you wrote are kept.
+- If the page renders islands, you must load the islands entry yourself,
+  for example `<script type="module" src="/assets/islands.js" />` (with
+  your `base` in front of it). Otherwise its islands do not hydrate.
+- It is a production request-time setting. Prerendered (SSG) pages and
+  `zfb dev` keep their own asset handling and ignore it.
+
 ### What is never changed
 
 - A returned `Response` (HTML, JSON, XML, binary, redirects, streams) is

@@ -134,6 +134,34 @@ export default function Fallback() {
 - 返した後に本文が変更されるため、`identity` 以外の `Content-Encoding` は拒否されます。同じ理由で `Content-Length`、`ETag`、`Digest`、`Content-Digest`、`Repr-Digest`、`Content-MD5` は除外されます。
 - それ以外のヘッダーは保持されます。`Cache-Control`、`Vary`、複数の `Set-Cookie` も含みます。HEAD リクエストには本文が付きません。
 
+### 自動追加をやめる: `injectHeadAssets`
+
+スタイルシートと islands のエントリーはページごとではなくビルド全体で 1 つの記録なので、プリレンダリングされるページだけが必要としていた場合でも、管理対象の SSR ページには既定で追加されます。インライン CSS だけを使い共有スタイルシートを使わないなど、`<head>` がすでに完成しているページでは無効にできます。
+
+```tsx
+// pages/index.tsx
+export const prerender = false;
+export const injectHeadAssets = false;
+
+export default function Home() {
+  return (
+    <html>
+      <head>
+        <title>Home</title>
+        <style>{"body { margin: 0; }"}</style>
+      </head>
+      <body>Home</body>
+    </html>
+  );
+}
+```
+
+- 無効になるのはリテラルの `false` のときだけです。エクスポートしない場合や `true` の場合は自動追加が続きます。
+- ページが返す通常の JSX と、`htmlPage()` の結果 (本文が JSX でも文字列でも) の両方に適用されます。
+- 省かれるのは追加される `<link rel="stylesheet">` と islands の `<script type="module">` だけです。ページ自身が書いた安定 URL (`/assets/styles.css`、`/assets/islands.js`、`clientScript("name")`) は引き続きハッシュ付き URL に書き換えられ、自分で書いたタグも残ります。
+- ページが islands を描画する場合は、islands のエントリーを自分で読み込む必要があります。例: `<script type="module" src="/assets/islands.js" />` (`base` を設定している場合はその前に付けます)。読み込まないと islands はハイドレートされません。
+- 本番のリクエスト時だけの設定です。プリレンダリング (SSG) されるページと `zfb dev` は独自のアセット処理を続け、この設定を無視します。
+
 ### 変更されないもの
 
 - 返された `Response` (HTML、JSON、XML、バイナリ、リダイレクト、ストリーム) はそのまま渡されます。本文は読まれないため、ストリームの最初のチャンクは残りを待たずにクライアントへ届きます。
