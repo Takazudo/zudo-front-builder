@@ -1,0 +1,20 @@
+---
+title: v8.0.0
+sidebar_position: 65
+---
+
+# v8.0.0
+
+Released: 2026-11-29
+
+## Breaking Changes
+
+- Remove the `./snapshot` subpath and its `ContentSnapshot` / `EntrySnapshot` types. `createPageRouter` now takes `content: ContentRuntime` instead of `contentSnapshot`, and every page-module function receives a context whose `content` is the content view. There is no compatibility mode; see [Migrating to the content view](../../guides/migrating-to-content-view.mdx) (b73439d2f, e0bba1788, 3dbe842ad).
+
+## Features
+
+- `createPageRouter` accepts an optional `assets` record and finishes SSR asset URLs: stable asset URLs in `text/html` output are rewritten to their final URLs and missing CSS/islands tags are added before the same `</head>` the SSG head injection picks. Add `htmlPage(body, init?)` to `./server` for returning an HTML page with validated status and headers (69607d3c4, fda6214f4, 8757f104c, 3d0d8f913).
+
+## Bug Fixes
+
+- Keep the settled scroll position after a client navigation when a persisted element moved with `moveBefore()` stays focused, and restore focus without scrolling (040a95f40).

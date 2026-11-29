@@ -1,0 +1,31 @@
+---
+title: v8.0.0
+sidebar_position: 179
+---
+
+# v8.0.0
+
+Released: 2026-11-29
+
+## Breaking Changes
+
+- Replace the global content helpers with the content view. `@takazudo/zfb/content` no longer exports `getCollection`, `getEntry`, `setContentSnapshot` / `getContentSnapshot`, the `Snapshot` types or `CollectionEntry`. Pages read collections from `ctx.content` (`list`, `get`, `prepare`, `readSource`); entries are identified by `id` instead of `slug`, bodies are prepared explicitly, and `getStaticProps` now runs for static and dynamic routes and must return `{ props }`. The `@takazudo/zfb-runtime` `./snapshot` subpath is removed too. There is no compatibility mode or deprecated alias; see [Migrating to the content view](../../guides/migrating-to-content-view.mdx) (b73439d2f, e0bba1788).
+
+## Features
+
+- Compile static MDX/Markdown entries to a serialized document tree embedded as data; only executable entries are imported as modules, with static/executable HTML parity pinned by a test corpus (e0bba1788).
+- Add `lifetime: "runtime"` collections, served in `zfb dev` by a native host content service with fingerprinted generations and last-good refresh. Adapter builds reject runtime collections with `unsupported-source` (e0bba1788).
+- `zfb dev` prepares content documents on demand instead of embedding the content index in the SSR bundle, and a tick that only edits static content documents skips the SSR rebundle. Production `zfb build` output is unchanged by this (3dbe842ad, 39a8c3cc6, a4eeac83f, b40e866f3).
+- Package route overlays forward `paths(ctx)` and the page module's named exports, so injected routes get `getStaticProps` (e0bba1788).
+- `addVirtualModule` accepts `watchDirectories`: recursive directory roots with root-relative include/exclude globs that join the dev watch set and refresh the module when files or directories change (a2a4ad091, 927871dbe, 4a34831a2, f5e953932, 1db2d6498, 9ae6f326b, 7c0e322ac).
+- `zfb build` passes the finalized asset record to the SSR runtime bundle, so request-time pages emit the same final asset URLs and head tags as prerendered ones (69607d3c4, ac13bdcb5).
+
+## Bug Fixes
+
+- Detect added or moved-back child directories under plugin watch directories on Windows, where NTFS directory times are too coarse to show them (269146c7c).
+- The `zfb` launcher explains a Darwin carrier that the package manager's trust policy left out, with scoped guidance (3bd5d2af3).
+- Restore the no-V8 build (`--no-default-features`) after the content-view change (f52b06812).
+
+## Other Changes
+
+- Add opt-in Linux `zfb dev` renderer memory and allocator observation (`ZFB_DEV_RENDERER_MEMORY_ALLOCATOR`) used by the benchmark harness; it is off by default (c8d106775, 7d5a3efa4, fd7d3e04f, f43a5cbf6).
