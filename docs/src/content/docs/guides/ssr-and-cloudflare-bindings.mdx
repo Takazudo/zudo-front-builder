@@ -215,7 +215,9 @@ export default function Home() {
   for example `<script type="module" src="/assets/islands.js" />` (with
   your `base` in front of it). Otherwise its islands do not hydrate.
 - It is a production request-time setting. Prerendered (SSG) pages and
-  `zfb dev` keep their own asset handling and ignore it.
+  `zfb dev` keep their own asset handling and ignore it, so under `zfb dev`
+  the page still gets the stylesheet and islands entry. Check an opted-out
+  page against a production build (`zfb build`, then `zfb preview`).
 
 ### What is never changed
 

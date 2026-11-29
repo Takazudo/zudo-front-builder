@@ -494,11 +494,12 @@ export type ZfbSetupContext = {
    *   is NOT watched and requires a `zfb dev` restart (restart-only
    *   contract — a published package is not project source). **Per-route
    *   data:** an injected route loads per-route data via a **dynamic
-   *   route's `paths()` export** (which returns `{ params, props }`);
-   *   `getStaticProps` on a package page is not forwarded by the overlay
-   *   (only `default` + the `prerender` hint are forwarded — same as
-   *   `zfb build`). A route that needs per-route data should be a
-   *   dynamic route whose `paths()` reads the data.
+   *   route's `paths()` export** (which returns `{ params, props }`) or
+   *   its `getStaticProps` export. The overlay forwards the package
+   *   page's named exports (`getStaticProps`, `injectHeadAssets`, …;
+   *   #4900, #4914); the `prerender` hint and a dynamic overlay's own
+   *   `paths` wrapper take precedence over the page's exports of those
+   *   names.
    *
    * `opts.prerender` controls the route's prerender shape during a
    * build: omit it (or `true`) for the SSG default; `false` marks an

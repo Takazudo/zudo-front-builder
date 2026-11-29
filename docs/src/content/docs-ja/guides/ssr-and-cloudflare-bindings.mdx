@@ -160,7 +160,7 @@ export default function Home() {
 - ページが返す通常の JSX と、`htmlPage()` の結果 (本文が JSX でも文字列でも) の両方に適用されます。
 - 省かれるのは追加される `<link rel="stylesheet">` と islands の `<script type="module">` だけです。ページ自身が書いた安定 URL (`/assets/styles.css`、`/assets/islands.js`、`clientScript("name")`) は引き続きハッシュ付き URL に書き換えられ、自分で書いたタグも残ります。
 - ページが islands を描画する場合は、islands のエントリーを自分で読み込む必要があります。例: `<script type="module" src="/assets/islands.js" />` (`base` を設定している場合はその前に付けます)。読み込まないと islands はハイドレートされません。
-- 本番のリクエスト時だけの設定です。プリレンダリング (SSG) されるページと `zfb dev` は独自のアセット処理を続け、この設定を無視します。
+- 本番のリクエスト時だけの設定です。プリレンダリング (SSG) されるページと `zfb dev` は独自のアセット処理を続け、この設定を無視します。そのため `zfb dev` ではこのページにもスタイルシートと islands のエントリーが付きます。無効にしたページは本番ビルド (`zfb build` の後に `zfb preview`) で確認してください。
 
 ### 変更されないもの
 
