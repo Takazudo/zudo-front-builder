@@ -806,7 +806,7 @@ async fn real_watcher_inplace_edit_reaches_served_html_via_reload() {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(move || {
+            reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
                 let _phase = TestPhase::new("reload-renderer-read-and-swap");
                 let fresh = std::fs::read_to_string(&hello_for_reload)?;
                 *snapshot_for_reload.lock().unwrap() = fresh;

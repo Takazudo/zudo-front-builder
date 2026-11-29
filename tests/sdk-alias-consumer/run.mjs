@@ -17,6 +17,7 @@ import {
   mkdir,
   writeFile,
 } from "node:fs/promises";
+import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -29,7 +30,18 @@ const DOCS_RECIPE = join(REPO_ROOT, "docs/src/content/docs/architecture/mdx-comp
 const SHIM_SOURCE = join(REPO_ROOT, "crates/zfb/templates/basic-blog/components/zfb-shim.d.ts");
 const TYPESCRIPT_VERSION = "7.0.2";
 const DEV_TIMEOUT_MS = 90_000;
-const DEV_PORT = 44992;
+
+// A fixed port inside Linux's ephemeral range (32768-60999) was already in use
+// on a CI runner, so ask the kernel for a free loopback port instead.
+async function freeLoopbackPort() {
+  const probe = createServer();
+  probe.listen(0, "127.0.0.1");
+  await once(probe, "listening");
+  const { port } = probe.address();
+  probe.close();
+  await once(probe, "close");
+  return port;
+}
 
 function currentSourceSha() {
   return execFileSync("git", ["rev-parse", "HEAD"], {
@@ -544,7 +556,8 @@ async function main() {
       cwd: consumer,
       label: "install packed consumer dependencies",
     });
-    await runFreshConsumer(consumer, zfbBinary, `http://127.0.0.1:${DEV_PORT}`, probeEvidence);
+    const origin = `http://127.0.0.1:${await freeLoopbackPort()}`;
+    await runFreshConsumer(consumer, zfbBinary, origin, probeEvidence);
     outcome = "passed";
   } finally {
     try {

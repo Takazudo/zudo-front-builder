@@ -1,42 +1,162 @@
-//! Native runtime content source (#4900).
+//! Native content sources served by the `zfb dev` host (#4900 / #4902).
 //!
-//! Collections configured with `lifetime: "runtime"` are not embedded in the
-//! generated entry. Pages read them through `createHostRuntimeProvider`,
+//! Pages read host-served collections through `createHostRuntimeProvider`,
 //! which calls `globalThis.__zfbHost.content(op, payloadJson)`; this module
-//! is the service behind that call.
+//! is the service behind that call. One process-wide [`ContentSources`]
+//! dispatches by source name to a [`RuntimeContentService`] per source:
 //!
-//! - `open` re-validates the source at read time. A cheap stat fingerprint
+//! - `"runtime"` — collections configured with `lifetime: "runtime"`. They
+//!   support the static representation only: a document whose compiled
+//!   module is not canonical static output fails with `prepare-failed`,
+//!   because no bundle carries a per-document module at request time.
+//! - `"dev"` — `zfb dev` serves the ordinary snapshot collections through
+//!   the host too (#4902), so a body-only edit is re-prepared on demand
+//!   instead of rebundling the SSR application. A document that needs
+//!   executable output answers `{ "kind": "module" }`; the provider then
+//!   loads the module the current bundle carries for it.
+//!
+//! Each service:
+//!
+//! - re-validates its source on every `open`. A cheap stat fingerprint
 //!   (path, mtime, size) reuses the current generation when nothing changed;
 //!   otherwise the metadata index is rebuilt and committed atomically as a
-//!   new generation. A failed rebuild keeps serving the last good
-//!   generation and only fails when there has never been one.
-//! - `prepare` addresses an entry by the revision the caller opened, so a
+//!   new generation. A failed rebuild keeps serving the last good generation
+//!   and only fails when there has never been one;
+//! - addresses `prepare`/`source` by the revision the caller opened, so a
 //!   view keeps reading the generation it captured. Retired generations
-//!   (beyond a small bounded table) answer `revision-retired`.
-//! - Runtime sources support the static representation only: a document
-//!   whose compiled module is not canonical static output fails with
-//!   `prepare-failed` instead of falling back to executable code, because
-//!   there is no bundle to carry a per-document module at request time.
-use std::collections::{BTreeMap, HashMap, VecDeque};
+//!   (beyond a bounded table) answer `revision-retired`;
+//! - prepares lazily, per entry, into a bounded per-generation cache.
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 use std::time::SystemTime;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
 use zfb_content::content_index::{build_content_index, ContentIndex, EntryFormat};
+use zfb_content::plugins::util::source_map::{
+    build_docs_source_map, CollectionRoute, DocsSourceMapOptions,
+};
 use zfb_content::{CollectionConfig, PipelineSpec};
 use zfb_render::content_host::{ContentHostError, ContentHostService};
 
 /// Generations kept addressable for views that are still rendering.
-const RETAINED_GENERATIONS: usize = 8;
+pub(crate) const RETAINED_GENERATIONS: usize = 8;
+
+/// Prepared documents cached per generation (FIFO eviction). An evicted
+/// entry is simply prepared again on its next request.
+pub(crate) const PREPARED_PER_GENERATION: usize = 256;
+
+/// Source name of the `lifetime: "runtime"` collections.
+pub(crate) const RUNTIME_SOURCE: &str = "runtime";
+/// Source name `zfb dev` serves its snapshot collections under (#4902).
+pub(crate) const DEV_SOURCE: &str = "dev";
 
 type Fingerprint = Vec<(PathBuf, Option<SystemTime>, u64)>;
+type EntryKey = (String, String);
 
-struct Generation {
+/// Bounded FIFO map of prepared documents.
+struct PreparedCache {
+    limit: usize,
+    map: HashMap<EntryKey, Value>,
+    order: VecDeque<EntryKey>,
+}
+
+impl PreparedCache {
+    fn new(limit: usize) -> Self {
+        Self {
+            limit: limit.max(1),
+            map: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
+    fn get(&self, key: &EntryKey) -> Option<Value> {
+        self.map.get(key).cloned()
+    }
+
+    fn insert(&mut self, key: EntryKey, value: Value) {
+        if self.map.insert(key.clone(), value).is_none() {
+            self.order.push_back(key);
+        }
+        while self.map.len() > self.limit {
+            let Some(oldest) = self.order.pop_front() else {
+                break;
+            };
+            self.map.remove(&oldest);
+        }
+    }
+}
+
+/// One committed, immutable generation of a source's metadata.
+pub(crate) struct Generation {
+    /// Served revision: the index digest plus a per-service serial, so an
+    /// explicit invalidation can commit a fresh generation for unchanged
+    /// metadata.
+    revision: String,
     index: ContentIndex,
     roots: BTreeMap<String, PathBuf>,
-    prepared: Mutex<HashMap<(String, String), Value>>,
+    /// `roots`, canonicalized once, for matching watcher paths that arrive
+    /// through a symlink or a `..` (out-of-root) spelling.
+    canonical_roots: BTreeMap<String, PathBuf>,
+    /// The compile spec for this generation, with the resolve-links map
+    /// derived from the files present when it was committed (the bundler
+    /// derives the same map per bundle).
+    pipeline: PipelineSpec,
+    prepared: Mutex<PreparedCache>,
+}
+
+impl Generation {
+    /// Digest over the generation's metadata and sources, independent of the
+    /// per-service serial.
+    pub(crate) fn content_revision(&self) -> &str {
+        &self.index.revision
+    }
+
+    /// Metadata without digests: what `paths()` and navigation can observe.
+    fn metadata(&self) -> Value {
+        let mut value = serde_json::to_value(&self.index.collections).unwrap_or(Value::Null);
+        if let Value::Object(collections) = &mut value {
+            for entries in collections.values_mut() {
+                if let Value::Array(entries) = entries {
+                    for entry in entries {
+                        if let Value::Object(fields) = entry {
+                            fields.remove("digest");
+                        }
+                    }
+                }
+            }
+        }
+        value
+    }
+
+    /// `(collection, id)` of the entry stored at absolute `path`, matched
+    /// lexically and then canonically.
+    fn entry_at(&self, path: &Path) -> Option<EntryKey> {
+        let canonical = std::fs::canonicalize(path).ok();
+        let candidates = [
+            (path, &self.roots),
+            (canonical.as_deref().unwrap_or(path), &self.canonical_roots),
+        ];
+        for (path, roots) in candidates {
+            for (collection, root) in roots {
+                let Ok(rel) = path.strip_prefix(root) else {
+                    continue;
+                };
+                let rel = rel.to_string_lossy().replace('\\', "/");
+                if let Some(entry) = self
+                    .index
+                    .collections
+                    .get(collection)
+                    .and_then(|entries| entries.iter().find(|e| e.path == rel))
+                {
+                    return Some((collection.clone(), entry.id.clone()));
+                }
+            }
+        }
+        None
+    }
 }
 
 #[derive(Default)]
@@ -44,14 +164,46 @@ struct State {
     fingerprint: Option<Fingerprint>,
     current: Option<Arc<Generation>>,
     retained: VecDeque<Arc<Generation>>,
+    serial: u64,
+    force_new: bool,
+    /// The published dev bundle's view of this source (#4902). Only the dev
+    /// source uses it.
+    baseline: Option<Baseline>,
 }
 
-/// The `zfb dev` runtime content service for one named source.
+/// What the published dev bundle and route tables were computed against.
+#[derive(Clone)]
+pub(crate) struct Baseline {
+    pub(crate) generation: Arc<Generation>,
+    /// Entries the bundle carries as executable modules.
+    pub(crate) executable_entries: BTreeSet<EntryKey>,
+    /// Canonical paths of every source module the bundle imports. A static
+    /// entry imported directly (by an executable document or a page) is
+    /// baked into the bundle and cannot be refreshed through the host.
+    pub(crate) module_inputs: BTreeSet<PathBuf>,
+}
+
+/// A host-served content source.
 pub struct RuntimeContentService {
     source: String,
     configs: Vec<CollectionConfig>,
     pipeline: PipelineSpec,
+    /// Answer `{ "kind": "module" }` instead of `prepare-failed` for an entry
+    /// that needs executable output (the dev snapshot source).
+    executable_modules: bool,
+    retained_limit: usize,
+    prepared_limit: usize,
+    /// `resolveMarkdownLinks` routes; the map is rebuilt per generation.
+    resolve_links_routes: Option<Vec<CollectionRoute>>,
     state: Mutex<State>,
+    compiles: AtomicU64,
+    /// A `prepare`/`source` call arrived while a route's `paths()` was being
+    /// evaluated. Sticky: route tables then depend on document bodies, so a
+    /// body edit can change them (#4902).
+    bodies_read_by_paths: AtomicBool,
+    /// The `paths()` evaluation counter this service consults; the
+    /// process-wide one outside unit tests.
+    paths_expansions: &'static AtomicUsize,
 }
 
 #[derive(Deserialize)]
@@ -68,30 +220,59 @@ struct EntryPayload {
 }
 
 impl RuntimeContentService {
-    /// Build a service for `configs` (the runtime collections) under the
-    /// source name the generated entry passes to `createHostRuntimeProvider`.
+    /// Build a static-only service for `configs` under `source`.
     #[must_use]
     pub fn new(source: &str, configs: Vec<CollectionConfig>, pipeline: PipelineSpec) -> Self {
         Self {
             source: source.to_string(),
             configs,
             pipeline,
+            executable_modules: false,
+            retained_limit: RETAINED_GENERATIONS,
+            prepared_limit: PREPARED_PER_GENERATION,
+            resolve_links_routes: None,
             state: Mutex::new(State::default()),
+            compiles: AtomicU64::new(0),
+            bodies_read_by_paths: AtomicBool::new(false),
+            paths_expansions: &PATHS_EXPANSIONS,
         }
     }
 
-    fn check_source(&self, source: &str) -> Result<(), ContentHostError> {
-        if source == self.source {
-            Ok(())
-        } else {
-            Err(ContentHostError::new(
-                "unsupported-source",
-                format!(
-                    "this zfb host serves runtime source \"{}\", not \"{source}\"",
-                    self.source
-                ),
-            ))
-        }
+    /// Resolve relative Markdown links like the bundler does, from the
+    /// `resolveMarkdownLinks` routes (`None` when the feature is off).
+    #[must_use]
+    pub fn with_resolve_links_routes(mut self, routes: Option<Vec<CollectionRoute>>) -> Self {
+        self.resolve_links_routes = routes;
+        self
+    }
+
+    /// Answer `{ "kind": "module" }` for executable entries (dev snapshot
+    /// source, whose bundle carries their modules).
+    #[must_use]
+    pub fn with_executable_modules(mut self) -> Self {
+        self.executable_modules = true;
+        self
+    }
+
+    /// Override the generation table and per-generation prepared-cache
+    /// bounds. `ZFB_DEV_CONTENT_RETAINED` sets the former for tests.
+    #[must_use]
+    pub fn with_limits(mut self, retained: usize, prepared: usize) -> Self {
+        self.retained_limit = retained.max(1);
+        self.prepared_limit = prepared.max(1);
+        self
+    }
+
+    /// Number of document compilations (prepared-cache misses) served.
+    #[must_use]
+    pub fn compile_count(&self) -> u64 {
+        self.compiles.load(Ordering::Relaxed)
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, State> {
+        self.state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
     }
 
     fn fingerprint(&self) -> Fingerprint {
@@ -112,76 +293,202 @@ impl RuntimeContentService {
         out
     }
 
-    fn open(&self) -> Result<Value, ContentHostError> {
+    /// Validate the source and return the latest committed generation plus
+    /// the refresh failure, when the rebuild failed and the last good
+    /// generation is served instead.
+    fn refresh(&self) -> Result<(Arc<Generation>, Option<String>), ContentHostError> {
         let fingerprint = self.fingerprint();
-        let mut state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let reuse = state.fingerprint.as_ref() == Some(&fingerprint) && state.current.is_some();
+        let mut state = self.lock();
+        let reuse = !state.force_new
+            && state.fingerprint.as_ref() == Some(&fingerprint)
+            && state.current.is_some();
+        let mut failure = None;
         if !reuse {
             match build_content_index(&self.configs) {
                 Ok(index) => {
-                    let unchanged = state
-                        .current
-                        .as_ref()
-                        .is_some_and(|g| g.index.revision == index.revision);
+                    let unchanged = !state.force_new
+                        && state
+                            .current
+                            .as_ref()
+                            .is_some_and(|g| g.index.revision == index.revision);
                     if !unchanged {
+                        state.serial += 1;
+                        let roots: BTreeMap<String, PathBuf> = self
+                            .configs
+                            .iter()
+                            .map(|c| (c.name.clone(), c.root.clone()))
+                            .collect();
+                        let canonical_roots = roots
+                            .iter()
+                            .map(|(name, root)| {
+                                let canonical =
+                                    std::fs::canonicalize(root).unwrap_or_else(|_| root.clone());
+                                (name.clone(), canonical)
+                            })
+                            .collect();
+                        let mut pipeline = self.pipeline.clone();
+                        pipeline.resolve_source_map =
+                            self.resolve_links_routes.as_ref().map(|routes| {
+                                build_docs_source_map(DocsSourceMapOptions {
+                                    collections: routes.clone(),
+                                })
+                            });
                         let generation = Arc::new(Generation {
-                            roots: self
-                                .configs
-                                .iter()
-                                .map(|c| (c.name.clone(), c.root.clone()))
-                                .collect(),
+                            revision: format!("{}.{}", index.revision, state.serial),
+                            roots,
+                            canonical_roots,
+                            pipeline,
                             index,
-                            prepared: Mutex::new(HashMap::new()),
+                            prepared: Mutex::new(PreparedCache::new(self.prepared_limit)),
                         });
                         state.retained.push_back(Arc::clone(&generation));
-                        while state.retained.len() > RETAINED_GENERATIONS {
+                        while state.retained.len() > self.retained_limit {
                             state.retained.pop_front();
                         }
                         state.current = Some(generation);
                     }
+                    state.force_new = false;
                     state.fingerprint = Some(fingerprint);
                 }
                 Err(e) => {
                     if state.current.is_none() {
                         return Err(ContentHostError::new(
                             "source-failed",
-                            format!("runtime source \"{}\" failed to open: {e}", self.source),
+                            format!("content source \"{}\" failed to open: {e}", self.source),
                         ));
                     }
                     eprintln!(
-                        "zfb: runtime source \"{}\" failed to refresh, serving the last good revision: {e}",
+                        "zfb: content source \"{}\" failed to refresh, serving the last good revision: {e}",
                         self.source
                     );
+                    failure = Some(e.to_string());
                 }
             }
         }
         let generation = state.current.as_ref().map(Arc::clone).expect("set above");
-        drop(state);
+        Ok((generation, failure))
+    }
+
+    fn open(&self) -> Result<Value, ContentHostError> {
+        let (generation, _) = self.refresh()?;
         Ok(json!({
-            "revision": generation.index.revision,
+            "revision": generation.revision,
             "collections": generation.index.collections,
         }))
     }
 
+    /// Commit the latest generation without a JS call (dev bundle baseline).
+    pub(crate) fn open_generation(&self) -> Result<Arc<Generation>, ContentHostError> {
+        self.refresh().map(|(generation, _)| generation)
+    }
+
+    /// Make the next `open` commit a new generation (fresh prepared cache)
+    /// even when the collection files did not change: a rebundle may have
+    /// been caused by something a prepared document depends on.
+    pub(crate) fn invalidate(&self) {
+        let mut state = self.lock();
+        state.force_new = true;
+        state.fingerprint = None;
+    }
+
+    /// Record the generation the published dev bundle and route tables
+    /// were computed against.
+    pub(crate) fn commit_baseline(&self, baseline: Baseline) {
+        self.lock().baseline = Some(baseline);
+    }
+
+    /// #4902 — decide whether a tick of in-place content edits can skip the
+    /// SSR rebundle. `Ok(n)` (n = edited documents) when every edited path is
+    /// an entry of this source whose document is static now and was not an
+    /// executable module of the published bundle, and the metadata the
+    /// published route tables were computed from is unchanged. The new
+    /// generation becomes the baseline. `Err(reason)` means rebundle.
+    pub(crate) fn admit_body_only_edits(&self, paths: &[PathBuf]) -> Result<usize, String> {
+        let baseline = {
+            let mut state = self.lock();
+            // The stat fingerprint cannot see a same-size edit inside the
+            // filesystem's mtime granularity; re-read so digests decide.
+            state.fingerprint = None;
+            state
+                .baseline
+                .clone()
+                .ok_or_else(|| "no published content baseline".to_string())?
+        };
+        if self.bodies_read_by_paths.load(Ordering::Relaxed) {
+            return Err("a route's paths() reads document bodies".to_string());
+        }
+        let (current, failure) = self.refresh().map_err(|e| e.message)?;
+        if let Some(failure) = failure {
+            return Err(format!("content refresh failed ({failure})"));
+        }
+        if current.metadata() != baseline.generation.metadata() {
+            return Err("collection metadata changed".to_string());
+        }
+        let mut admitted = 0;
+        for path in paths {
+            let key = current
+                .entry_at(path)
+                .ok_or_else(|| format!("{} is not a collection entry", path.display()))?;
+            if baseline.executable_entries.contains(&key) {
+                return Err(format!(
+                    "{}/{} was an executable module of the bundle",
+                    key.0, key.1
+                ));
+            }
+            let canonical = std::fs::canonicalize(path).unwrap_or_else(|_| path.clone());
+            if baseline.module_inputs.contains(&canonical) {
+                return Err(format!(
+                    "{}/{} is imported by a bundled module",
+                    key.0, key.1
+                ));
+            }
+            match self.prepare_in(&current, &key.0, &key.1) {
+                Ok(prepared) if prepared["kind"] == "static" => admitted += 1,
+                Ok(_) => return Err(format!("{}/{} now needs executable output", key.0, key.1)),
+                Err(e) => return Err(e.message),
+            }
+        }
+        self.commit_baseline(Baseline {
+            generation: current,
+            ..baseline
+        });
+        Ok(admitted)
+    }
+
+    fn note_body_read(&self) {
+        if self.paths_expansions.load(Ordering::SeqCst) > 0 {
+            self.bodies_read_by_paths.store(true, Ordering::Relaxed);
+        }
+    }
+
+    fn check_source(&self, source: &str) -> Result<(), ContentHostError> {
+        if source == self.source {
+            Ok(())
+        } else {
+            Err(ContentHostError::new(
+                "unsupported-source",
+                format!(
+                    "this zfb host serves content source \"{}\", not \"{source}\"",
+                    self.source
+                ),
+            ))
+        }
+    }
+
     fn generation(&self, revision: &str) -> Result<Arc<Generation>, ContentHostError> {
-        let state = self
-            .state
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let state = self.lock();
         state
             .retained
             .iter()
             .rev()
-            .find(|g| g.index.revision == revision)
+            .chain(state.baseline.iter().map(|b| &b.generation))
+            .find(|g| g.revision == revision)
             .map(Arc::clone)
             .ok_or_else(|| {
                 ContentHostError::new(
                     "revision-retired",
                     format!(
-                        "runtime source \"{}\" no longer holds revision {revision}; open a new view",
+                        "content source \"{}\" no longer holds revision {revision}; open a new view",
                         self.source
                     ),
                 )
@@ -209,67 +516,80 @@ impl RuntimeContentService {
 
     fn prepare(&self, payload: &EntryPayload) -> Result<Value, ContentHostError> {
         let generation = self.generation(&payload.revision)?;
-        let key = (payload.collection.clone(), payload.id.clone());
+        self.prepare_in(&generation, &payload.collection, &payload.id)
+    }
+
+    fn prepare_in(
+        &self,
+        generation: &Generation,
+        collection: &str,
+        id: &str,
+    ) -> Result<Value, ContentHostError> {
+        let key = (collection.to_string(), id.to_string());
         if let Some(hit) = generation
             .prepared
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .get(&key)
         {
-            return Ok(hit.clone());
+            return Ok(hit);
         }
-        let entry = generation
-            .index
-            .entry(&payload.collection, &payload.id)
-            .ok_or_else(|| {
-                ContentHostError::new(
-                    "entry-not-found",
-                    format!(
-                        "collection \"{}\" has no entry \"{}\"",
-                        payload.collection, payload.id
-                    ),
-                )
-            })?;
+        let entry = generation.index.entry(collection, id).ok_or_else(|| {
+            ContentHostError::new(
+                "entry-not-found",
+                format!("collection \"{collection}\" has no entry \"{id}\""),
+            )
+        })?;
         let failed = |message: String| {
             ContentHostError::new(
                 "prepare-failed",
-                format!(
-                    "cannot prepare {}/{}: {message}",
-                    payload.collection, payload.id
-                ),
+                format!("cannot prepare {collection}/{id}: {message}"),
             )
         };
         if entry.format == EntryFormat::Tsx {
+            if self.executable_modules {
+                return Ok(json!({ "kind": "module" }));
+            }
             return Err(failed(
                 "runtime sources support Markdown and MDX only; .tsx entries need a snapshot collection".into(),
             ));
         }
-        let raw = Self::raw(&generation, &payload.collection, &payload.id)?;
+        let raw = Self::raw(generation, collection, id)?;
         let root = generation
             .roots
-            .get(&payload.collection)
+            .get(collection)
             .cloned()
             .unwrap_or_default();
         let path: PathBuf = root.join(Path::new(&entry.path));
         let body = zfb_content::render_metadata::markdown_page_body(&path, &raw);
-        let mut pipeline = self
+        let mut pipeline = generation
             .pipeline
             .build_pipeline()
             .map_err(|e| failed(e.to_string()))?;
+        if generation.pipeline.resolve_source_map.is_some() {
+            pipeline.set_resolve_links_source_file(path.clone());
+        }
+        self.compiles.fetch_add(1, Ordering::Relaxed);
+        if crate::commands::dev::dev_timing_enabled() {
+            eprintln!(
+                "[zfb-timing] content-prepare: source={} entry={collection}/{id} compiles={}",
+                self.source,
+                self.compile_count()
+            );
+        }
         let compiled =
             zfb_content::compile_mdx_to_jsx_module_cached(&body, &path, None, Some(&mut pipeline))
                 .map_err(|e| failed(e.to_string()))?;
-        let prepared = zfb_build::static_document::static_document_from_module(&compiled.jsx_source)
-            .ok_or_else(|| {
-                failed(
-                    "runtime sources support the static representation only; this document needs executable output (imports, expressions or exports)".into(),
-                )
-            })?;
-        let value = json!({
-            "kind": "static",
-            "document": prepared.document,
-            "headings": prepared.headings,
-        });
+        let value =
+            match zfb_build::static_document::static_document_from_module(&compiled.jsx_source) {
+                Some(prepared) => json!({
+                    "kind": "static",
+                    "document": prepared.document,
+                    "headings": prepared.headings,
+                }),
+                None => non_static_answer(&compiled.jsx_source, self.executable_modules)
+                    .map_err(failed)?,
+            };
         generation
             .prepared
             .lock()
@@ -278,7 +598,7 @@ impl RuntimeContentService {
         Ok(value)
     }
 
-    fn source(&self, payload: &EntryPayload) -> Result<Value, ContentHostError> {
+    fn read_source(&self, payload: &EntryPayload) -> Result<Value, ContentHostError> {
         let generation = self.generation(&payload.revision)?;
         let raw = Self::raw(&generation, &payload.collection, &payload.id)?;
         let entry = generation
@@ -292,6 +612,21 @@ impl RuntimeContentService {
             .unwrap_or_default();
         let body = zfb_content::render_metadata::markdown_page_body(&root.join(&entry.path), &raw);
         Ok(json!({ "raw": raw, "body": body }))
+    }
+}
+
+/// The answer for a compiled document that is not canonical static output.
+/// A module that does not parse never reaches the bundle (the bundler
+/// renders it as a fallback and records no import), so asking the provider
+/// to load its module would wrongly report a pending rebundle.
+fn non_static_answer(jsx_source: &str, executable_modules: bool) -> Result<Value, String> {
+    if let Some(diagnostic) = zfb_build::bundler::jsx_module_parse_failure(jsx_source) {
+        return Err(format!("its compiled module does not parse: {diagnostic}"));
+    }
+    if executable_modules {
+        Ok(json!({ "kind": "module" }))
+    } else {
+        Err("runtime sources support the static representation only; this document needs executable output (imports, expressions or exports)".into())
     }
 }
 
@@ -311,12 +646,14 @@ impl ContentHostService for RuntimeContentService {
             "prepare" => {
                 let p: EntryPayload = parse(op, payload)?;
                 self.check_source(&p.source)?;
+                self.note_body_read();
                 self.prepare(&p)
             }
             "source" => {
                 let p: EntryPayload = parse(op, payload)?;
                 self.check_source(&p.source)?;
-                self.source(&p)
+                self.note_body_read();
+                self.read_source(&p)
             }
             other => Err(ContentHostError::new(
                 "unsupported-source",
@@ -326,41 +663,145 @@ impl ContentHostService for RuntimeContentService {
     }
 }
 
+/// The process-wide content service: dispatches each call by its payload's
+/// `source` name.
+#[derive(Default)]
+pub struct ContentSources {
+    sources: Vec<Arc<RuntimeContentService>>,
+}
+
+impl ContentSources {
+    /// Add a source; names must be unique.
+    #[must_use]
+    pub fn with(mut self, source: Arc<RuntimeContentService>) -> Self {
+        self.sources.retain(|s| s.source != source.source);
+        self.sources.push(source);
+        self
+    }
+
+    /// True when no source is registered.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.sources.is_empty()
+    }
+}
+
+impl ContentHostService for ContentSources {
+    fn call(&self, op: &str, payload: &str) -> Result<Value, ContentHostError> {
+        let p: OpenPayload = parse(op, payload)?;
+        let source = self
+            .sources
+            .iter()
+            .find(|s| s.source == p.source)
+            .ok_or_else(|| {
+                ContentHostError::new(
+                    "unsupported-source",
+                    format!("this zfb host serves no content source \"{}\"", p.source),
+                )
+            })?;
+        source.call(op, payload)
+    }
+}
+
+/// Routes whose `paths()` is being evaluated right now, process-wide.
+static PATHS_EXPANSIONS: AtomicUsize = AtomicUsize::new(0);
+
+/// Marks a `paths()` evaluation for its lifetime. Body reads made meanwhile
+/// disable the dev body-only fast path; a read from a render that happens to
+/// interleave is attributed conservatively the same way.
+pub(crate) struct PathsExpansion(&'static AtomicUsize);
+
+impl PathsExpansion {
+    pub(crate) fn enter() -> Self {
+        Self::enter_on(&PATHS_EXPANSIONS)
+    }
+
+    fn enter_on(counter: &'static AtomicUsize) -> Self {
+        counter.fetch_add(1, Ordering::SeqCst);
+        Self(counter)
+    }
+}
+
+impl Drop for PathsExpansion {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+static DEV_SNAPSHOT_SOURCE: RwLock<Option<Arc<RuntimeContentService>>> = RwLock::new(None);
+
+/// Register (or clear) the dev snapshot source the refresh path consults.
+pub(crate) fn set_dev_snapshot_source(source: Option<Arc<RuntimeContentService>>) {
+    *DEV_SNAPSHOT_SOURCE
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = source;
+}
+
+/// The dev snapshot source, when `zfb dev` serves snapshot collections
+/// through the host.
+pub(crate) fn dev_snapshot_source() -> Option<Arc<RuntimeContentService>> {
+    DEV_SNAPSHOT_SOURCE
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::fs;
 
+    fn config(root: &Path) -> Vec<CollectionConfig> {
+        vec![CollectionConfig {
+            name: "notes".into(),
+            root: root.to_path_buf(),
+            include: None,
+            exclude: None,
+            id_strip_suffix: None,
+        }]
+    }
+
     fn service(root: &Path) -> RuntimeContentService {
-        RuntimeContentService::new(
-            "runtime",
-            vec![CollectionConfig {
-                name: "notes".into(),
-                root: root.to_path_buf(),
-                include: None,
-                exclude: None,
-                id_strip_suffix: None,
-            }],
-            PipelineSpec::default(),
-        )
+        RuntimeContentService::new("runtime", config(root), PipelineSpec::default())
+    }
+
+    fn dev_service(root: &Path) -> RuntimeContentService {
+        RuntimeContentService::new(DEV_SOURCE, config(root), PipelineSpec::default())
+            .with_executable_modules()
+    }
+
+    fn commit(s: &RuntimeContentService, executable: BTreeSet<EntryKey>, inputs: &[&Path]) {
+        s.commit_baseline(Baseline {
+            generation: s.open_generation().unwrap(),
+            executable_entries: executable,
+            module_inputs: inputs
+                .iter()
+                .map(|p| fs::canonicalize(p).unwrap())
+                .collect(),
+        });
     }
 
     fn call(
-        s: &RuntimeContentService,
+        s: &impl ContentHostService,
         op: &str,
         payload: Value,
     ) -> Result<Value, ContentHostError> {
         s.call(op, &payload.to_string())
     }
 
+    /// Distinct mtimes are not guaranteed between quick rewrites, so tests
+    /// change the size as well.
+    fn write(path: &Path, text: &str) {
+        fs::write(path, text).unwrap();
+    }
+
     #[test]
     fn open_prepare_and_source_follow_the_captured_revision() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(
-            dir.path().join("a.md"),
+        write(
+            &dir.path().join("a.md"),
             "---\ntitle: A\n---\n# Hello\n\nbody one\n",
-        )
-        .unwrap();
+        );
         let s = service(dir.path());
 
         let opened = call(&s, "open", json!({"source": "runtime"})).unwrap();
@@ -377,6 +818,9 @@ mod tests {
         assert_eq!(prepared["kind"], "static");
         assert!(prepared["document"].to_string().contains("body one"));
         assert_eq!(prepared["headings"][0]["text"], "Hello");
+        // A second prepare is a cache hit.
+        call(&s, "prepare", entry.clone()).unwrap();
+        assert_eq!(s.compile_count(), 1);
 
         let src = call(&s, "source", entry.clone()).unwrap();
         assert_eq!(
@@ -385,11 +829,10 @@ mod tests {
         );
 
         // An edit commits a new revision; the old one stays addressable.
-        fs::write(
-            dir.path().join("a.md"),
+        write(
+            &dir.path().join("a.md"),
             "---\ntitle: A2\n---\nbody two, longer\n",
-        )
-        .unwrap();
+        );
         let reopened = call(&s, "open", json!({"source": "runtime"})).unwrap();
         assert_ne!(reopened["revision"], r1.as_str());
         let old = call(&s, "prepare", entry).unwrap();
@@ -399,7 +842,10 @@ mod tests {
     #[test]
     fn executable_mdx_and_unknown_revisions_fail_with_codes() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("x.mdx"), "export const n = 1 + 1;\n\n{n}\n").unwrap();
+        write(
+            &dir.path().join("x.mdx"),
+            "export const n = 1 + 1;\n\n{n}\n",
+        );
         let s = service(dir.path());
         let r = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
         let err = call(
@@ -423,20 +869,331 @@ mod tests {
     #[test]
     fn a_failed_refresh_keeps_the_last_good_generation() {
         let dir = tempfile::tempdir().unwrap();
-        fs::write(dir.path().join("a.md"), "---\ntitle: A\n---\nok\n").unwrap();
+        write(&dir.path().join("a.md"), "---\ntitle: A\n---\nok\n");
         let s = service(dir.path());
         let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
-        fs::write(
-            dir.path().join("a.md"),
+        write(
+            &dir.path().join("a.md"),
             "---\ntitle: [unclosed\n---\nbroken\n",
-        )
-        .unwrap();
+        );
         let r2 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
         assert_eq!(r1, r2);
 
         let empty = tempfile::tempdir().unwrap();
-        fs::write(empty.path().join("b.md"), "---\ntitle: [unclosed\n---\n").unwrap();
+        write(&empty.path().join("b.md"), "---\ntitle: [unclosed\n---\n");
         let err = call(&service(empty.path()), "open", json!({"source": "runtime"})).unwrap_err();
         assert_eq!(err.code, "source-failed");
+    }
+
+    #[test]
+    fn dev_source_answers_module_for_executable_entries() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            &dir.path().join("x.mdx"),
+            "export const n = 1 + 1;\n\n{n}\n",
+        );
+        write(
+            &dir.path().join("t.tsx"),
+            "export const frontmatter = {};\nexport default () => null;\n",
+        );
+        write(&dir.path().join("s.md"), "plain\n");
+        let s = dev_service(dir.path());
+        let r = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        let prep = |id: &str| {
+            call(
+                &s,
+                "prepare",
+                json!({"source": "dev", "revision": r, "collection": "notes", "id": id}),
+            )
+            .unwrap()
+        };
+        assert_eq!(prep("x"), json!({"kind": "module"}));
+        assert_eq!(prep("t"), json!({"kind": "module"}));
+        assert_eq!(prep("s")["kind"], "static");
+    }
+
+    #[test]
+    fn content_sources_dispatch_by_name() {
+        let a = tempfile::tempdir().unwrap();
+        let b = tempfile::tempdir().unwrap();
+        write(&a.path().join("one.md"), "one\n");
+        write(&b.path().join("two.md"), "two\n");
+        let sources = ContentSources::default()
+            .with(Arc::new(service(a.path())))
+            .with(Arc::new(dev_service(b.path())));
+        let runtime = call(&sources, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(runtime["collections"]["notes"][0]["id"], "one");
+        let dev = call(&sources, "open", json!({"source": "dev"})).unwrap();
+        assert_eq!(dev["collections"]["notes"][0]["id"], "two");
+        let err = call(&sources, "open", json!({"source": "nope"})).unwrap_err();
+        assert_eq!(err.code, "unsupported-source");
+    }
+
+    #[test]
+    fn retention_and_prepared_cache_are_bounded() {
+        let dir = tempfile::tempdir().unwrap();
+        for id in ["a", "b", "c"] {
+            write(&dir.path().join(format!("{id}.md")), &format!("{id}\n"));
+        }
+        let s = service(dir.path()).with_limits(2, 2);
+        let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        let entry = |r: &Value, id: &str| json!({"source": "runtime", "revision": r, "collection": "notes", "id": id});
+        for id in ["a", "b", "c", "a"] {
+            call(&s, "prepare", entry(&r1, id)).unwrap();
+        }
+        // `a` was evicted by `c` (FIFO, limit 2), so it compiled twice.
+        assert_eq!(s.compile_count(), 4);
+
+        write(&dir.path().join("a.md"), "a, second\n");
+        let r2 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        write(&dir.path().join("a.md"), "a, third edit\n");
+        let r3 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        assert!(r1 != r2 && r2 != r3);
+        // Two generations are retained: r1 is gone, r2 and r3 answer.
+        let err = call(&s, "prepare", entry(&r1, "b")).unwrap_err();
+        assert_eq!(err.code, "revision-retired");
+        call(&s, "prepare", entry(&r2, "b")).unwrap();
+        // Re-opening after `revision-retired` serves the latest generation.
+        let r4 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        assert_eq!(r4, r3);
+        assert!(call(&s, "prepare", entry(&r4, "a")).unwrap()["document"]
+            .to_string()
+            .contains("third"));
+    }
+
+    #[test]
+    fn invalidate_commits_a_fresh_generation_for_unchanged_files() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a.md"), "a\n");
+        let s = service(dir.path());
+        let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        s.invalidate();
+        let r2 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        assert_ne!(r1, r2);
+        let r3 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        assert_eq!(r2, r3);
+    }
+
+    #[test]
+    fn body_only_static_edits_are_admitted_and_metadata_edits_are_not() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        let b = dir.path().join("b.md");
+        write(&a, "---\ntitle: A\n---\nalpha one\n");
+        write(&b, "---\ntitle: B\n---\nbeta\n");
+        let s = dev_service(dir.path());
+        let none = BTreeSet::new;
+        assert!(s.admit_body_only_edits(std::slice::from_ref(&a)).is_err());
+        commit(&s, none(), &[]);
+
+        // Body-only edit: admitted; only `a` is compiled.
+        write(&a, "---\ntitle: A\n---\nalpha two, longer\n");
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
+        assert_eq!(s.compile_count(), 1);
+        let opened = call(&s, "open", json!({"source": "dev"})).unwrap();
+        let r = opened["revision"].clone();
+        let prepared = call(
+            &s,
+            "prepare",
+            json!({"source": "dev", "revision": r, "collection": "notes", "id": "a"}),
+        )
+        .unwrap();
+        assert!(prepared["document"].to_string().contains("alpha two"));
+        assert_eq!(s.compile_count(), 1, "the admission compile is reused");
+
+        // A frontmatter change is a metadata change.
+        write(&a, "---\ntitle: A changed\n---\nalpha two, longer\n");
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
+        assert!(reason.contains("metadata"), "{reason}");
+
+        // A document that becomes executable needs a rebundle.
+        commit(&s, none(), &[]);
+        write(
+            &a,
+            "---\ntitle: A changed\n---\nexport const n = 2;\n\n{n}\n",
+        );
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
+        assert!(reason.contains("executable"), "{reason}");
+
+        // An entry that was an executable module of the bundle needs one too.
+        write(&a, "---\ntitle: A changed\n---\nstatic again\n");
+        let bundled: BTreeSet<EntryKey> = [("notes".to_string(), "a".to_string())].into();
+        commit(&s, bundled, &[]);
+        write(&a, "---\ntitle: A changed\n---\nstatic again, longer\n");
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
+        assert!(
+            reason.contains("executable module of the bundle"),
+            "{reason}"
+        );
+
+        // Invalid frontmatter keeps the last good generation and rebundles.
+        commit(&s, none(), &[]);
+        write(&a, "---\ntitle: [unclosed\n---\nbroken\n");
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
+        assert!(reason.contains("refresh failed"), "{reason}");
+
+        // Paths outside the collection's entries are not admitted.
+        write(&a, "---\ntitle: A changed\n---\nstatic again, longer\n");
+        let stray = dir.path().join("notes.txt");
+        write(&stray, "x");
+        assert!(s.admit_body_only_edits(&[stray]).is_err());
+    }
+
+    #[test]
+    fn a_same_size_edit_within_mtime_granularity_is_re_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        write(&a, "---\ntitle: A\n---\nAAAA\n");
+        let s = dev_service(dir.path());
+        commit(&s, BTreeSet::new(), &[]);
+        let r1 = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        let mtime = fs::metadata(&a).unwrap().modified().unwrap();
+        write(&a, "---\ntitle: A\n---\nBBBB\n");
+        fs::File::options()
+            .write(true)
+            .open(&a)
+            .unwrap()
+            .set_modified(mtime)
+            .unwrap();
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
+        let r2 = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        assert_ne!(r1, r2, "the admitted edit must commit a new generation");
+        let prepared = call(
+            &s,
+            "prepare",
+            json!({"source": "dev", "revision": r2, "collection": "notes", "id": "a"}),
+        )
+        .unwrap();
+        assert!(
+            prepared["document"].to_string().contains("BBBB"),
+            "{prepared}"
+        );
+    }
+
+    #[test]
+    fn an_entry_imported_by_a_bundled_module_is_not_admitted() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        let b = dir.path().join("b.md");
+        write(&a, "---\ntitle: A\n---\nalpha\n");
+        write(&b, "---\ntitle: B\n---\nbeta\n");
+        let s = dev_service(dir.path());
+        commit(&s, BTreeSet::new(), &[&a]);
+        write(&a, "---\ntitle: A\n---\nalpha, edited\n");
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
+        assert!(reason.contains("imported by a bundled module"), "{reason}");
+        write(&b, "---\ntitle: B\n---\nbeta, edited\n");
+        commit(&s, BTreeSet::new(), &[&a]);
+        assert_eq!(s.admit_body_only_edits(&[b]), Ok(1));
+    }
+
+    #[test]
+    fn a_body_read_during_paths_disables_the_fast_path() {
+        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        write(&a, "---\ntitle: A\n---\nalpha\n");
+        let mut s = dev_service(dir.path());
+        s.paths_expansions = &COUNTER;
+        commit(&s, BTreeSet::new(), &[]);
+        let r = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        let entry = json!({"source": "dev", "revision": r, "collection": "notes", "id": "a"});
+
+        // A render-time read leaves the fast path available.
+        call(&s, "prepare", entry.clone()).unwrap();
+        write(&a, "---\ntitle: A\n---\nalpha, edited\n");
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
+
+        // A read while paths() runs disables it for the session.
+        {
+            let _paths = PathsExpansion::enter_on(&COUNTER);
+            call(&s, "source", entry).unwrap();
+        }
+        write(&a, "---\ntitle: A\n---\nalpha, edited again\n");
+        let reason = s.admit_body_only_edits(&[a]).unwrap_err();
+        assert!(reason.contains("paths()"), "{reason}");
+    }
+
+    #[test]
+    fn edits_reached_through_symlinked_or_dotted_roots_are_admitted() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = dir.path().join("shared-docs");
+        fs::create_dir_all(dir.path().join("site")).unwrap();
+        fs::create_dir_all(&real).unwrap();
+        let a = real.join("a.md");
+        write(&a, "---\ntitle: A\n---\nalpha\n");
+
+        // Out-of-root spelling: `site/../shared-docs`.
+        let dotted = dir.path().join("site").join("..").join("shared-docs");
+        let s = RuntimeContentService::new(DEV_SOURCE, config(&dotted), PipelineSpec::default())
+            .with_executable_modules();
+        commit(&s, BTreeSet::new(), &[]);
+        write(&a, "---\ntitle: A\n---\nalpha, edited\n");
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
+
+        #[cfg(unix)]
+        {
+            let link = dir.path().join("linked-docs");
+            std::os::unix::fs::symlink(&real, &link).unwrap();
+            let s = RuntimeContentService::new(DEV_SOURCE, config(&link), PipelineSpec::default())
+                .with_executable_modules();
+            commit(&s, BTreeSet::new(), &[]);
+            write(&a, "---\ntitle: A\n---\nalpha, edited via the link\n");
+            assert_eq!(s.admit_body_only_edits(&[a]), Ok(1));
+        }
+    }
+
+    #[test]
+    fn relative_markdown_links_resolve_like_the_bundler() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            &dir.path().join("a.md"),
+            "---\ntitle: A\n---\nSee [b](./b.md).\n",
+        );
+        write(&dir.path().join("b.md"), "---\ntitle: B\n---\nbeta\n");
+        let routes = vec![CollectionRoute {
+            name: "docs".into(),
+            dir: dir.path().to_path_buf(),
+            route_prefix: "/docs/".into(),
+        }];
+        // The bundler derives its map from the same routes with this helper.
+        let map = build_docs_source_map(DocsSourceMapOptions {
+            collections: routes.clone(),
+        });
+        let expected = map.get(&dir.path().join("b.md")).unwrap().clone();
+        assert_eq!(expected, "/docs/b/");
+        let s = dev_service(dir.path()).with_resolve_links_routes(Some(routes));
+        let r = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+        let prepared = call(
+            &s,
+            "prepare",
+            json!({"source": "dev", "revision": r, "collection": "notes", "id": "a"}),
+        )
+        .unwrap();
+        let document = prepared["document"].to_string();
+        assert!(document.contains(&format!("\"{expected}\"")), "{document}");
+        assert!(!document.contains("./b.md"), "{document}");
+    }
+
+    #[test]
+    fn an_unparsable_compiled_module_fails_instead_of_asking_for_a_module() {
+        // The bundler's own fallback test uses this compiled JSX.
+        let reason = non_static_answer("<a>{\\bad}</a>", true).unwrap_err();
+        assert!(reason.contains("does not parse"), "{reason}");
+        assert_eq!(
+            non_static_answer("export const n = 1;\nexport default () => n;\n", true),
+            Ok(json!({ "kind": "module" }))
+        );
+        assert!(non_static_answer("export const n = 1;\n", false).is_err());
     }
 }

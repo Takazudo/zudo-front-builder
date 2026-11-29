@@ -1312,34 +1312,66 @@ pub async fn run(args: &DevArgs) -> Result<()> {
     result
 }
 
-/// #4900 — back `lifetime: "runtime"` collections with the native host's
-/// content service for this process. Without runtime collections any stale
-/// service is cleared so `__zfbHost.content` reports `unsupported-source`.
+/// #4900 / #4902 — install the native host's content sources for this
+/// process: `"runtime"` serves `lifetime: "runtime"` collections and `"dev"`
+/// serves the snapshot collections on demand, so a body-only edit of a
+/// static document is re-prepared without rebundling the SSR application.
+/// Without collections any stale service is cleared so `__zfbHost.content`
+/// reports `unsupported-source`.
 #[cfg(feature = "direct-v8")]
 fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
+    use crate::runtime_content::{ContentSources, RuntimeContentService};
     use zfb_render::content_host;
-    if cfg.runtime_collections.is_empty() {
-        content_host::clear();
-        return;
+    let pipeline = super::bundler_input::pipeline_spec_from_config(project_root, cfg);
+    let resolve_links_routes =
+        crate::commands::build::resolve_links_routes_from_config(project_root, cfg);
+    let mut sources = ContentSources::default();
+    if !cfg.runtime_collections.is_empty() {
+        let configs = cfg
+            .runtime_collections
+            .iter()
+            .map(|c| zfb_content::CollectionConfig {
+                name: c.name.clone(),
+                root: project_root.join(&c.path),
+                include: c.include.clone(),
+                exclude: c.exclude.clone(),
+                id_strip_suffix: c.id_strip_suffix.clone(),
+            })
+            .collect();
+        sources = sources.with(std::sync::Arc::new(
+            RuntimeContentService::new(
+                crate::runtime_content::RUNTIME_SOURCE,
+                configs,
+                pipeline.clone(),
+            )
+            .with_resolve_links_routes(resolve_links_routes.clone()),
+        ));
     }
-    let configs = cfg
-        .runtime_collections
-        .iter()
-        .map(|c| zfb_content::CollectionConfig {
-            name: c.name.clone(),
-            root: project_root.join(&c.path),
-            include: c.include.clone(),
-            exclude: c.exclude.clone(),
-            id_strip_suffix: c.id_strip_suffix.clone(),
-        })
-        .collect();
-    content_host::install(std::sync::Arc::new(
-        crate::runtime_content::RuntimeContentService::new(
-            "runtime",
-            configs,
-            super::bundler_input::pipeline_spec_from_config(project_root, cfg),
-        ),
-    ));
+    let dev_source = (!cfg.collections.is_empty()).then(|| {
+        let retained = std::env::var("ZFB_DEV_CONTENT_RETAINED")
+            .ok()
+            .and_then(|raw| raw.trim().parse::<usize>().ok())
+            .unwrap_or(crate::runtime_content::RETAINED_GENERATIONS);
+        std::sync::Arc::new(
+            RuntimeContentService::new(
+                crate::runtime_content::DEV_SOURCE,
+                crate::commands::build::content_collection_configs(project_root, cfg),
+                pipeline,
+            )
+            .with_executable_modules()
+            .with_resolve_links_routes(resolve_links_routes)
+            .with_limits(retained, crate::runtime_content::PREPARED_PER_GENERATION),
+        )
+    });
+    if let Some(dev) = &dev_source {
+        sources = sources.with(std::sync::Arc::clone(dev));
+    }
+    crate::runtime_content::set_dev_snapshot_source(dev_source);
+    if sources.is_empty() {
+        content_host::clear();
+    } else {
+        content_host::install(std::sync::Arc::new(sources));
+    }
 }
 
 #[cfg(feature = "direct-v8")]
@@ -2901,9 +2933,17 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         // into it after each bundle refresh (issue #807). `None` when
         // the renderer is disabled (no SSR in this project).
         let ssr_handle_for_reload = ssr_route_set.clone();
-        Arc::new(move || {
+        Arc::new(move |plan: &zfb_build::RebuildPlan| {
+            // #4902 — the orchestrator's strict gate: the whole tick was
+            // in-place `Modified` edits of content files.
+            let content_only = plan
+                .content_narrowing
+                .as_ref()
+                .filter(|n| n.fan_out_safe)
+                .map(|n| n.changed_content.as_slice());
             let (changed, vanished_rel) = match session
-                .refresh_bundle_and_routes(
+                .refresh_for_edit_tick(
+                    content_only,
                     // DevAssetPipeline::apply_tick holds its write
                     // exclusion across this callback and the return.
                     #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
@@ -6059,6 +6099,12 @@ impl DevRenderInner {
     }
 
     #[cfg(feature = "direct-v8")]
+    fn generation_rejected_pending(&self) -> bool {
+        self.generation_rejected
+            .load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    #[cfg(feature = "direct-v8")]
     fn take_generation_rejected(&self) -> bool {
         self.generation_rejected
             .swap(false, std::sync::atomic::Ordering::SeqCst)
@@ -8311,6 +8357,52 @@ impl DevRenderSession {
         }
     }
 
+    /// The per-tick reloader's entry point (#4902). A tick consisting only of
+    /// in-place edits to static content documents whose metadata is
+    /// unchanged needs no SSR rebundle: the host's `"dev"` content source
+    /// serves the edited documents from a new generation on the next `open`,
+    /// so this returns [`BundleRefresh::Skipped`] and the pipeline re-renders
+    /// (eager) or re-stales (lazy) the selected pages against the live
+    /// renderer. Anything else — an executable document before or after the
+    /// edit, a metadata change, a failed content refresh, a pending rejected
+    /// generation — takes [`Self::refresh_bundle_and_routes`].
+    #[cfg(feature = "direct-v8")]
+    fn refresh_for_edit_tick(
+        &self,
+        content_only: Option<&[PathBuf]>,
+        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
+        allocator_context: AllocatorContext,
+    ) -> Result<BundleRefresh> {
+        if let (Some(paths), Some(dev)) =
+            (content_only, crate::runtime_content::dev_snapshot_source())
+        {
+            let admitted = if self.inner.generation_rejected_pending() {
+                Err("a rejected generation is pending recovery".to_string())
+            } else {
+                dev.admit_body_only_edits(paths)
+            };
+            match admitted {
+                Ok(n) => {
+                    if dev_timing_enabled() {
+                        eprintln!("[zfb-timing] content-fast-path: rebundle=skipped documents={n}");
+                    }
+                    return Ok(BundleRefresh::Skipped);
+                }
+                Err(reason) => {
+                    if dev_timing_enabled() {
+                        eprintln!(
+                            "[zfb-timing] content-fast-path: rebundle=required reason={reason}"
+                        );
+                    }
+                }
+            }
+        }
+        self.refresh_bundle_and_routes(
+            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
+            allocator_context,
+        )
+    }
+
     /// Re-bundle the SSR worker, swap in a freshly-started embedded V8
     /// host, and rebuild the route tables — the dev server's "make the
     /// running renderer see the source tree as it is NOW" primitive.
@@ -8550,6 +8642,7 @@ impl DevRenderSession {
         let p1_assemble_ms = bundle_result.sub_timing.as_ref().map(|t| t.assemble_ms);
         let p1_bundle_ms = bundle_result.sub_timing.as_ref().map(|t| t.bundle_ms);
         let bundler_out = bundle_result.output;
+        let content_baseline = bundle_result.content_baseline;
         self.publish_linked_package_snapshots(bundler_out.linked_package_snapshots.clone());
         // Issue #3202 — the snapshot is the bundle's first read, so the
         // bundle's read start covers it.
@@ -8590,7 +8683,22 @@ impl DevRenderSession {
         // NOT update last_successful_skip_key so the next byte-identical
         // tick retries in full (Correctness Req 1, issue #940).
         let p1b_start = tick_start.map(|_| std::time::Instant::now());
-        let new_skip_key = compute_bundle_skip_key(&bundler_out, router.routes());
+        // #4902 — the dev bundle no longer embeds snapshot content, so the
+        // content revision joins the key: a metadata change must re-expand
+        // `paths()` even when the bundle bytes are identical.
+        let new_skip_key =
+            compute_bundle_skip_key(&bundler_out, router.routes()).map(
+                |key| match &content_baseline {
+                    Some(generation) => {
+                        let mut hasher = Sha256::new();
+                        hasher.update(key);
+                        hasher.update(b"content:");
+                        hasher.update(generation.content_revision().as_bytes());
+                        hasher.finalize().into()
+                    }
+                    None => key,
+                },
+            );
         let p1b_ms = p1b_start.map(|t| t.elapsed().as_millis());
         if self.inner.should_skip_refresh(new_skip_key) {
             tracing::debug!(
@@ -8611,6 +8719,7 @@ impl DevRenderSession {
                 .page_sources
                 .clone();
             self.publish_known_page_sources(&sources);
+            commit_content_baseline(content_baseline.as_ref(), &bundler_out);
             #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
             if let Some(refresh) = memory_refresh {
                 refresh.finish(MemoryPhase::RefreshSkipped);
@@ -8848,6 +8957,7 @@ impl DevRenderSession {
         // fully (Correctness Req 1). See `commit_skip_key` for the
         // `None`-clears-the-key rationale.
         self.inner.commit_skip_key(new_skip_key);
+        commit_content_baseline(content_baseline.as_ref(), &bundler_out);
 
         // Issue #1809 (epic #1806) — cold-bootstrap recovery. If the DEFERRED
         // boot bundle failed in Cold, this successful publish is the first
@@ -9639,6 +9749,27 @@ struct AssembledBundleResult {
     /// Provenance-trace generation of the content snapshot this bundle
     /// embeds (`None` while `ZFB_DEV_PROVENANCE_TRACE` is off).
     snapshot_gen: Option<u64>,
+    /// #4902 — the host `"dev"` content generation opened before this
+    /// bundle read any source. Committed as the content baseline when the
+    /// bundle publishes; `None` without snapshot collections.
+    content_baseline: Option<std::sync::Arc<crate::runtime_content::Generation>>,
+}
+
+/// #4902 — record the host content generation and executable entry set the
+/// just-published bundle and route tables were computed from.
+#[cfg(feature = "direct-v8")]
+fn commit_content_baseline(
+    baseline: Option<&std::sync::Arc<crate::runtime_content::Generation>>,
+    bundler_out: &BundlerOutput,
+) {
+    if let (Some(generation), Some(dev)) = (baseline, crate::runtime_content::dev_snapshot_source())
+    {
+        dev.commit_baseline(crate::runtime_content::Baseline {
+            generation: std::sync::Arc::clone(generation),
+            executable_entries: bundler_out.content_executable_entries.clone(),
+            module_inputs: bundler_out.module_inputs.clone(),
+        });
+    }
 }
 
 /// A dev generation candidate rejected before publication: its content
@@ -9724,6 +9855,18 @@ fn assemble_and_bundle_dev(
     // build stay byte-identical (returns `None` when no collections are
     // declared, matching the previous behaviour for collection-less
     // projects).
+    // #4902 — structural counter for tests: one line per SSR bundle.
+    if dev_timing_enabled() {
+        eprintln!("[zfb-timing] ssr-bundle: start");
+    }
+    // #4902 — open the host's dev content generation before the bundle reads
+    // anything. A rebundle can be caused by something a prepared document
+    // depends on (a transcluded file, a pipeline input), so prepared
+    // documents are dropped first; each is re-prepared on its next request.
+    let content_baseline = crate::runtime_content::dev_snapshot_source().and_then(|dev| {
+        dev.invalidate();
+        dev.open_generation().ok()
+    });
     let snap_start = if timing_enabled {
         Some(std::time::Instant::now())
     } else {
@@ -9826,6 +9969,11 @@ fn assemble_and_bundle_dev(
         injected_route_entrypoints,
     )?;
     bundler_input.content_index_json = content_index_json;
+    // #4902 — snapshot collections are served by the host's `"dev"` source.
+    if crate::runtime_content::dev_snapshot_source().is_some() {
+        bundler_input.dev_host_content_collections =
+            Some(cfg.collections.iter().map(|c| c.name.clone()).collect());
+    }
     bundler_input.runtime_content_collections = cfg
         .runtime_collections
         .iter()
@@ -9873,6 +10021,7 @@ fn assemble_and_bundle_dev(
         sub_timing,
         content_files,
         snapshot_gen,
+        content_baseline,
     })
 }
 
@@ -10896,6 +11045,7 @@ fn boot_dev_renderer(
         boot_browser_build_token = assembled.browser_build_token;
         let boot_snapshot_gen = assembled.snapshot_gen;
         let bundler_out: BundlerOutput = assembled.output;
+        let boot_content_baseline = assembled.content_baseline;
         boot_linked_package_snapshots = Some(bundler_out.linked_package_snapshots.clone());
         let (trace_token, trace_wrapper_source) =
             wrap_dev_bundle_with_content_trace(&bundler_out, router.routes())?;
@@ -10959,6 +11109,7 @@ fn boot_dev_renderer(
             MemoryPhase::ValidationRejected
         });
         let (mut routes_by_source, ssr_routes, mut url_index) = tables?;
+        commit_content_baseline(boot_content_baseline.as_ref(), &bundler_out);
 
         // S3 (#1231) — seed the STATIC injected routes into the boot tables so
         // `lookup_by_url` resolves their URLs (URL == pattern). The router scan
@@ -12935,6 +13086,8 @@ pub(crate) fn content_trace_wrapper_for_adapter_tests(
         content_bridge_fallback_pages: Vec::new(),
         dropped_plain_css_inputs: Vec::new(),
         node_modules_staging_stats: Default::default(),
+        content_executable_entries: Default::default(),
+        module_inputs: Default::default(),
     };
     wrap_dev_bundle_with_content_trace(&output, routes).expect("canonical wrapper generation")
 }
@@ -15067,7 +15220,7 @@ mod tests {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(|| {
+            reload_renderer: Some(Arc::new(|_: &zfb_build::RebuildPlan| {
                 panic!("renderer_fresh discovery must not reload twice")
             })),
         };
@@ -22778,6 +22931,8 @@ mod tests {
             content_bridge_fallback_pages: Vec::new(),
             dropped_plain_css_inputs: Vec::new(),
             node_modules_staging_stats: Default::default(),
+            content_executable_entries: Default::default(),
+            module_inputs: Default::default(),
         }
     }
 

@@ -982,6 +982,57 @@ describe("createHostRuntimeProvider", () => {
     expect(error.message).toContain("invalid frontmatter");
   });
 
+  it('loads a bundled module when the host answers prepare with { kind: "module" }', async () => {
+    const calls = installHost((operation) =>
+      operation === "open"
+        ? {
+            ok: true,
+            value: {
+              revision: "d1",
+              collections: { notes: [record, { ...record, id: "late", path: "late.mdx" }] },
+            },
+          }
+        : { ok: true, value: { kind: "module" } },
+    );
+    let loads = 0;
+    const provider = createHostRuntimeProvider({
+      name: "dev",
+      lifetime: "snapshot",
+      collections: ["notes"],
+      modules: {
+        notes: {
+          intro: () => {
+            loads += 1;
+            return {
+              default: () => jsx("p", { children: "from module" }),
+              headings: [{ depth: 2, text: "M", slug: "m" }],
+            };
+          },
+        },
+      },
+    });
+    expect(provider.lifetime).toBe("snapshot");
+    // A snapshot-lifetime host source stays readable by prerendered routes.
+    const view = await createContentRuntime({ providers: [provider] }).view({
+      allowRuntime: false,
+    });
+    const metas = await view.list("notes");
+    const intro = metas.find((m) => m.id === "intro");
+    const late = metas.find((m) => m.id === "late");
+    if (intro === undefined || late === undefined) throw new Error("missing");
+
+    const prepared = await view.prepare(intro.ref);
+    expect(prepared.representation).toBe("executable");
+    expect(prepared.headings).toEqual([{ depth: 2, text: "M", slug: "m" }]);
+    expect(renderToString(prepared.Content())).toBe("<p>from module</p>");
+    expect(loads).toBe(1);
+
+    // An entry that became executable after the last bundle has no module yet.
+    const error = await expectContentError(view.prepare(late.ref), "prepare-failed");
+    expect(error.message).toContain("rebundle is pending");
+    expect(calls.map((c) => c.operation)).toEqual(["open", "prepare", "prepare"]);
+  });
+
   it("is unsupported-source outside the native host", async () => {
     const view = await createContentRuntime({
       providers: [createHostRuntimeProvider({ name: "src", collections: ["notes"] })],

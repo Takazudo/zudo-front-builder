@@ -425,6 +425,12 @@ pub struct BundlerInput {
     /// `lifetime: "runtime"`). Non-empty adds a `createHostRuntimeProvider`
     /// named `runtime` to the generated entry's content runtime.
     pub runtime_content_collections: Vec<String>,
+    /// `zfb dev` only (#4902): serve these snapshot collections through the
+    /// native host's `"dev"` content source instead of embedding the metadata
+    /// index and static documents in the entry. Only executable modules stay
+    /// in the bundle, so a body-only edit of a static document never changes
+    /// the bundle bytes. `None` (production) embeds the snapshot provider.
+    pub dev_host_content_collections: Option<Vec<String>>,
     /// Optional directory to symlink into the shadow tree as
     /// `node_modules` before the native bundler runs. Useful in tests and
     /// tooling environments where the shadow tree (a tempdir) cannot
@@ -810,6 +816,7 @@ impl BundlerInput {
             content_snapshot_json,
             content_index_json: None,
             runtime_content_collections: Default::default(),
+            dev_host_content_collections: None,
             node_modules_dir: None,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -889,6 +896,14 @@ pub struct BundlerOutput {
     /// Counters from this call's `node_modules` dependency-staging closure
     /// (#3133/#3139). Diagnostic only: nothing in the build consults it.
     pub node_modules_staging_stats: NodeModulesStagingStats,
+    /// `(collection, id)` of every content entry this bundle carries as an
+    /// executable module (#4902); static documents are not listed.
+    pub content_executable_entries: BTreeSet<(String, String)>,
+    /// Canonical real paths of every source module this bundle imports
+    /// (#4902). Development bundles only; empty otherwise. `zfb dev` refuses
+    /// to refresh a content entry through the host when the bundle imports
+    /// it directly, because its compiled module is baked into the bundle.
+    pub module_inputs: BTreeSet<PathBuf>,
 }
 
 /// Counters describing one `node_modules` dependency-staging closure walk.
@@ -6624,6 +6639,7 @@ pub fn bundle_with_session(
         &EntryModuleInputs {
             content_index_json: entry_index_for_write,
             runtime_content_collections: &input.runtime_content_collections,
+            dev_host_content_collections: input.dev_host_content_collections.as_deref(),
             content_imports: entry_content_imports_for_write,
             site: input.site.as_deref(),
             prefetch_disabled: input.prefetch_disabled,
@@ -6921,6 +6937,15 @@ pub fn bundle_with_session(
     // Parse the metafile into per-route `Module` edges while the shadow tree
     // still exists. This remains development-only and best-effort: a missing
     // or malformed metafile falls back to the previous empty dependency set.
+    let module_inputs = match (want_metafile_deps, metafile_bytes.as_deref()) {
+        (true, Some(bytes)) => crate::metafile_deps::all_module_inputs_with_staged_copies(
+            bytes,
+            shadow,
+            &input.project_root,
+            &staged_copy_sources,
+        ),
+        _ => BTreeSet::new(),
+    };
     let mut route_module_deps: Vec<crate::metafile_deps::RouteModuleDeps> = if want_metafile_deps {
         match metafile_bytes.as_deref() {
             Some(bytes) => {
@@ -6999,6 +7024,11 @@ pub fn bundle_with_session(
     // expression it would outlive `mat_ctx` per this block's temporary-
     // lifetime rules.
     let content_bridge_fallback_pages = mat_ctx.content_bridge_fallbacks.borrow().clone();
+    let content_executable_entries = content_imports
+        .iter()
+        .filter(|ci| ci.static_json.is_none())
+        .map(|ci| (ci.collection.clone(), ci.id.clone()))
+        .collect();
     Ok(BundlerOutput {
         bundle_path,
         sourcemap_path,
@@ -7009,6 +7039,8 @@ pub fn bundle_with_session(
         content_bridge_fallback_pages,
         dropped_plain_css_inputs,
         node_modules_staging_stats,
+        content_executable_entries,
+        module_inputs,
     })
 }
 
@@ -11962,7 +11994,7 @@ fn materialise_collection(
 /// the field corpus's 8–51 KB, smaller than the MDX compile that just
 /// ran; the render path parses the same module again later anyway). No
 /// caching, no size guard, no scanner pre-filter.
-fn jsx_module_parse_failure(jsx: &str) -> Option<String> {
+pub fn jsx_module_parse_failure(jsx: &str) -> Option<String> {
     use swc_core::common::sync::Lrc;
     use swc_core::common::{FileName, SourceMap, Spanned};
     use swc_core::ecma::ast::EsVersion;
@@ -14631,6 +14663,8 @@ struct EntryModuleInputs<'a> {
     content_index_json: Option<&'a str>,
     /// Runtime collections (#4900) served by the native host provider.
     runtime_content_collections: &'a [String],
+    /// Snapshot collections `zfb dev` serves through the host (#4902).
+    dev_host_content_collections: Option<&'a [String]>,
     content_imports: &'a [ContentImport],
     site: Option<&'a str>,
     prefetch_disabled: bool,
@@ -14979,21 +15013,9 @@ fn write_entry_module(
     // `(collection, id)`; nothing renders until a page calls
     // `ctx.content.prepare(ref)`. There is no ambient content global.
     // ---------------------------------------------------------------
-    let index_literal = inputs
-        .content_index_json
-        .and_then(|json| {
-            serde_json::from_str::<serde_json::Value>(json)
-                .ok()
-                .filter(|v| {
-                    v.get("collections")
-                        .is_some_and(serde_json::Value::is_object)
-                        && v.get("sources").is_some_and(serde_json::Value::is_object)
-                        && v.get("revision").is_some_and(serde_json::Value::is_string)
-                })
-                .map(|_| json)
-        })
-        .unwrap_or(r#"{ "revision": "s0", "collections": {}, "sources": {} }"#);
-    writeln!(&mut src, "const __zfb_content_index = {index_literal};").unwrap();
+    let host_served = inputs
+        .dev_host_content_collections
+        .filter(|names| !names.is_empty());
     let mut modules_by_collection: BTreeMap<String, Vec<(String, usize)>> = BTreeMap::new();
     let mut documents_by_collection: BTreeMap<String, Vec<(String, &str)>> = BTreeMap::new();
     for (idx, ci) in content_imports.iter().enumerate() {
@@ -15009,15 +15031,32 @@ fn write_entry_module(
                 .push((id, idx)),
         }
     }
-    src.push_str("const __zfb_content_documents = {\n");
-    for (collection, docs) in &documents_by_collection {
-        writeln!(&mut src, "  {}: {{", json_str(collection)).unwrap();
-        for (id, json) in docs {
-            writeln!(&mut src, "    {}: {json},", json_str(id)).unwrap();
+    if host_served.is_none() {
+        let index_literal = inputs
+            .content_index_json
+            .and_then(|json| {
+                serde_json::from_str::<serde_json::Value>(json)
+                    .ok()
+                    .filter(|v| {
+                        v.get("collections")
+                            .is_some_and(serde_json::Value::is_object)
+                            && v.get("sources").is_some_and(serde_json::Value::is_object)
+                            && v.get("revision").is_some_and(serde_json::Value::is_string)
+                    })
+                    .map(|_| json)
+            })
+            .unwrap_or(r#"{ "revision": "s0", "collections": {}, "sources": {} }"#);
+        writeln!(&mut src, "const __zfb_content_index = {index_literal};").unwrap();
+        src.push_str("const __zfb_content_documents = {\n");
+        for (collection, docs) in &documents_by_collection {
+            writeln!(&mut src, "  {}: {{", json_str(collection)).unwrap();
+            for (id, json) in docs {
+                writeln!(&mut src, "    {}: {json},", json_str(id)).unwrap();
+            }
+            src.push_str("  },\n");
         }
-        src.push_str("  },\n");
+        src.push_str("};\n");
     }
-    src.push_str("};\n");
     src.push_str("const __zfb_content_modules = {\n");
     for (collection, ids) in &modules_by_collection {
         writeln!(&mut src, "  {}: {{", json_str(collection)).unwrap();
@@ -15027,17 +15066,36 @@ fn write_entry_module(
         src.push_str("  },\n");
     }
     src.push_str("};\n");
+    // #4902 — in `zfb dev` the snapshot collections are served by the host's
+    // `"dev"` source (metadata and static documents prepared on demand); the
+    // bundle carries only executable modules.
+    let primary = match host_served {
+        Some(names) => format!(
+            "createHostRuntimeProvider({{ name: \"dev\", lifetime: \"snapshot\", collections: {}, modules: __zfb_content_modules }})",
+            serde_json::to_string(names).expect("collection names serialize")
+        ),
+        None => "createSnapshotProvider({ ...__zfb_content_index, documents: __zfb_content_documents, modules: __zfb_content_modules })".to_string(),
+    };
+    let needs_host_import = host_served.is_some() || !inputs.runtime_content_collections.is_empty();
+    if needs_host_import {
+        writeln!(
+            &mut src,
+            "import {{ createHostRuntimeProvider }} from \"{ZFB_CONTENT_SPECIFIER}\";"
+        )
+        .unwrap();
+    }
     if inputs.runtime_content_collections.is_empty() {
-        src.push_str(
-            "const __zfb_content = createContentRuntime({ providers: [createSnapshotProvider({ ...__zfb_content_index, documents: __zfb_content_documents, modules: __zfb_content_modules })] });\n\n",
-        );
+        writeln!(
+            &mut src,
+            "const __zfb_content = createContentRuntime({{ providers: [{primary}] }});\n"
+        )
+        .unwrap();
     } else {
         let names = serde_json::to_string(inputs.runtime_content_collections)
             .expect("collection names serialize");
         writeln!(
             &mut src,
-            "import {{ createHostRuntimeProvider }} from \"{ZFB_CONTENT_SPECIFIER}\";\n\
-             const __zfb_content = createContentRuntime({{ providers: [createSnapshotProvider({{ ...__zfb_content_index, documents: __zfb_content_documents, modules: __zfb_content_modules }}), createHostRuntimeProvider({{ name: \"runtime\", collections: {names} }})] }});\n"
+            "const __zfb_content = createContentRuntime({{ providers: [{primary}, createHostRuntimeProvider({{ name: \"runtime\", collections: {names} }})] }});\n"
         )
         .unwrap();
     }
@@ -19244,6 +19302,7 @@ mod tests {
             content_snapshot_json: None,
             content_index_json: None,
             runtime_content_collections: Default::default(),
+            dev_host_content_collections: None,
             node_modules_dir: None,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -19379,6 +19438,7 @@ mod tests {
                 &EntryModuleInputs {
                     content_index_json: None,
                     runtime_content_collections: Default::default(),
+                    dev_host_content_collections: None,
                     content_imports: &[],
                     site: None,
                     prefetch_disabled: false,
@@ -19429,6 +19489,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19537,6 +19598,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: Some(index),
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &imports,
                 site: None,
                 prefetch_disabled: false,
@@ -19635,6 +19697,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: &runtime,
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19660,6 +19723,71 @@ mod tests {
     }
 
     #[test]
+    fn dev_host_mode_embeds_only_executable_modules() {
+        // #4902 — `zfb dev` serves snapshot collections through the host's
+        // `"dev"` source: no index, no static documents in the entry, only
+        // the executable modules the host defers to.
+        let tmp = tempfile::tempdir().unwrap();
+        let imports = vec![
+            ContentImport {
+                specifier: "mdx://docs/intro#abc12345".to_string(),
+                shadow_rel_path: "content/docs/intro.mdx".to_string(),
+                collection: "docs".to_string(),
+                id: "intro".to_string(),
+                static_json: None,
+            },
+            ContentImport {
+                specifier: "mdx://docs/plain#0123abcd".to_string(),
+                shadow_rel_path: "content/docs/plain.md".to_string(),
+                collection: "docs".to_string(),
+                id: "plain".to_string(),
+                static_json: Some(std::sync::Arc::from(
+                    r#"{"document":{"children":["STATIC-PLAIN"]},"headings":[]}"#,
+                )),
+            },
+        ];
+        let host = vec!["docs".to_string()];
+        let runtime = vec!["notes".to_string()];
+        write_entry_module(
+            tmp.path(),
+            &[],
+            &EntryModuleInputs {
+                content_index_json: Some(r#"{"revision":"s1","collections":{},"sources":{}}"#),
+                runtime_content_collections: &runtime,
+                dev_host_content_collections: Some(&host),
+                content_imports: &imports,
+                site: None,
+                prefetch_disabled: false,
+                emit_render_artifacts: false,
+                mdx_components_import_spec: None,
+                base_prefix: None,
+                dev_trailing_slash_dispatch: false,
+                ssr_assets: None,
+            },
+        )
+        .unwrap();
+        let body = fs::read_to_string(tmp.path().join(SHADOW_ENTRY_FILENAME)).unwrap();
+        assert!(!body.contains("__zfb_content_index"), "{body}");
+        assert!(!body.contains("__zfb_content_documents"), "{body}");
+        assert!(!body.contains("STATIC-PLAIN"), "{body}");
+        assert!(
+            body.contains("const __zfb_content_modules = {\n  \"docs\": {\n    \"intro\": () => __zfb_content_0,\n  },\n};"),
+            "{body}"
+        );
+        assert!(
+            body.contains(
+                "createContentRuntime({ providers: [createHostRuntimeProvider({ name: \"dev\", lifetime: \"snapshot\", collections: [\"docs\"], modules: __zfb_content_modules }), createHostRuntimeProvider({ name: \"runtime\", collections: [\"notes\"] })] });"
+            ),
+            "{body}"
+        );
+        assert_eq!(
+            body.matches("import { createHostRuntimeProvider }").count(),
+            1,
+            "{body}"
+        );
+    }
+
+    #[test]
     fn entry_module_emits_empty_content_runtime_when_no_imports() {
         // No collections → an empty index, empty document and module maps,
         // no per-entry imports, and still a content runtime for the router.
@@ -19671,6 +19799,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19725,6 +19854,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: Some("https://example.com"),
                 prefetch_disabled: false,
@@ -19776,6 +19906,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19810,6 +19941,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: true,
@@ -19861,6 +19993,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19895,6 +20028,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -19946,6 +20080,7 @@ mod tests {
         let inputs = |emit_render_artifacts: bool| EntryModuleInputs {
             content_index_json: None,
             runtime_content_collections: Default::default(),
+            dev_host_content_collections: None,
             content_imports: &[],
             site: Some("https://example.com"),
             prefetch_disabled: true,
@@ -19988,6 +20123,7 @@ mod tests {
         EntryModuleInputs {
             content_index_json: None,
             runtime_content_collections: Default::default(),
+            dev_host_content_collections: None,
             content_imports: &[],
             site: None,
             prefetch_disabled: false,
@@ -20279,6 +20415,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20337,6 +20474,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[], // zero content imports
                 site: None,
                 prefetch_disabled: false,
@@ -20375,6 +20513,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20420,6 +20559,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -20734,6 +20874,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &imports,
                 site: None,
                 prefetch_disabled: false,
@@ -24544,6 +24685,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: None,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -24576,6 +24718,7 @@ mod tests {
             &EntryModuleInputs {
                 content_index_json: index,
                 runtime_content_collections: Default::default(),
+                dev_host_content_collections: None,
                 content_imports: &[],
                 site: None,
                 prefetch_disabled: false,
@@ -25618,6 +25761,7 @@ mod tests {
             content_snapshot_json: None,
             content_index_json: None,
             runtime_content_collections: Default::default(),
+            dev_host_content_collections: None,
             node_modules_dir: nm_dir,
             node_modules_preserve_symlinks: false,
             pipeline_spec: zfb_content::PipelineSpec::default(),

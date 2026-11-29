@@ -261,7 +261,9 @@ fn lazy_ctx(
         run_css: None,
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || Ok(reload(&reload_session)))),
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
+            Ok(reload(&reload_session))
+        })),
     }
 }
 

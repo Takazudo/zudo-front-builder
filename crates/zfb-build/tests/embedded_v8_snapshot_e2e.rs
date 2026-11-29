@@ -112,6 +112,7 @@ fn make_mock_input(tmp: &tempfile::TempDir, index_json: Option<String>) -> Bundl
         content_snapshot_json: None,
         content_index_json: index_json,
         runtime_content_collections: Default::default(),
+        dev_host_content_collections: None,
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -666,6 +667,7 @@ async fn embedded_v8_renders_page_through_content_view() {
         content_snapshot_json: Some(snap_json.clone()),
         content_index_json: Some(index_json.clone()),
         runtime_content_collections: Default::default(),
+        dev_host_content_collections: None,
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         // false (production default): esbuild resolves symlinks to realpaths,
         // collapsing the nested packages/zfb-runtime/node_modules/@takazudo/zfb
@@ -866,6 +868,7 @@ async fn embedded_v8_md_page_renders_to_html() {
         content_snapshot_json: None,
         content_index_json: None,
         runtime_content_collections: Default::default(),
+        dev_host_content_collections: None,
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         node_modules_preserve_symlinks: true,
         pipeline_spec: zfb_content::PipelineSpec::default(),
@@ -1309,6 +1312,7 @@ async fn paths_worker_resolves_collection_across_dual_zfb_instances() {
         content_snapshot_json: Some(snap_json.clone()),
         content_index_json: Some(index_json.clone()),
         runtime_content_collections: Default::default(),
+        dev_host_content_collections: None,
         node_modules_dir: Some(node_modules.path().to_path_buf()),
         // `node_modules_preserve_symlinks` is a no-op today (see
         // `crates/zfb-build/src/bundler.rs` field doc) — the bundler
