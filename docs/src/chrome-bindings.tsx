@@ -4,6 +4,7 @@ import type { PlaygroundProps } from "./components/playground/host-copy";
 import { createNavigationChrome } from "./navigation-chrome";
 import { Island } from "@takazudo/zfb";
 import { defineChromeBindings } from "@takazudo/zudo-doc/chrome-bindings";
+import type { ChromeHostBindings } from "@takazudo/zudo-doc/factory-context";
 import DesignSystemPlayground from "./components/playground/design-system-playground";
 import CompilePlayground from "./components/playground/compile-playground";
 import DesignDiscovery from "./components/playground/design-discovery";
@@ -98,7 +99,8 @@ const baseBindings = defineChromeBindings({
   homeExtras: HomeExtras,
 });
 
-export const chromeBindings = {
+export const chromeBindings: ChromeHostBindings = {
   ...baseBindings,
-  ...defineChromeBindings(createNavigationChrome(baseBindings)),
+  // Called once per content revision with that revision's route context.
+  routeBindings: (routeCtx) => defineChromeBindings(createNavigationChrome(routeCtx, baseBindings)),
 };

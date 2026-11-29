@@ -23,7 +23,7 @@ function emittedClaudeSlugs() {
     });
   }
   return walk(join(dist, "docs"))
-    .filter((slug) => /^claude(?:-|\/|$)/.test(slug))
+    .filter((slug) => /^claude(?:\/|$)/.test(slug))
     .sort();
 }
 
@@ -145,15 +145,15 @@ for (const width of [1440, 390]) {
       });
     });
     const resources = emittedClaudeSlugs();
-    const wisdom = "claude-skills/zfb-wisdom";
-    const design = "claude-skills/zudo-doc-design-system";
-    const instructions = "claude-md/root";
-    for (const required of ["claude", wisdom, design, instructions])
+    const skills = "claude/skills";
+    const wisdom = "claude/skills/zfb-wisdom";
+    const design = "claude/skills/zudo-doc-design-system";
+    const instructions = "claude/instructions";
+    for (const required of ["claude", skills, wisdom, design, instructions])
       expect(resources, `required generated resource disappeared: ${required}`).toContain(required);
     expect(
-      resources.filter((slug) => slug.startsWith("claude-skills/")).length,
+      resources.filter((slug) => slug.startsWith("claude/skills/")).length,
     ).toBeGreaterThanOrEqual(4);
-    expect(resources.some((slug) => slug.startsWith("claude-md/"))).toBe(true);
     // Every discovered sidebar target is actually served by this unchanged
     // static host, including a genuine WIND_DOCS_BASE subpath build.
     for (const slug of resources) {
@@ -194,7 +194,11 @@ for (const width of [1440, 390]) {
     await expectClaude(page, width, "claude", resources);
     await closeMobile(page, width);
     const marker = await page.evaluate(() => (window.__claudeNavigationMarker = Math.random()));
-    await page.locator("main").locator(linkTo(wisdom)).click();
+    // The source landing links its sections; the Skills landing links each skill.
+    await page.locator("main").locator(linkTo(skills)).first().click();
+    await expectClaude(page, width, skills, resources);
+    await closeMobile(page, width);
+    await page.locator("main").locator(linkTo(wisdom)).first().click();
     let side = await expectClaude(page, width, wisdom, resources);
     await treeOf(side).locator(linkTo(design)).click();
     side = await expectClaude(page, width, design, resources);

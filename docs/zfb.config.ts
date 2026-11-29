@@ -55,19 +55,12 @@ For your first project, start with [AI-assisted setup](/docs/getting-started/ins
       },
     },
     cjkFriendly: true,
-    defaultLocaleOnlyPrefixes: [
-      "/docs/changelog/",
-      "/docs/claude/",
-      "/docs/claude-md/",
-      "/docs/claude-skills/",
-      "/docs/claude-agents/",
-      "/docs/claude-commands/",
-    ],
+    defaultLocaleOnlyPrefixes: ["/docs/changelog/", "/docs/claude/"],
 
     // ── Generation ─────────────────────────────────────────────────────
     sitemap: true,
     llmsTxt: true,
-    claudeResources: { claudeDir: ".claude" },
+    docSources: [{ id: "claude", preset: "claude-code", root: ".claude" }],
 
     // ── Doc-page features ──────────────────────────────────────────────
     docMetainfo: true,
