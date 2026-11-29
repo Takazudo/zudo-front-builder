@@ -726,7 +726,7 @@ fn per_page_head_asset_opt_out_skips_only_automatic_tags() {
         assert!(!html.contains("/assets/"), "{path}: {html}");
     }
     let manual = driven.body("/manual");
-    assert_eq!(driven.status("/manual"), 200);
+    assert_eq!(driven.status("/manual"), 200, "{manual}");
     assert!(
         manual.starts_with("<!doctype html>"),
         "doctype kept: {manual}"

@@ -11,7 +11,7 @@ export default function Manual() {
       <head>
         <meta charset="utf-8" />
         <title>Manual head</title>
-        <style>{INLINE_CSS}</style>
+        <style rawHtml={INLINE_CSS} />
       </head>
       <body>
         <main>
