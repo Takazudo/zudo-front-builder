@@ -4,7 +4,9 @@
 // to `createPageRouter({ assets })`. The router uses it to finish managed HTML
 // pages: known stable URLs are replaced with their final URLs, and the CSS and
 // islands entries are added to `<head>` when missing. Client-script entries
-// only resolve explicit references; they are never added automatically.
+// only resolve explicit references; they are never added automatically. A
+// page exporting `injectHeadAssets = false` (#4914) keeps the rewrite and
+// skips only the automatic head tags.
 //
 // URLs are the exact public strings the production asset pipeline used
 // (`stableUrl` already carries the configured base). They are raw strings:
@@ -40,8 +42,17 @@ const ASSET_KINDS: ReadonlySet<string> = new Set<PageAssetKind>([
   "client-script",
 ]);
 
+/** Per-call choices for one finalized page. */
+export interface HtmlAssetFinalizeOptions {
+  /**
+   * `false` skips adding the CSS and islands tags to `<head>`; known stable
+   * URLs are still rewritten. Omitted or `true` adds them (#4914).
+   */
+  readonly injectHeadTags?: boolean;
+}
+
 /** A prepared finalizer for one immutable asset record. */
-export type HtmlAssetFinalizer = (html: string) => string;
+export type HtmlAssetFinalizer = (html: string, options?: HtmlAssetFinalizeOptions) => string;
 
 interface Rewrite {
   readonly from: string;
@@ -105,24 +116,29 @@ export function createHtmlAssetFinalizer(
     ...snapshot.assets.filter((a) => a.kind === "islands").map((a) => islandModuleScriptTag(a.url)),
   ];
 
-  return (html) => {
+  return (html, options) => {
     let out = html;
     for (const { from, to } of rewrites) {
       if (out.includes(from)) out = boundaryReplace(out, from, to);
     }
-    return injectHeadTags(out, headTags);
+    return options?.injectHeadTags === false ? out : injectHeadTags(out, headTags);
   };
 }
 
 /**
  * Finish managed SSR HTML with a build's finalized asset record: rewrite
  * known stable URLs to their final URLs, then add the missing CSS and islands
- * tags before the first `</head>`. Returns `html` itself when the record is
- * missing or empty. Applying it twice is a no-op.
+ * tags before the first `</head>` unless `options.injectHeadTags` is `false`.
+ * Returns `html` itself when the record is missing or empty. Applying it
+ * twice is a no-op.
  */
-export function finalizeHtmlAssets(html: string, manifest: PageAssetManifest | undefined): string {
+export function finalizeHtmlAssets(
+  html: string,
+  manifest: PageAssetManifest | undefined,
+  options?: HtmlAssetFinalizeOptions,
+): string {
   const finalize = createHtmlAssetFinalizer(manifest);
-  return finalize === undefined ? html : finalize(html);
+  return finalize === undefined ? html : finalize(html, options);
 }
 
 /**

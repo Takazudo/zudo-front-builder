@@ -88,6 +88,12 @@ export interface PageHeading {
  *   contract). The page router still serves it under the embedded V8 host
  *   so dev mode behaves identically; SSG callers filter the route list before
  *   driving the renderer.
+ * - `injectHeadAssets`: literal `false` stops the production request-time
+ *   router from adding the build's CSS `<link>` and islands `<script>` tags
+ *   to this page's managed HTML (#4914). Known stable asset URLs the page
+ *   writes itself are still rewritten to their final URLs, and authored tags
+ *   are kept. Omitted or `true` keeps the automatic tags. It does not change
+ *   SSG output or `zfb dev`.
  * - `contentType`: optional override for non-HTML routes (e.g.
  *   `application/xml` for `rss.xml.tsx`). Default is
  *   `text/html; charset=utf-8`. Cross-ref shipped #49.
@@ -118,6 +124,7 @@ export interface PageHeading {
 export interface PageModule<Paths extends readonly unknown[] = unknown[]> {
   readonly default: (props: Record<string, unknown>, ctx: PageContext) => unknown;
   readonly prerender?: boolean;
+  readonly injectHeadAssets?: boolean;
   readonly contentType?: string;
   readonly headings?: readonly PageHeading[];
   readonly paths?: (ctx: PathsContext) => Paths | Promise<Paths>;
@@ -180,8 +187,10 @@ export interface CreatePageRouterOptions<Paths extends readonly unknown[] = unkn
    * frozen once here. When it is non-empty, managed HTML (a JSX result whose
    * content type is `text/html`, or an `htmlPage(...)` result) gets its stable
    * asset URLs replaced with final URLs and the CSS and islands tags added
-   * before `</head>` when missing. Strings, non-HTML pages and raw `Response`
-   * results are never touched. Omitted or empty leaves responses unchanged.
+   * before `</head>` when missing. A page exporting `injectHeadAssets = false`
+   * keeps the URL rewrite but gets no automatic tags. Strings, non-HTML pages
+   * and raw `Response` results are never touched. Omitted or empty leaves
+   * responses unchanged.
    */
   readonly assets?: PageAssetManifest;
 }
@@ -307,8 +316,12 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
   const content = opts.content;
   // Snapshotted once per router: no per-request or global asset state.
   const finalizeAssets = createHtmlAssetFinalizer(opts.assets);
-  const finalizeManagedHtml = (html: string): string =>
-    finalizeAssets === undefined ? html : finalizeAssets(html);
+  // The page's policy is passed per call, so routes and concurrent requests
+  // share no mutable state.
+  const finalizeManagedHtml = (html: string, mod: PageModule<readonly unknown[]>): string =>
+    finalizeAssets === undefined
+      ? html
+      : finalizeAssets(html, { injectHeadTags: mod.injectHeadAssets !== false });
 
   const app = opts.devTrailingSlashDispatch
     ? new Hono({ getPath: (request) => devTrailingSlashLookupPath(honoDefaultGetPath(request)) })
@@ -633,7 +646,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         // headers. Hono's HEAD handling strips the body afterwards.
         if (isHtmlPage(result)) {
           const html = ensureHtml5Doctype(renderHtmlBody(result.body), DEFAULT_CONTENT_TYPE);
-          return htmlPageResponse(result, finalizeManagedHtml(html));
+          return htmlPageResponse(result, finalizeManagedHtml(html, mod));
         }
         // Non-HTML routes (e.g. `sitemap.xml.tsx`, `feed.xml.tsx`) commonly
         // return their body as a pre-serialised `string` instead of a
@@ -650,7 +663,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         let html = ensureHtml5Doctype(renderToString(result as never), contentType);
         // Only JSX rendered as HTML is managed; plain strings and non-HTML
         // pages keep their exact bytes.
-        if (mediaType(contentType) === "text/html") html = finalizeManagedHtml(html);
+        if (mediaType(contentType) === "text/html") html = finalizeManagedHtml(html, mod);
         return c.body(html, 200, { "Content-Type": contentType });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);

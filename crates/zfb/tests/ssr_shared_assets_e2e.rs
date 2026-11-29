@@ -10,6 +10,10 @@
 //! `target/ssr-shared-assets/` for the Chromium companion in
 //! `tests/ssr-shared-assets/`.
 //!
+//! #4914 adds pages exporting `injectHeadAssets = false` (generated page
+//! entries and an injected package route): they keep the stable-to-final URL
+//! rewrite but get no automatic CSS or islands tags.
+//!
 //! Requires `node` and `pnpm`; skips with a log line when either is absent.
 //! Serialized by nextest's `e2e-heavy-unlocked` group.
 
@@ -636,6 +640,157 @@ fn asset_variants_only_add_what_was_shipped() {
     );
 }
 
+/// Adds a preset that injects two request-time package routes, one exporting
+/// `injectHeadAssets = false` and one without it, so the export is proven to
+/// survive the package-route overlay as well as the generated page entry.
+fn with_injected_routes(root: &Path) {
+    fs::write(
+        root.join("zfb.config.json"),
+        "{\n  \"wind\": false,\n  \"adapter\": \"@takazudo/zfb-adapter-cloudflare\",\n  \"plugins\": [{ \"name\": \"./preset.mjs\" }]\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("preset.mjs"),
+        "export default {\n  name: \"head-assets-preset\",\n  setup({ injectRoute }) {\n    injectRoute(\"/preset-manual\", \"./pkg/manual.tsx\", { prerender: false });\n    injectRoute(\"/preset-auto\", \"./pkg/auto.tsx\", { prerender: false });\n  },\n};\n",
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("pkg")).unwrap();
+    let page = |marker: &str| {
+        format!(
+            "export default function Page() {{\n  return (\n    <html lang=\"en\">\n      <head>\n        <title>{marker}</title>\n      </head>\n      <body>\n        <p data-page=\"{marker}\">{marker}</p>\n      </body>\n    </html>\n  );\n}}\n"
+        )
+    };
+    fs::write(
+        root.join("pkg/manual.tsx"),
+        format!(
+            "export const injectHeadAssets = false;\n\n{}",
+            page("preset-manual")
+        ),
+    )
+    .unwrap();
+    fs::write(root.join("pkg/auto.tsx"), page("preset-auto")).unwrap();
+}
+
+#[test]
+fn per_page_head_asset_opt_out_skips_only_automatic_tags() {
+    if !tools_available() {
+        return;
+    }
+    let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
+    let project = Project::new(with_injected_routes);
+    let dist = project.build();
+    // Automatic and opted-out routes alternate inside one worker instance.
+    let paths: &[&str] = &[
+        "/",
+        "/plain",
+        "/manual",
+        "/auto-true",
+        "/manual-explicit",
+        "/live",
+        "/manual-page",
+        "/preset-auto",
+        "/manual-string",
+        "/preset-manual",
+    ];
+    let driven = drive(&dist, "", Some(paths), false);
+
+    let ssg = driven.body("/");
+    let css = css_url(ssg).expect("prerendered page keeps its stylesheet");
+    let islands = islands_url(ssg).expect("prerendered page keeps its islands entry");
+    let greeting = greeting_url(ssg).expect("prerendered page keeps its client script");
+
+    // Default: a request-time page that never mentions the stylesheet still
+    // gets the build's CSS and islands tags (the #4914 report).
+    for path in ["/plain", "/auto-true", "/live", "/preset-auto"] {
+        let html = driven.body(path);
+        assert_eq!(driven.status(path), 200, "{path}: {html}");
+        assert_eq!(
+            css_url(html).as_deref(),
+            Some(css.as_str()),
+            "{path}: {html}"
+        );
+        assert_eq!(
+            islands_url(html).as_deref(),
+            Some(islands.as_str()),
+            "{path}: {html}"
+        );
+    }
+
+    // Opted out: no stylesheet, no islands entry, no client script.
+    for path in ["/manual", "/manual-page", "/preset-manual"] {
+        let html = driven.body(path);
+        assert!(
+            css_url(html).is_none() && script_srcs(html).is_empty(),
+            "{path}: {html}"
+        );
+        assert!(!html.contains("/assets/"), "{path}: {html}");
+    }
+    let manual = driven.body("/manual");
+    assert_eq!(driven.status("/manual"), 200, "{manual}");
+    assert!(
+        manual.starts_with("<!doctype html>"),
+        "doctype kept: {manual}"
+    );
+    assert!(
+        manual.contains("<style>.shared-marker { color: rgb(98, 76, 54); }</style>"),
+        "{manual}"
+    );
+    assert!(
+        driven
+            .body("/preset-manual")
+            .contains("data-page=\"preset-manual\""),
+        "injected route rendered"
+    );
+
+    // htmlPage(JSX): status, headers and cookies are unchanged.
+    let gone = driven.get("/manual-page");
+    assert_eq!(gone["status"], 410);
+    assert_eq!(header(gone, "x-fixture"), Some("manual-page"));
+    assert_eq!(
+        gone["headers"]["set-cookie"],
+        serde_json::json!(["first=1; Path=/", "second=2; Path=/"])
+    );
+    assert!(header(gone, "content-type")
+        .unwrap()
+        .starts_with("text/html"));
+
+    // Explicit references resolve to the real shipped files, once each, and
+    // nothing else is added. Unknown references are left alone.
+    let explicit = driven.body("/manual-explicit");
+    assert_eq!(
+        css_url(explicit).as_deref(),
+        Some(css.as_str()),
+        "{explicit}"
+    );
+    assert_eq!(
+        script_srcs(explicit),
+        vec![islands.clone(), greeting.clone()],
+        "{explicit}"
+    );
+    assert_eq!(count(explicit, "rel=\"stylesheet\""), 1, "{explicit}");
+    assert!(
+        explicit.contains("href=\"/assets/unknown.css\""),
+        "{explicit}"
+    );
+    assert!(!explicit.contains(STABLE_CSS), "{explicit}");
+    assert!(!explicit.contains("/assets/client/unused"), "{explicit}");
+    for url in [&css, &islands, &greeting] {
+        assert!(
+            dist.join(url.trim_start_matches('/')).is_file(),
+            "{url} is shipped"
+        );
+    }
+    assert!(build_token(explicit).is_some(), "island marker rendered");
+
+    let string = driven.body("/manual-string");
+    assert_eq!(
+        string,
+        format!(
+            "<!doctype html>\n<html><head><link rel=\"stylesheet\" href=\"{css}\"><link rel=\"stylesheet\" href=\"/assets/unknown.css\"></head><body>manual string</body></html>"
+        )
+    );
+}
+
 #[test]
 fn rebuild_with_changed_bytes_moves_ssg_and_ssr_to_new_hashes() {
     if !tools_available() {
@@ -643,7 +798,7 @@ fn rebuild_with_changed_bytes_moves_ssg_and_ssr_to_new_hashes() {
     }
     let _serial = SERIAL.lock().unwrap_or_else(|p| p.into_inner());
     let project = Project::new(|_| {});
-    let paths: &[&str] = &["/", "/live"];
+    let paths: &[&str] = &["/", "/live", "/manual-explicit"];
     let dist = project.build();
     let before = drive(&dist, "", Some(paths), false);
     let before_css = css_url(before.body("/")).unwrap();
@@ -675,6 +830,21 @@ fn rebuild_with_changed_bytes_moves_ssg_and_ssr_to_new_hashes() {
         Some(greeting.as_str()),
         "{live}"
     );
+    // A manual-head page's explicit references follow the new hashes and
+    // gain no tag it did not write (#4914).
+    let explicit = after.body("/manual-explicit");
+    assert_eq!(
+        css_url(explicit).as_deref(),
+        Some(css.as_str()),
+        "{explicit}"
+    );
+    let islands = islands_url(ssg).unwrap();
+    assert_eq!(
+        script_srcs(explicit),
+        vec![islands, greeting.clone()],
+        "{explicit}"
+    );
+    assert_eq!(count(explicit, "rel=\"stylesheet\""), 1, "{explicit}");
     assert_ne!(
         hashed_file_bytes(&dist, &css, ""),
         before_css_bytes,

@@ -106,3 +106,12 @@ declare const pageCtx: StaticPropsContext;
 pageCtx.content = view;
 // @ts-expect-error ctx.props is readonly
 pageCtx.props["post"] = undefined;
+
+// #4914: a boolean page export that opts out of automatic SSR head tags.
+const manualHead: PageModule = { injectHeadAssets: false, default: () => "ok" };
+const autoHead: PageModule = { injectHeadAssets: true, default: () => "ok" };
+void manualHead;
+void autoHead;
+// @ts-expect-error injectHeadAssets is a boolean
+const badHead: PageModule = { injectHeadAssets: "no", default: () => "ok" };
+void badHead;
