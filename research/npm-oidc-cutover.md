@@ -85,8 +85,14 @@ Use the evidence recorded for those releases under their original requirements.
 - [ ] For every active package subject to the v2 contract, record the observed registry
       `gitHead` and compare it with the exact SOURCE SHA. Missing, malformed or foreign values
       are unresolved findings even when another identity check succeeds. Packing and independent
-      prepublication validation prove the tarball metadata offline. The live registry acceptance
-      remains tracked in [#4803](https://github.com/Takazudo/zudo-front-builder/issues/4803#issuecomment-7135475528).
+      prepublication validation prove the tarball metadata offline ([implementation
+      receipt](https://github.com/Takazudo/zudo-front-builder/issues/4803#issuecomment-7135475528)).
+      The first live registry check is complete: the [v8.0.0 receipt](https://github.com/Takazudo/zudo-front-builder/issues/4803#issuecomment-7259530929)
+      found `gitHead` equal to release SOURCE `1f3bcd4cd5c64118f7b568ac956512e74763fd52` on
+      11 of 11 packages in that SOURCE's active inventory. That closes #4803 only. Repeat this
+      check at every release against that release's own immutable SOURCE and active inventory.
+      A `gitHead` match is source metadata, not provenance, account, credential or consumer
+      admission evidence.
 - [ ] Record the first result of `scripts/verify-npm-provenance-expectations.mjs` on the publish
       job's expectations file, with its per-package `attested` or `none` expectations and every
       retry or separate finalizer result.
