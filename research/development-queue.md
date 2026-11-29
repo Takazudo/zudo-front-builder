@@ -3,6 +3,66 @@
 This ledger applies the [canonical policy](../CLAUDE.md#moving-development-and-frozen-qualification).
 It is not release approval, a scheduler, or a replacement for source-bound receipts.
 
+## Current checkpoint — 2026-11-30 JST (2026-11-29 UTC)
+
+Refreshed by the post-v8 maintenance batch [#4917](https://github.com/Takazudo/zudo-front-builder/issues/4917)
+([#4920](https://github.com/Takazudo/zudo-front-builder/issues/4920)). This section is the only current
+status in this file. Every later section is a dated historical record: its "current", "open", "pending",
+"held" and ownership wording describes its own date, and its receipts, failures, retries, NOT RUN results
+and qualification identities stay as recorded.
+
+### Identities
+
+| Lane | Identity | State |
+| --- | --- | --- |
+| Development head (main) | `8c0e1e6f127ca547136f567e5805d41f2ed8d91e`, merge of #4916 | [health 46294501591](https://github.com/Takazudo/zudo-front-builder/actions/runs/46294501591), [binary smoke/scaffold/showcase 46294501547](https://github.com/Takazudo/zudo-front-builder/actions/runs/46294501547), [router-chromium 46294501594](https://github.com/Takazudo/zudo-front-builder/actions/runs/46294501594), [wind-computed-style 46294501544](https://github.com/Takazudo/zudo-front-builder/actions/runs/46294501544) and [Production Deploy 46294501493](https://github.com/Takazudo/zudo-front-builder/actions/runs/46294501493) completed `success` on attempt 1. These are observations for that SHA only. |
+| Latest release | [v8.0.0](https://github.com/Takazudo/zudo-front-builder/releases/tag/v8.0.0), release SOURCE `1f3bcd4cd5c64118f7b568ac956512e74763fd52` | [Release v8.0.0 run 46271703043](https://github.com/Takazudo/zudo-front-builder/actions/runs/46271703043) concluded success. Registry `gitHead` equals that SOURCE on 11/11 packages of its active inventory ([receipt](https://github.com/Takazudo/zudo-front-builder/issues/4803#issuecomment-7259530929)). The SOURCE is not the development head. |
+| Qualification | none selected | No candidate is frozen and no release is authorized. Older qualification SHAs below remain historical. |
+
+The main ruleset (`18452968`) still requires the same 11 contexts listed in [CLAUDE.md](../CLAUDE.md#existing-branch-ruleset-on-main).
+
+### Completed since the 2026-11-12 receipt
+
+- Content architecture source delivery: #4900, #4901, #4902 via #4908 (`b0b33ea`), #4911 (`6277ce6`) and the migration guide #4912 (`767da63`). Shipped in v8.0.0.
+- Published linked-package token probe restored to npm 8.0.0: #4913 (half of #4910).
+- SSR head-asset opt-out and its sweep: #4914 / #4915 via #4916 (`8c0e1e6`).
+- Registry `gitHead` stamping: #4803 (source via #4805, registry receipt at v8.0.0).
+- Maintenance: #4823 (keep noyalib 0.0.58, #4904), #4883 / #4886 (#4905, #4909), #4906 (#4907), #4892 / #4893 / #4894 (#4895).
+- [#4304](https://github.com/Takazudo/zudo-front-builder/issues/4304) closed on a genuine scheduled green Supervisor watch ([46229980053](https://github.com/Takazudo/zudo-front-builder/actions/runs/46229980053)).
+- The #4751 / #4754 / #4800 performance campaign is **retired, not verified**: its issues closed not planned and its drafts closed unmerged ([#4899](https://github.com/Takazudo/zudo-front-builder/issues/4899) "Retired scope").
+
+### Hold
+
+**zudo-doc upgrade/adoption is on hold by the owner.** The companion migration merged in zudolab/zudo-doc#4841
+(`b42a0255ecd186a1c61298284f5bdd0cbce2dd2b`) and `@takazudo/zudo-doc@15.0.0` (peer `@takazudo/zfb: ^8.0.0`)
+was published 2026-11-29T20:02Z. Neither starts the adoption. The docs host (zudo-doc 10.0.3 / ZFB 6.0.1),
+the published-preset fixture pins and `ZFB_PRESET_BINARY: installed` in `health.yml` stay unchanged until the owner lifts the hold.
+
+### Open inventory and resumption triggers
+
+Counted 2026-11-29 20:10 UTC: 18 open issues (the 14 from the pre-batch snapshot plus #4917–#4920), 0 open PRs
+before this batch's PR. Evidence stays in each issue; this table schedules nothing.
+
+| Issue | Disposition | Resume when |
+| --- | --- | --- |
+| [#4899](https://github.com/Takazudo/zudo-front-builder/issues/4899) content epic, [#4903](https://github.com/Takazudo/zudo-front-builder/issues/4903) consumer migration | ZFB source and release done; zudo-doc adoption, ccresdoc portable acceptance and native .app/Tauri acceptance remain. Held. | The owner lifts the zudo-doc hold. |
+| [#4910](https://github.com/Takazudo/zudo-front-builder/issues/4910) transition pin | Token-probe half done; preset half held (`ZFB_PRESET_BINARY: installed`). | The hold lifts and the fixture moves to a zudo-doc release on the new ZFB. |
+| [#4889](https://github.com/Takazudo/zudo-front-builder/issues/4889) artifact graph | Deferred. | The #4490 external-edge boundary is decided and a concrete generic `postBuild` consumer fixture exists. |
+| [#4890](https://github.com/Takazudo/zudo-front-builder/issues/4890) pre-hash transforms | Deferred; current input transforms / `postBuild` stay the chosen posture. | A fixture shows a generic transform the input stage cannot express. |
+| [#4891](https://github.com/Takazudo/zudo-front-builder/issues/4891) Worker composition | Deferred. | A generic pre-gate fixture plus the owner's `run_worker_first` routing decision. |
+| [#3357](https://github.com/Takazudo/zudo-front-builder/issues/3357) Cloudflare `cf` | Upstream trigger. | `cf` leaves open beta, or an explicit owner decision. |
+| [#4490](https://github.com/Takazudo/zudo-front-builder/issues/4490) Rolldown external provenance | Upstream trigger. | Upstream exposes per-edge external provenance, or a supported ZFB use case reproduces the collision. |
+| [#4620](https://github.com/Takazudo/zudo-front-builder/issues/4620) WebKit form target | Owner decision: follow the spec. | A WebKit release changes its native behavior (the WebKit oracle assertion in `form-foreign-document.chromium.spec.mjs` fails). |
+| [#4663](https://github.com/Takazudo/zudo-front-builder/issues/4663) translated nextest LEAK | Recurrence-only. | A genuine recurrence in translated-macOS qualification. |
+| [#4742](https://github.com/Takazudo/zudo-front-builder/issues/4742) holding-tag test failure | Diagnostics landed; cause unexplained. A later clean pass is not a root-cause fix. | An unexplained failure recurs with the capture in place. |
+| [#4687](https://github.com/Takazudo/zudo-front-builder/issues/4687) / [#4691](https://github.com/Takazudo/zudo-front-builder/issues/4691) OIDC cutover | Repository side delivered; v7.1.0 OIDC writes observed with first failures kept; account configuration, credential retirement and Codex Cloud initiation unproven. | Owner account/credential actions and an owner-started Codex Cloud release, recorded on #4691. |
+| [#1492](https://github.com/Takazudo/zudo-front-builder/issues/1492) dashboard | Permanent coordination. | — |
+| #4917–#4920 | This maintenance batch. | Close as each outcome is verified. |
+
+## Dated receipts before 2026-11-30 — historical
+
+The sections from here down are preserved as recorded. Their status words describe their own dates.
+
 ## npm OIDC and local-Darwin release cutover (#4687) — 2026-11-12 UTC
 
 - Development head: `base/npm-oidc-release` (A #4688 and B #4689 integrated at
@@ -652,6 +712,8 @@ admission hold and #4458 disposition in the November 2 checkpoint below.
 
 ## Current checkpoint — 2026-11-02 UTC
 
+_Historical: superseded by the 2026-11-30 JST checkpoint at the top of this file. Kept as recorded._
+
 Integration/CI triage owner: the project integration manager. Read-only refresh of GitHub
 issues (including comments), releases, open PRs and Actions metadata on 2026-11-02.
 This checkpoint supersedes the operational status in every historical snapshot below;
@@ -748,7 +810,7 @@ build is run in Cloud; existing PR-triggered Actions own that verification.
 
 Everything below is dated history. “Current”, “open”, “held”, “pending”, approval tables and
 thread ownership in those records describe their original checkpoint, not today's instructions.
-Use the 2026-11-02 checkpoint above for present status; retain older failures and receipts.
+Use the 2026-11-02 checkpoint above for present status; retain older failures and receipts. _(Superseded 2026-11-30 JST: present status is the checkpoint at the top of this file.)_
 
 Current snapshot: 2026-10-21 03:00 UTC, `main` `cd09e6c` after the v4.5.4 release, PR 4352 and PR 4358;
 integration/CI triage owner: the project integration manager (one fixed owner). The "Round record
