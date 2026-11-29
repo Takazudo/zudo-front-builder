@@ -63,7 +63,8 @@ fn replace_in(root: &Path, file: &str, from: &str, to: &str) {
     fs::write(&path, source.replacen(from, to, 1)).unwrap();
 }
 
-/// This monorepo's own installed Preact (`docs/` depends on it).
+/// This monorepo's own installed Preact: a root devDependency that exists only
+/// to give case B a real Preact package to `npm pack`.
 fn workspace_preact() -> PathBuf {
     let pnpm = repo_root().join("node_modules/.pnpm");
     let mut candidates: Vec<PathBuf> = fs::read_dir(&pnpm)

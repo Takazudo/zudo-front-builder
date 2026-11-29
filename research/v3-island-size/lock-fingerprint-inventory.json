@@ -497,11 +497,11 @@
       },
       "snapshots": {
         "reached": 230,
-        "total": 641
+        "total": 637
       },
       "packages": {
         "reached": 225,
-        "total": 624
+        "total": 620
       }
     }
   }
