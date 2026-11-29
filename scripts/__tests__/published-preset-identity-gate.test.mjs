@@ -39,6 +39,11 @@ describe("published-preset fixture gate in health.yml (#4177)", () => {
     expect(fixture).toContain("ZFB_BIN: ${{ github.workspace }}/target/debug/zfb");
   });
 
+  // #4910: remove with the transition pin once zudo-doc releases on the content view.
+  it("pins the fixture to the installed carrier during the content-view transition", () => {
+    expect(fixture).toMatch(/^ {10}ZFB_PRESET_BINARY: installed$/m);
+  });
+
   it("keeps the fixture a hard failure: no continue-on-error, no always()", () => {
     for (const block of [fixture, record]) expect(block).not.toContain("continue-on-error");
     expect(stepIf(fixture)).not.toContain("always()");
