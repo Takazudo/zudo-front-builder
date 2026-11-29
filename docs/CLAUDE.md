@@ -2,19 +2,24 @@
 
 Documentation site built with [zudo-doc](https://github.com/zudolab/zudo-doc) — a zfb-based documentation framework with MDX, zudo-wind utility CSS, and zudo-react islands.
 
-The host runs on the released owned-engine stack: exact published `@takazudo/zfb*` 6.0.1 and
-`@takazudo/zudo-doc` / `zudo-doc-history-server` 10.0.3 (#3329, #4576, #4580, #4667, #4732). Verify
+The host runs on the released owned-engine stack: exact published `@takazudo/zfb*` 8.0.0 and
+`@takazudo/zudo-doc` / `zudo-doc-history-server` 15.0.0 (#3329, #4576, #4580, #4667, #4732). zfb 8's
+per-request content view reaches every host route: the doc-route stubs and `pages/[locale].tsx`
+build their route context per content revision with `createChromeLoader`, and the editorial
+Header/Sidebar pair is registered through the `routeBindings` slot in `src/chrome-bindings.tsx`
+(called once per revision with that revision's route context). Do not build a route context at
+module scope; zudo-doc 15 has no payload-only `createRouteContext`. Verify
 versions from the docs command context (`pnpm --dir docs exec zfb --version`,
 `pnpm --dir docs why <pkg>`), not from hoisted root copies.
 
-The host deliberately sets no `themePack`, so it inherits zudo-doc 10's configured default
-**Graphite** pack (#4576, #4667). In doc 10 the config value `"default"` is an alias of Graphite
+The host deliberately sets no `themePack`, so it inherits zudo-doc's configured default
+**Graphite** pack (#4576, #4667). Since doc 10 the config value `"default"` is an alias of Graphite
 and Classic's canonical slug is `"classic"`. A saved `zudo-doc-theme-pack` value of `"default"`
 is not an enabled pack key; the package bootstrap ignores it and uses the configured Graphite
 slug. Do not add `themePack`, a Classic configuration, or a host storage shim. A reader's saved
 Light/Dark/System choice is a separate preference and stays untouched.
 
-The docs member requires Node 24 (`engines.node` is `>=24 <25`; zudo-doc 10 requires `>=24`), and the repo develops on Node 24.
+The docs member requires Node 24 (`engines.node` is `>=24 <25`; zudo-doc 15 and zfb 8 require `>=24`), and the repo develops on Node 24.
 
 ## Tech Stack
 
@@ -52,9 +57,9 @@ and the identity fixture's generated styleguide files).
 The 2026-11-02 comparison used the published 9.1.1 tarballs: the base config and both
 create-zudo-doc route templates are byte-identical to 9.1.0. The host adaptations above
 and the original unknown route-adaptation pin remain unchanged. Both zudo-doc release
-tags resolve to `81e0e97f6a11185202e63a647a55df3e0cffc50a`. The 9.1.1 package owns
-Claude satellite categories (`claude-skills`, `claude-md`, `claude-commands`) through
-the existing `categoryMatch: "claude"`; do not duplicate that matcher in host code.
+tags resolve to `81e0e97f6a11185202e63a647a55df3e0cffc50a`. Since zudo-doc 14 the Claude
+resources are one `docSources` tree below `/docs/claude/` (`instructions/`, `skills/`, …), so
+the `categoryMatch: "claude"` header item owns them without satellite categories.
 
 The 2026-11-03 comparison used the published 9.1.2 tarballs: the base config and
 both create-zudo-doc route templates remain byte-identical to 9.1.1. The release
@@ -99,7 +104,7 @@ Host route adaptations remain intact; their original source is still unknown. Th
 
 Two scripts in `docs/scripts/` each install a Claude Code skill that symlinks this docs tree (`src/content/docs` + `docs-ja`) into the user-scope skills dir (`~/.claude/skills/`) for AI lookup access. They produce **distinct** skills:
 
-- **zfb-wisdom skill** — run `bash docs/scripts/setup-zfb-wisdom.sh` once. Fixed skill name `zfb-wisdom` (generated Claude-resource page: `src/content/docs/claude-skills/zfb-wisdom/index.mdx`).
+- **zfb-wisdom skill** — run `bash docs/scripts/setup-zfb-wisdom.sh` once. Fixed skill name `zfb-wisdom` (generated Claude-resource page: `src/content/docs/claude/skills/zfb-wisdom/index.mdx`).
 - **{project}-wisdom skill** — run `pnpm --filter docs setup:doc-skill` (wired to `bash scripts/setup-doc-skill.sh`). Interactive; default skill name is `<package.json name>-wisdom` (currently `docs-wisdom`).
 
 ## Commands
@@ -285,7 +290,7 @@ predictable. An actual anchor-validation gate would be a larger, separate decisi
 - English (default): `/docs/...` — content in `src/content/docs/`
 - Japanese: `/ja/docs/...` — content in `src/content/docs-ja/`
 - Pages missing from `docs-ja/` are served with EN content (locale-first merge with EN fallback)
-- `defaultLocaleOnlyPrefixes` in `zfb.config.ts` lists sections built only in EN (e.g., `/docs/claude-md/`, `/docs/claude-skills/`)
+- `defaultLocaleOnlyPrefixes` in `zfb.config.ts` lists sections built only in EN (e.g., `/docs/claude/`)
 
 ## Active Settings Flags
 
@@ -300,7 +305,7 @@ The following keys are set in `zfb.config.ts`'s `zudoDoc({ ... })` call:
 - **defaultLocaleOnlyPrefixes** — sections built only in EN (see i18n above)
 - **sitemap** — Generates `sitemap.xml`
 - **llmsTxt** — Generates `llms.txt` for LLM consumption
-- **claudeResources** — Auto-generated docs for Claude Code resources (skills, claude-md); `{ claudeDir: ".claude" }` (reads from `docs/.claude/`)
+- **docSources** — Auto-generated docs for Claude Code resources (instructions, skills) via the `claude-code` preset; `[{ id: "claude", preset: "claude-code", root: ".claude" }]` (reads from `docs/.claude/` and `docs/CLAUDE.md`, served under `/docs/claude/`)
 - **docMetainfo** — Shows document metadata (word count, reading time) below the title
 - **docHistory** — Shows document edit history on each page; fed by the `doc-history-server` dev process (port 4322) / `doc-history-out` build artifact
 - **sidebarResizer** — Draggable sidebar width

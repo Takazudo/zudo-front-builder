@@ -57,7 +57,7 @@ const REQUIRED_SERVER_SOURCES = [
   "src/components/preset-probe.tsx",
   "src/components/preset-probe-boundary.tsx",
   "pages/lib/_chrome-bindings.tsx",
-  ".zudo-doc/routes-src/docs-slug.tsx",
+  "node_modules/@takazudo/zudo-doc/dist/routes/docs-slug.js",
   "node_modules/@takazudo/zudo-doc/dist/theme-toggle/index.js",
   "node_modules/@takazudo/zudo-doc/dist/details/details.js",
 ];

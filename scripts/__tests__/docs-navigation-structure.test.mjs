@@ -420,7 +420,7 @@ describe("documentation navigation contracts", () => {
     return buildSidebarNavigation(
       [
         {
-          slug: "architecture/index",
+          id: "architecture/index",
           data: { sidebar_initial_expansion: "collapsed" },
         },
       ],

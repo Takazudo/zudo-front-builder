@@ -1,6 +1,8 @@
-import { routeContext } from "virtual:zudo-doc-route-context";
-import { createRouteContext, type RouteContextPayload } from "@takazudo/zudo-doc/route-context";
-import type { ChromeContext, ChromeHostBindings } from "@takazudo/zudo-doc/factory-context";
+import type {
+  ChromeContext,
+  ChromeHostBindings,
+  RouteContext,
+} from "@takazudo/zudo-doc/factory-context";
 import {
   createHeaderWithDefaults,
   type HeaderWithDefaultsProps,
@@ -20,8 +22,7 @@ import {
   sidebarDefinitionFor,
 } from "./config/navigation-scope.mjs";
 
-export function createNavigationChrome(baseBindings: ChromeHostBindings) {
-  const routeCtx = createRouteContext(routeContext as unknown as RouteContextPayload);
+export function createNavigationChrome(routeCtx: RouteContext, baseBindings: ChromeHostBindings) {
   const categoryOrder = routeCtx.getCategoryOrder().filter((match) => match !== "!");
   const pairs = new Map<
     string,
