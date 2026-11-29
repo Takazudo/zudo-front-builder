@@ -1,13 +1,14 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
+// @vitest-environment node
+// `@takazudo/zfb/content` — content views, providers and component overrides
+// (#4900). Every source here is an explicit provider; nothing reads the
+// filesystem.
 
 import { afterEach, beforeEach, describe, expect, it } from "vite-plus/test";
 
 import {
-  _relPathToSlug,
   ContentBlockquote,
   ContentCode,
+  ContentError,
   ContentH2,
   ContentH3,
   ContentH4,
@@ -17,362 +18,976 @@ import {
   ContentStrong,
   ContentTable,
   ContentUl,
+  contentRegionId,
+  createContentRuntime,
+  createHostRuntimeProvider,
+  createMemoryProvider,
+  createSnapshotProvider,
   defaultComponents,
-  getCollection,
-  getContentSnapshot,
-  getEntry,
   mergeMdxComponents,
-  parseFrontmatter,
-  setContentSnapshot,
+  renderStaticDocument,
 } from "../content.js";
-import type { MdxComponents, Snapshot } from "../content.js";
+import type {
+  ContentObservation,
+  ContentProps,
+  ContentProvider,
+  ContentRecord,
+  EntryRef,
+  MdxComponents,
+  MemoryEntry,
+  PreparedDocument,
+  SnapshotModule,
+  StaticDocument,
+} from "../content.js";
+import { jsx } from "../zudo-react/jsx-runtime.js";
+import { renderToString } from "../zudo-react/server.js";
 
-/**
- * Test-only handle on the `__zfb` bridge namespace. Mirrors the ambient
- * declaration the production renderer installs, narrowed to what these
- * tests touch (the `content.get(specifier)` lookup and the `mdxComponents`
- * global slot).
- */
-type TestBridge = {
-  __zfb?: {
-    content?: {
-      get(
-        specifier: string,
-      ): ((props: { components?: Record<string, unknown> }) => unknown) | undefined;
-    };
-    mdxComponents?: MdxComponents;
-  };
+type ZfbSlots = {
+  mdxComponents?: MdxComponents;
+  renderArtifacts?: boolean;
+  contentObserver?: (observation: ContentObservation) => void;
 };
+type TestGlobal = typeof globalThis & {
+  __zfb?: ZfbSlots;
+  __zfbHost?: { content?: (operation: string, payload: string) => Promise<string> };
+};
+const g = globalThis as TestGlobal;
 
-describe("parseFrontmatter", () => {
-  it("returns empty data and full body when no frontmatter is present", () => {
-    const { data, body } = parseFrontmatter("hello world\n");
-    expect(data).toEqual({});
-    expect(body).toBe("hello world\n");
-  });
-
-  it("parses simple key/value scalars", () => {
-    const raw = "---\ntitle: Hello\ndate: 2026-04-20\n---\nbody text\n";
-    const { data, body } = parseFrontmatter(raw);
-    expect(data).toEqual({ title: "Hello", date: "2026-04-20" });
-    expect(body).toBe("body text\n");
-  });
-
-  it("unwraps single- and double-quoted scalar values", () => {
-    const raw = ["---", 'title: "Hello, World"', "subtitle: 'with comma'", "---", "body"].join(
-      "\n",
-    );
-    const { data } = parseFrontmatter(raw);
-    expect(data["title"]).toBe("Hello, World");
-    expect(data["subtitle"]).toBe("with comma");
-  });
-
-  it("parses block-list arrays", () => {
-    const raw = ["---", "tags:", "  - intro", "  - framework", "---", ""].join("\n");
-    const { data } = parseFrontmatter(raw);
-    expect(data["tags"]).toEqual(["intro", "framework"]);
-  });
-
-  it("handles empty frontmatter (---\\n---\\nbody)", () => {
-    const raw = "---\n---\nbody text\n";
-    const { data, body } = parseFrontmatter(raw);
-    expect(data).toEqual({});
-    expect(body).toBe("body text\n");
-  });
-
-  it("accepts a closing fence at end-of-string with no trailing newline", () => {
-    const raw = "---\ntitle: Hello\n---";
-    const { data, body } = parseFrontmatter(raw);
-    expect(data).toEqual({ title: "Hello" });
-    expect(body).toBe("");
-  });
-
-  it("handles empty frontmatter terminated at end-of-string (---\\n---)", () => {
-    const raw = "---\n---";
-    const { data, body } = parseFrontmatter(raw);
-    expect(data).toEqual({});
-    expect(body).toBe("");
-  });
+let savedZfb: ZfbSlots | undefined;
+let savedHost: TestGlobal["__zfbHost"];
+beforeEach(() => {
+  savedZfb = g.__zfb;
+  savedHost = g.__zfbHost;
+  delete g.__zfb;
+  delete g.__zfbHost;
+});
+afterEach(() => {
+  if (savedZfb === undefined) delete g.__zfb;
+  else g.__zfb = savedZfb;
+  if (savedHost === undefined) delete g.__zfbHost;
+  else g.__zfbHost = savedHost;
 });
 
-describe("getCollection", () => {
-  let dir: string;
-  let prevRoot: string | undefined;
+function setSlots(slots: ZfbSlots): void {
+  g.__zfb = { ...g.__zfb, ...slots };
+}
 
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "zfb-content-"));
-    await mkdir(join(dir, "blog"), { recursive: true });
-    prevRoot = process.env["ZFB_CONTENT_ROOT"];
-    process.env["ZFB_CONTENT_ROOT"] = dir;
-  });
+/** Executable preparation that records the props it was rendered with. */
+function recordingDocument(seen: ContentProps[], html = "body"): PreparedDocument {
+  return {
+    kind: "executable",
+    component: (props) => {
+      seen.push(props);
+      return jsx("p", { children: html });
+    },
+    headings: [],
+  };
+}
 
-  afterEach(async () => {
-    if (prevRoot === undefined) {
-      delete process.env["ZFB_CONTENT_ROOT"];
-    } else {
-      process.env["ZFB_CONTENT_ROOT"] = prevRoot;
-    }
-    await rm(dir, { recursive: true, force: true });
-  });
+const paragraphDoc = (text: string): StaticDocument => ({
+  tags: ["p"],
+  components: [],
+  root: [[1, "p", null, text]],
+});
 
-  it("returns an empty array when the collection directory does not exist", async () => {
-    const items = await getCollection("does-not-exist");
-    expect(items).toEqual([]);
-  });
+async function expectContentError(promise: Promise<unknown>, code: string): Promise<ContentError> {
+  const error = await promise.then(
+    () => {
+      throw new Error(`expected ContentError ${code}, but the call resolved`);
+    },
+    (err: unknown) => err,
+  );
+  expect(error).toBeInstanceOf(ContentError);
+  expect((error as ContentError).code).toBe(code);
+  expect((error as ContentError).message).toContain(`[zfb content:${code}]`);
+  return error as ContentError;
+}
 
-  it("loads each .md file with parsed frontmatter and raw body", async () => {
-    await writeFile(
-      join(dir, "blog", "first.md"),
-      "---\ntitle: First\ndate: 2026-04-20\n---\nFirst body\n",
-      "utf8",
+function expectSyncContentError(fn: () => unknown, code: string): ContentError {
+  let caught: unknown;
+  try {
+    fn();
+  } catch (err) {
+    caught = err;
+  }
+  expect(caught).toBeInstanceOf(ContentError);
+  expect((caught as ContentError).code).toBe(code);
+  return caught as ContentError;
+}
+
+// ---------------------------------------------------------------------------
+// createContentRuntime
+// ---------------------------------------------------------------------------
+
+describe("createContentRuntime", () => {
+  it("rejects two providers with the same name", () => {
+    const error = expectSyncContentError(
+      () =>
+        createContentRuntime({
+          providers: [
+            createMemoryProvider({ name: "dup", collections: { a: [] } }),
+            createMemoryProvider({ name: "dup", collections: { b: [] } }),
+          ],
+        }),
+      "source-failed",
     );
-    await writeFile(
-      join(dir, "blog", "second.md"),
-      "---\ntitle: Second\ndate: 2026-04-21\ntags:\n  - a\n  - b\n---\nSecond body\n",
-      "utf8",
-    );
-
-    type Frontmatter = { title: string; date: string; tags?: string[] };
-    const items = await getCollection<Frontmatter>("blog");
-    const bySlug = new Map(items.map((entry) => [entry.slug, entry]));
-
-    expect(items).toHaveLength(2);
-    expect(bySlug.get("first")?.data.title).toBe("First");
-    expect(bySlug.get("first")?.body).toBe("First body\n");
-    expect(bySlug.get("second")?.data.tags).toEqual(["a", "b"]);
+    expect(error.message).toContain('"dup"');
   });
 
-  it("ignores files that do not end in .md", async () => {
-    await writeFile(join(dir, "blog", "ignore.txt"), "nope", "utf8");
-    await writeFile(join(dir, "blog", "real.md"), "---\ntitle: real\n---\nreal body\n", "utf8");
-    const items = await getCollection("blog");
-    expect(items.map((i) => i.slug)).toEqual(["real"]);
+  it("rejects a collection owned by two providers", () => {
+    const error = expectSyncContentError(
+      () =>
+        createContentRuntime({
+          providers: [
+            createMemoryProvider({ name: "one", collections: { posts: [] } }),
+            createMemoryProvider({ name: "two", collections: { posts: [] } }),
+          ],
+        }),
+      "source-failed",
+    );
+    expect(error.collection).toBe("posts");
+    expect(error.message).toContain('"one"');
+    expect(error.message).toContain('"two"');
   });
 
-  it("derives module_specifier as `mdx://<collection>/<slug>` for each entry", async () => {
-    await writeFile(join(dir, "blog", "alpha.md"), "---\ntitle: Alpha\n---\nalpha body\n", "utf8");
-    const items = await getCollection("blog");
-    expect(items[0]?.module_specifier).toBe("mdx://blog/alpha");
-  });
-
-  // BCI-6: recursive traversal
-  it("finds .md files in subdirectories (recursive traversal)", async () => {
-    await mkdir(join(dir, "blog", "2024"), { recursive: true });
-    await writeFile(join(dir, "blog", "top.md"), "---\ntitle: Top\n---\ntop body\n", "utf8");
-    await writeFile(
-      join(dir, "blog", "2024", "nested.md"),
-      "---\ntitle: Nested\n---\nnested body\n",
-      "utf8",
-    );
-
-    type Frontmatter = { title: string };
-    const items = await getCollection<Frontmatter>("blog");
-    const bySlug = new Map(items.map((e) => [e.slug, e]));
-
-    expect(items).toHaveLength(2);
-    expect(bySlug.get("top")?.data.title).toBe("Top");
-    expect(bySlug.get("2024/nested")?.data.title).toBe("Nested");
-  });
-
-  it("derives path-based slug and module_specifier for nested entries", async () => {
-    await mkdir(join(dir, "blog", "2024"), { recursive: true });
-    await writeFile(
-      join(dir, "blog", "2024", "hello.md"),
-      "---\ntitle: Hello\n---\nhello body\n",
-      "utf8",
-    );
-    const items = await getCollection("blog");
-    expect(items[0]?.slug).toBe("2024/hello");
-    expect(items[0]?.module_specifier).toBe("mdx://blog/2024/hello");
-  });
-
-  it("skips hidden directories during recursive traversal", async () => {
-    await mkdir(join(dir, "blog", ".hidden"), { recursive: true });
-    await writeFile(
-      join(dir, "blog", ".hidden", "secret.md"),
-      "---\ntitle: Secret\n---\nhidden\n",
-      "utf8",
-    );
-    await writeFile(
-      join(dir, "blog", "visible.md"),
-      "---\ntitle: Visible\n---\nvisible body\n",
-      "utf8",
-    );
-    const items = await getCollection("blog");
-    expect(items.map((i) => i.slug)).toEqual(["visible"]);
+  it("exposes a frozen copy of the provider list", () => {
+    const provider = createMemoryProvider({ collections: { a: [] } });
+    const input = [provider];
+    const runtime = createContentRuntime({ providers: input });
+    input.push(createMemoryProvider({ name: "late", collections: { b: [] } }));
+    expect(runtime.providers).toEqual([provider]);
+    expect(Object.isFrozen(runtime.providers)).toBe(true);
   });
 });
 
 // ---------------------------------------------------------------------------
-// `_relPathToSlug` — slug derivation portability.
-//
-// Slugs are URL-flavored identifiers, so a nested entry must produce the
-// same `2024/hello` form regardless of host OS. The body of getCollection
-// runs `_relPathToSlug(relative(dir, fullPath))`; these tests pin the
-// helper directly so the Windows behaviour can be verified on a POSIX
-// host without a real Windows runner.
+// Views: revision binding, immutability, references
 // ---------------------------------------------------------------------------
 
-describe("_relPathToSlug", () => {
-  it("strips the .md extension for a top-level file", () => {
-    expect(_relPathToSlug("hello.md")).toBe("hello");
+describe("ContentView", () => {
+  it("captures a new view on each call, bound to the sources' current revisions", async () => {
+    const posts = createMemoryProvider({
+      name: "posts-src",
+      collections: { posts: [{ id: "a", data: { title: "A" } }] },
+    });
+    const pages = createMemoryProvider({ name: "pages-src", collections: { pages: [] } });
+    const runtime = createContentRuntime({ providers: [posts, pages] });
+
+    const first = await runtime.view();
+    const second = await runtime.view();
+    expect(first).not.toBe(second);
+    expect(first.revision).toBe("posts-src@m1;pages-src@m1");
+    expect(second.revision).toBe(first.revision);
+
+    expect(first.sources()).toEqual([
+      { name: "posts-src", lifetime: "snapshot", revision: "m1", collections: ["posts"] },
+      { name: "pages-src", lifetime: "snapshot", revision: "m1", collections: ["pages"] },
+    ]);
+    expect(Object.isFrozen(first.sources())).toBe(true);
+    expect(Object.isFrozen(first.sources()[0])).toBe(true);
+    expect(Object.isFrozen(first)).toBe(true);
+
+    posts.commit({ posts: [{ id: "b", data: { title: "B" } }] });
+    const third = await runtime.view();
+    expect(third.revision).toBe("posts-src@m2;pages-src@m1");
+
+    // The earlier view keeps the generation it captured.
+    expect((await first.list("posts")).map((m) => m.id)).toEqual(["a"]);
+    expect((await third.list("posts")).map((m) => m.id)).toEqual(["b"]);
   });
 
-  it("uses forward slashes for a POSIX-flavored nested path", () => {
-    expect(_relPathToSlug("2024/hello.md")).toBe("2024/hello");
+  it("returns frozen metadata with frozen data and branded, frozen references", async () => {
+    const runtime = createContentRuntime({
+      providers: [
+        createMemoryProvider({
+          collections: {
+            posts: [
+              {
+                id: "hello",
+                data: { title: "Hello", tags: ["a"], nested: { n: 1 } },
+                format: "mdx",
+                path: "2026/hello.mdx",
+              },
+            ],
+          },
+        }),
+      ],
+    });
+    const view = await runtime.view();
+    const list = await view.list<"posts", { title: string; tags: string[]; nested: { n: number } }>(
+      "posts",
+    );
+    expect(Object.isFrozen(list)).toBe(true);
+    const [meta] = list;
+    if (meta === undefined) throw new Error("missing entry");
+    expect(meta).toMatchObject({
+      collection: "posts",
+      id: "hello",
+      format: "mdx",
+      path: "2026/hello.mdx",
+      digest: "memory:m1:hello",
+      data: { title: "Hello", tags: ["a"], nested: { n: 1 } },
+    });
+    expect(Object.isFrozen(meta)).toBe(true);
+    expect(Object.isFrozen(meta.data)).toBe(true);
+    expect(Object.isFrozen(meta.data.tags)).toBe(true);
+    expect(Object.isFrozen(meta.data.nested)).toBe(true);
+
+    expect(Object.isFrozen(meta.ref)).toBe(true);
+    expect({ ...meta.ref }).toEqual({ collection: "posts", id: "hello", revision: "m1" });
+    // The brand is non-enumerable, so a JSON round trip drops it.
+    expect(JSON.parse(JSON.stringify(meta.ref))).toEqual({
+      collection: "posts",
+      id: "hello",
+      revision: "m1",
+    });
   });
 
-  it("normalises Windows backslashes to forward slashes", () => {
-    // Even when the host's path.sep is "/", a stray backslash from a
-    // misbehaving `path.relative` should not leak into the slug.
-    expect(_relPathToSlug("2024\\hello.md")).toBe("2024/hello");
+  it("keeps list arrays identity-stable per revision and collection", async () => {
+    const provider = createMemoryProvider({ collections: { posts: [{ id: "a" }] } });
+    const runtime = createContentRuntime({ providers: [provider] });
+    const one = await runtime.view();
+    const two = await runtime.view();
+    expect(await one.list("posts")).toBe(await one.list("posts"));
+    expect(await one.list("posts")).toBe(await two.list("posts"));
+    expect(await one.get("posts", "a")).toBe((await one.list("posts"))[0]);
+
+    provider.commit({ posts: [{ id: "a" }] });
+    const three = await runtime.view();
+    expect(await three.list("posts")).not.toBe(await one.list("posts"));
   });
 
-  it("handles a deeply-nested Windows-flavored path", () => {
-    expect(_relPathToSlug("a\\b\\c\\d.md")).toBe("a/b/c/d");
+  it("rejects references that list()/get() did not mint", async () => {
+    const runtime = createContentRuntime({
+      providers: [
+        createMemoryProvider({
+          collections: { posts: [{ id: "a", raw: "x", prepared: recordingDocument([]) }] },
+        }),
+      ],
+    });
+    const view = await runtime.view();
+    const forged = { collection: "posts", id: "a", revision: "m1" } as unknown as EntryRef;
+    await expectContentError(view.prepare(forged), "ref-mismatch");
+    await expectContentError(view.readSource(forged), "ref-mismatch");
+    const roundTripped = JSON.parse(JSON.stringify((await view.list("posts"))[0]?.ref)) as EntryRef;
+    await expectContentError(view.prepare(roundTripped), "ref-mismatch");
   });
 
-  it("returns the input unchanged when there is no .md extension", () => {
-    // `getCollection` filters to `.md` before reaching this helper, but
-    // the function should still be total — pin the no-extension behaviour
-    // so future refactors don't accidentally swallow the trailing chars.
-    expect(_relPathToSlug("notes")).toBe("notes");
+  it("rejects a reference from an earlier revision after a memory commit", async () => {
+    const provider = createMemoryProvider({
+      collections: { posts: [{ id: "a", raw: "old", prepared: recordingDocument([]) }] },
+    });
+    const runtime = createContentRuntime({ providers: [provider] });
+    const before = await runtime.view();
+    const [oldMeta] = await before.list("posts");
+    if (oldMeta === undefined) throw new Error("missing entry");
+
+    provider.commit({ posts: [{ id: "a", raw: "new", prepared: recordingDocument([]) }] });
+    const after = await runtime.view();
+    const prepareError = await expectContentError(after.prepare(oldMeta.ref), "ref-mismatch");
+    expect(prepareError.collection).toBe("posts");
+    expect(prepareError.id).toBe("a");
+    expect(prepareError.message).toContain("m1");
+    expect(prepareError.message).toContain("m2");
+    await expectContentError(after.readSource(oldMeta.ref), "ref-mismatch");
+
+    // The view that minted the reference still serves it.
+    expect((await before.readSource(oldMeta.ref)).raw).toBe("old");
+    const [newMeta] = await after.list("posts");
+    if (newMeta === undefined) throw new Error("missing entry");
+    expect((await after.readSource(newMeta.ref)).raw).toBe("new");
   });
 });
 
 // ---------------------------------------------------------------------------
-// CollectionEntry.Content — bridge contract tests.
-//
-// The bridge contract: at call time, `Content` consults
-// `globalThis.__zfb?.content?.get(entry.module_specifier)`. If the bridge
-// returns a function, that function is invoked with `props` and its result
-// returned verbatim. Otherwise we fall back to a marked `<pre>` block.
+// list/get are metadata-only
 // ---------------------------------------------------------------------------
 
-describe("CollectionEntry.Content", () => {
-  let dir: string;
-  let prevRoot: string | undefined;
-  let prevBridge: TestBridge["__zfb"];
+describe("list/get never prepare", () => {
+  it("memory provider: list and get leave prepareCount at zero", async () => {
+    const provider = createMemoryProvider({
+      collections: {
+        posts: [
+          { id: "b", data: { title: "B" }, prepared: recordingDocument([]) },
+          { id: "a", data: { title: "A" }, prepared: recordingDocument([]) },
+        ],
+      },
+    });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const metas = await view.list("posts");
+    // The memory provider lists in id order.
+    expect(metas.map((m) => m.id)).toEqual(["a", "b"]);
+    expect((await view.get("posts", "b"))?.data).toEqual({ title: "B" });
+    expect(await view.get("posts", "missing")).toBeUndefined();
+    expect(provider.prepareCount).toBe(0);
 
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "zfb-content-"));
-    await mkdir(join(dir, "blog"), { recursive: true });
-    prevRoot = process.env["ZFB_CONTENT_ROOT"];
-    process.env["ZFB_CONTENT_ROOT"] = dir;
-    // Snapshot whatever __zfb may already exist on the global so we can
-    // restore it after the test installs / removes its own.
-    prevBridge = (globalThis as unknown as TestBridge).__zfb;
-    delete (globalThis as unknown as TestBridge).__zfb;
+    await view.prepare((metas[0] as (typeof metas)[number]).ref);
+    expect(provider.prepareCount).toBe(1);
   });
 
-  afterEach(async () => {
-    if (prevRoot === undefined) {
-      delete process.env["ZFB_CONTENT_ROOT"];
-    } else {
-      process.env["ZFB_CONTENT_ROOT"] = prevRoot;
-    }
-    if (prevBridge === undefined) {
-      delete (globalThis as unknown as TestBridge).__zfb;
-    } else {
-      (globalThis as unknown as TestBridge).__zfb = prevBridge;
-    }
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it("falls back to a marked <pre> block when the bridge is absent", async () => {
-    await writeFile(
-      join(dir, "blog", "post.md"),
-      "---\ntitle: Bridgeless\n---\nfallback body line\n",
-      "utf8",
-    );
-    const [entry] = await getCollection("blog");
-    expect(entry).toBeDefined();
-    const node = entry?.Content({});
-    expect(node?.type).toBe("pre");
-    expect(node?.props["data-zfb-content-fallback"]).toBe("");
-    const children = node?.props.children;
-    expect(typeof children).toBe("string");
-    expect(children as string).toContain("[zfb fallback render]");
-    // The marker is the leading line so unstyled environments still surface
-    // it before the body content.
-    expect((children as string).startsWith("[zfb fallback render]\n")).toBe(true);
-    expect(children as string).toContain("fallback body line");
-  });
-
-  it("falls back when the bridge is present but returns undefined for the specifier", async () => {
-    await writeFile(
-      join(dir, "blog", "lonely.md"),
-      "---\ntitle: Lonely\n---\nlonely body\n",
-      "utf8",
-    );
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get(_specifier: string) {
-          return undefined;
+  it("snapshot provider: list and get load no module and resolve no document", async () => {
+    let loads = 0;
+    const provider = createSnapshotProvider({
+      revision: "build-1",
+      collections: {
+        posts: [
+          { id: "z", data: { title: "Z" }, format: "mdx", path: "z.mdx", digest: "sha256:z" },
+          { id: "a", data: { title: "A" }, format: "md", path: "a.md", digest: "sha256:a" },
+        ],
+      },
+      sources: { posts: { z: "z", a: "a" } },
+      documents: { posts: { a: { document: paragraphDoc("A"), headings: [] } } },
+      modules: {
+        posts: {
+          z: () => {
+            loads += 1;
+            return { default: () => jsx("p", { children: "Z" }) };
+          },
         },
       },
-    };
-    const [entry] = await getCollection("blog");
-    const node = entry?.Content({});
-    expect(node?.type).toBe("pre");
-    expect(node?.props["data-zfb-content-fallback"]).toBe("");
-    expect(node?.props.children as string).toContain("[zfb fallback render]");
-    expect(node?.props.children as string).toContain("lonely body");
+    });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    // Snapshot order is the embedded index order, not re-sorted.
+    expect((await view.list("posts")).map((m) => m.id)).toEqual(["z", "a"]);
+    expect((await view.get("posts", "a"))?.digest).toBe("sha256:a");
+    expect(view.sources()).toEqual([
+      { name: "files", lifetime: "snapshot", revision: "build-1", collections: ["posts"] },
+    ]);
+    expect(provider.counters).toEqual({ staticPrepares: 0, executablePrepares: 0 });
+    expect(loads).toBe(0);
   });
 
-  it("delegates to the bridge component with merged components (per-call wins over defaults)", async () => {
-    await writeFile(
-      join(dir, "blog", "wired.md"),
-      "---\ntitle: Wired\n---\nignored when bridge active\n",
-      "utf8",
-    );
-    const calls: Array<{ specifier: string; props: { components?: Record<string, unknown> } }> = [];
-    const sentinel = { type: "section", props: { children: "rendered-by-bridge" }, key: null };
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get(specifier: string) {
-          return (props) => {
-            calls.push({ specifier, props });
-            return sentinel;
-          };
+  it("throws unknown-collection for a collection no source owns", async () => {
+    const view = await createContentRuntime({
+      providers: [createMemoryProvider({ collections: { posts: [] } })],
+    }).view();
+    const error = await expectContentError(view.list("nope"), "unknown-collection");
+    expect(error.collection).toBe("nope");
+    expect(error.message).toContain("known: posts");
+    await expectContentError(view.get("nope", "x"), "unknown-collection");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// prepare: representations, caching, failures
+// ---------------------------------------------------------------------------
+
+describe("prepare", () => {
+  function snapshotFixture(loader: () => SnapshotModule | Promise<SnapshotModule>) {
+    const records: ContentRecord[] = [
+      { id: "plain", data: { title: "Plain" }, format: "md", path: "plain.md", digest: "sha256:1" },
+      { id: "rich", data: { title: "Rich" }, format: "mdx", path: "rich.mdx", digest: "sha256:2" },
+      { id: "broken", data: {}, format: "mdx", path: "broken.mdx", digest: "sha256:3" },
+    ];
+    return createSnapshotProvider({
+      revision: "r1",
+      collections: { posts: records },
+      sources: { posts: { plain: "plain", rich: "rich", broken: "broken" } },
+      documents: {
+        posts: {
+          plain: {
+            document: {
+              tags: ["h2", "p"],
+              components: [],
+              root: [
+                [1, "h2", { id: "intro" }, "Intro"],
+                [1, "p", null, "Hello ", [3, "em", null, "world"]],
+              ],
+            },
+            headings: [{ depth: 2, text: "Intro", slug: "intro" }],
+          },
         },
       },
-    };
-    const [entry] = await getCollection("blog");
-    expect(entry?.module_specifier).toBe("mdx://blog/wired");
-    function CustomH1() {}
-    const overrides = { h1: CustomH1 };
-    const node = entry?.Content({ components: overrides });
-    // The bridge return value is passed through verbatim.
-    expect(node).toBe(sentinel);
-    // The bridge was consulted with the entry's module_specifier.
-    expect(calls).toHaveLength(1);
-    expect(calls[0]?.specifier).toBe("mdx://blog/wired");
-    // Per-call components win over defaultComponents (h1 not in defaults).
-    const merged = calls[0]?.props.components;
-    expect(merged?.["h1"]).toBe(CustomH1);
-    // defaultComponents entries are present in the merged map.
-    expect(merged?.["h2"]).toBe(defaultComponents.h2);
-    expect(merged?.["p"]).toBe(defaultComponents.p);
+      modules: { posts: { rich: loader } },
+    });
+  }
+
+  it("prepares the static representation without loading a module", async () => {
+    const provider = snapshotFixture(() => {
+      throw new Error("must not load");
+    });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const meta = await view.get("posts", "plain");
+    if (meta === undefined) throw new Error("missing");
+    const prepared = await view.prepare(meta.ref);
+    expect(prepared.representation).toBe("static");
+    expect(prepared.meta).toBe(meta);
+    expect(prepared.headings).toEqual([{ depth: 2, text: "Intro", slug: "intro" }]);
+    expect(Object.isFrozen(prepared)).toBe(true);
+    expect(Object.isFrozen(prepared.headings)).toBe(true);
+    expect(provider.counters).toEqual({ staticPrepares: 1, executablePrepares: 0 });
+
+    // `Content` is synchronous and returns a renderable description.
+    const element = prepared.Content();
+    expect(element).not.toBeInstanceOf(Promise);
+    expect(renderToString(element)).toBe('<h2 id="intro">Intro</h2><p>Hello <em>world</em></p>');
   });
 
-  it("re-consults the bridge on every call (late-installed bridge wins)", async () => {
-    await writeFile(join(dir, "blog", "late.md"), "---\ntitle: Late\n---\nlate body\n", "utf8");
-    const [entry] = await getCollection("blog");
-    // First call: no bridge → fallback.
-    const before = entry?.Content({});
-    expect(before?.type).toBe("pre");
+  it("prepares the executable representation by loading the entry's module once", async () => {
+    let loads = 0;
+    const provider = snapshotFixture(() => {
+      loads += 1;
+      return {
+        default: (props) => jsx("div", { "data-has-components": String(!!props.components) }),
+        headings: [{ depth: 2, text: "Rich", slug: "rich" }],
+      };
+    });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const meta = await view.get("posts", "rich");
+    if (meta === undefined) throw new Error("missing");
+    expect(loads).toBe(0);
+    const first = await view.prepare(meta.ref);
+    const second = await view.prepare(meta.ref);
+    expect(second).toBe(first);
+    expect(loads).toBe(1);
+    expect(first.representation).toBe("executable");
+    expect(first.headings).toEqual([{ depth: 2, text: "Rich", slug: "rich" }]);
+    expect(provider.counters).toEqual({ staticPrepares: 0, executablePrepares: 1 });
+    expect(renderToString(first.Content())).toBe('<div data-has-components="true"></div>');
 
-    // Install the bridge after the entry was constructed.
-    const sentinel = { type: "article", props: {}, key: null };
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get: () => () => sentinel,
+    // Another view over the same generation reuses the prepared entry.
+    const other = await createContentRuntime({ providers: [provider] }).view();
+    expect(await other.prepare(meta.ref)).toBe(first);
+    expect(loads).toBe(1);
+  });
+
+  it("fails with prepare-failed when an entry has no prepared representation", async () => {
+    const provider = snapshotFixture(() => ({ default: () => null }));
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const meta = await view.get("posts", "broken");
+    if (meta === undefined) throw new Error("missing");
+    const error = await expectContentError(view.prepare(meta.ref), "prepare-failed");
+    expect(error.collection).toBe("posts");
+    expect(error.id).toBe("broken");
+    expect(error.message).toContain("build diagnostics");
+  });
+
+  it("wraps a loader failure in prepare-failed with its cause, and retries later", async () => {
+    let attempts = 0;
+    const boom = new Error("module evaluation exploded");
+    const provider = snapshotFixture(() => {
+      attempts += 1;
+      if (attempts === 1) throw boom;
+      return { default: () => jsx("p", { children: "recovered" }) };
+    });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const meta = await view.get("posts", "rich");
+    if (meta === undefined) throw new Error("missing");
+    const error = await expectContentError(view.prepare(meta.ref), "prepare-failed");
+    expect(error.cause).toBe(boom);
+    expect(error.message).toContain("posts/rich");
+    expect(error.message).toContain("module evaluation exploded");
+
+    // A failed preparation is not cached.
+    const prepared = await view.prepare(meta.ref);
+    expect(attempts).toBe(2);
+    expect(renderToString(prepared.Content())).toBe("<p>recovered</p>");
+  });
+
+  it("memory provider: an entry without a prepared document fails with prepare-failed", async () => {
+    const provider = createMemoryProvider({ collections: { posts: [{ id: "a" }] } });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const [meta] = await view.list("posts");
+    if (meta === undefined) throw new Error("missing");
+    await expectContentError(view.prepare(meta.ref), "prepare-failed");
+    await expectContentError(view.prepare(meta.ref), "prepare-failed");
+    expect(provider.prepareCount).toBe(2);
+  });
+
+  it("bounds the prepared-entry cache of one generation", async () => {
+    const count = 257;
+    const entries: MemoryEntry[] = Array.from({ length: count }, (_, i) => ({
+      id: `e${String(i).padStart(3, "0")}`,
+      prepared: recordingDocument([]),
+    }));
+    const provider = createMemoryProvider({ collections: { posts: entries } });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const metas = await view.list("posts");
+    for (const meta of metas) await view.prepare(meta.ref);
+    expect(provider.prepareCount).toBe(count);
+
+    // The newest entry is still cached; the oldest was evicted.
+    await view.prepare((metas[count - 1] as (typeof metas)[number]).ref);
+    expect(provider.prepareCount).toBe(count);
+    await view.prepare((metas[0] as (typeof metas)[number]).ref);
+    expect(provider.prepareCount).toBe(count + 1);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Component-map precedence through Content
+// ---------------------------------------------------------------------------
+
+describe("Content component precedence", () => {
+  async function preparedWith(document: PreparedDocument) {
+    const view = await createContentRuntime({
+      providers: [
+        createMemoryProvider({ collections: { posts: [{ id: "a", prepared: document }] } }),
+      ],
+    }).view();
+    const [meta] = await view.list("posts");
+    if (meta === undefined) throw new Error("missing");
+    return view.prepare(meta.ref);
+  }
+
+  it("passes exactly defaultComponents when no global slot or per-call map is set", async () => {
+    const seen: ContentProps[] = [];
+    const prepared = await preparedWith(recordingDocument(seen));
+    prepared.Content();
+    expect(seen).toHaveLength(1);
+    const merged = seen[0]?.components ?? {};
+    expect(Object.keys(merged).sort()).toEqual(Object.keys(defaultComponents).sort());
+    for (const [key, value] of Object.entries(defaultComponents)) expect(merged[key]).toBe(value);
+  });
+
+  it("layers defaultComponents → globalThis.__zfb.mdxComponents → per-call components", async () => {
+    function GlobalH2() {}
+    function GlobalP() {}
+    function PerCallH2() {}
+    const seen: ContentProps[] = [];
+    const prepared = await preparedWith(recordingDocument(seen));
+    setSlots({ mdxComponents: { h2: GlobalH2, p: GlobalP } });
+    prepared.Content({ components: { h2: PerCallH2 } });
+    const merged = seen[0]?.components ?? {};
+    expect(merged["h2"]).toBe(PerCallH2);
+    expect(merged["p"]).toBe(GlobalP);
+    expect(merged["h3"]).toBe(defaultComponents.h3);
+  });
+
+  it("reads the global slot at render time, not at preparation time", async () => {
+    function LateH2() {}
+    const seen: ContentProps[] = [];
+    const prepared = await preparedWith(recordingDocument(seen));
+    prepared.Content();
+    setSlots({ mdxComponents: { h2: LateH2 } });
+    prepared.Content();
+    expect(seen[0]?.components?.["h2"]).toBe(defaultComponents.h2);
+    expect(seen[1]?.components?.["h2"]).toBe(LateH2);
+  });
+
+  it("applies the same precedence to the static representation", async () => {
+    const prepared = await preparedWith({
+      kind: "static",
+      document: {
+        tags: ["h2", "p"],
+        components: [],
+        root: [
+          [1, "h2", null, "Title"],
+          [1, "p", null, "Text"],
+        ],
+      },
+      headings: [],
+    });
+    const plain = renderToString(prepared.Content());
+    expect(plain).toBe("<h2>Title</h2><p>Text</p>");
+
+    setSlots({
+      mdxComponents: {
+        h2: (props: { children?: unknown }) =>
+          jsx("h2", { class: "global", children: props.children }),
+        p: (props: { children?: unknown }) =>
+          jsx("p", { class: "global", children: props.children }),
+      },
+    });
+    const html = renderToString(
+      prepared.Content({
+        components: {
+          p: (props: { children?: unknown }) =>
+            jsx("p", { class: "per-call", children: props.children }),
+        },
+      }),
+    );
+    expect(html).toBe('<h2 class="global">Title</h2><p class="per-call">Text</p>');
+  });
+
+  it("requires PascalCase components in a static document and resolves them from any layer", async () => {
+    const prepared = await preparedWith({
+      kind: "static",
+      document: {
+        tags: [],
+        components: ["Note"],
+        root: [[2, "Note", { kind: "info" }, "Careful"]],
+      },
+      headings: [],
+    });
+    expect(() => prepared.Content()).toThrow(
+      "MDX requires `Note` to be passed via the `components` prop",
+    );
+
+    const Note = (props: { kind?: string; children?: unknown }) =>
+      jsx("aside", { "data-kind": props.kind, children: props.children });
+    setSlots({ mdxComponents: { Note } });
+    expect(renderToString(prepared.Content())).toBe('<aside data-kind="info">Careful</aside>');
+  });
+
+  it("wraps the region in content://<collection>/<id> sentinels when renderArtifacts is on", async () => {
+    const prepared = await preparedWith(recordingDocument([], "region"));
+    expect(contentRegionId("posts", "a")).toBe("content://posts/a");
+    expect(renderToString(prepared.Content())).toBe("<p>region</p>");
+    setSlots({ renderArtifacts: true });
+    expect(renderToString(prepared.Content())).toBe(
+      '<template data-zfb-render-region="start" data-zfb-region-id="content://posts/a"></template>' +
+        "<p>region</p>" +
+        '<template data-zfb-render-region="end" data-zfb-region-id="content://posts/a"></template>',
+    );
+  });
+});
+
+describe("renderStaticDocument", () => {
+  it("renders fragments, literal tags and nested children", () => {
+    const document: StaticDocument = {
+      tags: ["ul", "li"],
+      components: [],
+      root: [
+        [0, "", null, [1, "ul", null, [1, "li", null, "one"], [1, "li", null, "two"]]],
+        [3, "hr", null],
+      ],
+    };
+    expect(renderToString(renderStaticDocument(document, {}) as never)).toBe(
+      "<ul><li>one</li><li>two</li></ul><hr>",
+    );
+  });
+
+  it("routes only kind-1 tags through the component map", () => {
+    const document: StaticDocument = {
+      tags: ["p"],
+      components: [],
+      root: [
+        [1, "p", null, "mapped"],
+        [3, "p", null, "literal"],
+      ],
+    };
+    const components = {
+      p: (props: { children?: unknown }) => jsx("p", { class: "x", children: props.children }),
+    };
+    expect(renderToString(renderStaticDocument(document, { components }) as never)).toBe(
+      '<p class="x">mapped</p><p>literal</p>',
+    );
+  });
+});
+
+// ---------------------------------------------------------------------------
+// readSource
+// ---------------------------------------------------------------------------
+
+describe("readSource", () => {
+  it("snapshot provider returns raw text and the body without frontmatter, without preparing", async () => {
+    const raw = "---\ntitle: Hello\n---\n# Heading\n\nBody text.\n";
+    const provider = createSnapshotProvider({
+      revision: "r1",
+      collections: {
+        posts: [
+          { id: "hello", data: { title: "Hello" }, format: "md", path: "hello.md", digest: "d" },
+          { id: "bom", data: {}, format: "md", path: "bom.md", digest: "d" },
+          { id: "bare", data: {}, format: "md", path: "bare.md", digest: "d" },
+          { id: "orphan", data: {}, format: "md", path: "orphan.md", digest: "d" },
+        ],
+      },
+      sources: {
+        posts: {
+          hello: raw,
+          bom: "﻿---\r\ntitle: B\r\n---\r\nbody\r\n",
+          bare: "no frontmatter\n",
+        },
+      },
+    });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const meta = await view.get("posts", "hello");
+    if (meta === undefined) throw new Error("missing");
+    const source = await view.readSource(meta.ref);
+    expect(source).toEqual({ ref: meta.ref, format: "md", raw, body: "# Heading\n\nBody text.\n" });
+    expect(source.ref).toBe(meta.ref);
+    expect(Object.isFrozen(source)).toBe(true);
+
+    const bom = await view.get("posts", "bom");
+    expect((await view.readSource((bom as NonNullable<typeof bom>).ref)).body).toBe("body\r\n");
+    const bare = await view.get("posts", "bare");
+    expect((await view.readSource((bare as NonNullable<typeof bare>).ref)).body).toBe(
+      "no frontmatter\n",
+    );
+
+    // An indexed entry without stored source text is entry-not-found.
+    const orphan = await view.get("posts", "orphan");
+    const error = await expectContentError(
+      view.readSource((orphan as NonNullable<typeof orphan>).ref),
+      "entry-not-found",
+    );
+    expect(error.id).toBe("orphan");
+    expect(provider.counters).toEqual({ staticPrepares: 0, executablePrepares: 0 });
+  });
+
+  it("memory provider returns raw and body as given, defaulting body to raw", async () => {
+    const provider = createMemoryProvider({
+      collections: {
+        notes: [
+          { id: "a", raw: "---\nx: 1\n---\nA", body: "A", format: "mdx" },
+          { id: "b", raw: "plain B" },
+          { id: "c" },
+        ],
+      },
+    });
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const read = async (id: string) => {
+      const meta = await view.get("notes", id);
+      if (meta === undefined) throw new Error(`missing ${id}`);
+      return view.readSource(meta.ref);
+    };
+    expect(await read("a")).toMatchObject({ raw: "---\nx: 1\n---\nA", body: "A", format: "mdx" });
+    expect(await read("b")).toMatchObject({ raw: "plain B", body: "plain B", format: "md" });
+    expect(await read("c")).toMatchObject({ raw: "", body: "" });
+    expect(provider.prepareCount).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Source failures and lifetimes
+// ---------------------------------------------------------------------------
+
+describe("source failures and lifetimes", () => {
+  it("reports a source whose open() throws as source-failed on read, keeping other sources", async () => {
+    const failing: ContentProvider = {
+      name: "flaky",
+      lifetime: "snapshot",
+      collections: ["broken"],
+      open() {
+        throw new Error("disk on fire");
       },
     };
-    // Second call: bridge present → delegates.
-    const after = entry?.Content({});
-    expect(after).toBe(sentinel);
+    const healthy = createMemoryProvider({ name: "ok", collections: { posts: [{ id: "a" }] } });
+    const view = await createContentRuntime({ providers: [failing, healthy] }).view();
+    expect(view.revision).toBe("flaky@!source-failed;ok@m1");
+    const error = await expectContentError(view.list("broken"), "source-failed");
+    expect(error.message).toContain("disk on fire");
+    expect(error.cause).toBeInstanceOf(Error);
+    expect((await view.list("posts")).map((m) => m.id)).toEqual(["a"]);
+  });
+
+  it("propagates a ContentError thrown by open() unchanged", async () => {
+    const original = new ContentError("revision-retired", "generation evicted");
+    const provider: ContentProvider = {
+      name: "host",
+      lifetime: "snapshot",
+      collections: ["docs"],
+      open: () => Promise.reject(original),
+    };
+    const view = await createContentRuntime({ providers: [provider] }).view();
+    const caught = await view.list("docs").catch((err: unknown) => err);
+    expect(caught).toBe(original);
+  });
+
+  it("rejects runtime sources in a view captured with allowRuntime: false", async () => {
+    let opens = 0;
+    const live = createMemoryProvider({
+      name: "live",
+      lifetime: "runtime",
+      collections: { drafts: [{ id: "d" }] },
+    });
+    const counted: ContentProvider = {
+      name: live.name,
+      lifetime: live.lifetime,
+      collections: live.collections,
+      open: () => {
+        opens += 1;
+        return live.open();
+      },
+    };
+    const files = createMemoryProvider({ name: "files", collections: { posts: [{ id: "p" }] } });
+    const runtime = createContentRuntime({ providers: [counted, files] });
+
+    const prerendered = await runtime.view({ allowRuntime: false });
+    expect(opens).toBe(0);
+    expect(prerendered.revision).toBe("live@!unsupported-source;files@m1");
+    expect(prerendered.sources()[0]).toMatchObject({
+      name: "live",
+      lifetime: "runtime",
+      revision: "!unsupported-source",
+    });
+    const error = await expectContentError(prerendered.list("drafts"), "unsupported-source");
+    expect(error.message).toContain("prerender = false");
+    await expectContentError(prerendered.get("drafts", "d"), "unsupported-source");
+    // Snapshot collections stay readable in the same view.
+    expect((await prerendered.list("posts")).map((m) => m.id)).toEqual(["p"]);
+
+    const requestTime = await runtime.view();
+    expect(opens).toBe(1);
+    expect((await requestTime.list("drafts")).map((m) => m.id)).toEqual(["d"]);
+    expect(requestTime.sources()[0]?.lifetime).toBe("runtime");
+  });
+
+  it("memory provider validates its input", () => {
+    expectSyncContentError(
+      () => createMemoryProvider({ collections: { posts: [{ id: "a" }, { id: "a" }] } }),
+      "source-failed",
+    );
+    const provider = createMemoryProvider({ collections: { posts: [] } });
+    expectSyncContentError(() => provider.commit({ other: [] }), "source-failed");
+    // A rejected commit leaves the current generation in place.
+    expect(provider.commit({ posts: [{ id: "x" }] })).toMatch(/^m\d+$/);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Dev provenance observer
+// ---------------------------------------------------------------------------
+
+describe("content observer", () => {
+  it("reports list, get, prepare and source reads", async () => {
+    const observations: ContentObservation[] = [];
+    setSlots({ contentObserver: (o) => observations.push(o) });
+    const view = await createContentRuntime({
+      providers: [
+        createMemoryProvider({
+          name: "mem",
+          collections: { posts: [{ id: "a", raw: "A", prepared: recordingDocument([]) }] },
+        }),
+      ],
+    }).view();
+    const metas = await view.list("posts");
+    await view.get("posts", "a");
+    await view.get("posts", "missing");
+    const ref = (metas[0] as (typeof metas)[number]).ref;
+    await view.prepare(ref);
+    await view.prepare(ref);
+    await view.readSource(ref);
+    const base = { source: "mem", lifetime: "snapshot", collection: "posts" } as const;
+    expect(observations).toEqual([
+      { kind: "list", ...base },
+      { kind: "get", ...base, id: "a" },
+      { kind: "get", ...base, id: "missing" },
+      { kind: "prepare", ...base, id: "a" },
+      { kind: "prepare", ...base, id: "a" },
+      { kind: "source", ...base, id: "a" },
+    ]);
+  });
+
+  it("does not report reads that fail before resolving a source", async () => {
+    const observations: ContentObservation[] = [];
+    setSlots({ contentObserver: (o) => observations.push(o) });
+    const view = await createContentRuntime({
+      providers: [createMemoryProvider({ collections: { posts: [] } })],
+    }).view();
+    await view.list("unknown").catch(() => undefined);
+    expect(observations).toEqual([]);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Native runtime provider protocol
+// ---------------------------------------------------------------------------
+
+describe("createHostRuntimeProvider", () => {
+  type Call = { operation: string; payload: Record<string, unknown> };
+
+  function installHost(
+    respond: (operation: string, payload: Record<string, unknown>) => unknown,
+  ): Call[] {
+    const calls: Call[] = [];
+    g.__zfbHost = {
+      content: async (operation, payload) => {
+        const parsed = JSON.parse(payload) as Record<string, unknown>;
+        calls.push({ operation, payload: parsed });
+        return JSON.stringify(respond(operation, parsed));
+      },
+    };
+    return calls;
+  }
+
+  const record: ContentRecord = {
+    id: "intro",
+    data: { title: "Intro" },
+    format: "md",
+    path: "intro.md",
+    digest: "sha256:abc",
+  };
+
+  it("opens, prepares and reads through globalThis.__zfbHost.content(op, json)", async () => {
+    let revision = "g1";
+    const calls = installHost((operation, payload) => {
+      if (operation === "open") {
+        return { ok: true, value: { revision, collections: { notes: [record] } } };
+      }
+      if (operation === "prepare") {
+        return {
+          ok: true,
+          value: {
+            kind: "static",
+            document: paragraphDoc(`prepared at ${String(payload["revision"])}`),
+            headings: [{ depth: 1, text: "Intro", slug: "intro" }],
+          },
+        };
+      }
+      if (operation === "source") return { ok: true, value: { raw: "---\n---\nraw", body: "raw" } };
+      return { ok: false, code: "source-failed", message: `unexpected ${operation}` };
+    });
+    const provider = createHostRuntimeProvider({ name: "notes-src", collections: ["notes"] });
+    expect(provider.lifetime).toBe("runtime");
+    const runtime = createContentRuntime({ providers: [provider] });
+
+    const view = await runtime.view();
+    expect(view.sources()[0]).toMatchObject({
+      name: "notes-src",
+      lifetime: "runtime",
+      revision: "g1",
+    });
+    const [meta] = await view.list("notes");
+    if (meta === undefined) throw new Error("missing");
+    expect(meta).toMatchObject({ id: "intro", data: { title: "Intro" }, digest: "sha256:abc" });
+    expect(meta.ref.revision).toBe("g1");
+
+    const prepared = await view.prepare(meta.ref);
+    expect(prepared.representation).toBe("static");
+    expect(renderToString(prepared.Content())).toBe("<p>prepared at g1</p>");
+    expect(await view.readSource(meta.ref)).toMatchObject({ raw: "---\n---\nraw", body: "raw" });
+
+    expect(calls).toEqual([
+      { operation: "open", payload: { source: "notes-src" } },
+      {
+        operation: "prepare",
+        payload: { source: "notes-src", revision: "g1", collection: "notes", id: "intro" },
+      },
+      {
+        operation: "source",
+        payload: { source: "notes-src", revision: "g1", collection: "notes", id: "intro" },
+      },
+    ]);
+
+    // Each view opens the host source again and sees its latest generation.
+    revision = "g2";
+    const next = await runtime.view();
+    expect(next.revision).toBe("notes-src@g2");
+    await expectContentError(next.prepare(meta.ref), "ref-mismatch");
+  });
+
+  it("maps a host error reply to a ContentError with the host's code", async () => {
+    installHost((operation) =>
+      operation === "open"
+        ? { ok: true, value: { revision: "g1", collections: { notes: [record] } } }
+        : { ok: false, code: "prepare-failed", message: "needs executable preparation" },
+    );
+    const view = await createContentRuntime({
+      providers: [createHostRuntimeProvider({ name: "src", collections: ["notes"] })],
+    }).view();
+    const [meta] = await view.list("notes");
+    if (meta === undefined) throw new Error("missing");
+    const error = await expectContentError(view.prepare(meta.ref), "prepare-failed");
+    expect(error.message).toContain("needs executable preparation");
+  });
+
+  it("surfaces an open() refusal from the host on read", async () => {
+    installHost(() => ({ ok: false, code: "source-failed", message: "invalid frontmatter" }));
+    const view = await createContentRuntime({
+      providers: [createHostRuntimeProvider({ name: "src", collections: ["notes"] })],
+    }).view();
+    const error = await expectContentError(view.list("notes"), "source-failed");
+    expect(error.message).toContain("invalid frontmatter");
+  });
+
+  it("is unsupported-source outside the native host", async () => {
+    const view = await createContentRuntime({
+      providers: [createHostRuntimeProvider({ name: "src", collections: ["notes"] })],
+    }).view();
+    const error = await expectContentError(view.list("notes"), "unsupported-source");
+    expect(error.message).toContain("native zfb host");
   });
 });
 
@@ -452,127 +1067,6 @@ describe("mergeMdxComponents", () => {
     expect(merged["p"]).toBe(GlobalP);
     // a was overridden by per-call.
     expect(merged["a"]).toBe(PerCallA);
-  });
-});
-
-// ---------------------------------------------------------------------------
-// buildContentComponent merge seam — integration tests (A1 seam).
-//
-// Verify the merge is applied before delegating to the bridge renderer, and
-// that all three precedence layers work correctly end-to-end.
-// ---------------------------------------------------------------------------
-
-describe("buildContentComponent — merge seam (A1)", () => {
-  let dir: string;
-  let prevRoot: string | undefined;
-  let prevBridge: TestBridge["__zfb"];
-
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "zfb-merge-seam-"));
-    await mkdir(join(dir, "blog"), { recursive: true });
-    prevRoot = process.env["ZFB_CONTENT_ROOT"];
-    process.env["ZFB_CONTENT_ROOT"] = dir;
-    prevBridge = (globalThis as unknown as TestBridge).__zfb;
-    delete (globalThis as unknown as TestBridge).__zfb;
-  });
-
-  afterEach(async () => {
-    if (prevRoot === undefined) {
-      delete process.env["ZFB_CONTENT_ROOT"];
-    } else {
-      process.env["ZFB_CONTENT_ROOT"] = prevRoot;
-    }
-    if (prevBridge === undefined) {
-      delete (globalThis as unknown as TestBridge).__zfb;
-    } else {
-      (globalThis as unknown as TestBridge).__zfb = prevBridge;
-    }
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  it("output-neutral: with no per-call components, merged map equals defaultComponents keys/values", async () => {
-    await writeFile(join(dir, "blog", "neutral.md"), "---\ntitle: Neutral\n---\nbody\n", "utf8");
-    const captured: Record<string, unknown>[] = [];
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get: (_spec) => (props) => {
-          if (props.components) captured.push(props.components);
-          return { type: "div", props: {}, key: null };
-        },
-      },
-    };
-    const [entry] = await getCollection("blog");
-    entry?.Content({});
-    expect(captured).toHaveLength(1);
-    const merged = captured[0]!;
-    // Keys must match defaultComponents exactly (output-neutral).
-    expect(Object.keys(merged).sort()).toEqual(Object.keys(defaultComponents).sort());
-    for (const [key, val] of Object.entries(defaultComponents)) {
-      expect(merged[key]).toBe(val);
-    }
-  });
-
-  it("per-call components override defaultComponents", async () => {
-    await writeFile(join(dir, "blog", "override.md"), "---\ntitle: Override\n---\nbody\n", "utf8");
-    const captured: Record<string, unknown>[] = [];
-    function CustomH2() {}
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get: (_spec) => (props) => {
-          if (props.components) captured.push(props.components);
-          return { type: "div", props: {}, key: null };
-        },
-      },
-    };
-    const [entry] = await getCollection("blog");
-    entry?.Content({ components: { h2: CustomH2 } });
-    const merged = captured[0]!;
-    expect(merged["h2"]).toBe(CustomH2);
-    // Other defaults still present.
-    expect(merged["p"]).toBe(defaultComponents.p);
-  });
-
-  it("global slot merges between defaults and per-call", async () => {
-    await writeFile(join(dir, "blog", "global.md"), "---\ntitle: Global\n---\nbody\n", "utf8");
-    const captured: Record<string, unknown>[] = [];
-    function GlobalH3() {}
-    function PerCallH2() {}
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get: (_spec) => (props) => {
-          if (props.components) captured.push(props.components);
-          return { type: "div", props: {}, key: null };
-        },
-      },
-      mdxComponents: { h3: GlobalH3 },
-    };
-    const [entry] = await getCollection("blog");
-    entry?.Content({ components: { h2: PerCallH2 } });
-    const merged = captured[0]!;
-    // Global slot wins over defaultComponents.
-    expect(merged["h3"]).toBe(GlobalH3);
-    // Per-call wins over global slot.
-    expect(merged["h2"]).toBe(PerCallH2);
-    // Other defaults still present.
-    expect(merged["p"]).toBe(defaultComponents.p);
-  });
-
-  it("absent global slot is a no-op (same as undefined)", async () => {
-    await writeFile(join(dir, "blog", "no-global.md"), "---\ntitle: NoGlobal\n---\nbody\n", "utf8");
-    const captured: Record<string, unknown>[] = [];
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get: (_spec) => (props) => {
-          if (props.components) captured.push(props.components);
-          return { type: "div", props: {}, key: null };
-        },
-      },
-      // No mdxComponents set on the bridge namespace.
-    };
-    const [entry] = await getCollection("blog");
-    entry?.Content({});
-    const merged = captured[0]!;
-    expect(Object.keys(merged).sort()).toEqual(Object.keys(defaultComponents).sort());
   });
 });
 
@@ -688,377 +1182,10 @@ describe("defaultComponents (htmlOverrides convention)", () => {
 });
 
 // ---------------------------------------------------------------------------
-// In-memory `ContentSnapshot` bridge — consumed by `@takazudo/zfb-runtime`.
-//
-// When a snapshot is installed via `setContentSnapshot`, `getCollection`
-// resolves from memory rather than touching `fs`. This is the production
-// path under the embedded V8 host / Cloudflare Workers, which have no filesystem.
-// The fs path remains the v0 fallback for unit tests and direct Node
-// invocations outside the Worker bundle.
+// Merged-map invariants the MDX emitter relies on.
 // ---------------------------------------------------------------------------
 
-describe("setContentSnapshot bridge", () => {
-  afterEach(() => {
-    setContentSnapshot(undefined);
-  });
-
-  it("returns undefined from getContentSnapshot when nothing is installed", () => {
-    setContentSnapshot(undefined);
-    expect(getContentSnapshot()).toBeUndefined();
-  });
-
-  it("round-trips an installed snapshot via getContentSnapshot", () => {
-    const snap: Snapshot = {
-      collections: {
-        notes: [
-          {
-            slug: "a",
-            frontmatter: { title: "A" },
-            body: "alpha",
-            module_specifier: "mdx://notes/a",
-            rel_path: "a.md",
-          },
-        ],
-      },
-    };
-    setContentSnapshot(snap);
-    expect(getContentSnapshot()).toBe(snap);
-  });
-
-  it("getCollection resolves from the snapshot when installed (no fs access)", async () => {
-    setContentSnapshot({
-      collections: {
-        blog: [
-          {
-            slug: "in-mem",
-            frontmatter: { title: "From memory", date: "2026-04-21" },
-            body: "memory body",
-            module_specifier: "mdx://blog/in-mem",
-            rel_path: "in-mem.mdx",
-          },
-        ],
-      },
-    });
-    const items = await getCollection<{ title: string; date: string }>("blog");
-    expect(items).toHaveLength(1);
-    expect(items[0]?.slug).toBe("in-mem");
-    expect(items[0]?.data.title).toBe("From memory");
-    expect(items[0]?.body).toBe("memory body");
-    expect(items[0]?.module_specifier).toBe("mdx://blog/in-mem");
-  });
-
-  it("preserves the order of entries within a collection (no implicit re-sort)", async () => {
-    setContentSnapshot({
-      collections: {
-        blog: [
-          {
-            slug: "b",
-            frontmatter: null,
-            body: "",
-            module_specifier: "mdx://blog/b",
-            rel_path: "b.md",
-          },
-          {
-            slug: "a",
-            frontmatter: null,
-            body: "",
-            module_specifier: "mdx://blog/a",
-            rel_path: "a.md",
-          },
-        ],
-      },
-    });
-    const items = await getCollection("blog");
-    expect(items.map((e) => e.slug)).toEqual(["b", "a"]);
-  });
-
-  it("normalises null frontmatter to an empty object", async () => {
-    setContentSnapshot({
-      collections: {
-        notes: [
-          {
-            slug: "raw",
-            frontmatter: null,
-            body: "raw",
-            module_specifier: "mdx://notes/raw",
-            rel_path: "raw.md",
-          },
-        ],
-      },
-    });
-    const items = await getCollection<{ title?: string }>("notes");
-    expect(items[0]?.data).toEqual({});
-  });
-
-  it("returns an empty array for a collection name absent from the snapshot", async () => {
-    setContentSnapshot({ collections: {} });
-    const items = await getCollection("does-not-exist");
-    expect(items).toEqual([]);
-  });
-
-  it("falls back to the fs path after the snapshot is cleared", async () => {
-    // Install then clear; getCollection should now consult fs again,
-    // which (in this test) has no `unknown-collection` directory →
-    // ENOENT → empty array. We're really testing that the bridge slot
-    // is reset rather than that fs returns []; the existing fs tests
-    // cover the happy fs path.
-    setContentSnapshot({
-      collections: {
-        unknown: [
-          {
-            slug: "x",
-            frontmatter: null,
-            body: "",
-            module_specifier: "mdx://unknown/x",
-            rel_path: "x.md",
-          },
-        ],
-      },
-    });
-    expect(await getCollection("unknown")).toHaveLength(1);
-    setContentSnapshot(undefined);
-    expect(await getCollection("unknown")).toEqual([]);
-  });
-
-  it("Content fallback still consults the bridge after snapshot install", async () => {
-    setContentSnapshot({
-      collections: {
-        blog: [
-          {
-            slug: "wired",
-            frontmatter: { title: "Wired" },
-            body: "ignored when bridge active",
-            module_specifier: "mdx://blog/wired",
-            rel_path: "wired.mdx",
-          },
-        ],
-      },
-    });
-    const items = await getCollection("blog");
-    const node = items[0]?.Content({});
-    // No `__zfb.content` bridge installed → fallback `<pre>` block.
-    expect(node?.type).toBe("pre");
-    expect(node?.props["data-zfb-content-fallback"]).toBe("");
-    expect(node?.props.children as string).toContain("[zfb fallback render]");
-    expect(node?.props.children as string).toContain("ignored when bridge active");
-  });
-});
-
-// ---------------------------------------------------------------------------
-// `getEntry` — thin wrapper over `getCollection(...).find(...)`.
-//
-// Resolves via the snapshot path (no fs I/O) using `setContentSnapshot`.
-// Three scenarios per acceptance criterion 3:
-//   1. matching slug → returns the entry;
-//   2. non-existent slug → undefined;
-//   3. non-existent collection → undefined.
-// ---------------------------------------------------------------------------
-
-describe("getEntry", () => {
-  afterEach(() => {
-    setContentSnapshot(undefined);
-  });
-
-  it("returns the matching entry for an existing slug", () => {
-    setContentSnapshot({
-      collections: {
-        blog: [
-          {
-            slug: "hello-zfb",
-            frontmatter: { title: "Hello zfb" },
-            body: "hello body",
-            module_specifier: "mdx://blog/hello-zfb",
-            rel_path: "hello-zfb.md",
-          },
-          {
-            slug: "another-post",
-            frontmatter: { title: "Another" },
-            body: "another body",
-            module_specifier: "mdx://blog/another-post",
-            rel_path: "another-post.md",
-          },
-        ],
-      },
-    });
-    const entry = getEntry<{ title: string }>("blog", "hello-zfb");
-    expect(entry?.slug).toBe("hello-zfb");
-    expect(entry?.data.title).toBe("Hello zfb");
-    expect(entry?.body).toBe("hello body");
-  });
-
-  it("returns undefined for a slug that does not exist in the collection", () => {
-    setContentSnapshot({
-      collections: {
-        blog: [
-          {
-            slug: "exists",
-            frontmatter: { title: "Exists" },
-            body: "",
-            module_specifier: "mdx://blog/exists",
-            rel_path: "exists.md",
-          },
-        ],
-      },
-    });
-    expect(getEntry("blog", "no-such-slug")).toBeUndefined();
-  });
-
-  it("returns undefined for a collection name absent from the snapshot", () => {
-    setContentSnapshot({ collections: {} });
-    expect(getEntry("no-such-collection", "any-slug")).toBeUndefined();
-  });
-});
-
-// ---------------------------------------------------------------------------
-// C1 — Composed precedence chain end-to-end integration tests.
-//
-// Exercises the full three-layer merge through a real `.md` entry loaded
-// via `getCollection`, with the bridge renderer wired to capture the merged
-// `components` map. This suite proves each layer independently and asserts
-// the two invariants:
-//
-//   1. Layer ordering (lowest → highest):
-//        built-in `defaultComponents`
-//        → `globalThis.__zfb.mdxComponents` (file-map global slot, #616)
-//        → per-call `<Content components={...}>` prop
-//
-//   2. Invariants:
-//      a. An unmapped lowercase HTML tag absent from all three layers is
-//         absent from the merged map. The MDX emitter pre-seeds such tags
-//         as `_components.tag = "tag"` (the intrinsic HTML string), so the
-//         browser degrades to the native element — `mergeMdxComponents`
-//         correctly produces no override entry for it.
-//      b. A PascalCase component absent from all three layers is absent
-//         from the merged map. The MDX emitter emits
-//         `if (!Note) throw new Error(...)` for any PascalCase identifier
-//         referenced in the MDX source, so a missing entry is a hard throw
-//         at render time (tested by `mdx_jsx_pascal_case_components_require_prop`
-//         in crates/zfb-content/tests/mdx_jsx_emit.rs). Here we verify the
-//         TS-side merge produces no entry for it, confirming the throw path
-//         is reachable when PascalCase is unresolved.
-//
-// The global slot tests simulate what `entry.mjs` does at runtime after the
-// bundler processes a `mdx-components.tsx` file with a default export object
-// (the canonical #616 shape: `export default { h2: MyH2, … }`).
-// ---------------------------------------------------------------------------
-
-describe("composed precedence chain — C1", () => {
-  let dir: string;
-  let prevRoot: string | undefined;
-  let prevBridge: TestBridge["__zfb"];
-
-  beforeEach(async () => {
-    dir = await mkdtemp(join(tmpdir(), "zfb-c1-chain-"));
-    await mkdir(join(dir, "blog"), { recursive: true });
-    prevRoot = process.env["ZFB_CONTENT_ROOT"];
-    process.env["ZFB_CONTENT_ROOT"] = dir;
-    prevBridge = (globalThis as unknown as TestBridge).__zfb;
-    delete (globalThis as unknown as TestBridge).__zfb;
-  });
-
-  afterEach(async () => {
-    if (prevRoot === undefined) {
-      delete process.env["ZFB_CONTENT_ROOT"];
-    } else {
-      process.env["ZFB_CONTENT_ROOT"] = prevRoot;
-    }
-    if (prevBridge === undefined) {
-      delete (globalThis as unknown as TestBridge).__zfb;
-    } else {
-      (globalThis as unknown as TestBridge).__zfb = prevBridge;
-    }
-    await rm(dir, { recursive: true, force: true });
-  });
-
-  // Layer 1 of 3: baseline — defaults populate the map when neither the
-  // global slot nor per-call supply anything.
-  it("layer 1: defaultComponents populate the map when no overrides are set", async () => {
-    await writeFile(join(dir, "blog", "layer1.md"), "---\ntitle: Layer1\n---\nbody\n", "utf8");
-    const captured: Record<string, unknown>[] = [];
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get: (_spec) => (props) => {
-          if (props.components) captured.push(props.components);
-          return { type: "div", props: {}, key: null };
-        },
-      },
-      // No mdxComponents — simulates a project without mdx-components.tsx
-    };
-    const [entry] = await getCollection("blog");
-    // No per-call override.
-    entry?.Content({});
-    expect(captured).toHaveLength(1);
-    const merged = captured[0]!;
-    // Every defaultComponents entry must be present in the merged map.
-    for (const [key, val] of Object.entries(defaultComponents)) {
-      expect(merged[key]).toBe(val);
-    }
-    // No extra keys beyond defaultComponents.
-    expect(Object.keys(merged).sort()).toEqual(Object.keys(defaultComponents).sort());
-  });
-
-  // Layer 2 of 3: the global slot (populated by the bundler from
-  // `mdx-components.tsx` via `globalThis.__zfb.mdxComponents = __zfb_mdx_components`)
-  // wins over defaultComponents when per-call is absent.
-  it("layer 2: global slot overrides defaultComponents — simulates mdx-components.tsx install", async () => {
-    await writeFile(join(dir, "blog", "layer2.md"), "---\ntitle: Layer2\n---\nbody\n", "utf8");
-    const captured: Record<string, unknown>[] = [];
-    function GlobalH2() {}
-    // Simulate `export default { h2: GlobalH2 }` from mdx-components.tsx,
-    // installed by the bundler as `globalThis.__zfb.mdxComponents = __zfb_mdx_components`.
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get: (_spec) => (props) => {
-          if (props.components) captured.push(props.components);
-          return { type: "div", props: {}, key: null };
-        },
-      },
-      mdxComponents: { h2: GlobalH2 },
-    };
-    const [entry] = await getCollection("blog");
-    // No per-call override — global slot must win over defaults for h2.
-    entry?.Content({});
-    expect(captured).toHaveLength(1);
-    const merged = captured[0]!;
-    // Global slot wins over defaultComponents.
-    expect(merged["h2"]).toBe(GlobalH2);
-    // Other defaults remain.
-    expect(merged["p"]).toBe(defaultComponents.p);
-    expect(merged["h3"]).toBe(defaultComponents.h3);
-  });
-
-  // Layer 3 of 3: per-call `components` prop wins over both the global slot
-  // and defaultComponents. This is the highest-precedence layer.
-  it("layer 3: per-call prop wins over global slot and defaults — highest precedence", async () => {
-    await writeFile(join(dir, "blog", "layer3.md"), "---\ntitle: Layer3\n---\nbody\n", "utf8");
-    const captured: Record<string, unknown>[] = [];
-    function GlobalH2() {}
-    function GlobalP() {}
-    function PerCallH2() {}
-    // Global slot has both h2 and p.
-    (globalThis as unknown as TestBridge).__zfb = {
-      content: {
-        get: (_spec) => (props) => {
-          if (props.components) captured.push(props.components);
-          return { type: "div", props: {}, key: null };
-        },
-      },
-      mdxComponents: { h2: GlobalH2, p: GlobalP },
-    };
-    const [entry] = await getCollection("blog");
-    // Per-call overrides h2 only — per-call must win for h2; global wins for p.
-    entry?.Content({ components: { h2: PerCallH2 } });
-    expect(captured).toHaveLength(1);
-    const merged = captured[0]!;
-    // Per-call h2 wins over global slot h2, which in turn won over defaults.
-    expect(merged["h2"]).toBe(PerCallH2);
-    // Global slot p wins over defaultComponents.p (global is still present when
-    // per-call doesn't override it).
-    expect(merged["p"]).toBe(GlobalP);
-    // Unrelated defaults still present.
-    expect(merged["h3"]).toBe(defaultComponents.h3);
-  });
-
+describe("mergeMdxComponents invariants", () => {
   // Invariant (a): an unmapped lowercase HTML tag that appears in `.md` source
   // is handled by the MDX emitter itself — it pre-seeds the tag as the
   // intrinsic string ("span" → _components.span = "span") so the browser

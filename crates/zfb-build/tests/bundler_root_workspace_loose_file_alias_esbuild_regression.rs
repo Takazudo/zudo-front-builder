@@ -141,6 +141,7 @@ fn base_input(project: &Path, node_modules: std::path::PathBuf) -> BundlerInput 
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.tsconfig_paths = BTreeMap::from([(
         "@/*".to_string(),

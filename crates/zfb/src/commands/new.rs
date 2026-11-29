@@ -812,7 +812,7 @@ mod tests {
         );
 
         // Content collections work under the embedded V8 host (the
-        // snapshot is baked into the bundle, so `getCollection` resolves
+        // snapshot is baked into the bundle, so `content.list` resolves
         // without `node:fs`). The template ships a `content/posts/` dir
         // with at least one `.md` seed post so `zfb build` produces a
         // working dist out of the box.
@@ -910,7 +910,7 @@ mod tests {
             "scaffolded pages/ must contain at least one .tsx file"
         );
 
-        // content/ ships with the template now — getCollection() resolves
+        // content/ ships with the template now — content.list() resolves
         // from the in-bundle snapshot under the embedded V8 host, so the
         // node-free path no longer needs node:fs at build time. A regression
         // that removes the seed content would silently break `zfb build`'s

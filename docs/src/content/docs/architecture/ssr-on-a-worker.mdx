@@ -111,8 +111,12 @@ HTML. When an adapter is configured, it then bundles again with the entry
 narrowed to the SSR routes, and only that second bundle is handed to the
 adapter. Prerendered routes are unreachable from its entry, so their page
 modules drop out unless an SSR route imports the same code. The narrowed
-bundle also leaves out content-collection imports and the content snapshot, so
-`getCollection()` inside an SSR route sees no entries. The size reduction comes
+bundle also leaves out the compiled content modules and the collection index,
+so its content view owns no snapshot collections: `ctx.content.list()` inside
+an SSR route fails with `unknown-collection`. A collection declared with
+`lifetime: "runtime"` is not a way around this — a Worker/Cloudflare adapter
+build with a runtime collection fails with `unsupported-source`, because the
+runtime local-directory provider exists only in the native host. The size reduction comes
 from the bundler's normal tree-shaking; do not expect function-level
 minimality.
 

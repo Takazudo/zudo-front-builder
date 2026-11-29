@@ -1,11 +1,12 @@
 import { describe, expect, it, vi } from "vite-plus/test";
+import { createContentRuntime } from "@takazudo/zfb/content";
 import { createPageRouter } from "../router.js";
 import type { PageModule } from "../router.js";
 
 function router(module: PageModule, route = "/posts/:slug") {
   const fetch = createPageRouter({
     pages: [{ route, module: async () => module }],
-    contentSnapshot: { collections: {} },
+    content: createContentRuntime({ providers: [] }),
   });
   return (path: string) => fetch(new Request(`https://example.test${path}`));
 }

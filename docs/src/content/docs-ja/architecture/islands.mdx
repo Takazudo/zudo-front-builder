@@ -424,10 +424,10 @@ export const panelComponents = {
 この server-only map をページから import し、MDX entry に渡します。
 
 ~~~tsx
-// pages/blog/[slug].tsx
+// pages/blog/[slug].tsx — getStaticProps で prepared = await ctx.content.prepare(post.ref)
 import { panelComponents } from "../../components/panel-components";
 
-<post.Content components={panelComponents} />
+<prepared.Content components={panelComponents} />
 ~~~
 
 map module はページから到達可能である必要があります。Fragment は DOM 要素を追加せず、具体的な Island をスキャナーから見える形にします。`function IslandWrapper({ children }) { return children ?? null; }` のような plain SSR passthrough は通常の server rendering です。map key が `Island` だからといって SDK Island boundary にはなりません。map と wrapper は server 側に留まり、island prop としてシリアライズされません。

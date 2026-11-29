@@ -177,7 +177,7 @@ pub fn render_region_metadata(
 /// The two dialects genuinely differ (see [`strip_yaml_frontmatter`]), and
 /// the difference lands in the compile-cache key — mirroring the bundler
 /// per-extension is what keeps this a cache HIT.
-fn markdown_page_body(path: &Path, raw: &str) -> String {
+pub fn markdown_page_body(path: &Path, raw: &str) -> String {
     let is_mdx = path
         .extension()
         .and_then(|e| e.to_str())

@@ -24,7 +24,7 @@
 //!   discovered by the orchestrator, not merely "a file that happens to
 //!   exist on disk". Proven by BOTH the new entry's own dynamic route
 //!   serving its body AND a separate aggregate page (`pages/index.tsx`,
-//!   which lists every `getCollection("posts")` member independently of the
+//!   which lists every `content.list("posts")` member independently of the
 //!   dynamic route) enumerating its title. A generic static-file handler
 //!   could in principle serve the new entry's own route without ever having
 //!   registered it as a collection member; it could not make an UNRELATED
@@ -594,7 +594,7 @@ async fn e2e_poll_backend_content_edit_and_new_entry_discovery() {
         // ------------------------------------------------------------------
         // Scenario (b) — a brand-new collection entry is DISCOVERED, not
         // merely servable: proven via its OWN dynamic route AND a SEPARATE
-        // aggregate page's `getCollection` listing (module doc).
+        // aggregate page's `content.list` listing (module doc).
         // ------------------------------------------------------------------
         drain_ticks_until_quiescent(&base, Duration::from_millis(1500), Duration::from_secs(20))
             .await;
@@ -638,7 +638,7 @@ async fn e2e_poll_backend_content_edit_and_new_entry_discovery() {
             .await;
 
             // The DISCOVERY proof: an UNRELATED aggregate page — `pages/index.tsx`,
-            // whose `getStaticProps` calls `getCollection("posts")` independently
+            // whose `getStaticProps` calls `content.list("posts")` independently
             // of the dynamic `[slug].tsx` route — must also enumerate the new
             // entry's title. Serving `/posts/gamma/` alone cannot distinguish
             // "the orchestrator discovered a new collection member" from "a

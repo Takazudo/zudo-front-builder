@@ -141,7 +141,7 @@ use zfb_render::paths::PathsCache;
 // live-refresh — a content edit triggers a tick that rebuilds the
 // snapshot, which the route sees. The supported data-loading channel for
 // an injected route is a DYNAMIC route whose top-level `paths()` calls
-// `getCollection(…)` (a static injected route's own `getStaticProps` is
+// `content.list(…)` (a static injected route's own `getStaticProps` is
 // NOT forwarded by the static overlay synthesizer — see
 // `commands::package_routes::synthesize_static_overlay_module`). The
 // per-swap stale-marks force a re-render on the next request:
@@ -1312,6 +1312,36 @@ pub async fn run(args: &DevArgs) -> Result<()> {
     result
 }
 
+/// #4900 — back `lifetime: "runtime"` collections with the native host's
+/// content service for this process. Without runtime collections any stale
+/// service is cleared so `__zfbHost.content` reports `unsupported-source`.
+#[cfg(feature = "direct-v8")]
+fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
+    use zfb_render::content_host;
+    if cfg.runtime_collections.is_empty() {
+        content_host::clear();
+        return;
+    }
+    let configs = cfg
+        .runtime_collections
+        .iter()
+        .map(|c| zfb_content::CollectionConfig {
+            name: c.name.clone(),
+            root: project_root.join(&c.path),
+            include: c.include.clone(),
+            exclude: c.exclude.clone(),
+            id_strip_suffix: c.id_strip_suffix.clone(),
+        })
+        .collect();
+    content_host::install(std::sync::Arc::new(
+        crate::runtime_content::RuntimeContentService::new(
+            "runtime",
+            configs,
+            super::bundler_input::pipeline_spec_from_config(project_root, cfg),
+        ),
+    ));
+}
+
 #[cfg(feature = "direct-v8")]
 async fn run_dev(args: &DevArgs) -> Result<()> {
     // 1. Resolve the project root and load configuration.
@@ -1322,6 +1352,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         .await
         .context("failed to load project configuration")?;
     config::apply_define_overrides(&mut cfg, &args.define.define);
+    install_runtime_content_service(&project_root, &cfg);
 
     // Configured `outDir` is dev's read-only production seed; live dev HTML
     // and assets use the isolated scratch roots established below.
@@ -7492,7 +7523,7 @@ impl DevRenderSession {
         false
     }
 
-    /// Drain actual `getCollection()` observations from the current worker and
+    /// Drain actual `content.list()` observations from the current worker and
     /// reconcile the graph atomically. Any failure removes Content edges for
     /// this worker generation so the existing unknown-path fallback remains
     /// conservative.
@@ -9036,7 +9067,7 @@ impl Drop for DevRenderInner {
 // ---------------------------------------------------------------------------
 
 /// Private worker endpoint used only by the Rust dev session to drain actual
-/// `getCollection()` reads from the current embedded worker.
+/// `content.list()` reads from the current embedded worker.
 ///
 /// The generated wrapper rejects requests without the per-bundle nonce, so a
 /// normal browser request cannot read or alter the trace state.
@@ -9077,7 +9108,7 @@ struct DevContentTraceEvent {
 }
 
 /// Whether a trace event marks a route as having run, or records one
-/// `getCollection()` property access during that route's execution.
+/// `content.list()` property access during that route's execution.
 #[cfg(feature = "direct-v8")]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -9100,7 +9131,7 @@ enum DevContentTracePhase {
 }
 
 /// One independent observation slot in the current worker. A dynamic page can
-/// call `getCollection()` while evaluating `paths()` yet make no collection
+/// call `content.list()` while evaluating `paths()` yet make no collection
 /// read during its ordinary render; those two executions must not erase one
 /// another's provenance.
 #[cfg(feature = "direct-v8")]
@@ -9272,127 +9303,29 @@ fn make_dev_content_trace_token(bundle_path: &Path) -> String {
 /// Build a dev-only content-provenance wrapper module for the current
 /// worker bundle.
 ///
-/// The runtime content package resolves reads through
-/// `globalThis.__zfb.contentSnapshot.collections`. This wrapper is a tiny
-/// real ESM module that imports the UNTOUCHED worker bundle by its in-memory
-/// inner specifier (`file:///zfb/<bundle-basename>`), installs a transparent
-/// `getCollection()` observer over the shared content snapshot, and
-/// re-exports a `fetch` handler that delegates to the inner worker. For
-/// ordinary requests it returns the inner worker response unchanged.
-///
-/// `getCollection()` hands each entry's snapshot `frontmatter` object to the
-/// caller by reference as `data`, so a helper that memoizes entries at module
-/// level keeps reading those same objects in later routes without calling
-/// `getCollection()` again. The wrapper therefore also turns each top-level
-/// frontmatter data property into an accessor, in place, that records the
-/// same aggregate read of every collection owning that object (once per
-/// request and collection). In-place conversion keeps object identity, so
-/// entries captured before the wrapper ran stay observed, and spread,
-/// `Object.keys`, `JSON.stringify` and `structuredClone` keep producing plain
-/// data. Writes follow the ordinary `[[Set]]` steps for the receiver: a write
-/// to the object itself updates the shared value, and rejects with a
-/// `TypeError` once the object was passed to `Object.freeze` (a sealed one
-/// still accepts it). Any other receiver (an `Object.create(data)` object,
-/// a descriptor-copied clone such as
-/// `Object.create(p, Object.getOwnPropertyDescriptors(data))`, `Reflect.set`
-/// with an unrelated receiver) gets or updates its own data property and the
-/// shared value is untouched; a receiver that only inherits from frozen
-/// frontmatter is rejected. A Proxy view and a clone both carry the tracking
-/// accessor and cannot be told apart, so the wrapper defines the data
-/// property on that receiver: a clone keeps it, while a Proxy view forwards
-/// it to the frontmatter object, over which the wrapper then re-installs
-/// the tracking accessor with the new value. When that define fails, the
-/// shared value is updated only if the original frontmatter is genuinely
-/// sealed (non-extensible, its tracking accessor non-configurable, not
-/// frozen); every other failure (a frozen original or clone, a Proxy whose
-/// `defineProperty` trap refuses) rejects the write with V8's read-only
-/// `TypeError`. The worker's
-/// `Object.freeze` is replaced once per realm (marked with
-/// `Symbol.for("zfb.devContentTrace.freeze")`, which also holds the
-/// tracking sets); each worker generation boots a fresh isolate and
-/// context (`ThreadedV8Host::new_with_dev_content_trace_wrapper` spawns a new
-/// host via `NativeHost::with_loader`), so nothing carries across
-/// generations. A cached entry's `Content` resolves its compiled body through
-/// `globalThis.__zfb.content.get(...)` at render time, so that lookup records
-/// a read of the owning collection too; when the bundle emitted no bridge, the
-/// wrapper installs one whose `get` only records and returns `undefined`, so
-/// `Content` keeps its body fallback.
-///
-/// Conservative fallbacks:
-/// - A collection with frontmatter that was already frozen or sealed when the
-///   wrapper installs (for example a helper that deep-freezes its cache
-///   during module evaluation) cannot be converted. That collection is
-///   treated as read by every traced request, `paths()` and render alike,
-///   so every visited route consumes it; other collections keep exact
-///   observations. One `console.warn` per such collection names it.
-/// - The same per-collection fallback covers a content bridge that cannot be
-///   instrumented at install (a frozen bridge, or a read-only `get` or
-///   bridge slot): every collection that owns a module specifier becomes
-///   read by every traced request, with its own warning.
-/// - If the bridge was the wrapper's own placeholder (the bundle emitted none)
-///   and it is later replaced, removed or set to `null`/`undefined`, or the
-///   `globalThis.__zfb` namespace itself is replaced, the next drain reports
-///   not ready ("content bridge installed or removed after trace install")
-///   for the rest of that worker generation, as for a replaced real bridge
-///   below. A bundle that installs its content bridge lazily therefore
-///   loses narrowing for that generation.
-/// - If a real instrumented bridge object or its `get` is replaced after
-///   install (including a bridge that had no `get` function at install), the
-///   next drain reports not ready ("content bridge replaced after trace
-///   install"). Any other instrumentation failure also leaves the wrapper not
-///   ready. [`decode_content_trace_payload`] rejects every drain from such a
-///   worker, its `Content` edges are cleared, and content edits take the
-///   unknown-path `All` selection.
+/// Every content read goes through a request's `ContentView`
+/// (`@takazudo/zfb/content`), which reports each `list`/`get`/`prepare`/
+/// `readSource` call to `globalThis.__zfb.contentObserver` (#4900). This
+/// wrapper is a tiny real ESM module that imports the UNTOUCHED worker bundle
+/// by its in-memory inner specifier (`file:///zfb/<bundle-basename>`),
+/// installs that observer, and re-exports a `fetch` handler that delegates to
+/// the inner worker, attributing each observation to the route the request
+/// resolves to. For ordinary requests it returns the inner worker response
+/// unchanged. View metadata is deeply frozen, so no per-property
+/// instrumentation is needed.
 ///
 /// Known limits:
-/// - Main remaining limit: a memo of COPIED values, such as
-///   `map((e) => ({ slug: e.slug, title: e.data.title }))`, records reads
-///   only in the request that fills the cache. Later consumers of those
-///   copies are unobserved, with no fallback and no warning. The same holds
-///   for any value copied out before the current request (a cached array of
-///   title strings, `slug`, `body`, a nested frontmatter object held
-///   separately), including a `paths()` that maps only cached `e.slug`
-///   values.
-/// - Frontmatter keys absent at install are plain properties: reading them,
-///   or probing an optional key with `in`, `hasOwnProperty` or `Object.keys`,
-///   records nothing. An entry with null frontmatter gets a fresh `{}` per
-///   `getCollection()` call, which has nothing to observe.
-/// - In dev only, `Object.isFrozen` and `Object.getOwnPropertyDescriptor`
-///   see accessors (a sealed converted object reports frozen), and
-///   redefining a key with `Object.defineProperty` without a `value` drops
-///   its value. `Object.defineProperty(data, key, { value })` over a tracked
-///   key leaves a non-writable, untracked data property, where build keeps
-///   the key writable. A descriptor-copied clone reads the shared value
-///   until it is written, where in build it holds a snapshot of the value
-///   at copy time. A clone made after the frontmatter was sealed cannot
-///   take its own property in dev, so its write changes the shared value,
-///   where build changes only the clone. Where a write must fail (frozen frontmatter, a non-writable or
-///   accessor own property on the receiver, a non-extensible receiver),
-///   `Reflect.set` throws in dev instead of returning `false`.
-/// - A freeze through an `Object.freeze` reference captured before the
-///   wrapper installed (for example `const freeze = Object.freeze` in the
-///   bundle) is not seen, so dev still accepts writes that build rejects.
-///   Only code that already throws in build is affected.
-/// - Exotic seal/freeze/clone/proxy combinations, which JS cannot tell apart
-///   from ordinary ones:
-///   - with a sealed original, a write through a frozen descriptor-copied
-///     clone, or through a Proxy whose `defineProperty` trap refuses,
-///     updates the shared value instead of throwing (it looks the same as a
-///     transparent Proxy of the sealed original);
-///   - a freeze applied through a Proxy view
-///     (`Object.freeze(new Proxy(data, {}))`) is not tracked, so later
-///     writes to the original still succeed;
-///   - `Reflect.set(a, key, v, b)` where `b` carries a different tracked
-///     frontmatter object's accessor throws in dev.
+/// - A value a page copies out of a view and memoizes at module level is
+///   observed only in the request that read it. Later consumers of that copy
+///   are unobserved.
 /// - `__zfb_trace_state.current` is a single slot saved and restored around
 ///   each awaited fetch. That is sound because the V8 host serves one
 ///   dispatch at a time and awaits it before taking the next
-///   (`serve_v8_host_requests` in `v8_host_adapter.rs`). The trace drain
-///   (`reconcile_content_provenance`) is one more dispatch through that same
-///   loop, under the renderer mutex, so no route fetch is in flight while it
-///   runs. Async work a
-///   route leaves running after its response resolves is credited to
-///   whichever request is current then.
+///   (`serve_v8_host_requests` in `v8_host_adapter.rs`). Async work a route
+///   leaves running after its response resolves is credited to whichever
+///   request is current then.
+/// - If the observer slot is removed after install, the next drain reports
+///   not ready and content edits take the unknown-path `All` selection.
 ///
 /// The wrapper is dev-only and exists solely to feed the dependency graph with
 /// observations made by the running worker.
@@ -9515,246 +9448,15 @@ function __zfb_record_collection_read(current, collection) {{
   }});
 }}
 
-const __zfb_freeze_marker = Symbol.for("zfb.devContentTrace.freeze");
-let __zfb_tracked_frontmatter = new WeakSet();
-let __zfb_frozen_frontmatter = new WeakSet();
-
-function __zfb_install_freeze_patch() {{
-  let state = Object.freeze[__zfb_freeze_marker];
-  if (!state) {{
-    const originalFreeze = Object.freeze;
-    state = {{ tracked: new WeakSet(), frozen: new WeakSet() }};
-    const patchState = state;
-    const replacement = {{
-      freeze(target) {{
-        if (patchState.tracked.has(target)) patchState.frozen.add(target);
-        return originalFreeze(target);
-      }},
-    }}.freeze;
-    Object.defineProperty(replacement, __zfb_freeze_marker, {{ value: state }});
-    Object.freeze = replacement;
-  }}
-  __zfb_tracked_frontmatter = state.tracked;
-  __zfb_frozen_frontmatter = state.frozen;
-}}
-
-function __zfb_read_only_error(key) {{
-  return new TypeError(`Cannot assign to read only property '${{key}}' of object '#<Object>'`);
-}}
-const __zfb_untrackable_collections = new Set();
-let __zfb_instrumented_bridge;
-let __zfb_instrumented_bridge_get;
-let __zfb_bridge_is_placeholder = false;
-
-function __zfb_mark_untrackable(owners, reason) {{
-  for (const collection of owners) {{
-    if (__zfb_untrackable_collections.has(collection)) continue;
-    __zfb_untrackable_collections.add(collection);
-    console.warn(
-      `[zfb dev] content provenance: collection "${{collection}}" ${{reason}}; every route rendered in dev is treated as a reader of "${{collection}}"`,
-    );
-  }}
-}}
-
-function __zfb_record_owner_reads(current, owners) {{
-  for (const collection of owners) {{
-    if (!current.reads.has(collection)) __zfb_record_collection_read(current, collection);
-  }}
-}}
-
-function __zfb_frontmatter_is_convertible(frontmatter) {{
-  for (const key of Object.keys(frontmatter)) {{
-    const descriptor = Object.getOwnPropertyDescriptor(frontmatter, key);
-    if (descriptor && "value" in descriptor && !descriptor.configurable) return false;
-  }}
-  return true;
-}}
-
-function __zfb_track_frontmatter(frontmatter, owners) {{
-  __zfb_tracked_frontmatter.add(frontmatter);
-  for (const key of Object.keys(frontmatter)) {{
-    const descriptor = Object.getOwnPropertyDescriptor(frontmatter, key);
-    if (!descriptor || !("value" in descriptor)) continue;
-    let value = descriptor.value;
-    const writable = descriptor.writable;
-    const enumerable = descriptor.enumerable;
-    const getter = function () {{
-      const current = __zfb_trace_state.current;
-      if (current) __zfb_record_owner_reads(current, owners);
-      return value;
-    }};
-    const setter = function (next) {{
-      const receiver = this;
-      if (receiver === frontmatter) {{
-        if (__zfb_frozen_frontmatter.has(frontmatter)) throw __zfb_read_only_error(key);
-        value = next;
-        return;
-      }}
-      if (receiver === null || (typeof receiver !== "object" && typeof receiver !== "function")) {{
-        throw new TypeError(`Cannot create property '${{key}}' on ${{typeof receiver}} '${{String(receiver)}}'`);
-      }}
-      const existing = Reflect.getOwnPropertyDescriptor(receiver, key);
-      if (existing && existing.get === getter) {{
-        // A Proxy view of the frontmatter and a descriptor-copied clone look the same here.
-        const before = Reflect.getOwnPropertyDescriptor(frontmatter, key);
-        try {{
-          Object.defineProperty(receiver, key, {{
-            value: next,
-            writable: true,
-            enumerable: existing.enumerable,
-            configurable: true,
-          }});
-        }} catch (error) {{
-          if (!(error instanceof TypeError)) throw error;
-          const original = Reflect.getOwnPropertyDescriptor(frontmatter, key);
-          const sealedOriginal =
-            !Reflect.isExtensible(frontmatter) &&
-            original !== undefined &&
-            original.get === getter &&
-            !original.configurable &&
-            !__zfb_frozen_frontmatter.has(frontmatter);
-          if (!sealedOriginal) throw __zfb_read_only_error(key);
-          value = next;
-          return;
-        }}
-        const after = Reflect.getOwnPropertyDescriptor(frontmatter, key);
-        if (before && before.get === getter && after && "value" in after && after.configurable) {{
-          value = after.value;
-          install(after.enumerable);
-        }}
-        return;
-      }}
-      if (__zfb_frozen_frontmatter.has(frontmatter)) throw __zfb_read_only_error(key);
-      if (existing) {{
-        if (!("value" in existing)) {{
-          throw new TypeError(`Cannot redefine property: ${{key}}`);
-        }}
-        if (!existing.writable) throw __zfb_read_only_error(key);
-        Object.defineProperty(receiver, key, {{ value: next }});
-        return;
-      }}
-      if (!Object.isExtensible(receiver)) {{
-        throw new TypeError(`Cannot add property ${{key}}, object is not extensible`);
-      }}
-      Object.defineProperty(receiver, key, {{
-        value: next,
-        writable: true,
-        enumerable: true,
-        configurable: true,
-      }});
-    }};
-    const install = (isEnumerable) => {{
-      Object.defineProperty(frontmatter, key, {{
-        configurable: true,
-        enumerable: isEnumerable,
-        get: getter,
-        set: writable ? setter : undefined,
-      }});
-    }};
-    install(enumerable);
-  }}
-}}
-
-function __zfb_bridge_replaced() {{
-  if (__zfb_instrumented_bridge === undefined) return false;
-  const bridge = globalThis.__zfb?.content;
-  return bridge !== __zfb_instrumented_bridge || bridge.get !== __zfb_instrumented_bridge_get;
-}}
-
 try {{
-  const snapshot = globalThis.__zfb?.contentSnapshot;
-  if (!snapshot || !snapshot.collections || typeof snapshot.collections !== "object") {{
-    __zfb_trace_state.error = "content snapshot is unavailable";
-  }} else {{
-    const collections = snapshot.collections;
-    const frontmatterOwners = new Map();
-    const specifierCollections = new Map();
-    for (const collection of Object.keys(collections)) {{
-      const entries = collections[collection];
-      if (!Array.isArray(entries)) continue;
-      for (const entry of entries) {{
-        if (!entry || typeof entry !== "object") continue;
-        const frontmatter = entry.frontmatter;
-        if (frontmatter && typeof frontmatter === "object" && !Array.isArray(frontmatter)) {{
-          const owners = frontmatterOwners.get(frontmatter) ?? new Set();
-          owners.add(collection);
-          frontmatterOwners.set(frontmatter, owners);
-        }}
-        if (typeof entry.module_specifier === "string") {{
-          const owners = specifierCollections.get(entry.module_specifier) ?? new Set();
-          owners.add(collection);
-          specifierCollections.set(entry.module_specifier, owners);
-        }}
-      }}
+  const namespace = (globalThis.__zfb = globalThis.__zfb ?? {{}});
+  namespace.contentObserver = (observation) => {{
+    const current = __zfb_trace_state.current;
+    if (current && !current.reads.has(observation.collection)) {{
+      __zfb_record_collection_read(current, observation.collection);
     }}
-    if (frontmatterOwners.size > 0) __zfb_install_freeze_patch();
-    for (const [frontmatter, owners] of frontmatterOwners) {{
-      if (__zfb_frontmatter_is_convertible(frontmatter)) {{
-        __zfb_track_frontmatter(frontmatter, owners);
-      }} else {{
-        __zfb_mark_untrackable(owners, "has frontmatter that was frozen or sealed before tracing started");
-      }}
-    }}
-    if (specifierCollections.size > 0) {{
-      const recordContentLookup = (specifier) => {{
-        const current = __zfb_trace_state.current;
-        const owners = current ? specifierCollections.get(specifier) : undefined;
-        if (owners) __zfb_record_owner_reads(current, owners);
-      }};
-      try {{
-        const namespace = globalThis.__zfb;
-        const contentBridge = namespace.content;
-        if (contentBridge === undefined || contentBridge === null) {{
-          const bridge = {{
-            get(specifier) {{
-              recordContentLookup(specifier);
-              return undefined;
-            }},
-          }};
-          namespace.content = bridge;
-          if (namespace.content !== bridge) throw new TypeError("content bridge slot is read-only");
-          __zfb_instrumented_bridge = bridge;
-          __zfb_instrumented_bridge_get = bridge.get;
-          __zfb_bridge_is_placeholder = true;
-        }} else if (typeof contentBridge.get === "function") {{
-          const bridgeGet = contentBridge.get;
-          const tracedGet = function (specifier) {{
-            recordContentLookup(specifier);
-            return bridgeGet.apply(this, arguments);
-          }};
-          contentBridge.get = tracedGet;
-          if (contentBridge.get !== tracedGet) throw new TypeError("content bridge get is read-only");
-          __zfb_instrumented_bridge = contentBridge;
-          __zfb_instrumented_bridge_get = tracedGet;
-        }} else {{
-          __zfb_instrumented_bridge = contentBridge;
-          __zfb_instrumented_bridge_get = contentBridge.get;
-        }}
-      }} catch (error) {{
-        __zfb_instrumented_bridge = undefined;
-        __zfb_instrumented_bridge_get = undefined;
-        __zfb_bridge_is_placeholder = false;
-        const owners = new Set();
-        for (const collectionsOwning of specifierCollections.values()) {{
-          for (const collection of collectionsOwning) owners.add(collection);
-        }}
-        __zfb_mark_untrackable(
-          owners,
-          `has a content bridge that could not be instrumented (${{String(error)}})`,
-        );
-      }}
-    }}
-    snapshot.collections = new Proxy(collections, {{
-      get(target, property, receiver) {{
-        const current = __zfb_trace_state.current;
-        if (current && typeof property === "string" && !current.reads.has(property)) {{
-          __zfb_record_collection_read(current, property);
-        }}
-        return Reflect.get(target, property, receiver);
-      }},
-    }});
-    __zfb_trace_state.ready = true;
-  }}
+  }};
+  __zfb_trace_state.ready = true;
 }} catch (error) {{
   __zfb_trace_state.ready = false;
   __zfb_trace_state.error = String(error);
@@ -9767,11 +9469,9 @@ export default {{
       if (request.headers.get(__zfb_trace_header) !== __zfb_trace_token) {{
         return new Response("Not Found", {{ status: 404 }});
       }}
-      if (__zfb_trace_state.ready && __zfb_bridge_replaced()) {{
+      if (__zfb_trace_state.ready && globalThis.__zfb?.contentObserver === undefined) {{
         __zfb_trace_state.ready = false;
-        __zfb_trace_state.error = __zfb_bridge_is_placeholder
-          ? "content bridge installed or removed after trace install; conservative fallback"
-          : "content bridge replaced after trace install; conservative fallback";
+        __zfb_trace_state.error = "content observer removed after trace install; conservative fallback";
       }}
       const events = __zfb_trace_state.events.splice(0);
       return new Response(JSON.stringify({{
@@ -9788,7 +9488,6 @@ export default {{
     if (!current) return __zfb_inner_worker.fetch(request);
     const previous = __zfb_trace_state.current;
     __zfb_trace_state.current = current;
-    __zfb_record_owner_reads(current, __zfb_untrackable_collections);
     try {{
       const response = await __zfb_inner_worker.fetch(request);
       __zfb_trace_state.events.push({{
@@ -10016,11 +9715,9 @@ fn assemble_and_bundle_dev(
 ) -> Result<AssembledBundleResult> {
     // Embed the content snapshot so a page's `getStaticProps()` (and any
     // runtime `paths()`) sees the same collection data the production
-    // build does. The published `zfb/content` `getCollection(...)` reads
-    // `globalThis.__zfb.contentSnapshot`, which `createPageRouter`
-    // installs from this JSON at worker boot. Without it, dev resolves
-    // against the bundler's placeholder empty snapshot and every
-    // `getCollection(...)` returns `[]` — the symptom in #493 where the
+    // build does. The bundler compiles from it and the entry embeds the
+    // metadata index computed below (#4900). Without it every
+    // `content.list(...)` returns `[]` — the symptom in #493 where the
     // scaffolded homepage rendered an empty post list under `zfb dev`
     // even though `zfb build` produced the full list. Built via the same
     // `build_content_snapshot_json` helper `zfb build` uses, so dev and
@@ -10073,6 +9770,17 @@ fn assemble_and_bundle_dev(
             return Err(anyhow::Error::new(DevCandidateRejected(message)));
         }
     };
+    // #4900 — the metadata-only index the entry embeds. A failure rejects
+    // this candidate exactly like a failed snapshot.
+    let content_index_json =
+        match crate::commands::build::try_build_content_index_json(project_root, cfg) {
+            Ok(json) => json,
+            Err(e) => {
+                let message = format!("content index build failed ({e})");
+                crate::commands::build::warn_dev_content_snapshot_rejected(&message);
+                return Err(anyhow::Error::new(DevCandidateRejected(message)));
+            }
+        };
     let snapshot_ms = snap_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
 
     // The full ~25-field BundlerInput assembly is shared with `zfb build`
@@ -10086,7 +9794,7 @@ fn assemble_and_bundle_dev(
         None
     };
     let crate::commands::bundler_input::AssembledBundlerInput {
-        bundler_input,
+        mut bundler_input,
         _node_modules_handle: _embedded_nm_handle,
     } = crate::commands::bundler_input::assemble_bundler_input(
         project_root,
@@ -10117,6 +9825,12 @@ fn assemble_and_bundle_dev(
         // own parameter doc.
         injected_route_entrypoints,
     )?;
+    bundler_input.content_index_json = content_index_json;
+    bundler_input.runtime_content_collections = cfg
+        .runtime_collections
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
     let assemble_ms = asm_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
 
     let bnd_start = if timing_enabled {
@@ -10637,7 +10351,7 @@ fn build_dev_route_tables_inner(
     // mirrors the build path: phase 1 statically extracts literal `paths()`
     // arrays; phase 2 evaluates the remainder at runtime through the same
     // embedded V8 host the SSG renderer already owns (basic-blog's `paths()`
-    // resolves slugs from `getCollection()`, which only the runtime path
+    // resolves slugs from `content.list()`, which only the runtime path
     // can answer).
     //
     // SSR (`prerender = false`) dynamic routes are deliberately excluded
@@ -11597,7 +11311,7 @@ fn decode_content_trace_payload(body: &[u8]) -> Result<DevContentTracePayload> {
 }
 
 /// Convert worker trace events into route observations and pure provenance
-/// reads. A visit is meaningful even when it made no `getCollection()` call:
+/// reads. A visit is meaningful even when it made no `content.list()` call:
 /// it is the positive evidence needed to drop that route phase's prior worker
 /// generation observations.
 #[cfg(feature = "direct-v8")]
@@ -13265,6 +12979,7 @@ pub(crate) fn content_consumers_from_trace_for_adapter_tests(
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: false,
+                lifetime: Default::default(),
             })
             .collect(),
         ..config::Config::default()
@@ -16828,6 +16543,7 @@ mod tests {
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: false,
+                lifetime: Default::default(),
             }],
             ..Default::default()
         };
@@ -17264,6 +16980,7 @@ mod tests {
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: false,
+                lifetime: Default::default(),
             }],
             ..Default::default()
         };
@@ -17361,6 +17078,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: false,
+                    lifetime: Default::default(),
                 })
                 .collect(),
             ..config::Config::default()
@@ -17478,6 +17196,7 @@ mod tests {
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: true,
+                lifetime: Default::default(),
             }],
             ..config::Config::default()
         }
@@ -17647,6 +17366,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: true,
+                    lifetime: Default::default(),
                 },
                 config::CollectionDef {
                     name: "b".into(),
@@ -17657,6 +17377,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: true,
+                    lifetime: Default::default(),
                 },
             ],
             ..config::Config::default()
@@ -18343,6 +18064,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: false,
+                    lifetime: Default::default(),
                 }],
                 ..config::Config::default()
             };
@@ -21177,6 +20899,7 @@ mod tests {
                     exclude: None,
                     id_strip_suffix: None,
                     allow_outside_root: false,
+                    lifetime: Default::default(),
                 }],
                 ..config::Config::default()
             }

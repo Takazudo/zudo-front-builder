@@ -1,11 +1,19 @@
+import type { EntryMeta, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
 import { getIndex } from "../../src/article-index";
 
-export function paths() {
-  return getIndex().articles.map((e) => ({ params: { slug: e.slug } }));
+export async function paths({ content }: PathsContext) {
+  return (await getIndex(content)).articles.map((e) => ({
+    params: { slug: e.id },
+  }));
 }
 
-export default function ArticlePage({ params }: { params: { slug: string } }) {
-  const article = getIndex().bySlug.get(params.slug);
+export async function getStaticProps({ content, params }: StaticPropsContext) {
+  return {
+    props: { article: (await getIndex(content)).byId.get(params.slug) },
+  };
+}
+
+export default function ArticlePage({ article }: { article?: EntryMeta<{ title: string }> }) {
   return (
     <html lang="en">
       <head>

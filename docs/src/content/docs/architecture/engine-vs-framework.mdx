@@ -39,10 +39,11 @@ The original six content primitives below remain useful building blocks. They ar
    `.md`, `.mdx`, and `.tsx` sources. One JSON shape downstream.
 2. **[Content collections](./content-collections.mdx)** — typed
    directories of markdown content, walked at build time.
-3. **Build-time content query bridge** — a deterministic Rust→JS
-   snapshot that powers synchronous `getCollection` / `getEntry` calls
-   from your pages. The contract is stable and documented in
-   [Content Collections](./content-collections.mdx).
+3. **Content view** — a revision-bound `ctx.content` that every page
+   function receives: metadata from `list` / `get`, documents from an
+   explicit `prepare`. Snapshot collections are indexed at build time;
+   runtime collections are opt-in. Documented in
+   [Content view](../api/get-collection.mdx).
 4. **[Dynamic routes](./dynamic-routes.mdx)** — `paths()` enumerates
    the concrete URLs to build for `[slug].tsx` / `[...slug].tsx` pages.
 5. **[Custom directives](./custom-directives.mdx)** — register

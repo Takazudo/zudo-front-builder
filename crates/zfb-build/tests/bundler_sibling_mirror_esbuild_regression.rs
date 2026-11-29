@@ -85,6 +85,7 @@ fn base_input(project: &Path, bundle_exclude: Vec<String>) -> BundlerInput {
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.bundle_exclude = bundle_exclude;
     input

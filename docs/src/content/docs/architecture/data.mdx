@@ -47,15 +47,18 @@ export default {
 };
 ```
 
-Load entries the same way as content entries — `entry.data` holds the parsed frontmatter; run `zfb check` to validate it against the supplied schema. Generic type arguments alone do not validate data at runtime; `entry.Content` renders the (empty) body and can be ignored:
+Load entries the same way as content entries — `entry.data` holds the parsed frontmatter; run `zfb check` to validate it against the supplied schema. Generic type arguments alone do not validate data at runtime. A data entry only needs metadata, so never call `prepare` for it:
 
 ```tsx
-import { getCollection } from "zfb/content";
+import type { StaticPropsContext } from "@takazudo/zfb/content";
 
-const products = getCollection("products");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const products = await content.list("products"); // metadata only
+  return { props: { products } };
+}
 ```
 
-This approach earns its keep when you want **per-entry schema validation, slug derivation, and the same `getCollection` API as your prose content** — without requiring a Markdown body.
+This approach earns its keep when you want **per-entry schema validation, id derivation, and the same `ctx.content` API as your prose content** — without requiring a Markdown body.
 
 <Note title="JSON / YAML / TOML data files not yet supported">
 

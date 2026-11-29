@@ -29,7 +29,7 @@ draft: false
 The body of the post starts here.
 ```
 
-このブロックは一度だけパースされ、JSON に変換され、下流のあらゆる場所でエントリの `data` フィールドとして公開されます — `getCollection("blog")[i].data`、ページレンダラー、スキーマ検証、すべてが同じオブジェクトを見ます。
+このブロックは一度だけパースされ、JSON に変換され、下流のあらゆる場所でエントリの `data` フィールドとして公開されます — `ctx.content.list("blog")` が返す `EntryMeta.data`、ページレンダラー、スキーマ検証、すべてが同じオブジェクトを見ます。
 
 ## TSX: `export const frontmatter`
 

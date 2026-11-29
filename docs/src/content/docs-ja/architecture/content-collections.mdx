@@ -5,7 +5,7 @@ sidebar_position: 13
 category: Concepts
 ---
 
-**コンテンツコレクション**とは、プロジェクト設定で宣言した `.md`、`.mdx`、または `.tsx` エントリのディレクトリです。zfb はビルド時にそのディレクトリをスキャンし、各エントリの frontmatter をパースし、ページから呼び出せる `getCollection()` と `getEntry()` ヘルパーを通じてエントリを公開します。
+**コンテンツコレクション**とは、プロジェクト設定で宣言した `.md`、`.mdx`、または `.tsx` エントリのディレクトリです。zfb はそのディレクトリをインデックスし、各エントリの frontmatter をパースし、ページの各関数が `ctx.content` として受け取るコンテンツビューを通じてエントリを公開します。
 
 ## コレクションを宣言する
 
@@ -22,16 +22,16 @@ export default {
 };
 ```
 
-`name` は `getCollection()` または `getEntry()` に渡す識別子です。`path` はエントリを格納するディレクトリ（プロジェクトルートからの相対パス）です。zfb はそのディレクトリを走査し、`.md`、`.mdx`、`.tsx` ファイルを受け付け、得られたエントリを `getCollection("blog")` を通じて公開します。
+`name` は `ctx.content.list()` または `ctx.content.get()` に渡す識別子です。`path` はエントリを格納するディレクトリ（プロジェクトルートからの相対パス）です。zfb はそのディレクトリを走査し、`.md`、`.mdx`、`.tsx` ファイルを受け付け、得られたエントリを `ctx.content.list("blog")` を通じて公開します。
 
-Markdown と MDX のエントリは YAML frontmatter をパースし、本文を MDX パイプラインでコンパイルします。TSX エントリはリテラルの `export const frontmatter = { ... }` を使い、TSX ソースをエントリモジュールとして保持します。別個の Markdown 本文がないため、`body` フィールドは空です。
+Markdown と MDX のエントリは YAML frontmatter をパースし、本文を MDX パイプラインでコンパイルします。TSX エントリはリテラルの `export const frontmatter = { ... }` を使い、TSX ソースをエントリモジュールとして保持します。別個の Markdown 本文がないため、生ソースの `body` は空です。
 
 加えて、任意の `schema` フィールドを指定できます。これは JSON Schema のサブセットで、`zfb check` を実行したときに各エントリのフロントマターを検証します（ビルド自体はこれを強制しません）。サポートされるキーワード（`type`、`properties`、`items`、`required`、`enum`）は [`defineConfig`](../api/define-config.mdx) のページに記載されています。フィールドごとの検証を必要としないプロジェクト向けに、`[{ name, path }]` の形式も引き続きサポートされます。
 
-## フィルタリングと slug の書き換え
+## フィルタリングと id の書き換え
 
 さらに 2 つのフィールドで、どのファイルをエントリとみなすかを絞り込んだり、
-ロケール違いの間で slug を正規化したりできます。
+ロケール違いの間で id を正規化したりできます。
 
 ### `include` / `exclude`
 
@@ -65,32 +65,37 @@ export default {
 
 ### `idStripSuffix`
 
-エントリから導出された slug がこの固定の文字列で終わっている場合、
-その接尾辞をエントリの `slug` **と** `module_specifier` の両方から
-取り除きます。接尾辞で終わっていないエントリはそのまま変更されません。
+エントリから導出された id がこの固定の文字列で終わっている場合、
+その接尾辞をエントリの `id` から取り除きます。接尾辞で終わっていない
+エントリはそのまま変更されません。
 主なユースケースは、1 つのディレクトリにデフォルトロケールのファイルと
 ロケール接尾辞付きのオーバーライド（`foo.mdx` と `foo.en.mdx`）の両方が
 置かれているマルチロケール構成です。同じ `path` に対して
 `idStripSuffix: ".en"` を指定した 2 つ目のコレクションを宣言すると、
-そのコレクションの slug は `foo.en` ではなく `foo` として往復します。
-接尾辞の除去は slug だけでなく specifier にも一貫して適用されるため、
-実体のファイルが `foo.en.mdx` であっても `getEntry("blog-en", "foo")`
-は正しく解決されます。
+そのコレクションの id は `foo.en` ではなく `foo` として往復します。
+実体のファイルが `foo.en.mdx` であっても `ctx.content.get("blog-en", "foo")`
+は解決され、`path` は実際のファイルを報告します。
 
 ## ページからエントリを読み込む
 
-ページは `getCollection()` を使ってすべてのエントリを列挙します。
+ページがコンテンツ用の関数を import することはありません。ページモジュールの各関数 — `paths(ctx)`、`getStaticProps(ctx)`、`default(props, ctx)` — は、`content` がイミュータブルなコンテンツビューであるコンテキストを受け取ります。一覧ページが読むのはメタデータだけです。
 
 ```tsx
-import { getCollection } from "zfb/content";
+// pages/blog/index.tsx
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 
-export default function BlogIndex() {
-  const posts = getCollection("blog");
+type PostData = { title: string };
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  return { props: { posts: await content.list<"blog", PostData>("blog") } };
+}
+
+export default function BlogIndex({ posts }: { posts: EntryMeta<PostData>[] }) {
   return (
     <ul>
       {posts.map((post) => (
-        <li key={post.slug}>
-          <a href={`/blog/${post.slug}`}>{post.data.title}</a>
+        <li>
+          <a href={`/blog/${post.id}/`}>{post.data.title}</a>
         </li>
       ))}
     </ul>
@@ -98,27 +103,45 @@ export default function BlogIndex() {
 }
 ```
 
-すでに slug が分かっている場合は `getEntry(name, slug)` を使います。
+すでに id が分かっている場合は `content.get(name, id)` を使います。本文をレンダリングするには、`getStaticProps()` で明示的に準備します。
 
 ```tsx
-import { getEntry } from "zfb/content";
+// pages/index.tsx
+import type { StaticPropsContext } from "@takazudo/zfb/content";
 
-export default function FeaturedPost() {
-  const featured = getEntry("blog", "hello-zfb");
-  if (!featured) return null;
-  return <featured.Content />;
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const featured = await content.get("blog", "hello-zfb");
+  return { props: { featured: featured ? await content.prepare(featured.ref) : null } };
+}
+
+export default function Home({ featured }) {
+  return featured ? <featured.Content /> : null;
 }
 ```
 
-`getCollection()` と `getEntry()` は**同期的**です。コンテンツのスナップショット全体は、いずれかの TSX モジュールが走る前に Rust 側で構築され、`globalThis.__zfb` に埋め込まれます。そのため呼び出し時に I/O は発生せず、引き回すべき `await` もありません。このサーフェスを支える Rust↔JS ブリッジの契約は安定しており、`zfb` パッケージとともにバージョン管理されています。
+ビューは 3 種類の読み取りを区別します。
 
-各エントリには、信頼して利用できる 3 つの要素があります。
+- `list(name)` / `get(name, id)` — メタデータ。`id`、`data`（パース済みのフロントマター）、`format`、`path`、`digest`、不透明な `ref` を持ちます。本文のコンパイルやレンダリングは行いません。指定したコレクションスキーマは `zfb check` で検証され、すべてのビルドで自動検証されるわけではありません。ジェネリック型の指定も実行時検証にはなりません。
+- `prepare(ref)` — ドキュメントの明示的な準備。同期的な `Content` コンポーネントを持つ `PreparedEntry` を返し、`<prepared.Content components={...} />` のようにレンダリングします。`components` と `defaultComponents` については [MDX Components](./mdx-components.mdx) を参照してください。
+- `readSource(ref)` — 準備をせずに生テキスト（frontmatter を除いた `body` と `raw`）を読み取ります。
 
-- `data` — パース済みのフロントマター。指定したコレクションスキーマは `zfb check` で検証され、すべてのビルドで自動検証されるわけではありません。ジェネリック型の指定も実行時検証にはなりません。
-- `Content` — 本文からコンパイルされたレンダリング可能な zudo-react コンポーネント。`<post.Content components={...} />` のようにレンダリングし、`components` prop を通じて要素レベルのオーバーライドを渡します。これは Astro の `@astrojs/mdx` が公開しているものと同じ契約です。詳細と `defaultComponents` のレシピについては [MDX Components](./mdx-components.mdx) を参照してください。
-- `slug` — ファイル名から導出されます（`my-first-post.md` → `my-first-post`）。ネストしたディレクトリはスラッシュ区切りの slug になります。
+`id` はファイルパスから導出されます（`my-first-post.md` → `my-first-post`）。ネストしたディレクトリはスラッシュ区切りの id になります。
 
-この関数のシグネチャは [`getCollection`](../api/get-collection.mdx) に記載されています。
+ルーターはリクエストごとに 1 つのビューを取得するため、1 つのリクエストが読むものはすべて、各ソースの 1 つのリビジョンから来ます。完全な API — 各形状、`ContentError` のコード、型付きコレクション、`createMemoryProvider` によるテスト — は[コンテンツビュー](../api/get-collection.mdx)に記載されています。
+
+## スナップショットコレクションとランタイムコレクション
+
+コレクションはデフォルトで **スナップショット** コレクションです。ビルド（または `zfb dev` の世代）を生成するときに、frontmatter だけをパースしてインデックスされます。クリーンな `zfb build` は必須の入力が不正なら失敗し、dev では再生成に失敗しても最後に成功した世代を保持して診断を報告します。
+
+コレクションエントリに `lifetime: "runtime"` を設定すると、代わりに **ランタイム** コレクションにオプトインします。
+
+```ts
+export default {
+  collections: [{ name: "notes", path: "content/notes", lifetime: "runtime" }],
+};
+```
+
+ランタイムコレクションは、Rust ホストが所有するネイティブのローカルディレクトリープロバイダーが提供します。リクエストごとにディレクトリーを検証して新しいイミュータブルな世代をコミットするため、リクエスト前に保存した編集はリビルドなしでそのリクエストから見えます。これはネイティブホスト専用です。読み取るのは `zfb dev` とネイティブサービングにおけるリクエスト時のルート（`export const prerender = false`）です。プリレンダーされるルートがこれを読むと `unsupported-source` で失敗し、これを含む Worker / Cloudflare アダプターのビルドも `unsupported-source` で失敗します。
 
 ## プロジェクトルート外のコレクション
 
@@ -147,6 +170,6 @@ export default {
 
 ## パースの仕組み
 
-内部では `zfb-content` クレートが 3 つの仕事をこなします。設定されたディレクトリを走査し、各ファイルの frontmatter をパースし、エントリを JSX ソースへコンパイルして、ネイティブ Rolldown の変換・バンドル処理へ渡します。Markdown / MDX エントリは MDX エミッターを使い、`mdx://<collection>/<slug>#<hash>` specifier を持ちます。TSX エントリはソースモジュールを直接使い（別途のコンパイルステップはありません）、`tsx://<collection>/<slug>#<hash>` specifier を持ちます。どちらの場合も末尾のハッシュはコンパイル済み JSX ソースから導出されます。生成されたアプリケーションがコンパイル済みモジュールをコンテンツブリッジへ登録します。組み込み V8 がその `fetch` を実行し、ページが `entry.Content` を使うと zudo-react がレンダリングします。
+内部では `zfb-content` クレートが設定されたディレクトリを走査し、各ファイルの frontmatter をパースしてメタデータのみのインデックスを作り、各エントリをネイティブ Rolldown の変換・バンドル処理向けにコンパイルします。Markdown / MDX エントリは MDX エミッターを使い、TSX エントリはソースモジュールを直接使います。生成されたアプリケーションはインデックスを埋め込み、コンパイル済みの各エントリモジュールをコレクションと id ごとに遅延登録して、スナップショットプロバイダーをインストールします。組み込み V8 がその `fetch` エントリを実行します。本文が準備されるのは（そしてエントリが `executable` 表現を必要とする場合にだけモジュールが評価されるのは）、ページが `ctx.content.prepare(ref)` を呼び出したときです。
 
-コンパイルとサーフェスの契約は安定しています。レンダリング側については [MDX Components](./mdx-components.mdx) を参照してください。
+レンダリング側については [MDX Components](./mdx-components.mdx) を参照してください。

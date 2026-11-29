@@ -345,6 +345,8 @@ fn build_bundle(fixture_root: &Path, dist: &Path, node_modules: &Path) -> Bundle
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: None,
+        content_index_json: None,
+        runtime_content_collections: Default::default(),
         node_modules_dir: Some(node_modules.to_path_buf()),
         node_modules_preserve_symlinks: true,
         content_collections: Vec::new(),

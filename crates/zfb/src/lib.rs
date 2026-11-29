@@ -11,6 +11,8 @@ pub mod diagnostics;
 pub(crate) mod output;
 pub mod process_supervisor;
 pub mod render_pipeline;
+#[cfg(feature = "direct-v8")]
+pub(crate) mod runtime_content;
 // V8-bearing adapters (issue #371, sub-task 4.1a). Compiled in only
 // when the `direct-v8` cargo feature is on; without the feature, the
 // dispatch sites in `commands::dev` / `commands::build` /

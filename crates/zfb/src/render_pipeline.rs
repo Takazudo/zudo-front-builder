@@ -380,7 +380,7 @@ pub struct DynamicExpansion {
 /// (`PathsExtraction::Missing`). SSG dynamic routes require an explicit
 /// `paths()` — without one the route would silently produce no pages.
 /// Routes with a non-literal `paths()` (e.g. one that calls
-/// `getCollection(...)`) are collected into [`DynamicExpansion::deferred`]
+/// `content.list(...)`) are collected into [`DynamicExpansion::deferred`]
 /// for Phase-2 runtime evaluation.
 pub fn expand_dynamic_routes(
     deferred: &[PendingDynamicRoute],
@@ -2335,10 +2335,9 @@ mod tests {
         // resolvable. Must defer with a reason that the build can
         // surface verbatim.
         let body = r#"
-            export async function paths() {
-                const { getCollection } = await import("zfb/content");
-                const posts = await getCollection("blog");
-                return posts.map((p) => ({ params: { slug: p.slug } }));
+            export async function paths({ content }) {
+                const posts = await content.list("blog");
+                return posts.map((p) => ({ params: { slug: p.id } }));
             }
         "#;
         let (dir, pending) = stage_dynamic_page(
@@ -2656,13 +2655,11 @@ mod tests {
 
         std::fs::write(
             project_root.join("pages/blog/[slug].tsx"),
-            r#"import { getCollection } from "@takazudo/zfb/content";
+            r#"import type { PathsContext } from "@takazudo/zfb/content";
 
-type Post = { slug: string; data: { title: string } };
-
-export async function paths() {
-  const posts = getCollection("blog") as Post[];
-  return posts.map((p) => ({ params: { slug: p.slug }, props: { title: p.data.title } }));
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", { title: string }>("blog");
+  return posts.map((p) => ({ params: { slug: p.id }, props: { title: p.data.title } }));
 }
 
 type Props = { title: string; params: { slug: string } };
@@ -2693,10 +2690,13 @@ export default function PostPage({ title, params }: Props) {
         }
 
         let blog_dir = project_root.join("content/blog");
-        let snap =
-            zfb_content::build_snapshot(&[zfb_content::CollectionConfig::new("blog", &blog_dir)])
-                .expect("build_snapshot from fixture");
+        let collections = [zfb_content::CollectionConfig::new("blog", &blog_dir)];
+        let snap = zfb_content::build_snapshot(&collections).expect("build_snapshot from fixture");
         let snap_json = serde_json::to_string(&snap).expect("serialise snapshot");
+        let index_json = zfb_content::content_index::build_content_index(&collections)
+            .expect("build_content_index from fixture")
+            .to_json()
+            .expect("serialise index");
 
         let (_node_modules_handle, node_modules_path) =
             embedded_node_modules().expect("embedded_node_modules should extract vendor tree");
@@ -2727,6 +2727,8 @@ export default function PostPage({ title, params }: Props) {
             minify: false,
             mock_bundle_output: None,
             content_snapshot_json: Some(snap_json),
+            content_index_json: Some(index_json),
+            runtime_content_collections: Default::default(),
             node_modules_dir: Some(node_modules_path),
             node_modules_preserve_symlinks: true,
             pipeline_spec: zfb_content::PipelineSpec::default(),

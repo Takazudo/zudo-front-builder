@@ -1419,7 +1419,7 @@ fn no_package_routes_build_is_unaffected() {
 //
 // A dynamic package route (`[param]` / `[...catchall]`) must enumerate one
 // prerendered HTML per concrete path. Covers both the LITERAL paths() path
-// (static extraction, no V8 round-trip) and the RUNTIME getCollection()
+// (static extraction, no V8 round-trip) and the RUNTIME `content.list`
 // path (deferred to the V8 `__paths__` worker), plus catchall route_key
 // round-trip and the missing-paths() hard-error parity.
 // ===========================================================================
@@ -1506,18 +1506,18 @@ export default function Page({ title }) {
 }
 
 // ---------------------------------------------------------------------------
-// 10. Dynamic runtime getCollection() paths() — V8 __paths__ enumeration.
+// 10. Dynamic runtime `content.list` paths() — V8 __paths__ enumeration.
 // ---------------------------------------------------------------------------
 
 /// A dynamic package route `/docs/[slug]` whose entrypoint calls
-/// `getCollection("docs")` in `paths()` is NON-literal → deferred to the V8
+/// `content.list("docs")` in `paths()` is NON-literal → deferred to the V8
 /// `/__paths__/<route-key>` worker. The fixture is self-contained: a real
 /// `docs` collection (config + `content/docs/*.md`). The build must enumerate
 /// ONE `dist/docs/<slug>/index.html` per collection entry, each with the
 /// right per-entry marker. This is "the crux of correctness" — it exercises
 /// the embedded V8 worker running the bundled module's real `paths()`.
 #[test]
-fn dynamic_package_route_runtime_getcollection_paths_enumerates() {
+fn dynamic_package_route_runtime_content_list_paths_enumerates() {
     if !node_available() {
         eprintln!("[dyn_runtime] node not on PATH; skipping.");
         return;
@@ -1540,15 +1540,14 @@ fn dynamic_package_route_runtime_getcollection_paths_enumerates() {
     )
     .unwrap();
 
-    // The package's dynamic entrypoint: runtime paths() via getCollection.
+    // The package's dynamic entrypoint: runtime paths() via the content view.
     fs::create_dir_all(root.join("pkg")).unwrap();
     fs::write(
         root.join("pkg/doc.tsx"),
-        r#"type Doc = { slug: string; data: { title: string } };
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const docs = (await getCollection("docs")) as Doc[];
-  return docs.map((d) => ({ params: { slug: d.slug }, props: { slug: d.slug } }));
+        r#"import type { PathsContext } from "@takazudo/zfb/content";
+export async function paths({ content }: PathsContext) {
+  const docs = await content.list("docs");
+  return docs.map((d) => ({ params: { slug: d.id }, props: { slug: d.id } }));
 }
 export default function Page({ slug }: { slug: string }) {
   return (
@@ -1593,7 +1592,7 @@ export default function Page({ slug }: { slug: string }) {
         let html = dist.join(format!("docs/{slug}/index.html"));
         assert!(
             html.is_file(),
-            "runtime getCollection() paths() must enumerate dist/docs/{slug}/index.html via the \
+            "runtime content.list paths() must enumerate dist/docs/{slug}/index.html via the \
              V8 __paths__ worker; dist html: {:#?}",
             collect_files(&dist, "html")
         );
@@ -1662,12 +1661,11 @@ export { CompiledLiteralPage as default, paths };
     fs::write(
         root.join("pkg/compiled-runtime.js"),
         r#"import { jsx as _jsx, jsxs as _jsxs } from "@takazudo/zfb/zudo-react/jsx-runtime";
-async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const docs = await getCollection("docs");
+async function paths({ content }) {
+  const docs = await content.list("docs");
   return docs.map((doc) => ({
-    params: { slug: doc.slug },
-    props: { slug: doc.slug },
+    params: { slug: doc.id },
+    props: { slug: doc.id },
   }));
 }
 function CompiledRuntimePage({ slug }) {

@@ -12,7 +12,7 @@ export default {
     // Static route: a fixed URL that the package always provides.
     injectRoute("/preset-about", "./pkg/about.tsx");
     // Dynamic route: one page per documentation entry, enumerated via
-    // literal paths() (no getCollection needed for this fixture).
+    // literal paths() (no content view needed for this fixture).
     injectRoute("/preset-docs/[slug]", "./pkg/docs.tsx");
   },
 };

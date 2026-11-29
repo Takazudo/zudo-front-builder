@@ -1,4 +1,4 @@
-//! The five fixed native callbacks required by the canonical JavaScript shims.
+//! The six fixed native callbacks required by the canonical JavaScript shims.
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::crypto::{digest::digest_bytes, fill_random_bytes};
@@ -25,12 +25,32 @@ pub(super) fn install(scope: &mut v8::PinScope) -> Result<(), String> {
     bind!("randomBytes", random_bytes);
     bind!("digest", digest);
     bind!("registerErrorClass", register_error_class);
+    bind!("content", content);
     let global = scope.get_current_context().global(scope);
     let key = v8::String::new(scope, "__zfbHost").ok_or("bridge global allocation failed")?;
     if global.create_data_property(scope, key.into(), bridge.into()) != Some(true) {
         return Err("bridge global installation failed".into());
     }
     Ok(())
+}
+
+/// `content(op, payloadJson) -> string`: synchronous runtime-content call
+/// (#4900), answered by the process-wide [`crate::content_host`] service.
+fn content(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {
+    if catch_unwind(AssertUnwindSafe(|| {
+        let op = args.get(0).to_rust_string_lossy(scope);
+        let payload = args.get(1).to_rust_string_lossy(scope);
+        let answer = crate::content_host::dispatch(&op, &payload);
+        if let Some(value) = v8::String::new(scope, &answer) {
+            rv.set(value.into());
+        } else {
+            values::throw_named(scope, "TypeError", "content answer allocation failed");
+        }
+    }))
+    .is_err()
+    {
+        values::throw_named(scope, "TypeError", "native content callback failed");
+    }
 }
 
 fn fetch(scope: &mut v8::PinScope, args: v8::FunctionCallbackArguments, mut rv: v8::ReturnValue) {

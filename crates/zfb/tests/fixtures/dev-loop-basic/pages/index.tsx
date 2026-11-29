@@ -4,22 +4,19 @@
  * fan-out (#1018, scenario 3: editing a post's title must reach this
  * listing without a dev-server restart).
  */
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 import { SharedNote } from "../components/shared-note";
 
-type Post = {
-  slug: string;
-  data: { title: string };
-};
+type PostData = { title: string };
 
-export async function getStaticProps() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
-  const sorted = [...posts].sort((a, b) => a.slug.localeCompare(b.slug));
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  const sorted = [...posts].sort((a, b) => a.id.localeCompare(b.id));
   return { props: { posts: sorted } };
 }
 
 type Props = {
-  posts: Post[];
+  posts: EntryMeta<PostData>[];
 };
 
 export default function HomePage({ posts }: Props) {
@@ -34,8 +31,8 @@ export default function HomePage({ posts }: Props) {
         <SharedNote />
         <ul>
           {posts.map((post) => (
-            <li key={post.slug}>
-              <a href={`/posts/${post.slug}`}>{post.data.title}</a>
+            <li key={post.id}>
+              <a href={`/posts/${post.id}`}>{post.data.title}</a>
             </li>
           ))}
         </ul>

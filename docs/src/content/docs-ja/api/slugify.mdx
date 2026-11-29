@@ -18,7 +18,7 @@ function slugify(input: string): string
 
 </Note>
 
-生成するのは**見出しアンカー**用の slug です。コレクションエントリの URL 用 slug（`CollectionEntry.slug`）とは異なります。後者は見出しテキストではなくファイルパスを基に、別の内部ヘルパーで生成します。
+生成するのは**見出しアンカー**用の slug です。コレクションエントリの `id`（`EntryMeta.id`）とは異なります。後者は見出しテキストではなくファイルパスを基に、別の内部ヘルパーで導出されます。
 
 ## `SlugAllocator`
 

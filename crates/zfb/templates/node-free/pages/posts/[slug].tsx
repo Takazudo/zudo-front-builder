@@ -2,37 +2,39 @@
  * Dynamic per-post page at `/posts/[slug]`.
  *
  * Driven by the `posts` content collection (see `zfb.config.json`).
- * `getCollection("posts")` returns every `.md` file under
- * `content/posts/` with its frontmatter parsed; `paths()` expands the
- * `[slug]` segment into one concrete route per entry; `getStaticProps`
- * receives the per-route props and forwards them to the page component.
+ * `paths()` lists the collection's metadata to expand the `[slug]` segment
+ * into one concrete route per entry; `getStaticProps` then prepares only
+ * this route's post body.
  */
 import { defaultComponents } from "@takazudo/zfb";
-import type { ContentProps } from "@takazudo/zfb/content";
-import type { Description } from "@takazudo/zfb/zudo-react";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-type Post = {
-  slug: string;
-  data: { title: string; date?: string };
-  body: string;
-  module_specifier: string;
-  Content: (props: ContentProps) => Description;
-};
+type PostData = { title: string; date?: string };
 
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
   return posts.map((post) => ({
-    params: { slug: post.slug },
+    params: { slug: post.id },
     props: { post },
   }));
 }
 
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } };
+}
+
 type Props = {
-  post: Post;
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
 };
 
-export default function PostPage({ post }: Props) {
+export default function PostPage({ post, prepared }: Props) {
   return (
     <html lang="en">
       <head>
@@ -54,22 +56,12 @@ export default function PostPage({ post }: Props) {
             </p>
           ) : null}
           {/*
-            Body rendering — `entry.Content` contract.
-
-            `getCollection("posts")` returns each entry with a `Content`
-            component (see `zfb/content`). Rendering via
-            `<post.Content components={{ ...defaultComponents }} />`
-            applies the htmlOverrides convention (passthroughs for
-            `<p>`, `<a>`, headings, lists, strong / em, etc.) so
-            Markdown syntax in the post body produces real HTML rather
-            than literal source text.
-
-            Outside the production renderer (unit tests, dev sandboxes,
-            and the v0 CLI), `Content` falls back to a
-            `<pre data-zfb-content-fallback>` block printing the raw
-            body with a `[zfb fallback render]` marker.
+            Body rendering. `prepared.Content` is a synchronous component;
+            `components={{ ...defaultComponents }}` applies the
+            htmlOverrides convention (passthroughs for `<p>`, `<a>`,
+            headings, lists, strong / em, etc.).
           */}
-          <post.Content components={{ ...defaultComponents }} />
+          <prepared.Content components={{ ...defaultComponents }} />
         </article>
       </body>
     </html>

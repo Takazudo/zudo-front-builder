@@ -1,0 +1,50 @@
+=== headings-inline
+# Hello *world* and **bold** ~~gone~~
+
+Some `code`, a [link](/a "t"), an ![image](/i.png "pic") and a<br />break.
+
+## Second level
+
+Line one
+line two  
+hard break.
+=== lists-tables
+- a
+- b
+  - nested *em*
+
+1. one
+2. two
+
+- [ ] todo
+- [x] done
+
+| A | B |
+|:--|--:|
+| 1 | `2` |
+=== code-quote-alert
+> plain quote
+> spanning lines
+
+> [!NOTE]
+> An alert with **strong** text.
+
+```js title="greet.js"
+export const a = 1;
+```
+
+```
+plain fence
+```
+
+---
+=== components
+<Note title="x" level={2} open>inside **bold** text</Note>
+
+<Card items={["a", "b"]} meta={{ "k": 1 }} />
+
+<div class="raw">literal <span>intrinsic</span></div>
+=== footnotes-autolinks
+Text with a footnote.[^1] and https://example.com autolink.
+
+[^1]: The note.

@@ -3,7 +3,7 @@ import { Island as Boundary } from "@takazudo/zfb";
 import { h as makeNode } from "@takazudo/zfb/zudo-react";
 import { jsx as makeJsx, jsxs as makeJsxs } from "@takazudo/zfb/zudo-react/jsx-runtime";
 import { jsxDEV as makeJsxDev } from "@takazudo/zfb/zudo-react/jsx-dev-runtime";
-import { getCollection } from "@takazudo/zfb/content";
+import type { PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
 import defaultMdxComponents from "../mdx-components";
 import { components as namedMdxComponents } from "./_mdx-components";
 import PackedDefault, {
@@ -49,8 +49,14 @@ function createFactoryBoundary(deps: { FactoryCounter: typeof FactoryCounter }) 
 
 const FactoryBoundary = createFactoryBoundary({ FactoryCounter });
 
-export default function Home() {
-  const entry = getCollection("content").find((candidate) => candidate.slug === "index");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const meta = await content.get("content", "index");
+  return {
+    props: { entry: meta ? await content.prepare(meta.ref) : undefined },
+  };
+}
+
+export default function Home({ entry }: { entry?: PreparedEntry }) {
   const mdxComponents = { ...defaultMdxComponents, ...namedMdxComponents };
 
   function ShadowedBoundary({ children }: { children: unknown }) {
@@ -68,9 +74,15 @@ export default function Home() {
           <ConsumerA label="Consumer A" />
         </Boundary>
         <Boundary children={<ConsumerB label="Consumer B" />} />
-        {Boundary({ children: makeNode(LiveCounter, { label: "Live helper" }) })}
-        {makeNode(Boundary, { children: makeNode(ArrowAlias, { label: "Arrow alias" }) })}
-        {makeJsx(Boundary, { children: makeJsx(PackedDefault, { label: "Packed default" }) })}
+        {Boundary({
+          children: makeNode(LiveCounter, { label: "Live helper" }),
+        })}
+        {makeNode(Boundary, {
+          children: makeNode(ArrowAlias, { label: "Arrow alias" }),
+        })}
+        {makeJsx(Boundary, {
+          children: makeJsx(PackedDefault, { label: "Packed default" }),
+        })}
         {makeJsxs(Boundary, {
           children: [makeJsx(Widgets.PackedCounter, { label: "Packed namespace" })],
         })}

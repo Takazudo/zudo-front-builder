@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
+import { createContentRuntime } from "@takazudo/zfb/content";
 import { jsx } from "@takazudo/zfb/zudo-react/jsx-runtime";
-
 import { createPageRouter, type PageModule } from "../router.js";
 
 it("renders a branded owned description through the server entry", async () => {
@@ -13,7 +13,7 @@ it("renders a branded owned description through the server entry", async () => {
         }),
       },
     ],
-    contentSnapshot: { collections: {} },
+    content: createContentRuntime({ providers: [] }),
   });
   const response = await router(new Request("https://example.test/"));
   expect(response.status).toBe(200);
@@ -29,7 +29,7 @@ describe("structured render diagnostics", () => {
   async function renderBody(page: PageModule, includeErrorStack: boolean): Promise<string> {
     const router = createPageRouter({
       pages: [{ route: "/", module: async () => page }],
-      contentSnapshot: { collections: {} },
+      content: createContentRuntime({ providers: [] }),
       includeErrorStack,
     });
     const response = await router(new Request("https://example.test/"));

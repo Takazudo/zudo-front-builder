@@ -1,6 +1,11 @@
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 import { getArticles } from "../src/article-index";
 
-export default function HomePage() {
+export async function getStaticProps({ content }: StaticPropsContext) {
+  return { props: { articles: await getArticles(content) } };
+}
+
+export default function HomePage({ articles }: { articles: EntryMeta<{ title: string }>[] }) {
   return (
     <html lang="en">
       <head>
@@ -10,8 +15,8 @@ export default function HomePage() {
       <body>
         <h1>SLUG-HOME</h1>
         <ul>
-          {getArticles().map((article) => (
-            <li key={article.slug}>{article.data.title}</li>
+          {articles.map((article) => (
+            <li key={article.id}>{article.data.title}</li>
           ))}
         </ul>
       </body>

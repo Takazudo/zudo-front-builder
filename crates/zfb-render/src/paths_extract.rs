@@ -867,10 +867,10 @@ mod tests {
         // `await import(...)`; this should report NonLiteral so the
         // caller defers to runtime evaluation.
         let src = r#"
-            export async function paths() {
-                const { getCollection } = await import("zfb/content");
-                const posts = await getCollection("blog");
-                return posts.map((post) => ({ params: { slug: post.slug } }));
+            export async function paths({ content }) {
+                const { paginate } = await import("zfb/paginate");
+                const posts = await content.list("blog");
+                return paginate(posts, { pageSize: 10 });
             }
         "#;
         match extract_ok(src) {

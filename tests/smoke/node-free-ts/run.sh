@@ -40,8 +40,8 @@ EXPECTED_CONTENT="node-free"
 # Title from the seed post `content/posts/hello.md`. Surfaces in both
 # `dist/index.html` (the homepage post list) and the dedicated per-post page
 # `dist/posts/hello/index.html`. The presence of this string in the per-post
-# HTML proves that `getCollection("posts")` resolved correctly under the
-# embedded V8 host (i.e. without a Node `node:fs` fallback).
+# HTML proves that the page's `ctx.content.list("posts")` resolved the
+# embedded content index under the embedded V8 host (no filesystem reads).
 EXPECTED_POST_TITLE="Hello, zfb"
 pass() { printf '[PASS] %s\n' "$1"; }
 fail() { printf '[FAIL] %s\n' "$1" >&2; exit 1; }

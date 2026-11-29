@@ -7165,14 +7165,14 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // embed it in the worker bundle. This serves TWO consumers:
     //
     // 1. Runtime `paths()` calls — pages whose `paths()` calls
-    //    `getCollection(...)` need the snapshot in the worker bundle so
+    //    `content.list(...)` need the snapshot in the worker bundle so
     //    the `/__paths__/<route>` endpoint can return real entries.
     //
     // 2. `getStaticProps` calls — static pages (no dynamic `[slug].tsx`)
-    //    that call `getCollection(...)` inside `getStaticProps` also need
+    //    that call `content.list(...)` inside `getStaticProps` also need
     //    the snapshot at render time. The previous `!still_deferred.is_empty()`
     //    gate skipped snapshot construction for projects with no deferred
-    //    `paths()`, which broke `getCollection(...)` returning `[]` for
+    //    `paths()`, which broke `content.list(...)` returning `[]` for
     //    these pages (issue #495).
     //
     // The gate is therefore removed. `build_content_snapshot_json` already
@@ -7183,7 +7183,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // Errors are non-fatal: if the collection root is missing or a file is
     // malformed, we warn and fall back to an empty snapshot. The build
     // will proceed; pages that depend on the collection data will see empty
-    // `getCollection(...)` results at render time.
+    // `content.list(...)` results at render time.
     //
     // Snapshot construction is shared with `zfb dev` via
     // `build_content_snapshot_json` so both commands produce byte-identical
@@ -7223,6 +7223,25 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         }
         snapshot.as_ref().and_then(serialize_content_snapshot)
     };
+    // #4900 — a content index that cannot be built fails the build: pages
+    // read collections only through it, so an empty fallback would publish
+    // silently wrong pages.
+    let content_index_json = try_build_content_index_json(project_root, config)
+        .map_err(|e| anyhow::anyhow!("content index build failed: {e}"))?;
+    // #4900 — runtime collections are served by the native `zfb dev` host;
+    // a deployed Worker has no local content provider to back them.
+    if config.adapter.is_some() && !config.runtime_collections.is_empty() {
+        let names: Vec<&str> = config
+            .runtime_collections
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect();
+        anyhow::bail!(
+            "unsupported-source: runtime collections ({}) need the native zfb host and cannot be deployed with adapter {:?}; set their lifetime to \"snapshot\"",
+            names.join(", "),
+            config.adapter.as_deref().unwrap_or_default()
+        );
+    }
     emit_build_phase_timing("content-snapshot", phase_started);
 
     if static_routes.is_empty() && still_deferred.is_empty() && ssr_deferred.is_empty() {
@@ -7337,9 +7356,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
 
     // ZFB_DEBUG_SNAPSHOT telemetry probe.
     //
-    // The bundler currently emits a placeholder empty
-    // `contentSnapshot`, so to give users a way to monitor V8 RAM
-    // pressure today we materialise the snapshot here when the flag
+    // To give users a way to monitor V8 RAM pressure we materialise the snapshot here when the flag
     // is set and let `build_snapshot` log a one-line summary to
     // stderr. The result is discarded — this code path is strictly
     // telemetry. Errors are non-fatal: a probe failure must not
@@ -7351,7 +7368,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // 1. Bundle.
     //
     // The content snapshot (when present) is embedded in the worker
-    // bundle so runtime `paths()` calls can resolve `getCollection(...)`.
+    // bundle so runtime `paths()` calls can resolve `content.list(...)`.
     //
     // The full ~25-field BundlerInput assembly is shared with `zfb dev`
     // via `commands::bundler_input::assemble_bundler_input`. The two
@@ -7406,6 +7423,12 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // and is NOT cloned — the cloned `node_modules_dir` `PathBuf` references
     // the path that handle keeps alive.
     bundler_input.mdx_module_cache = Some(std::sync::Arc::clone(&mdx_module_cache));
+    bundler_input.content_index_json = content_index_json;
+    bundler_input.runtime_content_collections = config
+        .runtime_collections
+        .iter()
+        .map(|c| c.name.clone())
+        .collect();
     let bundler_input_for_runtime = bundler_input.clone();
     let bundler_out = runner
         .bundle(bundler_input)
@@ -8203,13 +8226,13 @@ pub(crate) fn read_tsconfig_paths(
 /// Returns `None` when the project declares no collections, or when the
 /// snapshot build / serialization fails (both warned, non-fatal — the
 /// worker still boots with an empty snapshot, surfacing as empty
-/// `getCollection(...)` results).
+/// `content.list(...)` results).
 ///
 /// Shared by `zfb build` (where it feeds the embedded worker bundle so
-/// runtime `paths()` can call `getCollection(...)`) and `zfb dev` (where
+/// runtime `paths()` can call `content.list(...)`) and `zfb dev` (where
 /// it feeds the long-lived dev renderer so a page's `getStaticProps()`
 /// sees the same collection data the build does — without this, dev
-/// `getCollection(...)` resolves against the placeholder empty snapshot
+/// `content.list(...)` resolves against the placeholder empty snapshot
 /// and every collection query returns `[]`).
 ///
 /// The snapshot comes back beside its JSON so `zfb dev` can publish the
@@ -8296,7 +8319,7 @@ pub(crate) fn serialize_content_snapshot(
         Ok(json) => Some(json),
         Err(e) => {
             warn_build(codes::CONTENT_SNAPSHOT, format!(
-                "content snapshot serialization failed ({e}); getCollection(...) will see empty collections"
+                "content snapshot serialization failed ({e}); the content view will see empty collections"
             ));
             None
         }
@@ -8331,12 +8354,48 @@ fn build_content_snapshot_with_cache(
             warn_build(
                 codes::CONTENT_SNAPSHOT,
                 format!(
-                "content snapshot build failed ({e}); getCollection(...) will see empty collections"
+                "content snapshot build failed ({e}); the content view will see empty collections"
             ),
             );
             None
         }
     }
+}
+
+/// The collection configs a project declares, resolved against its root.
+pub(crate) fn content_collection_configs(
+    project_root: &Path,
+    config: &Config,
+) -> Vec<zfb_content::CollectionConfig> {
+    config
+        .collections
+        .iter()
+        .map(|c| zfb_content::CollectionConfig {
+            name: c.name.clone(),
+            root: project_root.join(&c.path),
+            include: c.include.clone(),
+            exclude: c.exclude.clone(),
+            id_strip_suffix: c.id_strip_suffix.clone(),
+        })
+        .collect()
+}
+
+/// The metadata-only content index (#4900) the generated entry embeds as the
+/// snapshot content provider's data. `Ok(None)` when the project declares no
+/// collections. Parses frontmatter only; no body is compiled.
+pub(crate) fn try_build_content_index_json(
+    project_root: &Path,
+    config: &Config,
+) -> Result<Option<String>, String> {
+    if config.collections.is_empty() {
+        return Ok(None);
+    }
+    let index = zfb_content::content_index::build_content_index(&content_collection_configs(
+        project_root,
+        config,
+    ))
+    .map_err(|e| e.to_string())?;
+    index.to_json().map(Some).map_err(|e| e.to_string())
 }
 
 /// `Ok(None)` when the project declares no collections.
@@ -10751,6 +10810,7 @@ mod tests {
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: false,
+                lifetime: Default::default(),
             }],
             ..Config::default()
         };
@@ -19612,6 +19672,7 @@ mod tests {
                 exclude: None,
                 id_strip_suffix: None,
                 allow_outside_root: false,
+                lifetime: Default::default(),
             }],
             ..Config::default()
         };
@@ -19670,9 +19731,9 @@ mod tests {
         std::fs::create_dir_all(project_root.join("pages")).unwrap();
         std::fs::write(
             project_root.join("pages/[slug].tsx"),
-            "export async function paths() {\n\
-                const { getCollection } = await import('zfb/content');\n\
-                return [];\n\
+            "export async function paths({ content }) {\n\
+                const entries = await content.list('posts');\n\
+                return entries.map((entry) => ({ params: { slug: entry.id } }));\n\
              }\n",
         )
         .unwrap();
@@ -19680,9 +19741,9 @@ mod tests {
         // pages/[tag].tsx — same pattern, second deferred route.
         std::fs::write(
             project_root.join("pages/[tag].tsx"),
-            "export async function paths() {\n\
-                const { getCollection } = await import('zfb/content');\n\
-                return [];\n\
+            "export async function paths({ content }) {\n\
+                const entries = await content.list('posts');\n\
+                return entries.map((entry) => ({ params: { slug: entry.id } }));\n\
              }\n",
         )
         .unwrap();

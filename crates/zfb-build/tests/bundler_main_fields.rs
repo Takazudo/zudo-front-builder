@@ -108,6 +108,7 @@ fn make_input(
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.external.extend(extra_external);
     input.main_fields = main_fields;

@@ -1,81 +1,102 @@
 ---
-title: getCollection
-description: Load all entries from a content or data collection.
+title: Content view
+sidebar_label: Content view (ctx.content)
+description: Read collections through ctx.content — list and get metadata, prepare documents explicitly, read raw source, and test with an in-memory provider.
 sidebar_position: 2
 ---
 
-## Signature
+Pages read content collections through a **content view**: an immutable, revision-bound object the page router hands to every page-module function as `ctx.content`. There is no global or ambient content API — a page only sees content through the context it is given.
 
 ```ts
-getCollection<T = Record<string, unknown>>(name: string): CollectionEntry<T>[]
+import type {
+  ContentView,
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 ```
 
-Call `getCollection` from a page module to load every entry in a named collection. The collection must be declared in your `zfb.config` under `collections`. The function is synchronous — it returns a plain array, not a Promise. The TypeScript generic `T` is a type hint only; schemas are not checked inside `getCollection` or during `zfb build`.
+## Page context
 
-Schema validation runs in `zfb check`, not in `zfb build`. The build snapshots collection entries and preserves their parsed frontmatter, but schema violations are enforced by the check command so CI should run `zfb check` when schemas matter.
+Every page-module function receives the context as its last argument:
 
-## `getEntry`
+| Export | Signature | Context |
+| --- | --- | --- |
+| `paths` | `paths(ctx: PathsContext)` | `{ content }` |
+| `getStaticProps` | `getStaticProps(ctx: StaticPropsContext)` | `{ content, params, request, props }` |
+| `default` | `default(props, ctx: PageContext)` | `{ content, params, request }` |
 
-```ts
-getEntry<T = Record<string, unknown>>(
-  name: string,
-  slug: string,
-): CollectionEntry<T> | undefined
-```
+- `content` is the `ContentView` captured for this evaluation.
+- `params` is the matched URL params (`Record<string, string>`).
+- `request` is the incoming `Request`.
+- `props` (only on `getStaticProps`) is the matched `paths()` entry as `{ params, ...props }` on a dynamic route, or `{}` on a static route.
 
-Use `getEntry(name, slug)` to load one entry from a collection. It shares the same snapshot/filesystem resolution path as `getCollection`, returning `undefined` when the collection has no matching slug.
+`getStaticProps` runs for static **and** dynamic routes. It must return `{ props }`; the returned props are spread over the matched `paths()` props before the page component is called. It is the async page-data step, and it is where a page prepares documents.
+
+## The canonical pattern
+
+List metadata in `paths()`, prepare exactly one body in `getStaticProps()`, and render the prepared component synchronously:
 
 ```tsx
-import { getEntry } from "@takazudo/zfb/content";
+// pages/blog/[slug].tsx
+import { defaultComponents } from "@takazudo/zfb";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-export default function FeaturedPost() {
-  const post = getEntry<{ title: string }>("blog", "hello-zfb");
-  if (!post) return <p>Post not found</p>;
-  return <post.Content />;
+type PostData = { title: string };
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts"); // metadata only
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } }; // one body
+}
+
+export default function Page({
+  post,
+  prepared,
+}: {
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
+}) {
+  return (
+    <article>
+      <h1>{post.data.title}</h1>
+      <prepared.Content components={{ ...defaultComponents }} />
+    </article>
+  );
 }
 ```
 
-## CollectionEntry shape
-
-Each entry has the following fields:
-
-- `slug: string` — the collection-relative path with one trailing `.md`, `.mdx`, or `.tsx` extension stripped, normalized to forward-slash paths. Nested files produce path-based slugs (e.g. `"2024/hello"`).
-- `data: T` — the parsed frontmatter, typed by the generic parameter.
-- `body: string` — the raw markdown body with frontmatter stripped.
-- `module_specifier: string` — stable bridge key used internally by the renderer to look up the compiled module. `.md` / `.mdx` entries get `mdx://<collection>/<slug>#<hash>` (with the entry's markdown `body` populated); `.tsx` entries get `tsx://<collection>/<slug>#<hash>` (with an empty `body` — there's no separate markdown body). The trailing hash is derived from the compiled JSX source. Pass the specifier to a custom `Content` lookup if building your own bridge.
-- `Content: (props: ContentProps) => ContentElement` — renderable component for this entry. Renders via the renderer bridge when available; falls back to a `<pre data-zfb-content-fallback>` block in test and dev contexts where the bridge is absent. In a production build, the same fallback is used if a compiled `.md`/`.mdx` module cannot be parsed for the bridge: zfb warns and skips that bridge entry. Set [`strictContentBridge`](./define-config.mdx) to `true` (or pass `--strict-content-bridge`) to fail the build and name the affected entries. This is build-only; `zfb dev` still warns and serves the fallback.
-
-## ContentProps
-
-```ts
-type ContentProps = {
-  components?: Record<string, unknown>;
-};
-```
-
-The `components` prop mirrors the Astro `<Content components={...}>` convention: a flat map of element name to override component. Use `defaultComponents` from `"@takazudo/zfb"` as a base:
+A static listing page needs only metadata:
 
 ```tsx
-import { defaultComponents } from "@takazudo/zfb";
+// pages/blog/index.tsx
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 
-<entry.Content components={{ ...defaultComponents, h2: MyHeading }} />
-```
+type PostData = { title: string; date: string };
 
-## Example
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  return {
+    props: { posts: [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date)) },
+  };
+}
 
-A typical use case is rendering a list of blog posts on an index page.
-
-```tsx
-import { getCollection } from "@takazudo/zfb/content";
-
-export default function BlogIndex() {
-  const posts = getCollection<{ title: string; date: string }>("blog");
-
+export default function BlogIndex({ posts }: { posts: EntryMeta<PostData>[] }) {
   return (
     <ul>
       {posts.map((post) => (
-        <li key={post.slug}>
-          <a href={`/blog/${post.slug}`}>{post.data.title}</a>
+        <li>
+          <a href={`/blog/${post.id}/`}>{post.data.title}</a>
         </li>
       ))}
     </ul>
@@ -83,4 +104,216 @@ export default function BlogIndex() {
 }
 ```
 
-Note that `getCollection` and `getEntry` return synchronously — no `await` needed. For dynamic per-entry pages, combine `getCollection` with a `paths()` export — see [paginate](./paginate.mdx) for the related pattern.
+Arrays returned by `list` are frozen. Sort or filter a copy (`[...posts]`), never the array itself.
+
+## `ContentView`
+
+```ts
+interface ContentView {
+  readonly revision: string;
+  sources(): readonly ContentSourceInfo[];
+  list<C extends string, T = CollectionData<C>>(collection: C): Promise<readonly EntryMeta<T>[]>;
+  get<C extends string, T = CollectionData<C>>(collection: C, id: string): Promise<EntryMeta<T> | undefined>;
+  prepare<T = Record<string, unknown>>(ref: EntryRef): Promise<PreparedEntry<T>>;
+  readSource(ref: EntryRef): Promise<RawSource>;
+}
+```
+
+| Member | Returns | Reads bodies? |
+| --- | --- | --- |
+| `revision` | Composite of the captured source revisions. Stable while the sources are. | — |
+| `sources()` | One `ContentSourceInfo` per source: `{ name, lifetime, revision, collections }`. | No |
+| `list(collection)` | Every entry's metadata, in a frozen array. | No |
+| `get(collection, id)` | One entry's metadata, or `undefined` when no entry has that `id`. | No |
+| `prepare(ref)` | A `PreparedEntry` with a renderable `Content` component. | Yes — one document |
+| `readSource(ref)` | The entry's raw text as a `RawSource`. | Raw text only, no preparation |
+
+All four reading methods are asynchronous. `list` and `get` throw `unknown-collection` for a collection that no source owns.
+
+### Metadata versus preparation
+
+Listing and preparation are separate steps on purpose. `list` and `get` return metadata and an opaque reference; they never compile, evaluate or render a body. A listing page, an RSS feed or a sitemap therefore costs one frontmatter index, not one compiled document per entry.
+
+Call `prepare(ref)` only for the documents a page actually renders — typically one in `getStaticProps`. Call `readSource(ref)` when you need the text itself (a word count, an `llms.txt` export, a search index) without preparing it.
+
+## `EntryMeta`
+
+```ts
+interface EntryMeta<T = Record<string, unknown>> {
+  readonly ref: EntryRef;
+  readonly collection: string;
+  readonly id: string;
+  readonly data: T;
+  readonly format: "md" | "mdx" | "tsx";
+  readonly path: string;
+  readonly digest: string;
+}
+```
+
+- `ref` — an opaque, frozen `EntryRef` (`{ collection, id, revision }`). Pass it to `prepare` and `readSource`.
+- `id` — the entry's identity: its collection-relative path with one trailing `.md`, `.mdx` or `.tsx` extension removed, `/`-separated. Nested files produce path-shaped ids (`"2024/hello"`). A collection's `idStripSuffix` is applied here.
+- `data` — the parsed frontmatter (`.md`/`.mdx`) or literal `export const frontmatter` (`.tsx`).
+- `format` — the authored source format.
+- `path` — the file path relative to the collection root, `/`-separated.
+- `digest` — `sha256:<hex>` over the entry's raw source bytes.
+
+## `PreparedEntry`
+
+```ts
+interface PreparedEntry<T = Record<string, unknown>> {
+  readonly meta: EntryMeta<T>;
+  readonly Content: (props?: ContentProps) => ContentElement;
+  readonly headings: readonly ContentHeading[]; // { depth, text, slug }
+  readonly representation: "static" | "executable";
+}
+
+type ContentProps = { components?: Record<string, unknown> };
+```
+
+`Content` is a **synchronous** component: preparation is the async step, rendering is not. Pass element overrides through `components`; the map is merged as `defaultComponents` → project-root `mdx-components.tsx` → per-call `components` (see [MDX Components](../architecture/mdx-components.mdx)).
+
+`headings` lists every heading the compiler allocated, in document order, with the same `slug` the rendered heading carries — use it for an on-page table of contents.
+
+`representation` says how the document is rendered:
+
+- `static` — eligible Markdown/MDX is prepared into a serialized element tree and rendered by one shared renderer, with the same component-map precedence as a compiled module.
+- `executable` — the compiled MDX (or TSX) module renders the entry. Any expression, ESM statement, non-literal attribute or synthesized export selects this representation.
+
+Preparation results are cached per view revision, so preparing the same entry twice in one revision does no extra work.
+
+## `RawSource`
+
+```ts
+interface RawSource {
+  readonly ref: EntryRef;
+  readonly format: "md" | "mdx" | "tsx";
+  readonly body: string; // frontmatter removed; empty for .tsx
+  readonly raw: string;  // full source text as stored
+}
+```
+
+```ts
+const source = await content.readSource(entry.ref);
+const words = source.body.split(/\s+/).filter(Boolean).length;
+```
+
+## Errors
+
+Every content failure is a `ContentError` with a stable `code`:
+
+| `code` | Raised when |
+| --- | --- |
+| `unknown-collection` | No source owns the named collection. |
+| `entry-not-found` | The referenced entry is not in the captured revision (deleted or missing id). |
+| `ref-mismatch` | The reference was minted by a different revision of that source, or is not a reference from `list`/`get`. |
+| `revision-retired` | The generation a reference points to was evicted while still referenced. |
+| `prepare-failed` | Preparation failed; the cause is attached as `error.cause`. |
+| `source-failed` | A runtime source could not commit a generation and has no last-good one. |
+| `unsupported-source` | The deployment or route cannot read this source (for example, a prerendered route reading a runtime collection). |
+
+```ts
+import { ContentError } from "@takazudo/zfb/content";
+
+try {
+  prepared = await content.prepare(post.ref);
+} catch (error) {
+  if (error instanceof ContentError && error.code === "entry-not-found") {
+    return new Response("Not found", { status: 404 });
+  }
+  throw error;
+}
+```
+
+`ContentError` also carries `collection` and `id` when they apply.
+
+## One view per request
+
+The router captures **one view per request** (and one per `paths()` evaluation). Everything a request reads — `list`, `get`, `prepare`, `readSource` — comes from the same revision, so a page never mixes two versions of a collection.
+
+`paths()` results are memoised per **(route, view revision)**. While the sources do not change, enumeration runs once per route and is reused for every page rendered from that route. When a runtime source commits a new revision, the next request re-evaluates `paths()` without a rebuild.
+
+Key your own caches on `content.revision`, not on the identity of a returned array.
+
+## Snapshot and runtime lifetimes
+
+Each collection has a lifetime:
+
+- **`snapshot` (default)** — the collection is indexed when the build (or a dev generation) is produced. Indexing parses frontmatter only; bodies are not compiled for listing. A clean `zfb build` fails on invalid required input. In `zfb dev`, a failed regeneration keeps the last-good generation and reports diagnostics.
+- **`runtime` (opt-in)** — set `lifetime: "runtime"` on the collection entry in `zfb.config.ts`. A native local-directory provider owned by the Rust host validates the directory on each request and commits a new immutable generation, so an edit saved before a request is visible to that request. An invalid edit keeps the last-good generation plus diagnostics.
+
+```ts
+export default defineConfig({
+  collections: [
+    { name: "posts", path: "content/posts" },
+    { name: "notes", path: "content/notes", lifetime: "runtime" },
+  ],
+});
+```
+
+<Warning title="Runtime collections are native-host only">
+
+The runtime local-directory provider exists only in the native host: `zfb dev` and native serving. Only request-time routes (`export const prerender = false`) can read a runtime collection.
+
+- A prerendered route that reads a runtime collection fails with `unsupported-source`.
+- A Worker / Cloudflare adapter build with a runtime collection fails with `unsupported-source`.
+
+Declaring a runtime collection never makes static output live.
+
+</Warning>
+
+`content.sources()` reports each captured source's `lifetime` and `revision`.
+
+## Typed collections
+
+`list` and `get` take their data type from the `ContentCollections` interface. Augment it once and every call is typed by collection name:
+
+```ts
+// src/content.d.ts
+declare module "@takazudo/zfb/content" {
+  interface ContentCollections {
+    posts: { title: string; date: string };
+  }
+}
+```
+
+```ts
+const posts = await content.list("posts"); // readonly EntryMeta<{ title: string; date: string }>[]
+```
+
+Without an augmentation, a collection's data is `Record<string, unknown>`; pass explicit generics instead: `content.list<"posts", PostData>("posts")`. The type is a hint only — frontmatter is validated against a collection `schema` by `zfb check`, not by the content view.
+
+## Testing with `createMemoryProvider`
+
+Nothing reads the filesystem implicitly. To test a page module without a build, give the router an in-memory provider:
+
+```ts
+import { createContentRuntime, createMemoryProvider } from "@takazudo/zfb/content";
+import { createPageRouter } from "@takazudo/zfb-runtime/server";
+import * as postPage from "../pages/blog/[slug]";
+
+const provider = createMemoryProvider({
+  collections: {
+    posts: [
+      {
+        id: "hello",
+        data: { title: "Hello" },
+        format: "md",
+        raw: "---\ntitle: Hello\n---\nHi there.",
+        body: "Hi there.",
+        prepared: { kind: "executable", component: () => "Hi there.", headings: [] },
+      },
+    ],
+  },
+});
+
+const router = createPageRouter({
+  pages: [{ route: "/blog/:slug", module: async () => postPage }],
+  content: createContentRuntime({ providers: [provider] }),
+});
+
+const response = await router(new Request("http://localhost/blog/hello"));
+```
+
+A `MemoryEntry` takes `id` and optional `data`, `format`, `path`, `raw`, `body` and `prepared`. Omit `prepared` to make `prepare` fail with `prepare-failed`. `provider.commit({ posts: [...] })` publishes a new generation (views already holding the old one keep it), and `provider.prepareCount` counts `prepare` calls for structural assertions. Pass `lifetime: "runtime"` to the provider to exercise the runtime rules.
+
+You can also call `createContentRuntime({ providers: [provider] }).view()` directly and exercise `list`/`get`/`prepare` on the returned view.

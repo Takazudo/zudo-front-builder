@@ -1,81 +1,102 @@
 ---
-title: getCollection
-description: コンテンツまたはデータコレクションのすべてのエントリを読み込みます。
+title: コンテンツビュー
+sidebar_label: コンテンツビュー（ctx.content）
+description: ctx.content を通じてコレクションを読み取ります — メタデータの list / get、ドキュメントの明示的な準備、生ソースの読み取り、インメモリプロバイダーによるテスト。
 sidebar_position: 2
 ---
 
-## シグネチャ
+ページはコンテンツコレクションを **コンテンツビュー** を通じて読み取ります。コンテンツビューは、ページルーターがページモジュールの各関数に `ctx.content` として渡す、イミュータブルでリビジョンに束縛されたオブジェクトです。グローバルな（暗黙の）コンテンツ API はありません。ページがコンテンツを参照できるのは、渡されたコンテキストを通じてだけです。
 
 ```ts
-getCollection<T = Record<string, unknown>>(name: string): CollectionEntry<T>[]
+import type {
+  ContentView,
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 ```
 
-ページモジュールから `getCollection` を呼び出すと、名前付きコレクション内のすべてのエントリを読み込めます。コレクションは `zfb.config` の `collections` で宣言されている必要があります。この関数は同期的で、Promise ではなくプレーンな配列を返します。TypeScript のジェネリック `T` は型ヒントにすぎません。スキーマは `getCollection` の内部でも `zfb build` 中でもチェックされません。
+## ページコンテキスト
 
-スキーマ検証は `zfb build` ではなく `zfb check` で実行されます。ビルドはコレクションエントリをスナップショットし、パース済み frontmatter を保持しますが、スキーマ違反は check コマンドで強制されるため、スキーマが重要な CI では `zfb check` を実行してください。
+ページモジュールの各関数は、最後の引数としてコンテキストを受け取ります。
 
-## `getEntry`
+| エクスポート | シグネチャ | コンテキスト |
+| --- | --- | --- |
+| `paths` | `paths(ctx: PathsContext)` | `{ content }` |
+| `getStaticProps` | `getStaticProps(ctx: StaticPropsContext)` | `{ content, params, request, props }` |
+| `default` | `default(props, ctx: PageContext)` | `{ content, params, request }` |
 
-```ts
-getEntry<T = Record<string, unknown>>(
-  name: string,
-  slug: string,
-): CollectionEntry<T> | undefined
-```
+- `content` は、この評価のために取得された `ContentView` です。
+- `params` はマッチした URL パラメーター（`Record<string, string>`）です。
+- `request` は受信した `Request` です。
+- `props`（`getStaticProps` のみ）は、動的ルートではマッチした `paths()` エントリーを `{ params, ...props }` の形で、静的ルートでは `{}` を保持します。
 
-`getEntry(name, slug)` を使うと、コレクションから 1 件のエントリを読み込めます。`getCollection` と同じスナップショット / ファイルシステム解決経路を共有し、コレクションに一致する slug がない場合は `undefined` を返します。
+`getStaticProps` は静的ルートと動的ルートの **両方** で実行されます。戻り値は `{ props }` でなければならず、返した props はマッチした `paths()` の props の上に展開されてからページコンポーネントに渡されます。ここが非同期のページデータ処理のステップであり、ページがドキュメントを準備する場所です。
+
+## 標準パターン
+
+`paths()` でメタデータを列挙し、`getStaticProps()` でちょうど 1 つの本文を準備し、準備済みのコンポーネントを同期的にレンダリングします。
 
 ```tsx
-import { getEntry } from "@takazudo/zfb/content";
+// pages/blog/[slug].tsx
+import { defaultComponents } from "@takazudo/zfb";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-export default function FeaturedPost() {
-  const post = getEntry<{ title: string }>("blog", "hello-zfb");
-  if (!post) return <p>Post not found</p>;
-  return <post.Content />;
+type PostData = { title: string };
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts"); // メタデータのみ
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } }; // 本文 1 つ
+}
+
+export default function Page({
+  post,
+  prepared,
+}: {
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
+}) {
+  return (
+    <article>
+      <h1>{post.data.title}</h1>
+      <prepared.Content components={{ ...defaultComponents }} />
+    </article>
+  );
 }
 ```
 
-## CollectionEntry の形状
-
-各エントリは以下のフィールドを持ちます。
-
-- `slug: string` — コレクション相対パスから末尾の `.md`、`.mdx`、または `.tsx` 拡張子を 1 つ取り除き、スラッシュ区切りのパスに正規化したものです。ネストしたファイルはパスベースの slug を生成します（例: `"2024/hello"`）。
-- `data: T` — パース済みのフロントマター。ジェネリックパラメータで型付けされます。
-- `body: string` — フロントマターを除いた生のマークダウン本文。
-- `module_specifier: string` — コンパイル済みモジュールをルックアップするために、レンダラが内部的に使用する安定したブリッジキーです。`.md` / `.mdx` エントリは `mdx://<collection>/<slug>#<hash>`（`body` にマークダウン本文が入ります）、`.tsx` エントリは `tsx://<collection>/<slug>#<hash>`（`body` は空 — 別個のマークダウン本文がないため）になります。末尾のハッシュはコンパイル済み JSX ソースから導出されます。独自のブリッジを構築する場合は、この specifier をカスタムの `Content` ルックアップに渡してください。
-- `Content: (props: ContentProps) => ContentElement` — このエントリのレンダリング可能なコンポーネント。利用可能な場合はレンダラブリッジ経由でレンダリングし、ブリッジが存在しないテストや dev のコンテキストでは `<pre data-zfb-content-fallback>` ブロックにフォールバックします。プロダクションビルドでも、コンパイル済みの `.md` / `.mdx` モジュールをブリッジ用にパースできない場合は同じフォールバックになり、zfb は警告を出してブリッジへの登録をスキップします。[`strictContentBridge`](./define-config.mdx) を `true` にするか `--strict-content-bridge` を渡すと、影響を受けるエントリ名を示してビルドを失敗させます。build 専用の設定であり、`zfb dev` は引き続き警告を出してフォールバックを配信します。
-
-## ContentProps
-
-```ts
-type ContentProps = {
-  components?: Record<string, unknown>;
-};
-```
-
-`components` プロップは Astro の `<Content components={...}>` の慣習を踏襲しており、要素名からオーバーライドするコンポーネントへのフラットなマップです。ベースとして `"@takazudo/zfb"` の `defaultComponents` を使ってください。
+静的な一覧ページに必要なのはメタデータだけです。
 
 ```tsx
-import { defaultComponents } from "@takazudo/zfb";
+// pages/blog/index.tsx
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 
-<entry.Content components={{ ...defaultComponents, h2: MyHeading }} />
-```
+type PostData = { title: string; date: string };
 
-## 例
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  return {
+    props: { posts: [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date)) },
+  };
+}
 
-典型的なユースケースは、インデックスページでブログ記事の一覧をレンダリングすることです。
-
-```tsx
-import { getCollection } from "@takazudo/zfb/content";
-
-export default function BlogIndex() {
-  const posts = getCollection<{ title: string; date: string }>("blog");
-
+export default function BlogIndex({ posts }: { posts: EntryMeta<PostData>[] }) {
   return (
     <ul>
       {posts.map((post) => (
-        <li key={post.slug}>
-          <a href={`/blog/${post.slug}`}>{post.data.title}</a>
+        <li>
+          <a href={`/blog/${post.id}/`}>{post.data.title}</a>
         </li>
       ))}
     </ul>
@@ -83,4 +104,216 @@ export default function BlogIndex() {
 }
 ```
 
-`getCollection` と `getEntry` は同期的に返るため、`await` は不要です。エントリごとの動的ページには `getCollection` と `paths()` エクスポートを組み合わせます。関連するパターンについては [paginate](./paginate.mdx) を参照してください。
+`list` が返す配列はフリーズされています。ソートやフィルタリングは配列そのものではなく、コピー（`[...posts]`）に対して行ってください。
+
+## `ContentView`
+
+```ts
+interface ContentView {
+  readonly revision: string;
+  sources(): readonly ContentSourceInfo[];
+  list<C extends string, T = CollectionData<C>>(collection: C): Promise<readonly EntryMeta<T>[]>;
+  get<C extends string, T = CollectionData<C>>(collection: C, id: string): Promise<EntryMeta<T> | undefined>;
+  prepare<T = Record<string, unknown>>(ref: EntryRef): Promise<PreparedEntry<T>>;
+  readSource(ref: EntryRef): Promise<RawSource>;
+}
+```
+
+| メンバー | 戻り値 | 本文を読むか |
+| --- | --- | --- |
+| `revision` | 取得したソースのリビジョンを合成した値。ソースが変わらない限り安定しています。 | — |
+| `sources()` | ソースごとの `ContentSourceInfo`（`{ name, lifetime, revision, collections }`）。 | No |
+| `list(collection)` | 全エントリーのメタデータ（フリーズされた配列）。 | No |
+| `get(collection, id)` | 1 エントリーのメタデータ。その `id` のエントリーがなければ `undefined`。 | No |
+| `prepare(ref)` | レンダリング可能な `Content` コンポーネントを持つ `PreparedEntry`。 | Yes — ドキュメント 1 つ |
+| `readSource(ref)` | エントリーの生テキスト（`RawSource`）。 | 生テキストのみ（準備はしない） |
+
+読み取り系の 4 メソッドはすべて非同期です。どのソースも所有していないコレクションを指定すると、`list` と `get` は `unknown-collection` を投げます。
+
+### メタデータと準備
+
+列挙と準備は意図的に別のステップになっています。`list` と `get` が返すのはメタデータと不透明な参照だけで、本文のコンパイル・評価・レンダリングは決して行いません。そのため一覧ページ、RSS フィード、サイトマップのコストは frontmatter インデックス 1 回分で済み、エントリーごとにコンパイル済みドキュメントを用意する必要はありません。
+
+`prepare(ref)` は、ページが実際にレンダリングするドキュメントに対してだけ呼び出します — 通常は `getStaticProps` で 1 つです。テキストそのもの（単語数、`llms.txt` の出力、検索インデックスなど）が必要で準備は不要な場合は `readSource(ref)` を呼び出します。
+
+## `EntryMeta`
+
+```ts
+interface EntryMeta<T = Record<string, unknown>> {
+  readonly ref: EntryRef;
+  readonly collection: string;
+  readonly id: string;
+  readonly data: T;
+  readonly format: "md" | "mdx" | "tsx";
+  readonly path: string;
+  readonly digest: string;
+}
+```
+
+- `ref` — 不透明でフリーズされた `EntryRef`（`{ collection, id, revision }`）。`prepare` と `readSource` に渡します。
+- `id` — エントリーの識別子です。コレクションからの相対パスから末尾の `.md`・`.mdx`・`.tsx` 拡張子を 1 つ取り除き、`/` 区切りにしたものです。ネストしたファイルはパス形式の id（`"2024/hello"`）になります。コレクションの `idStripSuffix` はここに適用されます。
+- `data` — パース済みの frontmatter（`.md`/`.mdx`）、またはリテラルの `export const frontmatter`（`.tsx`）。
+- `format` — 作成時のソース形式。
+- `path` — コレクションのルートからの相対ファイルパス（`/` 区切り）。
+- `digest` — エントリーの生ソースのバイト列に対する `sha256:<hex>`。
+
+## `PreparedEntry`
+
+```ts
+interface PreparedEntry<T = Record<string, unknown>> {
+  readonly meta: EntryMeta<T>;
+  readonly Content: (props?: ContentProps) => ContentElement;
+  readonly headings: readonly ContentHeading[]; // { depth, text, slug }
+  readonly representation: "static" | "executable";
+}
+
+type ContentProps = { components?: Record<string, unknown> };
+```
+
+`Content` は **同期的な** コンポーネントです。非同期なのは準備のステップで、レンダリングは同期です。要素のオーバーライドは `components` で渡します。マップは `defaultComponents` → プロジェクトルートの `mdx-components.tsx` → 呼び出しごとの `components` の順でマージされます（[MDX コンポーネント](../architecture/mdx-components.mdx)を参照）。
+
+`headings` には、コンパイラーが割り当てたすべての見出しが文書順に並び、レンダリングされた見出しと同じ `slug` を持ちます。ページ内の目次に使えます。
+
+`representation` はドキュメントのレンダリング方法を示します。
+
+- `static` — 対象となる Markdown/MDX はシリアライズされた要素ツリーとして準備され、共通のレンダラー 1 つでレンダリングされます。コンポーネントマップの優先順位はコンパイル済みモジュールと同じです。
+- `executable` — コンパイル済みの MDX（または TSX）モジュールがエントリーをレンダリングします。式、ESM 文、リテラルでない属性、合成されたエクスポートのいずれかがあると、こちらが選ばれます。
+
+準備結果はビューのリビジョンごとにキャッシュされるため、同じリビジョン内で同じエントリーを 2 回準備しても追加の処理は発生しません。
+
+## `RawSource`
+
+```ts
+interface RawSource {
+  readonly ref: EntryRef;
+  readonly format: "md" | "mdx" | "tsx";
+  readonly body: string; // frontmatter を除いた本文（.tsx では空）
+  readonly raw: string;  // 保存されているソーステキスト全体
+}
+```
+
+```ts
+const source = await content.readSource(entry.ref);
+const words = source.body.split(/\s+/).filter(Boolean).length;
+```
+
+## エラー
+
+コンテンツに関する失敗はすべて、安定した `code` を持つ `ContentError` です。
+
+| `code` | 発生する条件 |
+| --- | --- |
+| `unknown-collection` | 指定したコレクションを所有するソースがない。 |
+| `entry-not-found` | 参照先のエントリーが取得したリビジョンに存在しない（削除済み、または存在しない id）。 |
+| `ref-mismatch` | 参照がそのソースの別のリビジョンで作られたものか、`list`/`get` から得た参照ではない。 |
+| `revision-retired` | 参照先の世代が、参照中に破棄された。 |
+| `prepare-failed` | 準備に失敗した。原因は `error.cause` に添付される。 |
+| `source-failed` | ランタイムソースが世代をコミットできず、最後に成功した世代もない。 |
+| `unsupported-source` | デプロイ先またはルートがこのソースを読めない（例: プリレンダーされるルートがランタイムコレクションを読む）。 |
+
+```ts
+import { ContentError } from "@takazudo/zfb/content";
+
+try {
+  prepared = await content.prepare(post.ref);
+} catch (error) {
+  if (error instanceof ContentError && error.code === "entry-not-found") {
+    return new Response("Not found", { status: 404 });
+  }
+  throw error;
+}
+```
+
+該当する場合、`ContentError` は `collection` と `id` も保持します。
+
+## リクエストごとに 1 つのビュー
+
+ルーターは **リクエストごとに 1 つのビュー**（および `paths()` の評価ごとに 1 つのビュー）を取得します。1 つのリクエストが読むもの — `list`、`get`、`prepare`、`readSource` — はすべて同じリビジョンから来るため、1 つのページでコレクションの 2 つのバージョンが混ざることはありません。
+
+`paths()` の結果は **（ルート, ビューのリビジョン）** ごとにメモ化されます。ソースが変わらない間、列挙はルートごとに 1 回だけ実行され、そのルートからレンダリングされるすべてのページで再利用されます。ランタイムソースが新しいリビジョンをコミットすると、次のリクエストでリビルドなしに `paths()` が再評価されます。
+
+独自のキャッシュは、返された配列の同一性ではなく `content.revision` をキーにしてください。
+
+## スナップショットとランタイムのライフタイム
+
+各コレクションにはライフタイムがあります。
+
+- **`snapshot`（デフォルト）** — ビルド（または dev の世代）を生成するときにコレクションをインデックスします。インデックス作成で解析するのは frontmatter だけで、一覧のために本文をコンパイルすることはありません。クリーンな `zfb build` は、必須の入力が不正なら失敗します。`zfb dev` では、再生成に失敗しても最後に成功した世代を保持し、診断を報告します。
+- **`runtime`（オプトイン）** — `zfb.config.ts` のコレクションエントリーに `lifetime: "runtime"` を設定します。Rust ホストが所有するネイティブのローカルディレクトリープロバイダーが、リクエストごとにディレクトリーを検証して新しいイミュータブルな世代をコミットするため、リクエスト前に保存された編集はそのリクエストから見えます。不正な編集の場合は、最後に成功した世代と診断が保持されます。
+
+```ts
+export default defineConfig({
+  collections: [
+    { name: "posts", path: "content/posts" },
+    { name: "notes", path: "content/notes", lifetime: "runtime" },
+  ],
+});
+```
+
+<Warning title="ランタイムコレクションはネイティブホスト専用">
+
+ランタイムのローカルディレクトリープロバイダーは、ネイティブホスト（`zfb dev` とネイティブサービング）にしか存在しません。ランタイムコレクションを読めるのは、リクエスト時のルート（`export const prerender = false`）だけです。
+
+- プリレンダーされるルートがランタイムコレクションを読むと、`unsupported-source` で失敗します。
+- ランタイムコレクションを含む Worker / Cloudflare アダプターのビルドは、`unsupported-source` で失敗します。
+
+ランタイムコレクションを宣言しても、静的出力がライブになることはありません。
+
+</Warning>
+
+`content.sources()` は、取得した各ソースの `lifetime` と `revision` を報告します。
+
+## 型付きコレクション
+
+`list` と `get` のデータ型は `ContentCollections` インターフェースから決まります。一度拡張すれば、すべての呼び出しがコレクション名で型付けされます。
+
+```ts
+// src/content.d.ts
+declare module "@takazudo/zfb/content" {
+  interface ContentCollections {
+    posts: { title: string; date: string };
+  }
+}
+```
+
+```ts
+const posts = await content.list("posts"); // readonly EntryMeta<{ title: string; date: string }>[]
+```
+
+拡張しない場合、コレクションのデータは `Record<string, unknown>` になります。その場合は明示的なジェネリクスを渡してください: `content.list<"posts", PostData>("posts")`。型はヒントにすぎません。frontmatter をコレクションの `schema` で検証するのは `zfb check` であり、コンテンツビューではありません。
+
+## `createMemoryProvider` によるテスト
+
+ファイルシステムを暗黙に読むものはありません。ビルドなしでページモジュールをテストするには、ルーターにインメモリプロバイダーを渡します。
+
+```ts
+import { createContentRuntime, createMemoryProvider } from "@takazudo/zfb/content";
+import { createPageRouter } from "@takazudo/zfb-runtime/server";
+import * as postPage from "../pages/blog/[slug]";
+
+const provider = createMemoryProvider({
+  collections: {
+    posts: [
+      {
+        id: "hello",
+        data: { title: "Hello" },
+        format: "md",
+        raw: "---\ntitle: Hello\n---\nHi there.",
+        body: "Hi there.",
+        prepared: { kind: "executable", component: () => "Hi there.", headings: [] },
+      },
+    ],
+  },
+});
+
+const router = createPageRouter({
+  pages: [{ route: "/blog/:slug", module: async () => postPage }],
+  content: createContentRuntime({ providers: [provider] }),
+});
+
+const response = await router(new Request("http://localhost/blog/hello"));
+```
+
+`MemoryEntry` は `id` と、省略可能な `data`、`format`、`path`、`raw`、`body`、`prepared` を受け取ります。`prepared` を省略すると、`prepare` は `prepare-failed` で失敗します。`provider.commit({ posts: [...] })` は新しい世代を公開し（古い世代を保持しているビューはそのまま）、`provider.prepareCount` は構造的なアサーションのために `prepare` の呼び出し回数を数えます。ランタイムのルールを確認するには、プロバイダーに `lifetime: "runtime"` を渡してください。
+
+`createContentRuntime({ providers: [provider] }).view()` を直接呼び出し、返されたビューで `list`/`get`/`prepare` を試すこともできます。

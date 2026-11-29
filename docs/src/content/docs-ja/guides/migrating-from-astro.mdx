@@ -34,15 +34,18 @@ export default function MarketingPage() {
 
 ## コンテンツコレクション
 
-`astro:content` の `getCollection("blog")` には、zfb でほぼ直接の対応物があります:
+`astro:content` の `getCollection("blog")` は、zfb がページの各関数に `ctx.content` として渡すコンテンツビューに対応します。モジュールレベルで import して呼び出す関数はなく、コンテキストから読み取ります:
 
 ```ts
-import { getCollection } from "zfb/content";
+import type { PathsContext } from "@takazudo/zfb/content";
 
-const posts = getCollection("blog");  // synchronous — no await
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog"); // メタデータのみ
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
 ```
 
-返される形状も似ています。各エントリは `slug`、`data`（frontmatter）、`body` を公開します。全体の仕様については [`getCollection`](../api/get-collection.mdx) を参照してください。
+各エントリは `id`（Astro の `id`/`slug` に相当）、`data`（frontmatter）、不透明な `ref` を公開します。一覧の取得で本文がレンダリングされることはありません。Astro で `render(entry)` を呼ぶ箇所では、zfb では `getStaticProps()` の中で `await content.prepare(post.ref)` を呼び、返された `Content` をレンダリングします。生テキストは `content.readSource(post.ref)` から取得します。全体の仕様については[コンテンツビュー](../api/get-collection.mdx)を参照してください。
 
 スキーマはインラインの Zod から宣言的な設定へと移ります。コレクションは `zfb.config.ts` で `defineConfig` を使って宣言します:
 

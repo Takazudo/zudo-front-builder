@@ -84,6 +84,7 @@ fn base_input(project: &Path, node_modules: std::path::PathBuf) -> BundlerInput 
     input.external = vec![
         "@takazudo/zfb/zudo-react".into(),
         "@takazudo/zfb-runtime".into(),
+        "@takazudo/zfb/content".into(),
     ];
     input.node_modules_dir = Some(node_modules);
     input

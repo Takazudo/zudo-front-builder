@@ -3,7 +3,7 @@
   "version": "7.2.0",
   "private": false,
   "type": "module",
-  "description": "JavaScript runtime for zfb static sites — Hono-backed page router, content snapshots, and client-side hydration.",
+  "description": "JavaScript runtime for zfb static sites — Hono-backed page router, content views, and client-side hydration.",
   "keywords": [
     "zfb",
     "zfb-runtime",
@@ -11,7 +11,7 @@
     "static-site-generator",
     "hono",
     "page-router",
-    "content-snapshot",
+    "content-views",
     "view-transitions"
   ],
   "license": "MIT",
@@ -50,10 +50,6 @@
       "types": "./src/paths.ts",
       "default": "./src/paths.ts"
     },
-    "./snapshot": {
-      "types": "./src/snapshot.ts",
-      "default": "./src/snapshot.ts"
-    },
     "./client-router": {
       "types": "./src/client-router/index.ts",
       "default": "./src/client-router/index.ts"
@@ -81,10 +77,6 @@
       "./stable-paths": {
         "types": "./dist/paths.d.ts",
         "default": "./dist/paths.js"
-      },
-      "./snapshot": {
-        "types": "./dist/snapshot.d.ts",
-        "default": "./dist/snapshot.js"
       },
       "./client-router": {
         "types": "./dist/client-router/index.d.ts",

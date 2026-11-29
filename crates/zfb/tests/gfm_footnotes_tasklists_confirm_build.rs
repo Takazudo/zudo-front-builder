@@ -200,16 +200,19 @@ export default function Note({ title, children }: Props) {
         r#"import { defaultComponents } from "@takazudo/zfb";
 import Note from "../../components/note";
 
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const notes = await getCollection("notes");
-  return notes.map((n) => ({ params: { slug: n.slug }, props: { note: n } }));
+export async function paths({ content }) {
+  const notes = await content.list("notes");
+  return notes.map((n) => ({ params: { slug: n.id }, props: { note: n } }));
 }
 
-export default function NotePage({ note }) {
+export async function getStaticProps({ content, props }) {
+  return { props: { prepared: await content.prepare(props.note.ref) } };
+}
+
+export default function NotePage({ note, prepared }) {
   return (
-    <main data-slug={note.slug}>
-      <note.Content components={{ ...defaultComponents, Note }} />
+    <main data-slug={note.id}>
+      <prepared.Content components={{ ...defaultComponents, Note }} />
     </main>
   );
 }

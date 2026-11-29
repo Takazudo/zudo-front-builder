@@ -56,17 +56,20 @@ export default {
 ```
 
 エントリはコンテンツエントリと同じ方法でロードします。`entry.data` にはパース済みの
-フロントマターが入ります。指定したスキーマで検証するには `zfb check` を実行します。ジェネリック型の指定だけでは実行時検証は行われません。`entry.Content` は（空の）本文をレンダリングするもので、無視して
-構いません。
+フロントマターが入ります。指定したスキーマで検証するには `zfb check` を実行します。ジェネリック型の指定だけでは実行時検証は行われません。データエントリーに必要なのはメタデータだけなので、
+`prepare` を呼び出す必要はありません。
 
 ```tsx
-import { getCollection } from "zfb/content";
+import type { StaticPropsContext } from "@takazudo/zfb/content";
 
-const products = getCollection("products");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const products = await content.list("products"); // メタデータのみ
+  return { props: { products } };
+}
 ```
 
-この方法が真価を発揮するのは、**エントリ単位のスキーマ検証、slug の導出、そして文章コンテンツと
-同じ `getCollection` API** が欲しいけれど、Markdown の本文は必須にしたくない、というときです。
+この方法が真価を発揮するのは、**エントリ単位のスキーマ検証、id の導出、そして文章コンテンツと
+同じ `ctx.content` API** が欲しいけれど、Markdown の本文は必須にしたくない、というときです。
 
 <Note title="JSON / YAML / TOML のデータファイルはまだ非サポート">
 

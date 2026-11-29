@@ -13,8 +13,8 @@
 //! on-disk watcher-tick write; no HTTP request can make a stale route fresh.
 //!
 //! `dev-content-memo-helper` adds a cold-lazy case where the home page reads
-//! entries memoized by a module-level helper that a dynamic route's `paths()`
-//! populated first, so the home render never calls `getCollection()` itself.
+//! an index memoized by a module-level helper (keyed on the view revision)
+//! that a dynamic route's `paths()` populated first.
 //!
 //! This is a real V8/esbuild dev E2E and therefore adopts both the in-process
 //! serial mutex and the cross-binary lock used by sibling dev tests.
@@ -1545,10 +1545,11 @@ fn is_tick_line_for(line: &str, file_name: &str) -> bool {
 /// orchestrator's `fan_out_safe` gate and selects every page.
 const MEMO_EDIT_ATTEMPTS: u32 = 3;
 
-/// A user helper memoizes `getCollection("articles")` at module level. Every
-/// fresh worker evaluates the dynamic route's `paths()` first, which fills the
-/// cache, so the home page later reads only the cached entries' `data`. Its
-/// render must still count as an `articles` reader: an in-place title write to
+/// A user helper memoizes an index derived from `content.list("articles")`
+/// at module level, keyed on the view revision. Every fresh worker evaluates
+/// the dynamic route's `paths()` first, which fills the cache, so the home
+/// page later gets the cached index back. Its render must still count as an
+/// `articles` reader: an in-place title write to
 /// a.md has to refresh `/`, while `/independent/`, which reads nothing, stays
 /// untouched. The `fan_out_safe=true` tick line proves the refresh comes from
 /// narrowed provenance, not the `All` fallback. When FSEvents reports the
@@ -1849,22 +1850,22 @@ async fn run_deleted_collection_entry_sequence(sequence: DeletionSequence) {
     // has an observable response, and add an unrelated route for narrowing.
     let index_page = app_root.join("pages/index.tsx");
     let index_source = fs::read_to_string(&index_page).expect("read sequence index page");
-    assert!(index_source.contains("<p key={entry.slug}>"));
+    assert!(index_source.contains("<p key={entry.meta.id}>"));
     fs::write(
         &index_page,
         index_source
-            .replace("<p key={entry.slug}>", "<div key={entry.slug}>")
+            .replace("<p key={entry.meta.id}>", "<div key={entry.meta.id}>")
             .replace("</p>", "<entry.Content components={{}} /></div>"),
     )
     .expect("make sequence index render entry bodies");
     let detail_page = app_root.join("pages/[slug].tsx");
     let detail_source = fs::read_to_string(&detail_page).expect("read sequence detail page");
-    assert!(detail_source.contains("{entry ? String(entry.data.title) : \"Not found\"}"));
+    assert!(detail_source.contains("{entry ? String(entry.meta.data.title) : \"Not found\"}"));
     fs::write(
         &detail_page,
         detail_source.replace(
-            "{entry ? String(entry.data.title) : \"Not found\"}",
-            "{entry ? <><h1>{String(entry.data.title)}</h1><entry.Content components={{}} /></> : \"Not found\"}",
+            "{entry ? String(entry.meta.data.title) : \"Not found\"}",
+            "{entry ? <><h1>{String(entry.meta.data.title)}</h1><entry.Content components={{}} /></> : \"Not found\"}",
         ),
     )
     .expect("make sequence detail render entry bodies");

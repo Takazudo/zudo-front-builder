@@ -8,15 +8,13 @@
  * Filename convention: `feed.xml.tsx` → `/feed.xml` with
  * `application/xml` Content-Type (see docs concepts/non-html-pages).
  */
-type Post = {
-  slug: string;
-  data: { title: string };
-};
+import type { StaticPropsContext } from "@takazudo/zfb/content";
 
-export async function getStaticProps() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
-  const sorted = [...posts].sort((a, b) => a.slug.localeCompare(b.slug));
+type PostData = { title: string };
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  const sorted = [...posts].sort((a, b) => a.id.localeCompare(b.id));
   return { props: { titles: sorted.map((post) => post.data.title) } };
 }
 

@@ -38,7 +38,7 @@ The body of the post starts here.
 ```
 
 The block is parsed once, converted to JSON, and exposed as the
-entry's `data` field everywhere downstream — `getCollection("blog")[i].data`,
+entry's `data` field everywhere downstream — `EntryMeta.data` from `ctx.content.list("blog")`,
 the page renderer, schema validation, all see the same object.
 
 ## TSX: `export const frontmatter`

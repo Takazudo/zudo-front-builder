@@ -1,11 +1,13 @@
 /**
  * Shared SSR spec for the render-region sentinel markers (epic #2421).
  *
- * `buildContentComponent` must emit the pinned `<template
- * data-zfb-render-region>` pair around every bridge-resolved content
- * region when the build-only `globalThis.__zfb.renderArtifacts` switch is
- * on, and must be byte-neutral when it is off. The wrapper builds its
- * Fragment from the SDK factory subpath selected by the bundler.
+ * A prepared entry's `Content` must emit the pinned `<template
+ * data-zfb-render-region>` pair around its rendered region when the
+ * build-only `globalThis.__zfb.renderArtifacts` switch is on, and must be
+ * byte-neutral when it is off. The region id is `content://<collection>/<id>`
+ * (`contentRegionId`) for both the static and executable representations.
+ * The wrapper builds its Fragment from the SDK factory subpath selected by
+ * the bundler.
  *
  * The cases therefore live here once and are driven by
  * `content-render-markers-zudo-react.test.ts` (the owned runtime selected by
@@ -25,8 +27,8 @@ import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { jsx, jsxs } from "../zudo-react/jsx-runtime.js";
 
-import { getCollection, setContentSnapshot } from "../content.js";
-import type { CollectionEntry, ContentProps, Snapshot } from "../content.js";
+import { contentRegionId, createContentRuntime, createMemoryProvider } from "../content.js";
+import type { ContentProps, MemoryEntry, PreparedDocument, PreparedEntry } from "../content.js";
 
 // Cross-package path: from packages/zfb/src/__tests__/ up to the repo root,
 // then into the Rust crate that owns the shared fixture — the same
@@ -53,46 +55,18 @@ const markerFixture: MarkerFixture = JSON.parse(readFileSync(FIXTURE_PATH, "utf-
 // not position, so the fixture's case order is free to change) supplies
 // the exact byte scaffolding around a region id: everything but the id
 // itself is read from the fixture, not hardcoded here.
-const FIXTURE_TEMPLATE_CASE = markerFixture.cases.find((c) => !c.id.includes("&"));
-if (!FIXTURE_TEMPLATE_CASE) {
-  throw new Error(`fixture at ${FIXTURE_PATH} has no plain-id case`);
-}
+const FIXTURE_TEMPLATE_CASE: MarkerFixtureCase = (() => {
+  const found = markerFixture.cases.find((c) => !c.id.includes("&"));
+  if (!found) throw new Error(`fixture at ${FIXTURE_PATH} has no plain-id case`);
+  return found;
+})();
 
-/** Region ids are the entries' `module_specifier`s. */
-const OUTER_ID = "mdx://blog/outer#0a1b2c3d";
-const INNER_ID = "mdx://blog/inner#4e5f6a7b";
+const OUTER_ID = contentRegionId("blog", "outer");
+const INNER_ID = contentRegionId("blog", "inner");
 
-const SNAPSHOT: Snapshot = {
-  collections: {
-    blog: [
-      {
-        slug: "outer",
-        frontmatter: { title: "Outer" },
-        body: "# outer body",
-        module_specifier: OUTER_ID,
-        rel_path: "blog/outer.md",
-      },
-      {
-        slug: "inner",
-        frontmatter: { title: "Inner" },
-        body: "# inner body",
-        module_specifier: INNER_ID,
-        rel_path: "blog/inner.md",
-      },
-    ],
-  },
-};
-
-/**
- * The slots these cases drive on the shared `globalThis.__zfb` namespace.
- * Narrowed to what is touched here — `contentSnapshot` is installed through
- * `setContentSnapshot` rather than written directly.
- */
-type BridgeGlobal = typeof globalThis & {
-  __zfb?: {
-    content?: { get(specifier: string): ((props: ContentProps) => unknown) | undefined };
-    renderArtifacts?: boolean;
-  };
+/** The slot these cases drive on the shared `globalThis.__zfb` namespace. */
+type ArtifactGlobal = typeof globalThis & {
+  __zfb?: { renderArtifacts?: boolean | undefined };
 };
 
 /**
@@ -111,90 +85,138 @@ function marker(edge: "start" | "end", regionId: string): string {
   return template.replace(FIXTURE_TEMPLATE_CASE.id, () => regionId);
 }
 
+function executable(render: (props: ContentProps) => unknown): PreparedDocument {
+  return { kind: "executable", component: render, headings: [] };
+}
+
 export function describeRenderRegionMarkers(renderToString: (element: unknown) => string): void {
-  const g = globalThis as BridgeGlobal;
+  const g = globalThis as ArtifactGlobal;
 
   /**
-   * Install the snapshot plus a content bridge whose per-specifier
-   * renderers are supplied by the caller, and return the two entries.
-   * `renderArtifacts` is the build-only switch the bundler emits into
-   * `entry.mjs`; `undefined` models every non-build evaluation context.
+   * Prepare `outer` (and `inner` when present) through a content view over an
+   * in-memory provider. `renderArtifacts` is the build-only switch the
+   * bundler emits into `entry.mjs`; `undefined` models every non-build
+   * evaluation context.
    */
-  function arrange(
-    renderers: Record<string, (props: ContentProps) => unknown>,
+  async function arrange(
+    entries: readonly MemoryEntry[],
     renderArtifacts: boolean | undefined,
-  ): { outer: CollectionEntry; inner: CollectionEntry } {
-    setContentSnapshot(SNAPSHOT);
+  ): Promise<Map<string, PreparedEntry>> {
     const ns = g.__zfb ?? {};
-    ns.content = { get: (specifier) => renderers[specifier] };
     ns.renderArtifacts = renderArtifacts;
     g.__zfb = ns;
-    const entries = getCollection("blog");
-    const outer = entries.find((e) => e.slug === "outer");
-    const inner = entries.find((e) => e.slug === "inner");
-    if (!outer || !inner) throw new Error("fixture snapshot did not yield both entries");
-    return { outer, inner };
+    const runtime = createContentRuntime({
+      providers: [createMemoryProvider({ collections: { blog: entries } })],
+    });
+    const view = await runtime.view();
+    const prepared = new Map<string, PreparedEntry>();
+    for (const meta of await view.list("blog")) {
+      prepared.set(meta.id, await view.prepare(meta.ref));
+    }
+    return prepared;
+  }
+
+  function region(prepared: Map<string, PreparedEntry>, id: string): PreparedEntry {
+    const entry = prepared.get(id);
+    if (entry === undefined) throw new Error(`entry ${id} was not prepared`);
+    return entry;
   }
 
   afterEach(() => {
-    setContentSnapshot(undefined);
-    delete g.__zfb?.content;
     delete g.__zfb?.renderArtifacts;
   });
 
   describe("render-region markers", () => {
-    it("wraps a rendered region in exactly one sentinel pair carrying the region id", () => {
-      const { outer } = arrange({ [OUTER_ID]: () => jsx("p", { children: "region" }) }, true);
+    it("wraps a rendered region in exactly one sentinel pair carrying the region id", async () => {
+      const prepared = await arrange(
+        [{ id: "outer", prepared: executable(() => jsx("p", { children: "region" })) }],
+        true,
+      );
 
-      const html = renderToString(jsx(outer.Content, {}));
+      const html = renderToString(jsx(region(prepared, "outer").Content, {}));
 
-      // Exact bytes: one pair, ids matching the entry's module specifier,
-      // and NOTHING between a sentinel and the region — no space, no
-      // newline, no empty text node.
+      // Exact bytes: one pair, ids matching `content://blog/outer`, and
+      // NOTHING between a sentinel and the region — no space, no newline,
+      // no empty text node.
+      expect(OUTER_ID).toBe("content://blog/outer");
       expect(html).toBe(`${marker("start", OUTER_ID)}<p>region</p>${marker("end", OUTER_ID)}`);
     });
 
-    it("renders byte-identically to the bare renderer output when the switch is off", () => {
-      const renderers = { [OUTER_ID]: () => jsx("p", { children: "region" }) };
+    it("wraps a static-representation region with the same id", async () => {
+      const prepared = await arrange(
+        [
+          {
+            id: "outer",
+            prepared: {
+              kind: "static",
+              document: { tags: ["p"], components: [], root: [[1, "p", null, "static region"]] },
+              headings: [],
+            },
+          },
+        ],
+        true,
+      );
 
-      const off = renderToString(jsx(arrange(renderers, undefined).outer.Content, {}));
-      const explicitlyFalse = renderToString(jsx(arrange(renderers, false).outer.Content, {}));
+      const html = renderToString(jsx(region(prepared, "outer").Content, {}));
 
-      // What the bridge's renderer produces on its own — the pre-#2421
-      // output, obtained without going through `Content` at all.
+      expect(html).toBe(
+        `${marker("start", OUTER_ID)}<p>static region</p>${marker("end", OUTER_ID)}`,
+      );
+    });
+
+    it("renders byte-identically to the bare renderer output when the switch is off", async () => {
+      const entries = [
+        { id: "outer", prepared: executable(() => jsx("p", { children: "region" })) },
+      ];
+
+      const off = renderToString(
+        jsx(region(await arrange(entries, undefined), "outer").Content, {}),
+      );
+      const explicitlyFalse = renderToString(
+        jsx(region(await arrange(entries, false), "outer").Content, {}),
+      );
+
+      // What the prepared component produces on its own, without `Content`.
       const bare = renderToString(jsx("p", { children: "region" }));
       expect(off).toBe(bare);
       expect(explicitlyFalse).toBe(bare);
       expect(off).not.toContain("data-zfb-render-region");
     });
 
-    it("emits sibling pairs for repeated Content calls on one page", () => {
-      const { outer } = arrange({ [OUTER_ID]: () => jsx("p", { children: "region" }) }, true);
-
-      const html = renderToString(
-        jsxs("div", { children: [jsx(outer.Content, {}), jsx(outer.Content, {})] }),
+    it("emits sibling pairs for repeated Content calls on one page", async () => {
+      const prepared = await arrange(
+        [{ id: "outer", prepared: executable(() => jsx("p", { children: "region" })) }],
+        true,
       );
+      const { Content } = region(prepared, "outer");
+
+      const html = renderToString(jsxs("div", { children: [jsx(Content, {}), jsx(Content, {})] }));
 
       const one = `${marker("start", OUTER_ID)}<p>region</p>${marker("end", OUTER_ID)}`;
       expect(html).toBe(`<div>${one}${one}</div>`);
     });
 
-    it("nests pairs when a Content renders another Content inside itself", () => {
-      const { outer } = arrange(
-        {
-          // Looked up the way a page would, at render time — the outer
-          // region's markup genuinely contains a second `Content` call.
-          [OUTER_ID]: () => {
-            const nested = getCollection("blog").find((e) => e.slug === "inner");
-            if (!nested) throw new Error("nested entry missing from the snapshot");
-            return jsx("section", { children: jsx(nested.Content, {}) });
+    it("nests pairs when a Content renders another Content inside itself", async () => {
+      // The inner entry is prepared before rendering (preparation is the
+      // async page-data step); the outer region's markup genuinely contains
+      // a second `Content` call at render time.
+      let inner: PreparedEntry | undefined;
+      const prepared = await arrange(
+        [
+          {
+            id: "outer",
+            prepared: executable(() => {
+              if (inner === undefined) throw new Error("inner entry was not prepared");
+              return jsx("section", { children: jsx(inner.Content, {}) });
+            }),
           },
-          [INNER_ID]: () => jsx("p", { children: "inner region" }),
-        },
+          { id: "inner", prepared: executable(() => jsx("p", { children: "inner region" })) },
+        ],
         true,
       );
+      inner = region(prepared, "inner");
 
-      const html = renderToString(jsx(outer.Content, {}));
+      const html = renderToString(jsx(region(prepared, "outer").Content, {}));
 
       expect(html).toBe(
         `${marker("start", OUTER_ID)}` +
@@ -205,18 +227,17 @@ export function describeRenderRegionMarkers(renderToString: (element: unknown) =
       );
     });
 
-    it("leaves the no-bridge fallback unwrapped", () => {
-      // The markers wrap the RENDERER invocation, not the
-      // `<pre data-zfb-content-fallback>` degraded path: a fallback means
-      // the production renderer never ran, so there is no rendered region
-      // for the artifact writer to capture. `strictContentBridge` is the
-      // knob that turns that situation into a build failure.
-      const { outer } = arrange({}, true);
-
-      const html = renderToString(jsx(outer.Content, {}));
-
-      expect(html).toContain("data-zfb-content-fallback");
-      expect(html).not.toContain("data-zfb-render-region");
+    it("emits no region for an entry whose preparation failed", async () => {
+      // A failed preparation never yields a `Content`, so there is no
+      // rendered region for the artifact writer to capture.
+      g.__zfb = { ...g.__zfb, renderArtifacts: true };
+      const runtime = createContentRuntime({
+        providers: [createMemoryProvider({ collections: { blog: [{ id: "outer" }] } })],
+      });
+      const view = await runtime.view();
+      const [meta] = await view.list("blog");
+      if (meta === undefined) throw new Error("fixture entry missing");
+      await expect(view.prepare(meta.ref)).rejects.toMatchObject({ code: "prepare-failed" });
     });
   });
 }

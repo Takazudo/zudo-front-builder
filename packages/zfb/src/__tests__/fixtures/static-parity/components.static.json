@@ -1,0 +1,71 @@
+{
+  "document": {
+    "tags": [
+      "div",
+      "p",
+      "span",
+      "strong"
+    ],
+    "components": [
+      "Card",
+      "Note"
+    ],
+    "root": [
+      [
+        1,
+        "p",
+        null,
+        [
+          2,
+          "Note",
+          {
+            "title": "x",
+            "level": 2,
+            "open": true
+          },
+          "inside ",
+          [
+            1,
+            "strong",
+            null,
+            "bold"
+          ],
+          " text"
+        ]
+      ],
+      [
+        2,
+        "Card",
+        {
+          "items": [
+            "a",
+            "b"
+          ],
+          "meta": {
+            "k": 1
+          }
+        }
+      ],
+      [
+        1,
+        "p",
+        null,
+        [
+          1,
+          "div",
+          {
+            "class": "raw"
+          },
+          "literal ",
+          [
+            1,
+            "span",
+            null,
+            "intrinsic"
+          ]
+        ]
+      ]
+    ]
+  },
+  "headings": []
+}

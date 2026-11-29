@@ -72,6 +72,7 @@ pub mod raw_import_expand;
 // Re-exported so zfb-islands formats SWC parse errors without its own zfb-content edge (#4427).
 pub use zfb_content::swc_parse_error;
 pub mod renderer;
+pub mod static_document;
 
 pub use adapter::{
     ensure_no_ssr_without_adapter, run_adapter_bundle, run_adapter_bundle_with, AdapterBundleInput,

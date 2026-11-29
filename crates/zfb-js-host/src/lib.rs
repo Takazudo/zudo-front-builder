@@ -1,5 +1,7 @@
 //! ZFB-owned host types, services and shims. No engine is enabled by default.
 #[cfg(feature = "services")]
+pub mod content_host;
+#[cfg(feature = "services")]
 pub mod crypto;
 pub mod dispatch;
 pub mod dispatch_mode;

@@ -38,7 +38,7 @@
 //! | empty `pages/` + package route | `build_package_routes::empty_pages_with_root_package_route_builds` |
 //! | package route with relative imports | `build_package_routes::package_route_with_relative_import_bundles` + this file (consumer fixture uses `./site-meta` relative import) |
 //! | dynamic literal `paths()` | `build_package_routes::dynamic_package_route_literal_paths_enumerates` + this file (consumer fixture) |
-//! | dynamic runtime `getCollection` | `build_package_routes::dynamic_package_route_runtime_getcollection_paths_enumerates` |
+//! | dynamic runtime `content.list` | `build_package_routes::dynamic_package_route_runtime_content_list_paths_enumerates` |
 //! | missing `paths()` hard error | `build_package_routes::dynamic_package_route_missing_paths_hard_errors` |
 //! | `prerender=false` rejection under `output: static` | `build_package_routes::output_static_rejects_ssr_shaped_package_route` |
 //! | user-vs-package collision | `build_package_routes::user_pages_wins_collision_including_shape_dup` |

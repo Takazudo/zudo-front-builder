@@ -18,9 +18,12 @@ export { stablePaths } from "./stable-paths.js";
 export type { StablePathScalar, StablePathParameter, StablePathsEntry } from "./stable-paths.js";
 export type {
   CreatePageRouterOptions,
+  PageContext,
   PageDefinition,
   PageHeading,
   PageModule,
   PageRouter,
+  PathsContext,
+  StaticPropsContext,
 } from "./router.js";
 export type { PageAsset, PageAssetKind, PageAssetManifest } from "./page-assets.js";

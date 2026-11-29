@@ -58,11 +58,13 @@ export default defineConfig({
   is the rough equivalent of 11ty's `eleventyComputed`:
 
 ```ts
-export function paths() {
-  const posts = getCollection("blog");  // synchronous — no await
+import type { PathsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", { pubDate: string }>("blog");
   return posts.map((post) => ({
-    params: { slug: post.slug },
-    props: { post, year: post.data.pubDate.getFullYear() },
+    params: { slug: post.id },
+    props: { post, year: new Date(post.data.pubDate).getFullYear() },
   }));
 }
 ```
@@ -74,11 +76,11 @@ export function paths() {
 the shape is:
 
 ```tsx
-import { getCollection } from "zfb/content";
+import type { PathsContext } from "@takazudo/zfb/content";
 import { paginate } from "zfb/paginate";
 
-export function paths() {
-  const posts = getCollection("blog");  // synchronous — no await
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog");
   return paginate(posts, { pageSize: 10, param: "page" });
 }
 
@@ -100,13 +102,14 @@ this example). Each generated route receives `props.page` with the shape
 ## Markdown front matter
 
 This part is largely unchanged. Use `---` as a separator at the top of
-your `.md` files; zfb-content parses the front matter into `entry.data`
-and the body into `entry.body`. The fields available depend on the
+your `.md` files; zfb-content parses the front matter into `entry.data`;
+the body stays unread until a page calls `ctx.content.prepare(entry.ref)`
+(to render it) or `ctx.content.readSource(entry.ref)` (for its raw text). The fields available depend on the
 collection schema you declared in `zfb.config`.
 
 Content collections only enumerate `.md`, `.mdx`, and `.tsx` entries.
 Other files in the collection directory are ignored rather than surfaced
-through `getCollection()`.
+through `ctx.content.list()`.
 
 ## Honest caveat
 

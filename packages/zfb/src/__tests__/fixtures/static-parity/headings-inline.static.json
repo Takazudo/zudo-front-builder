@@ -1,0 +1,125 @@
+{
+  "document": {
+    "tags": [
+      "a",
+      "br",
+      "code",
+      "del",
+      "em",
+      "h1",
+      "h2",
+      "img",
+      "p",
+      "strong"
+    ],
+    "components": [],
+    "root": [
+      [
+        1,
+        "h1",
+        null,
+        "Hello ",
+        [
+          1,
+          "em",
+          null,
+          "world"
+        ],
+        " and ",
+        [
+          1,
+          "strong",
+          null,
+          "bold"
+        ],
+        " ",
+        [
+          1,
+          "del",
+          null,
+          "gone"
+        ]
+      ],
+      [
+        1,
+        "p",
+        null,
+        "Some ",
+        [
+          1,
+          "code",
+          null,
+          "code"
+        ],
+        ", a ",
+        [
+          1,
+          "a",
+          {
+            "href": "/a",
+            "title": "t"
+          },
+          "link"
+        ],
+        ", an ",
+        [
+          1,
+          "img",
+          {
+            "src": "/i.png",
+            "alt": "image",
+            "title": "pic"
+          }
+        ],
+        " and a",
+        [
+          1,
+          "br",
+          null
+        ],
+        "break."
+      ],
+      [
+        1,
+        "h2",
+        {
+          "id": "second-level"
+        },
+        "Second level",
+        [
+          1,
+          "a",
+          {
+            "href": "#second-level",
+            "class": "hash-link",
+            "aria-label": "Direct link to Second level"
+          }
+        ]
+      ],
+      [
+        1,
+        "p",
+        null,
+        "Line one\nline two",
+        [
+          1,
+          "br",
+          null
+        ],
+        "hard break."
+      ]
+    ]
+  },
+  "headings": [
+    {
+      "depth": 1,
+      "slug": "hello-world-and-bold-gone",
+      "text": "Hello world and bold gone"
+    },
+    {
+      "depth": 2,
+      "slug": "second-level",
+      "text": "Second level"
+    }
+  ]
+}

@@ -10,29 +10,34 @@ zfb の Markdown パイプラインは `zfb-content` という Rust クレート
 
 ## ページ内で Markdown をレンダリングする
 
-標準的なパターンは、`paths()` を通じてコンテンツエントリを受け取り、その `Content` コンポーネントをレンダリングすることです。
+標準的なパターンは、`paths()` でエントリーのメタデータを列挙し、マッチしたエントリーを `getStaticProps()` で準備して、その `Content` コンポーネントをレンダリングすることです。
 
 ```tsx
-import { getCollection } from "zfb/content";
+import type { EntryMeta, PathsContext, PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
 
-export function paths() {
-  const posts = getCollection("blog");
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog");
   return posts.map((post) => ({
-    params: { slug: post.slug },
+    params: { slug: post.id },
     props: { post },
   }));
 }
 
-export default function PostPage({ post }) {
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta };
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
+
+export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
   return (
     <article class="prose">
-      <post.Content />
+      <prepared.Content />
     </article>
   );
 }
 ```
 
-`entry.Content` は、zfb が Markdown からコンパイルする JSX コンポーネントです。syntect でハイライトされたコードブロックや、登録済みの独自ディレクティブを含む、MDX を意識した出力をレンダリングします。生の Markdown ソースだけが必要な場合（たとえば要約を計算したり RSS ジェネレーターに渡したりする場合）は、代わりに `entry.body` を使ってください。
+`prepared.Content` は、zfb が Markdown から準備する同期コンポーネントです。syntect でハイライトされたコードブロックや、登録済みの独自ディレクティブを含む、MDX を意識した出力をレンダリングします。生の Markdown ソースだけが必要な場合（たとえば要約を計算したり RSS ジェネレーターに渡したりする場合）は、代わりに `ctx.content.readSource(post.ref)` を呼び出してその `body` を使ってください。ドキュメントを準備せずにテキストだけを読み取ります。
 
 ## 拡張ポイント
 

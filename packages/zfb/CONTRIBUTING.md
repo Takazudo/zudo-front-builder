@@ -67,46 +67,36 @@ published tarball.
 `private: true` has been dropped; the package publishes to the public registry
 under `publishConfig.access: "public"`.
 
-## Bridge contract — `globalThis.__zfb.content`
+## Content view contract — `src/content-view.ts`
 
-`zfb/content` exposes a `Content` field on every `CollectionEntry`. At call
-time, that component consults a small namespaced bridge installed by the
-Rust-side `zfb-render` `Renderer` before each page module is evaluated:
+`zfb/content` reads content only through providers. Nothing in the package
+touches the filesystem; the generated entry installs the build/dev snapshot
+provider (`createSnapshotProvider`), the native host installs runtime
+providers (`createHostRuntimeProvider`, which calls
+`globalThis.__zfbHost.content(operation, json)`), and tests use
+`createMemoryProvider`. `createContentRuntime({ providers })` rejects
+duplicate provider names and collections owned by two providers.
 
-```ts
-declare global {
-  var __zfb: {
-    content: {
-      // Returns a renderable component for the entry, or undefined when
-      // the bridge isn't present (JS-only environments / unit tests).
-      get(specifier: string): ((props: { components?: Record<string, unknown> }) => unknown) | undefined;
-    };
-  };
-}
-```
+The page router (`@takazudo/zfb-runtime`'s `createPageRouter({ pages, content })`)
+captures one `ContentView` per request and passes it as `ctx.content`.
+`list`/`get` return frozen metadata and branded references only;
+`prepare(ref)` resolves the static element tree or loads the entry's compiled
+module, and `readSource(ref)` returns raw text. A view captured for a
+prerendered route (`allowRuntime: false`) rejects runtime sources with
+`unsupported-source`.
 
-The bridge is keyed by `entry.module_specifier`, which the JS stub
-constructs as `mdx://<collection>/<slug>` (no hash). The Rust-side
-`zfb_content::collection::Entry::module_specifier` adds a `#<hash>` suffix
-for cache addressing — the bridge resolver must accept either form.
+Three global slots are read at call time, never at import time:
 
-**Fallback path.** When `globalThis.__zfb?.content?.get(specifier)` returns
-`undefined` — or when the `__zfb` namespace is absent entirely (typical of
-unit tests, dev sandboxes, and any non-renderer evaluation context) —
-`Content` returns a JSX element wrapping the raw markdown body in
-`<pre data-zfb-content-fallback>` with a leading `[zfb fallback render]`
-marker line. The marker survives unstyled environments and doubles as a
-grep target for "production renderer didn't run" diagnostics.
+| Slot | Writer | Effect |
+| --- | --- | --- |
+| `globalThis.__zfb.mdxComponents` | generated entry, from `mdx-components.tsx` | Middle layer of `mergeMdxComponents`: `defaultComponents` → global slot → per-call `components` |
+| `globalThis.__zfb.renderArtifacts` | `zfb build` when render artifacts are emitted | `Content` wraps its output in `<template data-zfb-render-region>` sentinels with region id `content://<collection>/<id>` (`contentRegionId`) |
+| `globalThis.__zfb.contentObserver` | dev host | Receives `list`/`get`/`prepare`/`source` observations for provenance |
 
-**Why a bridge.** The SDK uses the owned zudo-react runtime for page and
-island rendering. The Rust renderer owns module evaluation, so it owns the
-namespace that hands compiled-MDX components back to user code at the call
-site.
-
-The contract is mirrored in JSDoc on `CollectionEntry.Content`
-(`packages/zfb/src/content.ts`) and cross-referenced from
-`crates/zfb-render/src/loader.rs` so the two halves stay in sync. When
-either half changes, update both.
+The region-sentinel bytes are pinned by
+`crates/zfb-types/tests/fixtures/render-region-marker-parity.json`, which the
+Rust serializer and `src/__tests__/render-region-marker-cases.ts` both read.
+When either half changes, update both.
 
 ## Surface stability
 
@@ -128,7 +118,7 @@ through `import "zfb"` strings.
 |---------|-------------|-------------|
 | `.` | `src/index.ts` | Re-exports all public symbols |
 | `./runtime` | `src/runtime.ts` | Islands runtime (`mountIslands`, `mountNewIslands`) |
-| `./content` | `src/content.ts` | Content collections (`getCollection`, `CollectionEntry`) |
+| `./content` | `src/content.ts` | Content views and providers (`ContentView`, `createContentRuntime`, `createMemoryProvider`, `ContentError`) |
 | `./paginate` | `src/paginate.ts` | Pagination helper |
 | `./config` | `src/config.ts` | Project config types |
 | `./plugins` | `src/plugins.ts` | Plugin lifecycle types (`ZfbPlugin`, build/dev hooks) |

@@ -2,6 +2,7 @@
 
 pub mod collection;
 pub mod content_bridge;
+pub mod content_index;
 pub mod dep_manifest;
 pub mod diagnostics;
 pub mod directive_parser;

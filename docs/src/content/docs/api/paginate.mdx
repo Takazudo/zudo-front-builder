@@ -54,10 +54,10 @@ Paginate a blog index 10 posts at a time under `/blog/page/[page].tsx`.
 
 ```tsx
 import { paginate } from "zfb/paginate";
-import { getCollection } from "zfb/content";
+import type { PathsContext } from "@takazudo/zfb/content";
 
-export function paths() {
-  const posts = getCollection("blog");
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog"); // metadata only
   return paginate(posts, {
     pageSize: 10,
     param: "page",
@@ -71,8 +71,8 @@ export default function BlogPage({ page }) {
       <h2>Blog — page {currentPage} of {lastPage}</h2>
       <ul>
         {items.map((post) => (
-          <li key={post.slug}>
-            <a href={`/blog/${post.slug}`}>{post.data.title}</a>
+          <li key={post.id}>
+            <a href={`/blog/${post.id}`}>{post.data.title}</a>
           </li>
         ))}
       </ul>
@@ -84,3 +84,5 @@ export default function BlogPage({ page }) {
 The `param` value (`"page"`) must match the dynamic segment name in your route filename (`[page].tsx`). Page numbers start at 1 and are passed as strings in `params`.
 
 The page component receives the `PaginatedPage` record as `props.page`. Destructure it to access `data`, `page`, `lastPage`, `pageSize`, and `total`.
+
+Each page receives the entries' metadata (`EntryMeta`), not prepared bodies: `paginate` slices the metadata list, so a listing page never prepares documents.

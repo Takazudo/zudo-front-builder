@@ -969,12 +969,10 @@ pub(crate) fn private_segment_warning(route: &InjectedRoute, pages_rel: &Path) -
 ///   unlinked routes keep the absolute fallback; neither path runs the
 ///   page-source `*.module.css` / `import.meta.glob(...)` rewrites. Plain TSX
 ///   + relative TS imports + node_modules deps work.
-/// - **Named page exports other than `default` are not proxied.** A
-///   package page's own `export const frontmatter` / `getStaticProps` /
-///   (Z1b) `export const paths` are not re-exported — the overlay owns
-///   `prerender`/`frontmatter` via the `injectRoute` hint instead. Z1b,
-///   which must surface a top-level `paths`, will replace this default-only
-///   re-export with a namespace-preserving proxy.
+/// - **Named page exports are star-forwarded (#4900).** `export * from` the
+///   entrypoint carries `getStaticProps` and other named exports; the
+///   overlay's own `prerender` (from the `injectRoute` hint) and the dynamic
+///   overlay's top-level `paths` wrapper shadow the star export.
 #[cfg(test)]
 fn synthesize_static_overlay_module(entrypoint: &Path, prerender: Option<bool>) -> String {
     synthesize_static_overlay_module_with_specifier(&entrypoint.to_string_lossy(), prerender)
@@ -990,6 +988,9 @@ fn synthesize_static_overlay_module_with_specifier(
     out.push_str("// Re-exports the package entrypoint's default page component;\n");
     out.push_str("// the build renders this overlay module like any pages/ file.\n");
     out.push_str(&format!("export {{ default }} from {spec};\n"));
+    // #4900 — forward the remaining named exports (`getStaticProps` above all);
+    // the overlay's own `paths`/`prerender` declarations shadow star exports.
+    out.push_str(&format!("export * from {spec};\n"));
     push_inlined_prerender(&mut out, prerender);
     out
 }
@@ -1044,11 +1045,11 @@ fn is_dynamic_pattern(pattern: &str) -> bool {
 ///   `export function paths() { return <json>; }` carrying the package's
 ///   resolved JSON. The pipeline re-extracts `Literal` from the overlay →
 ///   `try_expand_one` expands statically, **no V8 round-trip**.
-/// - **Runtime / non-literal** (`NonLiteral`, e.g. `getCollection(...)`, OR
+/// - **Runtime / non-literal** (`NonLiteral`, e.g. `content.list(...)`, OR
 ///   a `PathsExtractError::Parse` the SWC static extractor rejects but
 ///   esbuild/V8 can still bundle): import the package's real `paths` under
 ///   an alias and re-declare a top-level wrapper `export async function
-///   paths() { return __zfb_pkg_paths(...); }`. The extractor sees a
+///   paths(ctx) { return __zfb_pkg_paths(ctx); }`. The extractor sees a
 ///   top-level `paths` whose body is a CALL → `NonLiteral` → deferred to
 ///   `eval_deferred_paths_via_worker`, which runs the **bundled** module's
 ///   real `paths()` in V8 via `GET /__paths__/<route_key>`. Because the
@@ -1120,6 +1121,9 @@ fn synthesize_dynamic_overlay_module_with_specifier(
     out.push_str("// Dynamic package route: re-exports the entrypoint's default page\n");
     out.push_str("// component and surfaces a TOP-LEVEL `paths` the extractor can see.\n");
     out.push_str(&format!("export {{ default }} from {spec};\n"));
+    // #4900 — forward the remaining named exports (`getStaticProps` above all);
+    // the overlay's own `paths`/`prerender` declarations shadow star exports.
+    out.push_str(&format!("export * from {spec};\n"));
 
     match extraction {
         Ok(zfb_render::paths_extract::PathsExtraction::Literal(json)) => {
@@ -1154,7 +1158,9 @@ fn synthesize_dynamic_overlay_module_with_specifier(
             out.push_str(&format!(
                 "import {{ paths as __zfb_pkg_paths }} from {spec};\n"
             ));
-            out.push_str("export async function paths() { return await __zfb_pkg_paths(); }\n");
+            out.push_str(
+                "export async function paths(ctx) { return await __zfb_pkg_paths(ctx); }\n",
+            );
         }
         Ok(zfb_render::paths_extract::PathsExtraction::Missing) => {
             // No `paths` in the package entrypoint. Inline NONE, so the
@@ -1600,12 +1606,11 @@ export default function Page() { return null; }
 
     #[test]
     fn dynamic_overlay_wraps_runtime_paths_for_v8_defer() {
-        // A runtime paths() (calls getCollection) → NonLiteral in the package.
+        // A runtime paths() (lists the content view) → NonLiteral in the package.
         let (_d, entry) = entrypoint_with(
-            r#"import { getCollection } from "@takazudo/zfb-runtime";
-export async function paths() {
-  const items = await getCollection("docs");
-  return items.map((it) => ({ params: { slug: it.slug } }));
+            r#"export async function paths({ content }) {
+  const items = await content.list("docs");
+  return items.map((it) => ({ params: { slug: it.id } }));
 }
 export default function Page() { return null; }
 "#,
@@ -1618,7 +1623,7 @@ export default function Page() { return null; }
             "runtime paths must be imported under an alias; got:\n{m}"
         );
         assert!(
-            m.contains("export async function paths()") && m.contains("__zfb_pkg_paths()"),
+            m.contains("export async function paths(ctx)") && m.contains("__zfb_pkg_paths(ctx)"),
             "runtime wrapper must call the imported real paths; got:\n{m}"
         );
         // The crux: the overlay re-classifies NonLiteral, so the pipeline
@@ -1674,7 +1679,7 @@ export default function Page() { return null; }
             .expect("a parse error must defer to the runtime wrapper, not hard-error");
         assert!(
             m.contains("import { paths as __zfb_pkg_paths } from")
-                && m.contains("export async function paths()"),
+                && m.contains("export async function paths(ctx)"),
             "parse error must synthesize the runtime wrapper (deferred to V8); got:\n{m}"
         );
         // And the wrapper classifies NonLiteral so the pipeline defers it.

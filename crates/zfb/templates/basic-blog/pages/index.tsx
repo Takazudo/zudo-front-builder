@@ -1,19 +1,18 @@
 import designRules from "../components/design-rules";
 
+import type { StaticPropsContext } from "@takazudo/zfb/content";
+
 import DefaultLayout from "~/layouts/default";
-import type { BlogEntry } from "~/lib/types";
+import type { BlogEntry, BlogFrontmatter } from "~/lib/types";
 
 /**
  * The homepage lists every post in the `blog` collection, newest first.
- * `getStaticProps` runs at build time; its return value is passed straight
- * to the page component as props.
+ * `getStaticProps` is the page-data step; it reads metadata only (no post
+ * body is prepared) and its return value is passed to the page as props.
  */
-export async function getStaticProps() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("blog")) as BlogEntry[];
-  // Avoid mutating the array returned by `getCollection`: future
-  // implementations may share the array between routes, and a sort()
-  // call here would silently re-order it for everyone.
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"blog", BlogFrontmatter>("blog");
+  // `list` returns a frozen array; sort a copy.
   const sorted = [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date));
   return { props: { posts: sorted } };
 }
@@ -60,10 +59,10 @@ export default function HomePage({ posts }: Props) {
       <ul class="mt-vsp-stack grid gap-x-hsp-gutter gap-y-vsp-stack">
         {posts.map((post) => (
           <li
-            key={post.slug}
+            key={post.id}
             class="bg-surface border border-border rounded-panel px-hsp-card py-vsp-stack"
           >
-            <a href={`/blog/${post.slug}`} class="group block">
+            <a href={`/blog/${post.id}`} class="group block">
               <h3 class="font-display text-section font-strong text-ink group-hover:text-accent">
                 {post.data.title}
               </h3>

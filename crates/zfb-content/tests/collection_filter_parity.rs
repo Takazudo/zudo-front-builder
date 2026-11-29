@@ -6,9 +6,8 @@
 //! → `build_snapshot_with_config` → `EntrySnapshot.module_specifier`)
 //! and the bundler side (`crates/zfb-build/src/bundler.rs`'s
 //! `materialise_collection` → `ContentImport.specifier`) MUST agree
-//! on the final specifier byte-for-byte. Any divergence makes every
-//! `globalThis.__zfb.content.get(spec)` lookup miss and dumps the page
-//! into a `<pre data-zfb-content-fallback>` block.
+//! on the final specifier byte-for-byte. Any divergence makes the
+//! bundler's lookup of that entry's compiled module miss.
 //!
 //! These tests exercise the SHARED helpers
 //! (`CollectionFilter::matches_relative` and
@@ -87,8 +86,8 @@ fn snapshot_module_specifier_has_id_strip_suffix_applied() {
     assert_eq!(entries[0].slug, "col003-mixers");
     assert_eq!(entries[1].slug, "col004-osc");
 
-    // Specifier slug segment also has `.en` stripped — the consumer's
-    // bridge map key MUST be in this form for `getEntry('notes-en',
+    // Specifier slug segment also has `.en` stripped — the entry's
+    // registered key MUST be in this form for `ctx.content.get('notes-en',
     // 'col003-mixers')` to resolve.
     assert!(
         entries[0]

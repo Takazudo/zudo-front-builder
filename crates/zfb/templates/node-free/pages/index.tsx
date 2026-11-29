@@ -1,22 +1,19 @@
 import designRules from "../components/design-rules";
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 
 /**
  * Home page — lists every entry in the `posts` content collection.
  *
- * `getCollection("posts")` reads `.md` files under `content/posts/` at
- * build time. Under the embedded V8 host (the node-free path), the
- * snapshot is baked into the bundle, so `getCollection` resolves
- * synchronously from memory rather than reading `node:fs`.
+ * `ctx.content.list("posts")` returns each `.md` file's metadata (id and
+ * parsed frontmatter) from the snapshot baked into the bundle at build
+ * time. No post body is read or rendered here.
  */
-type Post = {
-  slug: string;
-  data: { title: string; date?: string };
-};
+type PostData = { title: string; date?: string };
+type Post = EntryMeta<PostData>;
 
-export async function getStaticProps() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
-  // Sort newest first when dates are present; preserve discovery order otherwise.
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  // Sort newest first when dates are present; preserve id order otherwise.
   const sorted = [...posts].sort((a, b) => (b.data.date ?? "").localeCompare(a.data.date ?? ""));
   return { props: { posts: sorted } };
 }
@@ -51,10 +48,10 @@ export default function HomePage({ posts }: Props) {
         <ul class="grid gap-x-hsp-gutter gap-y-vsp-stack p-0 list-none">
           {posts.map((post) => (
             <li
-              key={post.slug}
+              key={post.id}
               class="bg-surface border border-border rounded-panel px-hsp-card py-vsp-stack"
             >
-              <a href={`/posts/${post.slug}`} class="font-strong">
+              <a href={`/posts/${post.id}`} class="font-strong">
                 {post.data.title}
               </a>
               {post.data.date ? (

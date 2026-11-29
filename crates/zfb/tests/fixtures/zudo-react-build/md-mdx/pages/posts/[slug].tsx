@@ -1,21 +1,32 @@
-import type { ContentProps } from "@takazudo/zfb/content";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
 
-type Post = {
-  slug: string;
-  data: { title: string };
-  Content: (props: ContentProps) => unknown;
-};
+type PostData = { title: string };
 
-export async function paths() {
-  const { getCollection } = await import("@takazudo/zfb/content");
-  const posts = (await getCollection("posts")) as Post[];
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
   return posts.map((post) => ({
-    params: { slug: post.slug },
+    params: { slug: post.id },
     props: { post },
   }));
 }
 
-export default function PostPage({ post }: { post: Post }) {
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } };
+}
+
+export default function PostPage({
+  post,
+  prepared,
+}: {
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
+}) {
   return (
     <html lang="en">
       <head>
@@ -24,7 +35,7 @@ export default function PostPage({ post }: { post: Post }) {
       </head>
       <body>
         <article>
-          <post.Content components={{}} />
+          <prepared.Content components={{}} />
         </article>
       </body>
     </html>

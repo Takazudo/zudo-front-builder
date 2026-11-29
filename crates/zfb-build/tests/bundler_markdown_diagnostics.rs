@@ -70,12 +70,15 @@ fn make_base_input(root: &Path, outdir_name: &str, pipeline_spec: PipelineSpec) 
         external: vec![
             "@takazudo/zfb/zudo-react".into(),
             "@takazudo/zfb-runtime".into(),
+            "@takazudo/zfb/content".into(),
         ],
         outdir: root.join(outdir_name),
         mode: BundleMode::Production,
         minify: false,
         mock_bundle_output: None,
         content_snapshot_json: None,
+        content_index_json: None,
+        runtime_content_collections: Default::default(),
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         content_collections: vec![ContentCollectionSpec::new(

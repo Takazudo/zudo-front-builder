@@ -165,15 +165,18 @@ old file for the new one. A failed build can leave an incomplete tree. See
 
 ```tsx
 // pages/sitemap.xml.tsx
-import { getCollection } from "zfb/content";
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 
 export const frontmatter = { title: "Sitemap" };
 
 const SITE = "https://example.com";
 
-export default function Sitemap() {
-  const posts = getCollection("blog");
-  const urls = posts.map((p) => `${SITE}/blog/${p.slug}`);
+export async function getStaticProps({ content }: StaticPropsContext) {
+  return { props: { posts: await content.list("blog") } }; // metadata only
+}
+
+export default function Sitemap({ posts }: { posts: EntryMeta[] }) {
+  const urls = posts.map((p) => `${SITE}/blog/${p.id}`);
 
   const body =
     `<?xml version="1.0" encoding="UTF-8"?>` +
@@ -199,18 +202,21 @@ engine treats it as the body.
 
 ```tsx
 // pages/llms.txt.tsx
-import { getCollection } from "zfb/content";
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
 
 export const frontmatter = { title: "llms.txt" };
 
-export default function LlmsTxt() {
-  const posts = getCollection("blog");
+export async function getStaticProps({ content }: StaticPropsContext) {
+  return { props: { posts: await content.list<"blog", { title: string }>("blog") } };
+}
+
+export default function LlmsTxt({ posts }: { posts: EntryMeta<{ title: string }>[] }) {
   const lines = [
     "# My Site",
     "",
     "## Posts",
     "",
-    ...posts.map((p) => `- [${p.data.title}](/blog/${p.slug})`),
+    ...posts.map((p) => `- [${p.data.title}](/blog/${p.id})`),
   ];
   return lines.join("\n");
 }

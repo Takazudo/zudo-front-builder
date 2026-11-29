@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from "vite-plus/test";
 
 import { createPageRouter, devTrailingSlashLookupPath } from "../router.js";
 import type { PageDefinition, PageModule } from "../router.js";
-import type { ContentSnapshot } from "../snapshot.js";
+import { createContentRuntime } from "@takazudo/zfb/content";
 
 vi.mock("@takazudo/zfb/zudo-react/server", () => ({
   renderToString(node: unknown): string {
@@ -13,7 +13,7 @@ vi.mock("@takazudo/zfb/zudo-react/server", () => ({
   },
 }));
 
-const snapshot: ContentSnapshot = { collections: {} };
+const content = createContentRuntime({ providers: [] });
 
 interface Seen {
   route: string;
@@ -39,13 +39,13 @@ function routers() {
     seen,
     dev: createPageRouter({
       pages,
-      contentSnapshot: snapshot,
+      content,
       devTrailingSlashDispatch: true,
     }),
-    strict: createPageRouter({ pages, contentSnapshot: snapshot }),
+    strict: createPageRouter({ pages, content }),
     off: createPageRouter({
       pages,
-      contentSnapshot: snapshot,
+      content,
       devTrailingSlashDispatch: false,
     }),
   };
@@ -135,7 +135,7 @@ describe("createPageRouter devTrailingSlashDispatch", () => {
     const mod: PageModule = { default: () => "ok" };
     const router = createPageRouter({
       pages: [{ route: "/request", module: () => Promise.resolve(mod) }],
-      contentSnapshot: snapshot,
+      content,
       devTrailingSlashDispatch: true,
     });
     const original = get("/request/?b=2&a=1&a=%20", {
