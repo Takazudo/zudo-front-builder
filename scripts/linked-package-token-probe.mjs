@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { createWriteStream, readFileSync } from "node:fs";
+import { createWriteStream } from "node:fs";
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -18,27 +18,6 @@ const scratchRoot = await mkdtemp(join(runTemp, "zfb-3931-linked-probe-"));
 const appRoot = join(scratchRoot, "app");
 const widgetRoot = join(scratchRoot, "widget");
 const binaryPath = resolve(repoRoot, "target/debug/zfb");
-// Transition pin (#4910): no published @takazudo/zfb exports the content view the
-// branch binary's entry module imports, so the probe installs this checkout's
-// packed JS until that release ships. Revert to installing the first published
-// @takazudo/zfb/@takazudo/zfb-runtime release that has the content view (not 4.0.0).
-const packRoot = join(scratchRoot, "packed");
-const sdkVersion = JSON.parse(
-  readFileSync(join(repoRoot, "packages/zfb/package.json"), "utf8"),
-).version;
-const packedPackages = ["zfb-slugify", "zfb", "zfb-runtime"].map((dir) => ({
-  dir,
-  name: `@takazudo/${dir}`,
-  tarball: join(packRoot, `takazudo-${dir}-${sdkVersion}.tgz`),
-}));
-const packedSpec = (name) => "file:" + packedPackages.find((entry) => entry.name === name).tarball;
-const carrierPackages = [
-  "zfb-darwin-arm64",
-  "zfb-darwin-x64",
-  "zfb-linux-arm64-gnu",
-  "zfb-linux-x64-gnu",
-  "zfb-win32-x64-msvc",
-].map((dir) => `@takazudo/${dir}@${sdkVersion}`);
 const url = "http://127.0.0.1:44991/";
 const fixtureFiles = {
   ".gitignore": "node_modules/\n.zfb-build/\ndist/\ntest-results/\n",
@@ -51,9 +30,14 @@ const fixtureFiles = {
     "  - widget",
     "linkWorkspacePackages: false",
     "minimumReleaseAgeExclude:",
-    ...carrierPackages.map((spec) => `  - '${spec}'`),
-    "overrides:",
-    ...packedPackages.map(({ name }) => `  '${name}': '${packedSpec(name)}'`),
+    "  - '@takazudo/zfb-darwin-arm64@8.0.0'",
+    "  - '@takazudo/zfb-darwin-x64@8.0.0'",
+    "  - '@takazudo/zfb-linux-arm64-gnu@8.0.0'",
+    "  - '@takazudo/zfb-linux-x64-gnu@8.0.0'",
+    "  - '@takazudo/zfb-runtime@8.0.0'",
+    "  - '@takazudo/zfb-slugify@8.0.0'",
+    "  - '@takazudo/zfb-win32-x64-msvc@8.0.0'",
+    "  - '@takazudo/zfb@8.0.0'",
     "",
   ].join("\n"),
   "app/package.json":
@@ -63,8 +47,8 @@ const fixtureFiles = {
         type: "module",
         private: true,
         dependencies: {
-          "@takazudo/zfb": packedSpec("@takazudo/zfb"),
-          "@takazudo/zfb-runtime": packedSpec("@takazudo/zfb-runtime"),
+          "@takazudo/zfb": "8.0.0",
+          "@takazudo/zfb-runtime": "8.0.0",
           "@sample/widget": "workspace:*",
         },
       },
@@ -112,9 +96,8 @@ const result = {
   pnpmVersion: null,
   node: process.version,
   platform: process.platform + "/" + process.arch,
-  runtimePackage: `@takazudo/zfb-runtime@${sdkVersion} packed from this checkout (#4910)`,
-  cliPackage: `@takazudo/zfb@${sdkVersion} packed from this checkout (#4910); app/node_modules/.bin/zfb wraps the branch binary`,
-  packedTarballs: [],
+  runtimePackage: "@takazudo/zfb-runtime@8.0.0 from npm",
+  cliPackage: "@takazudo/zfb@8.0.0 from npm; app/node_modules/.bin/zfb wraps the branch binary",
   scratchRoot,
   port: 44991,
   watcherCaveat:
@@ -170,32 +153,6 @@ async function runLogged(command, args, cwd, logPath) {
   });
   await new Promise((resolvePromise) => log.end(resolvePromise));
   return code;
-}
-
-async function packCheckoutPackages() {
-  await mkdir(packRoot, { recursive: true });
-  for (const entry of packedPackages) {
-    const packageDir = join(repoRoot, "packages", entry.dir);
-    const buildLog = join(evidenceRoot, `build-${entry.dir}.log`);
-    const buildCode = await runLogged("pnpm", ["run", "build"], packageDir, buildLog);
-    assert(buildCode === 0, `building ${entry.name} failed; see build-${entry.dir}.log`);
-    const packLog = join(evidenceRoot, `pack-${entry.dir}.log`);
-    const packCode = await runLogged(
-      "pnpm",
-      ["pack", "--pack-destination", packRoot],
-      packageDir,
-      packLog,
-    );
-    assert(packCode === 0, `packing ${entry.name} failed; see pack-${entry.dir}.log`);
-    const bytes = await readFile(entry.tarball);
-    result.packedTarballs.push({
-      name: entry.name,
-      version: sdkVersion,
-      tarball: relative(scratchRoot, entry.tarball),
-      bytes: bytes.byteLength,
-      sha256: sha256(bytes),
-    });
-  }
 }
 
 async function getIdentity(phase, index) {
@@ -356,7 +313,6 @@ async function main() {
     encoding: "utf8",
   }).trim();
 
-  await packCheckoutPackages();
   for (const [relPath, contents] of Object.entries(fixtureFiles)) {
     await saveFixtureFile(relPath, contents);
   }
@@ -498,8 +454,8 @@ try {
       issue: 3901,
       root: scratchRoot,
       packageVersions: {
-        "@takazudo/zfb": result.cliPackage,
-        "@takazudo/zfb-runtime": result.runtimePackage,
+        "@takazudo/zfb": "8.0.0 from npm",
+        "@takazudo/zfb-runtime": "8.0.0 from npm",
         "@sample/widget": "workspace package",
       },
       branchBinary: result.binary,
