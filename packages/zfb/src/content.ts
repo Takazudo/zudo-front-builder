@@ -41,6 +41,7 @@ export type {
   StaticPropsContext,
   EntryMeta,
   EntryRef,
+  HostProviderOptions,
   MdxComponents,
   MemoryEntry,
   MemoryProvider,

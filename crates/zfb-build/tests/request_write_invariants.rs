@@ -82,7 +82,9 @@ fn ctx_with_reload(
         run_css: None,
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || Ok(outcome.clone()))),
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
+            Ok(outcome.clone())
+        })),
     }
 }
 
@@ -303,7 +305,7 @@ fn request_write_never_interleaves_with_a_tick_prune_window() {
         run_css: None,
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || {
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
             Ok(RefreshOutcome::Refreshed {
                 vanished: vanished.clone(),
                 changed_sources: vec![],

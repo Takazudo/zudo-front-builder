@@ -886,7 +886,7 @@ fn ctx_with_route_prune(
         run_css: None,
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || {
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
             // Return the vanished absolute paths and clear the shared cell
             // so subsequent ticks don't re-prune the same paths.
             let paths: Vec<PathBuf> = vanished_for_reload
@@ -1290,7 +1290,7 @@ impl ReloadProbe {
             run_css: None,
             run_islands: None,
             run_client_scripts: None,
-            reload_renderer: Some(Arc::new(move || {
+            reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
                 reload_events.lock().unwrap().push("reload");
                 Ok(RefreshOutcome::Refreshed {
                     vanished: vec![],
@@ -1542,7 +1542,7 @@ fn ssr_only_project_edit_tick_reloads_renderer() {
         run_css: None,
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || {
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
             reload_events_cb.lock().unwrap().push("reload");
             Ok(RefreshOutcome::Refreshed {
                 vanished: vec![],
@@ -1605,7 +1605,7 @@ fn ssr_only_project_css_only_tick_does_not_reload_renderer() {
         })),
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || {
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
             reload_events_cb.lock().unwrap().push("reload");
             Ok(RefreshOutcome::Refreshed {
                 vanished: vec![],
@@ -1664,7 +1664,7 @@ fn ssr_only_project_global_change_reloads_renderer() {
         run_css: None,
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || {
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
             reload_events_cb.lock().unwrap().push("reload");
             Ok(RefreshOutcome::Refreshed {
                 vanished: vec![],
@@ -1737,7 +1737,7 @@ fn removed_stylesheet_only_tick_reruns_css() {
         })),
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || {
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
             reload_events_cb.lock().unwrap().push("reload");
             Ok(RefreshOutcome::Refreshed {
                 vanished: vec![],
@@ -1797,7 +1797,7 @@ fn removed_islands_module_only_tick_reruns_islands() {
             Ok(None)
         })),
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(|| {
+        reload_renderer: Some(Arc::new(|_: &zfb_build::RebuildPlan| {
             Ok(RefreshOutcome::Refreshed {
                 vanished: vec![],
                 changed_sources: vec![],
@@ -1853,7 +1853,7 @@ fn removed_ssr_source_only_tick_reloads_renderer() {
         run_css: None,
         run_islands: None,
         run_client_scripts: None,
-        reload_renderer: Some(Arc::new(move || {
+        reload_renderer: Some(Arc::new(move |_: &zfb_build::RebuildPlan| {
             reload_events_cb.lock().unwrap().push("reload");
             Ok(RefreshOutcome::Refreshed {
                 vanished: vec![],

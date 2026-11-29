@@ -95,6 +95,7 @@ fn make_input(root: &std::path::Path, outdir_name: &str, strip_md_ext: bool) -> 
         content_snapshot_json: None,
         content_index_json: None,
         runtime_content_collections: Default::default(),
+        dev_host_content_collections: None,
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         content_collections: vec![ContentCollectionSpec::new(

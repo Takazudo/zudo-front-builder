@@ -110,6 +110,7 @@ fn make_bundle_input(project: &Path, outdir_name: &str) -> BundlerInput {
         content_snapshot_json: None,
         content_index_json: None,
         runtime_content_collections: Default::default(),
+        dev_host_content_collections: None,
         node_modules_dir: None,
         node_modules_preserve_symlinks: false,
         content_collections: vec![],
