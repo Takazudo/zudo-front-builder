@@ -2,8 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { execFileSync, spawn } from "node:child_process";
-import { createWriteStream } from "node:fs";
-import { readFileSync } from "node:fs";
+import { createWriteStream, readFileSync } from "node:fs";
 import { chmod, copyFile, lstat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -21,7 +20,8 @@ const widgetRoot = join(scratchRoot, "widget");
 const binaryPath = resolve(repoRoot, "target/debug/zfb");
 // Transition pin (#4910): no published @takazudo/zfb exports the content view the
 // branch binary's entry module imports, so the probe installs this checkout's
-// packed JS instead of @takazudo/zfb@4.0.0 from npm until that release ships.
+// packed JS until that release ships. Revert to installing the first published
+// @takazudo/zfb/@takazudo/zfb-runtime release that has the content view (not 4.0.0).
 const packRoot = join(scratchRoot, "packed");
 const sdkVersion = JSON.parse(
   readFileSync(join(repoRoot, "packages/zfb/package.json"), "utf8"),
