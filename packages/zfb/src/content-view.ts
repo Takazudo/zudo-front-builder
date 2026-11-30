@@ -53,8 +53,12 @@ declare const entryRefBrand: unique symbol;
 
 /**
  * Opaque reference to one entry in one source revision. Obtain it from
- * `list`/`get`; pass it to `prepare`/`readSource`. A reference minted by a
- * different revision of the same source is rejected with `ref-mismatch`.
+ * `list`/`get`; pass it to `prepare`/`readSource`. A reference is bound to the
+ * source (provider) that minted it: a view rejects it with `ref-mismatch` when
+ * its collection is served by a different source — even one with the same
+ * name, revision label, collection and id — or by a different revision of the
+ * same source. `revision` is a label scoped to that source, not a global
+ * identity.
  */
 export interface EntryRef {
   readonly collection: string;
@@ -99,6 +103,11 @@ export interface RawSource {
 export interface ContentSourceInfo {
   readonly name: string;
   readonly lifetime: ContentLifetime;
+  /**
+   * Revision label of the captured generation, scoped to this source. Two
+   * independent sources can report the same label; do not use it alone as a
+   * cross-source cache key.
+   */
   readonly revision: string;
   readonly collections: readonly string[];
 }
@@ -123,7 +132,12 @@ export type CollectionData<C extends string> = C extends keyof ContentCollection
   : Record<string, unknown>;
 
 export interface ContentView {
-  /** Composite of the captured source revisions. Stable while sources are. */
+  /**
+   * Composite of the captured source names and revision labels. Stable while
+   * sources are. It is not a global identity: views over different sources
+   * that share names and labels report the same string, so do not use it
+   * alone as a cross-source cache key.
+   */
   readonly revision: string;
   sources(): readonly ContentSourceInfo[];
   list<C extends string, T = CollectionData<C>>(collection: C): Promise<readonly EntryMeta<T>[]>;
@@ -301,10 +315,20 @@ function observe(observation: ContentObservation): void {
 
 const REF_BRAND = Symbol.for("zfb.content.entryRef");
 
-function mintRef(collection: string, id: string, revision: string): EntryRef {
+/** The provider that minted each reference; module-private, so not forgeable. */
+const refOwners = new WeakMap<object, ContentProvider>();
+
+function mintRef(
+  provider: ContentProvider,
+  collection: string,
+  id: string,
+  revision: string,
+): EntryRef {
   const ref = { collection, id, revision } as Record<PropertyKey, unknown>;
   Object.defineProperty(ref, REF_BRAND, { value: true, enumerable: false });
-  return Object.freeze(ref) as unknown as EntryRef;
+  Object.freeze(ref);
+  refOwners.set(ref, provider);
+  return ref as unknown as EntryRef;
 }
 
 function isRef(value: unknown): value is EntryRef {
@@ -332,28 +356,39 @@ interface GenerationCache {
   readonly prepared: Map<string, Promise<PreparedEntry<unknown>>>;
 }
 
-const generationCaches = new WeakMap<ContentGeneration, GenerationCache>();
+// Keyed by provider as well, so a generation object shared by two providers
+// never hands out references owned by the wrong one.
+const generationCaches = new WeakMap<
+  ContentProvider,
+  WeakMap<ContentGeneration, GenerationCache>
+>();
 const PREPARED_CACHE_LIMIT = 256;
 
-function cacheFor(generation: ContentGeneration): GenerationCache {
-  let cache = generationCaches.get(generation);
+function cacheFor(provider: ContentProvider, generation: ContentGeneration): GenerationCache {
+  let byGeneration = generationCaches.get(provider);
+  if (byGeneration === undefined) {
+    byGeneration = new WeakMap();
+    generationCaches.set(provider, byGeneration);
+  }
+  let cache = byGeneration.get(generation);
   if (cache === undefined) {
     cache = { metas: new Map(), byId: new Map(), prepared: new Map() };
-    generationCaches.set(generation, cache);
+    byGeneration.set(generation, cache);
   }
   return cache;
 }
 
 function metasFor(
+  provider: ContentProvider,
   generation: ContentGeneration,
   collection: string,
 ): readonly EntryMeta<unknown>[] {
-  const cache = cacheFor(generation);
+  const cache = cacheFor(provider, generation);
   const cached = cache.metas.get(collection);
   if (cached !== undefined) return cached;
   const metas = generation.entries(collection).map((record) =>
     Object.freeze({
-      ref: mintRef(collection, record.id, generation.revision),
+      ref: mintRef(provider, collection, record.id, generation.revision),
       collection,
       id: record.id,
       data: deepFreeze(record.data ?? {}),
@@ -491,6 +526,14 @@ function createView(
       );
     }
     const { provider, generation } = resolve(ref.collection);
+    if (refOwners.get(ref) !== provider) {
+      throw new ContentError(
+        "ref-mismatch",
+        `reference to "${ref.collection}/${ref.id}" belongs to a different content source ` +
+          `than source "${provider.name}" that this view reads "${ref.collection}" from`,
+        { collection: ref.collection, id: ref.id },
+      );
+    }
     if (ref.revision !== generation.revision) {
       throw new ContentError(
         "ref-mismatch",
@@ -499,8 +542,8 @@ function createView(
         { collection: ref.collection, id: ref.id },
       );
     }
-    metasFor(generation, ref.collection);
-    const meta = cacheFor(generation).byId.get(ref.collection)?.get(ref.id);
+    metasFor(provider, generation, ref.collection);
+    const meta = cacheFor(provider, generation).byId.get(ref.collection)?.get(ref.id);
     if (meta === undefined) {
       throw new ContentError(
         "entry-not-found",
@@ -517,13 +560,15 @@ function createView(
     async list<T>(collection: string): Promise<readonly EntryMeta<T>[]> {
       const { provider, generation } = resolve(collection);
       observe({ kind: "list", source: provider.name, lifetime: provider.lifetime, collection });
-      return metasFor(generation, collection) as readonly EntryMeta<T>[];
+      return metasFor(provider, generation, collection) as readonly EntryMeta<T>[];
     },
     async get<T>(collection: string, id: string): Promise<EntryMeta<T> | undefined> {
       const { provider, generation } = resolve(collection);
       observe({ kind: "get", source: provider.name, lifetime: provider.lifetime, collection, id });
-      metasFor(generation, collection);
-      return cacheFor(generation).byId.get(collection)?.get(id) as EntryMeta<T> | undefined;
+      metasFor(provider, generation, collection);
+      return cacheFor(provider, generation).byId.get(collection)?.get(id) as
+        | EntryMeta<T>
+        | undefined;
     },
     async prepare<T>(ref: EntryRef): Promise<PreparedEntry<T>> {
       const { provider, generation, meta } = resolveRef(ref);
@@ -534,7 +579,7 @@ function createView(
         collection: meta.collection,
         id: meta.id,
       });
-      const cache = cacheFor(generation).prepared;
+      const cache = cacheFor(provider, generation).prepared;
       const key = `${meta.collection}\u0000${meta.id}`;
       let pending = cache.get(key);
       if (pending === undefined) {
