@@ -121,7 +121,7 @@ interface ContentView {
 
 | メンバー | 戻り値 | 本文を読むか |
 | --- | --- | --- |
-| `revision` | 取得したソースのリビジョンを合成した値。ソースが変わらない限り安定しています。 | — |
+| `revision` | 取得したソースの名前とリビジョンラベルを合成した値。ソースが変わらない限り安定しています。ラベルはそのソースの中でだけ意味を持ち、グローバルな識別子ではありません。 | — |
 | `sources()` | ソースごとの `ContentSourceInfo`（`{ name, lifetime, revision, collections }`）。 | No |
 | `list(collection)` | 全エントリーのメタデータ（フリーズされた配列）。 | No |
 | `get(collection, id)` | 1 エントリーのメタデータ。その `id` のエントリーがなければ `undefined`。 | No |
@@ -150,7 +150,7 @@ interface EntryMeta<T = Record<string, unknown>> {
 }
 ```
 
-- `ref` — 不透明でフリーズされた `EntryRef`（`{ collection, id, revision }`）。`prepare` と `readSource` に渡します。
+- `ref` — 不透明でフリーズされた `EntryRef`（`{ collection, id, revision }`）。`prepare` と `readSource` に渡します。参照は、それを作ったソースに束縛されます。
 - `id` — エントリーの識別子です。コレクションからの相対パスから末尾の `.md`・`.mdx`・`.tsx` 拡張子を 1 つ取り除き、`/` 区切りにしたものです。ネストしたファイルはパス形式の id（`"2024/hello"`）になります。コレクションの `idStripSuffix` はここに適用されます。
 - `data` — パース済みの frontmatter（`.md`/`.mdx`）、またはリテラルの `export const frontmatter`（`.tsx`）。
 - `format` — 作成時のソース形式。
@@ -205,7 +205,7 @@ const words = source.body.split(/\s+/).filter(Boolean).length;
 | --- | --- |
 | `unknown-collection` | 指定したコレクションを所有するソースがない。 |
 | `entry-not-found` | 参照先のエントリーが取得したリビジョンに存在しない（削除済み、または存在しない id）。 |
-| `ref-mismatch` | 参照がそのソースの別のリビジョンで作られたものか、`list`/`get` から得た参照ではない。 |
+| `ref-mismatch` | 参照が別のコンテンツソース（名前・リビジョンラベル・コレクション・id が同じものも含む）またはそのソースの別のリビジョンで作られたものか、`list`/`get` から得た参照ではない。 |
 | `revision-retired` | 参照先の世代が、参照中に破棄された。 |
 | `prepare-failed` | 準備に失敗した。原因は `error.cause` に添付される。 |
 | `source-failed` | ランタイムソースが世代をコミットできず、最後に成功した世代もない。 |
@@ -232,7 +232,7 @@ try {
 
 `paths()` の結果は **（ルート, ビューのリビジョン）** ごとにメモ化されます。ソースが変わらない間、列挙はルートごとに 1 回だけ実行され、そのルートからレンダリングされるすべてのページで再利用されます。ランタイムソースが新しいリビジョンをコミットすると、次のリクエストでリビルドなしに `paths()` が再評価されます。
 
-独自のキャッシュは、返された配列の同一性ではなく `content.revision` をキーにしてください。
+独自のキャッシュは、返された配列の同一性ではなく `content.revision` をキーにしてください。リビジョン文字列が識別するのは 1 組のソースの中のリビジョンだけです。独立した複数のソースで共有するキャッシュのキーとして、これだけを使わないでください。
 
 ## スナップショットとランタイムのライフタイム
 

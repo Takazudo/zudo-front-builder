@@ -297,6 +297,71 @@ describe("ContentView", () => {
     if (newMeta === undefined) throw new Error("missing entry");
     expect((await after.readSource(newMeta.ref)).raw).toBe("new");
   });
+
+  // #4932: a reference is bound to the source that minted it, not just to the
+  // revision label, which two independent sources can share.
+  describe("reference source binding (#4932)", () => {
+    const sameEntry = (raw: string): MemoryEntry => ({
+      id: "same",
+      raw,
+      prepared: { kind: "static", document: paragraphDoc(raw), headings: [] },
+    });
+
+    it("rejects a reference minted by a different source with identical labels", async () => {
+      const providerA = createMemoryProvider({ collections: { docs: [sameEntry("A")] } });
+      const providerB = createMemoryProvider({ collections: { docs: [sameEntry("B")] } });
+      const viewA = await createContentRuntime({ providers: [providerA] }).view();
+      const viewB = await createContentRuntime({ providers: [providerB] }).view();
+      expect(viewA.revision).toBe("memory@m1");
+      expect(viewB.revision).toBe("memory@m1");
+
+      const fromGet = (await viewA.get("docs", "same"))?.ref;
+      const fromList = (await viewA.list("docs"))[0]?.ref;
+      if (fromGet === undefined || fromList === undefined) throw new Error("missing entry");
+      for (const ref of [fromGet, fromList]) {
+        const prepareError = await expectContentError(viewB.prepare(ref), "ref-mismatch");
+        expect(prepareError.message).toContain("different content source");
+        expect(prepareError.collection).toBe("docs");
+        expect(prepareError.id).toBe("same");
+        const sourceError = await expectContentError(viewB.readSource(ref), "ref-mismatch");
+        expect(sourceError.message).toContain("different content source");
+      }
+      expect(providerB.prepareCount).toBe(0);
+
+      // Each source still serves its own references.
+      expect((await viewA.readSource(fromGet)).raw).toBe("A");
+      const ownB = (await viewB.get("docs", "same"))?.ref;
+      if (ownB === undefined) throw new Error("missing entry");
+      expect((await viewB.readSource(ownB)).raw).toBe("B");
+    });
+
+    it("accepts a reference across views of the same provider and revision", async () => {
+      const provider = createMemoryProvider({ collections: { docs: [sameEntry("A")] } });
+      const runtime = createContentRuntime({ providers: [provider] });
+      const first = await runtime.view();
+      const second = await runtime.view();
+      const otherRuntime = await createContentRuntime({ providers: [provider] }).view();
+      const ref = (await first.get("docs", "same"))?.ref;
+      if (ref === undefined) throw new Error("missing entry");
+      for (const view of [second, otherRuntime]) {
+        expect(renderToString((await view.prepare(ref)).Content())).toBe("<p>A</p>");
+        expect((await view.readSource(ref)).raw).toBe("A");
+      }
+    });
+
+    it("rejects an old reference after commit while the old view keeps reading", async () => {
+      const provider = createMemoryProvider({ collections: { docs: [sameEntry("A")] } });
+      const runtime = createContentRuntime({ providers: [provider] });
+      const before = await runtime.view();
+      const ref = (await before.get("docs", "same"))?.ref;
+      if (ref === undefined) throw new Error("missing entry");
+      provider.commit({ docs: [sameEntry("A2")] });
+      const after = await runtime.view();
+      await expectContentError(after.prepare(ref), "ref-mismatch");
+      await expectContentError(after.readSource(ref), "ref-mismatch");
+      expect((await before.readSource(ref)).raw).toBe("A");
+    });
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -1039,6 +1104,41 @@ describe("createHostRuntimeProvider", () => {
     }).view();
     const error = await expectContentError(view.list("notes"), "unsupported-source");
     expect(error.message).toContain("native zfb host");
+  });
+
+  it("binds references to the host provider object, not its generation object (#4932)", async () => {
+    installHost((operation) => {
+      if (operation === "open") {
+        return { ok: true, value: { revision: "g1", collections: { notes: [record] } } };
+      }
+      if (operation === "prepare") {
+        return { ok: true, value: { kind: "static", document: paragraphDoc("p"), headings: [] } };
+      }
+      if (operation === "source") return { ok: true, value: { raw: "raw", body: "raw" } };
+      return { ok: false, code: "source-failed", message: `unexpected ${operation}` };
+    });
+    const provider = createHostRuntimeProvider({ name: "src", collections: ["notes"] });
+    const runtime = createContentRuntime({ providers: [provider] });
+    // Each open returns a fresh generation object carrying the same revision.
+    const one = await runtime.view();
+    const two = await runtime.view();
+    const refOne = (await one.get("notes", "intro"))?.ref;
+    const refTwo = (await two.get("notes", "intro"))?.ref;
+    if (refOne === undefined || refTwo === undefined) throw new Error("missing");
+    expect((await two.prepare(refOne)).representation).toBe("static");
+    expect((await two.readSource(refOne)).raw).toBe("raw");
+    expect((await one.prepare(refTwo)).representation).toBe("static");
+    expect((await one.readSource(refTwo)).raw).toBe("raw");
+
+    // A second provider object with the same name, collections and revision is
+    // a different source.
+    const foreign = await createContentRuntime({
+      providers: [createHostRuntimeProvider({ name: "src", collections: ["notes"] })],
+    }).view();
+    expect(foreign.revision).toBe(one.revision);
+    const prepareError = await expectContentError(foreign.prepare(refOne), "ref-mismatch");
+    expect(prepareError.message).toContain("different content source");
+    await expectContentError(foreign.readSource(refOne), "ref-mismatch");
   });
 });
 

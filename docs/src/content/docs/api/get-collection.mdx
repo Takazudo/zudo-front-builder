@@ -121,7 +121,7 @@ interface ContentView {
 
 | Member | Returns | Reads bodies? |
 | --- | --- | --- |
-| `revision` | Composite of the captured source revisions. Stable while the sources are. | — |
+| `revision` | Composite of the captured source names and revision labels. Stable while the sources are. A label is scoped to its source, not a global identity. | — |
 | `sources()` | One `ContentSourceInfo` per source: `{ name, lifetime, revision, collections }`. | No |
 | `list(collection)` | Every entry's metadata, in a frozen array. | No |
 | `get(collection, id)` | One entry's metadata, or `undefined` when no entry has that `id`. | No |
@@ -150,7 +150,7 @@ interface EntryMeta<T = Record<string, unknown>> {
 }
 ```
 
-- `ref` — an opaque, frozen `EntryRef` (`{ collection, id, revision }`). Pass it to `prepare` and `readSource`.
+- `ref` — an opaque, frozen `EntryRef` (`{ collection, id, revision }`). Pass it to `prepare` and `readSource`. A reference is bound to the source that minted it.
 - `id` — the entry's identity: its collection-relative path with one trailing `.md`, `.mdx` or `.tsx` extension removed, `/`-separated. Nested files produce path-shaped ids (`"2024/hello"`). A collection's `idStripSuffix` is applied here.
 - `data` — the parsed frontmatter (`.md`/`.mdx`) or literal `export const frontmatter` (`.tsx`).
 - `format` — the authored source format.
@@ -205,7 +205,7 @@ Every content failure is a `ContentError` with a stable `code`:
 | --- | --- |
 | `unknown-collection` | No source owns the named collection. |
 | `entry-not-found` | The referenced entry is not in the captured revision (deleted or missing id). |
-| `ref-mismatch` | The reference was minted by a different revision of that source, or is not a reference from `list`/`get`. |
+| `ref-mismatch` | The reference was minted by a different content source (even one with the same name, revision label, collection and id) or by a different revision of that source, or is not a reference from `list`/`get`. |
 | `revision-retired` | The generation a reference points to was evicted while still referenced. |
 | `prepare-failed` | Preparation failed; the cause is attached as `error.cause`. |
 | `source-failed` | A runtime source could not commit a generation and has no last-good one. |
@@ -232,7 +232,7 @@ The router captures **one view per request** (and one per `paths()` evaluation).
 
 `paths()` results are memoised per **(route, view revision)**. While the sources do not change, enumeration runs once per route and is reused for every page rendered from that route. When a runtime source commits a new revision, the next request re-evaluates `paths()` without a rebuild.
 
-Key your own caches on `content.revision`, not on the identity of a returned array.
+Key your own caches on `content.revision`, not on the identity of a returned array. The revision string identifies a revision only within one set of sources; do not use it alone as a cache key shared across independent sources.
 
 ## Snapshot and runtime lifetimes
 
