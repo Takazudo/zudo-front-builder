@@ -163,7 +163,8 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "zfb-build-rs-rerun-"));
   ws = join(root, "ws");
   target = join(root, "target");
-  env = { ...process.env, CARGO_TARGET_DIR: target };
+  // CI exports CARGO_TERM_COLOR=always, which wraps "Running"/"Fresh" in ANSI codes.
+  env = { ...process.env, CARGO_TARGET_DIR: target, CARGO_TERM_COLOR: "never" };
   delete env.ZFB_RELEASE_VERSION;
   delete env.CARGO_BUILD_TARGET;
 
