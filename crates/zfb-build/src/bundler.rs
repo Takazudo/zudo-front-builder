@@ -5020,6 +5020,7 @@ pub fn bundle_with_session(
     let (runtime_alias_claims, runtime_alias_raw_import_edges, exact_gitignored_runtime_leaves) =
         collect_runtime_alias_claim_graph(
             &project_root,
+            &pages_dir,
             &first_party_root,
             &input.tsconfig_paths,
             &bundle_exclude,
@@ -5164,10 +5165,19 @@ pub fn bundle_with_session(
                 .map(|(_, source)| source.clone())
                 .chain(project_package_import_map_text(&input.project_root))
                 .collect::<Vec<_>>();
+            let pages_roots = std::iter::once(pages_dir.clone())
+                .chain(
+                    input
+                        .injected_pages_root
+                        .as_ref()
+                        .map(|root| resolver.resolve(root)),
+                )
+                .collect::<Vec<_>>();
             let reachable = entry_reachable_extra_top_level_dirs(
                 &input.project_root,
                 &extra_top_level_dirs,
                 &entry_reachability_roots,
+                &pages_roots,
                 &alias_targets,
                 &reference_texts,
             );
@@ -7697,6 +7707,24 @@ fn is_pruned_pages_dir(entry: &walkdir::DirEntry) -> bool {
     !admitted
 }
 
+/// [`is_pruned_infra_dir`] for walks rooted ABOVE a pages root (the project
+/// root, entry-reachability roots): a `.well-known` directory directly inside
+/// one of `pages_roots` holds routes, so its sources are scanned like any other
+/// page's (#4933). Every other hidden directory stays pruned.
+fn is_pruned_infra_dir_outside_pages(entry: &walkdir::DirEntry, pages_roots: &[PathBuf]) -> bool {
+    if !is_pruned_infra_dir(entry) {
+        return false;
+    }
+    let admitted = entry.file_name() == zfb_types::WELL_KNOWN_PAGE_DIR
+        && entry.path().parent().is_some_and(|parent| {
+            let parent = normalize_path_lexical(parent);
+            pages_roots
+                .iter()
+                .any(|root| normalize_path_lexical(root) == parent)
+        });
+    !admitted
+}
+
 /// Enumerate top-level directories under `project_root` that should be
 /// materialised into the shadow tree as "extra dirs" (i.e., directories not
 /// handled by the dedicated pages/content/components/layouts passes).
@@ -8314,6 +8342,7 @@ fn reject_root_package_relative_tree_escapes(
 
 fn collect_runtime_alias_claim_graph(
     project_root: &Path,
+    pages_dir: &Path,
     first_party_root: &Path,
     tsconfig_paths: &BTreeMap<String, Vec<String>>,
     bundle_exclude: &BundleExcludeMatcher,
@@ -8335,10 +8364,11 @@ fn collect_runtime_alias_claim_graph(
         )
     })?;
     let mut concrete_entries = BTreeSet::new();
+    let pages_roots = [pages_dir.to_path_buf()];
     for entry in WalkDir::new(project_root)
         .follow_links(true)
         .into_iter()
-        .filter_entry(|entry| !is_pruned_infra_dir(entry))
+        .filter_entry(|entry| !is_pruned_infra_dir_outside_pages(entry, &pages_roots))
         .filter_map(std::result::Result::ok)
     {
         let importer = entry.path();
@@ -13315,6 +13345,7 @@ fn entry_reachable_extra_top_level_dirs(
     project_root: &Path,
     extra_dirs: &[PathBuf],
     entry_roots: &[PathBuf],
+    pages_roots: &[PathBuf],
     alias_targets: &[PathBuf],
     reference_texts: &[String],
 ) -> BTreeSet<PathBuf> {
@@ -13410,7 +13441,7 @@ fn entry_reachable_extra_top_level_dirs(
             for entry in WalkDir::new(root)
                 .follow_links(true)
                 .into_iter()
-                .filter_entry(|entry| !is_pruned_infra_dir(entry))
+                .filter_entry(|entry| !is_pruned_infra_dir_outside_pages(entry, pages_roots))
                 .filter_map(std::result::Result::ok)
             {
                 if extra_dirs.iter().all(|dir| reachable.contains(dir)) {
@@ -17029,6 +17060,7 @@ mod tests {
             &project,
             &extra,
             &[project.join("pages")],
+            &[project.join("pages")],
             &[project.join("src/*")],
             &[],
         );
@@ -17046,6 +17078,7 @@ mod tests {
             &project,
             &extra,
             &[project.join("pages")],
+            &[project.join("pages")],
             &[],
             &[],
         );
@@ -17062,6 +17095,7 @@ mod tests {
         let reached = entry_reachable_extra_top_level_dirs(
             &project,
             &extra,
+            &[project.join("pages")],
             &[project.join("pages")],
             &[],
             &[r##"{"imports":{"#tools/*":"./scripts/*"}}"##.to_string()],
@@ -17084,6 +17118,56 @@ mod tests {
         );
     }
 
+    /// #4933: a `.well-known` route is an entry like any other page, so the
+    /// extra dirs it imports are reachable; other hidden page dirs stay pruned.
+    #[test]
+    fn entry_reachable_extra_dirs_follow_well_known_pages_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().canonicalize().unwrap();
+        let dir = |name: &str| project.join(name);
+        let extra = ["lib", "scripts"].map(dir);
+        let pages = [project.join("pages")];
+        scan_cache_write(
+            &project.join("pages/.well-known/ai.json.ts"),
+            "import x from '../../lib/x';\n",
+        );
+        scan_cache_write(
+            &project.join("pages/.cache/stale.ts"),
+            "import y from '../../scripts/y';\n",
+        );
+        scan_cache_write(&project.join("lib/x.ts"), "export default 1;\n");
+        scan_cache_write(&project.join("scripts/y.ts"), "export default 2;\n");
+        let reached =
+            entry_reachable_extra_top_level_dirs(&project, &extra, &pages, &pages, &[], &[]);
+        assert_eq!(reached, BTreeSet::from([dir("lib")]));
+    }
+
+    #[test]
+    fn project_walks_admit_only_a_well_known_dir_directly_in_a_pages_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().canonicalize().unwrap();
+        for rel in [
+            "pages/.well-known/a.ts",
+            "pages/.well-known/.hidden/b.ts",
+            "pages/sub/.well-known/c.ts",
+            "pages/.cache/d.ts",
+            "components/.well-known/e.ts",
+            ".well-known/f.ts",
+        ] {
+            scan_cache_write(&project.join(rel), "export {};\n");
+        }
+        let pages_roots = [project.join("pages")];
+        let mut walked = WalkDir::new(&project)
+            .into_iter()
+            .filter_entry(|entry| !is_pruned_infra_dir_outside_pages(entry, &pages_roots))
+            .filter_map(std::result::Result::ok)
+            .filter(|entry| entry.file_type().is_file())
+            .map(|entry| entry.path().strip_prefix(&project).unwrap().to_path_buf())
+            .collect::<Vec<_>>();
+        walked.sort();
+        assert_eq!(walked, vec![PathBuf::from("pages/.well-known/a.ts")]);
+    }
+
     /// #4353 review: root loose files and concatenated dynamic imports.
     #[test]
     fn entry_reachable_extra_dirs_follow_root_loose_files_and_concatenation() {
@@ -17100,7 +17184,14 @@ mod tests {
         );
         let reach = |page: &str, alias_targets: &[PathBuf]| {
             scan_cache_write(&project.join("pages/index.tsx"), page);
-            entry_reachable_extra_top_level_dirs(&project, &extra, &pages, alias_targets, &[])
+            entry_reachable_extra_top_level_dirs(
+                &project,
+                &extra,
+                &pages,
+                &pages,
+                alias_targets,
+                &[],
+            )
         };
 
         assert_eq!(
