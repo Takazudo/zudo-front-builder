@@ -61,7 +61,8 @@ fn main() {
 ///
 /// Only `src/` (non-test files) and `package.json` are copied — `node_modules`,
 /// `tsconfig.json`, `vitest.config.ts`, etc. are dev-only artefacts that must
-/// not bloat the binary.
+/// not bloat the binary. Rerun triggers follow the same scope: each package's
+/// `package.json` and `src/` (see `scripts/__tests__/zfb-build-rs-rerun.test.mjs`).
 ///
 /// The function emits `cargo:rustc-env=ZFB_VENDOR_DIR=<path>` so the macro
 /// invocation `include_dir!(env!("ZFB_VENDOR_DIR"))` resolves at compile time.
@@ -101,8 +102,13 @@ fn embed_runtime() {
         let dst_src = dst_pkg.join("src");
         copy_ts_src(&src_src, &dst_src);
 
-        // Re-run if any source file changes.
-        println!("cargo:rerun-if-changed={}", src_pkg.display());
+        // Watch only the embedded inputs, not the whole package dir: README,
+        // dist/, node_modules and pnpm build/pack outputs must not relink the
+        // binary. Cargo scans a watched directory recursively and takes the
+        // newest mtime of every entry, directories included, so an added,
+        // deleted or renamed file at any depth under src/ is still caught.
+        println!("cargo:rerun-if-changed={}", src_json.display());
+        println!("cargo:rerun-if-changed={}", src_src.display());
     }
 
     // Emit vendor dir path as env var for the include_dir! macro.
