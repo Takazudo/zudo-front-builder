@@ -93,12 +93,8 @@ describe("health.yml wiring (#4930)", () => {
   const named = (fragment) => steps.find((step) => String(step.name ?? "").includes(fragment));
   const pinIndex = at((step) => step.id === "pin_binary");
 
-  it("pins right after build_binary, before any cargo step can relink", () => {
+  it("pins immediately after build_binary, so no cargo step can relink in between", () => {
     expect(pinIndex).toBe(at((step) => step.id === "build_binary") + 1);
-    const firstLaterCargo = at(
-      (step, i) => i > pinIndex && /\bcargo (nextest|test|build)\b/.test(String(step.run ?? "")),
-    );
-    expect(firstLaterCargo).toBeGreaterThan(pinIndex);
     expect(steps[pinIndex].run).toContain("--source target/debug/zfb");
     expect(steps[pinIndex].run).toContain('--dir "$RUNNER_TEMP/zfb-pinned"');
     expect(steps[pinIndex].run).toContain(
@@ -127,6 +123,10 @@ describe("health.yml wiring (#4930)", () => {
         expect(String(step.run)).toMatch(/pin-health-binary\.mjs (verify|record)/);
       }
     }
+    // The probe falls back to target/debug/zfb for local runs; CI must override it.
+    expect(readFileSync(join(root, "scripts/linked-package-token-probe.mjs"), "utf8")).toContain(
+      "process.env.ZFB_PROBE_BINARY",
+    );
   });
 
   it("verifies, then uploads the pinned copy with its receipt; the browser job re-verifies", () => {
