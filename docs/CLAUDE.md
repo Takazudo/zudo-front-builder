@@ -2,8 +2,8 @@
 
 Documentation site built with [zudo-doc](https://github.com/zudolab/zudo-doc) — a zfb-based documentation framework with MDX, zudo-wind utility CSS, and zudo-react islands.
 
-The host runs on the released owned-engine stack: exact published `@takazudo/zfb*` 8.0.0 and
-`@takazudo/zudo-doc` / `zudo-doc-history-server` 15.0.0 (#3329, #4576, #4580, #4667, #4732). zfb 8's
+The host runs on the released owned-engine stack: exact published `@takazudo/zfb*` 8.1.0 and
+`@takazudo/zudo-doc` / `zudo-doc-history-server` 15.0.1 (#3329, #4576, #4580, #4667, #4732). zfb 8's
 per-request content view reaches every host route: the doc-route stubs and `pages/[locale].tsx`
 build their route context per content revision with `createChromeLoader`, and the editorial
 Header/Sidebar pair is registered through the `routeBindings` slot in `src/chrome-bindings.tsx`
