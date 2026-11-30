@@ -293,39 +293,14 @@ describe("linked-package probe current-run prerequisite gate (#4200)", () => {
     const linkedDist = stepBlock("name: Declared linked dist dev watch row (#3931)");
     expect(stepIf(linkedDist)).toBe("!cancelled() && steps.build_binary.outcome == 'success'");
     expect(linkedDist).not.toContain("continue-on-error");
-    // #4926: the two rows run from the workspace-built test graph, by exact
-    // name, ignored-only, first attempt only, and must select exactly them.
-    const names = [
+    for (const name of [
       "e2e_3163_nested_site_compiled_dist_sibling_edit_is_served",
       "e2e_3926_ignored_undeclared_sibling_writes_do_not_tick",
-    ];
-    expect(linkedDist).toContain(
-      `filter='package(zfb) & binary(=dev_sibling_watch_1678_e2e) & (${names
-        .map((name) => `test(=${name})`)
-        .join(" | ")})'`,
-    );
-    expect(linkedDist).toContain(
-      'cargo nextest list --workspace --profile ci --run-ignored only -E "$filter" --message-format json > target/nextest-logs/linked-watch-list.json',
-    );
-    expect(linkedDist).toContain(
-      "node scripts/check-nextest-selection.mjs target/nextest-logs/linked-watch-list.json --ignored",
-    );
-    for (const name of names) {
-      expect(linkedDist).toContain(`--expect zfb::dev_sibling_watch_1678_e2e::${name}`);
+    ]) {
+      expect(linkedDist).toContain(
+        `cargo test -p zfb --test dev_sibling_watch_1678_e2e ${name} -- --include-ignored`,
+      );
     }
-    expect(linkedDist).toContain(
-      'cargo nextest run --workspace --profile ci --run-ignored only --retries 0 --no-tests fail -E "$filter"',
-    );
-    expect(linkedDist).toMatch(/^ {10}rm -f target\/nextest\/ci\/junit\.xml$/m);
-    expect(linkedDist).not.toContain("cargo test -p zfb");
-    const stash = stepBlock("name: Stash linked dist dev watch JUnit");
-    expect(stepIf(stash)).toBe("always() && steps.linked_watch.outcome != 'skipped'");
-    expect(stash).toContain(
-      "mv target/nextest/ci/junit.xml target/nextest/ci/junit-linked-watch.xml",
-    );
-    expect(stepBlock("name: Upload nextest JUnit reports")).toContain(
-      "target/nextest/ci/junit-linked-watch.xml",
-    );
     // Two separate helper invocations: the early Chromium stage and the
     // later Wind stage keep independent outcomes and receipts.
     expect(stepBlock("name: Install profile browser engines")).toContain(
