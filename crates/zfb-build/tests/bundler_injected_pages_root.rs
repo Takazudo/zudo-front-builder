@@ -200,3 +200,82 @@ fn no_injected_root_is_user_pages_only() {
         "no injected module may appear when injected_pages_root is None"
     );
 }
+
+/// #4933 — `.well-known` is the one hidden directory a page route may live in.
+/// A physical `pages/.well-known/…` page and an injected compiled-JS module at
+/// `/.well-known/…` must both reach the bundle and its route list, beside
+/// their `/plain/…` controls; other hidden directories stay out.
+#[test]
+fn well_known_physical_and_injected_routes_are_bundled() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_user_project(root);
+    for (rel, marker) in [
+        (".well-known/test.json.tsx", "PHYSICAL_WELL_KNOWN_MARKER"),
+        ("plain/test.json.tsx", "PHYSICAL_PLAIN_MARKER"),
+        (".cache/x.tsx", "REJECTED_CACHE_MARKER"),
+    ] {
+        let dest = root.join("pages").join(rel);
+        fs::create_dir_all(dest.parent().unwrap()).unwrap();
+        fs::write(
+            &dest,
+            format!("export default function P() {{ return \"{marker}\"; }}\n"),
+        )
+        .unwrap();
+    }
+
+    let pkg = tempfile::tempdir().expect("pkg tempdir");
+    let mut modules = Vec::new();
+    for (name, marker) in [
+        ("well-known.js", "INJECTED_WELL_KNOWN_MARKER"),
+        ("plain.js", "INJECTED_PLAIN_MARKER"),
+    ] {
+        let entry = pkg.path().join(name);
+        fs::write(
+            &entry,
+            format!(
+                "export default function catalog() {{\n  \
+                 return new Response(JSON.stringify({{ marker: \"{marker}\" }}));\n}}\n"
+            ),
+        )
+        .unwrap();
+        let spec = entry.to_string_lossy().replace('\\', "/");
+        modules.push(format!(
+            "export {{ default }} from \"{spec}\";\nexport * from \"{spec}\";\n\
+             export const frontmatter = {{}};\nexport const prerender = false;\n"
+        ));
+    }
+    let (_inj_guard, injected_root) = stage_injected_root(&[
+        (".well-known/ai-catalog.json.tsx", modules[0].as_str()),
+        ("plain/ai-catalog.json.tsx", modules[1].as_str()),
+    ]);
+
+    let input = make_input(root, "dist-well-known", Some(injected_root), vec![]);
+    let out = bundle(input).expect("bundle with .well-known routes must succeed");
+    let body = fs::read_to_string(&out.bundle_path).expect("read bundle");
+    for marker in [
+        "PHYSICAL_WELL_KNOWN_MARKER",
+        "PHYSICAL_PLAIN_MARKER",
+        "INJECTED_WELL_KNOWN_MARKER",
+        "INJECTED_PLAIN_MARKER",
+    ] {
+        assert!(body.contains(marker), "{marker} must be in the bundle");
+    }
+    assert!(!body.contains("REJECTED_CACHE_MARKER"));
+
+    let routes: Vec<&str> = out
+        .manifest
+        .routes
+        .iter()
+        .map(|r| r.route.as_str())
+        .collect();
+    for route in [
+        "/.well-known/test.json",
+        "/plain/test.json",
+        "/.well-known/ai-catalog.json",
+        "/plain/ai-catalog.json",
+    ] {
+        assert!(routes.contains(&route), "{route} missing from {routes:?}");
+    }
+    assert!(!routes.contains(&"/.cache/x"), "{routes:?}");
+}

@@ -130,9 +130,21 @@ fn scan_pages_inner(pages_dir: &Path) -> Result<(Vec<Route>, Vec<String>), Route
     let mut routes: Vec<Route> = Vec::new();
     let mut skipped_dynamic_md_html_shape_keys: Vec<String> = Vec::new();
 
+    // Tool/dependency directories are never page sources; skip them silently
+    // (the bundler's shadow walk prunes the same names).
+    let is_infra_dir = |entry: &walkdir::DirEntry| {
+        entry.depth() > 0
+            && entry.file_type().is_dir()
+            && entry
+                .file_name()
+                .to_str()
+                .is_some_and(|name| zfb_types::PRUNED_INFRA_DIR_NAMES.contains(&name))
+    };
     for entry in WalkDir::new(pages_dir)
         .follow_links(false)
         .sort_by_file_name()
+        .into_iter()
+        .filter_entry(|entry| !is_infra_dir(entry))
     {
         let entry = entry.map_err(|e| RouterError::Io {
             path: e
@@ -176,6 +188,20 @@ fn scan_pages_inner(pages_dir: &Path) -> Result<(Vec<Route>, Vec<String>), Route
         // silently hidden by the privacy convention. The reservation is
         // first-component-only; nested `__paths__` directories keep the
         // existing private-directory behavior.
+        // A hidden directory other than a leading `.well-known` never holds
+        // routes; the bundler prunes it from the shadow, so enumerating it
+        // here would announce a route the bundle cannot serve (#4933).
+        if zfb_types::path_has_unroutable_hidden_dir_component(rel) {
+            if ext.is_some_and(|e| ACCEPTED_PAGE_EXTENSIONS.contains(&e)) {
+                tracing::warn!(
+                    path = %rel.display(),
+                    "pages/ file is inside a hidden directory and will be skipped; \
+                     only a top-level `.well-known/` directory may hold routes"
+                );
+            }
+            continue;
+        }
+
         let first_component_is_reserved = rel
             .components()
             .next()
@@ -951,6 +977,40 @@ mod tests {
                 scan_tree(&[path]).is_ok(),
                 "positive-control route should be accepted: {path}",
             );
+        }
+    }
+
+    #[test]
+    fn well_known_first_component_is_a_route() {
+        let routes = scan_tree(&[".well-known/test.json.tsx", "plain/test.json.tsx"]).unwrap();
+        let templates: Vec<String> = routes.iter().map(Route::template).collect();
+        assert!(
+            templates.contains(&"/.well-known/test.json".to_string()),
+            "{templates:?}"
+        );
+        assert!(
+            templates.contains(&"/plain/test.json".to_string()),
+            "{templates:?}"
+        );
+        let census = census_tree(&[".well-known/test.json.tsx"]).unwrap();
+        assert_eq!(census.len(), 1, "{census:?}");
+    }
+
+    #[test]
+    fn other_hidden_directories_are_not_routes() {
+        for path in [
+            ".cache/x.tsx",
+            ".git/x.tsx",
+            "sub/.well-known/x.tsx",
+            ".well-known/.hidden/x.tsx",
+            ".well-known/_private.tsx",
+            "node_modules/x.tsx",
+        ] {
+            let routes = scan_tree(&[path, "plain.tsx"]).unwrap();
+            let templates: Vec<String> = routes.iter().map(Route::template).collect();
+            assert_eq!(templates, vec!["/plain".to_string()], "{path}");
+            let census = census_tree(&[path]).unwrap();
+            assert!(census.is_empty(), "{path}: {census:?}");
         }
     }
 

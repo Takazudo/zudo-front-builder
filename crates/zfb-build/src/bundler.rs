@@ -7657,10 +7657,7 @@ pub(crate) fn is_pruned_infra_dir(entry: &walkdir::DirEntry) -> bool {
 /// walkdir depth of the directory named `name`.
 fn is_pruned_infra_dir_name(name: &str, depth: usize) -> bool {
     // Always-prune named infra dirs at any depth.
-    if matches!(
-        name,
-        "node_modules" | ".git" | ".next" | ".turbo" | ".vercel"
-    ) {
+    if zfb_types::PRUNED_INFRA_DIR_NAMES.contains(&name) {
         return true;
     }
     // Per #428 Fix A ("skip ... and dotdirs wherever it appears"): also
@@ -7680,6 +7677,24 @@ fn is_pruned_infra_dir_name(name: &str, depth: usize) -> bool {
     // still be materialised). Top-level dist/target pruning is handled
     // by the existing skip-list in the 2a-extra block.
     false
+}
+
+/// [`is_pruned_infra_dir`] for a walk rooted at a `pages/` root (the user's
+/// pages dir or an injected-route overlay): additionally admits the one
+/// routable hidden directory, a depth-1 `.well-known`
+/// ([`zfb_types::is_routable_hidden_page_dir`]), so the shadow agrees with the
+/// router scan (#4933). Every other prune rule still applies, including
+/// hidden directories nested inside `.well-known`.
+fn is_pruned_pages_dir(entry: &walkdir::DirEntry) -> bool {
+    if !is_pruned_infra_dir(entry) {
+        return false;
+    }
+    let admitted = entry.depth() > 0
+        && entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| zfb_types::is_routable_hidden_page_dir(entry.depth() - 1, name));
+    !admitted
 }
 
 /// Enumerate top-level directories under `project_root` that should be
@@ -9716,11 +9731,18 @@ fn preflight_raw_tree(src: &Path, dest: &Path, ctx: &MaterialiseCtx<'_, '_>) -> 
     if !src.exists() {
         return Ok(());
     }
+    let is_pages_dir = dest.file_name().is_some_and(|name| name == "pages");
     for entry in WalkDir::new(src)
         .follow_links(ctx.copy_mode)
         .sort_by_file_name()
         .into_iter()
-        .filter_entry(|entry| !is_pruned_infra_dir(entry))
+        .filter_entry(|entry| {
+            if is_pages_dir {
+                !is_pruned_pages_dir(entry)
+            } else {
+                !is_pruned_infra_dir(entry)
+            }
+        })
     {
         let entry = match entry {
             Ok(entry) => entry,
@@ -10593,7 +10615,13 @@ fn materialise_shadow(
         .follow_links(false)
         .sort_by_file_name()
         .into_iter()
-        .filter_entry(|e| !is_pruned_infra_dir(e))
+        .filter_entry(|e| {
+            if is_pages_dir {
+                !is_pruned_pages_dir(e)
+            } else {
+                !is_pruned_infra_dir(e)
+            }
+        })
     {
         let entry = entry.with_context(|| format!("walking {}", src.display()))?;
         let from = entry.path();
@@ -12577,7 +12605,9 @@ fn derive_route(rel: &Path) -> Option<String> {
     if !zfb_types::ROUTABLE_PAGE_EXTENSIONS.contains(&ext) {
         return None;
     }
-    if zfb_types::path_has_private_prefix_component(rel) {
+    if zfb_types::path_has_private_prefix_component(rel)
+        || zfb_types::path_has_unroutable_hidden_dir_component(rel)
+    {
         return None;
     }
     if zfb_types::is_page_sidecar_file(rel) {
@@ -13594,11 +13624,21 @@ fn collect_project_source_module_graph_seed_files(
         .iter()
         .map(|root| (root, None))
         .chain(collection_roots.iter().map(|c| (&c.physical_root, Some(c))));
+    let logical_pages = project_root.join("pages");
     for (root, collection) in walked_roots {
+        let is_pages_root = logical_source_roots
+            .iter()
+            .any(|(physical, logical)| physical == root && *logical == logical_pages);
         for entry in WalkDir::new(root)
             .follow_links(true)
             .into_iter()
-            .filter_entry(|entry| !is_pruned_infra_dir(entry))
+            .filter_entry(|entry| {
+                if is_pages_root {
+                    !is_pruned_pages_dir(entry)
+                } else {
+                    !is_pruned_infra_dir(entry)
+                }
+            })
             .filter_map(std::result::Result::ok)
         {
             let path = entry.path();
@@ -27355,6 +27395,91 @@ mod tests {
             !files.iter().any(|f| f.contains(".cache")),
             "subdir/.cache/* must NOT be materialised; got {files:?}"
         );
+    }
+
+    /// Materialise `files` (relative to a fresh `pages/` source) into a
+    /// `shadow/<dest_name>` destination; returns (shadow files, routes).
+    fn materialise_tree_into(files: &[&str], dest_name: &str) -> (Vec<String>, Vec<String>) {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("pages");
+        for rel in files {
+            let abs = src.join(rel);
+            fs::create_dir_all(abs.parent().unwrap()).unwrap();
+            fs::write(&abs, "export default () => null;\n").unwrap();
+        }
+        let dest = tmp.path().join("shadow").join(dest_name);
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(tmp.path(), &exclude);
+        let mut routes = Vec::new();
+        materialise_shadow(
+            &src,
+            &dest,
+            &mut routes,
+            &ctx,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let routes = routes.into_iter().map(|r| r.route).collect();
+        (collect_dest_files(&dest), routes)
+    }
+
+    #[test]
+    fn pages_root_materialises_well_known_route() {
+        let (files, routes) =
+            materialise_tree_into(&[".well-known/x.json.tsx", "plain/x.json.tsx"], "pages");
+        assert!(
+            files.contains(&".well-known/x.json.tsx".to_string()),
+            "{files:?}"
+        );
+        assert!(files.contains(&"plain/x.json.tsx".to_string()), "{files:?}");
+        assert!(
+            routes.contains(&"/.well-known/x.json".to_string()),
+            "{routes:?}"
+        );
+        assert!(routes.contains(&"/plain/x.json".to_string()), "{routes:?}");
+    }
+
+    #[test]
+    fn pages_root_still_prunes_other_hidden_directories() {
+        let rejected = [
+            ".cache/x.tsx",
+            ".git/x.tsx",
+            "node_modules/x.tsx",
+            "sub/.well-known/x.tsx",
+            ".well-known/.hidden/x.tsx",
+        ];
+        let mut tree = rejected.to_vec();
+        tree.push(".well-known/_private.tsx");
+        tree.push("plain.tsx");
+        let (files, routes) = materialise_tree_into(&tree, "pages");
+        for path in rejected {
+            assert!(!files.contains(&path.to_string()), "{path}: {files:?}");
+        }
+        assert_eq!(routes, vec!["/plain".to_string()], "{files:?}");
+    }
+
+    #[test]
+    fn non_pages_root_still_prunes_well_known() {
+        let (files, _) = materialise_tree_into(&[".well-known/x.tsx", "plain.tsx"], "components");
+        assert_eq!(files, vec!["plain.tsx".to_string()]);
+    }
+
+    #[test]
+    fn derive_route_rejects_unroutable_hidden_directories() {
+        assert_eq!(
+            derive_route(Path::new(".well-known/x.json.tsx")).as_deref(),
+            Some("/.well-known/x.json")
+        );
+        for path in [
+            ".cache/x.tsx",
+            "sub/.well-known/x.tsx",
+            ".well-known/.hidden/x.tsx",
+        ] {
+            assert_eq!(derive_route(Path::new(path)), None, "{path}");
+        }
     }
 
     #[test]

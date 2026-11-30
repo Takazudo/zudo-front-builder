@@ -44,7 +44,10 @@ pub use module_workers::{
     MODULE_WORKER_CSP_GLOB, MODULE_WORKER_FILENAME_PREFIX,
 };
 pub use page_extensions::{is_page_sidecar_file, ROUTABLE_PAGE_EXTENSIONS, SCRIPT_PAGE_EXTENSIONS};
-pub use page_privacy::path_has_private_prefix_component;
+pub use page_privacy::{
+    is_routable_hidden_page_dir, path_has_private_prefix_component,
+    path_has_unroutable_hidden_dir_component, PRUNED_INFRA_DIR_NAMES, WELL_KNOWN_PAGE_DIR,
+};
 pub use render_region::{
     render_region_marker, RenderRegionEdge, MARKER_HEAD, MARKER_ID_ATTR, MARKER_KIND_END,
     MARKER_KIND_START, MARKER_TAIL, REGION_ID_ATTR, RENDER_REGION_ATTR,
