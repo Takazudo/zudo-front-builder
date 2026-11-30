@@ -81,7 +81,9 @@ async function build(extraEnv = {}) {
   const log = stdout + stderr;
   return {
     log,
-    rerun: /Running `[^`]*[/\\]build-script-build(\.exe)?`/.test(log),
+    // Cargo <1.100 runs build/zfb-<hash>/build-script-build; the 1.100 build-dir
+    // layout runs build/zfb/<hash>/out/build_script_build.
+    rerun: /Running `[^`]*[/\\]build[-_]script[-_]build(\.exe)?`/.test(log),
     fresh: /^\s*Fresh zfb v0\.0\.0/m.test(log),
   };
 }
@@ -133,10 +135,15 @@ function expectedVendor() {
 
 function stagedVendor() {
   const buildDir = join(target, "debug/build");
-  const outs = readdirSync(buildDir)
+  // Old layout: build/zfb-<hash>/out; Cargo 1.100 layout: build/zfb/<hash>/out.
+  const flat = readdirSync(buildDir)
     .filter((name) => name.startsWith("zfb-"))
-    .map((name) => join(buildDir, name, "out/vendor"))
-    .filter((path) => existsSync(path));
+    .map((name) => join(buildDir, name, "out/vendor"));
+  const nestedRoot = join(buildDir, "zfb");
+  const nested = existsSync(nestedRoot)
+    ? readdirSync(nestedRoot).map((hash) => join(nestedRoot, hash, "out/vendor"))
+    : [];
+  const outs = [...flat, ...nested].filter((path) => existsSync(path));
   expect(outs).toHaveLength(1);
   return listFiles(outs[0]);
 }
@@ -156,7 +163,8 @@ beforeAll(async () => {
   root = mkdtempSync(join(tmpdir(), "zfb-build-rs-rerun-"));
   ws = join(root, "ws");
   target = join(root, "target");
-  env = { ...process.env, CARGO_TARGET_DIR: target };
+  // CI exports CARGO_TERM_COLOR=always, which wraps "Running"/"Fresh" in ANSI codes.
+  env = { ...process.env, CARGO_TARGET_DIR: target, CARGO_TERM_COLOR: "never" };
   delete env.ZFB_RELEASE_VERSION;
   delete env.CARGO_BUILD_TARGET;
 
