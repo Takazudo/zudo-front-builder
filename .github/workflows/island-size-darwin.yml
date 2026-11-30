@@ -657,10 +657,80 @@ jobs:
       - uses: taiki-e/install-action@6c1f7cf125e42770ff087ea443901b487cc5471a # v2.79.5
         with:
           tool: nextest@0.9.138
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.9.1
+      # Rust cache identity (#4924). rust-cache v2.9.3 keys only on the OS name
+      # and arch, the rustc versions and CARGO*/RUST* env (restore key), plus
+      # workspace members' manifests and Cargo.lock (exact key only). It never
+      # hashes the virtual root Cargo.toml, and `key:` is ignored once
+      # `shared-key` is set. So: the runner image family ($ImageOS, e.g.
+      # ubuntu24 vs ubuntu26; never the weekly ImageVersion) goes into
+      # prefix-key, and a canonical hash of the root manifest (parsed TOML,
+      # so comments and whitespace do not count) goes into shared-key. Both are
+      # restore-key boundaries. A semantic root-manifest edit therefore starts
+      # this cache scope cold. Any failure here fails the job, with no fallback.
+      - name: Compute Rust cache identity
+        id: rust-cache-identity
+        run: |
+          set -euo pipefail
+          if [[ ! "${ImageOS:-}" =~ ^[a-z]+[0-9]+$ ]]; then
+            echo "::error::ImageOS='${ImageOS:-}' does not name a runner image family" >&2
+            exit 1
+          fi
+          root_manifest="$(python3 - <<'PY'
+          import hashlib, json, tomllib
+          with open("Cargo.toml", "rb") as manifest:
+              parsed = tomllib.load(manifest)
+          canonical = json.dumps(parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+          print(hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16])
+          PY
+          )"
+          if [[ ! "$root_manifest" =~ ^[0-9a-f]{16}$ ]]; then
+            echo "::error::root Cargo.toml identity is '$root_manifest'" >&2
+            exit 1
+          fi
+          {
+            echo "image-family=$ImageOS"
+            echo "root-manifest=$root_manifest"
+          } >> "$GITHUB_OUTPUT"
+          echo "Rust cache identity: image family $ImageOS, root Cargo.toml $root_manifest"
+
+      # Own family: health/exam share workspace-all-targets under another env
+      # (CARGO_PROFILE_DEV_DEBUG) and toolchain set, so this lane never shares.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          prefix-key: v2-zfb
-          shared-key: workspace-all-targets
+          # v3 (#4924): v2.9.1's cleanup dropped Cargo 1.100's bare build/<pkg>
+          # dirs (proc-macro2, unicode-ident, cfg-if, ...), so v2 trees lack them;
+          # a new namespace keeps restore fallback from inheriting those trees.
+          prefix-key: "v3-zfb-rust-linux-${{ steps.rust-cache-identity.outputs.image-family }}"
+          shared-key: "workspace-all-targets-${{ steps.rust-cache-identity.outputs.root-manifest }}"
+
+      # Same step as wind-computed-style.yml (#4638; a contract test keeps them
+      # identical). v2.9.3 keeps v8's build-script dependencies, so a partial
+      # restore can recompile v8 while its build-script run stays fresh, and
+      # gn_out/librusty_v8.a is never cached: drop only that run fingerprint.
+      - name: Re-run the v8 build script when its archive is absent
+        run: |
+          shopt -s nullglob
+          for profile in target/*/; do
+            profile="${profile%/}"
+            if [[ -d "$profile/.fingerprint" && ! -f "$profile/gn_out/obj/librusty_v8.a" ]]; then
+              for fingerprint in "$profile"/.fingerprint/v8-*/; do
+                runs=("$fingerprint"run-build-script-*)
+                if (( ${#runs[@]} )); then
+                  echo "re-run v8 build script: $fingerprint"
+                  rm -rf "$fingerprint"
+                fi
+              done
+            fi
+            if [[ -d "$profile/build/v8" && ! -f "$profile/build/gn_out/obj/librusty_v8.a" ]]; then
+              for fingerprint in "$profile"/build/v8/*/fingerprint/; do
+                runs=("$fingerprint"run-build-script-*)
+                if (( ${#runs[@]} )); then
+                  echo "re-run v8 build script: $fingerprint"
+                  rm -rf "$fingerprint"
+                fi
+              done
+            fi
+          done
       - run: pnpm install --frozen-lockfile
       - name: Record toolchain and lock identities
         run: |
