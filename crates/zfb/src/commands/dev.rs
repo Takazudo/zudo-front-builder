@@ -10877,12 +10877,7 @@ fn boot_dev_renderer(
     // built from the survivors, NOT the raw registration list, so a
     // user-shadowed or package-vs-package-dropped pattern never reaches the
     // universe or the fallback (sharp edges 4/7).
-    let (injected_pages_root, injected_static_seeds, injected_ssr_seeds, injected_route_set): (
-        Option<(tempfile::TempDir, PathBuf)>,
-        Vec<RouteUniverseEntry>,
-        Vec<RouteUniverseEntry>,
-        InjectedRouteSet,
-    ) = {
+    let (injected_pages_root, injected_static_seeds, injected_ssr_seeds, injected_route_set) = {
         // Build the static seeds + the post-precedence survivor set from the
         // SAME `materialized` survivor list (sharp edges 4/7). Both are empty
         // / default on the parity path.
