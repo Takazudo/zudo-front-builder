@@ -191,6 +191,12 @@ describe("docs-checks.yml docs-only lane", () => {
       .filter((step) => step.run && !/\bcargo\b/.test(step.run))
       // Runner disk cleanup for the V8 build, not a check.
       .filter((step) => !step.name?.startsWith("Free disk space for V8 build"))
+      // Rust cache key and restored-target plumbing (#4924), not checks.
+      .filter(
+        (step) =>
+          step.name !== "Compute Rust cache identity" &&
+          step.name !== "Re-run the v8 build script when its archive is absent",
+      )
       .filter((step) => step.id !== "native_prerequisites")
       .map((step) => step.run);
     expect(healthJsSubset.length).toBeGreaterThan(5);
