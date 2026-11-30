@@ -1,0 +1,12 @@
+---
+title: v8.1.0
+sidebar_position: 66
+---
+
+# v8.1.0
+
+Released: 2026-11-30
+
+## Features
+
+- A page module can export `injectHeadAssets = false` to opt out of the production router's automatically added stylesheet and islands tags for SSR responses, for JSX and `htmlPage(...)` results alike. The stable-to-final asset URL rewrite still applies, and omitting the export (or `true`) keeps the default. Such a page loads the islands entry itself if it renders islands; SSG output and `zfb dev` ignore the export (ae98b47f3, 4e371b520).
