@@ -23833,6 +23833,71 @@ mod tests {
         assert_lookup(&session, "/preset-about/index.html", "/preset-about");
     }
 
+    /// #4935 — the static half of [`apply_injected_seeds`], the fix-up boot
+    /// and every swap run: the seed lands in `url_index`, and a swap with
+    /// fresh tables re-seeds it exactly once.
+    #[test]
+    fn apply_injected_seeds_reseeds_static_routes_on_fresh_tables() {
+        let seed = RouteUniverseEntry {
+            url_path: "/preset-about".into(),
+            output_path: PathBuf::from("preset-about/index.html"),
+            route_key: "/preset-about".into(),
+            static_html: false,
+            source_path: None,
+        };
+        let assert_seeded =
+            |routes: &HashMap<PathBuf, Vec<DevRouteEntry>>,
+             url_index: &HashMap<String, RouteUniverseEntry>| {
+                for url in [
+                    "/preset-about",
+                    "/preset-about/",
+                    "/preset-about/index.html",
+                ] {
+                    assert_eq!(
+                        url_index.get(url).map(|e| e.route_key.as_str()),
+                        Some("/preset-about"),
+                        "{url} must resolve through url_index"
+                    );
+                }
+                assert_eq!(routes.len(), 1);
+                assert_eq!(
+                    routes
+                        .get(&injected_source_key("/preset-about"))
+                        .map(Vec::len),
+                    Some(1),
+                    "exactly one entry under the seed key"
+                );
+            };
+
+        // Boot: empty scan tables.
+        let mut routes: HashMap<PathBuf, Vec<DevRouteEntry>> = HashMap::new();
+        let mut ssr_routes: Vec<RouteUniverseEntry> = Vec::new();
+        let mut url_index: HashMap<String, RouteUniverseEntry> = HashMap::new();
+        apply_injected_seeds(
+            &mut routes,
+            &mut ssr_routes,
+            &mut url_index,
+            std::slice::from_ref(&seed),
+            &[],
+        );
+        assert_seeded(&routes, &url_index);
+        assert!(ssr_routes.is_empty());
+
+        // Swap: the scan rebuilds fresh empty tables, then the fix-up re-runs.
+        let mut routes: HashMap<PathBuf, Vec<DevRouteEntry>> = HashMap::new();
+        let mut ssr_routes: Vec<RouteUniverseEntry> = Vec::new();
+        let mut url_index: HashMap<String, RouteUniverseEntry> = HashMap::new();
+        apply_injected_seeds(
+            &mut routes,
+            &mut ssr_routes,
+            &mut url_index,
+            std::slice::from_ref(&seed),
+            &[],
+        );
+        assert_seeded(&routes, &url_index);
+        assert!(ssr_routes.is_empty());
+    }
+
     /// A user `pages/` route and a static injected route with the SAME URL
     /// must not BOTH reach the seed stage — precedence is enforced upstream in
     /// `resolve_dev_pages_root` (the survivor set drops the shadowed pattern),

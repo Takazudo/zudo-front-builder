@@ -1082,43 +1082,54 @@ async fn trailing_slash_true_forwards_post_body_headers_and_head() {
 /// route still owns its slashless URL.
 #[tokio::test]
 async fn trailing_slash_true_injected_ssr_route_admits_slash_url() {
-    let canned = SsrResponse {
-        status: 200,
-        headers: vec![("content-type".into(), "text/plain; charset=utf-8".into())],
-        body: b"ssr".to_vec(),
-    };
-    let dispatcher = Arc::new(RecordingSsrDispatcher::new(canned));
-    let set = multi_ssr_set(
-        &["/live/[slug]"],
-        dispatcher.clone() as Arc<dyn SsrDispatcher>,
-    );
     let injected = |pattern: &str, prerender: Option<bool>| zfb_build::InjectedRoute {
         pattern: pattern.into(),
         entrypoint: std::path::PathBuf::from("/tmp/injected.js"),
         plugin: "preset".into(),
         prerender,
     };
-    let injected_set = InjectedRouteSet::new(vec![
+    let ssr_first = vec![
         injected("/live/[slug]", Some(false)),
         injected("/live/owned", None),
-    ]);
-    let (addr, _pages, server, _tmp) = boot_with_trailing_slash_and_injected(
-        Some(set),
-        None,
-        None,
-        zfb_server::ServerMode::Dev,
-        true,
-        Some(injected_set),
-    )
-    .await;
+    ];
+    let prerendered_first = vec![
+        injected("/live/owned", None),
+        injected("/live/[slug]", Some(false)),
+    ];
+    // Both record orders: admission must not depend on injected match order.
+    for records in [ssr_first, prerendered_first] {
+        let canned = SsrResponse {
+            status: 200,
+            headers: vec![("content-type".into(), "text/plain; charset=utf-8".into())],
+            body: b"ssr".to_vec(),
+        };
+        let dispatcher = Arc::new(RecordingSsrDispatcher::new(canned));
+        let set = multi_ssr_set(
+            &["/live/[slug]"],
+            dispatcher.clone() as Arc<dyn SsrDispatcher>,
+        );
+        let (addr, _pages, server, _tmp) = boot_with_trailing_slash_and_injected(
+            Some(set),
+            None,
+            None,
+            zfb_server::ServerMode::Dev,
+            true,
+            Some(InjectedRouteSet::new(records)),
+        )
+        .await;
 
-    assert_eq!(
-        probe(addr, &dispatcher, reqwest::Method::GET, "/live/first/").await,
-        (200, Some("/live/first/".to_string()))
-    );
-    let (_, dispatched) = probe(addr, &dispatcher, reqwest::Method::GET, "/live/owned/").await;
-    assert_eq!(dispatched, None);
-    server.abort();
+        assert_eq!(
+            probe(addr, &dispatcher, reqwest::Method::GET, "/live/first/").await,
+            (200, Some("/live/first/".to_string()))
+        );
+        // The prerendered injected route keeps its URL; the empty test cache
+        // then answers 404.
+        assert_eq!(
+            probe(addr, &dispatcher, reqwest::Method::GET, "/live/owned/").await,
+            (404, None)
+        );
+        server.abort();
+    }
 }
 
 #[tokio::test]
