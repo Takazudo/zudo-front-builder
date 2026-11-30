@@ -688,10 +688,6 @@ jobs:
         if: ${{ !cancelled() && steps.build_binary.outcome == 'success' && steps.chromium.outcome == 'success' }}
         env:
           ZFB_BIN: ${{ github.workspace }}/target/debug/zfb
-          # Transition pin (#4910): the published presets cannot run on a branch
-          # binary that needs the unreleased content view, so they build with
-          # their own pinned carrier until zudo-doc releases on the new zfb.
-          ZFB_PRESET_BINARY: installed
           ZFB_PRESET_EVIDENCE_DIR: ${{ runner.temp }}/published-preset-identity
         run: node tests/published-preset-identity/run.mjs
 
