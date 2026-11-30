@@ -25,8 +25,8 @@ use tokio::net::TcpListener;
 use tokio::sync::broadcast;
 use zfb_server::livereload::ReloadEvent;
 use zfb_server::{
-    serve_with_listener, DevMiddlewareDispatcher, DevMiddlewareSet, PageCache, PluginDispatchError,
-    PluginDispatchOutcome, PluginRegistration, PluginRequest, PluginResponse,
+    serve_with_listener, DevMiddlewareDispatcher, DevMiddlewareSet, InjectedRouteSet, PageCache,
+    PluginDispatchError, PluginDispatchOutcome, PluginRegistration, PluginRequest, PluginResponse,
     PluginResponseEncoding, ServeOpts, SsrDispatchError, SsrDispatcher, SsrRequest, SsrResponse,
     SsrRouteRecord, SsrRouteSet, SsrRoutesHandle,
 };
@@ -130,6 +130,23 @@ async fn boot_with_trailing_slash(
     tokio::task::JoinHandle<anyhow::Result<()>>,
     tempfile::TempDir,
 ) {
+    boot_with_trailing_slash_and_injected(ssr_routes, plugin_set, base, mode, trailing_slash, None)
+        .await
+}
+
+async fn boot_with_trailing_slash_and_injected(
+    ssr_routes: Option<SsrRouteSet>,
+    plugin_set: Option<DevMiddlewareSet>,
+    base: Option<String>,
+    mode: zfb_server::ServerMode,
+    trailing_slash: bool,
+    injected_routes: Option<InjectedRouteSet>,
+) -> (
+    SocketAddr,
+    PageCache,
+    tokio::task::JoinHandle<anyhow::Result<()>>,
+    tempfile::TempDir,
+) {
     let tmp = tempfile::tempdir().unwrap();
     let dist_root = tmp.path().join("dist");
     let public_root = tmp.path().join("public");
@@ -157,7 +174,7 @@ async fn boot_with_trailing_slash(
         pages: pages.clone(),
         broadcast: tx,
         plugins: plugin_set,
-        injected_routes: None,
+        injected_routes,
         ssr_routes: ssr_handle,
         base,
         trailing_slash,
@@ -1057,6 +1074,50 @@ async fn trailing_slash_true_forwards_post_body_headers_and_head() {
     let (status, dispatched) = probe(addr, &d, reqwest::Method::HEAD, "/live/first/").await;
     assert_eq!((status, dispatched.as_deref()), (200, Some("/live/first/")));
     assert_eq!(d.last.lock().await.clone().unwrap().method, "HEAD");
+    server.abort();
+}
+
+/// #4935: an injected `prerender: false` survivor is also an SSR route, so
+/// it must not block its own slash-URL admission; a prerendered injected
+/// route still owns its slashless URL.
+#[tokio::test]
+async fn trailing_slash_true_injected_ssr_route_admits_slash_url() {
+    let canned = SsrResponse {
+        status: 200,
+        headers: vec![("content-type".into(), "text/plain; charset=utf-8".into())],
+        body: b"ssr".to_vec(),
+    };
+    let dispatcher = Arc::new(RecordingSsrDispatcher::new(canned));
+    let set = multi_ssr_set(
+        &["/live/[slug]"],
+        dispatcher.clone() as Arc<dyn SsrDispatcher>,
+    );
+    let injected = |pattern: &str, prerender: Option<bool>| zfb_build::InjectedRoute {
+        pattern: pattern.into(),
+        entrypoint: std::path::PathBuf::from("/tmp/injected.js"),
+        plugin: "preset".into(),
+        prerender,
+    };
+    let injected_set = InjectedRouteSet::new(vec![
+        injected("/live/[slug]", Some(false)),
+        injected("/live/owned", None),
+    ]);
+    let (addr, _pages, server, _tmp) = boot_with_trailing_slash_and_injected(
+        Some(set),
+        None,
+        None,
+        zfb_server::ServerMode::Dev,
+        true,
+        Some(injected_set),
+    )
+    .await;
+
+    assert_eq!(
+        probe(addr, &dispatcher, reqwest::Method::GET, "/live/first/").await,
+        (200, Some("/live/first/".to_string()))
+    );
+    let (_, dispatched) = probe(addr, &dispatcher, reqwest::Method::GET, "/live/owned/").await;
+    assert_eq!(dispatched, None);
     server.abort();
 }
 

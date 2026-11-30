@@ -6951,7 +6951,7 @@ struct DevRenderInner {
     /// SSR (`prerender: false`) injected-route seeds (#4935), static and
     /// dynamic, from [`crate::commands::package_routes::ssr_injected_seeds`]
     /// over the same boot-frozen survivor set. Merged into `ssr_routes` at
-    /// boot and on every swap ([`merge_injected_ssr_routes`]), so
+    /// boot and on every swap ([`apply_injected_seeds`]), so
     /// `ssr_patterns`, `ssr_route_count` and the live `SsrRouteSet` see them.
     injected_ssr_seeds: Vec<RouteUniverseEntry>,
 
@@ -8819,15 +8819,14 @@ impl DevRenderSession {
         // ([`injected_source_key`]), so [`diff_route_tables`] below sees an
         // identical entry set on every tick — no spurious `changed`/
         // `vanished`. No-op on the parity path (no seeds).
-        if !self.inner.injected_static_seeds.is_empty() {
-            seed_injected_static_routes(
-                &mut new_routes_by_source,
-                &self.inner.injected_static_seeds,
-            );
-            new_url_index = build_url_index(&new_routes_by_source);
-        }
-        // #4935 — the same re-merge for the SSR (`prerender: false`) seeds.
-        merge_injected_ssr_routes(&mut new_ssr_routes, &self.inner.injected_ssr_seeds);
+        // #4935 — the SSR (`prerender: false`) seeds re-merge the same way.
+        apply_injected_seeds(
+            &mut new_routes_by_source,
+            &mut new_ssr_routes,
+            &mut new_url_index,
+            &self.inner.injected_static_seeds,
+            &self.inner.injected_ssr_seeds,
+        );
         let p3_ms = p3_start.map(|t| t.elapsed().as_millis());
 
         #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
@@ -10437,6 +10436,23 @@ fn merge_injected_ssr_routes(
     }
 }
 
+/// The post-scan injected-route fix-up shared by boot and every route-table
+/// swap: merge the static SSG seeds (rebuilding `url_index` when there are
+/// any) and the SSR seeds (#4935) into freshly-built tables.
+fn apply_injected_seeds(
+    routes_by_source: &mut HashMap<PathBuf, Vec<DevRouteEntry>>,
+    ssr_routes: &mut Vec<RouteUniverseEntry>,
+    url_index: &mut HashMap<String, RouteUniverseEntry>,
+    static_seeds: &[RouteUniverseEntry],
+    ssr_seeds: &[RouteUniverseEntry],
+) {
+    if !static_seeds.is_empty() {
+        seed_injected_static_routes(routes_by_source, static_seeds);
+        *url_index = build_url_index(routes_by_source);
+    }
+    merge_injected_ssr_routes(ssr_routes, ssr_seeds);
+}
+
 /// Inner implementation shared by [`build_dev_route_tables`] and
 /// [`build_dev_route_tables_timed`]. Returns the route tables plus this
 /// call's PathsCache hit/miss deltas (#991 instrumentation; the cache is
@@ -11158,13 +11174,15 @@ fn boot_dev_renderer(
         // `url_index` to cover the seeds.
         // No-op on the parity path. (Boot stale-marking happens after the
         // session is constructed — see `mark_injected_seeds_stale` below.)
-        if !injected_static_seeds.is_empty() {
-            seed_injected_static_routes(&mut routes_by_source, &injected_static_seeds);
-            url_index = build_url_index(&routes_by_source);
-        }
-        // #4935 — SSR injected seeds join the boot SSR table (the deferred
-        // path gets them from its first `refresh_bundle_and_routes` swap).
-        merge_injected_ssr_routes(&mut ssr_routes, &injected_ssr_seeds);
+        // #4935 — SSR injected seeds join the boot SSR table the same way
+        // (the deferred path gets both from its first swap).
+        apply_injected_seeds(
+            &mut routes_by_source,
+            &mut ssr_routes,
+            &mut url_index,
+            &injected_static_seeds,
+            &injected_ssr_seeds,
+        );
 
         #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
         if let Some(refresh) = &mut memory_refresh {
@@ -22100,7 +22118,13 @@ mod tests {
     fn injected_ssr_seeds_reach_ssr_patterns_count_and_publish_signal() {
         let seeds = injected_ssr_seed_fixture();
         let mut boot_ssr = vec![user_ssr_route()];
-        merge_injected_ssr_routes(&mut boot_ssr, &seeds);
+        apply_injected_seeds(
+            &mut HashMap::new(),
+            &mut boot_ssr,
+            &mut HashMap::new(),
+            &[],
+            &seeds,
+        );
         let session = DevRenderSession {
             inner: Arc::new(stub_dev_inner(HashMap::new(), boot_ssr)),
         };
@@ -22114,15 +22138,30 @@ mod tests {
         assert_eq!(session.note_ssr_routes_published(), 3);
         assert!(session.inner.take_ssr_routes_published());
 
-        // A swap rebuilds `ssr_routes` from the scan alone and re-merges;
-        // merging again into an already-seeded table must be a no-op.
+        // A swap rebuilds `ssr_routes` from the scan alone and re-applies
+        // the fix-up; applying it again to an already-seeded table must be a
+        // no-op.
         {
             let mut tables = session.inner.routes.write().unwrap();
+            let tables = &mut *tables;
             let mut swapped = vec![user_ssr_route()];
-            merge_injected_ssr_routes(&mut swapped, &seeds);
-            merge_injected_ssr_routes(&mut swapped, &seeds);
+            for _ in 0..2 {
+                apply_injected_seeds(
+                    &mut tables.routes_by_source,
+                    &mut swapped,
+                    &mut tables.url_index,
+                    &[],
+                    &seeds,
+                );
+            }
             tables.ssr_routes = swapped;
-            merge_injected_ssr_routes(&mut tables.ssr_routes, &seeds);
+            apply_injected_seeds(
+                &mut tables.routes_by_source,
+                &mut tables.ssr_routes,
+                &mut tables.url_index,
+                &[],
+                &seeds,
+            );
         }
         assert_eq!(session.ssr_patterns(), expected);
         assert_eq!(session.ssr_route_count(), 3);
@@ -22135,7 +22174,13 @@ mod tests {
     #[test]
     fn injected_ssr_seeds_populate_live_ssr_route_set() {
         let mut ssr_routes = Vec::new();
-        merge_injected_ssr_routes(&mut ssr_routes, &injected_ssr_seed_fixture());
+        apply_injected_seeds(
+            &mut HashMap::new(),
+            &mut ssr_routes,
+            &mut HashMap::new(),
+            &[],
+            &injected_ssr_seed_fixture(),
+        );
         let session = DevRenderSession {
             inner: Arc::new(stub_dev_inner(HashMap::new(), ssr_routes)),
         };
