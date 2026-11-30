@@ -6948,6 +6948,13 @@ struct DevRenderInner {
     /// static injected survivors) — zero behavioural change.
     injected_static_seeds: Vec<RouteUniverseEntry>,
 
+    /// SSR (`prerender: false`) injected-route seeds (#4935), static and
+    /// dynamic, from [`crate::commands::package_routes::ssr_injected_seeds`]
+    /// over the same boot-frozen survivor set. Merged into `ssr_routes` at
+    /// boot and on every swap ([`apply_injected_seeds`]), so
+    /// `ssr_patterns`, `ssr_route_count` and the live `SsrRouteSet` see them.
+    injected_ssr_seeds: Vec<RouteUniverseEntry>,
+
     /// Post-precedence survivor [`InjectedRouteSet`] (epic #1228, S3
     /// #1231, §7). Built from the SAME survivor set that backs the static
     /// seeds and the staged dev bundle, NOT from the raw registration
@@ -8787,7 +8794,7 @@ impl DevRenderSession {
         };
         let (
             mut new_routes_by_source,
-            new_ssr_routes,
+            mut new_ssr_routes,
             mut new_url_index,
             p3_cache_hits,
             p3_cache_misses,
@@ -8812,13 +8819,14 @@ impl DevRenderSession {
         // ([`injected_source_key`]), so [`diff_route_tables`] below sees an
         // identical entry set on every tick — no spurious `changed`/
         // `vanished`. No-op on the parity path (no seeds).
-        if !self.inner.injected_static_seeds.is_empty() {
-            seed_injected_static_routes(
-                &mut new_routes_by_source,
-                &self.inner.injected_static_seeds,
-            );
-            new_url_index = build_url_index(&new_routes_by_source);
-        }
+        // #4935 — the SSR (`prerender: false`) seeds re-merge the same way.
+        apply_injected_seeds(
+            &mut new_routes_by_source,
+            &mut new_ssr_routes,
+            &mut new_url_index,
+            &self.inner.injected_static_seeds,
+            &self.inner.injected_ssr_seeds,
+        );
         let p3_ms = p3_start.map(|t| t.elapsed().as_millis());
 
         #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
@@ -10409,6 +10417,42 @@ fn seed_injected_static_routes(
     }
 }
 
+/// Merge the SSR injected-route seeds into a freshly-built `ssr_routes`
+/// (#4935). The router scan never walks the staged injected modules, so
+/// every table build must re-add them; a seed whose bracket pattern is
+/// already present is skipped so a repeated merge never duplicates.
+fn merge_injected_ssr_routes(
+    ssr_routes: &mut Vec<RouteUniverseEntry>,
+    seeds: &[RouteUniverseEntry],
+) {
+    for seed in seeds {
+        let pattern = colon_template_to_bracket(&seed.route_key);
+        if !ssr_routes
+            .iter()
+            .any(|e| colon_template_to_bracket(&e.route_key) == pattern)
+        {
+            ssr_routes.push(seed.clone());
+        }
+    }
+}
+
+/// The post-scan injected-route fix-up shared by boot and every route-table
+/// swap: merge the static SSG seeds (rebuilding `url_index` when there are
+/// any) and the SSR seeds (#4935) into freshly-built tables.
+fn apply_injected_seeds(
+    routes_by_source: &mut HashMap<PathBuf, Vec<DevRouteEntry>>,
+    ssr_routes: &mut Vec<RouteUniverseEntry>,
+    url_index: &mut HashMap<String, RouteUniverseEntry>,
+    static_seeds: &[RouteUniverseEntry],
+    ssr_seeds: &[RouteUniverseEntry],
+) {
+    if !static_seeds.is_empty() {
+        seed_injected_static_routes(routes_by_source, static_seeds);
+        *url_index = build_url_index(routes_by_source);
+    }
+    merge_injected_ssr_routes(ssr_routes, ssr_seeds);
+}
+
 /// Inner implementation shared by [`build_dev_route_tables`] and
 /// [`build_dev_route_tables_timed`]. Returns the route tables plus this
 /// call's PathsCache hit/miss deltas (#991 instrumentation; the cache is
@@ -10833,11 +10877,7 @@ fn boot_dev_renderer(
     // built from the survivors, NOT the raw registration list, so a
     // user-shadowed or package-vs-package-dropped pattern never reaches the
     // universe or the fallback (sharp edges 4/7).
-    let (injected_pages_root, injected_static_seeds, injected_route_set): (
-        Option<(tempfile::TempDir, PathBuf)>,
-        Vec<RouteUniverseEntry>,
-        InjectedRouteSet,
-    ) = {
+    let (injected_pages_root, injected_static_seeds, injected_ssr_seeds, injected_route_set) = {
         // Build the static seeds + the post-precedence survivor set from the
         // SAME `materialized` survivor list (sharp edges 4/7). Both are empty
         // / default on the parity path.
@@ -10855,6 +10895,16 @@ fn boot_dev_renderer(
             s.seed_entry
         })
         .collect::<Vec<_>>();
+        let ssr_seeds = crate::commands::package_routes::ssr_injected_seeds(
+            injected_routes,
+            &resolution.materialized,
+        );
+        for seed in &ssr_seeds {
+            crate::output::info(format!(
+                "injected route `{}` → dev SSR routes (prerender: false)",
+                seed.route_key
+            ));
+        }
         let survivors = crate::commands::package_routes::surviving_injected_routes(
             injected_routes,
             &resolution.materialized,
@@ -10879,7 +10929,7 @@ fn boot_dev_renderer(
             // path — no staging dir, dev bundler gets `build_pages_root = None`.
             None => None,
         };
-        (pages_root, seeds, route_set)
+        (pages_root, seeds, ssr_seeds, route_set)
     };
 
     // Guardrail 2 (#507): an all-dynamic SSG project (only `paths()`-based
@@ -11108,7 +11158,7 @@ fn boot_dev_renderer(
         } else {
             MemoryPhase::ValidationRejected
         });
-        let (mut routes_by_source, ssr_routes, mut url_index) = tables?;
+        let (mut routes_by_source, mut ssr_routes, mut url_index) = tables?;
         commit_content_baseline(boot_content_baseline.as_ref(), &bundler_out);
 
         // S3 (#1231) — seed the STATIC injected routes into the boot tables so
@@ -11119,10 +11169,15 @@ fn boot_dev_renderer(
         // `url_index` to cover the seeds.
         // No-op on the parity path. (Boot stale-marking happens after the
         // session is constructed — see `mark_injected_seeds_stale` below.)
-        if !injected_static_seeds.is_empty() {
-            seed_injected_static_routes(&mut routes_by_source, &injected_static_seeds);
-            url_index = build_url_index(&routes_by_source);
-        }
+        // #4935 — SSR injected seeds join the boot SSR table the same way
+        // (the deferred path gets both from its first swap).
+        apply_injected_seeds(
+            &mut routes_by_source,
+            &mut ssr_routes,
+            &mut url_index,
+            &injected_static_seeds,
+            &injected_ssr_seeds,
+        );
 
         #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
         if let Some(refresh) = &mut memory_refresh {
@@ -11213,6 +11268,7 @@ fn boot_dev_renderer(
             // S3 (#1231) — the static injected-route seeds + post-precedence
             // survivor set, both built from the same survivor list above.
             injected_static_seeds,
+            injected_ssr_seeds,
             injected_route_set,
         }),
     };
@@ -13286,6 +13342,7 @@ pub(crate) fn stub_session_for_adapter_tests(
             // S3 (#1231) — adapter tests inject routes directly; no injected
             // package routes in the stub universe.
             injected_static_seeds: Vec::new(),
+            injected_ssr_seeds: Vec::new(),
             injected_route_set: InjectedRouteSet::default(),
         }),
     }
@@ -16291,6 +16348,7 @@ mod tests {
             rewrite_prewarm_pending: std::sync::atomic::AtomicBool::new(false),
             // S3 (#1231) — route-plumbing seam tests inject routes directly.
             injected_static_seeds: Vec::new(),
+            injected_ssr_seeds: Vec::new(),
             injected_route_set: InjectedRouteSet::default(),
         }
     }
@@ -17085,6 +17143,7 @@ mod tests {
             rewrite_prewarm_pending: std::sync::atomic::AtomicBool::new(false),
             // S3 (#1231) — route-plumbing seam tests inject routes directly.
             injected_static_seeds: Vec::new(),
+            injected_ssr_seeds: Vec::new(),
             injected_route_set: InjectedRouteSet::default(),
         }
     }
@@ -22013,6 +22072,128 @@ mod tests {
         );
     }
 
+    /// #4935 fixture: two `prerender: false` injected survivors (one static,
+    /// one catch-all) run through the production seed selection.
+    fn injected_ssr_seed_fixture() -> Vec<RouteUniverseEntry> {
+        let routes: Vec<zfb_build::InjectedRoute> =
+            ["/.well-known/ai-catalog.json", "/plain/echo/[...rest]"]
+                .into_iter()
+                .map(|pattern| zfb_build::InjectedRoute {
+                    pattern: pattern.into(),
+                    entrypoint: PathBuf::from("/pkg/ssr.js"),
+                    plugin: "preset".into(),
+                    prerender: Some(false),
+                })
+                .collect();
+        let materialized: Vec<crate::commands::package_routes::MaterializedRoute> = routes
+            .iter()
+            .map(|r| crate::commands::package_routes::MaterializedRoute {
+                pattern: r.pattern.clone(),
+                pages_rel: PathBuf::from("unused.tsx"),
+                entrypoint: r.entrypoint.clone(),
+            })
+            .collect();
+        crate::commands::package_routes::ssr_injected_seeds(&routes, &materialized)
+    }
+
+    fn user_ssr_route() -> RouteUniverseEntry {
+        RouteUniverseEntry {
+            url_path: "/blog/:slug".into(),
+            output_path: PathBuf::new(),
+            route_key: "/blog/:slug".into(),
+            static_html: false,
+            source_path: None,
+        }
+    }
+
+    /// #4935 — injected `prerender: false` survivors merged into the SSR
+    /// table are what `ssr_patterns`, `ssr_route_count` and the publish
+    /// signal report, and a repeated merge (every swap) never duplicates.
+    #[test]
+    fn injected_ssr_seeds_reach_ssr_patterns_count_and_publish_signal() {
+        let seeds = injected_ssr_seed_fixture();
+        let mut boot_ssr = vec![user_ssr_route()];
+        apply_injected_seeds(
+            &mut HashMap::new(),
+            &mut boot_ssr,
+            &mut HashMap::new(),
+            &[],
+            &seeds,
+        );
+        let session = DevRenderSession {
+            inner: Arc::new(stub_dev_inner(HashMap::new(), boot_ssr)),
+        };
+        let expected = vec![
+            "/blog/[slug]".to_string(),
+            "/.well-known/ai-catalog.json".to_string(),
+            "/plain/echo/[...rest]".to_string(),
+        ];
+        assert_eq!(session.ssr_patterns(), expected);
+        assert_eq!(session.ssr_route_count(), 3);
+        assert_eq!(session.note_ssr_routes_published(), 3);
+        assert!(session.inner.take_ssr_routes_published());
+
+        // A swap rebuilds `ssr_routes` from the scan alone and re-applies
+        // the fix-up; applying it again to an already-seeded table must be a
+        // no-op.
+        {
+            let mut tables = session.inner.routes.write().unwrap();
+            let tables = &mut *tables;
+            let mut swapped = vec![user_ssr_route()];
+            for _ in 0..2 {
+                apply_injected_seeds(
+                    &mut tables.routes_by_source,
+                    &mut swapped,
+                    &mut tables.url_index,
+                    &[],
+                    &seeds,
+                );
+            }
+            tables.ssr_routes = swapped;
+            apply_injected_seeds(
+                &mut tables.routes_by_source,
+                &mut tables.ssr_routes,
+                &mut tables.url_index,
+                &[],
+                &seeds,
+            );
+        }
+        assert_eq!(session.ssr_patterns(), expected);
+        assert_eq!(session.ssr_route_count(), 3);
+        assert_eq!(session.note_ssr_routes_published(), 3);
+    }
+
+    /// #4935 — the live `SsrRouteSet` built from a session carrying injected
+    /// SSR seeds dispatches both the static and the catch-all pattern.
+    #[cfg(feature = "direct-v8")]
+    #[test]
+    fn injected_ssr_seeds_populate_live_ssr_route_set() {
+        let mut ssr_routes = Vec::new();
+        apply_injected_seeds(
+            &mut HashMap::new(),
+            &mut ssr_routes,
+            &mut HashMap::new(),
+            &[],
+            &injected_ssr_seed_fixture(),
+        );
+        let session = DevRenderSession {
+            inner: Arc::new(stub_dev_inner(HashMap::new(), ssr_routes)),
+        };
+        let dispatcher: Arc<dyn SsrDispatcher> = Arc::new(
+            crate::ssr_adapter::EmbeddedV8SsrAdapter::new(session.renderer_handle()),
+        );
+        let set = make_ssr_route_set(&session, dispatcher)
+            .expect("injected SSR seeds must yield a populated SsrRouteSet");
+        for path in [
+            "/.well-known/ai-catalog.json",
+            "/plain/echo/a",
+            "/plain/echo/a/b",
+        ] {
+            assert!(set.find_match(path).is_some(), "{path} must dispatch");
+        }
+        assert!(set.find_match("/plain/other.json").is_none());
+    }
+
     /// Review-fix (codex finding 2): a discovery-hook refresh must rewrite
     /// the live `SsrRoutesHandle` so a newly-created `prerender = false`
     /// route is dispatchable WITHOUT a later edit.
@@ -23645,6 +23826,71 @@ mod tests {
         assert_lookup(&session, "/preset-about", "/preset-about");
         assert_lookup(&session, "/preset-about/", "/preset-about");
         assert_lookup(&session, "/preset-about/index.html", "/preset-about");
+    }
+
+    /// #4935 — the static half of [`apply_injected_seeds`], the fix-up boot
+    /// and every swap run: the seed lands in `url_index`, and a swap with
+    /// fresh tables re-seeds it exactly once.
+    #[test]
+    fn apply_injected_seeds_reseeds_static_routes_on_fresh_tables() {
+        let seed = RouteUniverseEntry {
+            url_path: "/preset-about".into(),
+            output_path: PathBuf::from("preset-about/index.html"),
+            route_key: "/preset-about".into(),
+            static_html: false,
+            source_path: None,
+        };
+        let assert_seeded =
+            |routes: &HashMap<PathBuf, Vec<DevRouteEntry>>,
+             url_index: &HashMap<String, RouteUniverseEntry>| {
+                for url in [
+                    "/preset-about",
+                    "/preset-about/",
+                    "/preset-about/index.html",
+                ] {
+                    assert_eq!(
+                        url_index.get(url).map(|e| e.route_key.as_str()),
+                        Some("/preset-about"),
+                        "{url} must resolve through url_index"
+                    );
+                }
+                assert_eq!(routes.len(), 1);
+                assert_eq!(
+                    routes
+                        .get(&injected_source_key("/preset-about"))
+                        .map(Vec::len),
+                    Some(1),
+                    "exactly one entry under the seed key"
+                );
+            };
+
+        // Boot: empty scan tables.
+        let mut routes: HashMap<PathBuf, Vec<DevRouteEntry>> = HashMap::new();
+        let mut ssr_routes: Vec<RouteUniverseEntry> = Vec::new();
+        let mut url_index: HashMap<String, RouteUniverseEntry> = HashMap::new();
+        apply_injected_seeds(
+            &mut routes,
+            &mut ssr_routes,
+            &mut url_index,
+            std::slice::from_ref(&seed),
+            &[],
+        );
+        assert_seeded(&routes, &url_index);
+        assert!(ssr_routes.is_empty());
+
+        // Swap: the scan rebuilds fresh empty tables, then the fix-up re-runs.
+        let mut routes: HashMap<PathBuf, Vec<DevRouteEntry>> = HashMap::new();
+        let mut ssr_routes: Vec<RouteUniverseEntry> = Vec::new();
+        let mut url_index: HashMap<String, RouteUniverseEntry> = HashMap::new();
+        apply_injected_seeds(
+            &mut routes,
+            &mut ssr_routes,
+            &mut url_index,
+            std::slice::from_ref(&seed),
+            &[],
+        );
+        assert_seeded(&routes, &url_index);
+        assert!(ssr_routes.is_empty());
     }
 
     /// A user `pages/` route and a static injected route with the SAME URL

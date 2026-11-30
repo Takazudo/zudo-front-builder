@@ -13,7 +13,7 @@
 //! | `dev_e2e_injected_root_renders_without_user_index` | #1515 | An injected `/` renders when the fixture has no `pages/index.tsx`; a sibling injected route still renders |
 //! | `dev_e2e_user_root_wins_over_injected_root` | #1515 | A user `pages/index.tsx` wins over an injected `/` in dev |
 //! | `dev_and_build_e2e_confirm_zero_pages_compiled_node_modules_routes` | #1518 | A true zero-pages consumer resolves compiled root + docs routes from real pnpm-shaped node_modules, virtual `paths()`, slash-first dev, and build |
-//! | `dev_and_build_e2e_well_known_routes_are_served` | #4933 | Physical and injected compiled-JS routes under a leading `/.well-known/` serve in dev, prerender in build and answer from the built Worker beside `/plain/` controls; other hidden page directories stay unrouted |
+//! | `dev_and_build_e2e_well_known_routes_are_served` | #4933, #4935 | Physical and injected compiled-JS routes under a leading `/.well-known/` serve in dev, prerender in build and answer from the built Worker beside `/plain/` controls; injected `prerender: false` static and catch-all routes answer per request (query + params reflected) in dev and the Worker, are never written as static files, and survive a route-table swap; other hidden page directories stay unrouted |
 //! | `dev_e2e_package_route_island_with_no_host_importer_reaches_islands_bundle` | #3011 | A package-owned injected route's `"use client"` component, reachable ONLY through the route's real entrypoint (no host `pages/` importer), is discovered by `rebundle_islands`'s seed: `/assets/islands.js` carries the component's marker and `/package-page`'s HTML references the islands bundle |
 //! | `dev_e2e_package_route_only_utility_class_reaches_dev_css` | #3024 | A wind utility used ONLY inside a package-owned injected route reaches `/assets/styles.css` through the boot-frozen survivor entrypoints; the configured token marker confirms wind selection |
 //! | `dev_e2e_virtual_module_only_import_reaches_islands_bundle` | #3013 (#3005 repro) | A page whose ONLY route to a `"use client"` `Widget` component is a registered plugin virtual module (`import { Widget } from "virtual:…"`, no other static import) is discovered by the islands scanner now that `build_default_islands_payload_with_bundle_options`'s `FsResolver` is wired with `.with_virtual_modules(...)`: `/assets/islands.js` carries the component and the served page stamps a matching `data-zfb-island` marker |
@@ -2989,7 +2989,9 @@ async fn dev_and_build_e2e_confirm_zero_pages_compiled_node_modules_routes() {
 /// A consumer with a physical `pages/.well-known/test.json.tsx`, a physical
 /// `/plain` control, a rejected `pages/.cache/x.tsx`, and compiled-JS package
 /// routes injected at `/.well-known/` and `/plain/`: `ai-catalog.json`
-/// (`prerender: false`) and `seo.json` (prerendered). An injected
+/// (`prerender: false`, reflects `?q=`) and `seo.json` (prerendered), plus a
+/// `prerender: false` catch-all `/plain/echo/[...rest]` reflecting its param
+/// and `?q=` (#4935). An injected
 /// `/.well-known/test.json` must lose to the physical page (user wins). The
 /// build half uses the Cloudflare adapter so the emitted Worker can be run.
 fn write_well_known_fixture(root: &Path) {
@@ -3038,21 +3040,38 @@ fn write_well_known_fixture(root: &Path) {
     .unwrap();
 
     fs::create_dir_all(root.join("pkg")).unwrap();
+    // zfb calls a page's default export as `(props, pageContext)`; the
+    // incoming Request is `pageContext.request`, never the first argument.
     for (name, marker) in [
         ("ai-catalog.js", "INJECTED_WELL_KNOWN_MARKER"),
         ("plain-catalog.js", "INJECTED_PLAIN_MARKER"),
-        ("shadow.js", "INJECTED_SHADOW_MARKER"),
     ] {
         fs::write(
             root.join("pkg").join(name),
             format!(
-                "function catalog() {{\n  \
-                 return Response.json({{ marker: \"{marker}\" }});\n}}\n\
+                "function catalog(_props, {{ request }}) {{\n  \
+                 const q = new URL(request.url).searchParams.get(\"q\");\n  \
+                 return Response.json({{ marker: \"{marker}\", q }});\n}}\n\
                  export {{ catalog as default }};\n"
             ),
         )
         .unwrap();
     }
+    fs::write(
+        root.join("pkg/shadow.js"),
+        "function catalog() {\n  \
+         return Response.json({ marker: \"INJECTED_SHADOW_MARKER\" });\n}\n\
+         export { catalog as default };\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("pkg/echo.js"),
+        "function echo({ params }, { request }) {\n  \
+         const q = new URL(request.url).searchParams.get(\"q\");\n  \
+         return Response.json({ marker: \"INJECTED_ECHO_MARKER\", rest: params.rest, q });\n}\n\
+         export { echo as default };\n",
+    )
+    .unwrap();
     for (name, marker) in [
         ("seo.js", "INJECTED_SSG_WELL_KNOWN_MARKER"),
         ("plain-seo.js", "INJECTED_SSG_PLAIN_MARKER"),
@@ -3074,6 +3093,7 @@ fn write_well_known_fixture(root: &Path) {
   setup({ injectRoute }) {
     injectRoute("/.well-known/ai-catalog.json", "./pkg/ai-catalog.js", { prerender: false });
     injectRoute("/plain/ai-catalog.json", "./pkg/plain-catalog.js", { prerender: false });
+    injectRoute("/plain/echo/[...rest]", "./pkg/echo.js", { prerender: false });
     injectRoute("/.well-known/seo.json", "./pkg/seo.js");
     injectRoute("/plain/seo.json", "./pkg/plain-seo.js");
     injectRoute("/.well-known/test.json", "./pkg/shadow.js", { prerender: false });
@@ -3097,13 +3117,72 @@ fn write_well_known_fixture(root: &Path) {
     .unwrap();
 }
 
+/// GET an injected `prerender: false` JSON route in dev (#4935) once it
+/// serves `marker`, then assert a fresh request answers 200 JSON that
+/// reflects the exact `q` query value. Returns the parsed body.
+async fn assert_dev_ssr_json(
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+    q: &str,
+    marker: &str,
+    session: &DevSession,
+) -> serde_json::Value {
+    let url = format!("{base}{path}?q={q}");
+    poll_until_contains(client, &url, marker, ROUTE_DEADLINE, "dev SSR GET", session).await;
+    let resp = client.get(&url).send().await.unwrap();
+    assert_eq!(resp.status().as_u16(), 200, "GET {url}\n{}", session.logs());
+    let content_type = resp
+        .headers()
+        .get("content-type")
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("")
+        .to_string();
+    assert!(
+        content_type.contains("application/json"),
+        "GET {url} content-type {content_type:?}"
+    );
+    let body: serde_json::Value = serde_json::from_str(&resp.text().await.unwrap())
+        .unwrap_or_else(|e| panic!("GET {url} must answer JSON: {e}"));
+    assert_eq!(body["marker"], marker, "GET {url}: {body}");
+    assert_eq!(
+        body["q"], q,
+        "GET {url} must reflect this request's query: {body}"
+    );
+    body
+}
+
+/// Every regular file under `root` (symlinks are not followed); empty when
+/// `root` does not exist.
+fn files_under(root: &Path) -> Vec<PathBuf> {
+    let mut out = Vec::new();
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let Ok(entries) = fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(meta) = fs::symlink_metadata(entry.path()) else {
+                continue;
+            };
+            if meta.is_dir() {
+                stack.push(entry.path());
+            } else if meta.is_file() {
+                out.push(entry.path());
+            }
+        }
+    }
+    out
+}
+
 /// Level 4: real `zfb dev` serves the physical and prerendered injected
 /// `.well-known` routes (GET + HEAD) while the rejected hidden directory and
 /// an unknown path 404, and a real `zfb build` prerenders them and emits a
 /// Worker that answers the `prerender: false` injected route when executed in
-/// Node through `tests/ssr-shared-assets/drive.mjs`. Dev does not serve
-/// `prerender: false` injected static routes for any path (the `/plain`
-/// control included), so those are asserted on the Worker only.
+/// Node through `tests/ssr-shared-assets/drive.mjs`. The `prerender: false`
+/// injected routes (#4935) answer per request in both dev and the Worker,
+/// are never written as static files, and keep answering in dev after a
+/// physical-page edit forces a route-table swap.
 #[tokio::test(flavor = "multi_thread")]
 async fn dev_and_build_e2e_well_known_routes_are_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
@@ -3188,6 +3267,115 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
                     session.logs()
                 );
             }
+
+            // #4935 — injected `prerender: false` routes answer per request.
+            let ssr_catalogs = [
+                ("/.well-known/ai-catalog.json", "INJECTED_WELL_KNOWN_MARKER"),
+                ("/plain/ai-catalog.json", "INJECTED_PLAIN_MARKER"),
+            ];
+            for (path, marker) in ssr_catalogs {
+                for q in ["first-4935", "second-4935"] {
+                    assert_dev_ssr_json(&client, &base, path, q, marker, &session).await;
+                }
+                let head = client.head(format!("{base}{path}")).send().await.unwrap();
+                assert_eq!(
+                    head.status().as_u16(),
+                    200,
+                    "HEAD {path}\n{}",
+                    session.logs()
+                );
+                assert!(
+                    head.bytes().await.unwrap().is_empty(),
+                    "HEAD {path} must have no body"
+                );
+            }
+            for (path, rest, q) in [
+                (
+                    "/plain/echo/alpha-seg/beta-seg",
+                    "alpha-seg/beta-seg",
+                    "echo-one",
+                ),
+                ("/plain/echo/gamma-seg", "gamma-seg", "echo-two"),
+            ] {
+                let body =
+                    assert_dev_ssr_json(&client, &base, path, q, "INJECTED_ECHO_MARKER", &session)
+                        .await;
+                assert_eq!(body["rest"], rest, "GET {path}: {body}");
+            }
+
+            // SSR responses are never prerendered into the dev scratch tree;
+            // the SSG `seo.json` served above proves the walk sees dev output.
+            let dev_files = files_under(&dev_root.join(".zfb-build"));
+            assert!(
+                dev_files
+                    .iter()
+                    .any(|p| p.file_name().is_some_and(|n| n == "seo.json")),
+                "dev must have written the prerendered seo.json under .zfb-build: {dev_files:?}"
+            );
+            let leaked: Vec<PathBuf> = dev_files
+                .into_iter()
+                .chain(files_under(&dev_root.join("dist")))
+                .filter(|p| {
+                    p.file_name().is_some_and(|n| n == "ai-catalog.json")
+                        || p.to_string_lossy().contains("alpha-seg")
+                        || p.to_string_lossy().contains("gamma-seg")
+                })
+                .collect();
+            assert!(leaked.is_empty(), "SSR routes written as files: {leaked:?}");
+
+            // Edit a physical page so the dev session rebuilds and swaps its
+            // route tables, then prove the injected SSR routes survived the
+            // swap. Rewriting the same bytes until the first SSE event covers
+            // the watcher's startup window (the handshake pattern above).
+            let sse = subscribe_sse(&base).await;
+            let edited_page = dev_root.join("pages/plain/test.json.tsx");
+            let edited_source = "export default function P(): string {\n  \
+                 return JSON.stringify({ marker: \"PHYSICAL_PLAIN_EDITED_MARKER\" });\n}\n";
+            let stop = Arc::new(AtomicBool::new(false));
+            let writer = {
+                let stop = Arc::clone(&stop);
+                let edited_page = edited_page.clone();
+                tokio::spawn(async move {
+                    while !stop.load(Ordering::SeqCst) {
+                        let _ = fs::write(&edited_page, edited_source);
+                        tokio::time::sleep(Duration::from_millis(400)).await;
+                    }
+                })
+            };
+            let event = next_sse_event_name(sse, SSE_DEADLINE)
+                .await
+                .expect("read SSE stream after page edit");
+            assert!(
+                event.is_some(),
+                "page edit produced no SSE event within {}s.\n{}",
+                SSE_DEADLINE.as_secs(),
+                session.logs()
+            );
+            poll_until_contains(
+                &client,
+                &format!("{base}/plain/test.json"),
+                "PHYSICAL_PLAIN_EDITED_MARKER",
+                ROUTE_DEADLINE,
+                "well-known dev edit",
+                &session,
+            )
+            .await;
+            stop.store(true, Ordering::SeqCst);
+            let _ = writer.await;
+            for (path, marker) in ssr_catalogs {
+                assert_dev_ssr_json(&client, &base, path, "after-swap-4935", marker, &session)
+                    .await;
+            }
+            let body = assert_dev_ssr_json(
+                &client,
+                &base,
+                "/plain/echo/after-swap",
+                "after-swap-echo",
+                "INJECTED_ECHO_MARKER",
+                &session,
+            )
+            .await;
+            assert_eq!(body["rest"], "after-swap", "{body}");
             Outcome::Completed
         };
         match tokio::time::timeout(OVERALL_DEADLINE, body).await {
@@ -3219,6 +3407,16 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
         !dist.join(".cache").exists(),
         "rejected route must not build"
     );
+    for rel in [
+        ".well-known/ai-catalog.json",
+        "plain/ai-catalog.json",
+        "plain/echo",
+    ] {
+        assert!(
+            !dist.join(rel).exists(),
+            "prerender: false route must not be emitted as dist/{rel}"
+        );
+    }
     assert!(
         dist.join("_worker.js").is_file(),
         "adapter must emit _worker.js"
@@ -3226,8 +3424,9 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
 
     let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
     let paths = [
-        "/.well-known/ai-catalog.json",
-        "/plain/ai-catalog.json",
+        "/.well-known/ai-catalog.json?q=worker-a",
+        "/plain/ai-catalog.json?q=worker-b",
+        "/plain/echo/alpha-seg/beta-seg?q=worker-c",
         "/.well-known/test.json",
         "/.well-known/missing.json",
     ];
@@ -3247,21 +3446,47 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
         String::from_utf8_lossy(&output.stderr)
     );
     let driven: serde_json::Value = serde_json::from_slice(&output.stdout).expect("driver JSON");
-    for (path, status, marker) in [
+    let result = &driven["results"]["/.well-known/test.json"];
+    assert_eq!(
+        result["status"], 200,
+        "worker /.well-known/test.json: {result}"
+    );
+    assert!(
+        result["body"]
+            .as_str()
+            .unwrap_or("")
+            .contains("PHYSICAL_WELL_KNOWN_MARKER"),
+        "worker /.well-known/test.json: {result}"
+    );
+    for (path, marker, q, rest) in [
         (
-            "/.well-known/ai-catalog.json",
-            200,
+            "/.well-known/ai-catalog.json?q=worker-a",
             "INJECTED_WELL_KNOWN_MARKER",
+            "worker-a",
+            None,
         ),
-        ("/plain/ai-catalog.json", 200, "INJECTED_PLAIN_MARKER"),
-        ("/.well-known/test.json", 200, "PHYSICAL_WELL_KNOWN_MARKER"),
+        (
+            "/plain/ai-catalog.json?q=worker-b",
+            "INJECTED_PLAIN_MARKER",
+            "worker-b",
+            None,
+        ),
+        (
+            "/plain/echo/alpha-seg/beta-seg?q=worker-c",
+            "INJECTED_ECHO_MARKER",
+            "worker-c",
+            Some("alpha-seg/beta-seg"),
+        ),
     ] {
         let result = &driven["results"][path];
-        assert_eq!(result["status"], status, "worker {path}: {result}");
-        assert!(
-            result["body"].as_str().unwrap_or("").contains(marker),
-            "worker {path}: {result}"
-        );
+        assert_eq!(result["status"], 200, "worker {path}: {result}");
+        let body: serde_json::Value = serde_json::from_str(result["body"].as_str().unwrap_or(""))
+            .unwrap_or_else(|e| panic!("worker {path} must answer JSON ({e}): {result}"));
+        assert_eq!(body["marker"], marker, "worker {path}: {body}");
+        assert_eq!(body["q"], q, "worker {path}: {body}");
+        if let Some(rest) = rest {
+            assert_eq!(body["rest"], rest, "worker {path}: {body}");
+        }
     }
     assert_eq!(
         driven["results"]["/.well-known/missing.json"]["status"], 404,

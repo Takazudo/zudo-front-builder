@@ -1307,7 +1307,10 @@ async fn serve_page(
             } else {
                 // A slash URL admitted by its slashless key must not take a
                 // URL whose slashless form a plugin, embed handler or
-                // injected (prerendered) route owns.
+                // injected (prerendered) route owns. An injected
+                // `prerender: false` route is itself an SSR route (#4935),
+                // so it never blocks admission; every record is checked so
+                // match order cannot hide a later prerendered one.
                 let owned_elsewhere = state
                     .plugins
                     .as_ref()
@@ -1316,10 +1319,12 @@ async fn serve_page(
                         .embed_handlers
                         .as_ref()
                         .is_some_and(|e| e.find_match(admission).is_some())
-                    || state
-                        .injected_routes
-                        .as_ref()
-                        .is_some_and(|i| i.find_match(admission).is_some());
+                    || state.injected_routes.as_ref().is_some_and(|i| {
+                        i.iter().any(|r| {
+                            r.prerender != Some(false)
+                                && crate::injected_routes::pattern_matches(&r.pattern, admission)
+                        })
+                    });
                 !owned_elsewhere && set.find_slash_match(admission).is_some()
             };
             if matched {
