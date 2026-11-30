@@ -37,6 +37,7 @@ const SUBPROCESS_SUITES = [
   "scripts/__tests__/release-darwin-admission.test.mjs",
   "scripts/__tests__/supervisor-watch-handoff.test.mjs",
   "scripts/__tests__/supervisor-watch.test.mjs",
+  "scripts/__tests__/zfb-build-rs-rerun.test.mjs",
 ];
 
 // The projects are inline and (`extends: false`) do not inherit this root
