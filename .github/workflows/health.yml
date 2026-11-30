@@ -587,9 +587,6 @@ jobs:
             mv target/nextest/ci/junit.xml target/nextest/ci/junit-workspace.xml
           fi
 
-      # #4012 needs a named, exact-target run and the passing per-probe output.
-      # The normal PR workspace lane above already runs this binary; this extra
-      # invocation is opt-in for the evidence checkpoint, not a cost on every PR.
       # #4930: the scanner-boundary and SSR-shared-assets Chromium companions
       # read dist/ trees the workspace nextest tests produced with the binary
       # nextest linked (CARGO_BIN_EXE_zfb), not the pinned build_binary copy.
@@ -598,6 +595,9 @@ jobs:
         if: ${{ !cancelled() && steps.pin_binary.outcome == 'success' && steps.workspace_nextest.outcome != 'skipped' }}
         run: node scripts/pin-health-binary.mjs record --source target/debug/zfb --out "$RUNNER_TEMP/zfb-pinned/linked-binaries.txt" --label after-workspace-nextest
 
+      # #4012 needs a named, exact-target run and the passing per-probe output.
+      # The normal PR workspace lane above already runs this binary; this extra
+      # invocation is opt-in for the evidence checkpoint, not a cost on every PR.
       - name: Default-layout build-to-dev checkpoint (#4012)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.default_layout_checkpoint }}
         env:
