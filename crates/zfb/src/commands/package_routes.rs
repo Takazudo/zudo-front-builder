@@ -170,10 +170,9 @@ impl StaticInjectedSeed {
 ///   shadows the request-time SSR behaviour the plugin asked for. The
 ///   build path honours this via the inlined `export const prerender =
 ///   false` in the synthesized module + the prerender map; the dev seed
-///   bypasses that flow, so the flag is consulted directly here. (Dev does
-///   not yet dispatch injected SSR routes through the V8 host — that is a
-///   later wave; excluding them from the SSG seed is the correct, safe
-///   behaviour for S3 and matches `pages/` parity.)
+///   bypasses that flow, so the flag is consulted directly here. Dev
+///   serves them through the SSR route set instead
+///   ([`ssr_injected_seeds`], #4935).
 ///
 /// `prerender` is looked up from the original `injected_routes` (the
 /// survivor records carry it) — `MaterializedRoute` is shared with the
@@ -187,18 +186,14 @@ pub(crate) fn static_injected_seeds(
     injected_routes: &[InjectedRoute],
     materialized: &[MaterializedRoute],
 ) -> Vec<StaticInjectedSeed> {
-    // Map pattern → prerender hint for the survivors (the original records
-    // carry the `prerender` flag `MaterializedRoute` omits).
-    let prerender_of: std::collections::HashMap<&str, Option<bool>> = injected_routes
-        .iter()
-        .map(|r| (r.pattern.as_str(), r.prerender))
-        .collect();
+    let ssr_only = ssr_only_injected_patterns(injected_routes);
     materialized
         .iter()
         .filter(|mr| !is_dynamic_pattern(&mr.pattern))
         // SSR-only injected routes (`prerender: false`) are NOT SSG-seeded
-        // — same as a `pages/` page exporting `prerender = false`.
-        .filter(|mr| prerender_of.get(mr.pattern.as_str()).copied().flatten() != Some(false))
+        // — same as a `pages/` page exporting `prerender = false`. They are
+        // the disjoint [`ssr_injected_seeds`] partition instead (#4935).
+        .filter(|mr| !ssr_only.contains(mr.pattern.as_str()))
         .map(|mr| {
             // A static injected route's concrete URL IS its pattern; the
             // extension is derived from the pattern's final segment exactly
@@ -230,6 +225,43 @@ pub(crate) fn static_injected_seeds(
                     source_path: None,
                 },
             }
+        })
+        .collect()
+}
+
+/// Patterns registered with `prerender: false` — the single predicate that
+/// partitions injected survivors between [`static_injected_seeds`] (SSG) and
+/// [`ssr_injected_seeds`] (SSR). `MaterializedRoute` omits the flag, so it is
+/// read from the original registrations.
+fn ssr_only_injected_patterns(injected_routes: &[InjectedRoute]) -> HashSet<&str> {
+    injected_routes
+        .iter()
+        .filter(|r| r.prerender == Some(false))
+        .map(|r| r.pattern.as_str())
+        .collect()
+}
+
+/// Dev SSR route-table entries for the `prerender: false` injected survivors
+/// (#4935), static and dynamic alike. `route_key` is the injected bracket
+/// pattern, which the dev `SsrRouteSet` matches directly; only the pattern is
+/// load-bearing for SSR dispatch, so `output_path` stays empty like the
+/// deferred-dynamic SSR entries in `build_dev_route_tables_inner`. Built from
+/// the post-precedence survivors, so user-shadowed or dropped registrations
+/// never reach the SSR set.
+pub(crate) fn ssr_injected_seeds(
+    injected_routes: &[InjectedRoute],
+    materialized: &[MaterializedRoute],
+) -> Vec<zfb_build::renderer::RouteUniverseEntry> {
+    let ssr_only = ssr_only_injected_patterns(injected_routes);
+    materialized
+        .iter()
+        .filter(|mr| ssr_only.contains(mr.pattern.as_str()))
+        .map(|mr| zfb_build::renderer::RouteUniverseEntry {
+            url_path: mr.pattern.clone(),
+            output_path: PathBuf::new(),
+            route_key: mr.pattern.clone(),
+            static_html: false,
+            source_path: None,
         })
         .collect()
 }
@@ -2405,6 +2437,102 @@ export default function Page() { return null; }
             Path::new("preset-caf%C3%A9/index.html"),
             "the on-disk file lands under the encoded directory"
         );
+    }
+
+    // ── #4935: `prerender: false` injected survivors seed dev SSR ──
+
+    fn materialized_route(pattern: &str) -> MaterializedRoute {
+        MaterializedRoute {
+            pattern: pattern.into(),
+            pages_rel: PathBuf::from("unused.tsx"),
+            entrypoint: PathBuf::from("/pkg/unused.js"),
+        }
+    }
+
+    #[test]
+    fn ssr_seeds_select_only_prerender_false_survivors_disjoint_from_static() {
+        let ssr = |pattern: &str| InjectedRoute {
+            prerender: Some(false),
+            ..route(pattern, "/pkg/ssr.js")
+        };
+        let routes = vec![
+            ssr("/.well-known/ai-catalog.json"),
+            ssr("/plain/echo/[...rest]"),
+            ssr("/api/[id]"),
+            ssr("/docs/[[...section]]"),
+            InjectedRoute {
+                prerender: Some(true),
+                ..route("/prerendered.json", "/pkg/a.js")
+            },
+            route("/default-ssg", "/pkg/b.js"),
+            // User-shadowed: registered `prerender: false` but absent from
+            // the post-precedence survivors below.
+            ssr("/.well-known/test.json"),
+        ];
+        let materialized: Vec<MaterializedRoute> = [
+            "/.well-known/ai-catalog.json",
+            "/plain/echo/[...rest]",
+            "/api/[id]",
+            "/docs/[[...section]]",
+            "/prerendered.json",
+            "/default-ssg",
+        ]
+        .into_iter()
+        .map(materialized_route)
+        .collect();
+
+        let seeds = ssr_injected_seeds(&routes, &materialized);
+        let keys: Vec<&str> = seeds.iter().map(|e| e.route_key.as_str()).collect();
+        assert_eq!(
+            keys,
+            vec![
+                "/.well-known/ai-catalog.json",
+                "/plain/echo/[...rest]",
+                "/api/[id]",
+                "/docs/[[...section]]",
+            ],
+            "only prerender:false survivors, static and dynamic, in survivor order"
+        );
+        for e in &seeds {
+            assert_eq!(e.url_path, e.route_key);
+            assert_eq!(
+                e.output_path,
+                PathBuf::new(),
+                "SSR seeds never write to disk"
+            );
+            assert!(!e.static_html);
+            assert!(e.source_path.is_none());
+        }
+
+        let static_keys: Vec<String> = static_injected_seeds(&routes, &materialized)
+            .into_iter()
+            .map(|s| s.seed_entry.route_key)
+            .collect();
+        assert_eq!(static_keys, vec!["/prerendered.json", "/default-ssg"]);
+        assert!(
+            static_keys.iter().all(|k| !keys.contains(&k.as_str())),
+            "SSG and SSR injected partitions must be disjoint"
+        );
+    }
+
+    #[test]
+    fn ssr_seeds_empty_when_prerender_false_route_is_shadowed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pages = tmp.path().join("pages");
+        std::fs::create_dir_all(pages.join("plain")).unwrap();
+        std::fs::write(
+            pages.join("plain").join("test.json.tsx"),
+            "export default () => null;",
+        )
+        .unwrap();
+
+        let routes = vec![InjectedRoute {
+            prerender: Some(false),
+            ..route("/plain/test.json", "/pkg/shadow.js")
+        }];
+        let res = resolve_dev_pages_root(&pages, &routes).unwrap();
+        assert!(res.materialized.is_empty(), "the user page must win");
+        assert!(ssr_injected_seeds(&routes, &res.materialized).is_empty());
     }
 
     #[test]
