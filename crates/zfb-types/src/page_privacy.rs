@@ -75,9 +75,75 @@ pub fn path_has_private_prefix_component(path: &Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Tool/dependency directories that source walks (the router scan and the
+/// bundler's shadow walks) never descend into, at any depth.
+pub const PRUNED_INFRA_DIR_NAMES: [&str; 5] =
+    ["node_modules", ".git", ".next", ".turbo", ".vercel"];
+
+/// The only hidden directory a page route may pass through. RFC 8615 places
+/// well-known URIs directly under the origin root, so it is admitted only as
+/// the first `pages/`-relative component.
+pub const WELL_KNOWN_PAGE_DIR: &str = ".well-known";
+
+/// Returns `true` when the hidden directory `name`, found at the
+/// `component_index`-th (0-based) `pages/`-relative path component, may hold
+/// page routes. Only `.well-known` as the first component qualifies.
+pub fn is_routable_hidden_page_dir(component_index: usize, name: &str) -> bool {
+    component_index == 0 && name == WELL_KNOWN_PAGE_DIR
+}
+
+/// Returns `true` when `path` (relative to `pages_dir`) passes through a
+/// hidden (`.`-prefixed) ancestor directory other than a leading
+/// `.well-known`. Such a file never becomes a route: the router scan skips it
+/// and the bundler's pages walk prunes the directory, so both layers agree.
+/// The file's own name is not consulted.
+pub fn path_has_unroutable_hidden_dir_component(path: &Path) -> bool {
+    path.parent()
+        .into_iter()
+        .flat_map(Path::components)
+        .filter_map(|c| match c {
+            Component::Normal(s) => Some(s.to_string_lossy()),
+            _ => None,
+        })
+        .enumerate()
+        .any(|(index, name)| name.starts_with('.') && !is_routable_hidden_page_dir(index, &name))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn leading_well_known_is_the_only_routable_hidden_dir() {
+        assert!(!path_has_unroutable_hidden_dir_component(Path::new(
+            ".well-known/test.json.tsx"
+        )));
+        assert!(!path_has_unroutable_hidden_dir_component(Path::new(
+            ".well-known/nested/x.tsx"
+        )));
+        assert!(!path_has_unroutable_hidden_dir_component(Path::new(
+            "plain/test.json.tsx"
+        )));
+        // A hidden file name is not a directory component.
+        assert!(!path_has_unroutable_hidden_dir_component(Path::new(
+            ".hidden.tsx"
+        )));
+        for rejected in [
+            ".cache/x.tsx",
+            ".git/x.tsx",
+            "sub/.well-known/x.tsx",
+            ".well-known/.hidden/x.tsx",
+            "a/.cache/b/x.tsx",
+        ] {
+            assert!(
+                path_has_unroutable_hidden_dir_component(Path::new(rejected)),
+                "{rejected}"
+            );
+        }
+        assert!(is_routable_hidden_page_dir(0, ".well-known"));
+        assert!(!is_routable_hidden_page_dir(1, ".well-known"));
+        assert!(!is_routable_hidden_page_dir(0, ".cache"));
+    }
 
     #[test]
     fn stem_prefixed_file_is_private() {

@@ -13,6 +13,7 @@
 //! | `dev_e2e_injected_root_renders_without_user_index` | #1515 | An injected `/` renders when the fixture has no `pages/index.tsx`; a sibling injected route still renders |
 //! | `dev_e2e_user_root_wins_over_injected_root` | #1515 | A user `pages/index.tsx` wins over an injected `/` in dev |
 //! | `dev_and_build_e2e_confirm_zero_pages_compiled_node_modules_routes` | #1518 | A true zero-pages consumer resolves compiled root + docs routes from real pnpm-shaped node_modules, virtual `paths()`, slash-first dev, and build |
+//! | `dev_and_build_e2e_well_known_routes_are_served` | #4933 | Physical and injected compiled-JS routes under a leading `/.well-known/` serve in dev, prerender in build and answer from the built Worker beside `/plain/` controls; other hidden page directories stay unrouted |
 //! | `dev_e2e_package_route_island_with_no_host_importer_reaches_islands_bundle` | #3011 | A package-owned injected route's `"use client"` component, reachable ONLY through the route's real entrypoint (no host `pages/` importer), is discovered by `rebundle_islands`'s seed: `/assets/islands.js` carries the component's marker and `/package-page`'s HTML references the islands bundle |
 //! | `dev_e2e_package_route_only_utility_class_reaches_dev_css` | #3024 | A wind utility used ONLY inside a package-owned injected route reaches `/assets/styles.css` through the boot-frozen survivor entrypoints; the configured token marker confirms wind selection |
 //! | `dev_e2e_virtual_module_only_import_reaches_islands_bundle` | #3013 (#3005 repro) | A page whose ONLY route to a `"use client"` `Widget` component is a registered plugin virtual module (`import { Widget } from "virtual:…"`, no other static import) is discovered by the islands scanner now that `build_default_islands_payload_with_bundle_options`'s `FsResolver` is wired with `.with_virtual_modules(...)`: `/assets/islands.js` carries the component and the served page stamps a matching `data-zfb-island` marker |
@@ -2979,4 +2980,291 @@ async fn dev_and_build_e2e_confirm_zero_pages_compiled_node_modules_routes() {
             "zero-pages build output {relative_path} must contain {marker:?}; got: {body}"
         );
     }
+}
+
+// ---------------------------------------------------------------------------
+// #4933 - `.well-known` page routes (physical and injected compiled JS)
+// ---------------------------------------------------------------------------
+
+/// A consumer with a physical `pages/.well-known/test.json.tsx`, a physical
+/// `/plain` control, a rejected `pages/.cache/x.tsx`, and compiled-JS package
+/// routes injected at `/.well-known/` and `/plain/`: `ai-catalog.json`
+/// (`prerender: false`) and `seo.json` (prerendered). An injected
+/// `/.well-known/test.json` must lose to the physical page (user wins). The
+/// build half uses the Cloudflare adapter so the emitted Worker can be run.
+fn write_well_known_fixture(root: &Path) {
+    fs::create_dir_all(root).expect("create well-known root");
+    let (_nm_handle, embedded_node_modules) =
+        zfb::render_pipeline::embedded_node_modules().expect("embedded_node_modules");
+    let node_modules = root.join("node_modules");
+    copy_dir(&embedded_node_modules, &node_modules).expect("copy embedded node_modules");
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let adapter = workspace
+        .join("packages/zfb-adapter-cloudflare")
+        .canonicalize()
+        .expect("adapter package");
+    fs::create_dir_all(node_modules.join("@takazudo")).unwrap();
+    std::os::unix::fs::symlink(
+        &adapter,
+        node_modules.join("@takazudo/zfb-adapter-cloudflare"),
+    )
+    .expect("link adapter");
+    fs::create_dir_all(node_modules.join(".bin")).unwrap();
+    std::os::unix::fs::symlink(
+        "../@takazudo/zfb-adapter-cloudflare/bin/cli.mjs",
+        node_modules.join(".bin/zfb-adapter-cloudflare"),
+    )
+    .expect("link adapter bin");
+
+    let page = |marker: &str| {
+        format!(
+            "export default function P(): string {{\n  \
+             return JSON.stringify({{ marker: \"{marker}\" }});\n}}\n"
+        )
+    };
+    for (rel, marker) in [
+        (".well-known/test.json.tsx", "PHYSICAL_WELL_KNOWN_MARKER"),
+        ("plain/test.json.tsx", "PHYSICAL_PLAIN_MARKER"),
+        (".cache/x.tsx", "REJECTED_CACHE_MARKER"),
+    ] {
+        let path = root.join("pages").join(rel);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, page(marker)).unwrap();
+    }
+    fs::write(
+        root.join("pages/index.tsx"),
+        "export default function Home() { return <html><body>HOME</body></html>; }\n",
+    )
+    .unwrap();
+
+    fs::create_dir_all(root.join("pkg")).unwrap();
+    for (name, marker) in [
+        ("ai-catalog.js", "INJECTED_WELL_KNOWN_MARKER"),
+        ("plain-catalog.js", "INJECTED_PLAIN_MARKER"),
+        ("shadow.js", "INJECTED_SHADOW_MARKER"),
+    ] {
+        fs::write(
+            root.join("pkg").join(name),
+            format!(
+                "function catalog() {{\n  \
+                 return Response.json({{ marker: \"{marker}\" }});\n}}\n\
+                 export {{ catalog as default }};\n"
+            ),
+        )
+        .unwrap();
+    }
+    for (name, marker) in [
+        ("seo.js", "INJECTED_SSG_WELL_KNOWN_MARKER"),
+        ("plain-seo.js", "INJECTED_SSG_PLAIN_MARKER"),
+    ] {
+        fs::write(
+            root.join("pkg").join(name),
+            format!(
+                "function seo() {{\n  \
+                 return JSON.stringify({{ marker: \"{marker}\" }});\n}}\n\
+                 export {{ seo as default }};\n"
+            ),
+        )
+        .unwrap();
+    }
+    fs::write(
+        root.join("preset.mjs"),
+        r#"export default {
+  name: "well-known-preset",
+  setup({ injectRoute }) {
+    injectRoute("/.well-known/ai-catalog.json", "./pkg/ai-catalog.js", { prerender: false });
+    injectRoute("/plain/ai-catalog.json", "./pkg/plain-catalog.js", { prerender: false });
+    injectRoute("/.well-known/seo.json", "./pkg/seo.js");
+    injectRoute("/plain/seo.json", "./pkg/plain-seo.js");
+    injectRoute("/.well-known/test.json", "./pkg/shadow.js", { prerender: false });
+  },
+};
+"#,
+    )
+    .unwrap();
+    fs::write(
+        root.join("zfb.config.json"),
+        r#"{ "wind": false, "plugins": [{ "name": "./preset.mjs" }], "adapter": "@takazudo/zfb-adapter-cloudflare" }
+"#,
+    )
+    .unwrap();
+    // The adapter runs through `pnpm exec`, which needs a package root.
+    fs::write(
+        root.join("package.json"),
+        r#"{ "name": "well-known-fixture", "private": true, "type": "module" }
+"#,
+    )
+    .unwrap();
+}
+
+/// Level 4: real `zfb dev` serves the physical and prerendered injected
+/// `.well-known` routes (GET + HEAD) while the rejected hidden directory and
+/// an unknown path 404, and a real `zfb build` prerenders them and emits a
+/// Worker that answers the `prerender: false` injected route when executed in
+/// Node through `tests/ssr-shared-assets/drive.mjs`. Dev does not serve
+/// `prerender: false` injected static routes for any path (the `/plain`
+/// control included), so those are asserted on the Worker only.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_and_build_e2e_well_known_routes_are_served() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    if !node_available() {
+        eprintln!("[well_known_e2e] node not on PATH; skipping.");
+        return;
+    }
+    let dev_tmp = tempfile::tempdir().expect("dev tempdir");
+    let dev_root = dev_tmp.path().canonicalize().unwrap().join("site");
+    write_well_known_fixture(&dev_root);
+    let build_tmp = tempfile::tempdir().expect("build tempdir");
+    let build_root = build_tmp.path().canonicalize().unwrap().join("site");
+    write_well_known_fixture(&build_root);
+
+    let dev_completed = {
+        let mut session = spawn_zero_pages_dev(&dev_root);
+        let pgid = session.guard.pgid;
+        let body = async {
+            let boot_start = Instant::now();
+            let port = loop {
+                if let Some(status) = session.guard.try_exit_status() {
+                    panic!(
+                        "well-known `zfb dev` exited prematurely ({status:?}).\n{}",
+                        session.logs()
+                    );
+                }
+                if let Some(port) = parse_ready_port(&read_log(&session.stdout_path)) {
+                    break port;
+                }
+                assert!(
+                    boot_start.elapsed() < BOOT_DEADLINE,
+                    "well-known `zfb dev` never became ready.\n{}",
+                    session.logs()
+                );
+                tokio::time::sleep(POLL_INTERVAL).await;
+            };
+            let base = format!("http://localhost:{port}");
+            let client = reqwest::Client::builder()
+                .connect_timeout(Duration::from_secs(5))
+                .timeout(Duration::from_secs(10))
+                .redirect(reqwest::redirect::Policy::none())
+                .build()
+                .unwrap();
+            for (path, marker) in [
+                ("/.well-known/test.json", "PHYSICAL_WELL_KNOWN_MARKER"),
+                ("/plain/test.json", "PHYSICAL_PLAIN_MARKER"),
+                ("/.well-known/seo.json", "INJECTED_SSG_WELL_KNOWN_MARKER"),
+                ("/plain/seo.json", "INJECTED_SSG_PLAIN_MARKER"),
+            ] {
+                poll_until_contains(
+                    &client,
+                    &format!("{base}{path}"),
+                    marker,
+                    ROUTE_DEADLINE,
+                    "well-known dev GET",
+                    &session,
+                )
+                .await;
+                let head = client.head(format!("{base}{path}")).send().await.unwrap();
+                assert_eq!(
+                    head.status().as_u16(),
+                    200,
+                    "HEAD {path}\n{}",
+                    session.logs()
+                );
+            }
+            let shadowed = client
+                .get(format!("{base}/.well-known/test.json"))
+                .send()
+                .await
+                .unwrap()
+                .text()
+                .await
+                .unwrap();
+            assert!(!shadowed.contains("INJECTED_SHADOW_MARKER"), "{shadowed}");
+            for path in ["/.well-known/missing.json", "/.cache/x"] {
+                let resp = client.get(format!("{base}{path}")).send().await.unwrap();
+                assert_eq!(
+                    resp.status().as_u16(),
+                    404,
+                    "GET {path}\n{}",
+                    session.logs()
+                );
+            }
+            Outcome::Completed
+        };
+        match tokio::time::timeout(OVERALL_DEADLINE, body).await {
+            Ok(Outcome::Completed) => true,
+            Ok(Outcome::Skipped) => false,
+            Err(_) => panic!(
+                "[watchdog] well-known dev E2E exceeded {}s (pgid {pgid}).\n{}",
+                OVERALL_DEADLINE.as_secs(),
+                session.logs()
+            ),
+        }
+    };
+    if !dev_completed || !run_zero_pages_build(&build_root) {
+        return;
+    }
+
+    let dist = build_root.join("dist");
+    for (rel, marker) in [
+        (".well-known/test.json", "PHYSICAL_WELL_KNOWN_MARKER"),
+        ("plain/test.json", "PHYSICAL_PLAIN_MARKER"),
+        (".well-known/seo.json", "INJECTED_SSG_WELL_KNOWN_MARKER"),
+        ("plain/seo.json", "INJECTED_SSG_PLAIN_MARKER"),
+    ] {
+        let body = fs::read_to_string(dist.join(rel))
+            .unwrap_or_else(|e| panic!("build must emit dist/{rel}: {e}"));
+        assert!(body.contains(marker), "dist/{rel}: {body}");
+    }
+    assert!(
+        !dist.join(".cache").exists(),
+        "rejected route must not build"
+    );
+    assert!(
+        dist.join("_worker.js").is_file(),
+        "adapter must emit _worker.js"
+    );
+
+    let workspace = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let paths = [
+        "/.well-known/ai-catalog.json",
+        "/plain/ai-catalog.json",
+        "/.well-known/test.json",
+        "/.well-known/missing.json",
+    ];
+    let output = Command::new("node")
+        .arg(workspace.join("tests/ssr-shared-assets/drive.mjs"))
+        .arg(&dist)
+        .env("SSR_SHARED_ASSETS_HTTP", "0")
+        .env(
+            "SSR_SHARED_ASSETS_PATHS",
+            serde_json::to_string(&paths).unwrap(),
+        )
+        .output()
+        .expect("run worker driver");
+    assert!(
+        output.status.success(),
+        "worker driver failed\n{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let driven: serde_json::Value = serde_json::from_slice(&output.stdout).expect("driver JSON");
+    for (path, status, marker) in [
+        (
+            "/.well-known/ai-catalog.json",
+            200,
+            "INJECTED_WELL_KNOWN_MARKER",
+        ),
+        ("/plain/ai-catalog.json", 200, "INJECTED_PLAIN_MARKER"),
+        ("/.well-known/test.json", 200, "PHYSICAL_WELL_KNOWN_MARKER"),
+    ] {
+        let result = &driven["results"][path];
+        assert_eq!(result["status"], status, "worker {path}: {result}");
+        assert!(
+            result["body"].as_str().unwrap_or("").contains(marker),
+            "worker {path}: {result}"
+        );
+    }
+    assert_eq!(
+        driven["results"]["/.well-known/missing.json"]["status"], 404,
+        "{driven}"
+    );
 }
