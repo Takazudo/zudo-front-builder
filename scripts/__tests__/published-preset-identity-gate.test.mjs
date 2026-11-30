@@ -37,7 +37,7 @@ describe("published-preset fixture gate in health.yml (#4177)", () => {
       /^ {8}id: chromium$/m,
     );
     expect(fixture).toMatch(/^ {8}id: published_preset$/m);
-    expect(fixture).toContain("ZFB_BIN: ${{ github.workspace }}/target/debug/zfb");
+    expect(fixture).toContain("ZFB_BIN: ${{ runner.temp }}/zfb-pinned/zfb");
   });
 
   // #4910: the transition pin to the installed carrier is gone; the fixture builds
@@ -45,7 +45,8 @@ describe("published-preset fixture gate in health.yml (#4177)", () => {
   it("runs the fixture on the workspace-built binary, not an installed carrier", () => {
     expect(fixture).not.toContain("ZFB_PRESET_BINARY");
     expect(parseBinaryMode(undefined)).toBe("workspace");
-    expect(fixture).toMatch(/^ {10}ZFB_BIN: \$\{\{ github\.workspace \}\}\/target\/debug\/zfb$/m);
+    // #4930: the pinned copy of the build_binary output, not a relinked target/debug/zfb.
+    expect(fixture).toMatch(/^ {10}ZFB_BIN: \$\{\{ runner\.temp \}\}\/zfb-pinned\/zfb$/m);
     expect(stepIf(fixture)).toContain("steps.build_binary.outcome == 'success'");
     expect(stepBlock("id: build_binary")).toMatch(
       /^ {8}run: cargo build --workspace --all-targets$/m,

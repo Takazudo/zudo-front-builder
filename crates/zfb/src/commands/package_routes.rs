@@ -464,7 +464,9 @@ fn resolve_pages_root(
         // `_`-prefixed package routes was considered and rejected as it
         // would contradict the privacy convention, so we warn and skip the
         // route instead.
-        if let Some(warning) = private_segment_warning(route, &pages_rel) {
+        if let Some(warning) = private_segment_warning(route, &pages_rel)
+            .or_else(|| hidden_segment_warning(route, &pages_rel))
+        {
             crate::output::warn(warning);
             continue;
         }
@@ -926,6 +928,25 @@ pub(crate) fn private_segment_warning(route: &InjectedRoute, pages_rel: &Path) -
          never materialised into either overlay). Rename the segment so it does not start \
          with `_` (e.g. rename `/_engine/*` to `/sg-engine/*`) if this route is meant to be \
          served.",
+        route.pattern,
+        route.plugin,
+        pages_rel.display()
+    ))
+}
+
+/// Returns a warning when `pages_rel` passes through a hidden directory other
+/// than a leading `.well-known`
+/// ([`zfb_types::path_has_unroutable_hidden_dir_component`]). The router scan
+/// and the bundler both skip such a path, so the route is dropped with this
+/// warning instead of being staged (#4933).
+pub(crate) fn hidden_segment_warning(route: &InjectedRoute, pages_rel: &Path) -> Option<String> {
+    if !zfb_types::path_has_unroutable_hidden_dir_component(pages_rel) {
+        return None;
+    }
+    Some(format!(
+        "package route `{}` (from plugin `{}`) derives the pages/ path `{}`, which passes \
+         through a hidden directory — only a leading `/.well-known/` segment may hold routes, \
+         so both `zfb dev` and `zfb build` skip it.",
         route.pattern,
         route.plugin,
         pages_rel.display()
@@ -1425,6 +1446,19 @@ mod tests {
         let route = private_test_route("/a_b", "some-plugin");
         let pages_rel = pattern_to_pages_rel(&route.pattern).unwrap();
         assert!(private_segment_warning(&route, &pages_rel).is_none());
+    }
+
+    #[test]
+    fn hidden_segment_warning_admits_only_a_leading_well_known() {
+        let route = private_test_route("/.well-known/ai-catalog.json", "p");
+        let pages_rel = pattern_to_pages_rel(&route.pattern).unwrap();
+        assert!(hidden_segment_warning(&route, &pages_rel).is_none());
+        for pattern in ["/.cache/x", "/sub/.well-known/x", "/.well-known/.hidden/x"] {
+            let route = private_test_route(pattern, "p");
+            let pages_rel = pattern_to_pages_rel(&route.pattern).unwrap();
+            let warning = hidden_segment_warning(&route, &pages_rel).expect(pattern);
+            assert!(warning.contains(pattern), "{warning}");
+        }
     }
 
     #[cfg(unix)]

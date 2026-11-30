@@ -478,6 +478,22 @@ jobs:
         if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
         run: cargo build --workspace --all-targets
 
+      # #4930: later cargo steps (workspace nextest, the md-extras
+      # test-utils run) relink target/debug/zfb with another feature
+      # unification. Copy the build_binary output once, outside target/, with a
+      # receipt (source SHA, build command, toolchain, sha256). Every step that
+      # runs "the branch-built zfb" and the zfb-debug-linux-x64 upload read
+      # this copy, so their recorded hashes name one build output.
+      - name: Pin the build_binary zfb for branch-binary consumers (#4930)
+        id: pin_binary
+        if: ${{ !cancelled() && steps.build_binary.outcome == 'success' }}
+        run: |
+          node scripts/pin-health-binary.mjs pin \
+            --source target/debug/zfb \
+            --dir "$RUNNER_TEMP/zfb-pinned" \
+            --build-command "cargo build --workspace --all-targets"
+          echo "ZFB_PINNED_BIN=$RUNNER_TEMP/zfb-pinned/zfb" >> "$GITHUB_ENV"
+
       - name: Record default-layout binary provenance (#4012)
         if: ${{ github.event_name == 'workflow_dispatch' && inputs.default_layout_checkpoint }}
         run: |
@@ -492,7 +508,7 @@ jobs:
       # and keep the exact ZW016 lines in CI logs for migration review.
       - name: ZW016 built-CLI migration spot check
         if: ${{ !cancelled() && steps.build_binary.outcome == 'success' }}
-        run: node scripts/verify-zw016-audit.mjs "$PWD/target/debug/zfb"
+        run: node scripts/verify-zw016-audit.mjs "$ZFB_PINNED_BIN"
 
       # Freshness gate (issue #1871): the custom SyntaxSet dump is a tracked
       # generated artifact. Regenerate it from the checked-in grammar sources
@@ -571,6 +587,14 @@ jobs:
             mv target/nextest/ci/junit.xml target/nextest/ci/junit-workspace.xml
           fi
 
+      # #4930: the scanner-boundary and SSR-shared-assets Chromium companions
+      # read dist/ trees the workspace nextest tests produced with the binary
+      # nextest linked (CARGO_BIN_EXE_zfb), not the pinned build_binary copy.
+      # Record that binary's identity beside the pinned receipt.
+      - name: Record the nextest-linked zfb (#4930)
+        if: ${{ !cancelled() && steps.pin_binary.outcome == 'success' && steps.workspace_nextest.outcome != 'skipped' }}
+        run: node scripts/pin-health-binary.mjs record --source target/debug/zfb --out "$RUNNER_TEMP/zfb-pinned/linked-binaries.txt" --label after-workspace-nextest
+
       # #4012 needs a named, exact-target run and the passing per-probe output.
       # The normal PR workspace lane above already runs this binary; this extra
       # invocation is opt-in for the evidence checkpoint, not a cost on every PR.
@@ -624,7 +648,7 @@ jobs:
         env:
           ZFB_SDK_ALIAS_EVIDENCE_DIR: ${{ runner.temp }}/sdk-alias-consumer
         run: |
-          ZFB_BINARY="$PWD/target/debug/zfb" \
+          ZFB_BINARY="$ZFB_PINNED_BIN" \
           ZFB_BINARY_SOURCE_SHA="$(git rev-parse HEAD)" \
           node tests/sdk-alias-consumer/run.mjs
 
@@ -650,6 +674,7 @@ jobs:
         id: linked_probe
         if: ${{ !cancelled() && steps.build_binary.outcome == 'success' && steps.chromium.outcome == 'success' }}
         env:
+          ZFB_PROBE_BINARY: ${{ runner.temp }}/zfb-pinned/zfb
           ZFB_PROBE_EVIDENCE_DIR: ${{ runner.temp }}/linked-package-token-probe
         run: node scripts/linked-package-token-probe.mjs
 
@@ -687,7 +712,7 @@ jobs:
         id: published_preset
         if: ${{ !cancelled() && steps.build_binary.outcome == 'success' && steps.chromium.outcome == 'success' }}
         env:
-          ZFB_BIN: ${{ github.workspace }}/target/debug/zfb
+          ZFB_BIN: ${{ runner.temp }}/zfb-pinned/zfb
           ZFB_PRESET_EVIDENCE_DIR: ${{ runner.temp }}/published-preset-identity
         run: node tests/published-preset-identity/run.mjs
 
@@ -812,11 +837,17 @@ jobs:
       # The md-wasm browser confirmation consumes this exact V8-enabled
       # production binary. Keeping it an artifact avoids a second expensive
       # native/V8 compilation in the browser-only job below.
+      # #4930: the upload is the pinned build_binary copy plus its receipt.
+      # Re-hash it first; a relinked target/debug/zfb is expected and only
+      # reported.
+      - name: Verify pinned zfb before upload (#4930)
+        run: node scripts/pin-health-binary.mjs verify --dir "$RUNNER_TEMP/zfb-pinned" --source target/debug/zfb
+
       - name: Upload native zfb binary for md-wasm browser smoke
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: zfb-debug-linux-x64
-          path: target/debug/zfb
+          path: ${{ runner.temp }}/zfb-pinned/
           if-no-files-found: error
           # Consumed within this run by the wasm-md-browser job; ~194MB per run
           # piles up fast (7GB live at 7 days — 2026-07 storage audit), so cap
@@ -982,7 +1013,7 @@ jobs:
         run: |
           set -euo pipefail
           ZFB_SIZE_SHA="$(git rev-parse HEAD)"
-          ZFB_SIZE_BIN="$GITHUB_WORKSPACE/target/debug/zfb"
+          ZFB_SIZE_BIN="$ZFB_PINNED_BIN"
           ZFB_SIZE_HONO="$GITHUB_WORKSPACE/packages/zfb-runtime/node_modules/hono"
           ZFB_SIZE_OUT="$GITHUB_WORKSPACE/target/island-size"
           ZFB_SIZE_VERSION="$(node -p "require('./packages/zfb/package.json').version")"
@@ -1393,6 +1424,10 @@ jobs:
       # Artifact upload/download does not preserve the executable bit.
       - name: Fix permissions on downloaded zfb binary
         run: chmod 0755 wasm-md-browser-artifacts/zfb/zfb
+
+      # #4930: the downloaded bytes must be the receipt's build_binary copy.
+      - name: Verify downloaded zfb against its build_binary receipt
+        run: node scripts/pin-health-binary.mjs verify --dir wasm-md-browser-artifacts/zfb
 
       # This creates tests/md-wasm-browser-smoke/node_modules, a parent of the
       # fixture site rather than its own node_modules. zfb therefore retains
