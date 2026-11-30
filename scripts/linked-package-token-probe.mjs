@@ -17,7 +17,7 @@ const evidenceRoot =
 const scratchRoot = await mkdtemp(join(runTemp, "zfb-3931-linked-probe-"));
 const appRoot = join(scratchRoot, "app");
 const widgetRoot = join(scratchRoot, "widget");
-const binaryPath = resolve(repoRoot, "target/debug/zfb");
+const binaryPath = resolve(process.env.ZFB_PROBE_BINARY || resolve(repoRoot, "target/debug/zfb"));
 const url = "http://127.0.0.1:44991/";
 const fixtureFiles = {
   ".gitignore": "node_modules/\n.zfb-build/\ndist/\ntest-results/\n",
@@ -459,7 +459,7 @@ try {
         "@sample/widget": "workspace package",
       },
       branchBinary: result.binary,
-      appBinWrapper: "app/node_modules/.bin/zfb wraps the branch-built target/debug/zfb",
+      appBinWrapper: `app/node_modules/.bin/zfb wraps the branch-built ${binaryPath}`,
       watcherCaveat: result.watcherCaveat,
       sourceFiles: result.fixtureFiles,
       finalStateFiles: finalFiles,
