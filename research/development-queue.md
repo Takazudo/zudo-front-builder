@@ -3,11 +3,51 @@
 This ledger applies the [canonical policy](../CLAUDE.md#moving-development-and-frozen-qualification).
 It is not release approval, a scheduler, or a replacement for source-bound receipts.
 
-## Current checkpoint — 2026-11-30 JST (2026-11-29 UTC)
+## Current checkpoint — 2026-11-30 UTC (preset-fixture transition)
+
+Written by the [#4910](https://github.com/Takazudo/zudo-front-builder/issues/4910) exit-step-3 batch
+(integration branch `base/4910-preset-workspace-gate`). This section is the only current status in this
+file. Every later section, including the 2026-11-29 UTC checkpoint directly below, is a dated historical
+record: its "current", "open", "pending", "held" and ownership wording describes its own date, and its
+receipts, failures, retries, NOT RUN results and qualification identities stay as recorded. Final CI and
+merge receipts for this batch live in #4910, not here.
+
+### Identities
+
+| Lane | Identity | State |
+| --- | --- | --- |
+| Development head (main) | `dea06b0ff28c879fa3cfe438392bdf874caf9b08`, merge of #4928 | [health 46382359545](https://github.com/Takazudo/zudo-front-builder/actions/runs/46382359545), [binary smoke/scaffold/showcase 46382359569](https://github.com/Takazudo/zudo-front-builder/actions/runs/46382359569), [router-chromium 46382359396](https://github.com/Takazudo/zudo-front-builder/actions/runs/46382359396), [zudo-react-browser 46382359444](https://github.com/Takazudo/zudo-front-builder/actions/runs/46382359444), [wind-computed-style 46382359381](https://github.com/Takazudo/zudo-front-builder/actions/runs/46382359381) and [Production Deploy 46382359442](https://github.com/Takazudo/zudo-front-builder/actions/runs/46382359442) completed `success` on attempt 1. Observations for that SHA only; its published-preset result is **installed-mode** evidence. |
+| Latest release | unchanged from the checkpoint below ([v8.0.0](https://github.com/Takazudo/zudo-front-builder/releases/tag/v8.0.0)) | This batch publishes nothing. |
+| Qualification | none selected | No candidate is frozen and no release is authorized. |
+
+### Completed since the 2026-11-29 UTC checkpoint
+
+- Through owner-requested, merged PRs, this repository's docs and published-preset fixture adopted the
+  content-view-compatible packages: #4922 (`145a788`) and #4928 (`dea06b0`).
+  At `dea06b0` docs use ZFB 8.1.0 / zudo-doc 15.0.1, and `tests/published-preset-identity/site` pins
+  ZFB 8.1.0, zudo-doc 15.0.1, zudo-sg 0.13.1 and zdtp 0.10.1.
+- That adoption is narrow: it does not establish ccresdoc portable integration, native .app/Tauri acceptance,
+  release, account or other downstream requirements of #4899 / #4903.
+
+### In progress
+
+- [#4910](https://github.com/Takazudo/zudo-front-builder/issues/4910) exit step 3: `health.yml` drops the
+  temporary `ZFB_PRESET_BINARY: installed` override so the published-preset fixture runs in its default
+  workspace mode on the branch-built `target/debug/zfb`, and its gate test asserts that contract. Installed
+  mode stays in the harness and in the drift-net Ubuntu/Windows carrier lanes. #4910 stays open until the
+  workspace-mode evidence and the merge into `main` are recorded there.
+
+### Open inventory
+
+Counted 2026-11-30 10:31 UTC: 14 open issues and 0 open PRs before this batch's PR. The dispositions and resume
+triggers in the table below are unchanged, except that #4910's preset half is now active (above) and
+#4917–#4920 are no longer open.
+
+## Checkpoint — 2026-11-30 JST (2026-11-29 UTC) — historical
 
 Refreshed by the post-v8 maintenance batch [#4917](https://github.com/Takazudo/zudo-front-builder/issues/4917)
-([#4920](https://github.com/Takazudo/zudo-front-builder/issues/4920)). This section is the only current
-status in this file. Every later section is a dated historical record: its "current", "open", "pending",
+([#4920](https://github.com/Takazudo/zudo-front-builder/issues/4920)). It was the only current status when
+written and is now superseded by the checkpoint above. Every later section is a dated historical record: its "current", "open", "pending",
 "held" and ownership wording describes its own date, and its receipts, failures, retries, NOT RUN results
 and qualification identities stay as recorded.
 
