@@ -713,11 +713,35 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+      # #4926: run the two declared linked-dist rows from the workspace test graph
+      # that `cargo build --workspace --all-targets` already compiled, as
+      # exam.yml's quarantine-heavy job does, instead of a package-scoped
+      # `cargo test -p zfb` that recompiled zfb's dependency closure under a
+      # different feature unification. nextest keeps the e2e-heavy-locked group
+      # and the ci profile's timeouts; --retries 0 keeps first-attempt results.
+      # The list check fails on 0, 1, extra or renamed tests before running.
+      # A stale junit.xml is removed first, so the stash below only ever moves
+      # this step's own report.
       - name: Declared linked dist dev watch row (#3931)
+        id: linked_watch
         if: ${{ !cancelled() && steps.build_binary.outcome == 'success' }}
+        shell: bash
         run: |
-          cargo test -p zfb --test dev_sibling_watch_1678_e2e e2e_3163_nested_site_compiled_dist_sibling_edit_is_served -- --include-ignored
-          cargo test -p zfb --test dev_sibling_watch_1678_e2e e2e_3926_ignored_undeclared_sibling_writes_do_not_tick -- --include-ignored
+          rm -f target/nextest/ci/junit.xml
+          mkdir -p target/nextest-logs
+          filter='package(zfb) & binary(=dev_sibling_watch_1678_e2e) & (test(=e2e_3163_nested_site_compiled_dist_sibling_edit_is_served) | test(=e2e_3926_ignored_undeclared_sibling_writes_do_not_tick))'
+          cargo nextest list --workspace --profile ci --run-ignored only -E "$filter" --message-format json > target/nextest-logs/linked-watch-list.json
+          node scripts/check-nextest-selection.mjs target/nextest-logs/linked-watch-list.json --ignored \
+            --expect zfb::dev_sibling_watch_1678_e2e::e2e_3163_nested_site_compiled_dist_sibling_edit_is_served \
+            --expect zfb::dev_sibling_watch_1678_e2e::e2e_3926_ignored_undeclared_sibling_writes_do_not_tick
+          cargo nextest run --workspace --profile ci --run-ignored only --retries 0 --no-tests fail -E "$filter" 2>&1 | tee target/nextest-logs/linked-watch.log
+
+      - name: Stash linked dist dev watch JUnit
+        if: ${{ always() && steps.linked_watch.outcome != 'skipped' }}
+        run: |
+          if [ -f target/nextest/ci/junit.xml ]; then
+            mv target/nextest/ci/junit.xml target/nextest/ci/junit-linked-watch.xml
+          fi
 
       # Doctests (issue #1340): nextest does NOT run doctests, so `cargo nextest
       # run` above cannot cover them. This separate step keeps that coverage.
@@ -772,6 +796,7 @@ jobs:
           path: |
             target/nextest/ci/junit-workspace.xml
             target/nextest/ci/junit-default-layout-checkpoint.xml
+            target/nextest/ci/junit-linked-watch.xml
             target/nextest/ci/junit.xml
           if-no-files-found: warn
           retention-days: 7
@@ -788,6 +813,8 @@ jobs:
           name: nextest-diagnostics
           path: |
             target/nextest-logs/workspace.log
+            target/nextest-logs/linked-watch-list.json
+            target/nextest-logs/linked-watch.log
             target/nextest-logs/md-extras.log
           if-no-files-found: warn
           retention-days: 7
@@ -811,6 +838,7 @@ jobs:
         run: >-
           scripts/report-flaky-tests.sh
           target/nextest/ci/junit-workspace.xml
+          target/nextest/ci/junit-linked-watch.xml
           target/nextest/ci/junit.xml
 
       # The md-wasm browser confirmation consumes this exact V8-enabled
