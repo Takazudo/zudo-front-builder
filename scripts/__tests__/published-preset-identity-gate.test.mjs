@@ -7,6 +7,7 @@ import {
   consoleOracleFailures,
   isFatalConsoleMessage,
 } from "../../tests/published-preset-identity/console-policy.mjs";
+import { parseBinaryMode } from "../../tests/published-preset-identity/carrier.mjs";
 import { skipRecord } from "../../tests/published-preset-identity/record-skip.mjs";
 import { runs, stepIf, workflowStepBlock } from "./helpers/workflow-step-gate.mjs";
 
@@ -39,9 +40,20 @@ describe("published-preset fixture gate in health.yml (#4177)", () => {
     expect(fixture).toContain("ZFB_BIN: ${{ github.workspace }}/target/debug/zfb");
   });
 
-  // #4910: remove with the transition pin once zudo-doc releases on the content view.
-  it("pins the fixture to the installed carrier during the content-view transition", () => {
-    expect(fixture).toMatch(/^ {10}ZFB_PRESET_BINARY: installed$/m);
+  // #4910: the transition pin to the installed carrier is gone; the fixture builds
+  // the published presets with this job's branch-built zfb again.
+  it("runs the fixture on the workspace-built binary, not an installed carrier", () => {
+    expect(fixture).not.toContain("ZFB_PRESET_BINARY");
+    expect(parseBinaryMode(undefined)).toBe("workspace");
+    expect(fixture).toMatch(/^ {10}ZFB_BIN: \$\{\{ github\.workspace \}\}\/target\/debug\/zfb$/m);
+    expect(stepIf(fixture)).toContain("steps.build_binary.outcome == 'success'");
+    expect(stepBlock("id: build_binary")).toMatch(
+      /^ {8}run: cargo build --workspace --all-targets$/m,
+    );
+  });
+
+  it("sets ZFB_PRESET_BINARY nowhere in health.yml, so installed mode cannot creep back", () => {
+    expect(workflow).not.toContain("ZFB_PRESET_BINARY");
   });
 
   it("keeps the fixture a hard failure: no continue-on-error, no always()", () => {
