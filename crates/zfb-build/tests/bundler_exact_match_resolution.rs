@@ -145,6 +145,7 @@ fn make_input(
         plugin_alias_entries,
         plugin_virtual_modules,
         worker_only_routes: None,
+        native_ssr_routes: None,
         bundle_basename: None,
         css_module_class_maps: std::collections::HashMap::new(),
         mdx_components_file: None,

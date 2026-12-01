@@ -285,7 +285,10 @@ impl LazyRenderAdapter {
 
         let renderer = self.session.renderer_handle();
         let mut guard = renderer.lock().unwrap_or_else(|p| p.into_inner());
-        let Some(host) = guard.as_mut().and_then(RendererState::embedded_v8_host_mut) else {
+        let Some(host) = guard
+            .as_mut()
+            .and_then(|renderer| renderer.embedded_v8_host_mut())
+        else {
             return false;
         };
         let mut dispatch = WorkerDispatch::EmbeddedV8 { host };

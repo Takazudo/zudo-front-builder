@@ -58,6 +58,7 @@ it("selects only routes eligible in the native host dispatch mode", async () => 
     {
       route: "/overlap/:slug",
       module: async () => ({
+        prerender: false,
         paths: () => [{ params: { slug: "owned" } }],
         default: () => "static owner",
       }),
@@ -65,12 +66,16 @@ it("selects only routes eligible in the native host dispatch mode", async () => 
     {
       route: "/overlap/:rest{.+}",
       module: async () => ({
-        prerender: false,
         default: (props) => Response.json(props),
       }),
     },
   ];
-  const fetch = createPageRouter({ pages, content, devTrailingSlashDispatch: true });
+  const fetch = createPageRouter({
+    pages,
+    content,
+    devTrailingSlashDispatch: true,
+    nativeSsrRoutes: ["/overlap/:rest{.+}"],
+  });
   try {
     vi.stubGlobal("__zfb", { mode: "build-time" });
     expect(await (await fetch(get("/overlap/owned"))).text()).toBe("static owner");
@@ -85,6 +90,9 @@ it("selects only routes eligible in the native host dispatch mode", async () => 
       expect(response.status).toBe(200);
       expect(await response.json()).toEqual({ params: { rest: param } });
     }
+    // Direct callers without the CLI's route metadata retain their behavior.
+    const direct = createPageRouter({ pages, content });
+    expect(await (await direct(get("/overlap/owned"))).text()).toBe("static owner");
   } finally {
     vi.unstubAllGlobals();
   }

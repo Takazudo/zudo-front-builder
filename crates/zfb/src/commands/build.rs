@@ -7430,6 +7430,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         .map(|c| c.name.clone())
         .collect();
     let bundler_input_for_runtime = bundler_input.clone();
+    bundler_input.native_ssr_routes = Some(ssr_route_keys_for_runtime_bundle.clone());
     let bundler_out = runner
         .bundle(bundler_input)
         .context("bundler step failed")?;

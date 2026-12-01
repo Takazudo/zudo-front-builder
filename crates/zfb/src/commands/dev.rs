@@ -7863,6 +7863,7 @@ impl DevRenderSession {
         &self.inner.project_root
     }
 
+    #[cfg(feature = "direct-v8")]
     pub(crate) fn injected_pages_root(&self) -> Option<&Path> {
         self.inner.rebuild_inputs.injected_pages_root()
     }
@@ -8555,6 +8556,7 @@ impl DevRenderSession {
         // Issue #3190 — taken before the bundle reads any source, so an edit
         // this bundle may have missed is never older than it.
         let read_since = zfb_build::ssr_read_start();
+        let prerender_map = classify_dev_prerender(&router, project_root);
         let bundle_result = {
             // #993 — the persistent shadow session lock is scoped to the
             // P1 bundle step only: it is released before the P2 renderer-
@@ -8588,7 +8590,11 @@ impl DevRenderSession {
                 inputs.plugin_alias_entries.clone(),
                 inputs.plugin_virtual_modules(),
                 timing_enabled,
-                |input| {
+                |mut input| {
+                    input.native_ssr_routes = Some(dev_native_ssr_routes(
+                        &prerender_map,
+                        &self.inner.injected_ssr_seeds,
+                    ));
                     if let Some(guard) = &mut session_guard {
                         bundle_with_session(input, guard.as_mut())
                     } else {
@@ -8763,6 +8769,7 @@ impl DevRenderSession {
                 &router,
                 &plan,
                 project_root,
+                &prerender_map,
                 &candidate_renderer,
                 &mut paths_cache,
             )
@@ -10180,11 +10187,18 @@ fn build_dev_route_tables_timed(
     router: &zfb_router::Router,
     plan: &crate::render_pipeline::RouteUniversePlan,
     project_root: &Path,
+    prerender_map: &BTreeMap<String, bool>,
     renderer: &Arc<Mutex<Option<RendererState>>>,
     paths_cache: &mut PathsCache,
 ) -> Result<TimedRouteTables> {
-    let (routes_by_source, ssr_routes, url_index, hits, misses) =
-        build_dev_route_tables_inner(router, plan, project_root, renderer, paths_cache)?;
+    let (routes_by_source, ssr_routes, url_index, hits, misses) = build_dev_route_tables_inner(
+        router,
+        plan,
+        project_root,
+        prerender_map,
+        renderer,
+        paths_cache,
+    )?;
     Ok((routes_by_source, ssr_routes, url_index, hits, misses))
 }
 
@@ -10199,11 +10213,18 @@ fn build_dev_route_tables(
     router: &zfb_router::Router,
     plan: &crate::render_pipeline::RouteUniversePlan,
     project_root: &Path,
+    prerender_map: &BTreeMap<String, bool>,
     renderer: &Arc<Mutex<Option<RendererState>>>,
     paths_cache: &mut PathsCache,
 ) -> Result<BuiltRouteTables> {
-    let (routes_by_source, ssr_routes, url_index, _hits, _misses) =
-        build_dev_route_tables_inner(router, plan, project_root, renderer, paths_cache)?;
+    let (routes_by_source, ssr_routes, url_index, _hits, _misses) = build_dev_route_tables_inner(
+        router,
+        plan,
+        project_root,
+        prerender_map,
+        renderer,
+        paths_cache,
+    )?;
     Ok((routes_by_source, ssr_routes, url_index))
 }
 
@@ -10428,19 +10449,12 @@ fn apply_injected_seeds(
     merge_injected_ssr_routes(ssr_routes, ssr_seeds);
 }
 
-/// Inner implementation shared by [`build_dev_route_tables`] and
-/// [`build_dev_route_tables_timed`]. Returns the route tables plus this
-/// call's PathsCache hit/miss deltas (#991 instrumentation; the cache is
-/// caller-owned and persists across ticks per #994 item B, so the
-/// cumulative counters are differenced here).
+/// Classify physical pages once for the native bundle and its route tables.
 #[cfg(feature = "direct-v8")]
-fn build_dev_route_tables_inner(
+fn classify_dev_prerender(
     router: &zfb_router::Router,
-    plan: &crate::render_pipeline::RouteUniversePlan,
     project_root: &Path,
-    renderer: &Arc<Mutex<Option<RendererState>>>,
-    paths_cache: &mut PathsCache,
-) -> Result<TimedRouteTables> {
+) -> BTreeMap<String, bool> {
     let (prerender_map, ssr_request_param_findings) =
         build_prerender_map(router.routes(), project_root, |msg| {
             crate::output::warn(msg)
@@ -10454,7 +10468,40 @@ fn build_dev_route_tables_inner(
             finding,
         ));
     }
+    prerender_map
+}
 
+#[cfg(feature = "direct-v8")]
+fn dev_native_ssr_routes(
+    prerender_map: &BTreeMap<String, bool>,
+    injected_ssr_seeds: &[RouteUniverseEntry],
+) -> BTreeSet<String> {
+    prerender_map
+        .iter()
+        .filter(|(_, prerender)| !**prerender)
+        .map(|(route, _)| route.clone())
+        .chain(
+            injected_ssr_seeds
+                .iter()
+                .map(|entry| zfb_build::bundler::bracket_to_hono(&entry.route_key)),
+        )
+        .collect()
+}
+
+/// Inner implementation shared by [`build_dev_route_tables`] and
+/// [`build_dev_route_tables_timed`]. Returns the route tables plus this
+/// call's PathsCache hit/miss deltas (#991 instrumentation; the cache is
+/// caller-owned and persists across ticks per #994 item B, so the
+/// cumulative counters are differenced here).
+#[cfg(feature = "direct-v8")]
+fn build_dev_route_tables_inner(
+    router: &zfb_router::Router,
+    plan: &crate::render_pipeline::RouteUniversePlan,
+    project_root: &Path,
+    prerender_map: &BTreeMap<String, bool>,
+    renderer: &Arc<Mutex<Option<RendererState>>>,
+    paths_cache: &mut PathsCache,
+) -> Result<TimedRouteTables> {
     // Build the source-path → entries map once. Router source paths are
     // project-relative; PageId keys on the same value (the orchestrator
     // tracks pages by their source path). Each value is a Vec so a dynamic
@@ -10471,7 +10518,7 @@ fn build_dev_route_tables_inner(
             // Default to SSG when the prerender map has no entry —
             // delegated to `is_ssr_route` for the single source of truth
             // (matches `crates/zfb/src/commands/build.rs`).
-            if crate::render_pipeline::is_ssr_route(&prerender_map, &route.template()) {
+            if crate::render_pipeline::is_ssr_route(prerender_map, &route.template()) {
                 ssr_routes.push(entry.clone());
             } else {
                 // Static routes carry no `paths()` provenance (#958) —
@@ -10500,7 +10547,7 @@ fn build_dev_route_tables_inner(
     // load-bearing for SsrRouteSet (output_path / url_path are never
     // touched by the SSR dispatch path).
     for deferred in &plan.deferred_dynamic {
-        if !crate::render_pipeline::is_ssr_route(&prerender_map, &deferred.template) {
+        if !crate::render_pipeline::is_ssr_route(prerender_map, &deferred.template) {
             continue;
         }
         ssr_routes.push(RouteUniverseEntry {
@@ -10536,7 +10583,7 @@ fn build_dev_route_tables_inner(
     let ssg_deferred: Vec<crate::render_pipeline::PendingDynamicRoute> = plan
         .deferred_dynamic
         .iter()
-        .filter(|d| !crate::render_pipeline::is_ssr_route(&prerender_map, &d.template))
+        .filter(|d| !crate::render_pipeline::is_ssr_route(prerender_map, &d.template))
         .cloned()
         .collect();
     // PathsCache hit/miss DELTAS for this call — issue #991
@@ -11046,6 +11093,7 @@ fn boot_dev_renderer(
         // Boot path — timing not collected here (one-shot at startup, not a
         // hot-path tick). `timing_enabled = false` so no Instant::now() overhead.
         let read_since = zfb_build::ssr_read_start();
+        let prerender_map = classify_dev_prerender(&router, project_root);
         let assembled = assemble_and_bundle_dev(
             project_root,
             &rebuild_inputs.bundle_outdir,
@@ -11053,7 +11101,11 @@ fn boot_dev_renderer(
             plugin_alias_entries,
             plugin_virtual_modules,
             false,
-            |input| bundle_with_session(input, Some(&mut shadow_session)),
+            |mut input| {
+                input.native_ssr_routes =
+                    Some(dev_native_ssr_routes(&prerender_map, &injected_ssr_seeds));
+                bundle_with_session(input, Some(&mut shadow_session))
+            },
             rebuild_inputs.empty_user_pages_root(),
             // S2 (#1230) — include the injected modules in the BOOT bundle from
             // the staging dir materialised above. `None` on the parity path.
@@ -11125,8 +11177,14 @@ fn boot_dev_renderer(
         // Build the route tables from the router scan + the live host (#659:
         // extracted into `build_dev_route_tables` so the watch-ADD rebuild
         // reproduces the boot tables exactly).
-        let tables =
-            build_dev_route_tables(&router, &plan, project_root, &renderer, &mut paths_cache);
+        let tables = build_dev_route_tables(
+            &router,
+            &plan,
+            project_root,
+            &prerender_map,
+            &renderer,
+            &mut paths_cache,
+        );
         #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
         renderer_memory::record_refresh(if tables.is_ok() {
             MemoryPhase::ValidationOk
@@ -17229,9 +17287,15 @@ mod tests {
         let renderer: Arc<Mutex<Option<RendererState>>> = Arc::new(Mutex::new(None));
 
         let mut cache = PathsCache::new();
-        let (tables1, ssr1, idx1, hits1, misses1) =
-            build_dev_route_tables_timed(&router, &plan, dir.path(), &renderer, &mut cache)
-                .expect("first build");
+        let (tables1, ssr1, idx1, hits1, misses1) = build_dev_route_tables_timed(
+            &router,
+            &plan,
+            dir.path(),
+            &classify_dev_prerender(&router, dir.path()),
+            &renderer,
+            &mut cache,
+        )
+        .expect("first build");
         assert_eq!(hits1, 0, "first build runs against a cold cache");
         assert!(misses1 > 0, "first build must record a miss");
         assert_eq!(
@@ -17242,9 +17306,15 @@ mod tests {
             "literal paths() expands to 2 entries: {tables1:?}"
         );
 
-        let (tables2, ssr2, idx2, hits2, misses2) =
-            build_dev_route_tables_timed(&router, &plan, dir.path(), &renderer, &mut cache)
-                .expect("second build");
+        let (tables2, ssr2, idx2, hits2, misses2) = build_dev_route_tables_timed(
+            &router,
+            &plan,
+            dir.path(),
+            &classify_dev_prerender(&router, dir.path()),
+            &renderer,
+            &mut cache,
+        )
+        .expect("second build");
         assert!(
             hits2 > 0,
             "unchanged paths() JSON must hit the shared cache"
