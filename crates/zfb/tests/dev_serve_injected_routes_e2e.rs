@@ -3041,7 +3041,15 @@ fn write_well_known_fixture(root: &Path) {
     ] {
         let path = root.join("pages").join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(path, page(marker)).unwrap();
+        let source = page(marker);
+        let source = if rel == "plain/test.json.tsx" {
+            // The CLI recognizes literal flags. This evaluated false must
+            // remain SSG in both the native bundle and emitted assets.
+            format!("const flag = false;\nexport const prerender = flag;\n{source}")
+        } else {
+            source
+        };
+        fs::write(path, source).unwrap();
     }
     fs::write(
         root.join("pages/index.tsx"),
@@ -3093,7 +3101,15 @@ fn write_well_known_fixture(root: &Path) {
             ),
         ),
         ("pkg/overlap.mjs", ssr.into()),
-        ("pkg/html-owner.mjs", html_page("INJECTED_HTML_OWNER")),
+        (
+            "pkg/html-owner.mjs",
+            // injectRoute omitted the flag. The package's re-exported
+            // value must not override the registration's SSG default.
+            format!(
+                "export const prerender = false;\n{}",
+                html_page("INJECTED_HTML_OWNER")
+            ),
+        ),
         (
             "pkg/expanded-owner.mjs",
             format!("{paths}{}", html_page("INJECTED_EXPANDED_OWNER")),

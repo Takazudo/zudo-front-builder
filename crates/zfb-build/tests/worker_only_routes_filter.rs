@@ -114,6 +114,7 @@ fn ssr_catchall_survives_worker_only_routes_filter() {
         plugin_alias_entries: Vec::new(),
         plugin_virtual_modules: Vec::new(),
         worker_only_routes: Some(worker_only),
+        native_ssr_routes: None,
         bundle_basename: None,
         css_module_class_maps: HashMap::new(),
         mdx_components_file: None,

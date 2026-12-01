@@ -69,6 +69,7 @@ fn make_input(
         plugin_alias_entries: Vec::new(),
         plugin_virtual_modules: Vec::new(),
         worker_only_routes: None,
+        native_ssr_routes: None,
         bundle_basename: None,
         css_module_class_maps: class_maps,
         mdx_components_file: None,
