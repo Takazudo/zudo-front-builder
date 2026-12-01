@@ -2986,6 +2986,16 @@ async fn dev_and_build_e2e_confirm_zero_pages_compiled_node_modules_routes() {
 // #4933 - `.well-known` page routes (physical and injected compiled JS)
 // ---------------------------------------------------------------------------
 
+const HTML_OVERLAP_OWNERS: &[(&str, &str)] = &[
+    ("/plain/owned", "INJECTED_HTML_OWNER"),
+    ("/reverse/owned", "INJECTED_HTML_OWNER"),
+    ("/physical/owned", "PHYSICAL_HTML_OWNER"),
+    ("/physical/injected", "INJECTED_HTML_OWNER"),
+    ("/expanded/generated", "PHYSICAL_EXPANDED_OWNER"),
+    ("/injected-expanded/generated", "INJECTED_EXPANDED_OWNER"),
+    ("/priority/generated", "PRIORITY_EXPANDED_OWNER"),
+];
+
 /// A consumer with a physical `pages/.well-known/test.json.tsx`, a physical
 /// `/plain` control, a rejected `pages/.cache/x.tsx`, and compiled-JS package
 /// routes injected at `/.well-known/` and `/plain/`: `ai-catalog.json`
@@ -3020,8 +3030,8 @@ fn write_well_known_fixture(root: &Path) {
 
     let page = |marker: &str| {
         format!(
-            "export default function P(): string {{\n  \
-             return JSON.stringify({{ marker: \"{marker}\" }});\n}}\n"
+            "export default function P(_props: unknown, {{ request }}: {{ request: Request }}): string {{\n  \
+             return JSON.stringify({{ marker: \"{marker}\", q: new URL(request.url).searchParams.get(\"q\") }});\n}}\n"
         )
     };
     for (rel, marker) in [
@@ -3040,6 +3050,61 @@ fn write_well_known_fixture(root: &Path) {
     .unwrap();
 
     fs::create_dir_all(root.join("pkg")).unwrap();
+    let html_page = |marker: &str| {
+        format!(
+            r#"export default function P(_props, {{ request }}) {{
+  const q = new URL(request.url).searchParams.get("q");
+  return "<html><body>{marker} " + q + "</body></html>";
+}}
+"#
+        )
+    };
+    let paths = r#"export function paths() { return [{ params: { slug: "generated" } }]; }
+"#;
+    let ssr = r#"export default function handle(_props, { request }) {
+  const url = new URL(request.url);
+  return Response.json({ marker: "OVERLAP_SSR", method: request.method, q: url.searchParams.get("q") },
+    { headers: { "x-fixture-ssr": "overlap" } });
+}
+"#;
+    for (file, source) in [
+        (
+            "pages/physical/owned.html",
+            "<html><body>PHYSICAL_HTML_OWNER</body></html>".into(),
+        ),
+        (
+            "pages/physical/[slug].js",
+            format!("export const prerender = false;\n{ssr}"),
+        ),
+        (
+            "pages/expanded/[slug].js",
+            format!("{paths}{}", html_page("PHYSICAL_EXPANDED_OWNER")),
+        ),
+        (
+            "pages/injected-expanded/[...rest].js",
+            format!("export const prerender = false;\n{ssr}"),
+        ),
+        (
+            "pages/priority/[...rest].js",
+            format!(
+                "{}{}",
+                r#"export function paths() { return [{ params: { rest: ["generated"] } }]; }"#,
+                html_page("PRIORITY_EXPANDED_OWNER")
+            ),
+        ),
+        ("pkg/overlap.mjs", ssr.into()),
+        ("pkg/html-owner.mjs", html_page("INJECTED_HTML_OWNER")),
+        (
+            "pkg/expanded-owner.mjs",
+            format!("{paths}{}", html_page("INJECTED_EXPANDED_OWNER")),
+        ),
+        ("public/plain/asset.txt", "PUBLIC_OVERLAP_ASSET".into()),
+    ] {
+        let path = root.join(file);
+        fs::create_dir_all(path.parent().unwrap()).unwrap();
+        fs::write(path, source).unwrap();
+    }
+
     // zfb calls a page's default export as `(props, pageContext)`; the
     // incoming Request is `pageContext.request`, never the first argument.
     for (name, marker) in [
@@ -3079,8 +3144,8 @@ fn write_well_known_fixture(root: &Path) {
         fs::write(
             root.join("pkg").join(name),
             format!(
-                "function seo() {{\n  \
-                 return JSON.stringify({{ marker: \"{marker}\" }});\n}}\n\
+                "function seo(_props, {{ request }}) {{\n  \
+                 return JSON.stringify({{ marker: \"{marker}\", q: new URL(request.url).searchParams.get(\"q\") }});\n}}\n\
                  export {{ seo as default }};\n"
             ),
         )
@@ -3091,6 +3156,14 @@ fn write_well_known_fixture(root: &Path) {
         r#"export default {
   name: "well-known-preset",
   setup({ injectRoute }) {
+    injectRoute("/plain/[slug]", "./pkg/overlap.mjs", { prerender: false });
+    injectRoute("/plain/owned", "./pkg/html-owner.mjs");
+    injectRoute("/reverse/owned", "./pkg/html-owner.mjs");
+    injectRoute("/reverse/[slug]", "./pkg/overlap.mjs", { prerender: false });
+    injectRoute("/physical/injected", "./pkg/html-owner.mjs");
+    injectRoute("/expanded/[...rest]", "./pkg/overlap.mjs", { prerender: false });
+    injectRoute("/injected-expanded/[slug]", "./pkg/expanded-owner.mjs");
+    injectRoute("/priority/[slug]", "./pkg/overlap.mjs", { prerender: false });
     injectRoute("/.well-known/ai-catalog.json", "./pkg/ai-catalog.js", { prerender: false });
     injectRoute("/plain/ai-catalog.json", "./pkg/plain-catalog.js", { prerender: false });
     injectRoute("/plain/echo/[...rest]", "./pkg/echo.js", { prerender: false });
@@ -3104,7 +3177,7 @@ fn write_well_known_fixture(root: &Path) {
     .unwrap();
     fs::write(
         root.join("zfb.config.json"),
-        r#"{ "wind": false, "plugins": [{ "name": "./preset.mjs" }], "adapter": "@takazudo/zfb-adapter-cloudflare" }
+        r#"{ "wind": false, "trailingSlash": true, "plugins": [{ "name": "./preset.mjs" }], "adapter": "@takazudo/zfb-adapter-cloudflare" }
 "#,
     )
     .unwrap();
@@ -3115,6 +3188,51 @@ fn write_well_known_fixture(root: &Path) {
 "#,
     )
     .unwrap();
+}
+
+async fn assert_dev_static_owner(
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+    marker: &str,
+    session: &DevSession,
+) {
+    let url = format!("{base}{path}?q=must-not-reach-ssg");
+    let response = client.get(&url).send().await.unwrap();
+    assert_eq!(
+        response.status().as_u16(),
+        200,
+        "GET {url}\n{}",
+        session.logs()
+    );
+    assert!(
+        !response.headers().contains_key("x-fixture-ssr"),
+        "GET {url} dispatched to SSR"
+    );
+    let body = response.text().await.unwrap();
+    assert!(
+        body.contains(marker),
+        "GET {url}: expected {marker}, got {body}"
+    );
+    assert!(
+        !body.contains("must-not-reach-ssg"),
+        "GET {url} rendered per request: {body}"
+    );
+    let response = client.head(&url).send().await.unwrap();
+    assert_eq!(
+        response.status().as_u16(),
+        200,
+        "HEAD {url}\n{}",
+        session.logs()
+    );
+    assert!(
+        !response.headers().contains_key("x-fixture-ssr"),
+        "HEAD {url} dispatched to SSR"
+    );
+    assert!(
+        response.bytes().await.unwrap().is_empty(),
+        "HEAD {url} returned a body"
+    );
 }
 
 /// GET an injected `prerender: false` JSON route in dev (#4935) once it
@@ -3226,29 +3344,63 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
                 .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .unwrap();
+            poll_until_contains(
+                &client,
+                &format!("{base}/.well-known/test.json"),
+                "PHYSICAL_WELL_KNOWN_MARKER",
+                ROUTE_DEADLINE,
+                "well-known dev readiness",
+                &session,
+            )
+            .await;
             for (path, marker) in [
                 ("/.well-known/test.json", "PHYSICAL_WELL_KNOWN_MARKER"),
                 ("/plain/test.json", "PHYSICAL_PLAIN_MARKER"),
                 ("/.well-known/seo.json", "INJECTED_SSG_WELL_KNOWN_MARKER"),
                 ("/plain/seo.json", "INJECTED_SSG_PLAIN_MARKER"),
             ] {
-                poll_until_contains(
-                    &client,
-                    &format!("{base}{path}"),
-                    marker,
-                    ROUTE_DEADLINE,
-                    "well-known dev GET",
-                    &session,
-                )
-                .await;
-                let head = client.head(format!("{base}{path}")).send().await.unwrap();
-                assert_eq!(
-                    head.status().as_u16(),
-                    200,
-                    "HEAD {path}\n{}",
-                    session.logs()
-                );
+                assert_dev_static_owner(&client, &base, path, marker, &session).await;
             }
+
+            for &(path, marker) in HTML_OVERLAP_OWNERS {
+                for _ in 0..2 {
+                    assert_dev_static_owner(&client, &base, &format!("{path}/"), marker, &session)
+                        .await;
+                    assert_dev_static_owner(&client, &base, path, marker, &session).await;
+                }
+            }
+            assert_dev_static_owner(
+                &client,
+                &base,
+                "/plain/asset.txt",
+                "PUBLIC_OVERLAP_ASSET",
+                &session,
+            )
+            .await;
+            let post = client
+                .post(format!("{base}/plain/test.json?q=post"))
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(post.status().as_u16(), 200);
+            assert_eq!(post.headers().get("x-fixture-ssr").unwrap(), "overlap");
+            let post: serde_json::Value =
+                serde_json::from_str(&post.text().await.unwrap()).unwrap();
+            assert_eq!(
+                post,
+                serde_json::json!({ "marker": "OVERLAP_SSR", "method": "POST", "q": "post" })
+            );
+            for path in [
+                "/plain/unowned",
+                "/physical/unowned",
+                "/expanded/unowned/",
+                "/injected-expanded/unowned/",
+            ] {
+                for q in ["first-overlap", "second-overlap"] {
+                    assert_dev_ssr_json(&client, &base, path, q, "OVERLAP_SSR", &session).await;
+                }
+            }
+
             let shadowed = client
                 .get(format!("{base}/.well-known/test.json"))
                 .send()
@@ -3317,6 +3469,7 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
                 .chain(files_under(&dev_root.join("dist")))
                 .filter(|p| {
                     p.file_name().is_some_and(|n| n == "ai-catalog.json")
+                        || p.components().any(|c| c.as_os_str() == "unowned")
                         || p.to_string_lossy().contains("alpha-seg")
                         || p.to_string_lossy().contains("gamma-seg")
                 })
@@ -3376,6 +3529,18 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
             )
             .await;
             assert_eq!(body["rest"], "after-swap", "{body}");
+            assert_dev_static_owner(
+                &client,
+                &base,
+                "/plain/test.json",
+                "PHYSICAL_PLAIN_EDITED_MARKER",
+                &session,
+            )
+            .await;
+            for &(path, marker) in HTML_OVERLAP_OWNERS {
+                assert_dev_static_owner(&client, &base, path, marker, &session).await;
+            }
+
             Outcome::Completed
         };
         match tokio::time::timeout(OVERALL_DEADLINE, body).await {
@@ -3403,6 +3568,15 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
             .unwrap_or_else(|e| panic!("build must emit dist/{rel}: {e}"));
         assert!(body.contains(marker), "dist/{rel}: {body}");
     }
+    for &(path, marker) in HTML_OVERLAP_OWNERS {
+        let file = dist.join(path.trim_start_matches('/')).join("index.html");
+        let body = fs::read_to_string(&file).unwrap_or_else(|e| panic!("{}: {e}", file.display()));
+        assert!(body.contains(marker), "{}: {body}", file.display());
+    }
+    assert_eq!(
+        fs::read_to_string(dist.join("plain/asset.txt")).unwrap(),
+        "PUBLIC_OVERLAP_ASSET"
+    );
     assert!(
         !dist.join(".cache").exists(),
         "rejected route must not build"
@@ -3411,6 +3585,10 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
         ".well-known/ai-catalog.json",
         "plain/ai-catalog.json",
         "plain/echo",
+        "plain/unowned",
+        "physical/unowned",
+        "expanded/unowned",
+        "injected-expanded/unowned",
     ] {
         assert!(
             !dist.join(rel).exists(),
@@ -3430,10 +3608,38 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
         "/.well-known/test.json",
         "/.well-known/missing.json",
     ];
+    let mut asset_probes = vec![
+        ("/plain/test.json".to_string(), "PHYSICAL_PLAIN_MARKER"),
+        ("/plain/seo.json".to_string(), "INJECTED_SSG_PLAIN_MARKER"),
+        ("/plain/asset.txt".to_string(), "PUBLIC_OVERLAP_ASSET"),
+    ];
+    for &(path, marker) in HTML_OVERLAP_OWNERS {
+        asset_probes.push((path.to_string(), marker));
+        asset_probes.push((format!("{path}/"), marker));
+    }
+    let mut requests = Vec::new();
+    for (path, _) in &asset_probes {
+        for method in ["GET", "HEAD"] {
+            requests.push((method, format!("{path}?q=must-not-reach-ssg")));
+        }
+    }
+    requests.push(("POST", "/plain/test.json?q=post".into()));
+    for path in [
+        "/plain/unowned",
+        "/physical/unowned",
+        "/expanded/unowned",
+        "/injected-expanded/unowned",
+    ] {
+        requests.push(("GET", format!("{path}?q=worker-overlap")));
+    }
     let output = Command::new("node")
         .arg(workspace.join("tests/ssr-shared-assets/drive.mjs"))
         .arg(&dist)
         .env("SSR_SHARED_ASSETS_HTTP", "0")
+        .env(
+            "SSR_SHARED_ASSETS_REQUESTS",
+            serde_json::to_string(&requests).unwrap(),
+        )
         .env(
             "SSR_SHARED_ASSETS_PATHS",
             serde_json::to_string(&paths).unwrap(),
@@ -3446,6 +3652,53 @@ async fn dev_and_build_e2e_well_known_routes_are_served() {
         String::from_utf8_lossy(&output.stderr)
     );
     let driven: serde_json::Value = serde_json::from_slice(&output.stdout).expect("driver JSON");
+    for (path, marker) in asset_probes {
+        for method in ["GET", "HEAD"] {
+            let result = &driven["extra"][format!("{method} {path}?q=must-not-reach-ssg")];
+            assert_eq!(result["status"], 200, "worker {method} {path}: {result}");
+            assert_eq!(
+                result["headers"]["x-zfb-test-asset"], "1",
+                "worker {method} {path}: {result}"
+            );
+            let body = result["body"].as_str().unwrap();
+            if method == "HEAD" {
+                assert!(body.is_empty(), "worker HEAD {path}: {result}");
+            } else {
+                assert!(body.contains(marker), "worker GET {path}: {result}");
+                assert!(
+                    !body.contains("must-not-reach-ssg"),
+                    "worker GET {path}: {result}"
+                );
+            }
+        }
+    }
+    for (method, path) in requests
+        .iter()
+        .filter(|(_, path)| path.ends_with("q=post") || path.ends_with("q=worker-overlap"))
+    {
+        let result = &driven["extra"][format!("{method} {path}")];
+        assert_eq!(result["status"], 200, "worker {method} {path}: {result}");
+        assert_eq!(
+            result["headers"]["x-fixture-ssr"], "overlap",
+            "worker {method} {path}: {result}"
+        );
+        assert!(
+            result["headers"]["x-zfb-test-asset"].is_null(),
+            "worker unexpectedly used ASSETS: {result}"
+        );
+        let body: serde_json::Value =
+            serde_json::from_str(result["body"].as_str().unwrap()).unwrap();
+        assert_eq!(
+            body["marker"], "OVERLAP_SSR",
+            "worker {method} {path}: {result}"
+        );
+        assert_eq!(body["method"], *method, "worker {method} {path}: {result}");
+        assert_eq!(
+            body["q"],
+            path.split_once("?q=").unwrap().1,
+            "worker {method} {path}: {result}"
+        );
+    }
     let result = &driven["results"]["/.well-known/test.json"];
     assert_eq!(
         result["status"], 200,

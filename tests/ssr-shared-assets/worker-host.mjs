@@ -55,7 +55,10 @@ export function createAssets(dist) {
           const body = request.method === "HEAD" ? null : await readFile(candidate);
           return new Response(body, {
             status: 200,
-            headers: { "Content-Type": MIME[extname(candidate)] ?? "application/octet-stream" },
+            headers: {
+              "Content-Type": MIME[extname(candidate)] ?? "application/octet-stream",
+              "X-Zfb-Test-Asset": "1",
+            },
           });
         }
       }

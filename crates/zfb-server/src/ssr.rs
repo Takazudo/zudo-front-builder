@@ -25,18 +25,14 @@
 //! The dev router's order of attempts is (highest first):
 //!
 //! 1. plugin dev-middleware (longest-prefix match),
-//! 2. **request-time SSR** (this module — matched via [`SsrRouteSet`]),
-//! 3. in-memory page cache (SSG output),
-//! 4. `<dist>/...` on-disk fallback,
-//! 5. `<public>/...` on-disk fallback,
-//! 6. dev 404 body.
+//! 2. Redirects and embedded handlers,
+//! 3. **request-time SSR** (this module — matched via [`SsrRouteSet`]),
+//! 4. lazy SSG rendering and the static-serving waterfall.
 //!
-//! SSR slots in between plugins and the static page cache. A
-//! `prerender = false` page never lands in the page cache because the
-//! bin crate filters it out of the SSG render set; without this layer
-//! the dist fallback may still surface a stale snapshot if a previous
-//! `zfb build` left one on disk, which is exactly the dev/prod
-//! divergence this sub-task closes.
+//! GET and HEAD for a concrete prerendered output proceed to static
+//! serving, matching the built Worker's method-scoped asset probe. The
+//! active session determines ownership, so a stale dist snapshot cannot
+//! prevent dispatch to a route that now sets `prerender = false`.
 //!
 //! ## Threading model (mirrors `v8_host_adapter.rs`)
 //!
@@ -48,7 +44,8 @@
 //! [`SsrDispatcher::dispatch`] is `async` and returns when the dispatch
 //! has finished.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
 use async_trait::async_trait;
@@ -88,10 +85,7 @@ pub struct SsrRouteRecord {
 pub struct SsrRouteSet {
     pub records: Arc<Vec<SsrRouteRecord>>,
     pub dispatcher: Arc<dyn SsrDispatcher>,
-    /// Patterns of the session's prerendered and static pages (#4750).
-    /// Consulted only for a slash URL admitted by its slashless key, so a
-    /// prerendered or static page keeps its canonical `/route/` URL.
-    pub prerendered_patterns: Arc<Vec<String>>,
+    prerendered_outputs: Arc<HashSet<PathBuf>>,
 }
 
 impl SsrRouteSet {
@@ -100,14 +94,14 @@ impl SsrRouteSet {
         Self {
             records: Arc::new(records),
             dispatcher,
-            prerendered_patterns: Arc::new(Vec::new()),
+            prerendered_outputs: Arc::default(),
         }
     }
 
-    /// Attach the session's prerendered/static page patterns (#4750); see
-    /// [`Self::find_slash_match`].
-    pub fn with_prerendered_patterns(mut self, patterns: Vec<String>) -> Self {
-        self.prerendered_patterns = Arc::new(patterns);
+    /// Attach the current session's concrete output files relative to its
+    /// HTML root. Dynamic templates contribute only their expanded outputs.
+    pub fn with_prerendered_outputs(mut self, outputs: HashSet<PathBuf>) -> Self {
+        self.prerendered_outputs = Arc::new(outputs);
         self
     }
 
@@ -128,19 +122,11 @@ impl SsrRouteSet {
             .find(|rec| pattern_matches(&rec.pattern, url_path))
     }
 
-    /// Match for a slash URL admitted by its slashless `key` (#4750). A
-    /// prerendered or static page whose pattern matches `key` owns that URL
-    /// (its `/route/` form is served from the page cache, as the deployed
-    /// static assets would be), so no SSR route is returned for it.
-    pub fn find_slash_match(&self, key: &str) -> Option<&SsrRouteRecord> {
-        if self
-            .prerendered_patterns
-            .iter()
-            .any(|pattern| pattern_matches(pattern, key))
-        {
-            return None;
-        }
-        self.find_match(key)
+    pub(crate) fn owns_prerendered_output(&self, canonical_path: &str) -> bool {
+        let relative = canonical_path.trim_start_matches('/');
+        let path = Path::new(relative);
+        (!canonical_path.ends_with('/') && self.prerendered_outputs.contains(path))
+            || self.prerendered_outputs.contains(&path.join("index.html"))
     }
 }
 
@@ -282,25 +268,27 @@ mod tests {
     }
 
     #[test]
-    fn slash_match_yields_to_prerendered_and_static_pages() {
-        let s = set(&["/[slug]", "/live/[slug]"])
-            .with_prerendered_patterns(vec!["/plain".into(), "/blog/[slug]".into()]);
-        assert!(s.find_slash_match("/plain").is_none());
-        assert!(s.find_slash_match("/blog/a").is_none());
-        assert_eq!(
-            s.find_slash_match("/other").map(|r| r.pattern.as_str()),
-            Some("/[slug]")
-        );
-        assert_eq!(
-            s.find_slash_match("/live/first")
-                .map(|r| r.pattern.as_str()),
-            Some("/live/[slug]")
-        );
-        // The strict matcher is unchanged.
-        assert_eq!(
-            s.find_match("/plain").map(|r| r.pattern.as_str()),
-            Some("/[slug]")
-        );
+    fn prerender_ownership_uses_concrete_output_files() {
+        let s = set(&["/[slug]", "/live/[slug]"]).with_prerendered_outputs(HashSet::from([
+            "index.html".into(),
+            "plain/index.html".into(),
+            "blog/generated/index.html".into(),
+            "blog/feed.xml".into(),
+        ]));
+        for path in [
+            "/",
+            "/plain",
+            "/plain/",
+            "/plain/index.html",
+            "/blog/generated/",
+            "/blog/feed.xml",
+        ] {
+            assert!(s.owns_prerendered_output(path), "{path}");
+        }
+        for path in ["/blog/sibling", "/blog/sibling/", "/blog/feed.xml/"] {
+            assert!(!s.owns_prerendered_output(path), "{path}");
+        }
+        assert!(s.find_match("/plain").is_some());
     }
 
     #[test]

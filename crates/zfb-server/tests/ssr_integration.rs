@@ -1107,8 +1107,9 @@ async fn trailing_slash_true_injected_ssr_route_admits_slash_url() {
         let set = multi_ssr_set(
             &["/live/[slug]"],
             dispatcher.clone() as Arc<dyn SsrDispatcher>,
-        );
-        let (addr, _pages, server, _tmp) = boot_with_trailing_slash_and_injected(
+        )
+        .with_prerendered_outputs(["live/owned/index.html".into()].into());
+        let (addr, pages, server, _tmp) = boot_with_trailing_slash_and_injected(
             Some(set),
             None,
             None,
@@ -1122,12 +1123,21 @@ async fn trailing_slash_true_injected_ssr_route_admits_slash_url() {
             probe(addr, &dispatcher, reqwest::Method::GET, "/live/first/").await,
             (200, Some("/live/first/".to_string()))
         );
-        // The prerendered injected route keeps its URL; the empty test cache
-        // then answers 404.
-        assert_eq!(
-            probe(addr, &dispatcher, reqwest::Method::GET, "/live/owned/").await,
-            (404, None)
-        );
+        pages.insert("/live/owned", "INJECTED_SSG").await;
+        for path in ["/live/owned", "/live/owned/"] {
+            assert_eq!(
+                probe(addr, &dispatcher, reqwest::Method::HEAD, path).await,
+                (200, None),
+                "HEAD {path} must not dispatch to SSR"
+            );
+            let response = reqwest::get(format!("http://{addr}{path}")).await.unwrap();
+            assert!(response.text().await.unwrap().contains("INJECTED_SSG"));
+            assert_eq!(
+                probe(addr, &dispatcher, reqwest::Method::POST, path).await,
+                (200, Some(path.to_string())),
+                "POST {path} must match the SSR handler"
+            );
+        }
         server.abort();
     }
 }
@@ -1144,7 +1154,7 @@ async fn trailing_slash_true_slash_url_yields_to_prerendered_and_plugin_owners()
         &["/live/[slug]"],
         dispatcher.clone() as Arc<dyn SsrDispatcher>,
     )
-    .with_prerendered_patterns(vec!["/live/about".into()]);
+    .with_prerendered_outputs(["live/about/index.html".into()].into());
     let plugin_set = DevMiddlewareSet {
         registrations: Arc::new(vec![PluginRegistration {
             path: "/live/plugin".into(),
@@ -1175,4 +1185,53 @@ async fn trailing_slash_true_slash_url_yields_to_prerendered_and_plugin_owners()
         (200, Some("/live/first/".to_string()))
     );
     server.abort();
+}
+
+#[tokio::test]
+async fn prerender_ownership_ignores_old_dist_and_unexpanded_siblings() {
+    for trailing_slash in [false, true] {
+        let dispatcher = Arc::new(RecordingSsrDispatcher::new(SsrResponse {
+            status: 200,
+            body: b"ACTIVE_SSR".to_vec(),
+            ..SsrResponse::default()
+        }));
+        let set = multi_ssr_set(&["/live/[slug]"], dispatcher.clone())
+            .with_prerendered_outputs(["live/generated/index.html".into()].into());
+        let (addr, pages, server, tmp) = boot_with_trailing_slash(
+            Some(set),
+            None,
+            None,
+            zfb_server::ServerMode::Dev,
+            trailing_slash,
+        )
+        .await;
+        pages.insert("/live/generated", "EXPANDED_SSG").await;
+        let older = tmp.path().join("dist/live/unowned");
+        std::fs::create_dir_all(&older).unwrap();
+        std::fs::write(older.join("index.html"), "OLD_DIST").unwrap();
+
+        for (path, expected) in [
+            ("/live/generated", "EXPANDED_SSG"),
+            ("/live/generated/", "EXPANDED_SSG"),
+            ("/live/unowned?q=new", "ACTIVE_SSR"),
+        ] {
+            let response = reqwest::get(format!("http://{addr}{path}")).await.unwrap();
+            assert_eq!(response.status().as_u16(), 200, "{path}");
+            assert!(response.text().await.unwrap().contains(expected), "{path}");
+        }
+        assert_eq!(dispatcher.invocations.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            dispatcher.last.lock().await.as_ref().unwrap().url_path,
+            "/live/unowned?q=new"
+        );
+        assert_eq!(
+            probe(addr, &dispatcher, reqwest::Method::GET, "/live/sibling/").await,
+            if trailing_slash {
+                (200, Some("/live/sibling/".into()))
+            } else {
+                (404, None)
+            }
+        );
+        server.abort();
+    }
 }

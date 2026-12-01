@@ -432,8 +432,13 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
     // an unsupported verb). With `app.get` the inner router would 404
     // before the handler ever ran, leaving e.g. `POST /api/foo` looking
     // identical to a missing route.
-    app.all(page.route, async (c) => {
+    app.all(page.route, async (c, next) => {
       const mod = await page.module();
+      // The native host shares this router between prerendering and dev SSR.
+      // Worker bundles already contain only SSR routes and have no host mode.
+      const mode = (globalThis as { __zfb?: { mode?: string } }).__zfb?.mode;
+      const isSsr = mod.prerender === false;
+      if ((mode === "request-time" && !isSsr) || (mode === "build-time" && isSsr)) return next();
       if (typeof mod.default !== "function") {
         // Surface as a 500 with a well-known message rather than letting
         // Hono swallow the error into a generic body. T6's embedded V8
@@ -555,10 +560,9 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         });
 
         if (!match) {
-          // The URL params do not correspond to any paths() entry —
-          // this is the dev-mode equivalent of a build-time miss.
-          // Hono's `c.notFound()` returns Hono's default 404,
-          // which is cleaner than fabricating an empty-props render.
+          // This SSG template did not generate the URL. A less specific
+          // SSG route can still own it in the native prerender pass.
+          if (mode === "build-time") return next();
           return c.notFound();
         }
 

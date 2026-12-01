@@ -6466,8 +6466,7 @@ struct DevRouteTables {
     routes_by_source: HashMap<PathBuf, Vec<DevRouteEntry>>,
     /// URL patterns for `prerender = false` pages (issue #367 /
     /// Gap 1). Empty when every page in the project SSGs. The dev
-    /// server reads this list (via [`DevRenderSession::ssr_patterns`])
-    /// and builds an [`zfb_server::SsrRouteSet`] from it.
+    /// server publishes this list with the current concrete SSG outputs.
     ssr_routes: Vec<RouteUniverseEntry>,
     /// Reverse lookup: normalized request URL → SSG route entry (issue
     /// #1019). Keyed by every candidate produced by
@@ -7864,6 +7863,10 @@ impl DevRenderSession {
         &self.inner.project_root
     }
 
+    pub(crate) fn injected_pages_root(&self) -> Option<&Path> {
+        self.inner.rebuild_inputs.injected_pages_root()
+    }
+
     /// Forward of [`DevRenderInner::claim`] for the lazy render adapter
     /// (issue #1026). See `claim` for the ABA token contract and the
     /// "capture under the renderer mutex" calling discipline.
@@ -7967,35 +7970,7 @@ impl DevRenderSession {
         );
     }
 
-    /// Return the URL patterns of every page that exports
-    /// `prerender = false` (issue #367 / Gap 1). Used by the dev
-    /// command to build the [`zfb_server::SsrRouteSet`] handed to
-    /// the dev router.
-    ///
-    /// `zfb_router::Route::template()` emits Hono-style colon syntax
-    /// (`/blog/:slug`, `/docs/:slug{.+}`), but `SsrRouteSet`'s matcher
-    /// is `pages/`-style (`/blog/[slug]`, `/docs/[...slug]`). Translate
-    /// here so dev SSR matches dynamic-route URLs at all. The two public
-    /// grammars (this one via SSR + `with_ssr_handler`'s axum-style via
-    /// `embed_handlers`) diverge by historical accident — see the TODO
-    /// in `crates/zfb-server/src/embed_handlers.rs` for the unify-later
-    /// follow-up.
-    /// Bracket-grammar patterns of every prerendered and static page
-    /// (#4750), deduplicated. A slash URL admitted by its slashless key
-    /// yields to these so their canonical `/route/` URL stays theirs.
-    fn prerendered_patterns(&self) -> Vec<String> {
-        let tables = self.inner.routes.read().unwrap_or_else(|p| p.into_inner());
-        let mut patterns: Vec<String> = tables
-            .routes_by_source
-            .values()
-            .flatten()
-            .map(|e| colon_template_to_bracket(&e.entry.route_key))
-            .collect();
-        patterns.sort();
-        patterns.dedup();
-        patterns
-    }
-
+    #[cfg(all(test, feature = "direct-v8"))]
     fn ssr_patterns(&self) -> Vec<String> {
         self.inner
             .routes
@@ -13030,18 +13005,28 @@ fn make_ssr_route_set(
     session: &DevRenderSession,
     dispatcher: Arc<dyn SsrDispatcher>,
 ) -> Option<SsrRouteSet> {
-    let patterns = session.ssr_patterns();
-    if patterns.is_empty() {
+    let tables = session
+        .inner
+        .routes
+        .read()
+        .unwrap_or_else(|p| p.into_inner());
+    if tables.ssr_routes.is_empty() {
         return None;
     }
-    let records = patterns
-        .into_iter()
-        .map(|pattern| SsrRouteRecord { pattern })
+    let records = tables
+        .ssr_routes
+        .iter()
+        .map(|entry| SsrRouteRecord {
+            pattern: colon_template_to_bracket(&entry.route_key),
+        })
         .collect();
-    Some(
-        SsrRouteSet::new(records, dispatcher)
-            .with_prerendered_patterns(session.prerendered_patterns()),
-    )
+    let outputs = tables
+        .routes_by_source
+        .values()
+        .flatten()
+        .map(|entry| entry.entry.output_path.clone())
+        .collect();
+    Some(SsrRouteSet::new(records, dispatcher).with_prerendered_outputs(outputs))
 }
 
 /// Rewrite the live [`SsrRoutesHandle`] from the dev session's CURRENT SSR
@@ -13083,7 +13068,7 @@ fn refresh_live_ssr_routes(session: &DevRenderSession, handle: &SsrRoutesHandle)
 /// - literal segments are preserved unchanged
 ///
 /// The root `/` is preserved as `/`.
-fn colon_template_to_bracket(template: &str) -> String {
+pub(crate) fn colon_template_to_bracket(template: &str) -> String {
     let segments: Vec<&str> = template.split('/').filter(|s| !s.is_empty()).collect();
     if segments.is_empty() {
         return "/".to_string();

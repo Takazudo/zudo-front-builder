@@ -1278,13 +1278,9 @@ async fn serve_page(
         }
     }
 
-    // Issue #367 (Gap 1) — request-time SSR for `prerender = false`
-    // pages. Slots in between plugin dev-middleware and the page-cache
-    // fallback so plugins keep their override capability, but pages
-    // that opted out of prerender always reach the V8 host instead of
-    // falling through to a stale dist snapshot. Like the plugin layer
-    // we accept every HTTP method here — the page's `fetch` handler
-    // decides whether to allow `POST`/`PUT`/etc. (mirroring Cloudflare).
+    // Match the built Worker's asset probe for GET/HEAD. Only current
+    // concrete outputs can bypass SSR; a prior build's dist files cannot.
+    // Other methods can reach the matching SSR handler directly.
     //
     // Issue #807: `ssr_routes` is now a live handle (`Arc<RwLock<...>>`).
     // Read a snapshot of the current route set under a short-lived read
@@ -1297,37 +1293,37 @@ async fn serve_page(
             let path_only = format!("/{trimmed}");
             let raw_path = strip_prefix_from_full_uri(uri, state.base_prefix.as_deref())
                 .map(|pq| pq.split_once('?').map(|(p, _)| p.to_string()).unwrap_or(pq));
-            let admission = ssr_admission_path(
-                &path_only,
-                raw_path.as_deref().unwrap_or(&path_only),
-                state.trailing_slash,
-            );
-            let matched = if admission == path_only {
-                set.find_match(&path_only).is_some()
-            } else {
-                // A slash URL admitted by its slashless key must not take a
-                // URL whose slashless form a plugin, embed handler or
-                // injected (prerendered) route owns. An injected
-                // `prerender: false` route is itself an SSR route (#4935),
-                // so it never blocks admission; every record is checked so
-                // match order cannot hide a later prerendered one.
-                let owned_elsewhere = state
+            let raw_path = raw_path.as_deref().unwrap_or(&path_only);
+            let admission = ssr_admission_path(&path_only, raw_path, state.trailing_slash);
+            let probe_static = is_get_like
+                && is_safe_url_path(trimmed)
+                && !raw_path.contains("//")
+                && !raw_path
+                    .as_bytes()
+                    .windows(3)
+                    .any(|part| part.eq_ignore_ascii_case(b"%2f"));
+            // Retain plugin/embed precedence when admitting a slash URL
+            // by a different key than the earlier dispatch steps used.
+            let alias_claimed = admission != path_only
+                && (state
                     .plugins
                     .as_ref()
                     .is_some_and(|p| p.find_match(admission).is_some())
                     || state
                         .embed_handlers
                         .as_ref()
-                        .is_some_and(|e| e.find_match(admission).is_some())
-                    || state.injected_routes.as_ref().is_some_and(|i| {
-                        i.iter().any(|r| {
-                            r.prerender != Some(false)
-                                && crate::injected_routes::pattern_matches(&r.pattern, admission)
-                        })
-                    });
-                !owned_elsewhere && set.find_slash_match(admission).is_some()
-            };
-            if matched {
+                        .is_some_and(|e| e.find_match(admission).is_some()));
+            if !alias_claimed
+                && set.find_match(admission).is_some()
+                && !(probe_static
+                    && (set.owns_prerendered_output(&canonical_encode_path(&path_only))
+                        || owns_injected_prerendered_url(state, raw_path).await))
+            {
+                if probe_static {
+                    if let Some(response) = serve_public_file(state, trimmed, lr_prefix).await {
+                        return response;
+                    }
+                }
                 // Issue #931: same Origin gate as the plugin leg above.
                 if let Some(resp) = origin_rejection(state, &method, &headers) {
                     return resp;
@@ -1574,35 +1570,8 @@ async fn serve_from_waterfall(
     // is designed to prevent. Page cache and dist take precedence
     // (above), so a same-named `pages/foo.tsx` route always wins over
     // `public/foo`.
-    if !trimmed.is_empty() {
-        if let Some(bytes) = read_from_public(
-            &state.public_root,
-            trimmed,
-            state.canonical_public_root.as_deref(),
-        )
-        .await
-        {
-            let basename = trimmed.rsplit('/').next().unwrap_or(trimmed);
-            let ext = basename.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
-            let content_type = if ext.is_empty() {
-                "application/octet-stream".to_string()
-            } else {
-                content_type_for_extension(ext)
-            };
-            let is_html = content_type.to_ascii_lowercase().starts_with("text/html");
-            return page_response_bytes(
-                StatusCode::OK,
-                bytes,
-                &content_type,
-                is_html,
-                lr_prefix,
-                state.trailing_slash,
-                state.mode,
-                true,
-                state.islands_bundle_url.as_ref(),
-                current_css_bundle_url(&state.css_bundle_url).as_deref(),
-            );
-        }
+    if let Some(response) = serve_public_file(state, trimmed, lr_prefix).await {
+        return response;
     }
 
     // Boot-lazy prebuilt-seed fallback (issues #1057 / #1182 / #1390 —
@@ -1749,6 +1718,53 @@ fn redirect_response(status: u16, location: &str) -> Response {
     let location_value =
         HeaderValue::from_str(location).unwrap_or_else(|_| HeaderValue::from_static("/"));
     (status_code, [(header::LOCATION, location_value)]).into_response()
+}
+
+async fn serve_public_file(state: &AppState, trimmed: &str, lr_prefix: &str) -> Option<Response> {
+    let bytes = read_from_public(
+        &state.public_root,
+        trimmed,
+        state.canonical_public_root.as_deref(),
+    )
+    .await?;
+    let basename = trimmed.rsplit('/').next().unwrap_or(trimmed);
+    let ext = basename.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
+    let content_type = if ext.is_empty() {
+        "application/octet-stream".to_string()
+    } else {
+        content_type_for_extension(ext)
+    };
+    let is_html = content_type.to_ascii_lowercase().starts_with("text/html");
+    Some(page_response_bytes(
+        StatusCode::OK,
+        bytes,
+        &content_type,
+        is_html,
+        lr_prefix,
+        state.trailing_slash,
+        state.mode,
+        true,
+        state.islands_bundle_url.as_ref(),
+        current_css_bundle_url(&state.css_bundle_url).as_deref(),
+    ))
+}
+
+async fn owns_injected_prerendered_url(state: &AppState, url: &str) -> bool {
+    if !matches!(state.mode, crate::ServerMode::Dev) || state.injected_routes.is_none() {
+        return false;
+    }
+    let hook = state
+        .render_on_request_hook
+        .as_ref()
+        .and_then(|handle| handle.read().unwrap_or_else(|p| p.into_inner()).clone());
+    let Some(hook) = hook else {
+        return false;
+    };
+    use futures_util::FutureExt as _;
+    std::panic::AssertUnwindSafe(hook.owns_injected_prerendered_url(url))
+        .catch_unwind()
+        .await
+        .unwrap_or(false)
 }
 
 /// Reconstruct the full request path used by `_redirects` matching.

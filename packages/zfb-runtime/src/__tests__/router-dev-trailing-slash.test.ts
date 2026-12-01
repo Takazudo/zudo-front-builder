@@ -53,6 +53,43 @@ function routers() {
 
 const get = (path: string, init?: RequestInit) => new Request(`http://localhost${path}`, init);
 
+it("selects only routes eligible in the native host dispatch mode", async () => {
+  const pages: PageDefinition[] = [
+    {
+      route: "/overlap/:slug",
+      module: async () => ({
+        paths: () => [{ params: { slug: "owned" } }],
+        default: () => "static owner",
+      }),
+    },
+    {
+      route: "/overlap/:rest{.+}",
+      module: async () => ({
+        prerender: false,
+        default: (props) => Response.json(props),
+      }),
+    },
+  ];
+  const fetch = createPageRouter({ pages, content, devTrailingSlashDispatch: true });
+  try {
+    vi.stubGlobal("__zfb", { mode: "build-time" });
+    expect(await (await fetch(get("/overlap/owned"))).text()).toBe("static owner");
+    expect((await fetch(get("/overlap/sibling"))).status).toBe(404);
+
+    vi.stubGlobal("__zfb", { mode: "request-time" });
+    for (const [method, path, param] of [
+      ["POST", "/overlap/owned", "owned"],
+      ["GET", "/overlap/sibling/", "sibling"],
+    ] as const) {
+      const response = await fetch(get(path, { method }));
+      expect(response.status).toBe(200);
+      expect(await response.json()).toEqual({ params: { rest: param } });
+    }
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
 describe("devTrailingSlashLookupPath", () => {
   it.each([
     ["/live/first/", "/live/first"],
