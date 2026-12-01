@@ -150,6 +150,8 @@ export interface PageDefinition<Paths extends readonly unknown[] = unknown[]> {
 export interface CreatePageRouterOptions<Paths extends readonly unknown[] = unknown[]> {
   /** Pages to register. Order does not affect routing — Hono dispatches by path. */
   readonly pages: readonly PageDefinition<Paths>[];
+  /** @internal The CLI's classified SSR route keys for the shared native bundle. */
+  readonly nativeSsrRoutes?: readonly string[];
   /**
    * Content sources. The generated entry installs the build/dev snapshot
    * provider and, in native dev, any runtime providers. One view is captured
@@ -326,6 +328,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
   const app = opts.devTrailingSlashDispatch
     ? new Hono({ getPath: (request) => devTrailingSlashLookupPath(honoDefaultGetPath(request)) })
     : new Hono();
+  const nativeSsrRoutes = opts.nativeSsrRoutes && new Set(opts.nativeSsrRoutes);
 
   // Build a lookup map: Hono route pattern → PageDefinition, for the
   // `__paths__` synthetic endpoint below. The map is keyed on the `route`
@@ -432,7 +435,14 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
     // an unsupported verb). With `app.get` the inner router would 404
     // before the handler ever ran, leaving e.g. `POST /api/foo` looking
     // identical to a missing route.
-    app.all(page.route, async (c) => {
+    app.all(page.route, async (c, next) => {
+      // The native host shares this router between prerendering and dev SSR.
+      // Only CLI-generated native bundles opt in to mode-specific dispatch.
+      const mode = nativeSsrRoutes
+        ? (globalThis as { __zfb?: { mode?: string } }).__zfb?.mode
+        : undefined;
+      const isSsr = nativeSsrRoutes?.has(page.route);
+      if ((mode === "request-time" && !isSsr) || (mode === "build-time" && isSsr)) return next();
       const mod = await page.module();
       if (typeof mod.default !== "function") {
         // Surface as a 500 with a well-known message rather than letting
@@ -555,10 +565,9 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         });
 
         if (!match) {
-          // The URL params do not correspond to any paths() entry —
-          // this is the dev-mode equivalent of a build-time miss.
-          // Hono's `c.notFound()` returns Hono's default 404,
-          // which is cleaner than fabricating an empty-props render.
+          // This SSG template did not generate the URL. A less specific
+          // SSG route can still own it in the native prerender pass.
+          if (mode === "build-time") return next();
           return c.notFound();
         }
 

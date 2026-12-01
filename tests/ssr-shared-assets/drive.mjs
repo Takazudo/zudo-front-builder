@@ -65,6 +65,9 @@ for (const path of paths) {
   results[path] = await request(`${base.replace(/\/+$/, "")}${path}`);
 }
 const extra = {};
+for (const [method, path] of JSON.parse(process.env.SSR_SHARED_ASSETS_REQUESTS ?? "[]")) {
+  extra[`${method} ${path}`] = await request(`${base.replace(/\/+$/, "")}${path}`, { method });
+}
 if (process.env.SSR_SHARED_ASSETS_HTTP !== "0") {
   extra.headLive = await request(`${base.replace(/\/+$/, "")}/live`, { method: "HEAD" });
   extra.headData = await request(`${base.replace(/\/+$/, "")}/api/data`, { method: "HEAD" });

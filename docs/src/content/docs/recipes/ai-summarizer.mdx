@@ -133,9 +133,7 @@ serve nothing.
 
 ### The route reads the request from the adapter context
 
-In zfb 3, a `prerender = false` route's default export receives the page's **props**, not
-with the incoming `Request`. The `Request`, the Worker `env`, and the `ExecutionContext`
-arrive together on the adapter's per-request context instead:
+The default page export receives props as the first argument and page context as the second. This example reads the Cloudflare `Request`, `env`, and `ExecutionContext` together through the adapter context.
 
 ```tsx title="pages/api/summarize.tsx"
 export const prerender = false;

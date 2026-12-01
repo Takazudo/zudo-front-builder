@@ -20,11 +20,6 @@ Related references, not substitutes:
 
 ## Linux arm64 npm publication
 
-`@takazudo/zfb-linux-arm64-gnu` is in the active npm set again. npm finished
-processing 6.1.2, 6.1.3 and 6.1.4 on 2026-11-16; each is public and attested.
-The package `latest` tag is 6.1.3. `release-pending` still points at 6.1.4
-because that release never promoted it. v7.0.0 did not publish this package.
-
 The immutable release SOURCE tree's `release/npm-publication-policy.json` selects
 the active npm package set. The current policy has an empty `suspended` array, so
 the active set is the eleven known packages. A source whose policy lists

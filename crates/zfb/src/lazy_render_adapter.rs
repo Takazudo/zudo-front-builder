@@ -104,9 +104,14 @@ use zfb_build::pipeline::{GuardedWriteOutcome, RequestWriter};
 use zfb_build::renderer::{render_one, RouteUniverseEntry};
 use zfb_server::{InjectedRouteSet, RenderOnRequestHandle, RenderOnRequestHook};
 
-use crate::commands::dev::{dev_timing_enabled, DevRenderSession, StaleClaim};
+use crate::commands::dev::{
+    colon_template_to_bracket, dev_timing_enabled, DevRenderSession, StaleClaim,
+};
 use crate::output;
-use crate::render_pipeline::build_output_path_for_resolved_url;
+use crate::render_pipeline::{
+    build_output_path_for_resolved_url, build_route_universe, eval_deferred_paths_via_worker,
+    DeferredDynamicRoute, WorkerDispatch,
+};
 
 type PublicationResolved = Arc<dyn Fn(&Path) + Send + Sync>;
 
@@ -143,8 +148,9 @@ pub(crate) fn make_render_on_request_handle(
     injected_routes: InjectedRouteSet,
     publication_resolved: PublicationResolved,
 ) -> (RenderOnRequestHandle, LazyRenderAdapter) {
-    let adapter = LazyRenderAdapter::new(session, writer, html_root, injected_routes)
+    let mut adapter = LazyRenderAdapter::new(session, writer, html_root, injected_routes)
         .with_publication_resolved(publication_resolved);
+    adapter.dynamic_injected_paths = adapter.scan_dynamic_injected_paths().into();
     let hook: Arc<dyn RenderOnRequestHook> = Arc::new(adapter.clone());
     (Arc::new(std::sync::RwLock::new(Some(hook))), adapter)
 }
@@ -166,6 +172,7 @@ pub(crate) struct LazyRenderAdapter {
     /// and the request renders through the unchanged flow. Empty on the
     /// parity path (no injected routes), making the fallback a no-op.
     injected_routes: InjectedRouteSet,
+    dynamic_injected_paths: Arc<[(String, DeferredDynamicRoute)]>,
     /// Invoked only after a successful guarded write while the pipeline
     /// exclusion is still held. The callback retires the exact absolute
     /// document recovery obligation; dependency pruning remains a later tick
@@ -221,6 +228,7 @@ impl LazyRenderAdapter {
             writer,
             html_root,
             injected_routes,
+            dynamic_injected_paths: Arc::default(),
             publication_resolved: None,
         }
     }
@@ -228,6 +236,73 @@ impl LazyRenderAdapter {
     fn with_publication_resolved(mut self, publication_resolved: PublicationResolved) -> Self {
         self.publication_resolved = Some(publication_resolved);
         self
+    }
+
+    fn scan_dynamic_injected_paths(&self) -> Vec<(String, DeferredDynamicRoute)> {
+        let Some(root) = self.session.injected_pages_root() else {
+            return Vec::new();
+        };
+        let routes = match zfb_router::scan_pages(root) {
+            Ok(routes) => routes,
+            Err(error) => {
+                tracing::debug!(%error, "could not scan dynamic injected SSG ownership");
+                return Vec::new();
+            }
+        };
+        build_route_universe(&routes)
+            .deferred_dynamic
+            .into_iter()
+            .filter_map(|route| {
+                let pattern = colon_template_to_bracket(&route.template);
+                self.injected_routes
+                    .iter()
+                    .any(|r| r.pattern == pattern && r.prerender != Some(false))
+                    .then_some((
+                        pattern,
+                        DeferredDynamicRoute {
+                            source_path: route.source_path,
+                            template: route.template,
+                            segments: route.segments,
+                            output_extension: route.output_extension,
+                            reason: String::new(),
+                        },
+                    ))
+            })
+            .collect()
+    }
+
+    fn owns_dynamic_injected_path(&self, request_path: &str) -> bool {
+        let decoded = decode_and_trim_injected_url(request_path);
+        let candidates: Vec<_> = self
+            .dynamic_injected_paths
+            .iter()
+            .filter(|(pattern, _)| zfb_server::pattern_matches(pattern, &decoded))
+            .map(|(_, route)| route.clone())
+            .collect();
+        if candidates.is_empty() {
+            return false;
+        }
+
+        let renderer = self.session.renderer_handle();
+        let mut guard = renderer.lock().unwrap_or_else(|p| p.into_inner());
+        let Some(host) = guard
+            .as_mut()
+            .and_then(|renderer| renderer.embedded_v8_host_mut())
+        else {
+            return false;
+        };
+        let mut dispatch = WorkerDispatch::EmbeddedV8 { host };
+        let canonical = zfb_render::paths::canonical_encode_path(&decoded);
+        let expansion = eval_deferred_paths_via_worker(
+            &candidates,
+            &mut dispatch,
+            &mut zfb_render::paths::PathsCache::new(),
+            None,
+        );
+        expansion
+            .resolved
+            .iter()
+            .any(|entry| entry.url_path == canonical)
     }
 
     /// Synchronous core of the hook — steps 3–7 of the module-level
@@ -287,20 +362,8 @@ impl LazyRenderAdapter {
                 // stay in the boundary namespace the serve waterfall re-encodes
                 // a request to.
                 let match_url = decode_and_trim_injected_url(url_path);
-                match self.injected_routes.find_match(&match_url) {
+                match self.injected_routes.find_prerender_match(&match_url) {
                     Some(rec) => {
-                        // SSR-only injected routes (`prerender: false`) are
-                        // NOT SSG-rendered/cached in dev — mirror S3's
-                        // `static_injected_seeds` exclusion (package_routes.rs)
-                        // and the build half (a `prerender = false` page is
-                        // never prerendered to disk). Without this guard the
-                        // lazy fallback would render one SSG artifact under
-                        // `html_root` and then serve it stale on every later
-                        // request, shadowing the requested SSR / no-disk
-                        // behaviour (codex review, epic #1228).
-                        if rec.prerender == Some(false) {
-                            return LazyRenderOutcome::NoRoute;
-                        }
                         // Re-encode the matched (decoded) URL to the canonical
                         // boundary spelling for the synthesized entry (#1768):
                         // `url_path`, `output_path`, and the on-disk file all
@@ -673,6 +736,17 @@ fn format_lazy_render_timing(
 
 #[async_trait]
 impl RenderOnRequestHook for LazyRenderAdapter {
+    async fn owns_injected_prerendered_url(&self, url_path: &str) -> bool {
+        if self.dynamic_injected_paths.is_empty() {
+            return false;
+        }
+        let this = self.clone();
+        let url = url_path.to_string();
+        tokio::task::spawn_blocking(move || this.owns_dynamic_injected_path(&url))
+            .await
+            .unwrap_or(false)
+    }
+
     async fn render_if_stale(&self, url_path: &str) {
         // Switch-off invariant (#1025): with the lazy switch off (the
         // ZFB_DEV_EAGER=1 escape hatch) this is the ONLY work the hook
@@ -1534,6 +1608,35 @@ mod tests {
                 .exists(),
             "no SSG artifact may be written for an SSR-only injected route"
         );
+    }
+
+    #[test]
+    fn injected_fallback_finds_eligible_route_in_both_registration_orders() {
+        let mut ssr_only = injected_rec("/preset/[slug]");
+        ssr_only.prerender = Some(false);
+        let ssg = injected_rec("/preset/owned");
+        // The fixture deliberately has no URL index. In a real session this
+        // literal is normally resolved by its static seed before the fallback.
+        for routes in [vec![ssr_only.clone(), ssg.clone()], vec![ssg, ssr_only]] {
+            let h = injected_harness(
+                InjectedRouteSet::new(routes),
+                html_response("<html><body>eligible</body></html>"),
+            );
+            assert_eq!(
+                h.adapter.render_stale_route("/preset/owned"),
+                LazyRenderOutcome::Rendered { written: true }
+            );
+            assert_eq!(h.hits.load(Ordering::SeqCst), 1);
+            assert_eq!(
+                h.adapter.render_stale_route("/preset/unowned"),
+                LazyRenderOutcome::NoRoute
+            );
+            assert!(!h
+                .html_root
+                .path()
+                .join("preset/unowned/index.html")
+                .exists());
+        }
     }
 
     /// Dynamic catch-all `[...rest]` — one or more segments.

@@ -133,6 +133,7 @@ fn bundler_class_mode_project_ties_emission_and_css_injection() {
         plugin_alias_entries: Vec::new(),
         plugin_virtual_modules: Vec::new(),
         worker_only_routes: None,
+        native_ssr_routes: None,
         bundle_basename: None,
         css_module_class_maps: HashMap::new(),
         mdx_components_file: None,

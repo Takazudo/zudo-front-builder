@@ -162,6 +162,6 @@ Keep these in mind before enabling the flag:
 
 ## How parsing works
 
-Under the hood, the `zfb-content` crate walks the configured directory, parses each file's frontmatter into a metadata-only index, and compiles each entry for the native Rolldown transform/bundle pass. Markdown/MDX entries use the MDX emitter; TSX entries use their source module directly. The generated application embeds the index, registers each compiled entry module lazily by collection and id, and installs a snapshot provider. Embedded V8 executes its `fetch` entry; a body is only prepared — and its module only evaluated when the entry needs the `executable` representation — when a page calls `ctx.content.prepare(ref)`.
+zfb indexes frontmatter metadata in the configured collection roots. The build snapshot carries serialized static documents and lazily loaded executable modules. Dev keeps a live content generation and prepares static bodies on demand. Pages call `ctx.content.prepare(ref)` before rendering a body. See [Content view](../api/get-collection.mdx) for preparation and revision semantics.
 
 See [MDX Components](./mdx-components.mdx) for the rendering side.

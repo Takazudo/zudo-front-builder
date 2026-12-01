@@ -44,8 +44,6 @@ function ResultsTable({ rows }: { rows: { name: string }[] }) {
 
 組み込み属性は HTML と SVG の表記に従います。class、for、readonly、tabindex、viewBox を使います。className、htmlFor、charSet、autoComplete、readOnly、tabIndex、onClick、strokeWidth、dangerouslySetInnerHTML などの React 式の表記は検証に失敗し、書き換えもそのままの出力もされません。対応する HTML または SVG の表記がサポートされていれば、エラーにはその名前が示されます（例: ``use `charset` instead of `charSet` ``）。`onClick` には `on:click` が提示されます。未対応の標準属性は、代替案を示さずにエラーになります。data 属性と ARIA 属性には文字列、数値、真偽値のスカラー値を使えます。ARIA の真偽値は false を含め、対応する文字列として出力されます。
 
-ESLint を使う場合は、ファイル単位に適用する設定を [v3 移行ガイド](../guides/migrating-to-v3.mdx)で確認してください。`eslint-plugin-react` は、これらの HTML 表記を拒否したり自動修正したりすることがあります。
-
 真偽値の HTML 属性は true なら存在し、false なら省略されます。contenteditable などの列挙属性は文字列です。通常の属性では null と undefined は省略されます。サポートされるスカラー属性にはリアクティブな値を使えますが、[フォームガイド](./forms.mdx)のフォーム制御の規則に従います。この規則には、静的な `readonly={true}` または `disabled={true}` を持つテキスト入力と textarea の表示専用バインディングも含まれます。
 
 hidden 属性は真偽値だけを受け付け、until-found は使えません。inert も真偽値です。ランタイムは非表示用の CSS を追加しないため、表示の挙動はページ側のスタイルで指定します。
@@ -57,6 +55,12 @@ hidden 属性は真偽値だけを受け付け、until-found は使えません�
 タグと属性の全一覧、値の分類、オープンエンドの名前パターン、拒否される React 形式の綴りと候補は、[対応する HTML と SVG の語彙](./vocabulary.mdx)を参照してください。
 
 SVG 要素は v1 で定められた次の範囲を使えます。svg、g、path、circle、ellipse、rect、line、polyline、polygon、text、tspan、defs、symbol、use、clipPath、mask、linearGradient、radialGradient、stop、title、desc、foreignObject、pattern、filter、marker、image です。対応する SVG 表記には viewBox、preserveAspectRatio、xlink:href、xml:lang、stroke-width、fill-rule、stroke-linecap があります。svg から SVG 名前空間が始まります。foreignObject 内の子は HTML の規則に従い、その中に svg があれば SVG に戻ります。未対応の SVG タグや属性は名前を示してエラーになります。
+
+### zudo-react JSX の lint
+
+React の ESLint ルールは React のファイルに適用してください。zudo-react でコンパイルするファイルでは `react/no-unknown-property` を無効にし、`class`、`for` などの HTML 表記の警告や自動修正と、`on:click` の警告を避けます。ルールの除外リストは完全一致なので、すべての `on:<event>[:capture]` はカバーできません。自動 JSX 変換を使うこれらのファイルでは `react/jsx-uses-react` と `react/react-in-jsx-scope` も無効にしてください。
+
+flat config では React プリセットの後に、対象ファイルを指定した上書きを置きます。React Hooks と Fast Refresh のプリセットも React ファイルに限定します。[zudo-react の JSX import source](./overview.mdx#jsx-を設定する) を設定して `zfb check` を実行してください。`zfb build` と `zfb dev` のレンダラーも、未対応の表記とソース上の位置を報告します。
 
 ## スタイルとイベント
 
@@ -174,7 +178,7 @@ export function ExternalScript() {
 
 ## 関連ページ
 
-- [概要](./overview.mdx)
+- [概要](./overview.mdx#jsx-を設定する)
 - [リアクティビティ](./reactivity.mdx)
 - [サーバーレンダリング](./server-rendering.mdx)
 - [フォーム](./forms.mdx)

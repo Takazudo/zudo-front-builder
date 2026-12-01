@@ -99,6 +99,8 @@ A `.ts` config without a launcher fails `build()` with an error that names `Serv
 
 </Note>
 
+TypeScript-family plugins (`.ts`, `.tsx`, `.mts`, `.cts`) also need a launcher, including in projects with JSON config. Lower-level embedders supply a `WorkerLauncher` through `zfb_config_loader::LoadOptions::compiler_worker` or pass it to `PluginHost::spawn_with_timeout` or `spawn_with_timeout_and_diagnostic_sink`.
+
 ## Request-extension injection
 
 `ServerBuilder::with_request_extension::<T>(value)` registers a per-process value to be cloned into every incoming request's `http::Extensions` map. The handler reads it via `req.extensions().get::<T>()`:

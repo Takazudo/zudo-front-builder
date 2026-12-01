@@ -367,7 +367,7 @@ With `owned-v1`, add list markers back where the design calls for them; the scaf
 
 ### Differences from Tailwind preflight
 
-The baseline is **Tailwind CSS 4.2.0 preflight vs `owned-v1`**. The earlier recipe migrations were measured in Chromium 147 and 151 and WebKit 26.4. The supplemental #3451 fixture ran in Chromium 151 and WebKit 26.5 at 375px and 1280px; neither matrix is exhaustive. In the measured projects, Tailwind's theme resolves `--default-font-family` from `--font-sans` and `--default-mono-font-family` from `--font-mono`.
+This comparison uses Tailwind CSS 4.2.0 preflight and `owned-v1`. Tailwind resolves its default theme fonts from `--font-sans` and `--font-mono`.
 
 | Selector | Tailwind 4.2.0 preflight | `owned-v1` and effect |
 | --- | --- | --- |
@@ -383,9 +383,9 @@ The baseline is **Tailwind CSS 4.2.0 preflight vs `owned-v1`**. The earlier reci
 | `::file-selector-button` | Borderless, transparent, inherited text styling, 4px end margin, `appearance: button` | No pseudo-element rule; the native bevelled file button remains. |
 | `[hidden]:where(:not([hidden="until-found"]))` | `display: none !important` | Only the UA hidden rule applies; a display utility can make an element with `hidden` visible silently. |
 
-The original **0 differing elements** result was limited to its fixture: it omitted a standalone text input, `abbr[title]`, `progress`, and `:-moz-focusring`. The #3451 fixture found one difference before the common-control rule below: the text input had the UA white background under `owned-v1` and a transparent background under Tailwind. After adding the rule, every standard computed-style property on the fixture elements and both pseudo-elements matched in Chromium 151 and WebKit 26.5 at both widths; all four screenshot pairs were pixel-identical. Chromium also retained a visible keyboard focus ring on the link after tabbing to it. This matrix still does not cover every control, font installation, or platform. A per-element `getComputedStyle` diff does not inspect `::placeholder` or `::file-selector-button`; query each explicitly and compare pixels where appearance matters.
+See the [preflight comparison record](https://github.com/Takazudo/zudo-front-builder/issues/3451) for the fixtures, browser versions, and measured results.
 
-For projects that want these measured preflight behaviors, add the following to authored CSS. Replace the sample font stacks with your project's stacks if they differ. The project must declare `--font-sans` and `--font-mono` in authored CSS, as this block does, or substitute literal stacks at both `font-family` declarations: v3 supplies no implicit theme.
+For projects that want these measured preflight behaviors, add the following to authored CSS. Replace the sample font stacks with your project's stacks if they differ. The project must declare `--font-sans` and `--font-mono` in authored CSS, as this block does, or substitute literal stacks at both `font-family` declarations.
 
 ~~~css
 @layer base {
@@ -597,7 +597,7 @@ Merge the theme properties into the existing authored base layer, retaining its 
 }
 ~~~
 
-Keep the existing base and component layers; wind's prelude establishes their order. The authored `.prose` class remains in the stylesheet and is entered exactly in `authoredClasses`. As described in [Default theme variables](#default-theme-variables), update the old authored `var(--color-neutral-900)` reference to the emitted `var(--zw-color-neutral-900)` token variable when the color token is configured. The configured `accent` token points back to the authored `--color-accent` property, so the theme toggle can continue changing that value. The scaffold reset is `owned-v1`; other projects still default to `none`. These are language and stylesheet changes only; the full ordered project upgrade is in [Migrating to v3](../guides/migrating-to-v3.mdx).
+Keep the existing base and component layers; wind's prelude establishes their order. The authored `.prose` class remains in the stylesheet and is entered exactly in `authoredClasses`. As described in [Default theme variables](#default-theme-variables), update the old authored `var(--color-neutral-900)` reference to the emitted `var(--zw-color-neutral-900)` token variable when the color token is configured. The configured `accent` token points back to the authored `--color-accent` property, so the theme toggle can continue changing that value. The scaffold reset is `owned-v1`; other projects still default to `none`.
 
 The current language is spec 1, revision 14, with 219 catalog entries. The language version/revision, serialized schema version, migration vocabulary revision, and npm package version are separate identifiers. Revision 13 added 13 exact display classes (contents, flow-root, list-item, table, inline-table, and the table caption/cell/column/column-group/footer-group/header-group/row/row-group forms), bringing display to 21, plus appearance-auto and appearance-none. These statics accept no suffix, arbitrary value, token, negative, or slash form.
 

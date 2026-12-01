@@ -130,9 +130,7 @@ custom_domain = true
 
 ### ルートはアダプターのコンテキストからリクエストを読む
 
-zfb 3 では `prerender = false` なルートのデフォルトエクスポートを、受信した `Request` ではなくページの
-**props** で呼び出します。`Request`・ワーカーの `env`・`ExecutionContext` は、代わりにアダプターの
-リクエストごとのコンテキストにまとめて届きます。
+ページのデフォルトエクスポートは props を第 1 引数に、第 2 引数にページコンテキストを受け取ります。このサンプルは Cloudflare の `Request`、`env`、`ExecutionContext` をアダプターのリクエストごとのコンテキストから読み取ります。
 
 ```tsx title="pages/api/summarize.tsx"
 export const prerender = false;

@@ -162,47 +162,7 @@ export default function Header() {
 - **島を含むビルドでは、島のないページもバンドルを読み込みます。** islands の `<script>` は、島マーカーを含まないページも含め、プリレンダリングされるすべてのページの `<head>` に注入されます。そのページではバンドルがマウントするラッパーを見つけないだけです。島がまったくないビルドでは、islands バンドルもタグも出力されません。これは `zfb build` が書き出す HTML についての説明であり、リクエスト時の SSR レスポンスはこのように後処理されません（[Worker 上の SSR](./ssr-on-a-worker.mdx)を参照）。使われている場合、他の client-script 仕組みは引き続き JavaScript を追加できます。
 - **キャッシュの更新は出力バイト列に従います。** エントリのバイト列が変わると、すべてのページが共有する `islands-<hash>.js` の URL が変わります。追加チャンクは独自のコンテンツハッシュとキャッシュエントリを持ち、出力が常に単一ファイルになるわけではありません。
 
-### 共有バンドルの実測ベースライン
-
-共有バンドルのサイズは測定されており、CI で回帰を防いでいます。記録された調査（zfb 3.0.0）では、イベントのみの島を 1 つ持つページが約 50 KB（gzip で約 17 KB）の島の JavaScript を配信していました。現在の契約では、同じページの上限は workspace・packed の両モードとも raw 66,691 / ビルド識別子を正規化した gzip 21,252 バイトです。測定の詳細、ツールチェーンの固定、契約を変更する手順は、メンテナー向けに以下にまとめています。
-
-<Details title="測定の詳細とサイズ契約">
-
-制御された v3 フィクスチャ調査では **JavaScript の削減は行われていません**。当時のバンドルを回帰検出用のベースラインとして記録しています。Darwin arm64 と Linux x64 で、ワークスペース解決と packed パッケージ解決の両方を使い、島なし、イベントのみ、scalar signal、Show/For、modelValue、ブログメニューとテーマ切り替え、JSON API、2 つの島を含むページの 8 ケースを実際のコンシューマーで測定しました。以下は調査時の実際の raw / gzip 合計です。後述する現在の契約はビルド識別子を正規化した gzip を使い、raw と正規化 gzip の許容増加量を 0 にしています。
-
-| フィクスチャ | Darwin workspace raw / gzip | Darwin packed raw / gzip | Linux workspace raw / gzip | Linux packed raw / gzip |
-| --- | ---: | ---: | ---: | ---: |
-| 島なし | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| イベントのみ | 49,830 / 17,004 | 49,892 / 17,027 | 49,830 / 17,003 | 49,892 / 17,030 |
-| scalar signal | 49,838 / 17,009 | 49,900 / 17,037 | 49,838 / 17,005 | 49,900 / 17,036 |
-| Show/For | 49,985 / 17,082 | 50,047 / 17,111 | 49,985 / 17,081 | 50,047 / 17,111 |
-| modelValue | 49,829 / 17,012 | 49,891 / 17,045 | 49,829 / 17,014 | 49,891 / 17,046 |
-| ブログメニューとテーマ切り替え | 50,180 / 17,138 | 50,242 / 17,166 | 50,180 / 17,137 | 50,242 / 17,167 |
-| JSON API | 49,984 / 17,096 | 50,046 / 17,127 | 49,984 / 17,098 | 50,046 / 17,123 |
-| 2 つの島 | 50,106 / 17,103 | 50,168 / 17,132 | 50,106 / 17,098 | 50,168 / 17,134 |
-
-各プラットフォームとモードで各ケースを 2 回ビルドし、出力された dist 全体のファイル一覧を比較しました。記録された島ありケースはそれぞれ entry が 1 つで、後続チャンクはありませんでした。分割が発生した場合、サイズ契約では entry、shared、lazy のすべての JavaScript ファイルを数えます。raw は全ファイルのバイト数の合計です。gzip は各ファイルに node:zlib gzipSync を level 9、mtime 0 で個別に適用してから合計します。HTTP 転送時の圧縮サイズは異なることがあります。
-
-調査時は @takazudo/zfb 3.0.0、Node v24.14.0、zlib 1.3.1-e00f703、esbuild 0.25.12、lockfile の Hono 4.12.25 を固定しています。Darwin のベースラインソースは 897f288c013e24ff4fde01483a55d8a1945fc964 です。Linux x64 のプローブは GitHub Actions health run 36831966429 の PR merge ref afa523768b3de897859521e1bf940179191f50ab（PR head 99726c74a48df1a0658cd6d9f5c494d06d4f2d40）で行われ、Darwin の歴史的コミットでの再実行ではありません。Linux の raw 合計は Darwin と一致しましたが gzip 合計は異なり、実際に生成した islands JavaScript の全ファイルで SHA-256 が異なります。これはプラットフォームごとのサイズベースラインであり、プラットフォーム間のバイト一致や意味的同等性を示すものではありません。Linux の結果は固定ツールチェーンを使った x64 GitHub Actions の 1 回の実行に基づきます。他の Linux アーキテクチャや将来のツールチェーンについては確認していません。
-
-現在の契約は調査時から更新されています。どちらも schema version 4 で、esbuild の代わりに組み込みバンドラー `rolldown-24bc2d0` を記録し、調査時と同じ Node・zlib・Hono のバージョンを使います。メトリックは `gzip-identity-normalized` version 2 です。予算を比較するときにビルド識別子の差を正規化し、実際の gzip 合計は上限ではなく証跡として残します。正確な上限値は契約ファイルにあります。イベントのみのページは、両プラットフォームの両モードとも raw 66,691 / 正規化 gzip 21,252 バイトが上限で、許容増加量は 0 です。
-
-| 契約 | パッケージバージョン | ネイティブ実行の証跡 |
-| --- | --- | --- |
-| Darwin arm64: `research/v3-island-size/decision.json` | 6.0.0 | ソース `d9d64630c9336d68bab2b8374305b93e563cd1af` でのローカルネイティブ実行。5.2.2 から `release-bump` で再固定。証明書では所有者による本採用の承認は保留中 |
-| Linux x64: `decision-linux-x64.json` | 6.0.1 | GitHub Actions health run `42700776335`、job `129444651875`。PR merge source は `b21dba5d8d0c905b33d0baeb4c046b58ab4b913a`（probe head は `5c5acb10c9c4e812fe7e95fed8ef49f954229eb2`）。6.0.0 から `release-bump` で再固定 |
-
-各ネイティブ実行では、8 ケースの workspace・packed マトリクスをそれぞれ 2 回ビルドし、各モード内で dist 全体のファイル一覧とバイトが一致しました。これらの遷移で raw と正規化 gzip の合計は変わらず、実際の gzip 合計の一部は変わりました。合計が等しくても生成コードのバイト一致は証明できません。Darwin のサイズ契約にはネイティブの 6.0.0 生成系が記録されていますが、証明書では所有者による本採用の承認は保留中です。Darwin 上の 6.0.1 や現在の head のサイズ確認を証明するものではありません。Linux の 6.0.1 の証跡や保存済みバイトの再生は、対応する Darwin のネイティブ実行の代わりにはなりません。以前の Darwin 5.2.2 と Linux 6.0.0 の証跡は契約履歴に残っています。他のプラットフォーム、ツールチェーン、ソースリビジョンはこれらの証跡の対象外です。
-
-契約はレビュー済みの遷移を通してのみ変わります。契約が承認していない形で `Cargo.lock` が変わると、`health.yml` の island-size チェックは失敗し続けます。新しいネイティブ証拠を集め、影響する契約を再固定（`--stage` のあと `--apply`）するまで解消しません。Linux x64 の証拠は GitHub Actions のアーティファクトから取ります。Darwin arm64 では対応するネイティブ実行が必要です。ワークフローは引き続き利用でき、通常は[ローカルのネイティブ証跡ポリシー](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/LOCAL-NATIVE-EVIDENCE.md)に従って所有者の Mac で収集します。ローカルアダプターが受け付けるのは、`bundler-backend` や `release-bump` を含む、同ポリシーのレビュー済み遷移プロファイルだけであり、対応する証明書と保存済みバンドルが必要です。ステージ済み契約の適用には、所有者による別途の許可が必要です。どちらの証跡経路も、それだけで上限値や許容量を変えることはありません。
-
-2 つの実測マトリクスを再現するコマンドは、リポジトリの[測定と再実行の README](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/README.md)を参照してください。ガードは Darwin arm64 では `decision.json`、Linux x64 では `decision-linux-x64.json` を選び、未対応ホストや異なるプラットフォームの測定結果を拒否します。両方の実行後、保存したファイルを選択された契約と照合します。
-
-```sh
-node research/v3-island-size/check-budget.mjs --workspace "$ZFB_SIZE_OUT/real-workspace/measurement.json" --packed "$ZFB_SIZE_OUT/real-packed/measurement.json"
-```
-
-</Details>
+島のビルドサイズはプラットフォームごとのフィクスチャで検証します。契約、過去の測定値、再現手順は [サイズ検証の記録](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/README.md)にあります。
 
 ## 単一のランタイム
 
@@ -432,83 +392,13 @@ import { panelComponents } from "../../components/panel-components";
 
 map module はページから到達可能である必要があります。Fragment は DOM 要素を追加せず、具体的な Island をスキャナーから見える形にします。`function IslandWrapper({ children }) { return children ?? null; }` のような plain SSR passthrough は通常の server rendering です。map key が `Island` だからといって SDK Island boundary にはなりません。map と wrapper は server 側に留まり、island prop としてシリアライズされません。
 
-ロックされた acceptance fixture で移行全体を確認します。有効な行には marker が 1 つあり、stateful button が動作します。抑制された行にはページ marker と activation がありません。
-
-| Fixture | ページ marker と操作 |
-| --- | --- |
-| `factory-static-spread` | `FactoryCounter` が 1 つ。counter 0 → 1 |
-| `factory-composition-default` | `DefaultPanel` が 1 つ。default panel 0 → 1 |
-| `factory-composition-host-override` | `HostPanel` が 1 つ、default なし。host panel 0 → 1 |
-| `factory-composition-settings-disabled` | marker、feature button、mounted 属性、activation、feature shim なし |
-| `factory-composition-default-suppressed` | host なしで marker と activation なし |
-| `factory-composition-host-with-default-suppressed` | `HostPanel` が 1 つ、default なし。host panel 0 → 1 |
-| `factory-map-default` | `DefaultPanel` が 1 つ。default panel 0 → 1 |
-| `factory-map-host-override` | `HostPanel` が 1 つ、default なし。host panel 0 → 1 |
-| `factory-map-settings-disabled` | marker、feature button、mounted 属性、activation、feature shim なし |
-
-negative scanner／SSR fixture の名前も維持します: `factory-spread`、`factory-nullish`、`factory-escape`、`dynamic-child`、`factory-spread-mutated`、`factory-spread-nested`、`factory-spread-proto`、`factory-function-json-prop`、`factory-map-opaque`、`factory-map-forwarding-opaque`、`factory-map-opaque-shorthand` です。最初の 4 件は既存の拒否 control で、追加した spread／map case は mutation、nested spread、prototype key、function JSON prop、bare-return wrapper、汎用転送、shorthand 格納を扱います。JSON prop の例は scanner 成功後の SSR で失敗します。
-
-設定で描画を無効にしても、静的に発見されたターゲットが build-wide registry に残る場合があります。ページ marker の検査対象は描画された route であり、静的ターゲットが registry から消えることではありません。新しい行を加えても既存の root と `/host-override/` の route check を維持してください。
+描画を無効にしたターゲットでも、静的に発見されていればビルドのレジストリに残る場合があります。ページにマーカーが出なければ、そのページでターゲットの島は起動しません。
 
 衝突診断で別々のターゲット関数が示されたら、どちらかの定義元の関数名を変更するか、意図しない定義を解決している import またはパッケージ export を修正します。import と re-export の alias でもマーカーは変わりません。スキャナーは `displayName` ではなく、定義元の関数名を使います。サーバーレンダリング時、`displayName` は未設定か関数名と一致している必要があります。一致しない値でターゲット名を変更することはできず、zfb は `ZR_ISLAND_IDENTITY` で失敗します。default target に安定した名前が必要なら `export default function Counter() { ... }` の形にします。
 
-v3.2.0 以降は、同じパッケージ内の二つの定義や、パッケージのファイルとそれをバイト単位で同一にステージングしたコピーも別々のターゲットとして扱われ、この診断で失敗します。移行方法は[パッケージ内で重複する島の定義](../guides/migrating-to-v3.mdx#パッケージ内で重複する島の定義)を参照してください。
+パッケージ内の二つの定義や、パッケージとそのソースを複製したステージング済みファイルは別々のターゲットです。同じマーカー名を使うと衝突します。各境界が同じ定義をインポートするか、ステージ側でパッケージの定義を再エクスポートしてください。別のコンポーネントであれば定義名を変えてください。
 
-同梱の `basic-blog` テンプレートにある `components/theme-toggle.tsx` は、典型的な実例であり、このテンプレート唯一の島でもあります。`localStorage` と `matchMedia` を読み取り、signal で自身の状態を管理し、アクティブなテーマを `document.documentElement.dataset.theme` にミラーします。鍵となるパターンは、初回ペイントでは決定論的で SSR セーフなデフォルトをレンダリングし、ブラウザー専用の読み取りは DOM の確定後に行います。以下はパターンを示す簡略版です。同梱のテンプレートはアイコンに `Show` を使い、ユーティリティクラスと SVG のマークアップも含みます。
-
-```tsx
-"use client";
-
-import { computed, getScope, signal } from "@takazudo/zfb/zudo-react";
-
-type Theme = "light" | "dark";
-
-export default function ThemeToggle() {
-  const theme = signal<Theme>("light");
-  const scope = getScope();
-  const isDark = computed(() => theme.value === "dark");
-  const next = computed(() => isDark.value ? "light" : "dark");
-  const ariaLabel = computed(() => `Switch to ${next.value} mode`);
-
-  scope.onActivate(() => {
-    try {
-      const saved = window.localStorage.getItem("theme");
-      if (saved === "light" || saved === "dark") {
-        theme.value = saved;
-        return;
-      }
-    } catch {
-      // Storage may be unavailable; use the system preference.
-    }
-    if (typeof window.matchMedia === "function") {
-      theme.value = window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-    }
-  });
-
-  scope.effect(() => {
-    const activeTheme = theme.value;
-    document.documentElement.dataset.theme = activeTheme;
-    try {
-      window.localStorage.setItem("theme", activeTheme);
-    } catch {
-      // The document theme still updates when storage is unavailable.
-    }
-  });
-
-  return (
-    <button
-      type="button"
-      aria-pressed={isDark}
-      aria-label={ariaLabel}
-      on:click={() => { theme.value = next.value; }}
-    >
-      {next} mode
-    </button>
-  );
-}
-```
+同梱の `basic-blog` テンプレートの `components/theme-toggle.tsx` は、SSR とクライアントで決定論的な初期値を使い、DOM の確定後に `onActivate` で `localStorage` と `matchMedia` を読みます。
 
 ## サードパーティウィジェットの埋め込み
 
@@ -692,8 +582,6 @@ const pages = import.meta.glob("./items/*.tsx", { eager: true });
 | `"use client"` 島から推移的にインポートされるモジュール | あり（上記と同じ制約）。島の import グラフに含まれ、展開済みの実体あるシャドウコピーファイルとして書き出される場合 |
 | 別の島到達可能な glob にマッチしたことでだけ到達するファイル（raw-mirrored な glob ターゲット、またはサブツリー内の companion ファイル） | **なし** — 後述の「サポートされない形式」を参照 |
 | `*.client.{ts,tsx,js,jsx}` [クライアントスクリプト](../guides/client-scripts.mdx)（およびそれがインポートするもの） | **なし** — 後述の「クライアントスクリプト」を参照 |
-
-島側のサポートはサーバー側より新しいものです。以前のリリースでは、島から到達可能な *あらゆる* `import.meta.glob`（サポートされる eager + 文字列リテラル形式であっても）がハードなビルドエラーでした。現在の islands ビルドは、サポートされる各 glob 呼び出しをあらかじめ展開した状態で、島から到達可能なソースツリーの一時的なシャドウコピーを実体化します。これは SSR バンドラーがサーバー専用モジュールに対して使っているのと同じ手法です。（経緯: 応急処置のエラーは issue #1387、島側のサポートは #1404、SSR 側の手法は #665/#670 によるものです。）
 
 重要な境界が 1 つあります。シャドウは、島から到達可能な各 glob モジュールのディレクトリ配下も raw-mirror し、glob にマッチしたターゲットファイルをバンドラーが読めるようにします。しかしそれらの raw-mirrored なターゲット／サブツリー内ファイルは再帰的には展開されません。その中にさらに `import.meta.glob(...)` がある場合、zfb は未展開の Vite 専用マクロをブラウザへ配信する代わりに拒否します。同じファイルが通常の import によって島のグラフにも含まれているなら、そのファイルは展開済みの実体あるシャドウコピーになり、サポートされる glob は引き続き動作します。
 

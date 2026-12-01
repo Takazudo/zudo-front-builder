@@ -367,7 +367,7 @@ Tailwind の `--text-<n>` と `--text-<n>--line-height` は、同じキーと `s
 
 ### Tailwind preflight との違い
 
-比較の基準は **Tailwind CSS 4.2.0 の preflight と `owned-v1`** です。先行するレシピ移行では Chromium 147・151 と WebKit 26.4 で測定しました。追加の #3451 フィクスチャは Chromium 151 と WebKit 26.5 で、375px と 1280px の幅を使って確認しました。いずれも網羅的なマトリクスではありません。測定したプロジェクトでは、Tailwind のテーマは `--default-font-family` を `--font-sans` から、`--default-mono-font-family` を `--font-mono` から解決します。
+比較対象は Tailwind CSS 4.2.0 の preflight と `owned-v1` です。Tailwind のテーマは `--font-sans` と `--font-mono` から既定のフォントを解決します。
 
 | セレクタ | Tailwind 4.2.0 preflight | `owned-v1` と影響 |
 | --- | --- | --- |
@@ -383,7 +383,7 @@ Tailwind の `--text-<n>` と `--text-<n>--line-height` は、同じキーと `s
 | `::file-selector-button` | 境界線と背景のない、文字のスタイルを継承する表示。右方向に 4px の余白があり、`appearance: button` | 疑似要素のルールなし。ネイティブの立体的なファイル選択ボタンが残ります。 |
 | `[hidden]:where(:not([hidden="until-found"]))` | `display: none !important` | ブラウザー標準の hidden ルールのみ。`hidden` 属性の付いた要素が display ユーティリティで意図せず表示されることがあります。 |
 
-元の **差分 0 要素** という結果は、そのフィクスチャの範囲内でした。元のフィクスチャには単独の text input がなく、`abbr[title]`、`progress`、`:-moz-focusring` も調べていません。#3451 のフィクスチャでは、下記の共通フォーム部品ルールを追加する前に、`owned-v1` の text input がブラウザー標準の白い背景を保ち、Tailwind では透明になる差が見つかりました。ルール追加後は Chromium 151 と WebKit 26.5 の両方で、両方の幅における全要素の標準 computed style と2つの疑似要素が一致しました。4組のスクリーンショットもピクセル単位で同一でした。Chromium ではリンクまで Tab キーで移動した後も、キーボードフォーカスリングが表示されました。この測定範囲はすべてのフォーム部品、フォント、プラットフォームを網羅するものではありません。要素ごとの `getComputedStyle` の差分には `::placeholder` と `::file-selector-button` は現れないため、疑似要素を明示して取得し、見た目が重要ならピクセルも比較してください。
+検証ブラウザー、フィクスチャ、計測結果は [preflight 比較の記録](https://github.com/Takazudo/zudo-front-builder/issues/3451) を参照してください。
 
 測定された preflight の振る舞いを戻したい場合は、次の CSS を手書きのスタイルシートに追加します。プロジェクトのフォントが異なる場合、例のスタックを置き換えてください。v3 に暗黙のテーマはありません。したがって、この例のように `--font-sans` と `--font-mono` を手書き CSS で宣言するか、両方の `font-family` にリテラルのスタックを指定する必要があります。
 
@@ -597,7 +597,7 @@ export default defineConfig({
 }
 ~~~
 
-既存の base と components レイヤーは残します。wind の前置きが順序を定めます。手書きの `.prose` クラスはスタイルシートに残し、`authoredClasses` に完全な名前を登録します。[デフォルトテーマ変数](#デフォルトテーマ変数)で説明したように、色トークンが設定されているなら、手書き CSS 内の旧 `var(--color-neutral-900)` 参照を出力されるトークン変数 `var(--zw-color-neutral-900)` に更新します。設定済みの `accent` トークンは手書きの `--color-accent` を参照するため、テーマ切り替えでは引き続きその値を変更できます。スキャフォールドは `owned-v1` リセットを使いますが、ほかのプロジェクトのデフォルトは `none` です。ここで扱うのは言語とスタイルシートの変更です。プロジェクト全体の移行順序は[v3 への移行](../guides/migrating-to-v3.mdx)を参照してください。
+既存の base と components レイヤーは残します。wind の前置きが順序を定めます。手書きの `.prose` クラスはスタイルシートに残し、`authoredClasses` に完全な名前を登録します。[デフォルトテーマ変数](#デフォルトテーマ変数)で説明したように、色トークンが設定されているなら、手書き CSS 内の旧 `var(--color-neutral-900)` 参照を出力されるトークン変数 `var(--zw-color-neutral-900)` に更新します。設定済みの `accent` トークンは手書きの `--color-accent` を参照するため、テーマ切り替えでは引き続きその値を変更できます。スキャフォールドは `owned-v1` リセットを使いますが、ほかのプロジェクトのデフォルトは `none` です。ここで扱うのは言語とスタイルシートの変更です。プロジェクト全体の移行順序は
 
 現在の言語は spec 1、revision 14 で、カタログは 219 項目です。言語のバージョン／リビジョン、シリアライズされたスキーマのバージョン、移行語彙のリビジョン、npm パッケージのバージョンは別の識別子です。リビジョン 13 は固定 display クラスを 13 個（contents、flow-root、list-item、table、inline-table、および table-caption／cell／column／column-group／footer-group／header-group／row／row-group）追加し、display は計 21 個になりました。appearance-auto と appearance-none も追加しました。これらの固定形は接尾辞、任意値、トークン、負数、スラッシュ形式を受け付けません。
 

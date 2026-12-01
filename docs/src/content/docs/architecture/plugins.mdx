@@ -13,31 +13,11 @@ The plugin host boots for every command that can actually run plugin code — `z
 
 ## When you actually need a plugin
 
-Reach for a plugin when you need one of the four capabilities that `setup` provides — the same four the sections below document. If none of these apply, a plain script is the right tool instead (see [When you don't — write a recipe](#when-you-don-t-—-write-a-recipe) below). For the broader engine-vs-script mental model, see [Design Philosophy](./design-philosophy.mdx).
-
-- **Virtual module backing a synthetic data source.** If your pages need to `import` from a specifier that has no real file on disk — a metadata DB, a content index, a generated config blob — `addVirtualModule` is the only way to inject that source into the module graph. Example: `import metadata from "virtual:metadata-db"` across every page. If the loader derives that source from real files, name them in the registration's `watchFiles` option so `zfb dev` re-runs the loader when they change.
-- **Plugin-provided exact aliases.** `addAlias` registers an exact-match import rewrite for page and browser bundling. Project `tsconfig.json` `paths` mappings also affect runtime bundling: zfb resolves and rebases them into the staged build configuration. Use `addAlias` when a plugin needs to provide an exact alias; it is not required for every runtime alias. User tsconfig mappings take priority over matching plugin registrations.
-- **Injected page route that lives outside `pages/`.** `injectRoute` registers an ESM page module under a URL pattern. Entrypoints can be source TSX/TS modules or compiled ESM `.js` modules published by a package. In build and dev, the page pipeline renders matching static and dynamic injected routes. Gate the call on `command === "dev"` only when the route is truly dev-only.
-- **Package-owned client entry.** `addClientEntry` registers a `*.client.{ts,tsx,js,jsx}` side-effect entry that should be bundled with the project's client scripts.
-
-For responses that are not pages, use the separate `devMiddleware` hook (or its preview counterpart, `previewMiddleware` — see below): a JSON API endpoint, a hot-reload bridge, an upload handler. No JSX pipeline, no page renderer — just a function returning `{ status, headers, body }`.
+Use a plugin to register virtual modules, exact aliases, page routes, client entries, or HTTP middleware with the engine. A standalone script can handle tasks that only read inputs or finished build files.
 
 ## The five hooks
 
-```ts
-import { definePlugin } from "@takazudo/zfb/plugins";
-
-export default definePlugin({
-  name: "my-plugin",
-  setup?(ctx) {},            // #255 — runs once at host boot, before preBuild
-  preBuild?(ctx) {},         // file-generation work before the bundler / renderer
-  postBuild?(ctx) {},        // finalisation after dist/ has been written
-  devMiddleware?(ctx) {},    // per-request HTTP handlers in `zfb dev`
-  previewMiddleware?(ctx) {},// per-request HTTP handlers in `zfb preview` (static mode, #1542)
-});
-```
-
-Hooks run sequentially in the order plugins appear in `zfb.config.ts`'s `plugins` array. A throw in any hook aborts the build (or the dev/preview boot) and surfaces the plugin name + the hook that threw in the error banner.
+See [definePlugin](../api/define-plugin.mdx) for hook signatures and timing. Plugins run in config array order. A thrown hook aborts build or server startup and reports the plugin and hook.
 
 ## Logging from a plugin
 
@@ -96,8 +76,6 @@ A plugin `name` entry with extension `.ts`, `.tsx`, `.mts`, or `.cts` is compile
 
 `.js`, `.mjs`, and `.cjs` entries are unaffected — they load exactly as before, with no bundling step. A bare package specifier (e.g. `name: "@acme/my-plugin"`) is bundled only if that package's `exports`/`main` resolves to a `.ts`-family file, which in practice is almost never the case for a published package.
 
-**The `tsx`/`esm/api` register/unregister-per-hook loader shim workaround is no longer needed** for `.ts` plugin entries — bundling replaces it outright.
-
 ### Remaining limits
 
 - A `.js`/`.mjs` entry that itself imports a `.ts` neighbour is **not** bundled — only the entry's own extension gates bundling. That import keeps today's plain-Node behavior: it works only for strip-only-compatible TypeScript syntax on a new enough Node, and never resolves under `node_modules`. If you hit this, rename the entry itself to `.ts`.
@@ -105,7 +83,7 @@ A plugin `name` entry with extension `.ts`, `.tsx`, `.mts`, or `.cts` is compile
 
 ### Node version floor
 
-Plugin compilation targets `node22`. As a consequence, `.ts` plugin entries no longer depend on Node's built-in type stripping at all — closing the Node 22.0–22.17 cliff as a type-stripping problem. The Node 22.17.0 verification (sibling `.js`→`.ts` resolution, `enum`/`namespace`/parameter properties, a `.tsx` import, and a tsconfig `paths` alias all ran correctly from the bundled output; an `esnext` target was disproven there via a `using`-declaration counterexample) was made with the earlier esbuild-based bundler. Nothing here is an execution test on Node 22.0 itself — the 22.0 floor rests on the compiler's `node22` downleveling, not on a test run against that exact Node version.
+The TypeScript plugin bundle targets `node22` and needs no runtime type stripping. See [Installation](../getting-started/installation.mdx) for the Node requirement of the npm distribution.
 
 ### JSX in `.tsx` plugin entries
 
@@ -493,74 +471,7 @@ See [`ZfbPreviewMiddlewareContext`](https://github.com/Takazudo/zudo-front-build
 
 ## Worked example: `virtual:metadata-db`
 
-A plugin that builds a metadata index and exposes it as a virtual module. Pages can then `import metadata from "virtual:metadata-db"` without zfb knowing anything about the index format.
-
-```ts
-// plugins/metadata-db.ts
-import { definePlugin } from "@takazudo/zfb/plugins";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-
-export default definePlugin({
-  name: "metadata-db",
-  setup({ projectRoot, addVirtualModule }) {
-    addVirtualModule("virtual:metadata-db", () => {
-      const dir = join(projectRoot, "src/content/docs");
-      const entries = readdirSync(dir, { recursive: true })
-        .filter((p) => typeof p === "string" && p.endsWith(".mdx"))
-        .map((relPath) => {
-          const body = readFileSync(join(dir, relPath as string), "utf-8");
-          // ... parse frontmatter, compute slug, etc.
-          return { slug: relPath, title: "...", description: "..." };
-        });
-      return `export default ${JSON.stringify(entries)}`;
-    });
-  },
-});
-```
-
-```ts
-// zfb.config.ts
-import { defineConfig } from "zfb/config";
-
-export default defineConfig({
-  plugins: [{ name: "./plugins/metadata-db.ts" }],
-});
-```
-
-```tsx
-// pages/index.tsx
-import metadata from "virtual:metadata-db";
-export default function Home() {
-  return (
-    <ul>
-      {metadata.map((m) => (
-        <li key={m.slug}><a href={`/${m.slug}`}>{m.title}</a></li>
-      ))}
-    </ul>
-  );
-}
-```
-
-The loader runs once at the start of `zfb build`; the bundler caches the result and every `import` of `virtual:metadata-db` sees the same source. On the next `zfb build` the loader runs again — there is no on-disk cache between builds.
-
-Under `zfb dev` that same memo means editing one of those `.mdx` files leaves `virtual:metadata-db` exporting the index built at boot. Declare the directory the loader walks to make the index track its inputs:
-
-```ts
-setup({ projectRoot, addVirtualModule }) {
-  const dir = join(projectRoot, "src/content/docs");
-
-  addVirtualModule(
-    "virtual:metadata-db",
-    () => {
-      // ... same body as above: walk `dir` on every run
-    },
-    { watchDirectories: [{ path: dir, include: ["**/*.mdx"] }] },
-  );
-}
-```
-
-Editing, adding, deleting or renaming any `.mdx` file below `dir` now re-runs the loader, and so does creating or removing a subdirectory.
+When a virtual module indexes metadata from a directory, register the directory in `watchDirectories` as shown in [Watching directories](#setup-—-register-virtual-modules-aliases-injected-routes-and-client-entries-watching-directories). If the page only needs zfb collection metadata, use [`ctx.content.list()`](../api/get-collection.mdx).
 
 ## Conflict-detection summary
 
@@ -575,14 +486,7 @@ When setup registrations clash or are invalid, zfb aborts the build/dev with one
 
 ## When you don't — write a recipe
 
-Not everything that runs at build time needs a plugin. If your task doesn't require `setup`-level capabilities (no virtual module, no alias, no injected route, no client entry) or dev middleware, a plain Node.js script in `scripts/` wired into `pnpm build` is simpler, easier to test in isolation, and less coupled to zfb's internals. The [Design Philosophy](./design-philosophy.mdx) and [Engine vs Framework](./engine-vs-framework.mdx) pages explain the broader principle.
-
-Common candidates that do not need a plugin:
-
-- **Sitemap generation.** `postBuild` gives you `ctx.routes` — but you can read the same `dist/` tree from a standalone script. No module graph access needed; wire it into `pnpm build`.
-- **OGP image emission.** Rendering open-graph images from page metadata is a pure data-in / image-out transform. A standalone script that reads built HTML or a JSON manifest and calls a canvas/puppeteer/satori pipeline needs no plugin hook; wire it into `pnpm build`.
-- **Search-index builds.** Tools like Pagefind or Lunr crawl the finished `dist/` tree. They need no access to zfb internals — just a path to the output directory; wire it into `pnpm build`.
-- **Build-end manifests.** If you need a custom JSON manifest (asset list, version map, route catalog) derived from the emitted files, a script that reads `dist/` after the build is self-contained; wire it into `pnpm build`.
+Use a standalone script after `pnpm build` for work that only needs finished files, such as a search index or Open Graph images.
 
 ## See also
 

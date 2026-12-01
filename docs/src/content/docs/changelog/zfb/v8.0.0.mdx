@@ -9,7 +9,7 @@ Released: 2026-11-29
 
 ## Breaking Changes
 
-- Replace the global content helpers with the content view. `@takazudo/zfb/content` no longer exports `getCollection`, `getEntry`, `setContentSnapshot` / `getContentSnapshot`, the `Snapshot` types or `CollectionEntry`. Pages read collections from `ctx.content` (`list`, `get`, `prepare`, `readSource`); entries are identified by `id` instead of `slug`, bodies are prepared explicitly, and `getStaticProps` now runs for static and dynamic routes and must return `{ props }`. The `@takazudo/zfb-runtime` `./snapshot` subpath is removed too. There is no compatibility mode or deprecated alias; see [Migrating to the content view](../../guides/migrating-to-content-view.mdx) (b73439d2f, e0bba1788).
+- Replace the global content helpers with the content view. `@takazudo/zfb/content` no longer exports `getCollection`, `getEntry`, `setContentSnapshot` / `getContentSnapshot`, the `Snapshot` types or `CollectionEntry`. Pages read collections from `ctx.content` (`list`, `get`, `prepare`, `readSource`); entries are identified by `id` instead of `slug`, bodies are prepared explicitly, and `getStaticProps` now runs for static and dynamic routes and must return `{ props }`. The `@takazudo/zfb-runtime` `./snapshot` subpath is removed too. There is no compatibility mode or deprecated alias; see [Content view](../../api/get-collection.mdx) (b73439d2f, e0bba1788).
 
 ## Features
 

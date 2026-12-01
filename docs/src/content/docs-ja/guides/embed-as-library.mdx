@@ -98,6 +98,8 @@ let server = Server::builder()
 
 </Note>
 
+TypeScript 系（`.ts`、`.tsx`、`.mts`、`.cts`）のプラグインを読み込む場合も、設定が JSON でもランチャーが必要です。下位 API では `zfb_config_loader::LoadOptions::compiler_worker` か、`PluginHost::spawn_with_timeout` または `spawn_with_timeout_and_diagnostic_sink` に `WorkerLauncher` を渡します。
+
 ## リクエスト拡張の注入
 
 `ServerBuilder::with_request_extension::<T>(value)` は、受信するすべてのリクエストの `http::Extensions` マップにクローンされるプロセス単位の値を登録します。ハンドラは `req.extensions().get::<T>()` でそれを読みます:

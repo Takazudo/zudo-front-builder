@@ -611,6 +611,11 @@ pub struct BundlerInput {
     ///   access.
     pub worker_only_routes: Option<std::collections::BTreeSet<String>>,
 
+    /// CLI-classified Hono route keys that can run at request time. Full
+    /// native bundles share a router between SSG and dev SSR. Deployed
+    /// Workers already contain just the SSR routes.
+    pub native_ssr_routes: Option<BTreeSet<String>>,
+
     /// Filename (not full path) of the emitted bundle inside [`Self::outdir`].
     /// `None` defaults to `"bundle.mjs"` for backward compatibility.
     ///
@@ -827,6 +832,7 @@ impl BundlerInput {
             plugin_alias_entries: Vec::new(),
             plugin_virtual_modules: Vec::new(),
             worker_only_routes: None,
+            native_ssr_routes: None,
             bundle_basename: None,
             css_module_class_maps: HashMap::new(),
             mdx_components_file: None,
@@ -6664,6 +6670,7 @@ pub fn bundle_with_session(
                 input.mode,
                 input.dev_trailing_slash_dispatch,
             ),
+            native_ssr_routes: input.native_ssr_routes.as_ref(),
             ssr_assets: entry_ssr_assets(input.mode, input.ssr_assets.as_deref()),
         },
     )
@@ -14756,6 +14763,7 @@ struct EntryModuleInputs<'a> {
     /// Emit `devTrailingSlashDispatch: true` in the `createPageRouter` call
     /// (#4750). Only ever `true` for a Development bundle.
     dev_trailing_slash_dispatch: bool,
+    native_ssr_routes: Option<&'a BTreeSet<String>>,
     /// Finalized asset record passed as `assets: { assets: [...] }` to
     /// `createPageRouter` (#4887). `None` or empty → omitted entirely.
     ssr_assets: Option<&'a [crate::pipeline::FinalizedAsset]>,
@@ -15177,6 +15185,14 @@ fn write_entry_module(
     if inputs.dev_trailing_slash_dispatch {
         src.push_str("  devTrailingSlashDispatch: true,\n");
     }
+    if let Some(routes) = inputs.native_ssr_routes.filter(|routes| !routes.is_empty()) {
+        writeln!(
+            &mut src,
+            "  nativeSsrRoutes: {},",
+            serde_json::to_string(routes).expect("native SSR route keys serialize"),
+        )
+        .unwrap();
+    }
     if let Some(assets) = inputs.ssr_assets.filter(|a| !a.is_empty()) {
         writeln!(
             &mut src,
@@ -15364,7 +15380,7 @@ pub(crate) fn render_md_page_shell(
 ///
 /// Leading `/` and the overall shape of the route are preserved.
 /// Non-bracket segments (e.g. `blog`, `page`) are left as-is.
-pub(crate) fn bracket_to_hono(route: &str) -> String {
+pub fn bracket_to_hono(route: &str) -> String {
     // Collect non-empty segments from the route and transform each.
     // We split on '/' and skip empty parts (produced by the leading
     // slash and by the `/` root route which splits to ["", ""]).
@@ -19444,6 +19460,7 @@ mod tests {
             plugin_alias_entries: Vec::new(),
             plugin_virtual_modules: Vec::new(),
             worker_only_routes: None,
+            native_ssr_routes: None,
             bundle_basename: None,
             css_module_class_maps: HashMap::new(),
             mdx_components_file: None,
@@ -19577,6 +19594,7 @@ mod tests {
                     mdx_components_import_spec: None,
                     base_prefix: None,
                     dev_trailing_slash_dispatch: flag,
+                    native_ssr_routes: None,
                     ssr_assets: None,
                 },
             )
@@ -19628,6 +19646,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -19737,6 +19756,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -19836,6 +19856,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -19893,6 +19914,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -19938,6 +19960,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -19993,6 +20016,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -20045,6 +20069,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -20080,6 +20105,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -20132,6 +20158,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -20167,6 +20194,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -20219,6 +20247,7 @@ mod tests {
             mdx_components_import_spec: None,
             base_prefix: Some(""),
             dev_trailing_slash_dispatch: false,
+            native_ssr_routes: None,
             ssr_assets: None,
         };
         write_entry_module(&off, &[], &inputs(false)).unwrap();
@@ -20262,8 +20291,27 @@ mod tests {
             mdx_components_import_spec: None,
             base_prefix,
             dev_trailing_slash_dispatch: false,
+            native_ssr_routes: None,
             ssr_assets: None,
         }
+    }
+
+    #[test]
+    fn native_router_uses_cli_classified_hono_keys() {
+        let tmp = tempfile::tempdir().unwrap();
+        let routes = BTreeSet::from(["/api/:id".into(), "/docs/:rest{.+}".into()]);
+        let mut inputs = base_entry_inputs(None);
+        write_entry_module(tmp.path(), &[], &inputs).unwrap();
+        let entry = tmp.path().join(SHADOW_ENTRY_FILENAME);
+        assert!(!fs::read_to_string(&entry)
+            .unwrap()
+            .contains("nativeSsrRoutes"));
+
+        inputs.native_ssr_routes = Some(&routes);
+        write_entry_module(tmp.path(), &[], &inputs).unwrap();
+        assert!(fs::read_to_string(entry)
+            .unwrap()
+            .contains(r#"nativeSsrRoutes: ["/api/:id","/docs/:rest{.+}"],"#));
     }
 
     fn one_page_route() -> Vec<RouteEntry> {
@@ -20554,6 +20602,7 @@ mod tests {
                 mdx_components_import_spec: Some("./mdx-components.tsx"),
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -20613,6 +20662,7 @@ mod tests {
                 mdx_components_import_spec: Some("./mdx-components.tsx"),
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -20652,6 +20702,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -20698,6 +20749,7 @@ mod tests {
                 mdx_components_import_spec: Some("./mdx-components.tsx"),
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -21013,6 +21065,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -24824,6 +24877,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -24857,6 +24911,7 @@ mod tests {
                 mdx_components_import_spec: None,
                 base_prefix: None,
                 dev_trailing_slash_dispatch: false,
+                native_ssr_routes: None,
                 ssr_assets: None,
             },
         )
@@ -25903,6 +25958,7 @@ mod tests {
             plugin_alias_entries: Vec::new(),
             plugin_virtual_modules: Vec::new(),
             worker_only_routes: None,
+            native_ssr_routes: None,
             bundle_basename: None,
             css_module_class_maps: HashMap::new(),
             mdx_components_file: None,

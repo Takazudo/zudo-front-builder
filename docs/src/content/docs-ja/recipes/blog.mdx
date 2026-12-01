@@ -68,64 +68,15 @@ category: Recipes
 
 ### 4 つのルートファイルから 14 ページ
 
-ページ数はビルド設定ではなく、それぞれの `paths()` が返すものから決まります。追いかける価値のある部分です。
-
-`pages/index.tsx` は静的ルートなので 1 ページ。`pages/blog/[slug].tsx` は記事 1 本につき 1 エントリを返すので、記事 5 本で 5 ページ。`pages/tags/[tag].tsx` は各記事の `tags` フロントマターを `Map<string, EntryMeta<BlogFrontmatter>[]>` に集約し、キーごとに 1 ページを出力します。5 本の記事が言及しているタグは `deploy`、`framework`、`intro`、`perf`、`ssr`、`tooling` の 6 つなので 6 ページです。
-
-残る 2 ページはページネーション付き一覧で、計算は [`paginate()`](/ja/docs/api/paginate) が引き受けます。その戻り値が**そのまま** `paths()` の戻り値になり、間に変換処理を挟む必要はありません。
-
-```tsx title="pages/blog/page/[page].tsx"
-import type { PathsContext } from "@takazudo/zfb/content";
-import { paginate } from "@takazudo/zfb/paginate";
-import type { BlogFrontmatter } from "../../../lib/types";
-
-export async function paths({ content }: PathsContext) {
-  const posts = await content.list<"blog", BlogFrontmatter>("blog");
-  const sorted = [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date));
-  return paginate(sorted, { pageSize: 3, param: "page" });
-}
-```
-
-記事 5 本に対する `pageSize: 3` で `/blog/page/1` と `/blog/page/2` の 2 ページ。合計 1 + 5 + 6 + 2 = **14** ページです。
-
-`.sort()` の前に `[...posts]` でコピーしている点にも注目してください。このサンプルはソートするすべてのルートで意図的にこうしています。[`content.list()`](/ja/docs/api/get-collection) が返す配列はフリーズされており、同じビューのリビジョンを読むすべての利用者で共有されるため、ソートする前にコピーする必要があります。
+投稿とタグの URL は、動的ルートの `paths()` で列挙します。現在の zfb では、一覧とタグ索引に `ctx.content.list()` のメタデータを使い、投稿ページの `getStaticProps` で本文一件を準備します。コードは [コンテンツビュー](../api/get-collection.mdx) を参照してください。
 
 ### 誤ったテーマでの一瞬の描画を避ける
 
-テーマ切り替えはこのサイト唯一のインタラクティブな要素で、素直に実装すると 2 種類の問題が同時に起きるため、サンプルの中でもっとも読む価値のある部分です。
-
-アイランドの**初回**レンダリングは、サーバー側とクライアントのハイドレーション時とで同一の HTML でなければなりません。`ThemeToggle` は `signal<Theme>` を決定的な `"light"` で初期化し、`computed` でボタンのテキストと ARIA ラベルを作るため、セットアップ中にブラウザーの状態を読みません。アイランドがサーバー HTML を採用した後、`scope.onActivate` が保存済みまたはシステムのテーマを読み、`scope.effect` が変更をドキュメントとストレージに反映します。ボタンは `on:click` でシグナルを更新します。
-
-インラインスクリプトは、ページ全体の初回描画に関する問題を解決します。`<head>` でスタイルシートの解析前にテーマ属性を同期的に設定するため、アイランドの有効化を待たずに最初のフレームから選択した配色が使われます。
-
-```tsx title="layouts/default.tsx"
-const THEME_BOOTSTRAP_SCRIPT = `(() => {
-  try {
-    var saved = localStorage.getItem("basic-blog:theme");
-    var hasMM = typeof window !== "undefined" && typeof window.matchMedia === "function";
-    var theme = saved === "light" || saved === "dark"
-      ? saved
-      : (hasMM && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    document.documentElement.dataset.theme = theme;
-  } catch (e) {
-    document.documentElement.dataset.theme = "light";
-  }
-})();`;
-```
-
-スタイルシートも同じ属性を読みます。`styles/global.css` は `:root` にライトテーマの `--blog-*` カスタムプロパティを宣言し、`[data-theme="dark"]` で上書きします。レイアウト、コンポーネント、記事本文のスタイルはすべて手書きで、ユーティリティクラスは使いません。`zfb.config.ts` は zudo-wind の `reset: "owned-v1"` を設定しています。さらに手書きの `@layer base` ブロックで、リセットに含まれない preflight 互換ルールの一部を戻します。測定済みの比較は[Coming from Tailwind](/ja/docs/zudo-wind/coming-from-tailwind)を参照してください。
-
-レイアウト自体は素のサーバーコンポーネントのままで、JavaScript を送るのはトグルだけです。しかも [`<Island when="idle">`](/ja/docs/api/island) によって、ブラウザに余裕ができるまでその実行も遅らせています。
+レイアウトは、ブラウザーの保存済み設定または OS の配色を使い、最初の描画までにルート要素のテーマを設定します。ページ間で CSS の色を切り替える方法は [スタイリング](../architecture/styling.mdx) を参照してください。
 
 ### MDX の中の独自コンポーネント
 
-`content/blog/hello-zfb.mdx` には `<Note title="MDX in basic-blog">` と書かれています。これが解決できるのは、記事ページのルートが `getStaticProps()` でエントリーを準備し（`await ctx.content.prepare(post.ref)`）、準備済みの本文を描画する際に `defaultComponents` と一緒に `Note` を渡しているからです。
-
-```tsx title="pages/blog/[slug].tsx"
-<prepared.Content components={{ ...defaultComponents, Note }} />
-```
-
-`defaultComponents` は HTML タグの上書き（`<p>`、`<a>`、見出し、リストなど）を提供します。先にスプレッドしているので、キーが衝突した場合は右側の個別指定が勝ちます。`<Note>` コンポーネント自体はあえて素朴な作りです。このサンプルでの役割は見栄えのする admonition になることではなく、受け渡しの仕組みが機能していることを示すことだからです。
+宣言的な Markdown と JSX の部品を組み合わせる場合は、[MDX コンポーネント](../architecture/mdx-components.mdx)を参照してください。
 
 ## ローカルで動かす
 

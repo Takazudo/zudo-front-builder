@@ -13,31 +13,11 @@ zfb プラグインは、デフォルトエクスポートが `ZfbPlugin` オブ
 
 ## プラグインが本当に必要になるとき
 
-`setup` が提供する 4 つの機能のいずれかが必要になったときにプラグインを使ってください。以下のセクションで説明するのと同じ 4 つです。どれにも当てはまらない場合は、素のスクリプトのほうが適した道具です（後述の [必要ないとき — レシピを書く](#必要ないとき-—-レシピを書く) を参照）。エンジン対スクリプトという広い観点でのメンタルモデルについては [設計哲学](./design-philosophy.mdx) を参照してください。
-
-- **合成データソースを裏付ける仮想モジュール。** ページがディスク上に実ファイルを持たない specifier から `import` する必要がある場合 — メタデータ DB、コンテンツインデックス、生成された設定ブロブなど — そのソースをモジュールグラフに注入する唯一の手段が `addVirtualModule` です。例: 全ページにわたる `import metadata from "virtual:metadata-db"`。loader がそのソースを実ファイルから組み立てるなら、登録時の `watchFiles` オプションでそれらのファイルを挙げておくと、変更されたときに `zfb dev` が loader を再実行します。
-- **プラグインが提供する完全一致のエイリアス。** `addAlias` はページとブラウザのバンドル向けに、完全一致のインポート書き換えを登録します。プロジェクトの `tsconfig.json` の `paths` も実行時のバンドルに反映されます。zfb が解決してステージの設定へリベースします。`addAlias` はプラグインが完全一致のエイリアスを提供したい場合に使い、すべての実行時エイリアスに必要なものではありません。一致するユーザー tsconfig のマッピングはプラグイン登録より優先されます。
-- **`pages/` の外に存在する注入ページルート。** `injectRoute` は、URL パターンの下に ESM ページモジュールを登録します。entrypoint はソース TSX/TS モジュールでも、パッケージが公開するコンパイル済み ESM `.js` モジュールでも構いません。build と dev のどちらでも、ページパイプラインが一致する静的 / 動的な注入ルートをレンダリングします。そのルートが本当に dev 専用のときだけ、`command === "dev"` で呼び出しをガードしてください。
-- **Package-owned client entry。** `addClientEntry` は、プロジェクトの client scripts と一緒にバンドルされる `*.client.{ts,tsx,js,jsx}` の side-effect entry を登録します。
-
-ページではないレスポンスには、別の `devMiddleware` フック（または preview 版の `previewMiddleware` — 後述）を使ってください。JSON API エンドポイント、ホットリロードのブリッジ、アップロードハンドラなどです。JSX パイプラインもページレンダラもなく、ただ `{ status, headers, body }` を返す関数です。
+プラグインは仮想モジュール、完全一致エイリアス、ページルート、クライアントエントリ、HTTP ミドルウェアをエンジンに登録できます。入力と出力だけで完結する処理にはビルド前後のスクリプトも使えます。
 
 ## 5 つのフック
 
-```ts
-import { definePlugin } from "@takazudo/zfb/plugins";
-
-export default definePlugin({
-  name: "my-plugin",
-  setup?(ctx) {},            // #255 — runs once at host boot, before preBuild
-  preBuild?(ctx) {},         // file-generation work before the bundler / renderer
-  postBuild?(ctx) {},        // finalisation after dist/ has been written
-  devMiddleware?(ctx) {},    // per-request HTTP handlers in `zfb dev`
-  previewMiddleware?(ctx) {},// per-request HTTP handlers in `zfb preview`（静的モード、#1542）
-});
-```
-
-フックは、`zfb.config.ts` の `plugins` 配列にプラグインが現れる順序で逐次実行されます。いずれかのフックで throw されるとビルド（または dev / preview の起動）が中断し、throw したフックとプラグイン名がエラーバナーに表示されます。
+フックの型と実行時点は [definePlugin](../api/define-plugin.mdx) を参照してください。プラグインは設定の `plugins` 配列順で実行します。フックが例外を投げるとビルドまたはサーバーの起動を止め、プラグイン名とフックを報告します。
 
 ## プラグインからのログ出力
 
@@ -96,8 +76,6 @@ zfb <level>: ZB010 plugin:<name>: <message>
 
 `.js`、`.mjs`、`.cjs` の entry は影響を受けません — これまでどおり、バンドルなしでそのままロードされます。bare package specifier（例: `name: "@acme/my-plugin"`）は、そのパッケージの `exports`/`main` が `.ts` 系ファイルに解決される場合にのみバンドルされます。実際には、公開パッケージがこの形になることはほぼありません。
 
-`.ts` プラグイン entry については、**`tsx`/`esm/api` の register/unregister-per-hook loader シムによる回避策はもう不要です** — バンドルがそれを完全に置き換えます。
-
 ### 残っている制限
 
 - `.js`/`.mjs` の entry 自体が `.ts` の隣接ファイルを import している場合、その entry はバンドル**されません** — バンドルするかどうかを決めるのは entry 自身の拡張子だけです。この import は、これまでどおりの素の Node の挙動のままです。つまり、新しいバージョンの Node で strip-only 互換な TypeScript 構文に対してのみ動作し、`node_modules` の下では決して解決されません。これに当たった場合は、entry 自体を `.ts` にリネームしてください。
@@ -105,7 +83,7 @@ zfb <level>: ZB010 plugin:<name>: <message>
 
 ### Node バージョンの下限
 
-プラグインのコンパイルは `node22` をターゲットにします。その結果として、`.ts` プラグイン entry はもはや Node 組み込みの型ストリッピングにまったく依存しなくなり、Node 22.0–22.17 の崖を型ストリッピングの問題としては解消します。Node 22.17.0 での検証（兄弟の `.js`→`.ts` 解決、`enum`/`namespace`/パラメータプロパティ、`.tsx` の import、tsconfig `paths` エイリアスがすべてバンドル済み出力から正しく実行され、`esnext` ターゲットは `using` 宣言の反例により不採用と判断）は、以前の esbuild ベースのバンドラーで行ったものです。ここにあるものはどれも Node 22.0 自体での実行テストではありません — 22.0 という下限は、コンパイラの `node22` ダウンレベリングに基づくものであり、その正確な Node バージョンに対して実行したテストに基づくものではありません。
+TypeScript プラグインのバンドル出力は `node22` をターゲットとし、Node の型消去には依存しません。zfb の npm 配布物が要求する Node のバージョンは [インストール](../getting-started/installation.mdx) を参照してください。
 
 ### `.tsx` プラグイン entry における JSX
 
@@ -493,74 +471,7 @@ export default definePlugin({
 
 ## 実践例: `virtual:metadata-db`
 
-メタデータインデックスを構築し、それを仮想モジュールとして公開するプラグインです。ページはこれにより、インデックスのフォーマットについて zfb が何も知らないまま `import metadata from "virtual:metadata-db"` できます。
-
-```ts
-// plugins/metadata-db.ts
-import { definePlugin } from "@takazudo/zfb/plugins";
-import { readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
-
-export default definePlugin({
-  name: "metadata-db",
-  setup({ projectRoot, addVirtualModule }) {
-    addVirtualModule("virtual:metadata-db", () => {
-      const dir = join(projectRoot, "src/content/docs");
-      const entries = readdirSync(dir, { recursive: true })
-        .filter((p) => typeof p === "string" && p.endsWith(".mdx"))
-        .map((relPath) => {
-          const body = readFileSync(join(dir, relPath as string), "utf-8");
-          // ... parse frontmatter, compute slug, etc.
-          return { slug: relPath, title: "...", description: "..." };
-        });
-      return `export default ${JSON.stringify(entries)}`;
-    });
-  },
-});
-```
-
-```ts
-// zfb.config.ts
-import { defineConfig } from "zfb/config";
-
-export default defineConfig({
-  plugins: [{ name: "./plugins/metadata-db.ts" }],
-});
-```
-
-```tsx
-// pages/index.tsx
-import metadata from "virtual:metadata-db";
-export default function Home() {
-  return (
-    <ul>
-      {metadata.map((m) => (
-        <li key={m.slug}><a href={`/${m.slug}`}>{m.title}</a></li>
-      ))}
-    </ul>
-  );
-}
-```
-
-loader は `zfb build` の最初に一度実行されます。バンドラは結果をキャッシュし、`virtual:metadata-db` のすべての `import` が同じソースを見ます。次の `zfb build` では loader が再び実行されます — ビルド間のディスク上キャッシュはありません。
-
-`zfb dev` でも同じメモ化が効くため、これらの `.mdx` ファイルを編集しても、`virtual:metadata-db` は起動時に構築したインデックスを export し続けます。loader が走査するディレクトリを宣言すれば、インデックスが入力に追随するようになります。
-
-```ts
-setup({ projectRoot, addVirtualModule }) {
-  const dir = join(projectRoot, "src/content/docs");
-
-  addVirtualModule(
-    "virtual:metadata-db",
-    () => {
-      // ... same body as above: walk `dir` on every run
-    },
-    { watchDirectories: [{ path: dir, include: ["**/*.mdx"] }] },
-  );
-}
-```
-
-これで `dir` 以下の `.mdx` ファイルを編集・追加・削除・リネームすると loader が再実行されます。サブディレクトリを作成・削除した場合も同様です。
+メタデータを返す仮想モジュールを使う場合は、ローダーが列挙するディレクトリを `watchDirectories` に登録してください。[ディレクトリの監視](#setup-—-仮想モジュール、エイリアス、注入ルート、client-entry-の登録-ディレクトリの監視) に例があります。zfb のコンテンツコレクションのメタデータだけが必要なら、ページで [`ctx.content.list()`](../api/get-collection.mdx) を使えます。
 
 ## 衝突検出のまとめ
 
@@ -575,14 +486,7 @@ setup の登録が衝突しているか無効な場合、zfb は以下のいず�
 
 ## 必要ないとき — レシピを書く
 
-ビルド時に動くものすべてがプラグインを必要とするわけではありません。タスクが `setup` レベルの機能を必要としない（仮想モジュールも、エイリアスも、注入ルートも、client entry も不要）、または dev ミドルウェアを必要としないなら、`scripts/` に置いて `pnpm build` に組み込む素の Node.js スクリプトのほうがシンプルで、単独でテストしやすく、zfb 内部への結合も小さくなります。より広い原則については [設計哲学](./design-philosophy.mdx) と [エンジンとフレームワーク](./engine-vs-framework.mdx) のページが説明します。
-
-プラグインを必要としない一般的な候補:
-
-- **Sitemap 生成。** `postBuild` は `ctx.routes` を与えますが、同じ `dist/` ツリーを単独のスクリプトから読むこともできます。モジュールグラフへのアクセスは不要です。`pnpm build` に組み込んでください。
-- **OGP 画像の生成。** ページメタデータから open-graph 画像をレンダリングするのは、純粋なデータ入力／画像出力の変換です。ビルド済みの HTML や JSON マニフェストを読んで canvas/puppeteer/satori パイプラインを呼ぶ単独スクリプトはプラグインフックを必要としません。`pnpm build` に組み込んでください。
-- **検索インデックスの構築。** Pagefind や Lunr のようなツールは完成した `dist/` ツリーをクロールします。zfb 内部へのアクセスは不要で、出力ディレクトリへのパスがあれば十分です。`pnpm build` に組み込んでください。
-- **ビルド終了時のマニフェスト。** 生成されたファイルから導く独自の JSON マニフェスト（アセット一覧、バージョンマップ、ルートカタログ）が必要なら、ビルド後に `dist/` を読むスクリプトで自己完結します。`pnpm build` に組み込んでください。
+生成済みのファイルだけで完結する処理は、独立したスクリプトとして `pnpm build` の後に実行できます。検索インデックスや OGP 画像などがその例です。
 
 ## 関連項目
 
