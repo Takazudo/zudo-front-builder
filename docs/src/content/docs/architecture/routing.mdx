@@ -22,6 +22,12 @@ Two browser-side mechanisms are easy to confuse with it:
 - **[ClientRouter](./client-side-routing.mdx)** is optional browser navigation. It fetches the HTML that the server router already produced for the next URL and swaps it into the current document. It does not decide which file serves a URL.
 - **[Hydration](./islands.mdx)** attaches island behavior to HTML that is already on the page. It works with or without ClientRouter; see [Islands with and without ClientRouter](./client-side-routing.mdx#islands-with-and-without-clientrouter).
 
+## Static output and request-time routes
+
+For GET and HEAD, a concrete prerendered page or a matching public file takes priority over an overlapping `prerender = false` route. This applies to file-system and plugin-injected routes. A dynamic SSG route owns the concrete URLs returned by `paths()`. An ungenerated sibling can still reach a matching request-time route.
+
+Dev uses the active route generation and its trailing-slash rules. The built Worker's static asset probe covers GET and HEAD. A matching request-time route handles POST and other methods after the usual middleware and handler precedence.
+
 ## File-to-route mapping
 
 | File | Route | Notes |

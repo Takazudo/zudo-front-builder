@@ -267,20 +267,9 @@ What this means in practice:
 - An SSR handler that throws shows you the V8 stack trace inline in
   the browser at dev time, instead of failing only after `zfb build`
   + deploy.
-- Plugin dev-middleware still claims its registered URL first (plugin
-  routes can override SSR for things like dev-only mock responses);
-  the SSR layer sits between plugin middleware and the static page
-  cache.
+- Plugin dev-middleware and embedded handlers keep precedence. [Routing](../architecture/routing.mdx) describes how static and request-time routes share a URL.
 
-One practical note about the dev-side SSR path:
-
-**SSR source edits are picked up automatically, but the browser does not
-auto-refresh.** On every edit tick, `zfb dev` re-bundles, starts a fresh V8
-host, swaps it into the running server, and shuts the old host down — so the
-next request to a `prerender = false` route renders the updated code. However,
-SSR-only edits produce no static HTML writes, which means no reload `Page` event
-fires and the open browser tab does not automatically reload. **Reload the
-browser tab manually** after editing an SSR page to see the new output.
+Successful SSR-only source edits are visible on later requests. Reload the open tab manually when no other event causes it to refresh. [Dev mode lifecycle](../architecture/dev-mode-lifecycle.mdx) covers publication, recovery and live-reload events.
 
 <Warning title="prerender = false must be a literal export">
 
