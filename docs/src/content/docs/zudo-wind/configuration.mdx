@@ -247,7 +247,7 @@ Every nested config object has a closed set of field names. Unknown fields, null
 
 When preset and user configuration are merged, objects merge recursively with user values taking precedence. Distinct safelist owners and manifest producers remain distinct. Every `sources` declaration is kept with its own declaring root: preset entries come first in preset order, followed by the user's, and a user declaration does not replace a preset's. For the same safelist owner, the user's array replaces the preset array; arrays are not concatenated. Authored class maps merge by key with user values taking precedence. There is no per-entry deletion marker in v1, and setting `wind` to false disables the whole system.
 
-A leftover top-level `tailwind` key is a hard error with a named migration message. Follow [the v3 migration guide](../guides/migrating-to-v3.mdx) to update it.
+A top-level `tailwind` key is a config error. For a Tailwind project, see [Coming from Tailwind](./coming-from-tailwind.mdx).
 
 ## See also
 

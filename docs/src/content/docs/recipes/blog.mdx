@@ -91,90 +91,15 @@ Cloudflare 404. The setting is correct in advance of a 404 page being added.
 
 ### Fourteen pages from four route files
 
-The page count is not a build setting — it falls out of what each `paths()` export returns, so it is
-worth tracing.
-
-`pages/index.tsx` is a static route: 1 page. `pages/blog/[slug].tsx` returns one entry per post, so
-5 posts give 5 pages. `pages/tags/[tag].tsx` walks every post's `tags` frontmatter into a
-`Map<string, EntryMeta<BlogFrontmatter>[]>` and emits one page per distinct key — the five posts mention `deploy`,
-`framework`, `intro`, `perf`, `ssr`, and `tooling`, so that is 6 pages.
-
-The remaining 2 come from the paginated index, where [`paginate()`](../api/paginate.mdx) does the
-arithmetic for you. Its return value *is* the `paths()` return value — no adapter step in between:
-
-```tsx title="pages/blog/page/[page].tsx"
-import type { PathsContext } from "@takazudo/zfb/content";
-import { paginate } from "@takazudo/zfb/paginate";
-import type { BlogFrontmatter } from "../../../lib/types";
-
-export async function paths({ content }: PathsContext) {
-  const posts = await content.list<"blog", BlogFrontmatter>("blog");
-  const sorted = [...posts].sort((a, b) => b.data.date.localeCompare(a.data.date));
-  return paginate(sorted, { pageSize: 3, param: "page" });
-}
-```
-
-`pageSize: 3` over 5 posts yields `/blog/page/1` and `/blog/page/2`. Total: 1 + 5 + 6 + 2 = **14**.
-
-Note the `[...posts]` copy before `.sort()`. The example does this in every route that sorts, on
-purpose: the array [`content.list()`](../api/get-collection.mdx) returns is frozen and shared by
-every reader of that view revision, so it must be copied before sorting.
+Dynamic routes enumerate post and tag URLs through `paths()`. With current zfb, use `ctx.content.list()` metadata for index and tag listings, and prepare the single post body in the page’s `getStaticProps`. See [Content view](../api/get-collection.mdx) for current code.
 
 ### Avoiding the flash of the wrong theme
 
-The theme toggle is the one interactive thing on the site, and it is the part of the example most
-worth reading, because a naive implementation breaks in two different ways at once.
-
-An island's **first** render must produce identical HTML on the server and during client hydration.
-`ThemeToggle` starts a `signal<Theme>` at the deterministic value `"light"` and derives its button
-text and ARIA labels with `computed`, so it does not read browser state during setup. After the
-island adopts its server HTML, `scope.onActivate` reads the saved or system preference; `scope.effect`
-then mirrors changes to the document and storage. The button changes the signal through
-`on:click`.
-
-The inline script solves the separate first-paint problem. It sets the theme attribute synchronously
-in `<head>`, before the stylesheet is parsed, so the first painted frame already uses the chosen
-palette regardless of when the island activates.
-
-```tsx title="layouts/default.tsx"
-const THEME_BOOTSTRAP_SCRIPT = `(() => {
-  try {
-    var saved = localStorage.getItem("basic-blog:theme");
-    var hasMM = typeof window !== "undefined" && typeof window.matchMedia === "function";
-    var theme = saved === "light" || saved === "dark"
-      ? saved
-      : (hasMM && window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light");
-    document.documentElement.dataset.theme = theme;
-  } catch (e) {
-    document.documentElement.dataset.theme = "light";
-  }
-})();`;
-```
-
-The stylesheet reads that same attribute. `styles/global.css` declares the light `--blog-*` custom
-properties on `:root` and overrides them under `[data-theme="dark"]`; all layout, component, and
-prose styling is authored CSS, with no utility classes. `zfb.config.ts` sets zudo-wind's
-`reset: "owned-v1"`. An additional authored `@layer base` block restores selected preflight-parity
-rules that the reset does not include. See [Coming from Tailwind](../zudo-wind/coming-from-tailwind.mdx)
-for the measured preflight comparison.
-
-The layout itself stays a plain server component; only the toggle ships JavaScript, and
-[`<Island when="idle">`](../api/island.mdx) keeps even that until the browser has spare cycles.
+The layout applies the saved theme or the OS preference to the root element before first paint. See [Styling](../architecture/styling.mdx) for zfb’s CSS and theme tools.
 
 ### A custom component inside MDX
 
-`content/blog/hello-zfb.mdx` writes `<Note title="MDX in basic-blog">`. That resolves because the
-per-post route prepares the entry in `getStaticProps()` (`await ctx.content.prepare(post.ref)`) and
-passes `Note` in alongside `defaultComponents` when it renders the prepared body:
-
-```tsx title="pages/blog/[slug].tsx"
-<prepared.Content components={{ ...defaultComponents, Note }} />
-```
-
-`defaultComponents` supplies the HTML-tag overrides (`<p>`, `<a>`, headings, lists); spreading it
-first means individual entries on the right win on key collisions. The `<Note>` component itself is
-deliberately plain — its job in this example is to prove the delivery contract, not to be a
-good-looking admonition.
+See [MDX components](../architecture/mdx-components.mdx) for composing Markdown and JSX components.
 
 ## Run it locally
 

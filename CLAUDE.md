@@ -167,59 +167,15 @@ second scheduler; use existing workflows/scripts and preserve original receipts.
 
 ### Windows on CI runners, macOS on the owner's Mac
 
-- **Windows behavior is confirmed on `windows-latest` runners.** This is the basic flow and it has
-  worked well here: `windows-lib-tests.yml` (`zfb-build`/`zfb-content` lib tests, #4371/#4381),
-  the Windows x64 plugin-alias step (#4380) and the `windows-x64` rows of `direct-v8.yml`. Add a
-  Windows reproduction or regression step to such a job instead of asking for a Windows machine.
-- **macOS behavior is confirmed manually on Takazudo's Mac.** Owner decision (2026-10-21): because
-  of GitHub Actions macOS runner cost, CI-side Mac confirmation is the exception, not the flow.
-  Darwin island-size evidence follows the local-evidence policy in
-  [`LOCAL-NATIVE-EVIDENCE.md`](research/v3-island-size/LOCAL-NATIVE-EVIDENCE.md) (#4336). Give
-  Mac-only steps to the owner as paste-ready prompts for a local Claude Code session; existing
-  macOS workflows stay, but do not add new macOS CI legs for routine confirmation.
-- **Intel macOS (`x86_64-apple-darwin`) is confirmed under Rosetta 2 on the owner's Apple Silicon
-  Mac.** Owner decision (2026-11-08): the owner has no Intel Mac and does not want to rely on
-  hosted Intel runners, so a Rosetta-translated run is the acceptance gate for darwin-x64 rows.
-  It replaces the earlier "native Intel only; Rosetta does not satisfy" wording in older issues
-  (#4123, #4366, #4645). Build the `x86_64-apple-darwin` binary on the Mac and run it and its
-  tests under `arch -x86_64` (`scripts/smoke-packed-clean-room.sh` admits such a run only with
-  `ZFB_SMOKE_ALLOW_ROSETTA=1`). Record `sysctl.proc_translated=1` from inside the translated
-  process, the `file` output of each binary and the host's arm64 identity. Label the result
-  **Rosetta-translated**, never "native Intel". The gate covers functional behavior only:
-  performance, timing budgets and CPU-feature-specific code paths are not proven. A bug
-  reported from real Intel hardware still reopens the row. Rosetta's general availability
-  ends after macOS 27, so revisit this gate when the Mac moves past macOS 27. An x86_64
-  binary pays a translation on its first exec (3.0 s measured for a 100 MB test host, then
-  10 ms; #4653). Every cargo/nextest invocation re-copies `target/<profile>/` binaries under a
-  new inode, so the first spawn in each run pays it again: a cargo re-run never tests a warm
-  binary. A test whose deadline covers that first spawn fails for that reason only (#4654).
-  Record the first result and its classification. Install the toolchain's JS platform packages for x64 as well
-  (`pnpm install --cpu=x64`), because pnpm and Playwright detect Rosetta and pick arm64.
+- Verify Windows behavior with the existing `windows-latest` lanes, including `windows-lib-tests.yml` and the Windows x64 direct-V8/plugin-alias checks.
+- Verify macOS behavior on the owner's Mac. Keep existing macOS workflows and use hosted macOS only by exception. Provide paste-ready local steps for Mac-only work. Follow the [Darwin island-size evidence policy](research/v3-island-size/LOCAL-NATIVE-EVIDENCE.md).
+- For darwin-x64 functional acceptance, build `x86_64-apple-darwin` on the owner's Apple Silicon Mac and run the binary and tests under `arch -x86_64`. Use `ZFB_SMOKE_ALLOW_ROSETTA=1` for the clean-room smoke and install x64 JS platform packages with `pnpm install --cpu=x64`. Record `sysctl.proc_translated=1` inside the translated process, each binary's `file` output, the host's arm64 identity and the first result. Label it **Rosetta-translated**. Performance, timing budgets and CPU-specific paths require their own qualification. Reopen the row on a real Intel report and revisit the policy after macOS 27. Cargo and nextest can copy test binaries to new inodes, so account for first-exec translation on each invocation and preserve timeout evidence.
 
 ### Codex Cloud disk capacity and broad Rust verification
 
-The saved Codex Cloud environment used for [PR 4315](https://github.com/Takazudo/zudo-front-builder/pull/4315#issuecomment-6266482957)
-exhausted its observed **32 GB filesystem** during full Rust compilation. This is an observed
-host limit, not a guarantee about every Cloud environment or a universal build-size minimum.
-Before a full workspace build, inspect available disk and estimate the build/target footprint
-for the selected profile, features and existing caches. Serialize heavy local work through the
-existing guard; memory admission alone does not establish disk capacity.
+Inspect free disk and estimate the target footprint from profile, features and caches before a full workspace build. Use the heavy guard for local compilation. Its memory admission does not establish disk capacity. Preserve the first resource failure and logs. Build failure before test execution means **zero tests executed**. Change the resource plan before retrying, reclaim only your own disposable outputs, and continue independent work subject to the affected-chain holds.
 
-Preserve the first resource failure and its logs. A build that fails before test execution means
-**zero tests executed**, not failed test assertions or passing coverage. Do not repeat the same
-resource-exhausting build unchanged. Reclaim only your own disposable outputs; preserve other
-owners' work, caches and evidence. Continue independent development and focused checks while
-the manager tracks broad verification, subject to the affected-chain holds above.
-
-Use existing supported standard Linux GitHub Actions for broad verification where suitable and
-authorized. At the linked receipt, the separate security owner had only proposed a Linux-only
-Rust verification option. It was later implemented in draft (unmerged) [PR 4317](https://github.com/Takazudo/zudo-front-builder/pull/4317)
-and executed for the PR 4315 source only (see `research/development-queue.md`); that result does
-not verify any other SHA. Use the option only where its review and authorized availability hold. Existing Linux size measurement
-is not a Rust test lane, and a workflow that also dispatches Mac is not a Linux-only substitute.
-Record source/control SHAs and first run evidence; never bypass admission gates or call skipped,
-unbuilt or deferred tests passing. The [security issue record](https://github.com/Takazudo/zudo-front-builder/issues/4314#issuecomment-6266488465)
-retains the capacity limitation separately from the unresolved lock-admission failure.
+Prefer an existing, authorized standard Linux Actions lane for broad verification. A size-measurement lane is not a Rust test lane. A Linux-only request does not authorize a workflow that also dispatches macOS. Preserve the source/control SHAs and first results, and keep unavailable or unrun coverage explicit. The [development evidence record](research/development-queue.md) and [capacity incident](https://github.com/Takazudo/zudo-front-builder/issues/4314#issuecomment-6266488465) preserve prior qualification and disk-limit receipts.
 
 Keep toolchain selection process-local: `rust-toolchain.toml` selects stable in the checkout,
 and a recorded qualification toolchain is named on the command (`cargo +1.99.1 ...` or

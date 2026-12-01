@@ -1,84 +1,19 @@
 ---
 title: Dev mode lifecycle
-description: What happens between hitting save on a .tsx file and seeing the change in the browser — watcher, rebundle, SSR refresh, and the three reload event types.
+description: How the watcher refreshes the renderer and how the browser receives dev updates.
 sidebar_position: 28
 category: Concepts
 ---
 
-<Info title="What this page covers">
-
-The save-to-pixel loop for `zfb dev`: how the watcher detects your change, how the
-orchestrator decides what to rebuild, and how three reload event types let the browser
-react without an unnecessary full page reload. For the overall build step order read
-[Build pipeline](./build-pipeline.mdx); for how the dependency graph limits
-rebuilds to affected pages read [Incremental rebuild](./incremental-rebuild.mdx).
-
-For `prerender = false` SSR routes: each EDIT tick re-bundles and swaps a fresh V8
-host into the shared renderer mutex (see step 1 below), so SSR requests serve the
-updated code immediately after the tick completes — no restart needed. One
-limitation remains: an SSR-only edit produces no SSG HTML writes, so no `Page` reload
-event is emitted and the open browser tab does not auto-refresh. Manually reload the
-tab to see the updated SSR output. For context on the dev-side SSR path, see
-[SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx#dev-prod-parity-for-prerender-false).
-
-</Info>
+The watcher coalesces editor events into a tick. The dev pipeline selects affected pages, refreshes the renderer when necessary, updates CSS and islands as needed, and broadcasts the outcome.
 
 ## You save a `.tsx` file. Then what?
 
-The moment you save, the operating system fires a filesystem event on the file's
-path. `crates/zfb-watcher` is watching every relevant directory — `pages/`,
-`content/`, `components/`, `layouts/`, `styles/`, `data/`, `src/`, and the
-two config files `zfb.config.json` and `zfb.config.ts` — plus each configured
-collection's `path` when it lives outside those default roots, and any
-absolute paths listed in `extraWatchPaths` — via the
-[`notify`](https://crates.io/crates/notify) crate. (See `DEFAULT_WATCH_ROOTS` and
-`derive_watch_roots` in `crates/zfb/src/commands/dev.rs` for the canonical list.)
+zfb watches source roots such as `pages/`, `content/`, `components/`, `layouts/`, `styles/`, `data/`, and `src/`, plus the config, collection roots and `extraWatchPaths`. The watcher debounces native notifications over a 50 ms quiet window.
 
-Note that `public/` is **not** a watch root. Static assets are served live from
-disk on each request (see [Static Assets — dev / prod parity](./static-assets.mdx#dev-prod-parity)),
-so editing a file under `public/` never produces a watcher event and never
-triggers a livereload — the dev server simply serves the new bytes on the next
-request. Keeping `public/` out of the watched set is also what lets boot stay
-fast regardless of how large your asset tree is (see
-[Boot is bind-first](#boot-is-bind-first) below).
+Files under `public/` are read on request and do not trigger live reload. Imported package stylesheets are watched through the CSS import graph. If you replace an asset referenced by a package stylesheet's `url()`, restart dev or touch the watched stylesheet to recompile the companion asset. See [Static assets](./static-assets.mdx).
 
-The asset files a package stylesheet's `url()` points at are likewise not
-watched. The stylesheet itself is: `node_modules` sits outside the watch roots,
-but zfb resolves the CSS entry's `@import` graph at boot and registers each
-resolved real path as an extra watch target, so editing a package stylesheet
-reached through `@import` does fire a CSS rerun. The files it references with
-`url()` get no such registration. Replacing one while the dev server is running
-produces no watcher event, so CSS is never recompiled and the served
-content-hashed companion keeps handing out the old bytes until something else
-triggers a CSS rebuild — restart `zfb dev`, or touch the stylesheet that
-`@import`s the package, which _is_ watched, to pick the new file up (see
-[Static Assets — CSS imported from a package](./static-assets.mdx#css-imported-from-a-package-relative-asset-references)).
-This rarely bites in practice: a package asset is not a file you hand-edit, and
-the normal way it changes — `pnpm install` — is something you would follow with
-a restart anyway. Keeping arbitrary `node_modules` asset files out of the
-watched set is a deliberate scope decision — widening the `@import`-graph
-channel to cover every file a `url()` points at carries real watcher-narrowing
-risk.
-
-Editor saves are rarely a single clean event. vim renames a swap file over the
-original; VS Code emits several metadata-then-data events in quick succession; a
-`git checkout` fires hundreds at once. The watcher's debouncer coalesces everything
-within a 50ms quiet window into a single `Change { path, kind }` value. The `kind`
-field is one of `ChangeKind::Created`, `ChangeKind::Modified`, or
-`ChangeKind::Removed`; any event kind the OS cannot classify collapses to `Modified`
-so that a real change is never silently dropped.
-
-Once the burst settles and the debounce window closes, the build orchestrator
-(`crates/zfb-build`) receives the change. It calls into `crates/zfb-graph` with the
-changed path and gets back a `DirtySet` — either `All` (global files like
-`zfb.config.ts`) or `Specific(set_of_page_ids)` for the pages that actually import
-the changed file. Pages outside the dirty set are not touched. (The full dependency
-tracking story lives in [Incremental rebuild](./incremental-rebuild.mdx).)
-
-The orchestrator assembles a `RebuildPlan` from the dirty set. If the changed path
-is inside an islands root (e.g. `components/`), the plan's `rerun_islands` flag is
-set. If a CSS source changed, `rerun_css` is set. Then the
-`DevAssetPipeline::apply()` method runs, in this order:
+An eligible static content body edit updates the content generation without rebuilding the SSR bundle. Other edits can refresh the renderer and route tables before affected pages render or become stale. [Incremental rebuild](./incremental-rebuild.mdx) describes the admission rules and invalidation.
 
 <Note title="Lazy dev rendering and boot defaults">
 
@@ -109,76 +44,19 @@ what a request can see before publication.
 
 </Note>
 
-1. **Pages re-rendered.** Before the renderer is called, `BuildContext::reload_renderer`
-   fires for EDIT ticks (i.e. `ChangeKind::Modified` — what VS Code and most editors
-   emit). It re-bundles with a fresh content snapshot from disk, starts a new embedded
-   V8 host against the rebuilt bundle, and swaps it into the shared renderer mutex
-   (start-before-swap — the old host is shut down only after the swap succeeds, so a
-   bundle error leaves the previous renderer serving). The render callback and the SSR
-   adapter both hold an `Arc` to the same mutex, so all subsequent requests in this
-   tick render through the new host. The orchestrator then calls the renderer for each
-   page in the dirty set; each rendered `RenderedPage.html` is compared byte-for-byte
-   against the last-known output. If the bytes are identical (a pure refactor that
-   produced no semantic HTML change), no file is written and no reload signal is sent
-   for that page. (Boot's initial render and watch-ADD discovery already carry a fresh
-   bundle, so the reload step is skipped on those paths — each tick re-bundles at most
-   once.)
-2. **CSS pipeline.** When `rerun_css` is true, zudo-wind and lightningcss run. If the
-   CSS output is byte-identical to the previous tick, no `Css` event is emitted.
-3. **Islands re-bundle.** When `rerun_islands` is true, the bundler runs
-   (Rolldown, in process). It bundles every `"use client"` component and writes a
-   single combined module to a **stable filename** — `.zfb-build/dev-assets/assets/islands.js`, served at `/assets/islands.js` (the
-   `STABLE_ISLANDS_FILENAME` constant in `crates/zfb-types/src/asset_urls.rs`,
-   re-exported and consumed by the islands bundler). No content hash in the
-   filename; see [Why filenames stay stable in dev](#why-filenames-stay-stable-in-dev).
-4. **Build outcome broadcast.** The pipeline returns a `BuildOutcome` struct.
-   `outcome_to_events()` in `crates/zfb-server/src/livereload.rs` inspects the
-   outcome and maps it to `ReloadEvent` values that are broadcast over the WebSocket
-   channel at `/__zfb/reload/ws`. Tooling can still use SSE at `/__zfb/reload`. Every browser tab that has your site open is
-   subscribed to that channel and reacts immediately.
+## The three reload event types
 
 <a id="the-three-sse-event-types"></a>
 
-## The three reload event types
+| Event | Trigger | Browser behavior |
+| --- | --- | --- |
+| `Page` | Prerendered pages written, marked stale or pruned, changed client scripts, SSR publication during boot or recovery, or previously rendered dynamic injected routes marked stale | Full reload |
+| `Css` | CSS output changed | Swap the stylesheet with a cache-busting query string |
+| `Islands` | The islands bundle changed | Import the new bundle and rehydrate the page's islands |
 
-| Outcome trigger | Event | Browser behaviour |
-|---|---|---|
-| `pages_written`, `pages_stale`, or `pages_pruned` non-empty **or** `client_scripts_changed`, `ssr_routes_published`, or `dynamic_injected_restaled` | `Page` | Full `location.reload()` |
-| `css_changed` | `Css` | Hot-swap every `<link rel="stylesheet">` — appends `?v=<timestamp>` to bust the browser cache without reloading the document |
-| `islands_bundle.is_some()` | `Islands { component, bundle_url }` | Dynamic `import()` of the new bundle URL (with a cache-busting `?v=<timestamp>`). The newly-imported module runs its hydration, which by default re-mounts **every** `[data-zfb-island]` element on the current page — no document reload |
+Browser tabs listen on `/__zfb/reload/ws`. Tooling can use SSE at `/__zfb/reload`. The server emits one `Page` event even when multiple causes apply. All subscribed tabs reload on that event. Install `window.__zfbIslandsReload(component, swapUrl)` to control the island swap. The default reload hydrates the page's islands, and the dev pipeline currently reports an empty component name.
 
-`ssr_routes_published` signals SSR route publication after a healthy deferred
-boot or cold-bootstrap recovery, so a tab opened during the unavailable window
-can retry. It is not a blanket flag for ordinary SSR source edits.
-`dynamic_injected_restaled` signals a full renderer refresh that re-stales
-already-rendered dynamic plugin-injected routes; their lazy marks do not enter
-the usual `pages_stale` list. Both feed the same deduplicated `Page` gate.
-
-When multiple events fire in the same tick, the server emits every applicable event,
-and **every connected tab is subscribed to the same WebSocket channel and receives all of
-them.** The browser processes events in arrival order. On receiving a `Page` event,
-each tab calls `location.reload()`, which discards the current document — this
-makes any `Css` or `Islands` events emitted in the same tick moot for that tab. The
-"only this tab gets a full reload" pattern does not exist here; **the in-place
-`Css` and `Islands` swaps are moot for every subscribed tab in that tick**, not
-just the active one.
-
-One detail on `Islands`: in dev mode today, `BuildContext::run_islands` reports
-`components: Vec::new()` to `outcome_to_events()` because the build-side payload
-does not currently surface per-island names. The server therefore emits a
-**single** `Islands` event with `component: ""` and the stable bundle URL
-(`/assets/islands.js`). The client script at `/__zfb/livereload.js` reads only
-`bundleUrl`, appends a fresh timestamp (`?v=<timestamp>`), and dynamic-imports the
-result. The imported bundle's top-level hydration code then runs and walks every
-`[data-zfb-island]` on the page — so a single islands tick re-hydrates the whole
-page, not a single component, by default.
-
-**Targeted re-hydration is opt-in.** When the client detects a user-provided
-`window.__zfbIslandsReload(component, swapUrl)` function, it delegates the
-import to that hook instead of doing a plain dynamic import. Applications that
-want to preserve scroll position or component state across an islands hot-swap
-install this hook and decide for themselves which components to remount. Without
-the hook, the default page-wide re-hydration is what runs.
+An ordinary successful edit to an SSR-only route updates later requests. Refresh the open tab manually when no other event calls for a reload. The `ssr_routes_published` signal covers successful deferred boot, recovery from failed cold bootstrap, and publication of a new generation after a rejected refresh. Those paths allow waiting tabs to recover even when the project has no prerendered pages.
 
 ## Why filenames stay stable in dev
 
@@ -208,27 +86,7 @@ needed later by an open document is available.
 
 ## What this means in practice
 
-Three typical edit scenarios, and which event fires:
-
-**Edit a `.tsx` island component body only.** The watcher fires on the component
-file. The dependency graph marks pages that consume it dirty; the orchestrator
-re-renders affected pages first, then re-bundles islands. If the rendered HTML
-changed, a `Page` event fires and the browser reloads. If the HTML is
-byte-identical (e.g. you only changed client-side state logic that never reaches
-the server render), only an `Islands` event fires — the new bundle is
-dynamic-imported and its hydration runs, re-mounting every island on the page. To
-preserve scroll position or per-component state across that swap, install a
-`window.__zfbIslandsReload` hook (see [The three reload event types](#the-three-reload-event-types)).
-
-**Edit a page file that consumes an island.** The page is dirty, but a page-only edit
-does not by itself mark islands dirty or re-bundle them. The orchestrator re-renders
-the page; if the HTML changed, a `Page` event fires. The browser gets a fresh full-page
-load with up-to-date server-rendered HTML.
-
-**Edit a CSS file only.** No pages are dirty, no islands re-bundle. The CSS pipeline
-runs; if the output changed, a `Css` event fires. The browser swaps the stylesheet
-in place — no document reload, your scroll position and any client-side state are
-preserved.
+A CSS-only change can swap styles without reloading the page. Editing an island's client code can swap its bundle without changing the page HTML. A stale prerendered page triggers a full reload so the new request can render it.
 
 ## Boot is bind-first
 
@@ -259,40 +117,10 @@ that work free.
 
 ### The post-ready watcher arming window
 
-The ready banner prints the moment the TCP listener is bound — before the background boot
-task has necessarily finished registering the project's file watches with the OS. On top of
-that, native filesystem-notification backends (macOS FSEvents, and to a lesser degree Linux
-inotify) have their own brief per-stream startup dead window right after a watch is
-registered, during which a file-create event can be dropped entirely rather than merely
-delayed.
-
-Put together: **the ready banner is not a "watcher armed" signal.** An edit saved in the
-first moments after `zfb dev` reports ready can land before the watcher is actually observing
-that path, and the corresponding change is lost rather than queued.
-
-There is no fixed safe delay to wait out. How long the window lasts depends on the OS, the
-size of the watched tree, and machine load, so zfb does not publish — and you should not
-assume — a number of milliseconds after which it is always safe to start editing. If a save
-right away doesn't seem to trigger a rebuild, the recovery is simply to save the file again:
-by the time you notice nothing happened and re-save, the watcher has settled, and the second
-write is reliably observed.
-
-<Note title="Coarse-resolution filesystems">
-
-On filesystems with 1–2 second mtime granularity (HFS+, FAT/exFAT, some NFS/SMB mounts), an
-edit made in the first moment after `ready` can receive a modification time that falls before
-the read start, causing the change to be missed. Saving the file again fixes it. APFS, ext4,
-and NTFS are not affected (see [#3195](https://github.com/Takazudo/zudo-front-builder/issues/3195)).
-
-</Note>
+The ready banner follows the socket bind and can precede watcher registration or native watcher startup. An edit during that window can be missed. If the first save produces no rebuild, save again after the watcher has settled. There is no fixed delay that guarantees watcher readiness.
 
 ## Related
 
-- [Build pipeline](./build-pipeline.mdx) — the full pipeline from CLI to
-  `dist/`, and how dev mode layers on top of it
-- [Incremental rebuild](./incremental-rebuild.mdx) — the dependency graph and
-  `DirtySet` that limit rebuilds to affected pages
-- [Islands](./islands.mdx) — how `"use client"` opts a component into the
-  islands bundle
-- [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx) — dev-side SSR
-  parity: how `prerender = false` routes are served through the same V8 renderer
+- [Build pipeline](./build-pipeline.mdx)
+- [Incremental rebuild](./incremental-rebuild.mdx)
+- [Islands](./islands.mdx)

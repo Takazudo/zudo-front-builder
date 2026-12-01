@@ -341,6 +341,4 @@ DOM implementation; no real browser is required.
 
 ## Linux arm64
 
-`@takazudo/zfb-linux-arm64-gnu` is an optional dependency again, published in
-lockstep with the other platform packages. v7.0.0 omitted it while npm was still
-processing the 6.1.x carrier. Install the SDK with optional dependencies enabled.
+Linux arm64 uses the optional `@takazudo/zfb-linux-arm64-gnu` package. Install the SDK with optional dependencies enabled.

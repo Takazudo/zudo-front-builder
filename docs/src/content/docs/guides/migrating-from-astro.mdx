@@ -155,11 +155,9 @@ the default export. See [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindi
 for deployment and request-scope rules. An integrations marketplace and Astro DB
 have no direct equivalent; evaluate plugins or adapters for those needs.
 
-### Engine additions since v0
+<a id="what-zfb-ships-differently-engine-additions-since-v0"></a>
 
-The following capabilities were not part of the initial zfb release but are
-available today. If your Astro site used the equivalent patterns, here is
-where to reach in zfb:
+### Site configuration and integrations
 
 **Canonical site URL (`site`)**
 
@@ -202,8 +200,7 @@ export default definePlugin({
 });
 ```
 
-`addAlias` performs exact-match import rewrites (prefix matching is a future
-revision). `addVirtualModule` exposes a synthetic ESM module by specifier.
+`addAlias` performs exact-match import rewrites. `addVirtualModule` exposes a synthetic ESM module by specifier.
 `injectRoute` is not dev-only: during `zfb build`, package-owned routes are
 materialised into the build overlay and prerendered through the normal route
 pipeline; during `zfb dev`, they are synthetic routes served by the dev

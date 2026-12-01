@@ -128,9 +128,9 @@ export default function MethodEndpoint() {
 インテグレーションのマーケットプレイスや Astro DB に直接対応するものはないため、
 必要に応じてプラグインやアダプターを検討してください。
 
-### v0 以降のエンジン追加機能
+<a id="zfb-が異なる形で提供するもの-v0-以降のエンジン追加機能"></a>
 
-以下の機能は zfb の初期リリースには含まれていませんでしたが、現在では利用可能です。Astro サイトで同等のパターンを使っていた場合、zfb での対応箇所は次のとおりです:
+### サイト設定と連携
 
 **サイトの正規 URL（`site`）**
 
@@ -168,7 +168,7 @@ export default definePlugin({
 });
 ```
 
-`addAlias` は完全一致のインポート書き換えを行います（プレフィックス一致は将来の改訂で対応予定です）。`addVirtualModule` は specifier によって合成 ESM モジュールを公開します。`injectRoute` は dev 専用ではありません。`zfb build` 中は package-owned route が build overlay に materialize され、通常の route pipeline で prerender されます。`zfb dev` 中は dev renderer が配信する合成ルートになります。dev だけに存在させたいルートのときだけ、`command === "dev"` でガードしてください。`addClientEntry` は client bundle 向けの package-owned `*.client.{ts,tsx,js,jsx}` side-effect entry を登録します。完全な契約については [プラグイン](../architecture/plugins.mdx) を参照してください。
+`addAlias` は完全一致のインポート書き換えを行います。`addVirtualModule` は specifier によって合成 ESM モジュールを公開します。`injectRoute` は dev 専用ではありません。`zfb build` 中は package-owned route が build overlay に materialize され、通常の route pipeline で prerender されます。`zfb dev` 中は dev renderer が配信する合成ルートになります。dev だけに存在させたいルートのときだけ、`command === "dev"` でガードしてください。`addClientEntry` は client bundle 向けの package-owned `*.client.{ts,tsx,js,jsx}` side-effect entry を登録します。完全な契約については [プラグイン](../architecture/plugins.mdx) を参照してください。
 
 **`postBuild` でのルートマニフェスト（`ctx.routes`）**
 

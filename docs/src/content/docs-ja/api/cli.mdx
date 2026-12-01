@@ -245,73 +245,14 @@ zfb css --input <entry.css> --output <compiled.css>
 
 ### 例
 
-ユーティリティの値はプロジェクトの config で指定し、ソース glob でプロジェクト内の候補を見つけます。この例では、インストール済みパッケージの `exports` map が公開する CSS サブパス（`@example/design-system`）も読み込みます。
-
-```ts
-import { defineConfig } from "zfb/config";
-
-export default defineConfig({
-  wind: {
-    tokens: {
-      spacingUnit: "0.25rem",
-      colors: {
-        brand: "oklch(0.65 0.2 250)",
-      },
-      radii: {
-        card: "0.5rem",
-      },
-    },
-    authoredClasses: {
-      example: true,
-    },
-    manifests: {
-      "design-system": { path: "@example/design-system/wind.json" },
-    },
-  },
-});
-```
-
-インストール済みパッケージは `./base.css` と `./wind.json` を公開します。`dist/wind.json` の内容は次のとおりです。
-
-```json
-{
-  "schemaVersion": 1,
-  "specVersion": 1,
-  "producer": "design-system",
-  "candidates": ["bg-brand", "p-4", "rounded-card"]
-}
-```
-
-パッケージの候補が使うトークンはプロジェクト側で設定します。
-
-```tsx
-export function ExampleCard() {
-  return <article class="example flex p-4 bg-brand rounded-card">Example</article>;
-}
-```
-
-このエントリには手書き CSS と `@import` だけを記述し、Tailwind ディレクティブは含めません。
-
-```css
-@import "@example/design-system/base.css";
-
-.example {
-  border: 1px solid var(--zw-color-brand);
-}
-```
-
-プロジェクトのルートから実行します。glob でプロジェクト自身のソースを走査し、設定済み manifest から design-system パッケージの候補を追加します。
+入力の CSS と出力先を指定し、ユーティリティ候補を収集するソースを選びます。
 
 ```sh
-zfb css \
-  --input src/styles/entry.css \
-  --output dist/app.css \
-  --project-root . \
-  --source 'src/**/*.{tsx,ts,jsx,js}' \
-  --no-auto-source
+zfb css --input src/styles/entry.css --output dist/app.css \
+  --project-root . --source 'src/**/*.{tsx,ts,jsx,js}' --no-auto-source
 ```
 
-`@import` のパスは手書き CSS として解決・結合されます。zudo-wind は `zfb.config.ts` から utility の値を読み、`--source` でローカル候補を探し、`wind.manifests` からパッケージ候補を読みます。
+パッケージの候補は [`wind.manifests`](../zudo-wind/configuration.mdx) で指定でき、値は利用側のトークンを使います。
 
 ### 補足
 

@@ -26,99 +26,27 @@ The crates depend downward: the orchestrator knows about render, css, islands, c
 
 ## Per-page rebuild, not per-bundle
 
-Bundler-based tools (Vite, esbuild) think in modules and chunks: a change invalidates a module, and the bundler walks the import graph to decide what to re-emit. zfb thinks in **pages**.
-
-When a file changes, `zfb-watcher` emits a `Change`, the orchestrator asks `zfb-graph` which pages depend on this path, and only those pages re-render. A leaf component used by three pages produces three page rebuilds — not a whole-site rebuild, not a bundler walk.
-
-The win is granularity. A 2,000-page site rebuilds the affected pages in milliseconds when a shared header changes. The cost is that the graph must be honest — `zfb-graph` is updated as part of every successful render so the next query has a current picture.
+The dev graph selects affected page sources. Renderer refresh and page invalidation are separate decisions. See [Incremental rebuild](./incremental-rebuild.mdx).
 
 ## Tools the engine uses (and why they're swappable)
 
-zfb is the orchestrator. It owns the dependency graph, the per-page rebuild contract, and the data flowing between crates. The external tools it calls are an implementation detail — each sits behind a Rust trait, so any one of them can be replaced without touching the rest of the pipeline.
-
-| Tool | Role | Trait boundary |
-| --- | --- | --- |
-| **Rolldown** | The only bundler. Bundles the server-side worker bundle (`zfb-build/bundler.rs`) and the islands, client-script and module-worker bundles (`zfb-islands`) in process, and TypeScript plugins and `zfb.config.ts` through a supervised compiler worker process (`zfb-compiler-worker`). Handles TSX/JSX, MDX loaders, and tree-shaking. Pinned in `crates/zfb-bundler`; `zfb --version` prints its identity on the `embedded bundler:` line. zfb no longer ships or runs esbuild. | The typed `BundleRequest` of `zfb-bundler`; `ClientBundler` (in `zfb-islands`) for the islands bundle |
-| **V8 (direct V8 host)** | The embedded V8 isolate that executes the server-side worker bundle for SSG and the dev preview server. Chosen because Tauri distribution requires a single binary with no Node dependency; see [JS runtime](./js-runtime.mdx) for the rationale. The `zfb-js-host` crate drives the pinned `v8` crate directly (the default `direct-v8` feature); the former `deno_core` host was removed in #4395. | `EmbeddedV8Host` (in `zfb-build`) for CLI fetch dispatch; `RenderHost` (in `zfb-render`) for the module API |
-| **SWC** | Parses and analyses source (for example exports and dependencies); `zfb-render` also exposes an SWC TSX transform for library consumers. CLI production TSX/JSX transformation is handled by native Rolldown. | Source-analysis APIs in the content/build crates; library transform API in `zfb-render` |
-| **lol_html** | Streaming HTML rewriter used where selector-aware mutation matters: island marker processing, base-link rewriting, and dev-server HTML injection. Production head asset injection is a byte-level splice, not a `lol_html` pass. | Used by `zfb-islands/src/html_tree.rs`, `zfb-build/src/link_base_rewrite.rs`, and `zfb-server`; no public trait needed — it is a low-level utility |
-
-### How the layering works
-
-zfb owns orchestration, the dependency graph, and the per-page contract. The tools each appear in exactly one layer:
-
-- **Rolldown** is reached only through `zfb-bundler`. `zfb-build` (server worker bundle) and `zfb-islands` (islands, client scripts and module workers) each build a typed `BundleRequest` and run it in process; plugin and `zfb.config.ts` bundling sends the same request type to the compiler worker process. None of them exposes the bundler to the crates above.
-- **V8** executes the generated `createPageRouter` / `default { fetch }` application through the `EmbeddedV8Host` dispatch interface in `zfb-build/renderer.rs`. zudo-react renders the selected page. The lower-level `RenderHost::call_default` API remains available to library consumers but does not describe this entire CLI path.
-- **SWC** performs source analysis and supports `zfb-render`'s library transform API. The production page bundle's TSX/JSX transform belongs to native Rolldown.
-- **lol_html** runs in the HTML mutation utilities that need real element or
-  comment awareness: `zfb-islands/src/html_tree.rs`, `zfb-build/src/link_base_rewrite.rs`,
-  and `zfb-server`'s dev HTML injection path. `zfb-build/src/head_inject.rs`
-  deliberately does not use it; that helper only searches for `</head>` and
-  splices stable CSS / island asset tags before the closing tag.
-
-This structure means the crates above each tool's trait boundary are unaffected when the tool changes. See [Islands](../architecture/islands.mdx) for the `ClientBundler` contract and [Incremental rebuild](../architecture/incremental-rebuild.mdx) for how the dependency graph feeds the per-page policy.
+- Native Rolldown bundles pages, SSR, islands, client scripts, and module workers. TypeScript config and plugin entries use the same bundler in a supervised compiler worker. Read its identity with `zfb --version` on the `embedded bundler:` line.
+- The [direct V8 host](./js-runtime.mdx) runs the generated server bundle through Web requests and responses.
+- SWC parses source for analysis and exposes a library transformation API. HTML rewrite paths use `lol_html`; production head asset injection splices bytes directly.
 
 ## Shadow staging: how zfb feeds the bundler a coherent tree
 
-Before the bundler ever runs for the server-side worker bundle, `zfb-build`'s bundler (`crates/zfb-build/src/bundler.rs`) materialises a **shadow tree**: a temporary copy of the project's source roots (`pages/`, `content/`, `components/`, `layouts/`) that mirrors the project's own directory structure, so relative imports resolve unchanged. Each `.mdx` file is compiled to its JSX output in place, keeping the `.mdx` extension so the bundle's `.mdx` → JSX loader still applies, and the framework's hydration shim is materialised alongside them as a real file.
+Before bundling the server app, zfb mirrors the source layout into a temporary tree, transforms MDX, and writes a route entry and a tsconfig with rebased path aliases. Sources can be symlinked or copied to keep resolution in the stage. The separate client-script and island staging also copies when the dependency closure reaches a workspace sibling, or when configured `node_modules` and tsconfig `paths` require it. A module-graph audit fails the build if first-party imports escape the stage.
 
-Two synthetic files anchor the shadow root:
-
-- **A synthetic `tsconfig.json`.** The bundler rebases the user's `tsconfig` path aliases (already resolved against the project's own `extends` chain) onto the shadow tree — `rebase_tsconfig_paths_to_shadow` — then writes the result with `write_synthetic_tsconfig`. The bundler resolves the project's aliases (`@/components/foo` → `./components/foo`) through this file, so an aliased import behaves identically whether it is read from the live tree or the shadow copy.
-- **A synthetic `entry.mjs`.** It imports every page module found under the shadow `pages/`, the hydration shim, and `createPageRouter` from `@takazudo/zfb-runtime/server`, and re-exports the `routes` map plus the Workers-style `default { fetch }` entry that the bundler bundles.
-
-**Preserved symlinks and the `node_modules` symlink.** By default, non-MDX source files are staged into the shadow tree as symlinks back to the live files rather than copies — cheap, and the bundler reads through them transparently. `copy_mode` (real copies instead of symlinks) only kicks in for the one configuration where the bundler resolves *without* preserving symlinks: a workspace project with non-empty tsconfig paths, where a symlinked source would otherwise be canonicalised back to the live tree and make shadow-only transforms (like `import.meta.glob` expansion) invisible. Separately, when the caller configures a `node_modules_dir` (e.g. a pnpm workspace's `<workspace-root>/node_modules/.pnpm/node_modules`), the bundler creates a `<shadow>/node_modules` symlink so workspace packages resolve from inside the shadow tree. Preserving symlinks keeps resolution anchored at the `<shadow>/node_modules/<pkg>` symlink instead of canonicalising back to the live path; losing that anchor would silently break alias resolution for imports written inside workspace packages (see issues #443 / #450, the regression this setting exists to prevent).
-
-**The command layer stages its own trees, with a different trigger.** The `copy_mode` rule above is the SSR bundler's own predicate: it governs the shadow tree in `crates/zfb-build/src/bundler.rs` and nothing else. Client-script and islands staging happens separately, in the command layer (`crates/zfb/src/commands/build.rs`), and derives its own copy-mode decision as a **disjunction** — either condition alone selects copy mode. The first is that the staged closure reaches a **workspace sibling**: a file that is project-local under the widened first-party root (the project boundary stretched out to the pnpm workspace root) but outside the project's own root. The second is the `node_modules` + non-empty tsconfig `paths` shape described above. The sibling half stands on its own rather than refining the second, because nothing in the copy path needs `node_modules` to exist, and a sibling staged as a symlink can be canonicalised back to the live tree — precisely the escape staging exists to prevent.
-
-**Unsupported by design: a path-style `extends` reaching into a sibling package's unhoisted `node_modules`.** The command layer mirrors the project's tsconfig `extends` chain into its stage, but skips any config whose path carries a `node_modules` segment (`internal_shadow_config_path`) — dependency-owned configs are expected to resolve through the stage's `node_modules` symlinks instead. Exactly two such wholesale symlinks exist: one for the workspace-root install, one for the active project's own nested install. A **workspace sibling** that keeps its own unhoisted `node_modules` is covered by neither, so an `extends` written as a *path* that walks into it (`"extends": "../other-pkg/node_modules/@scope/tsconfig/base.json"`) resolves in the live tree but has nothing to resolve against inside the stage. Relative or absolute makes no difference: `internal_shadow_config_path` receives an already-resolved path, so both spellings land on the same location and hit the same rejection. That shape is deliberately unsupported. **A bare package-name `extends` is not affected** — `islands_shadow_config_bytes` rewrites those to absolute real paths, so wherever one resolves in the live tree it resolves in the stage too. Which workaround applies depends on where the config doing the `extends` sits. If that config lives **inside the sibling**, spell the `extends` as a bare package name: `resolve_tsconfig_extends_file` walks up from the extending config and finds the sibling's own `node_modules` on the way, and the value is then pinned to an absolute real path. If the extending config sits **outside** the sibling, neither half works alone — a bare name does not resolve, because the sibling's `node_modules` is not one of that config's ancestors, and hoisting alone changes nothing, because the path still points into the sibling's nested tree. There you have to hoist the dependency to the workspace-root `node_modules` **and** rewrite the `extends` to a bare package name. The decision is recorded on issue #2322: the shape is theoretical today (nothing in the codebase exercises it), and growing the staging gatekeeper into predicting the bundler's resolution case by case is a known non-converging trap. If it is ever supported, the fix is added symlink **coverage**, not resolution logic.
-
-A fail-closed **stage-escape audit** runs against the bundler's own module graph after every bundle: it hard-fails the build if any input resolved to live first-party source outside the shadow tree with no staged spelling, or to a `node_modules` symlink escaping to a live workspace sibling. Workspace packages a nested host imports by name are staged as real copies, with infra directories (`dist`, `target`, `.turbo`, `.next`, `.vercel`) pruned except where the package's own `exports`/`main`/`module` point into them — the same declared entries this audit accepts. The shadow tree itself is a build-time-only artifact — it is discarded once the bundle is written, and nothing in `dist/` ever depends on it existing.
+A path-style tsconfig `extends` into a workspace sibling's unhoisted `node_modules` is unsupported. In a config inside the sibling, use a bare package name. For a config outside the sibling, hoist the dependency to the workspace root and use the bare name.
 
 ### Troubleshooting: a workspace package nested under an already-linked package fails to stage
 
-An ordinary installed dependency is staged as a symlink straight to its canonical install (`link_ordinary_dependency_to_canonical_source`), not copied — cheaper, and it keeps a single physical identity per install. If a workspace package or `link:` dependency then sits **nested inside** that already-linked package's own `node_modules` — the shape pnpm produces under `link-workspace-packages: deep` — zfb refuses to stage it and fails the build with an error naming both packages, e.g.:
-
-```
-bundler: cannot stage nested dependency "nested-pkg" (…/node_modules/parent-pkg/node_modules/nested-pkg):
-it sits under "parent-pkg" (…/node_modules/parent-pkg), which zfb already linked straight to its real
-install at …/.pnpm/parent-pkg@1.0.0/node_modules/parent-pkg — zfb never writes into an installed
-package, so a workspace/`link:` dependency nested this deep under an already-linked package cannot be
-staged. Fix: make "nested-pkg" a direct dependency of this site so pnpm hoists it to the top level, or
-turn off `link-workspace-packages: deep` for it (#3194)
-```
-
-zfb never writes into an installed package's own directory tree, so staging the nested package here — which would mean writing into (or symlinking under) the parent package's real, live install — is out of bounds by the same containment rule the shadow writer enforces everywhere else. Two fixes:
-
-- Make the nested package a **direct dependency** of the site so pnpm hoists it to the top level instead of nesting it under `parent-pkg`.
-- Turn off `link-workspace-packages: deep` (globally, or scoped to that dependency) so pnpm stops symlinking workspace packages this deep into an installed package's own `node_modules`.
+Staging fails with both package names when a workspace or `link:` dependency is nested inside an already-linked dependency. Make the nested package a direct site dependency or turn off `link-workspace-packages: deep` for it.
 
 ## V8-mode gate: `output` and auto-detection
 
-`zfb-render` exposes the embedded V8 host behind the default-on `direct-v8` cargo feature. The build engine decides at the start of every build whether the deploy artifact assumes a V8-bearing runtime is part of the shape — the `V8Mode` decision — and surfaces a clear error when the config and the route table disagree.
-
-The decision is driven by two inputs:
-
-- `Config.output` in `zfb.config.ts` (`"static"` / `"hybrid"` / `"auto"`, default `"auto"`).
-- The detected set of routes that export `prerender = false`. The same data the no-SSR-without-adapter precondition already uses — one walk over `prerender_map`, one decision point.
-
-| `output`   | SSR routes present | result        |
-| ---------- | ------------------ | ------------- |
-| `"static"` | no                 | `V8Mode::Off` |
-| `"static"` | yes                | **error**     |
-| `"hybrid"` | any                | `V8Mode::On`  |
-| `"auto"`   | no                 | `V8Mode::Off` |
-| `"auto"`   | yes                | `V8Mode::On`  |
-
-The error fires before the bundler runs, names both the `output` setting and the first offending route, and counts the rest if there are more. So a project that declares itself static can't accidentally pick up an SSR route as a result of a copy-paste — the build refuses the contradiction instead of silently flipping the route's deploy shape.
-
-The two manual overrides (`"static"`, `"hybrid"`) and the default (`"auto"`) cover three distinct intents:
-
-- `"auto"` — let the route table decide. Best default for projects that already match.
-- `"static"` — declare intent up front. Useful on SSG-only sites where the failure mode of "someone adds `prerender = false` to a page" should be loud, not silent.
-- `"hybrid"` — declare intent the other way. Useful for projects that will add SSR routes later and want the build topology stable in the meantime.
-
-What `V8Mode::Off` does today is the part to be honest about: it is observational on the shipping `zfb` binary. The build machine's `zfb` always boots V8 to render SSG pages — that's how the pipeline works — and a binary built without the `direct-v8` feature (`--no-default-features`) already fails `zfb build` with a hard error. The mode is wired so the future shipping path (Tauri sidecar, standalone SSR server, `cargo install`-as-deploy) can read the same decision without re-deriving it. The load-bearing user-visible role today is the `"static"` precondition error.
+`output: "auto"` (the default) chooses the output mode from the presence of `prerender = false` routes. `"static"` rejects SSR routes before bundling and names the offending route. `"hybrid"` selects hybrid mode regardless of route mix. A static build still uses embedded V8 to produce HTML. See the [configuration reference](../api/define-config.mdx).
 
 ## Atomic writes
 
@@ -134,47 +62,14 @@ files, a partial tree, or temporary files. Do not serve a production output
 directory while rebuilding it; publish a completed build through the deployment
 system's own release/swap mechanism.
 
-## Watcher debounce and change coalescing
-
-`zfb-watcher` debounces native events with a 50ms default window. Editor saves are messy — vim writes to a swap file then renames; vscode emits multiple metadata events; `git checkout` produces hundreds of events at once. The debounce collapses each burst into one `Change` per path.
-
-The orchestrator does a second pass: when a tick fires, it drains every `Change` already in the channel before invoking the pipeline. A fast save burst still produces one pipeline run per natural pause. The orchestrator does no extra time-based coalescing on top of the watcher — the watcher already did the right thing. Typing fast does not thrash the build.
-
 ## Relationship to the dev server
 
-The dev server (`zfb-server`) is a thin reader on top of the orchestrator's outputs. It owns a `PageCache` (URL path to rendered HTML, populated after every render), a `tokio::sync::broadcast` channel of `ReloadEvent` values, and an `axum` router that serves the cache, the reserved `/assets/` mount (dev's generated assets, then `public/assets/`, then the `dist/assets/` seed), `public/`, a browser WebSocket at `/__zfb/reload/ws`, and a tooling SSE endpoint at `/__zfb/reload`.
-
-The wiring point is `outcome_to_events` in `zfb-server`'s `livereload.rs`. Every non-noop `BuildOutcome` is translated into one or more of three `ReloadEvent` variants and broadcast: `Css` for CSS-only changes (the browser swaps stylesheets in place without losing client state), `Islands` when the shared island bundle changed (the browser dynamic-imports the new bundle and re-runs hydration), and `Page` for everything else, which triggers `location.reload()`. See [Dev mode lifecycle](../architecture/dev-mode-lifecycle.mdx#the-three-reload-event-types) for the full event taxonomy and which edit scenarios trigger which event.
+The dev server supplies the page cache, asset serving, and live reload. See [Dev mode lifecycle](./dev-mode-lifecycle.mdx) for boot and edit behavior.
 
 ### Request-time SSR for `prerender = false` routes
 
-The dev server also serves `prerender = false` routes through the **same** embedded V8 host that drives build-time SSG — not from a stamped static snapshot. The dev router's per-request precedence is:
-
-1. plugin dev-middleware (longest-prefix match wins),
-2. **request-time SSR** for any URL matched by an `SsrRouteSet`,
-3. in-memory page cache (SSG output),
-4. on-disk fallback to `dist/`,
-5. on-disk fallback to `public/`,
-6. dev 404.
-
-The SSR layer is wired via a small `SsrDispatcher` trait in `zfb-server`. The bin crate (`crates/zfb/src/commands/dev.rs`) provides the concrete implementation via `EmbeddedV8SsrAdapter`, which clones a handle to the renderer's `Arc<Mutex<Option<RendererState>>>` and dispatches through `EmbeddedV8Host::dispatch_fetch` on a `spawn_blocking` task. The V8 isolate stays on its dedicated OS thread; the adapter doesn't spawn a second thread.
-
-This is what makes "dev matches prod" a real guarantee: the dev preview's `prerender = false` output is **semantically equivalent** (same status, body, content-type — timestamps and request IDs may differ) to what the Cloudflare adapter produces from the same source. Dev and build-time SSG share one V8 host, so there is no second renderer inside zfb to drift; in production, workerd runs the adapter's SSR-only bundle built from the same source.
-
-The CLI dev server is for development; Rust hosts can separately use the [embedding API](../guides/embed-as-library.mdx). Production site builds emit static files for an edge CDN, plus a `_worker.js` from the Cloudflare adapter (verified on Workers Static Assets; Cloudflare Pages advanced mode is unverified) for `prerender = false` routes. Production publication safety belongs to the deployment system; per-file atomic writes do not provide a whole-build deployment swap.
+SSR routes run at request time. See [SSR on a Worker](./ssr-on-a-worker.mdx).
 
 ### Embed-as-library: host-supplied HTTP handlers
 
-A Rust host (a Tauri desktop app, a CLI tool, a containerised service) can run `zfb-server` in-process via the `Server::builder()` API. That builder also exposes `with_ssr_handler(pattern, handler)`, which registers a host-owned async function for a URL pattern.
-
-Registered handlers slot into the dev router's precedence chain **between plugin dev-middleware and the runtime SSR dispatcher**:
-
-1. plugin dev-middleware,
-2. **host-registered Rust handler** (new — embed-as-library only),
-3. request-time SSR for any URL matched by an `SsrRouteSet`,
-4. in-memory page cache (SSG output),
-5. on-disk fallback to `dist/`,
-6. on-disk fallback to `public/`,
-7. dev 404.
-
-The host handler wins over any same-path runtime-SSR page — that is the whole point of the seam. See the [Embed-as-library guide](../guides/embed-as-library.mdx) for the builder shape, the handler signature, and the precedence contract in code.
+Rust hosts can register HTTP handlers with `zfb-server`. See [Embed as a library](../guides/embed-as-library.mdx) for setup and precedence.
