@@ -97,6 +97,12 @@ pub type RenderOnRequestHandle = Arc<RwLock<Option<Arc<dyn RenderOnRequestHook>>
 #[allow(clippy::double_must_use)]
 #[async_trait]
 pub trait RenderOnRequestHook: Send + Sync {
+    /// Check current `paths()` membership for dynamic injected routes only.
+    /// Called when a GET/HEAD request could otherwise dispatch to SSR.
+    async fn owns_injected_prerendered_url(&self, _url_path: &str) -> bool {
+        false
+    }
+
     /// Optionally trigger a render for `url_path`.
     ///
     /// `url_path` is the request path without query string, e.g.

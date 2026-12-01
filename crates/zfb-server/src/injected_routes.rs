@@ -18,7 +18,7 @@
 //!
 //! - **Dynamic injected routes** (e.g. `/preset-docs/[slug]`) have no
 //!   concrete URL at boot. On a `url_index` miss, `lazy_render_adapter`
-//!   calls [`InjectedRouteSet::find_match`] to check whether an injected
+//!   calls [`InjectedRouteSet::find_prerender_match`] to check whether an SSG
 //!   pattern matches the request URL. On a hit it synthesizes a
 //!   `RouteUniverseEntry` on the fly (concrete `url_path`, `route_key`
 //!   = the pattern, `static_html = false`, `source_path = None`) and
@@ -83,6 +83,13 @@ impl InjectedRouteSet {
         self.records
             .iter()
             .find(|rec| pattern_matches(&rec.pattern, url_path))
+    }
+
+    /// First match eligible for lazy prerendering, in registration order.
+    pub fn find_prerender_match(&self, url_path: &str) -> Option<&InjectedRoute> {
+        self.records
+            .iter()
+            .find(|rec| rec.prerender != Some(false) && pattern_matches(&rec.pattern, url_path))
     }
 }
 
