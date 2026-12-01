@@ -36,22 +36,7 @@ changes for zfb work; other checkouts and sessions on the same machine share tho
 
 ## First build is slow
 
-The first `cargo build --workspace` on a clean machine takes **15–30 minutes**. The dominant cost is compiling the V8 JavaScript engine (the `v8` crate, pulled in through `zfb-js-host` by the `zfb-render` crate). This is a one-time cost: subsequent incremental builds are fast because Cargo only recompiles changed crates.
-
-After installing JS deps, start with the normal workspace build:
-
-```sh
-pnpm install --frozen-lockfile
-cargo build --workspace
-```
-
-That command is intentionally plain: it builds every workspace crate for your host target, and the `crates/zfb/build.rs` build script stages the embedded vendor snapshot, including Hono from the workspace pnpm store, before the `zfb` crate compiles. If you also want to precompile test harnesses after the first dependency install, use:
-
-```sh
-cargo build --workspace --all-targets
-```
-
-See [CONTRIBUTING.md](./CONTRIBUTING.md) for tips on speeding up local Rust compilation with `sccache`.
+A cold workspace build resolves Rust and native dependencies, including the direct V8 host. Time depends on the toolchain, platform, and cache. To provision test binaries as part of the build, add `--all-targets`. See [CONTRIBUTING.md](./CONTRIBUTING.md#speeding-up-local-builds-with-sccache) for compiler caching.
 
 ## Initial setup
 
@@ -59,7 +44,7 @@ See [CONTRIBUTING.md](./CONTRIBUTING.md) for tips on speeding up local Rust comp
 # 1. Install JS deps
 pnpm install --frozen-lockfile
 
-# 2. Build the Rust workspace (first run: 15-30 min; subsequent runs: fast).
+# 2. Build the Rust workspace.
 cargo build --workspace
 ```
 

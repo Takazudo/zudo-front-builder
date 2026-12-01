@@ -175,47 +175,7 @@ All island targets are statically imported into one shared browser entry. Dynami
 - **On a build with islands, pages without islands load the bundle too.** The islands `<script>` is injected into the `<head>` of every prerendered page, including a page with no island markers. The bundle then finds no wrapper to mount on that page. A build with no islands at all emits no islands bundle and no tag. This applies to the HTML that `zfb build` writes; request-time SSR responses are not post-processed this way (see [SSR on a Worker](./ssr-on-a-worker.mdx)). Other client-script mechanisms, if used, can still add JavaScript.
 - **Cache invalidation follows emitted bytes.** Changed entry bytes produce a new `islands-<hash>.js` URL shared by all pages. Additional chunks have their own content hashes and cache entries; they are not folded into a guaranteed single-file output.
 
-### Measured shared-bundle baseline
-
-The shared bundle's size is measured and guarded against regressions in CI. In the recorded study (zfb 3.0.0), a page with one event-only island shipped about 50 KB of island JavaScript (about 17 KB gzip); the current contracts cap the same page at 66,691 raw / 21,252 identity-normalized gzip bytes in both workspace and packed modes. The full measurement, its toolchain pins, and the procedure for changing a contract are kept below for maintainers.
-
-<Details title="Measurement details and the size contract">
-
-The controlled v3 fixture study found **no JavaScript reduction**; it preserves the historical bundle as a regression baseline. It exercised eight real consumer pages in workspace and packed-package resolution on Darwin arm64 and Linux x64: no island, event-only, scalar signal, Show/For, modelValue, blog menu plus theme toggle, JSON API, and a two-island page. These are the study's actual raw / gzip totals; the live contracts below use identity-normalized gzip and have zero raw and normalized-gzip allowance.
-
-| Fixture | Darwin workspace raw / gzip | Darwin packed raw / gzip | Linux workspace raw / gzip | Linux packed raw / gzip |
-| --- | ---: | ---: | ---: | ---: |
-| no-island | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 |
-| event-only | 49,830 / 17,004 | 49,892 / 17,027 | 49,830 / 17,003 | 49,892 / 17,030 |
-| scalar-signal | 49,838 / 17,009 | 49,900 / 17,037 | 49,838 / 17,005 | 49,900 / 17,036 |
-| Show/For | 49,985 / 17,082 | 50,047 / 17,111 | 49,985 / 17,081 | 50,047 / 17,111 |
-| modelValue | 49,829 / 17,012 | 49,891 / 17,045 | 49,829 / 17,014 | 49,891 / 17,046 |
-| blog menu plus theme toggle | 50,180 / 17,138 | 50,242 / 17,166 | 50,180 / 17,137 | 50,242 / 17,167 |
-| JSON API | 49,984 / 17,096 | 50,046 / 17,127 | 49,984 / 17,098 | 50,046 / 17,123 |
-| two islands | 50,106 / 17,103 | 50,168 / 17,132 | 50,106 / 17,098 | 50,168 / 17,134 |
-
-Each platform and mode built every fixture twice and compared the complete emitted dist inventory. The recorded non-empty fixtures each produced one entry and no later chunk; the size contract still counts every emitted entry, shared, and lazy JavaScript file if splitting produces them. Raw size is the sum of file bytes. Gzip is computed separately for each file with node:zlib gzipSync at level 9 and mtime 0, then summed; HTTP transfer compression may differ.
-
-The study pinned @takazudo/zfb 3.0.0, Node v24.14.0, zlib 1.3.1-e00f703, esbuild 0.25.12, and lockfile Hono 4.12.25. The Darwin baseline source was 897f288c013e24ff4fde01483a55d8a1945fc964. The Linux x64 probe ran in GitHub Actions health run 36831966429 at pull-request merge ref afa523768b3de897859521e1bf940179191f50ab (PR head 99726c74a48df1a0658cd6d9f5c494d06d4f2d40), not at the historical Darwin commit. Linux raw totals match Darwin, but gzip totals differ and every real island JavaScript file has a different SHA-256. This is a pair of platform-specific size baselines, not a claim of byte-identical output or semantic equivalence across platforms. The Linux result covers one pinned GitHub Actions run on x64; it does not establish behavior for other Linux architectures or future toolchains.
-
-The live contracts have moved on since the study. Both use schema version 4, record the embedded bundler `rolldown-24bc2d0` in place of esbuild, and keep the study's Node, zlib and Hono versions. Their metric is `gzip-identity-normalized` version 2: normalization removes build-identity differences for the budget comparison; actual gzip totals remain evidence, not ceilings. Their exact ceilings are in the contract files; the event-only page is capped at 66,691 raw / 21,252 normalized gzip bytes in both modes on both platforms, with zero allowance.
-
-| Contract | Package version | Native evidence |
-| --- | --- | --- |
-| Darwin arm64: `research/v3-island-size/decision.json` | 6.0.0 | Local native evidence at `d9d64630c9336d68bab2b8374305b93e563cd1af`; `release-bump` re-pin from 5.2.2; receipt marks owner approval of live adoption pending |
-| Linux x64: `decision-linux-x64.json` | 6.0.1 | GitHub Actions health run `42700776335`, job `129444651875`, at PR merge source `b21dba5d8d0c905b33d0baeb4c046b58ab4b913a` (probe head `5c5acb10c9c4e812fe7e95fed8ef49f954229eb2`); `release-bump` re-pin from 6.0.0 |
-
-Each recorded native run built the eight-fixture workspace and packed matrices twice with byte-identical full-dist inventories within each mode. Raw and normalized-gzip totals stayed unchanged through these transitions, while some actual gzip totals changed. Equal totals do not prove byte-identical product code. The Darwin size contract records a native 6.0.0 producer, with owner approval of live adoption still pending in its receipt; it does not qualify Darwin 6.0.1 or the current head. Linux 6.0.1 evidence and replay of saved bytes cannot substitute for a matching Darwin native run. The earlier Darwin 5.2.2 and Linux 6.0.0 receipts remain in the contract history. Other platforms, toolchains and source revisions remain outside these receipts.
-
-A contract changes only through a reviewed transition. When `Cargo.lock` changes in a way the contracts have not admitted, the island-size check in `health.yml` fails until fresh native evidence is collected and the affected contracts are re-pinned (`--stage`, then `--apply`). Linux x64 evidence comes from a GitHub Actions artifact. Darwin arm64 evidence comes from a matching native run: the workflow remains available, and the owner's local Mac is the normal collection route under the [local native evidence policy](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/LOCAL-NATIVE-EVIDENCE.md). The local adapter accepts only that policy's reviewed transition profiles, including `bundler-backend` and `release-bump`, with the matching receipt and retained bundle. Applying a staged contract requires separate owner authorization. Neither evidence route changes a ceiling or the allowance by itself.
-
-Use the repository's [measurement and replay commands](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/README.md) to reproduce the two real matrices. The guard selects `decision.json` on Darwin arm64 and `decision-linux-x64.json` on Linux x64, and rejects unsupported hosts or platform-mismatched artifacts. After both runs, check the saved files against the selected contract:
-
-```sh
-node research/v3-island-size/check-budget.mjs --workspace "$ZFB_SIZE_OUT/real-workspace/measurement.json" --packed "$ZFB_SIZE_OUT/real-packed/measurement.json"
-```
-
-</Details>
+Platform-specific fixtures guard emitted island size. The [size verification record](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/README.md) contains the contracts, measured baselines, and reproduction commands.
 
 ## One runtime
 
@@ -230,7 +190,7 @@ For the server/client boundary details, see [The zudo-react runtime](../architec
 
 ## Boundary discovery and migration
 
-The sections from here on are reference material for cases beyond the basic example: exactly which functions the build's static scanner registers, how wrappers, factories and package islands are resolved, and how to migrate wrapper and component-map shapes that the scanner rejects. The scanner reads source files without running them.
+The scanner reads source without executing it. It resolves wrappers, factories and package islands to their defining module and binding.
 
 Only concrete targets of reachable `<Island>` boundaries receive public markers. Exporting a function from a client module, capitalizing its name, or returning JSX does not register it by itself. Unused helpers can keep the same name in multiple modules; they do not need renaming.
 
@@ -542,92 +502,17 @@ ordinary server rendering; a map key named `Island` does not make that
 function an SDK Island boundary. Maps and wrappers stay on the server and are
 never serialized as island props.
 
-The locked acceptance fixtures cover the complete migration. Active rows have
-one marker and a working stateful button; suppressed rows have no page marker
-or activation:
-
-| Fixture | Expected page marker and interaction |
-| --- | --- |
-| `factory-static-spread` | `FactoryCounter` once; counter 0 → 1 |
-| `factory-composition-default` | `DefaultPanel` once; default panel 0 → 1 |
-| `factory-composition-host-override` | `HostPanel` once, no default; host panel 0 → 1 |
-| `factory-composition-settings-disabled` | no marker or feature button, mounted attribute, activation, or feature shim |
-| `factory-composition-default-suppressed` | no marker or activation when no host is installed |
-| `factory-composition-host-with-default-suppressed` | `HostPanel` once, no default; host panel 0 → 1 |
-| `factory-map-default` | `DefaultPanel` once; default panel 0 → 1 |
-| `factory-map-host-override` | `HostPanel` once, no default; host panel 0 → 1 |
-| `factory-map-settings-disabled` | no marker or feature button, mounted attribute, activation, or feature shim |
-
-The negative scanner and SSR fixtures keep these names: `factory-spread`, `factory-nullish`, `factory-escape`, `dynamic-child`, `factory-spread-mutated`, `factory-spread-nested`, `factory-spread-proto`, `factory-function-json-prop`, `factory-map-opaque`, `factory-map-forwarding-opaque`, `factory-map-opaque-shorthand`. The first four preserve existing rejection controls; the new spread and map cases cover mutation, nested spread, prototype keys, function JSON props, bare-return wrappers, generic forwarding, and shorthand storage. The JSON-prop case fails during SSR after scanner success.
-
-A statically discovered target can remain in the build-wide registry when
-settings disable it. Page marker assertions describe the rendered route; they
-do not assert that the registry omits a statically discovered target. Keep the
-existing root and `/host-override/` route checks when adding these cases.
+A target discovered statically can stay in the build-wide registry when settings disable rendering. Without a page marker, the target does not activate on that page.
 
 If a collision diagnostic identifies two different target functions, rename one defining function, or fix an import or package export that resolves to the wrong definition. Import and re-export aliases do not change the marker: the scanner uses the defining function's own name, not `displayName`. At server render time, `displayName` must be absent or equal to that name; otherwise zfb fails with `ZR_ISLAND_IDENTITY` instead of renaming the target. For a default target that needs a stable name, use `export default function Counter() { ... }`.
 
-Since v3.2.0, two definitions in the same package, or a package file and a byte-identical staged copy of it, are also distinct targets and fail with this diagnostic. See [Same-package duplicate island definitions](../guides/migrating-to-v3.mdx#same-package-duplicate-island-definitions) for the migration.
+Two definitions in the same package and byte-identical staged copies are separate targets. If they share a marker, import the same definition at each boundary, or re-export the packaged definition from the stage. Rename a defining function only when the targets really are distinct.
 
-`components/theme-toggle.tsx` in the bundled `basic-blog` template is the canonical real-world example — and the template's only island. It reads `localStorage` and `matchMedia`, manages its own state with a signal, and mirrors the active theme to `document.documentElement.dataset.theme`. The setup starts from a deterministic value for both server rendering and client adoption; browser-only reads happen after the DOM has been committed. This shortened illustration shows the pattern; the shipped template also uses `Show` for its icon and includes utility classes and SVG markup:
-
-```tsx
-"use client";
-
-import { computed, getScope, signal } from "@takazudo/zfb/zudo-react";
-
-type Theme = "light" | "dark";
-
-export default function ThemeToggle() {
-  const theme = signal<Theme>("light");
-  const scope = getScope();
-  const isDark = computed(() => theme.value === "dark");
-  const next = computed(() => isDark.value ? "light" : "dark");
-  const ariaLabel = computed(() => `Switch to ${next.value} mode`);
-
-  scope.onActivate(() => {
-    try {
-      const saved = window.localStorage.getItem("theme");
-      if (saved === "light" || saved === "dark") {
-        theme.value = saved;
-        return;
-      }
-    } catch {
-      // Storage may be unavailable; use the system preference.
-    }
-    if (typeof window.matchMedia === "function") {
-      theme.value = window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
-    }
-  });
-
-  scope.effect(() => {
-    const activeTheme = theme.value;
-    document.documentElement.dataset.theme = activeTheme;
-    try {
-      window.localStorage.setItem("theme", activeTheme);
-    } catch {
-      // The document theme still updates when storage is unavailable.
-    }
-  });
-
-  return (
-    <button
-      type="button"
-      aria-pressed={isDark}
-      aria-label={ariaLabel}
-      on:click={() => { theme.value = next.value; }}
-    >
-      {next} mode
-    </button>
-  );
-}
-```
+The bundled `basic-blog` template’s `components/theme-toggle.tsx` uses deterministic initial state for server rendering and client adoption. It reads `localStorage` and `matchMedia` in `onActivate`, after the DOM has been committed.
 
 ## Embedding a third-party widget
 
-A self-mounting widget can own an empty element inside a zudo-react island. Its own framework (including Preact or React) stays in the widget's bundle from `node_modules`; install the framework as the widget library's peer dependency. The v3 restriction on Preact/React JSX runtime imports applies to components rendered by zudo-react, not to an opaque widget mounted inside its own host. Do not pass the widget's VNodes to zudo-react or let it mutate a region containing zudo-react children.
+A self-mounting widget can own an empty element inside a zudo-react island. Its own framework (including Preact or React) stays in the widget's bundle from `node_modules`; install the framework as the widget library's peer dependency. An opaque widget can use its own runtime inside its host element. Do not pass the widget's VNodes to zudo-react or let it mutate a region containing zudo-react children.
 
 This example uses a **hypothetical** adapter module. Its `mount(host)` returns an instance with a synchronous `destroy()` method. Replace these names with the library's actual mount and teardown APIs. The adapter must roll back any listeners, timers, or other resources it allocates if mounting throws before it returns an instance; clearing the host only removes DOM nodes.
 
@@ -857,8 +742,6 @@ Requirements for the supported form:
 | A module transitively imported from a `"use client"` island | Yes, same restrictions as above, when the module is part of the island import graph and is written as a real expanded shadow-copy file |
 | A file reachable only because it is matched by another island-reachable glob (a raw-mirrored glob target or subtree companion) | **No** — see "Unsupported forms" below |
 | A `*.client.{ts,tsx,js,jsx}` [client script](../guides/client-scripts.mdx) (or anything it imports) | **No** — see "Client scripts" below |
-
-Island-side support is newer than server-side support: earlier releases rejected *any* `import.meta.glob` reachable from an island, even the supported eager + string-literal form, as a hard build error. The islands build now materialises a temporary shadow copy of the island-reachable source tree with each supported glob call already expanded, the same technique the SSR bundler uses for server-only modules. (History: the stopgap error came from issue #1387 and island support from #1404; the SSR technique dates from #665/#670.)
 
 There is one important boundary: the shadow also raw-mirrors files under each island-reachable glob module's directory so matched target files exist for the bundler, but those raw-mirrored target/subtree files are not recursively expanded. If one of those files contains its own `import.meta.glob(...)`, zfb rejects it instead of shipping an unexpanded Vite-only macro to the browser. If the same file is also imported from the island graph in the normal way, it is a real expanded shadow copy and its supported glob keeps working.
 

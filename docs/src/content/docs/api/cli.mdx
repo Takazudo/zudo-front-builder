@@ -245,73 +245,14 @@ zfb css --input <entry.css> --output <compiled.css>
 
 ### Example
 
-A project config supplies the utility values, and a source glob finds candidates in the project tree. This example also imports a CSS subpath exposed by an installed package's `exports` map (`@example/design-system`):
-
-```ts
-import { defineConfig } from "zfb/config";
-
-export default defineConfig({
-  wind: {
-    tokens: {
-      spacingUnit: "0.25rem",
-      colors: {
-        brand: "oklch(0.65 0.2 250)",
-      },
-      radii: {
-        card: "0.5rem",
-      },
-    },
-    authoredClasses: {
-      example: true,
-    },
-    manifests: {
-      "design-system": { path: "@example/design-system/wind.json" },
-    },
-  },
-});
-```
-
-The installed package exposes `./base.css` and `./wind.json`. Its `dist/wind.json` contains:
-
-```json
-{
-  "schemaVersion": 1,
-  "specVersion": 1,
-  "producer": "design-system",
-  "candidates": ["bg-brand", "p-4", "rounded-card"]
-}
-```
-
-Those package candidates use tokens configured by the project.
-
-```tsx
-export function ExampleCard() {
-  return <article class="example flex p-4 bg-brand rounded-card">Example</article>;
-}
-```
-
-The entry uses only authored CSS and `@import`; it has no Tailwind directives:
-
-```css
-@import "@example/design-system/base.css";
-
-.example {
-  border: 1px solid var(--zw-color-brand);
-}
-```
-
-Run the command from the project root. The glob scans this project's source files; the configured manifest adds the design-system package's candidates:
+Choose an authored CSS entry, an output path, and source inputs for utility candidates:
 
 ```sh
-zfb css \
-  --input src/styles/entry.css \
-  --output dist/app.css \
-  --project-root . \
-  --source 'src/**/*.{tsx,ts,jsx,js}' \
-  --no-auto-source
+zfb css --input src/styles/entry.css --output dist/app.css \
+  --project-root . --source 'src/**/*.{tsx,ts,jsx,js}' --no-auto-source
 ```
 
-The `@import` paths resolve as authored CSS. zudo-wind gets utility values from `zfb.config.ts`, local candidates from `--source`, and package candidates from `wind.manifests`.
+Add package candidates through [`wind.manifests`](../zudo-wind/configuration.mdx). The candidates use the consuming project's token values.
 
 ### Notes
 

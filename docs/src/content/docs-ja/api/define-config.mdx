@@ -158,7 +158,7 @@ declare module "zfb/zudo-react/testing" {
 
 <Note title="削除されたキー">
 
-トップレベルに残った `tailwind` または `"framework"` キーは、キーごとの移行エラーで設定の読み込みに失敗します。必要なスタイル設定は `wind` に移し、手書き CSS だけを使う場合は `wind: false` を指定してください。古いランタイムセレクタを削除し、[v3 移行ガイド](../guides/migrating-to-v3.mdx) を参照してください。
+トップレベルの `tailwind` と `framework` は設定の読み込み時にエラーになります。ユーティリティは [zudo-wind の設定](../zudo-wind/configuration.mdx)で指定します。自作 CSS だけを使う場合は `wind: false` を設定します。JSX は [zudo-react の表記](../zudo-react/components-and-jsx.mdx)に従ってください。
 
 </Note>
 

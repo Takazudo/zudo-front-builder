@@ -154,7 +154,7 @@ The following keys are part of the same `ZfbConfig` type — `defineConfig` and 
 
 <Note title="Removed keys">
 
-Leftover top-level `tailwind` or `"framework"` keys fail config loading with a key-specific migration error. Move style configuration to `wind` as needed; use `wind: false` for authored CSS only. Remove the old runtime selector and follow the [v3 migration guide](../guides/migrating-to-v3.mdx).
+The top-level `tailwind` and `framework` keys cause config errors. Use [zudo-wind configuration](../zudo-wind/configuration.mdx) for utilities or `wind: false` for authored CSS alone. Follow [zudo-react JSX conventions](../zudo-react/components-and-jsx.mdx) for components.
 
 </Note>
 

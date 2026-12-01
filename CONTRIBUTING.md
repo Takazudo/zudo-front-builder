@@ -1,7 +1,5 @@
 # Contributing
 
-Thanks for your interest in `zudo-front-builder`. The full build pipeline is shipping — embedded V8 host, islands bundler, CSS pipeline, content collections, client router, and dev-server are all wired. The toolchain and pre-commit pipeline below are active.
-
 ## Development checkpoints and qualification
 
 Follow the [canonical development policy](./CLAUDE.md#development-strategy-integrate-first-use-ci-to-find-regressions):
@@ -21,22 +19,7 @@ before starting shared-file work; an older green result does not certify a newer
 
 ## First build expectation
 
-The first `cargo build --workspace` on a clean machine takes **15–30 minutes**. The bottleneck is V8 — the JavaScript engine pulled in by the `zfb-render` crate through `zfb-js-host`. This is unavoidable on a cold cache but is a one-time cost.
-
-To minimise the wait on your first checkout:
-
-```sh
-pnpm install --frozen-lockfile
-cargo build --workspace
-```
-
-This is executable as written and is the supported first build. It also runs `crates/zfb/build.rs`, which stages the embedded vendor snapshot; it downloads no bundler binary, because Rolldown bundles natively in process. CSS utility generation is provided by zudo-wind in the Rust workspace. After this, incremental rebuilds and test runs are fast.
-
-If you want to compile test harnesses during the warm-up build, use Cargo's all-targets mode:
-
-```sh
-cargo build --workspace --all-targets
-```
+See [BUILDING.md](./BUILDING.md#initial-setup) for the supported cold build and [constrained hosts](./BUILDING.md#constrained-hosts-cloud-sessions-small-disks) for admission and capacity checks.
 
 ### Cargo feature gate — `direct-v8`
 
