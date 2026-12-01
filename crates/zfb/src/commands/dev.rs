@@ -7971,7 +7971,7 @@ impl DevRenderSession {
         );
     }
 
-    #[cfg(all(test, feature = "direct-v8"))]
+    #[cfg(test)]
     fn ssr_patterns(&self) -> Vec<String> {
         self.inner
             .routes
