@@ -3,7 +3,7 @@
 This ledger applies the [canonical policy](../CLAUDE.md#moving-development-and-frozen-qualification).
 It is not release approval, a scheduler, or a replacement for source-bound receipts.
 
-## Observation — 2026-12-02 UTC (post-v8.1.1, before the #4941 release)
+## Observation — 2026-12-01 UTC / 2026-12-02 JST (post-v8.1.1, before the #4941 release)
 
 Written by batch [#4942](https://github.com/Takazudo/zudo-front-builder/issues/4942). This is a **dated
 observation, not live status.** Live status is kept in the sticky index
@@ -19,7 +19,7 @@ stay as recorded. This observation records no new verification; the release #494
 | Lane | Identity | State |
 | --- | --- | --- |
 | Development head (main) | `4ef2c7dae7485f0f5e99dc2969d6fd00288b3858`, merge of [#4941](https://github.com/Takazudo/zudo-front-builder/pull/4941) | Push runs [health 46669013608](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013608), [binary smoke/scaffold/showcase 46669013876](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013876), [router-chromium 46669013794](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013794), [wind-computed-style 46669013611](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013611) and [Production Deploy 46669013969](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013969) completed `success`. Observations for that SHA only. |
-| Latest release | [v8.1.1](https://github.com/Takazudo/zudo-front-builder/releases/tag/v8.1.1), SOURCE `c728da908f84a0508f172cf5b75e20e3ac5bc82f`, published 2026-12-01T07:56Z | [Release v8.1.1 run 46602502894](https://github.com/Takazudo/zudo-front-builder/actions/runs/46602502894) concluded `success`. It contains #4936 (#4935) but not #4941, whose 9 commits are unreleased at this observation. |
+| Latest release | [v8.1.1](https://github.com/Takazudo/zudo-front-builder/releases/tag/v8.1.1), SOURCE `c728da908f84a0508f172cf5b75e20e3ac5bc82f`, published 2026-12-01T07:56Z | [Release v8.1.1 run 46602502894](https://github.com/Takazudo/zudo-front-builder/actions/runs/46602502894) concluded `success`. It contains #4936 (#4935) but not #4941: the 9 commits after `c728da9` (PR #4941's 8 plus its merge) are unreleased at this observation. |
 | Qualification | none selected at observation time | Batch #4942 is authorized to freeze one stable release SOURCE through [RELEASING.md](../RELEASING.md); its identities are recorded there, not here. |
 
 ### Completed since the 2026-11-30 UTC checkpoint
@@ -49,13 +49,13 @@ Closed 2026-11-30 ~20:04 UTC with dated dispositions and reopening conditions in
 
 ### Held issues and remaining requirements
 
-Counted 2026-12-02 UTC before batch #4942: **9 open issues, 0 open PRs** — the eight held issues below plus
-#1492. Batch #4942 then opened its tracker and one draft PR; those are additional and are not part of that count.
+Counted 2026-12-01 ~16:00 UTC, before batch #4942 opened its tracker: **9 open issues, 0 open PRs** — the eight held issues below plus
+#1492. Batch #4942 then opened its tracker (#4942) and one draft PR (#4943); those are additional and are not part of that count.
 All eight carry `no-auto`; none is resumed by #4942.
 
 | Issue | Remaining requirement | Resume when |
 | --- | --- | --- |
-| [#4899](https://github.com/Takazudo/zudo-front-builder/issues/4899) content epic → [#4903](https://github.com/Takazudo/zudo-front-builder/issues/4903) consumer migration | Source architecture and **in-repository** docs/preset adoption are delivered (#4922, #4928; docs on ZFB 8.1.0 / zudo-doc 15.0.1). **Downstream** adoption (ccresdoc) is held; Takazudo/ccresdoc#342 is independent. #4903's portable acceptance: public migrated factories, native Rust/V8 and Node-free behavior, next-request visibility of committed updates without a whole-site rebuild, coherent content/nav/category/search revisions, additions/deletions/failure recovery, previous-good generation retention, safe document representation, trusted CategoryNav, and empty/failing-source states. Packaged .app launch, Tauri WebView, signing and first-launch setup are **separate** native acceptance, not prerequisites of #4903's portable closure. | Owner-authorized resumption of downstream adoption. |
+| [#4899](https://github.com/Takazudo/zudo-front-builder/issues/4899) content epic → [#4903](https://github.com/Takazudo/zudo-front-builder/issues/4903) consumer migration | Source architecture and **in-repository** docs/preset adoption are delivered (#4922, #4928; docs on ZFB 8.1.0 / zudo-doc 15.0.1). **Downstream** adoption is held; batch #4942 leaves Takazudo/ccresdoc#342 untouched. #4903's portable acceptance: the migrated public factories adopted in ccresdoc or an independently useful portable host-domain integration, preserving `plugins: []`, native Rust/V8 and Node-free behavior, next-request visibility of committed updates without a whole-site rebuild, coherent content/nav/category/search revisions, additions/deletions/failure recovery, previous-good generation retention, safe document representation, trusted CategoryNav, and empty/failing-source states. Packaged .app launch, Tauri WebView, signing and first-launch setup are **separate** native acceptance, not prerequisites of #4903's portable closure. | Owner-authorized resumption of downstream adoption. |
 | [#4687](https://github.com/Takazudo/zudo-front-builder/issues/4687) → [#4691](https://github.com/Takazudo/zudo-front-builder/issues/4691) tokenless releases | Repository OIDC implementation and real publication/promotion receipts exist; Darwin diagnostics/docs and the bounded Mac consumer fixture were delivered in #4802 / #4804. Direct trusted-publisher account inspection, credential retirement, genuine owner-started Codex Cloud initiation and consumer-owned trust admission remain. | Owner account/credential actions and an owner-started Cloud release, recorded on #4691. |
 | [#3357](https://github.com/Takazudo/zudo-front-builder/issues/3357) Cloudflare `cf` | The bounded RC evaluation (#4940) is complete; current Wrangler integration stays. Toolchain pins, typed configuration, preview forwarding and production deployment are not migrated. | An owner migration decision. |
 | [#4490](https://github.com/Takazudo/zudo-front-builder/issues/4490) Rolldown external provenance | Only case 1 (emitted-JS/external-ID collision) remains; cases 2/3 are complete. | Upstream per-edge external provenance, or a supported consumer reproduction. |
@@ -67,7 +67,7 @@ The #4751 / #4754 / #4800 performance/framework campaign stays **retired, not ve
 
 ## Checkpoint — 2026-11-30 UTC (preset-fixture transition) — historical
 
-Superseded by the 2026-12-02 UTC observation above. The text below is preserved as written; its "only current status" and "in progress" wording describes 2026-11-30.
+Superseded by the 2026-12-01 UTC observation above. The text below is preserved as written; its "only current status" and "in progress" wording describes 2026-11-30.
 
 Written by the [#4910](https://github.com/Takazudo/zudo-front-builder/issues/4910) exit-step-3 batch
 (integration branch `base/4910-preset-workspace-gate`). This section is the only current status in this
