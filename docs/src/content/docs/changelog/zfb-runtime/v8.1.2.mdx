@@ -1,0 +1,12 @@
+---
+title: v8.1.2
+sidebar_position: 68
+---
+
+# v8.1.2
+
+Released: 2026-12-02
+
+## Bug Fixes
+
+- `createPageRouter` accepts an internal SSR route classification from CLI-generated native bundles, so the router shared by `zfb dev`'s prerender pass and request-time SSR dispatches each route only in its own mode; routers created without that option behave as before (f26915266, 2c0bf6a8e).

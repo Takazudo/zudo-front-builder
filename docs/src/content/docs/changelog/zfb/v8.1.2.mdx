@@ -1,0 +1,13 @@
+---
+title: v8.1.2
+sidebar_position: 182
+---
+
+# v8.1.2
+
+Released: 2026-12-02
+
+## Bug Fixes
+
+- For GET and HEAD, `zfb dev` now lets a concrete prerendered page (file-system or plugin-injected) or a matching public file take priority over an overlapping `prerender: false` route, matching the built Worker. A dynamic SSG route owns the concrete URLs its `paths()` returns; an ungenerated sibling still reaches the request-time route, which also keeps handling POST and other methods (f26915266).
+- The dev server's native router now reuses the CLI's authoritative prerender classification instead of re-deriving it, so a prerendered template that did not generate a URL lets a less specific prerendered route own it and only classified SSR routes answer at request time (2c0bf6a8e).
