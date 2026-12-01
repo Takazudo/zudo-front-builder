@@ -3,7 +3,71 @@
 This ledger applies the [canonical policy](../CLAUDE.md#moving-development-and-frozen-qualification).
 It is not release approval, a scheduler, or a replacement for source-bound receipts.
 
-## Current checkpoint — 2026-11-30 UTC (preset-fixture transition)
+## Observation — 2026-12-01 UTC / 2026-12-02 JST (post-v8.1.1, before the #4941 release)
+
+Written by batch [#4942](https://github.com/Takazudo/zudo-front-builder/issues/4942). This is a **dated
+observation, not live status.** Live status is kept in the sticky index
+[#1492](https://github.com/Takazudo/zudo-front-builder/issues/1492) and in each issue's own receipts; when they
+disagree with this file, they win. Every section below this one, including the 2026-11-30 UTC checkpoint, is a
+dated historical record whose "current", "open", "pending", "in progress", "held" and ownership wording describes
+its own date. Their receipts, first failures, retries, cancellations, NOT RUN results and qualification identities
+stay as recorded. This observation records no new verification; the release #4942 performs is recorded in #4942,
+#1492 and the Release itself, not by editing this section after its source is frozen.
+
+### Identities observed
+
+| Lane | Identity | State |
+| --- | --- | --- |
+| Development head (main) | `4ef2c7dae7485f0f5e99dc2969d6fd00288b3858`, merge of [#4941](https://github.com/Takazudo/zudo-front-builder/pull/4941) | Push runs [health 46669013608](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013608), [binary smoke/scaffold/showcase 46669013876](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013876), [router-chromium 46669013794](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013794), [wind-computed-style 46669013611](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013611) and [Production Deploy 46669013969](https://github.com/Takazudo/zudo-front-builder/actions/runs/46669013969) completed `success`. Observations for that SHA only. |
+| Latest release | [v8.1.1](https://github.com/Takazudo/zudo-front-builder/releases/tag/v8.1.1), SOURCE `c728da908f84a0508f172cf5b75e20e3ac5bc82f`, published 2026-12-01T07:56Z | [Release v8.1.1 run 46602502894](https://github.com/Takazudo/zudo-front-builder/actions/runs/46602502894) concluded `success`. It contains #4936 (#4935) but not #4941: the 9 commits after `c728da9` (PR #4941's 8 plus its merge) are unreleased at this observation. |
+| Qualification | none selected at observation time | Batch #4942 is authorized to freeze one stable release SOURCE through [RELEASING.md](../RELEASING.md); its identities are recorded there, not here. |
+
+### Completed since the 2026-11-30 UTC checkpoint
+
+- [#4910](https://github.com/Takazudo/zudo-front-builder/issues/4910) closed completed (2026-11-30T11:07Z)
+  through #4929 (`3261243`): the published-preset fixture runs on the workspace binary again. The checkpoint
+  below still calls it "in progress"; that wording is historical.
+- [#4935](https://github.com/Takazudo/zudo-front-builder/issues/4935) closed completed through #4936
+  (`83f28e4`), shipped in v8.1.1: `prerender:false` injected routes are served by `zfb dev` through request-time SSR.
+- [#4937](https://github.com/Takazudo/zudo-front-builder/issues/4937) (concrete static/injected prerendered and
+  public-file ownership over overlapping dynamic SSR routes in dev, including GET/HEAD and generated-path
+  membership), [#4939](https://github.com/Takazudo/zudo-front-builder/issues/4939) (current bilingual and
+  maintainer documentation) and [#4940](https://github.com/Takazudo/zudo-front-builder/issues/4940) (bounded
+  `cf` 1.0 RC evaluation, no production change) closed completed through #4941 (`4ef2c7d`); parent #4938 closed.
+
+### Closed not planned — not delivered
+
+Closed 2026-11-30 ~20:04 UTC with dated dispositions and reopening conditions in each issue. These closures do
+**not** mean the proposed APIs were implemented or the failure was explained.
+
+| Issue | Disposition | Reopen when |
+| --- | --- | --- |
+| [#4889](https://github.com/Takazudo/zudo-front-builder/issues/4889) artifact graph | Bounded review chose no implementation; no public graph exists. | The #4490 external-edge boundary is settled and a concrete generic `postBuild` consumer fixture exists. |
+| [#4890](https://github.com/Takazudo/zudo-front-builder/issues/4890) pre-hash transforms | Input-stage transforms plus `postBuild` stay the posture; no new hook exists. | A generic fixture shows a transform the input stage cannot express. |
+| [#4891](https://github.com/Takazudo/zudo-front-builder/issues/4891) Worker composition | No extra API; a possible factory remains a proposal. | A generic pre-gate fixture plus an owner decision on `assets.run_worker_first`. |
+| [#4742](https://github.com/Takazudo/zudo-front-builder/issues/4742) holding-tag test failure | Diagnostics from #4743 remain in main; **the original cause is still unexplained.** | A genuine recurrence with captured output, exact source, command and environment. |
+
+### Held issues and remaining requirements
+
+Counted 2026-12-01 ~16:00 UTC, before batch #4942 opened its tracker: **9 open issues, 0 open PRs** — the eight held issues below plus
+#1492. Batch #4942 then opened its tracker (#4942) and one draft PR (#4943); those are additional and are not part of that count.
+All eight carry `no-auto`; none is resumed by #4942.
+
+| Issue | Remaining requirement | Resume when |
+| --- | --- | --- |
+| [#4899](https://github.com/Takazudo/zudo-front-builder/issues/4899) content epic → [#4903](https://github.com/Takazudo/zudo-front-builder/issues/4903) consumer migration | Source architecture and **in-repository** docs/preset adoption are delivered (#4922, #4928; docs on ZFB 8.1.0 / zudo-doc 15.0.1). **Downstream** adoption is held; batch #4942 leaves Takazudo/ccresdoc#342 untouched. #4903's portable acceptance: the migrated public factories adopted in ccresdoc or an independently useful portable host-domain integration, preserving `plugins: []`, native Rust/V8 and Node-free behavior, next-request visibility of committed updates without a whole-site rebuild, coherent content/nav/category/search revisions, additions/deletions/failure recovery, previous-good generation retention, safe document representation, trusted CategoryNav, and empty/failing-source states. Packaged .app launch, Tauri WebView, signing and first-launch setup are **separate** native acceptance, not prerequisites of #4903's portable closure. | Owner-authorized resumption of downstream adoption. |
+| [#4687](https://github.com/Takazudo/zudo-front-builder/issues/4687) → [#4691](https://github.com/Takazudo/zudo-front-builder/issues/4691) tokenless releases | Repository OIDC implementation and real publication/promotion receipts exist; Darwin diagnostics/docs and the bounded Mac consumer fixture were delivered in #4802 / #4804. Direct trusted-publisher account inspection, credential retirement, genuine owner-started Codex Cloud initiation and consumer-owned trust admission remain. | Owner account/credential actions and an owner-started Cloud release, recorded on #4691. |
+| [#3357](https://github.com/Takazudo/zudo-front-builder/issues/3357) Cloudflare `cf` | The bounded RC evaluation (#4940) is complete; current Wrangler integration stays. Toolchain pins, typed configuration, preview forwarding and production deployment are not migrated. | An owner migration decision. |
+| [#4490](https://github.com/Takazudo/zudo-front-builder/issues/4490) Rolldown external provenance | Only case 1 (emitted-JS/external-ID collision) remains; cases 2/3 are complete. | Upstream per-edge external provenance, or a supported consumer reproduction. |
+| [#4620](https://github.com/Takazudo/zudo-front-builder/issues/4620) WebKit form target | Owner decision: follow the spec. | An otherwise necessary native check shows WebKit's oracle changed; then remove the exception and verify equality. |
+| [#4663](https://github.com/Takazudo/zudo-front-builder/issues/4663) translated nextest LEAK | Recurrence-only; observer-v2 review caveats apply before reuse. | A genuine recurrence during necessary translated-Mac qualification, preserving the first source-bound result and identities. |
+| [#1492](https://github.com/Takazudo/zudo-front-builder/issues/1492) | Permanent coordination index. | — |
+
+The #4751 / #4754 / #4800 performance/framework campaign stays **retired, not verified**.
+
+## Checkpoint — 2026-11-30 UTC (preset-fixture transition) — historical
+
+Superseded by the 2026-12-01 UTC observation above. The text below is preserved as written; its "only current status" and "in progress" wording describes 2026-11-30.
 
 Written by the [#4910](https://github.com/Takazudo/zudo-front-builder/issues/4910) exit-step-3 batch
 (integration branch `base/4910-preset-workspace-gate`). This section is the only current status in this
