@@ -1,0 +1,16 @@
+---
+title: v8.1.1
+sidebar_position: 181
+---
+
+# v8.1.1
+
+Released: 2026-12-01
+
+## Bug Fixes
+
+- `zfb dev` now serves package routes registered with `injectRoute(pattern, entry, { prerender: false })` through dev SSR instead of answering 404, matching the built Worker; they keep being served after a page edit swaps the route tables (b2be35d2c).
+- With `trailingSlash: true`, an injected `prerender: false` route now admits its slash URL (for example `/plain/echo/a/`) in dev and the server instead of 404ing; only a prerendered injected route owns the slashless URL (3e031e877).
+- Pages under a leading `.well-known` directory (a physical `pages/.well-known/x.json.tsx` or an injected `/.well-known/...` route) are now bundled and served in SSG, dev and the Worker instead of being announced by the router but missing from the bundle. Pages under any other hidden directory are skipped with a warning (4be2b0994).
+- Imports made only from a `pages/.well-known` route are now claimed by the runtime alias graph and counted by the entry-reachability scan (58722f9ab).
+- Content `EntryRef` values are now bound to the provider that minted them: a reference from one provider is no longer accepted by another provider that shares the name, revision label, collection and id. References from the same provider and revision stay valid across views (09390c460).
