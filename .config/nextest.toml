@@ -135,6 +135,7 @@
 #     end_to_end_basic_blog_build, framework_packages_no_pnpm,
 #     gfm_footnotes_tasklists_confirm_build,
 #     html_minify_build,
+#     markdown_output,
 #     page_extension_route_table_build, wasm_ssr_adapter_e2e,
 #     plugin_diagnostics_confirm_2375_e2e, render_artifact_confirm_build,
 #     render_artifact_determinism_build,
@@ -433,7 +434,7 @@ slow-timeout = { period = "120s", terminate-after = 5 }
 [[profile.default.overrides]]
 # These build-command binaries and the preview-signal process binary have no
 # flock; the unlocked lane is their cross-binary CPU/memory admission gate.
- filter = 'package(zfb) & (binary(=build_cleans_outdir) | binary(=build_package_routes) | binary(=build_package_routes_consumer) | binary(=build_reproducibility_e2e) | binary(=build_warnings_json) | binary(=client_router_autoinclude_build) | binary(=content_snapshot_no_deferred) | binary(=css_command) | binary(=css_modules_components_build) | binary(=end_to_end_basic_blog_build) | binary(=framework_packages_no_pnpm) | binary(=gfm_footnotes_tasklists_confirm_build) | binary(=html_minify_build) | binary(=page_extension_route_table_build) | binary(=plugin_diagnostics_confirm_2375_e2e) | binary(=preview_signal_supervision_e2e) | binary(=render_artifact_confirm_build) | binary(=render_artifact_determinism_build) | binary(=sibling_css_module_command_layer_build) | binary(=ssr_shared_assets_e2e) | binary(=strict_broken_links_e2e) | binary(=wasm_ssr_adapter_e2e) | binary(=wind_real_build_confirm_build) | binary(=zudo_react_build) | test(=render_pipeline::tests::eval_deferred_paths_via_worker_embedded_v8_non_literal_paths) | test(=version_stamp_from_env) | test(/^v8_host_adapter::tests::/))'
+ filter = 'package(zfb) & (binary(=build_cleans_outdir) | binary(=build_package_routes) | binary(=build_package_routes_consumer) | binary(=build_reproducibility_e2e) | binary(=build_warnings_json) | binary(=client_router_autoinclude_build) | binary(=content_snapshot_no_deferred) | binary(=css_command) | binary(=css_modules_components_build) | binary(=end_to_end_basic_blog_build) | binary(=framework_packages_no_pnpm) | binary(=gfm_footnotes_tasklists_confirm_build) | binary(=html_minify_build) | binary(=markdown_output) | binary(=page_extension_route_table_build) | binary(=plugin_diagnostics_confirm_2375_e2e) | binary(=preview_signal_supervision_e2e) | binary(=render_artifact_confirm_build) | binary(=render_artifact_determinism_build) | binary(=sibling_css_module_command_layer_build) | binary(=ssr_shared_assets_e2e) | binary(=strict_broken_links_e2e) | binary(=wasm_ssr_adapter_e2e) | binary(=wind_real_build_confirm_build) | binary(=zudo_react_build) | test(=render_pipeline::tests::eval_deferred_paths_via_worker_embedded_v8_non_literal_paths) | test(=version_stamp_from_env) | test(/^v8_host_adapter::tests::/))'
 test-group = 'e2e-heavy-unlocked'
 # The three shared-target predicate classes hold no flock, so they belong in
 # this lane deliberately. This lane is their CPU/memory admission control and
