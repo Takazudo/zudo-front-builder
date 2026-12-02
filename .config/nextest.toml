@@ -44,9 +44,9 @@
 # at most one flock adopter and one non-adopter concurrently: this preserves
 # serialization within each contention class while allowing genuine two-way
 # progress across the classes.
-# The measured split is 56 = 32 flock-adopting + 24 unlocked.
+# The measured split is 57 = 32 flock-adopting + 25 unlocked.
 # `scripts/__tests__/nextest-heavy-binary-drift.test.mjs` re-derives the exact
-# 56-member union from `crates/zfb/tests/*.rs` and fails the workspace Vitest
+# 57-member union from `crates/zfb/tests/*.rs` and fails the workspace Vitest
 # gate if the two explicit filters collectively drift.
 #
 # `preview_signal_supervision_e2e` spawns zfb preview but no V8/esbuild or
@@ -127,7 +127,7 @@
 #     #3138/#3141/#3142) is the newest flock-adopting member: it gained a
 #     real `zfb dev --port 0` test alongside its existing `zfb build` test,
 #     so the whole binary moved here from the build-only lane below.
-#   • 23 build-command binaries (build_cleans_outdir, build_package_routes,
+#   • 24 build-command binaries (build_cleans_outdir, build_package_routes,
 #     build_package_routes_consumer, build_reproducibility_e2e,
 #     build_warnings_json,
 #     client_router_autoinclude_build,
@@ -177,7 +177,7 @@
 # and `--no-strict-broken` never downgrading an independently-configured
 # nested `failOnBroken`) exits with the correct status and names the
 # broken hrefs. The later additions are recorded in the chronological
-# recount below; the drift guard keeps the 23 build-command binaries plus
+# recount below; the drift guard keeps the 24 build-command binaries plus
 # the preview-signal binary authoritative.
 #
 # Completeness was re-verified by grepping crates/zfb/tests/*.rs for the real
@@ -224,7 +224,7 @@ max-threads = 1
 # (92.53s/7 cells) is well under this crate's un-ignored e2e budgets, so
 # neither the `env-gate:` nor `heavy:` rule fires per zudo-test-wisdom's
 # classification rules; membership here is for CPU/memory serialization only.
-# The 23 build-command binaries and preview-signal process binary do not take
+# The 24 build-command binaries and preview-signal process binary do not take
 # the dev-server flock, so this lane supplies their cross-binary CPU/memory
 # admission control. `dev_supervision_e2e` (Dev Supervision epic #2099) brought
 # the flock-adopting bucket to 21 at that point (33 total heavy binaries).
@@ -438,7 +438,7 @@ slow-timeout = { period = "120s", terminate-after = 5 }
 test-group = 'e2e-heavy-unlocked'
 # The three shared-target predicate classes hold no flock, so they belong in
 # this lane deliberately. This lane is their CPU/memory admission control and
-# is the sole serialization guard for all 24 unlocked binaries above.
+# is the sole serialization guard for all 25 unlocked binaries above.
 slow-timeout = { period = "120s", terminate-after = 5 }
 
 # ── CI profile: the authoritative T1 gate (health.yml) ───────────────────────

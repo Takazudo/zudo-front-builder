@@ -3,11 +3,10 @@
 
 use std::{fs, process::Command};
 
-use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
+use zfb_test_utils::zfb_binary;
 
 #[test]
 fn build_preserves_markdown_references_spacing_and_link_roots() {
-    let _lock = CrossBinaryE2eLock::acquire();
     let site = tempfile::tempdir().unwrap();
     let pages = site.path().join("pages");
     fs::create_dir_all(pages.join("section")).unwrap();
