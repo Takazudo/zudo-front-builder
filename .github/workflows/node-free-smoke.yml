@@ -557,10 +557,16 @@ jobs:
           path: smoke-ctx
 
       - name: Install CSS API verification tools
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y strace
-          pnpm exec playwright install --with-deps chromium
+        run: node scripts/install-playwright-linux.mjs --label scaffold-e2e --engines chromium --with-strace --acquire-timeout 120 --install-timeout 90 --browser-timeout 90 --total-timeout 420
+
+      - name: Upload Playwright provisioning receipt
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: playwright-provisioning-scaffold-e2e
+          path: ${{ runner.temp }}/playwright-provisioning/
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Pack, override, scaffold, build, and assert (packed clean-room)
         env:

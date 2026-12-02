@@ -176,6 +176,9 @@ describe("provisioning budgets and receipts", () => {
     const smokeJob = jobBlock(smoke, "built-site-browser-smoke");
     expect(smokeJob).toMatch(/^ {4}runs-on: ubuntu-24\.04$/m);
     expect(smokeJob).toMatch(/^ {4}timeout-minutes: 10$/m);
+    const scaffoldJob = jobBlock(smoke, "scaffold-e2e");
+    expect(scaffoldJob).toMatch(/^ {4}runs-on: ubuntu-latest$/m);
+    expect(scaffoldJob).toMatch(/^ {4}timeout-minutes: 20$/m);
     const wasmJob = jobBlock(health, "wasm-md-browser");
     expect(wasmJob).toMatch(/^ {4}runs-on: ubuntu-24\.04$/m);
     expect(wasmJob).toMatch(/^ {4}timeout-minutes: 20$/m);
@@ -211,11 +214,42 @@ describe("provisioning budgets and receipts", () => {
     expect(worstCaseSeconds(wasmOptions) + 3 * 60).toBeLessThan(20 * 60);
   });
 
+  it("provisions strace and Chromium before the packed Scaffold verification", () => {
+    const job = jobBlock(smoke, "scaffold-e2e");
+    const install = stepIn(job, "name: Install CSS API verification tools");
+    expect(job).toContain("name: Scaffold E2E (packed tarballs, pre-publish)");
+    expect(job).toContain(
+      "if: ${{ !cancelled() && needs.build-binary.result == 'success' && needs.changes.outputs.docs_only != 'true' }}",
+    );
+    expect(install).not.toContain("continue-on-error");
+    expect(job).not.toContain("sudo apt-get");
+    const script = runScript(install);
+    const options = helperArgs(script);
+    expect(options).toMatchObject({
+      label: "scaffold-e2e",
+      engines: ["chromium"],
+      withStrace: true,
+      acquireTimeoutMs: 120_000,
+      installTimeoutMs: 90_000,
+      browserTimeoutMs: 90_000,
+      totalTimeoutMs: 420_000,
+    });
+    expect(executeWithFakeNode(script, {}, 1).status).not.toBe(0);
+    const packed = stepIn(
+      job,
+      "name: Pack, override, scaffold, build, and assert (packed clean-room)",
+    );
+    expect(stepIf(packed)).toBeNull();
+    expect(job.indexOf(install)).toBeLessThan(job.indexOf(packed));
+    expect(packed).toContain("scripts/smoke-packed-clean-room.sh");
+  });
+
   it("uploads receipts even when provisioning or tests fail", () => {
     for (const [workflow, job, name] of [
       [health, "health", "playwright-provisioning-health"],
       [health, "wasm-md-browser", "playwright-provisioning-wasm-md-browser"],
       [smoke, "built-site-browser-smoke", "playwright-provisioning-built-site-smoke"],
+      [smoke, "scaffold-e2e", "playwright-provisioning-scaffold-e2e"],
     ]) {
       const block = jobBlock(workflow, job);
       const upload = block.slice(
@@ -232,6 +266,7 @@ describe("provisioning budgets and receipts", () => {
       jobBlock(health, "health"),
       jobBlock(health, "wasm-md-browser"),
       jobBlock(smoke, "built-site-browser-smoke"),
+      jobBlock(smoke, "scaffold-e2e"),
     ]) {
       expect(block).not.toContain("--with-deps");
     }
