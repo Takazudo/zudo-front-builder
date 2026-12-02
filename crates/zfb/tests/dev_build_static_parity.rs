@@ -379,6 +379,11 @@ fn build_output_no_base_static_parity() {
     let root = tmp.path();
     copy_dir(&fixture_dir(), root).expect("copy fixture");
 
+    fs::write(root.join("public/index.html"), "PUBLIC").unwrap();
+    fs::create_dir_all(root.join("public/nested")).unwrap();
+    fs::write(root.join("public/nested/index.html"), "PUBLIC").unwrap();
+    fs::copy(root.join("pages/index.tsx"), root.join("pages/nested.tsx")).unwrap();
+
     if !run_build(root, None) {
         return; // known-skip
     }
@@ -397,6 +402,10 @@ fn build_output_no_base_static_parity() {
         "dist/index.html must contain the rendered index marker; got:\n{}",
         &index_body[..index_body.len().min(500)]
     );
+
+    assert!(fs::read_to_string(dist.join("nested/index.html"))
+        .unwrap()
+        .contains("PARITY-INDEX-MARKER"));
 
     // Assertion 2 — public/img/logo.svg is copied to dist/img/logo.svg.
     let logo = dist.join("img").join("logo.svg");
@@ -431,6 +440,10 @@ fn build_output_no_base_static_parity() {
         "dist/foo/index.html must NOT contain the public/foo raw content; got:\n{}",
         &foo_body[..foo_body.len().min(500)]
     );
+
+    fs::write(root.join("public/img/logo.svg"), "<svg>UPDATED</svg>").unwrap();
+    assert!(run_build(root, None));
+    assert_eq!(fs::read_to_string(logo).unwrap(), "<svg>UPDATED</svg>");
 }
 
 // ---------------------------------------------------------------------------
@@ -464,6 +477,10 @@ fn build_output_with_base_static_parity() {
     let root = tmp.path();
     copy_dir(&fixture_dir(), root).expect("copy fixture");
 
+    // The base prefix puts this public file directly on a nested page output.
+    fs::copy(root.join("pages/index.tsx"), root.join("pages/mysite.tsx")).unwrap();
+    fs::write(root.join("public/index.html"), "PUBLIC").unwrap();
+
     // Inject base: "/mysite/" via config override.
     let config_with_base = r#"{ "base": "/mysite/" }"#;
     if !run_build(root, Some(config_with_base)) {
@@ -487,6 +504,10 @@ fn build_output_with_base_static_parity() {
         "dist/index.html must contain the rendered index marker; got:\n{}",
         &index_body[..index_body.len().min(500)]
     );
+
+    assert!(fs::read_to_string(dist.join("mysite/index.html"))
+        .unwrap()
+        .contains("PARITY-INDEX-MARKER"));
 
     // Assertion 2 — public/img/logo.svg lands under the base segment.
     // `copy_public_dir` prefixes the destination with the base segment

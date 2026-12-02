@@ -7781,8 +7781,14 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     } else {
         None
     };
-    copy_public_dir(project_root, outdir, &config.public_dir, effective_base)
-        .context("public dir copy step failed")?;
+    copy_public_dir(
+        project_root,
+        outdir,
+        &config.public_dir,
+        effective_base,
+        &render_out.ssg_files_written,
+    )
+    .context("public dir copy step failed")?;
 
     // `_redirects` (issue #1543 / epic #1541 Preview Parity) is CONFIG
     // for the Cloudflare Workers Static Assets redirect engine
@@ -8662,6 +8668,7 @@ fn copy_public_dir(
     outdir: &Path,
     public_dir: &std::path::Path,
     base: Option<&str>,
+    rendered_pages: &[PathBuf],
 ) -> Result<()> {
     let src = if public_dir.is_absolute() {
         public_dir.to_path_buf()
@@ -8691,6 +8698,11 @@ fn copy_public_dir(
     } else {
         outdir.join(&base_segment)
     };
+
+    // Compare final destinations with this build's renderer outputs. Existing
+    // ordinary public files still need to be refreshed on a subsequent build.
+    let rendered: std::collections::HashSet<&Path> =
+        rendered_pages.iter().map(PathBuf::as_path).collect();
 
     for entry in walkdir::WalkDir::new(&src)
         .into_iter()
@@ -8726,6 +8738,18 @@ fn copy_public_dir(
         } else {
             dest_root.join(rel)
         };
+        if dest.ancestors().any(|path| rendered.contains(path)) {
+            warn_build_with_file(
+                codes::PUBLIC_COPY,
+                format!(
+                    "public dir copy: skipping {} because a rendered page takes precedence at {}",
+                    entry.path().display(),
+                    dest.display()
+                ),
+                Some(entry.path()),
+            );
+            continue;
+        }
         if entry.file_type().is_dir() {
             std::fs::create_dir_all(&dest)
                 .with_context(|| format!("public dir copy: create dir {}", dest.display()))?;
@@ -18336,8 +18360,14 @@ mod tests {
         let outdir = project_root.join("dist");
         std::fs::create_dir_all(&outdir).unwrap();
         // No public/ staged — must succeed without creating anything.
-        copy_public_dir(project_root, &outdir, std::path::Path::new("public"), None)
-            .expect("missing public/ must not error");
+        copy_public_dir(
+            project_root,
+            &outdir,
+            std::path::Path::new("public"),
+            None,
+            &[],
+        )
+        .expect("missing public/ must not error");
         // dist/ contains nothing (no phantom files).
         let entries: Vec<_> = std::fs::read_dir(&outdir).unwrap().collect();
         assert!(
@@ -18354,8 +18384,14 @@ mod tests {
         let outdir = project_root.join("dist");
         std::fs::create_dir_all(project_root.join("public/img")).unwrap();
         std::fs::write(project_root.join("public/img/logo.svg"), b"<svg/>").unwrap();
-        copy_public_dir(project_root, &outdir, std::path::Path::new("public"), None)
-            .expect("copy must succeed");
+        copy_public_dir(
+            project_root,
+            &outdir,
+            std::path::Path::new("public"),
+            None,
+            &[],
+        )
+        .expect("copy must succeed");
         let dest = outdir.join("img/logo.svg");
         assert!(
             dest.is_file(),
@@ -18378,6 +18414,7 @@ mod tests {
             &outdir,
             std::path::Path::new("public"),
             Some("/pj/test/"),
+            &[],
         )
         .expect("copy must succeed");
         // Files land under the base segment.
@@ -18417,6 +18454,7 @@ mod tests {
             &outdir,
             std::path::Path::new("static"),
             Some("/sub/"),
+            &[],
         )
         .expect("copy must succeed");
 
@@ -18447,8 +18485,14 @@ mod tests {
         std::fs::create_dir_all(project_root.join("public")).unwrap();
         std::fs::write(project_root.join("public/.assetsignore"), "private.txt\n").unwrap();
 
-        copy_public_dir(project_root, &outdir, std::path::Path::new("public"), None)
-            .expect("copy must succeed");
+        copy_public_dir(
+            project_root,
+            &outdir,
+            std::path::Path::new("public"),
+            None,
+            &[],
+        )
+        .expect("copy must succeed");
 
         assert_eq!(
             std::fs::read_to_string(outdir.join(".assetsignore")).unwrap(),
@@ -18466,7 +18510,7 @@ mod tests {
         std::fs::create_dir_all(&public_abs).unwrap();
         std::fs::write(public_abs.join(".assetsignore"), "/sub/private.txt\n").unwrap();
 
-        copy_public_dir(&project_root, &outdir, &public_abs, Some("/sub/"))
+        copy_public_dir(&project_root, &outdir, &public_abs, Some("/sub/"), &[])
             .expect("copy must succeed");
 
         assert_eq!(
@@ -18489,6 +18533,7 @@ mod tests {
             &outdir,
             std::path::Path::new("public"),
             Some("/pj/test"),
+            &[],
         )
         .expect("copy must succeed");
         assert!(outdir.join("pj/test/favicon.ico").is_file());
@@ -18508,6 +18553,7 @@ mod tests {
             &outdir,
             std::path::Path::new("public"),
             Some("https://cdn.example.com/"),
+            &[],
         )
         .expect("copy must succeed");
         assert!(
@@ -18537,8 +18583,14 @@ mod tests {
         std::fs::create_dir_all(outdir.join("foo")).unwrap();
         std::fs::write(outdir.join("foo/index.html"), b"<h1>rendered foo</h1>").unwrap();
         // The copy must succeed without crashing (EISDIR).
-        copy_public_dir(project_root, &outdir, std::path::Path::new("public"), None)
-            .expect("copy must succeed even when dest is a rendered-route directory");
+        copy_public_dir(
+            project_root,
+            &outdir,
+            std::path::Path::new("public"),
+            None,
+            &[],
+        )
+        .expect("copy must succeed even when dest is a rendered-route directory");
         // The rendered index.html must be untouched.
         let index = std::fs::read(outdir.join("foo/index.html")).unwrap();
         assert_eq!(
@@ -18566,6 +18618,7 @@ mod tests {
             &outdir,
             std::path::Path::new("public"),
             Some("/"),
+            &[],
         )
         .expect("copy must succeed");
         assert!(
@@ -18658,6 +18711,7 @@ mod tests {
             &outdir,
             std::path::Path::new("public"),
             Some("/pj/test/"),
+            &[],
         )
         .expect("public dir copy must succeed");
         copy_redirects_file(project_root, &outdir, std::path::Path::new("public"))
