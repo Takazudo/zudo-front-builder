@@ -17,6 +17,7 @@ pub(crate) mod path_norm;
 pub mod pipeline;
 pub mod pipeline_spec;
 pub mod plugins;
+mod reference_links;
 pub mod render_metadata;
 pub mod schema;
 pub mod serializer;

@@ -2227,6 +2227,7 @@ impl Pipeline {
     pub fn run(&mut self, input: &str) -> Result<HastNode, PipelineError> {
         let mut mdast = markdown::to_mdast(input, &self.parse_options)
             .map_err(|m| PipelineError::Parse(m.to_string()))?;
+        crate::reference_links::resolve(&mut mdast);
         self.normalize_nested_links(&mut mdast);
         Self::normalize_table_paragraphs(&mut mdast);
 
@@ -2271,6 +2272,7 @@ impl Pipeline {
     ) -> Result<HastNode, PipelineError> {
         let mut mdast = markdown::to_mdast(input, &self.parse_options)
             .map_err(|m| PipelineError::Parse(m.to_string()))?;
+        crate::reference_links::resolve(&mut mdast);
         self.normalize_nested_links(&mut mdast);
         Self::normalize_table_paragraphs(&mut mdast);
 

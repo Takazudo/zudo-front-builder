@@ -69,6 +69,27 @@ describe("renderHtml (md -> HTML, no SWC)", () => {
     expect(out.diagnostics).toHaveLength(0);
   });
 
+  it.each(["refs.md", "refs.mdx"])("renders reference links and images in %s", async (filename) => {
+    const source = [
+      "[D1][d1] [D1][] [D1] ![Logo][img] ![img][] ![img] [inline](/inline) [undefined][missing]",
+      "",
+      '[d1]: /database "Database"',
+      '[img]: /icon.png "Logo title"',
+      "[D1]: /unused",
+    ].join("\n");
+    const inline = [
+      ...Array(3).fill('[D1](/database "Database")'),
+      '![Logo](/icon.png "Logo title")',
+      ...Array(2).fill('![img](/icon.png "Logo title")'),
+      "[inline](/inline) [undefined][missing]",
+    ].join(" ");
+    const expected = await renderHtml(inline, { filename });
+    expect(expected.html).toContain('<a href="/database" title="Database">D1</a>');
+    expect(expected.html).toContain('<img src="/icon.png" alt="Logo" title="Logo title"');
+    expect(expected.html).toContain("[undefined][missing]");
+    expect((await renderHtml(source, { filename })).html).toBe(expected.html);
+  });
+
   it("returns null frontmatter when the source has none", async () => {
     const out = await renderHtml("# Just a heading\n");
     expect(out.html).toBe("<h1>Just a heading</h1>");

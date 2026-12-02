@@ -250,6 +250,7 @@ fn mdx_to_jsx_module_inner(
         PipelineError::Parse(format!("{}: {m}", opts.filename))
     })?;
     crate::mdx_expression_source::restore(&mut root, input);
+    crate::reference_links::resolve(&mut root);
     // Strip autolink literals markdown-rs created inside a link label
     // (zfb#2388) before anything else sees them — they would emit a nested
     // `<a>`, which is invalid HTML. Gated on the construct that produces the
@@ -2240,6 +2241,9 @@ fn jsx_element_text(
 /// fallback in the `_components` map.
 fn jsx_render_child(node: &MdastNode, ctx: &NestedRenderCtx, fc: &FootnoteRenderCtx<'_>) -> String {
     match node {
+        // JSX folds physical newlines around inline tags. A string expression
+        // keeps a Markdown soft break even at the edge of a text node.
+        MdastNode::Text(t) if t.value.starts_with(['\n', '\r']) || t.value.ends_with(['\n', '\r']) => js_string_literal_in_braces(&t.value),
         MdastNode::Text(t) => jsx_text_escape(&t.value),
         MdastNode::Html(h) => h.value.clone(),
         MdastNode::MdxFlowExpression(e) => emit_mdx_expression_braced(&e.value),
