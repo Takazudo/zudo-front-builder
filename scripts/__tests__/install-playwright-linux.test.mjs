@@ -1582,6 +1582,40 @@ describe("bounded subprocess", () => {
   };
   const slowGroup = () => writeScript("slow.sh", '#!/bin/sh\nsleep 60 &\necho "child $!"\nwait\n');
 
+  it("reads the support flag from the installed Playwright bundle", async () => {
+    const receiptDir = scratch();
+    const result = await runBounded({
+      command: process.execPath,
+      args: [
+        "scripts/install-playwright-linux.mjs",
+        "--label",
+        "native-identity",
+        "--engines",
+        "chromium",
+        "--acquire-timeout",
+        "5",
+        "--browser-timeout",
+        "5",
+        "--total-timeout",
+        "30",
+        "--receipt-dir",
+        receiptDir,
+      ],
+      // Playwright marks explicitly overridden host platforms unsupported.
+      env: { ...process.env, PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: "ubuntu24.04-x64" },
+      timeoutMs: 5_000,
+      echo: false,
+    });
+    expect(result.exitCode).toBe(1);
+    const receipt = JSON.parse(readFileSync(join(receiptDir, "native-identity.json"), "utf8"));
+    expect(receipt.failedStage).toBe("identity");
+    expect(receipt.playwright).toMatchObject({
+      hostPlatform: "ubuntu24.04-x64",
+      officiallySupported: false,
+    });
+    expect(receipt.phases).toEqual([]);
+  });
+
   it("times out a slow process group and settles within the liveness bound", async () => {
     const result = await runBounded({
       command: slowGroup(),

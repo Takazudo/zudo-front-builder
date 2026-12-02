@@ -677,7 +677,7 @@ function nodeDeps() {
         playwrightVersion: readJson(playwrightManifestPath).version,
         lockVersions,
         hostPlatform: bundle.utils.hostPlatform,
-        officiallySupported: bundle.utils.classifyUrilySupportedPlatform,
+        officiallySupported: bundle.utils.isOfficiallySupportedPlatform,
         cli: path.join(coreDir, "cli.js"),
         coreDir,
         executables: (engine) =>
