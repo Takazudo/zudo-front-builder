@@ -8699,24 +8699,36 @@ fn copy_public_dir(
         outdir.join(&base_segment)
     };
 
-    // Compare final destinations with this build's renderer outputs. Existing
-    // ordinary public files still need to be refreshed on a subsequent build.
-    let rendered: std::collections::HashSet<&Path> =
-        rendered_pages.iter().map(PathBuf::as_path).collect();
+    // Identify only this build's pages. The filesystem may resolve a public
+    // destination with different case or Unicode normalization to the same file.
+    #[cfg(unix)]
+    let file_identity = |path: &Path| {
+        use std::os::unix::fs::MetadataExt;
+        std::fs::metadata(path).map(|metadata| (metadata.dev(), metadata.ino()))
+    };
+    // On Windows canonicalize uses the handle's normalized final path,
+    // including the spelling on disk even on case-insensitive volumes.
+    #[cfg(not(unix))]
+    let file_identity = |path: &Path| std::fs::canonicalize(path);
 
-    for entry in walkdir::WalkDir::new(&src)
-        .into_iter()
-        .filter_map(|r| match r {
-            Ok(e) => Some(e),
+    let rendered = rendered_pages
+        .iter()
+        .map(|page| file_identity(page))
+        .collect::<std::io::Result<std::collections::HashSet<_>>>()
+        .context("public dir copy: identify rendered pages")?;
+
+    let mut entries = walkdir::WalkDir::new(&src).into_iter();
+    while let Some(entry) = entries.next() {
+        let entry = match entry {
+            Ok(entry) => entry,
             Err(err) => {
                 warn_build(
                     codes::PUBLIC_COPY,
                     format!("public dir copy: skipping unreadable entry: {err}"),
                 );
-                None
+                continue;
             }
-        })
-    {
+        };
         let rel = entry
             .path()
             .strip_prefix(&src)
@@ -8738,7 +8750,10 @@ fn copy_public_dir(
         } else {
             dest_root.join(rel)
         };
-        if dest.ancestors().any(|path| rendered.contains(path)) {
+        if dest.is_file() && rendered.contains(&file_identity(&dest)?) {
+            if entry.file_type().is_dir() {
+                entries.skip_current_dir();
+            }
             warn_build_with_file(
                 codes::PUBLIC_COPY,
                 format!(
@@ -18563,6 +18578,46 @@ mod tests {
         assert!(
             !outdir.join("https:").exists(),
             "no literal 'https:' directory must be created"
+        );
+    }
+
+    #[test]
+    fn copy_public_dir_honors_the_destinations_filesystem_identity() {
+        let tmp = tempdir().unwrap();
+        let public = tmp.path().join("public");
+        let dist = tmp.path().join("dist");
+        std::fs::create_dir(&public).unwrap();
+        std::fs::create_dir(&dist).unwrap();
+        let page = dist.join("index.html");
+        std::fs::write(&page, "RENDERED").unwrap();
+        let uppercase = dist.join("INDEX.HTML");
+        let aliases_page = uppercase.exists();
+        if !aliases_page {
+            std::fs::write(&uppercase, "STALE").unwrap();
+        }
+        std::fs::write(public.join("INDEX.HTML"), "PUBLIC").unwrap();
+
+        // A second spelling for the same file exercises the collision even
+        // when the test runs on a case-sensitive filesystem.
+        #[cfg(unix)]
+        {
+            std::fs::hard_link(&page, dist.join("alias.html")).unwrap();
+            std::fs::write(public.join("alias.html"), "ALIAS").unwrap();
+        }
+
+        copy_public_dir(
+            tmp.path(),
+            &dist,
+            &public,
+            None,
+            std::slice::from_ref(&page),
+        )
+        .unwrap();
+
+        assert_eq!(std::fs::read_to_string(page).unwrap(), "RENDERED");
+        assert_eq!(
+            std::fs::read_to_string(uppercase).unwrap(),
+            if aliases_page { "RENDERED" } else { "PUBLIC" }
         );
     }
 
