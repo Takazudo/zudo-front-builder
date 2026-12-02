@@ -23,8 +23,8 @@
 // One acquisition retry is allowed, only after a transport failure or the
 // elapsed deadline, only after every apt-get process and method has exited,
 // and only against the official Ubuntu archive. That route reuses the runner's
-// own source stanzas with just the URIs replaced, in an APT_CONFIG owned by
-// this invocation; nothing under /etc/apt is modified.
+// own source stanzas when possible, or reconstructs a missing archive for an
+// identified runner. List state and configuration belong to this invocation; nothing under /etc/apt is modified.
 
 import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -38,14 +38,22 @@ export const RECEIPT_SCHEMA = "zfb-playwright-linux-provisioning/v1";
 export const OFFICIAL_ARCHIVE = "https://archive.ubuntu.com/ubuntu/";
 export const OFFICIAL_SECURITY = "https://security.ubuntu.com/ubuntu/";
 // actions/runner-images configure-apt-sources.sh writes this list. Azure images
-// put azure.archive.ubuntu.com first. AWS images put us-east-2.ec2.archive.ubuntu.com
-// first (image 20261111.127.1). Upstream:
+// put azure.archive.ubuntu.com first. AWS runners use Canonical's region-specific
+// EC2 mirror; only the specific runner regions recorded in #4756 and #4944 qualify.
 // https://github.com/actions/runner-images/blob/f2f91839f985dcbde42542557c72de8d0c2970a6/images/ubuntu/scripts/build/configure-apt-sources.sh
 // Matching a source only makes that stanza eligible to rewrite. Retry URIs stay
 // OFFICIAL_ARCHIVE and OFFICIAL_SECURITY.
 export const RUNNER_MIRROR_LIST = "/etc/apt/apt-mirrors.txt";
 const OFFICIAL_URI =
-  /^https?:\/\/(?:azure\.archive|archive|security|us-east-2\.ec2\.archive)\.ubuntu\.com\/ubuntu\/?$/;
+  /^https?:\/\/(?:azure\.archive|archive|security|us-east-1\.ec2\.archive|us-east-2\.ec2\.archive|us-west-2\.ec2\.archive)\.ubuntu\.com\/ubuntu\/?$/;
+const UBUNTU_KEYRING = "/usr/share/keyrings/ubuntu-archive-keyring.gpg";
+const UBUNTU_RELEASES = new Map([
+  ["24.04", "noble"],
+  ["26.04", "resolute"],
+]);
+const SOURCE_PART = /^[a-zA-Z0-9_.-]+\.(?:list|sources)$/;
+const SUITE_SUFFIXES = ["", "-updates", "-backports", "-security", "-proposed"];
+const COMPONENTS = new Set(["main", "restricted", "universe", "multiverse"]);
 const PACKAGE_NAME = /^[a-z0-9][a-z0-9+.-]+(?::[a-z0-9]+)?$/;
 const INSECURE_OPTIONS = ["trusted", "allow-insecure", "allow-weak", "allow-downgrade-to-insecure"];
 // apt's boolean spellings (apt-pkg/contrib/strutl.cc StringToBool).
@@ -58,6 +66,8 @@ const RUNNER_MIRROR_URIS = new Set([
 // apt's own wording for failures a different endpoint can plausibly fix.
 const TRANSPORT_OUTPUT =
   /Failed to fetch|Could not (?:resolve|connect)|Connection (?:timed out|failed|reset)|Unable to fetch some archives|Temporary failure resolving|Unable to connect|Network is unreachable|No route to host|Error reading from server|Hash Sum mismatch|File has unexpected size|Some index files failed to download/i;
+const PARTIAL_METADATA =
+  /^(?:(?:W|E): (?:Failed to fetch|Some index files failed to download)|Err:)/m;
 const DRY_RUN_SATISFIED = "All system dependencies are installed.";
 const DRY_RUN_MISSING = /^Missing system dependencies \((\d+)\):$/;
 const APT_PROCESS = /(?:^|\/)apt-get(?:\s|$)|\/usr\/lib\/apt\/methods\//;
@@ -109,6 +119,9 @@ export function parseArgs(argv) {
       case "--total-timeout":
         values.totalTimeout = take();
         break;
+      case "--with-strace":
+        values.withStrace = true;
+        break;
       case "--receipt-dir":
         values.receiptDir = take();
         break;
@@ -134,6 +147,7 @@ export function parseArgs(argv) {
     browserTimeoutMs: positiveSeconds("--browser-timeout", values.browserTimeout, 3600) * 1000,
     totalTimeoutMs: positiveSeconds("--total-timeout", values.totalTimeout, 7200) * 1000,
     receiptDir: values.receiptDir,
+    ...(values.withStrace ? { withStrace: true } : {}),
   };
 }
 
@@ -167,7 +181,7 @@ export function parseDryRun({ exitCode, stdout, stderr = "" }) {
 // ── official-archive route ────────────────────────────────────────────────
 
 function officialFor(suite) {
-  return /-security$/.test(suite) ? OFFICIAL_SECURITY : OFFICIAL_ARCHIVE;
+  return suite.endsWith("-security") ? OFFICIAL_SECURITY : OFFICIAL_ARCHIVE;
 }
 
 export function parseMirrorList(text) {
@@ -175,143 +189,310 @@ export function parseMirrorList(text) {
   for (const raw of String(text).split("\n")) {
     const line = raw.trim();
     if (line === "" || line.startsWith("#")) continue;
-    uris.push(line.split(/\s+/)[0]);
+    const [uri, ...fields] = line.split(/\s+/);
+    if (fields.length > 1 || fields.some((field) => !/^priority:\d+$/.test(field))) {
+      throw new Error(`${RUNNER_MIRROR_LIST} contains malformed mirror attributes`);
+    }
+    uris.push(uri);
   }
   return uris;
 }
 
-function makeUriClassifier(mirrorList) {
-  const mirrorUris = mirrorList == null ? null : parseMirrorList(mirrorList);
-  return (uri) => {
-    if (OFFICIAL_URI.test(uri)) return true;
+function sourceUriClassifier(mirrorList, recoverMissingMirror) {
+  let mirrorUris;
+  const classify = (uri) => {
+    if (OFFICIAL_URI.test(uri)) return "official";
     if (RUNNER_MIRROR_URIS.has(uri)) {
-      if (
-        !mirrorUris ||
-        mirrorUris.length === 0 ||
-        !mirrorUris.every((entry) => OFFICIAL_URI.test(entry))
-      ) {
-        throw new Error(`${RUNNER_MIRROR_LIST} is missing or names a non-official mirror`);
+      mirrorUris ??= mirrorList == null ? [] : parseMirrorList(mirrorList);
+      if (mirrorUris.length === 0) {
+        if (!recoverMissingMirror) throw new Error(`${RUNNER_MIRROR_LIST} is missing or empty`);
+        classify.missingMirror = true;
+      } else {
+        const unapproved = mirrorUris.find((entry) => !OFFICIAL_URI.test(entry));
+        if (unapproved) {
+          const host = URL.parse(unapproved)?.hostname;
+          throw new Error(
+            `${RUNNER_MIRROR_LIST} names a non-official mirror${host ? ` (host: ${host})` : ""}`,
+          );
+        }
       }
-      return true;
+      return "official";
     }
-    return false;
+    if (
+      /ubuntu\.com|apt-mirrors\.txt|^mirror(?:[+:])/i.test(uri) ||
+      /^[a-z][a-z+.-]*:\/\/[^/]+\/ubuntu\/?(?:[?#].*)?$/i.test(uri)
+    ) {
+      return "unsupported";
+    }
+    return "other";
   };
+  return classify;
 }
 
-function rewriteOneLine(text, isOfficial, file) {
-  let rewritten = 0;
-  const out = [];
-  for (const line of String(text).split("\n")) {
-    const match = line.match(/^(\s*)(deb|deb-src)(\s+\[[^\]]*\])?\s+(\S+)\s+(\S+)(.*)$/);
-    if (!match || line.trim().startsWith("#")) continue;
-    const [, indent, type, options = "", uri, suite, rest] = match;
-    if (!isOfficial(uri)) continue;
-    const lowered = options.toLowerCase();
-    if (
-      INSECURE_OPTIONS.some((option) =>
-        new RegExp(`(?:^|[\\s\\[])${option}=(?:yes|true|with|on|enable)(?:[\\s\\]]|$)`).test(
-          lowered,
-        ),
-      )
-    ) {
+function requireSafeOptions(get, file) {
+  for (const option of INSECURE_OPTIONS) {
+    if (["-add", "-remove", "+", "-"].some((suffix) => get(option + suffix) !== undefined)) {
+      throw new Error(`${file}: malformed ${option} modifier`);
+    }
+    const value = get(option);
+    if (value === undefined) continue;
+    if (APT_TRUE.test(value) || value === "1") {
       throw new Error(`${file}: refusing to reroute a source that disables authentication`);
     }
-    out.push(`${indent}${type}${options} ${officialFor(suite)} ${suite}${rest}`);
-    rewritten += 1;
+    if (!APT_FALSE.test(value) && value !== "0") {
+      throw new Error(`${file}: malformed ${option} option`);
+    }
   }
-  return { content: out.length ? `${out.join("\n")}\n` : "", rewritten };
 }
 
-function stanzaFields(lines) {
-  const fields = [];
-  for (const line of lines) {
-    if (line.startsWith("#")) {
-      fields.push({ key: null, lines: [line] });
-    } else if (/^\s/.test(line) && fields.length > 0 && fields.at(-1).key) {
-      fields.at(-1).lines.push(line);
-    } else {
-      const key = line.match(/^([^:\s]+):/)?.[1];
-      if (!key) throw new Error(`unparseable deb822 line: ${line}`);
-      fields.push({ key, lines: [line] });
+function validateSuites(suites, file, identity) {
+  if (suites.some((suite) => !/^[a-z][a-z0-9-]*$/.test(suite))) {
+    throw new Error(`${file}: malformed Ubuntu archive suite`);
+  }
+  if (
+    identity &&
+    suites.some((suite) => !SUITE_SUFFIXES.some((suffix) => suite === identity.codename + suffix))
+  ) {
+    throw new Error(`${file}: Ubuntu source suite does not match ${identity.codename}`);
+  }
+}
+
+function rewriteOneLine(text, classifyUri, file, identity, retainUris) {
+  let rewritten = 0;
+  let binary = false;
+  const out = [];
+  for (const sourceLine of String(text).split(/\r?\n/)) {
+    const line = sourceLine.split("#", 1)[0].trimEnd();
+    if (!line.trim()) continue;
+    const match = line.match(
+      /^(\s*)(deb|deb-src)(?:\s+\[([^\]]*)\])?\s+(\S+)\s+(\S+)(?:\s+(\S.*))?$/,
+    );
+    if (!match) throw new Error(`${file}: malformed one-line APT source`);
+    const [, indent, type, options = "", uri, suite, components] = match;
+    const archive = classifyUri(uri);
+    if (archive === "other") continue;
+    if (archive === "unsupported") throw new Error(`${file}: unsupported Ubuntu archive URI`);
+    if (!components || components.split(/\s+/).some((component) => !COMPONENTS.has(component))) {
+      throw new Error(`${file}: malformed Ubuntu archive components`);
     }
+    const values = new Map();
+    for (const item of options.trim().split(/\s+/).filter(Boolean)) {
+      const option = item.match(/^([a-zA-Z][a-zA-Z-]*(?:[+-])?)=(\S+)$/);
+      if (!option || values.has(option[1].toLowerCase())) {
+        throw new Error(`${file}: malformed or duplicate one-line source option`);
+      }
+      values.set(option[1].toLowerCase(), option[2]);
+    }
+    requireSafeOptions((key) => values.get(key), file);
+    validateSuites([suite], file, identity);
+    if (identity && values.has("signed-by") && values.get("signed-by") !== UBUNTU_KEYRING) {
+      throw new Error(`${file}: unexpected Ubuntu archive Signed-By keyring`);
+    }
+    if (
+      identity &&
+      ((values.has("arch") &&
+        !values.get("arch").split(",").includes(identity.arch) &&
+        !values.get("arch+")?.split(",").includes(identity.arch)) ||
+        values.get("arch-")?.split(",").includes(identity.arch))
+    ) {
+      throw new Error(`${file}: Ubuntu source excludes APT architecture ${identity.arch}`);
+    }
+    const signedBy = identity && !values.has("signed-by") ? `signed-by=${UBUNTU_KEYRING}` : "";
+    const opts = [options, signedBy].filter(Boolean).join(" ");
+    const comment = sourceLine.includes("#")
+      ? ` #${sourceLine.slice(sourceLine.indexOf("#") + 1)}`
+      : "";
+    out.push(
+      `${indent}${type}${opts ? ` [${opts}]` : ""} ${retainUris ? uri : officialFor(suite)} ${suite} ${components}${comment}`,
+    );
+    binary ||= type === "deb" && (!identity || suite === identity.codename);
+    rewritten += 1;
+  }
+  return { content: out.length ? `${out.join("\n")}\n` : "", rewritten, binary };
+}
+
+function stanzaFields(lines, file) {
+  const fields = new Map();
+  let current = null;
+  for (const line of lines) {
+    if (line.startsWith("#")) continue;
+    if (/^\s/.test(line) && current) {
+      current.push(line);
+      continue;
+    }
+    const key = line.match(/^([a-zA-Z0-9-]+):/)?.[1]?.toLowerCase();
+    if (!key || fields.has(key)) throw new Error(`${file}: malformed or duplicate Deb822 field`);
+    current = [line];
+    fields.set(key, current);
   }
   return fields;
 }
 
-function fieldValue(field) {
-  return field.lines
-    .map((line, index) => (index === 0 ? line.slice(line.indexOf(":") + 1) : line))
+function fieldValue(lines) {
+  return lines
+    ?.map((line, index) => (index === 0 ? line.slice(line.indexOf(":") + 1) : line))
     .join(" ")
     .trim();
 }
 
-function rewriteDeb822(text, isOfficial, file) {
+function rewriteDeb822(text, classifyUri, file, identity, retainUris) {
   let rewritten = 0;
-  const blocks = String(text).split(/\n[ \t]*\n/);
+  let binary = false;
+  const blocks = String(text)
+    .replace(/\r\n/g, "\n")
+    .split(/\n[ \t]*\n/);
   const out = blocks.map((block) => {
-    const lines = block.split("\n").filter((line) => line !== "");
-    const fields = stanzaFields(lines);
-    const get = (key) => fields.find((field) => field.key?.toLowerCase() === key.toLowerCase());
-    const uris = get("URIs");
-    if (!uris) return null;
-    if (get("Enabled") && APT_FALSE.test(fieldValue(get("Enabled")))) return null;
-    const values = fieldValue(uris).split(/\s+/);
-    const official = values.map((uri) => isOfficial(uri));
-    if (!official.some(Boolean)) return null;
-    if (!official.every(Boolean)) throw new Error(`${file}: stanza mixes official and other URIs`);
-    for (const option of INSECURE_OPTIONS) {
-      const field = get(option);
-      if (field && APT_TRUE.test(fieldValue(field))) {
-        throw new Error(`${file}: refusing to reroute a source that disables authentication`);
-      }
+    const lines = block.split("\n").filter((line) => line.trim() !== "");
+    const fields = stanzaFields(lines, file);
+    const get = (key) => fieldValue(fields.get(key));
+    if (fields.size === 0) return null;
+    const enabled = get("enabled");
+    if (APT_FALSE.test(enabled) || enabled === "0") return null;
+    if (enabled !== undefined && !APT_TRUE.test(enabled) && enabled !== "1") {
+      throw new Error(`${file}: malformed Enabled field`);
     }
-    const suitesField = get("Suites");
-    if (!suitesField) throw new Error(`${file}: stanza has URIs but no Suites`);
-    const suites = fieldValue(suitesField).split(/\s+/);
+    const uris = get("uris");
+    if (!uris) throw new Error(`${file}: enabled Deb822 stanza has no URIs`);
+    const archives = uris.split(/\s+/).map(classifyUri);
+    if (!archives.includes("official")) {
+      if (archives.includes("unsupported"))
+        throw new Error(`${file}: unsupported Ubuntu archive URI`);
+      return null;
+    }
+    if (archives.some((archive) => archive !== "official")) {
+      throw new Error(`${file}: stanza mixes official and other URIs`);
+    }
+    requireSafeOptions(get, file);
+    const types = get("types")?.split(/\s+/);
+    if (!types?.length || types.some((type) => type !== "deb" && type !== "deb-src")) {
+      throw new Error(`${file}: malformed Ubuntu archive Types`);
+    }
+    const components = get("components");
+    if (!components || components.split(/\s+/).some((component) => !COMPONENTS.has(component))) {
+      throw new Error(`${file}: malformed Ubuntu archive Components`);
+    }
+    const suitesValue = get("suites");
+    if (!suitesValue) throw new Error(`${file}: stanza has URIs but no Suites`);
+    const suites = suitesValue.split(/\s+/);
+    validateSuites(suites, file, identity);
+    const signedBy = get("signed-by");
+    if (identity && signedBy !== undefined && signedBy !== UBUNTU_KEYRING) {
+      throw new Error(`${file}: unexpected Ubuntu archive Signed-By keyring`);
+    }
+    if (
+      identity &&
+      ((get("architectures") &&
+        !get("architectures").split(/\s+/).includes(identity.arch) &&
+        !get("architectures-add")?.split(/\s+/).includes(identity.arch)) ||
+        get("architectures-remove")?.split(/\s+/).includes(identity.arch))
+    ) {
+      throw new Error(`${file}: Ubuntu source excludes APT architecture ${identity.arch}`);
+    }
     const groups = new Map();
     for (const suite of suites) {
-      const target = officialFor(suite);
+      const target = retainUris ? uris : officialFor(suite);
       groups.set(target, [...(groups.get(target) ?? []), suite]);
     }
+    binary ||= types.includes("deb") && (!identity || suites.includes(identity.codename));
     rewritten += 1;
+    const replaced = new Set([...fields.get("uris"), ...fields.get("suites")]);
     return [...groups]
       .map(([target, groupSuites]) =>
-        fields
-          .flatMap((field) => {
-            if (field === uris) return [`URIs: ${target}`];
-            if (field === suitesField) return [`Suites: ${groupSuites.join(" ")}`];
-            return field.lines;
-          })
-          .join("\n"),
+        [
+          ...lines.flatMap((line) => {
+            if (line === fields.get("uris")[0]) return [`URIs: ${target}`];
+            if (line === fields.get("suites")[0]) return [`Suites: ${groupSuites.join(" ")}`];
+            return replaced.has(line) ? [] : [line];
+          }),
+          ...(identity && signedBy === undefined ? [`Signed-By: ${UBUNTU_KEYRING}`] : []),
+        ].join("\n"),
       )
       .join("\n\n");
   });
   const kept = out.filter(Boolean);
-  return { content: kept.length ? `${kept.join("\n\n")}\n` : "", rewritten };
+  return { content: kept.length ? `${kept.join("\n\n")}\n` : "", rewritten, binary };
 }
 
-// Returns only the runner's own enabled Ubuntu stanzas, with their URIs
-// replaced by the official archive/security hosts. Suites, components,
-// architectures, Signed-By and every other field are kept verbatim. Other
-// sources are left out of the retry so it contacts no other endpoint;
-// Playwright's packages all come from Ubuntu's own components.
-export function buildOfficialRoute({ sourcesList, parts, mirrorList }) {
-  const isOfficial = makeUriClassifier(mirrorList);
-  let rewritten = 0;
-  const main = sourcesList == null ? "" : rewriteOneLine(sourcesList, isOfficial, "sources.list");
-  rewritten += main.rewritten ?? 0;
+function ubuntuSources(
+  { sourcesList, sourcesName = "sources.list", parts, mirrorList },
+  identity,
+  retainUris = false,
+) {
+  const classifyUri = sourceUriClassifier(mirrorList, Boolean(identity));
+  const rewriteMain = sourcesName.endsWith(".sources") ? rewriteDeb822 : rewriteOneLine;
+  const main = rewriteMain(sourcesList ?? "", classifyUri, sourcesName, identity, retainUris);
+  let rewritten = main.rewritten;
+  let binary = main.binary;
   const outParts = [];
-  for (const part of parts) {
-    let result;
-    if (part.name.endsWith(".sources")) result = rewriteDeb822(part.content, isOfficial, part.name);
-    else if (part.name.endsWith(".list"))
-      result = rewriteOneLine(part.content, isOfficial, part.name);
-    else continue;
+  for (const part of parts.filter((entry) => SOURCE_PART.test(entry.name))) {
+    const rewrite = part.name.endsWith(".sources") ? rewriteDeb822 : rewriteOneLine;
+    const result = rewrite(part.content, classifyUri, part.name, identity, retainUris);
     rewritten += result.rewritten;
+    binary ||= result.binary;
     if (result.content) outParts.push({ name: part.name, content: result.content });
   }
+  return {
+    sourcesList: main.content,
+    sourcesName: sourcesName.endsWith(".sources") ? "main.sources" : "sources.list",
+    parts: outParts,
+    rewritten,
+    binary,
+    missingMirror: Boolean(classifyUri.missingMirror),
+  };
+}
+
+// Preserves enabled Ubuntu source fields and excludes separate third-party stanzas.
+export function buildOfficialRoute(input) {
+  const { sourcesList, parts, rewritten } = ubuntuSources(input);
   if (rewritten === 0) throw new Error("no allowlisted Ubuntu source stanza to reroute");
-  return { sourcesList: main.content ?? "", parts: outParts, rewritten };
+  return { sourcesList, parts, rewritten };
+}
+
+function recoverySources({ codename, arch }) {
+  const stanza = (uri, suites) =>
+    [
+      "Types: deb",
+      `URIs: ${uri}`,
+      `Suites: ${suites.map((suffix) => codename + suffix).join(" ")}`,
+      "Components: main restricted universe multiverse",
+      `Architectures: ${arch}`,
+      `Signed-By: ${UBUNTU_KEYRING}`,
+    ].join("\n");
+  return {
+    sourcesList: "",
+    sourcesName: "sources.list",
+    parts: [
+      {
+        name: "ubuntu.sources",
+        content: `${stanza(OFFICIAL_ARCHIVE, ["", "-updates", "-backports"])}\n\n${stanza(OFFICIAL_SECURITY, ["-security"])}\n`,
+      },
+    ],
+    rewritten: 0,
+  };
+}
+
+function ubuntuIdentity(osRelease, arch) {
+  const value = (key) => {
+    const matches = [
+      ...String(osRelease).matchAll(
+        new RegExp(`^${key}=(?:"([^"\\n]*)"|'([^'\\n]*)'|([^\\s"'#]+))$`, "gm"),
+      ),
+    ];
+    return matches.length === 1 ? matches[0].slice(1).find((entry) => entry !== undefined) : null;
+  };
+  const id = value("ID");
+  const release = value("VERSION_ID");
+  const codename = value("VERSION_CODENAME");
+  if (
+    id !== "ubuntu" ||
+    !UBUNTU_RELEASES.has(release) ||
+    UBUNTU_RELEASES.get(release) !== codename ||
+    (value("UBUNTU_CODENAME") && value("UBUNTU_CODENAME") !== codename)
+  ) {
+    throw new Error("unsupported or inconsistent Ubuntu release/codename in /etc/os-release");
+  }
+  if (arch !== "amd64") throw new Error(`unsupported effective APT architecture: ${arch}`);
+  return { release, codename, arch };
 }
 
 // ── bounded subprocesses ──────────────────────────────────────────────────
@@ -451,10 +632,19 @@ function nodeDeps() {
     readText: (file) => (fs.existsSync(file) ? fs.readFileSync(file, "utf8") : null),
     listDir: (dir) => (fs.existsSync(dir) ? fs.readdirSync(dir).sort() : []),
     exists: (file) => fs.existsSync(file),
+    readableKeyring: (file) => {
+      try {
+        fs.accessSync(file, fs.constants.R_OK);
+        const stat = fs.statSync(file);
+        return stat.isFile() && stat.size > 0;
+      } catch {
+        return false;
+      }
+    },
     makeTempDir: () => {
-      const dir = fs.mkdtempSync(
-        path.join(process.env.RUNNER_TEMP || os.tmpdir(), "zfb-apt-route-"),
-      );
+      // The GitHub runner temp directory can be private to the runner user.
+      // APT's _apt process needs to traverse the parent of its lists directory.
+      const dir = fs.mkdtempSync("/tmp/zfb-apt-route-");
       fs.chmodSync(dir, 0o755);
       return dir;
     },
@@ -572,7 +762,12 @@ export async function provision(options, deps = nodeDeps()) {
       arch: process.arch,
     },
     playwright: null,
-    dependencies: { reused: false, packages: [], route: null },
+    dependencies: {
+      reused: false,
+      packages: [],
+      route: null,
+      configuration: { status: "not-needed" },
+    },
     phases: [],
     firstTransportFailure: null,
     result: "running",
@@ -594,8 +789,9 @@ export async function provision(options, deps = nodeDeps()) {
       signal: outcome.signal ?? null,
       timedOut: Boolean(outcome.timedOut),
       durationMs: outcome.durationMs ?? 0,
+      ...(outcome.failed ? { failed: true } : {}),
       ...(outcome.note ? { note: outcome.note } : {}),
-      ...(outcome.exitCode === 0 && !outcome.timedOut
+      ...(outcome.exitCode === 0 && !outcome.timedOut && !outcome.failed
         ? {}
         : { outputTail: (outcome.tail ?? "").slice(-4000) }),
     };
@@ -603,16 +799,17 @@ export async function provision(options, deps = nodeDeps()) {
     save();
     return phase;
   };
-  const sudo = (args, aptConfig, timeoutMs) => {
+  const aptCommand = (program, args, aptConfig, timeoutMs) => {
     const seconds = Math.max(1, Math.ceil(timeoutMs / 1000));
     const command = [
       "env",
-      ...(aptConfig ? [`APT_CONFIG=${aptConfig}`] : []),
+      ...(aptConfig ? [`APT_CONFIG=${aptConfig}`] : ["-u", "APT_CONFIG"]),
+      "LC_ALL=C",
       "DEBIAN_FRONTEND=noninteractive",
       "timeout",
       `--kill-after=${Math.ceil(killGraceMs / 1000)}s`,
       `${seconds}s`,
-      "apt-get",
+      program,
       ...args,
     ];
     return {
@@ -622,6 +819,13 @@ export async function provision(options, deps = nodeDeps()) {
       timeoutMs: timeoutMs + killGraceMs + 5_000,
       killGraceMs,
     };
+  };
+  const aptGet = (args, config, budget) => aptCommand("apt-get", args, config, budget);
+  const commandEnv = (aptConfig) => {
+    const result = { ...env, LC_ALL: "C" };
+    if (aptConfig) result.APT_CONFIG = aptConfig;
+    else delete result.APT_CONFIG;
+    return result;
   };
   const aptTimedOut = (outcome, budgetMs) =>
     outcome.timedOut ||
@@ -634,7 +838,7 @@ export async function provision(options, deps = nodeDeps()) {
     const outcome = await deps.run({
       command: deps.nodePath,
       args: [playwright.cli, "install-deps", "--dry-run", ...options.engines],
-      env: { ...env, ...(aptConfig ? { APT_CONFIG: aptConfig } : {}) },
+      env: commandEnv(aptConfig),
       timeoutMs,
       killGraceMs,
       echo: false,
@@ -648,8 +852,47 @@ export async function provision(options, deps = nodeDeps()) {
     } catch (error) {
       note = error.message.slice(0, 500);
     }
+    if (parsed && options.withStrace) {
+      const budget = Math.min(timeoutMs - outcome.durationMs, 5_000, totalDeadline - deps.now());
+      if (budget < 1_000) {
+        parsed = null;
+        note = "dependency deadline reached before checking strace";
+      } else {
+        const packageState = await deps.run({
+          command: "dpkg-query",
+          args: ["--show", "--showformat=${db:Status-Status}", "strace"],
+          env: commandEnv(aptConfig),
+          timeoutMs: budget,
+          killGraceMs,
+          echo: false,
+        });
+        const installed = ok(packageState) && packageState.stdout === "installed";
+        const absent =
+          (ok(packageState) &&
+            /^(?:not-installed|config-files|half-installed|unpacked|half-configured|triggers-awaited|triggers-pending)$/.test(
+              packageState.stdout,
+            )) ||
+          (!packageState.timedOut &&
+            packageState.exitCode === 1 &&
+            /no packages found matching strace/.test(packageState.tail));
+        if (absent) {
+          parsed.packages = [...new Set([...parsed.packages, "strace"])];
+          parsed.satisfied = false;
+        }
+        if (!installed && !absent) {
+          note = `could not read the strace package status: ${packageState.tail.slice(-400)}`;
+          parsed = null;
+        } else {
+          note = `${note}; strace ${installed ? "installed" : "missing"}`;
+        }
+      }
+    }
     // The dry-run's own exit 1 means "missing packages", not a failed command.
-    record(stage, attempt, route, { ...outcome, exitCode: parsed ? 0 : outcome.exitCode, note });
+    record(stage, attempt, route, {
+      ...outcome,
+      exitCode: parsed ? 0 : outcome.exitCode || 1,
+      note,
+    });
     return { parsed, note, timedOut: outcome.timedOut };
   };
 
@@ -670,85 +913,229 @@ export async function provision(options, deps = nodeDeps()) {
     }
   };
 
-  const prepareOfficialRoute = () => {
-    const parts = deps.listDir("/etc/apt/sources.list.d").map((name) => ({
-      name,
-      content: deps.readText(path.join("/etc/apt/sources.list.d", name)) ?? "",
-    }));
-    const route = buildOfficialRoute({
-      sourcesList: deps.readText("/etc/apt/sources.list"),
-      parts,
-      mirrorList: deps.readText(RUNNER_MIRROR_LIST),
-    });
+  const configKeys = {
+    sourcesList: "Dir::Etc::sourcelist/f",
+    sourceParts: "Dir::Etc::sourceparts/d",
+    lists: "Dir::State::lists/d",
+    architecture: "APT::Architecture",
+    unauthenticated: "APT::Get::AllowUnauthenticated",
+    insecure: "Acquire::AllowInsecureRepositories",
+    weak: "Acquire::AllowWeakRepositories",
+    downgrade: "Acquire::AllowDowngradeToInsecureRepositories",
+  };
+  const configQuery = [
+    ...Object.entries(configKeys),
+    ...Object.entries(configKeys).map(([alias, key]) => [
+      `aptGet_${alias}`,
+      `Binary::apt-get::${key.replace(/\/[df]$/, "")}`,
+    ]),
+    ["aptGet_root", "Binary::apt-get::Dir"],
+    ["aptGet_etc", "Binary::apt-get::Dir::Etc"],
+    ["aptGet_state", "Binary::apt-get::Dir::State"],
+    ["aptGet_rootDir", "Binary::apt-get::RootDir"],
+  ];
+  const pathsFromConfig = (values) =>
+    Object.fromEntries(
+      ["sourcesList", "sourceParts", "lists"].map((key) => [key, values[key]?.replace(/\/$/, "")]),
+    );
+  const configProblem = (outcome, values, expected) => {
+    if (!ok(outcome)) return "apt-config shell failed";
+    const override = configQuery.find(([alias]) => alias.startsWith("aptGet_") && values[alias]);
+    if (override) return `unsupported effective APT override: ${override[1]}`;
+    const insecure = ["unauthenticated", "insecure", "weak", "downgrade"].filter(
+      (key) => values[key] !== undefined && !APT_FALSE.test(values[key]) && values[key] !== "0",
+    );
+    if (insecure.length) {
+      return `unsafe effective APT options: ${insecure.map((key) => configKeys[key]).join(", ")}`;
+    }
+    const actual = { ...pathsFromConfig(values), architecture: values.architecture };
+    const wrong = Object.keys(expected ?? {}).filter((key) => actual[key] !== expected[key]);
+    if (wrong.length) {
+      return `ineffective APT configuration overrides: ${wrong.map((key) => configKeys[key]).join(", ")}`;
+    }
+    if (
+      !Object.values(pathsFromConfig(values)).every((value) => /^\/[^"\\\r\n]+$/.test(value ?? ""))
+    ) {
+      return "APT source/list directories did not resolve to usable absolute paths";
+    }
+    return null;
+  };
+  const readConfig = async (aptConfig, attempt, route, expected) => {
+    const args = ["shell", ...configQuery.flat()];
+    // apt.conf.d loads after APT_CONFIG. Verify resolved directories and trust
+    // options under both the root-side APT command and the Playwright dry-run.
+    const users = expected && !deps.isRoot ? ["root", "runner"] : ["root"];
+    let values;
+    let outcome;
+    for (const user of users) {
+      const timeoutMs = within("acquire:configuration", 30_000);
+      const spec =
+        user === "root"
+          ? { ...aptCommand("apt-config", args, aptConfig, timeoutMs), echo: false }
+          : {
+              command: "apt-config",
+              args,
+              env: commandEnv(aptConfig),
+              timeoutMs,
+              killGraceMs,
+              echo: false,
+            };
+      outcome = await deps.run(spec);
+      values = Object.fromEntries(
+        [...(outcome.stdout ?? "").matchAll(/^(\w+)='([^'\n]*)';?$/gm)].map(([, key, value]) => [
+          key,
+          value,
+        ]),
+      );
+      const note = configProblem(outcome, values, expected);
+      if (note) {
+        record("acquire:configuration", attempt, route, { ...outcome, failed: true, note });
+        throw new StageError("acquire:configuration", note);
+      }
+    }
+    record("acquire:configuration", attempt, route, { ...outcome, note: "effective" });
+    return { ...pathsFromConfig(values), architecture: values.architecture };
+  };
+
+  const inspectSources = async () => {
+    receipt.dependencies.configuration = { status: "inspecting" };
+    const config = await readConfig(null, 0, "runner-default");
+    receipt.dependencies.configuration = { status: "invalid", ...config };
+    try {
+      const identity = ubuntuIdentity(deps.readText("/etc/os-release"), config.architecture);
+      if (!deps.readableKeyring(UBUNTU_KEYRING)) {
+        throw new Error(`missing or unreadable Ubuntu archive keyring: ${UBUNTU_KEYRING}`);
+      }
+      const enabledParts =
+        config.sourceParts === "/dev/null" ? [] : deps.listDir(config.sourceParts);
+      const parts = enabledParts
+        .filter((name) => SOURCE_PART.test(name))
+        .map((name) => {
+          const content = deps.readText(path.join(config.sourceParts, name));
+          if (content === null)
+            throw new Error(`APT source part disappeared during inspection: ${name}`);
+          return { name, content };
+        });
+      const input = {
+        sourcesList: deps.readText(config.sourcesList),
+        sourcesName: path.basename(config.sourcesList),
+        parts,
+        mirrorList: deps.readText(RUNNER_MIRROR_LIST),
+      };
+      const official = ubuntuSources(input, identity);
+      if (official.rewritten > 0 && !official.binary) {
+        throw new Error(`no enabled Ubuntu binary stanza for the base suite ${identity.codename}`);
+      }
+      const status =
+        official.rewritten === 0
+          ? "ubuntu-sources-absent"
+          : official.missingMirror
+            ? "ubuntu-mirror-data-missing"
+            : "ubuntu-sources-enabled";
+      receipt.dependencies.configuration = {
+        status,
+        ...config,
+        ...identity,
+        keyring: UBUNTU_KEYRING,
+        ubuntuStanzas: official.rewritten,
+      };
+      save();
+      const recover = status !== "ubuntu-sources-enabled";
+      return {
+        identity,
+        runner: recover ? null : ubuntuSources(input, identity, true),
+        official: official.rewritten ? official : recoverySources(identity),
+        recover,
+      };
+    } catch (error) {
+      throw new StageError("acquire:configuration", error.message);
+    }
+  };
+
+  const prepareRoute = async (inspection, attempt, route) => {
     const dir = deps.makeTempDir();
-    deps.mkdir(path.join(dir, "sources.list.d"));
-    deps.mkdir(path.join(dir, "lists", "partial"));
-    deps.writeText(path.join(dir, "sources.list"), route.sourcesList);
-    for (const part of route.parts)
-      deps.writeText(path.join(dir, "sources.list.d", part.name), part.content);
     const aptConfig = path.join(dir, "apt.conf");
+    const lists = path.join(dir, "lists");
+    deps.mkdir(path.join(lists, "partial"));
+    const selected = route === "official-archive" ? inspection.official : inspection.runner;
+    const sourcesList = path.join(dir, selected.sourcesName);
+    const sourceParts = path.join(dir, "sources.list.d");
+    deps.mkdir(sourceParts);
+    deps.writeText(sourcesList, selected.sourcesList);
+    for (const part of selected.parts) {
+      deps.writeText(path.join(sourceParts, part.name), part.content);
+    }
+    if (route === "official-archive") {
+      receipt.dependencies.officialRoute = {
+        aptConfig,
+        rewrittenStanzas: selected.rewritten,
+        sources: Object.fromEntries(selected.parts.map((part) => [part.name, part.content])),
+        sourcesList: selected.sourcesList,
+      };
+    }
     deps.writeText(
       aptConfig,
       [
-        `Dir::Etc::SourceList "${path.join(dir, "sources.list")}";`,
-        `Dir::Etc::SourceParts "${path.join(dir, "sources.list.d")}";`,
-        `Dir::State::Lists "${path.join(dir, "lists")}";`,
+        `Dir::Etc::SourceList "${sourcesList}";`,
+        `Dir::Etc::SourceParts "${sourceParts}";`,
+        `Dir::State::Lists "${lists}";`,
         "",
       ].join("\n"),
     );
-    receipt.dependencies.officialRoute = {
-      aptConfig,
-      rewrittenStanzas: route.rewritten,
-      sources: Object.fromEntries(route.parts.map((part) => [part.name, part.content])),
-      sourcesList: route.sourcesList,
-    };
-    return { aptConfig, dir };
-  };
-
-  // apt.conf.d is read after APT_CONFIG, so prove the effective directories.
-  const verifyRouteConfig = async ({ aptConfig, dir }) => {
-    const dumped = await deps.run({
-      command: "apt-config",
-      args: ["dump"],
-      env: { ...env, APT_CONFIG: aptConfig },
-      timeoutMs: within("acquire", 30_000),
-      killGraceMs,
-      echo: false,
+    await readConfig(aptConfig, attempt, route, {
+      sourcesList,
+      sourceParts,
+      lists,
+      architecture: inspection.identity.arch,
     });
-    const value = (key) =>
-      dumped.stdout?.match(new RegExp(`^${key} "([^"]*)";$`, "mi"))?.[1]?.replace(/\/$/, "");
-    const expected = {
-      "Dir::Etc::sourcelist": path.join(dir, "sources.list"),
-      "Dir::Etc::sourceparts": path.join(dir, "sources.list.d"),
-      "Dir::State::lists": path.join(dir, "lists"),
-    };
-    const wrong = Object.entries(expected).filter(([key, want]) => value(key) !== want);
-    record("acquire:route-config", 2, "official-archive", {
-      ...dumped,
-      exitCode: ok(dumped) && wrong.length === 0 ? 0 : (dumped.exitCode ?? 1) || 1,
-      note: wrong.length ? `overridden: ${wrong.map(([key]) => key).join(", ")}` : "effective",
-    });
-    if (!ok(dumped) || wrong.length > 0) {
-      throw new StageError("acquire", "the official-route APT configuration is not in effect");
-    }
+    return aptConfig;
   };
 
   // One bounded acquisition attempt. Throws StageError({transport:true}) for
   // failures that a different endpoint can plausibly fix.
-  const acquire = async (attempt, route, aptConfig) => {
+  const acquire = async (attempt, route, aptConfig, { codename, arch }) => {
     const deadline = deps.now() + within("acquire", options.acquireTimeoutMs);
     const remaining = () => deadline - deps.now();
-    const update = sudo(["update"], aptConfig, remaining());
+    const updateBudget = remaining();
+    const update = aptGet(["update", "--error-on=any"], aptConfig, updateBudget);
     const updated = await deps.run(update);
-    record("acquire:metadata", attempt, route, updated);
-    if (!ok(updated)) {
-      const timedOut = aptTimedOut(updated, update.timeoutMs - killGraceMs - 5_000);
+    const output = `${updated.stdout ?? ""}\n${updated.tail ?? ""}`;
+    const partial = PARTIAL_METADATA.test(output);
+    // Ubuntu APT stores targets under URI-derived names; scope the check to
+    // the native base-suite Packages target inside this attempt's fresh lists.
+    // Resolute's optimized amd64v3 index still supplies native amd64 packages.
+    const indexArchitecture = codename === "resolute" && arch === "amd64" ? "amd64(?:v3)?" : arch;
+    const binaryIndex = new RegExp(
+      `_dists_${codename}_(?:${[...COMPONENTS].join("|")})_binary-${indexArchitecture}_Packages(?:\\.(?:bz2|gz|lz4|lzma|xz|zst))?$`,
+    );
+    const noIndex =
+      ok(updated) &&
+      !partial &&
+      !deps
+        .listDir(path.join(path.dirname(aptConfig), "lists"))
+        .some((name) => binaryIndex.test(name));
+    const detail = partial
+      ? "APT reported incomplete index acquisition"
+      : noIndex
+        ? `APT returned zero without a native Packages index for ${codename}/${arch}`
+        : null;
+    record("acquire:metadata", attempt, route, {
+      ...updated,
+      failed: Boolean(detail),
+      tail: updated.tail || updated.stdout,
+      note: detail,
+    });
+    if (noIndex) throw new StageError("acquire:metadata", detail);
+    if (!ok(updated) || partial) {
+      const timedOut = aptTimedOut(updated, updateBudget);
       throw new StageError(
-        "acquire",
+        "acquire:metadata",
         timedOut
           ? "apt-get update reached the acquisition deadline"
-          : `apt-get update exited ${updated.exitCode}`,
-        { transport: timedOut || TRANSPORT_OUTPUT.test(updated.tail ?? "") },
+          : partial
+            ? `incomplete APT index acquisition (apt-get update exit ${updated.exitCode})`
+            : `apt-get update exited ${updated.exitCode}`,
+        { transport: timedOut || TRANSPORT_OUTPUT.test(output) },
       );
     }
     if (remaining() <= 0)
@@ -770,9 +1157,35 @@ export async function provision(options, deps = nodeDeps()) {
     }
     if (resolved.parsed.satisfied) return [];
     const packages = resolved.parsed.packages;
+    if (packages.includes("strace") && options.withStrace) {
+      const resolutionBudget = remaining();
+      if (resolutionBudget < 1000) {
+        throw new StageError("acquire:resolve", "acquisition deadline reached", {
+          transport: true,
+        });
+      }
+      const resolution = await deps.run(
+        aptGet(
+          ["install", "--simulate", "--no-install-recommends", ...packages],
+          aptConfig,
+          resolutionBudget,
+        ),
+      );
+      record("acquire:prerequisites", attempt, route, resolution);
+      if (!ok(resolution)) {
+        const timedOut = aptTimedOut(resolution, resolutionBudget);
+        throw new StageError(
+          "acquire:resolve",
+          timedOut
+            ? "Scaffold prerequisite resolution reached the acquisition deadline"
+            : `Scaffold prerequisite resolution exited ${resolution.exitCode}`,
+          { transport: timedOut },
+        );
+      }
+    }
     if (remaining() <= 0)
       throw new StageError("acquire", "acquisition deadline reached", { transport: true });
-    const download = sudo(
+    const download = aptGet(
       ["install", "-y", "--download-only", "--no-install-recommends", ...packages],
       aptConfig,
       remaining(),
@@ -783,7 +1196,7 @@ export async function provision(options, deps = nodeDeps()) {
     if (!ok(downloaded)) {
       const timedOut = aptTimedOut(downloaded, downloadBudget);
       throw new StageError(
-        "acquire",
+        "acquire:download",
         timedOut
           ? "package download reached the acquisition deadline"
           : `apt-get install --download-only exited ${downloaded.exitCode}`,
@@ -855,31 +1268,29 @@ export async function provision(options, deps = nodeDeps()) {
       receipt.dependencies.reused = true;
     } else {
       let packages;
-      let aptConfig = null;
-      let route = "runner-default";
+      const inspection = await inspectSources();
+      let route = inspection.recover ? "official-archive" : "runner-default";
+      receipt.dependencies.route = route;
+      let aptConfig = await prepareRoute(inspection, 1, route);
       try {
-        packages = await acquire(1, route, null);
+        packages = await acquire(1, route, aptConfig, inspection.identity);
       } catch (error) {
         if (!(error instanceof StageError) || !error.transport) throw error;
         receipt.firstTransportFailure = { attempt: 1, route, error: error.message };
         save();
+        if (route === "official-archive") throw error;
         await waitForAptExit();
         route = "official-archive";
+        receipt.dependencies.route = route;
+        aptConfig = await prepareRoute(inspection, 2, route);
         try {
-          const officialRoute = prepareOfficialRoute();
-          await verifyRouteConfig(officialRoute);
-          aptConfig = officialRoute.aptConfig;
-        } catch (routeError) {
-          throw new StageError(
-            "acquire",
-            `${error.message}; official route unavailable: ${routeError.message}`,
-          );
-        }
-        try {
-          packages = await acquire(2, route, aptConfig);
+          packages = await acquire(2, route, aptConfig, inspection.identity);
         } catch (retryError) {
           if (retryError instanceof StageError && retryError.transport) {
-            throw new StageError("acquire", `${error.message}; retry: ${retryError.message}`);
+            throw new StageError(
+              retryError.stage,
+              `${error.message}; retry: ${retryError.message}`,
+            );
           }
           throw retryError;
         }
@@ -888,7 +1299,7 @@ export async function provision(options, deps = nodeDeps()) {
       receipt.dependencies.packages = packages;
       save();
       if (packages.length > 0) {
-        const install = sudo(
+        const install = aptGet(
           ["install", "-y", "--no-download", "--no-install-recommends", ...packages],
           aptConfig,
           within("install", options.installTimeoutMs),
@@ -905,6 +1316,18 @@ export async function provision(options, deps = nodeDeps()) {
       if (!validated.parsed?.satisfied) {
         throw new StageError("validate", `system dependencies still incomplete: ${validated.note}`);
       }
+    }
+
+    if (options.withStrace) {
+      const strace = await deps.run({
+        command: "strace",
+        args: ["--version"],
+        env: commandEnv(),
+        timeoutMs: within("validate", 5_000),
+        killGraceMs,
+      });
+      record("validate:strace", 1, "local", strace);
+      if (!ok(strace)) throw new StageError("validate:strace", "strace did not execute");
     }
 
     const browsers = await deps.run({
@@ -969,7 +1392,7 @@ export async function provision(options, deps = nodeDeps()) {
   if (env.GITHUB_STEP_SUMMARY) {
     const rows = receipt.phases.map(
       (phase) =>
-        `| ${phase.stage} | ${phase.attempt} | ${phase.route} | ${phase.exitCode ?? ""}${phase.timedOut ? " (deadline)" : ""} | ${(phase.durationMs / 1000).toFixed(1)}s |`,
+        `| ${phase.stage} | ${phase.attempt} | ${phase.route} | ${phase.exitCode ?? ""}${phase.timedOut ? " (deadline)" : phase.failed && phase.exitCode === 0 ? " (failed)" : ""} | ${(phase.durationMs / 1000).toFixed(1)}s |`,
     );
     try {
       deps.appendText(

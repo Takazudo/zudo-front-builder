@@ -10,6 +10,7 @@ export const DOCS_ROUTE_MIGRATIONS = Object.freeze({
   install: "getting-started/installation",
   "install/node-free": "getting-started/installation",
   concepts: "architecture",
+  "guides/migrating-from-eleventy": "guides",
   "guides/migrating-to-v3": "guides",
   "guides/migrating-to-v6": "architecture/build-engine",
   "guides/migrating-to-content-view": "api/get-collection",

@@ -31,6 +31,8 @@ const RUNNER_MIRRORS =
   "http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n";
 const AWS_MIRRORS =
   "http://us-east-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n";
+const EAST_1_MIRRORS = AWS_MIRRORS.replace("us-east-2", "us-east-1");
+const WEST_MIRRORS = AWS_MIRRORS.replace("us-east-2", "us-west-2");
 const THIRD_PARTY =
   "deb [arch=amd64,arm64,armhf signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ noble main\n";
 
@@ -45,10 +47,26 @@ const missing = (...names) => ({
 });
 const success = { exitCode: 0 };
 const ROUTE_DIR = "/tmp/zfb-apt-route-test";
-const effectiveRoute = {
+const RUNNER_ROUTE_DIR = `${ROUTE_DIR}-runner`;
+const HOST_SOURCES = "/etc/apt/sources.list";
+const HOST_PARTS = "/etc/apt/sources.list.d";
+const KEYRING = "/usr/share/keyrings/ubuntu-archive-keyring.gpg";
+const NOBLE = 'ID=ubuntu\nVERSION_ID="24.04"\nVERSION_CODENAME=noble\n';
+const RESOLUTE = 'ID=ubuntu\nVERSION_ID="26.04"\nVERSION_CODENAME=resolute\n';
+const aptShell = ({ sourcesList, sourceParts, lists, architecture = "amd64", insecure = "0" }) => ({
   exitCode: 0,
-  stdout: `Dir::State::lists "${ROUTE_DIR}/lists/";\nDir::Etc::sourcelist "${ROUTE_DIR}/sources.list";\nDir::Etc::sourceparts "${ROUTE_DIR}/sources.list.d";\n`,
-};
+  stdout: `sourcesList='${sourcesList}'\nsourceParts='${sourceParts}/'\nlists='${lists}/'\narchitecture='${architecture}'\ninsecure='${insecure}'\n`,
+});
+const effectiveRoute = aptShell({
+  sourcesList: `${ROUTE_DIR}/sources.list`,
+  sourceParts: `${ROUTE_DIR}/sources.list.d`,
+  lists: `${ROUTE_DIR}/lists`,
+});
+const systemConfig = aptShell({
+  sourcesList: HOST_SOURCES,
+  sourceParts: HOST_PARTS,
+  lists: "/var/lib/apt/lists",
+});
 const fetchFailure = (exitCode = 100) => ({
   exitCode,
   tail: "E: Failed to fetch http://azure.archive.ubuntu.com/ubuntu/pool/main/n/nss/libnss3.deb  Connection timed out\n",
@@ -59,6 +77,7 @@ function aptVerb(args) {
   if (index < 0) return null;
   const rest = args.slice(index + 1);
   if (rest[0] === "update") return "update";
+  if (rest.includes("--simulate")) return "simulate";
   if (rest.includes("--download-only")) return "download";
   if (rest.includes("--no-download")) return "install";
   return "other";
@@ -66,9 +85,16 @@ function aptVerb(args) {
 
 // Scripted collaborators. `script` maps a call kind to a queue of outcomes;
 // each outcome may carry `durationMs`, which advances the fake clock.
-function fakeDeps({ script = {}, files = {}, processes = [[]], playwright = {}, existing } = {}) {
+function fakeDeps({
+  script = {},
+  files = runnerFiles,
+  processes = [[]],
+  playwright = {},
+  existing,
+} = {}) {
   let clock = 1_000_000;
   const calls = [];
+  let routeIndex = 0;
   const written = new Map();
   const processQueue = [...processes];
   const queues = Object.fromEntries(
@@ -99,12 +125,13 @@ function fakeDeps({ script = {}, files = {}, processes = [[]], playwright = {}, 
       listProcesses: () => (processQueue.length > 1 ? processQueue.shift() : processQueue[0]),
       readText: (file) => files[file] ?? (written.has(file) ? written.get(file) : null),
       listDir: (dir) =>
-        Object.keys(files)
+        [...Object.keys(files), ...written.keys()]
           .filter((file) => file.startsWith(`${dir}/`))
           .map((file) => file.slice(dir.length + 1))
           .sort(),
       exists: existing ?? (() => true),
-      makeTempDir: () => "/tmp/zfb-apt-route-test",
+      readableKeyring: (file) => files[file] === "keyring",
+      makeTempDir: () => (routeIndex++ === 0 ? RUNNER_ROUTE_DIR : ROUTE_DIR),
       mkdir: () => {},
       writeText: (file, text) => written.set(file, text),
       appendText: () => {},
@@ -125,9 +152,40 @@ function fakeDeps({ script = {}, files = {}, processes = [[]], playwright = {}, 
         if (spec.command === NODE && spec.args.includes("--dry-run")) kind = "dryRun";
         else if (spec.command === NODE && spec.args[1] === "install") kind = "browsers";
         else if (spec.command === NODE && spec.args[0] === "-e") kind = "launch";
-        else if (spec.command === "apt-config") kind = "aptConfig";
-        else kind = aptVerb(spec.args) ?? "unknown";
-        const outcome = take(kind);
+        else if (spec.command === "dpkg-query") kind = "straceStatus";
+        else if (spec.command === "strace") kind = "strace";
+        else if (spec.command === "apt-config") kind = "runnerConfig";
+        else if (spec.args.includes("apt-config")) {
+          const config = spec.args.find((arg) => arg.startsWith("APT_CONFIG="))?.slice(11);
+          kind = config === `${ROUTE_DIR}/apt.conf` ? "aptConfig" : "runnerConfig";
+        } else kind = aptVerb(spec.args) ?? "unknown";
+        const outcome = (() => {
+          if (kind === "aptConfig" || kind === "runnerConfig") {
+            if (queues[kind]?.length) return take(kind);
+            const file =
+              spec.env?.APT_CONFIG ??
+              spec.args.find((arg) => arg.startsWith("APT_CONFIG="))?.slice(11);
+            if (!file) return systemConfig;
+            const config = written.get(file);
+            const value = (key) => config.match(new RegExp(`^${key} "([^"]+)";$`, "m"))?.[1];
+            return aptShell({
+              sourcesList: value("Dir::Etc::SourceList"),
+              sourceParts: value("Dir::Etc::SourceParts"),
+              lists: value("Dir::State::Lists"),
+            });
+          }
+          return take(kind);
+        })();
+        if (kind === "update" && outcome.exitCode === 0 && !outcome.noIndex) {
+          const config = spec.args.find((arg) => arg.startsWith("APT_CONFIG="))?.slice(11);
+          const lists = config.replace(/apt\.conf$/, "lists");
+          const codename = files["/etc/os-release"].match(/^VERSION_CODENAME=(.*)$/m)[1];
+          const indexArchitecture = outcome.indexArchitecture ?? "amd64";
+          written.set(
+            `${lists}/archive.ubuntu.com_ubuntu_dists_${codename}_main_binary-${indexArchitecture}_Packages.lz4`,
+            "",
+          );
+        }
         calls.push({ kind, spec, at: clock });
         clock += outcome.durationMs ?? 1000;
         return {
@@ -156,12 +214,15 @@ const options = (overrides = {}) => ({
 });
 
 const runnerFiles = {
+  "/etc/os-release": NOBLE,
+  [KEYRING]: "keyring",
   "/etc/apt/sources.list.d/ubuntu.sources": RUNNER_SOURCES,
   "/etc/apt/sources.list.d/azure-cli.list": THIRD_PARTY,
   "/etc/apt/apt-mirrors.txt": RUNNER_MIRRORS,
 };
 
-const kinds = (fake) => fake.calls.map((call) => call.kind);
+const provisioningCalls = (fake) => fake.calls.filter((call) => call.kind !== "runnerConfig");
+const kinds = (fake) => provisioningCalls(fake).map((call) => call.kind);
 const timeoutSeconds = (call) =>
   Number(call.spec.args.find((arg) => /^\d+s$/.test(arg)).slice(0, -1));
 
@@ -428,13 +489,13 @@ describe("official-archive route", () => {
     ],
     [
       "another EC2 region",
-      { mirrorList: "http://us-east-1.ec2.archive.ubuntu.com/ubuntu/\n" },
+      { mirrorList: "http://us-west-1.ec2.archive.ubuntu.com/ubuntu/\n" },
       /non-official mirror/,
     ],
     [
       "user-info on the AWS host",
       { mirrorList: "http://user:pass@us-east-2.ec2.archive.ubuntu.com/ubuntu/\n" },
-      /non-official mirror/,
+      /^\/etc\/apt\/apt-mirrors\.txt names a non-official mirror \(host: us-east-2\.ec2\.archive\.ubuntu\.com\)$/,
     ],
     [
       "a wrong path on the AWS host",
@@ -529,7 +590,7 @@ describe("provisioning flow", () => {
     expect(exitCode).toBe(0);
     expect(receiptPath).toBe("/receipts/health-wind-full.json");
     expect(kinds(fake)).toEqual(["dryRun", "browsers", "launch", "launch", "launch"]);
-    expect(fake.calls[0].spec.args).toEqual([
+    expect(provisioningCalls(fake)[0].spec.args).toEqual([
       CLI,
       "install-deps",
       "--dry-run",
@@ -537,7 +598,13 @@ describe("provisioning flow", () => {
       "firefox",
       "webkit",
     ]);
-    expect(fake.calls[1].spec.args).toEqual([CLI, "install", "chromium", "firefox", "webkit"]);
+    expect(provisioningCalls(fake)[1].spec.args).toEqual([
+      CLI,
+      "install",
+      "chromium",
+      "firefox",
+      "webkit",
+    ]);
     expect(fake.calls.slice(2).map((call) => call.spec.args[1])).toEqual([
       expect.stringContaining("const { chromium }"),
       expect.stringContaining("const { firefox }"),
@@ -575,8 +642,8 @@ describe("provisioning flow", () => {
       "browsers",
       "launch",
     ]);
-    const download = fake.calls[3].spec.args;
-    const install = fake.calls[4].spec.args;
+    const download = provisioningCalls(fake)[3].spec.args;
+    const install = provisioningCalls(fake)[4].spec.args;
     expect(download.slice(0, 2)).toEqual(["-n", "--"]);
     expect(download.slice(download.indexOf("apt-get"))).toEqual([
       "apt-get",
@@ -596,7 +663,12 @@ describe("provisioning flow", () => {
       "libnss3",
       "xvfb",
     ]);
-    expect(install.some((arg) => arg.startsWith("APT_CONFIG="))).toBe(false);
+    expect(download).toContain(`APT_CONFIG=${RUNNER_ROUTE_DIR}/apt.conf`);
+    expect(install).toContain(`APT_CONFIG=${RUNNER_ROUTE_DIR}/apt.conf`);
+    expect(provisioningCalls(fake)[5].spec.env.APT_CONFIG).toBe(`${RUNNER_ROUTE_DIR}/apt.conf`);
+    expect(fake.written.get(`${RUNNER_ROUTE_DIR}/apt.conf`)).toContain(
+      `Dir::State::Lists "${RUNNER_ROUTE_DIR}/lists";`,
+    );
     expect(receipt.dependencies).toMatchObject({
       reused: false,
       route: "runner-default",
@@ -605,6 +677,8 @@ describe("provisioning flow", () => {
     expect(receipt.firstTransportFailure).toBeNull();
     expect(receipt.phases.map((phase) => phase.stage)).toEqual([
       "probe",
+      "acquire:configuration",
+      "acquire:configuration",
       "acquire:metadata",
       "acquire:resolve",
       "acquire:download",
@@ -652,12 +726,14 @@ describe("provisioning flow", () => {
       "package download reached the acquisition deadline",
     );
     // Clipped to the total: 260 s minus the 20 s receipt reserve.
-    expect(timeoutSeconds(fake.calls[1])).toBeLessThanOrEqual(240);
+    expect(timeoutSeconds(provisioningCalls(fake)[1])).toBeLessThanOrEqual(240);
   });
 
   it.each([
     ["Azure", RUNNER_MIRRORS],
-    ["AWS", AWS_MIRRORS],
+    ["AWS east-2", AWS_MIRRORS],
+    ["AWS east-1", EAST_1_MIRRORS],
+    ["AWS west-2", WEST_MIRRORS],
   ])(
     "retries once on the official archive after a slow download reaches its deadline (%s)",
     async (_name, mirrors) => {
@@ -690,16 +766,16 @@ describe("provisioning flow", () => {
         "browsers",
         "launch",
       ]);
-      const firstDownloadEnd = fake.calls[3].at + 230_000;
-      expect(fake.calls[4].at).toBeGreaterThan(firstDownloadEnd);
-      expect(fake.calls[4].spec.env.APT_CONFIG).toBe("/tmp/zfb-apt-route-test/apt.conf");
+      const firstDownloadEnd = provisioningCalls(fake)[3].at + 230_000;
+      expect(provisioningCalls(fake)[4].at).toBeGreaterThan(firstDownloadEnd);
+      expect(provisioningCalls(fake)[4].spec.args).toContain(`APT_CONFIG=${ROUTE_DIR}/apt.conf`);
       const aptConfig = "APT_CONFIG=/tmp/zfb-apt-route-test/apt.conf";
-      for (const call of fake.calls.slice(5, 10)) {
+      for (const call of provisioningCalls(fake).slice(5, 10)) {
         if (call.kind === "dryRun")
           expect(call.spec.env.APT_CONFIG).toBe("/tmp/zfb-apt-route-test/apt.conf");
         else expect(call.spec.args).toContain(aptConfig);
       }
-      expect(fake.calls[0].spec.env.APT_CONFIG).toBeUndefined();
+      expect(provisioningCalls(fake)[0].spec.env.APT_CONFIG).toBeUndefined();
       const rewritten = fake.written.get("/tmp/zfb-apt-route-test/sources.list.d/ubuntu.sources");
       expect(rewritten).toContain("URIs: https://archive.ubuntu.com/ubuntu/");
       expect(rewritten).not.toContain("ec2.archive");
@@ -719,7 +795,11 @@ describe("provisioning flow", () => {
         { attempt: 2, route: "official-archive", exitCode: 0 },
       ]);
       expect(receipt.dependencies.route).toBe("official-archive");
-      expect(receipt.phases.find((phase) => phase.stage === "acquire:route-config")).toMatchObject({
+      expect(
+        receipt.phases.find(
+          (phase) => phase.stage === "acquire:configuration" && phase.attempt === 2,
+        ),
+      ).toMatchObject({
         exitCode: 0,
         note: "effective",
       });
@@ -747,11 +827,11 @@ describe("provisioning flow", () => {
     const { receipt, exitCode } = await provision(options(), fake.deps);
     expect(exitCode).toBe(1);
     expect(kinds(fake)).toEqual(["dryRun", "update", "dryRun", "download", "aptConfig"]);
-    expect(receipt.failedStage).toBe("acquire");
-    expect(receipt.error).toMatch(/official route unavailable: .*not in effect/);
+    expect(receipt.failedStage).toBe("acquire:configuration");
+    expect(receipt.error).toMatch(/ineffective APT configuration overrides/);
     expect(receipt.phases.at(-1)).toMatchObject({
-      stage: "acquire:route-config",
-      note: "overridden: Dir::Etc::sourceparts",
+      stage: "acquire:configuration",
+      note: "ineffective APT configuration overrides: Dir::Etc::sourceparts/d",
     });
   });
 
@@ -772,7 +852,7 @@ describe("provisioning flow", () => {
     const { receipt, exitCode } = await provision(options(), fake.deps);
     expect(exitCode).toBe(1);
     expect(kinds(fake)).toEqual(["dryRun", "update", "dryRun", "download"]);
-    expect(receipt.failedStage).toBe("acquire");
+    expect(receipt.failedStage).toBe("acquire:download");
     expect(receipt.firstTransportFailure).toBeNull();
   });
 
@@ -808,7 +888,7 @@ describe("provisioning flow", () => {
     const { receipt, exitCode } = await provision(options(), fake.deps);
     expect(exitCode).toBe(1);
     expect(kinds(fake)).toEqual(["dryRun", "update", "dryRun", "download", "aptConfig", "update"]);
-    expect(receipt.failedStage).toBe("acquire");
+    expect(receipt.failedStage).toBe("acquire:metadata");
     expect(receipt.error).toBe(
       "apt-get install --download-only exited 100; retry: apt-get update reached the acquisition deadline",
     );
@@ -882,6 +962,441 @@ describe("provisioning flow", () => {
     expect(exitCode).toBe(1);
     expect(receipt.failedStage).toBe("validate");
     expect(kinds(fake)).not.toContain("browsers");
+  });
+
+  it.each([
+    ["Ubuntu 24.04", NOBLE, "noble", "ubuntu24.04-x64"],
+    ["Ubuntu 26.04", RESOLUTE, "resolute", "ubuntu26.04-x64"],
+  ])(
+    "recovers a Microsoft-only %s runner and acquires strace and Chromium together",
+    async (_name, osRelease, codename, hostPlatform) => {
+      const straceMissing = {
+        exitCode: 1,
+        tail: "dpkg-query: no packages found matching strace",
+      };
+      const fake = fakeDeps({
+        files: {
+          "/etc/os-release": osRelease,
+          [KEYRING]: "keyring",
+          [`${HOST_PARTS}/microsoft.list`]: THIRD_PARTY,
+          [`${HOST_PARTS}/ignored.sources.save`]: RUNNER_SOURCES,
+        },
+        playwright: { hostPlatform },
+        script: {
+          dryRun: [missing("libnss3"), missing("libnss3"), satisfied],
+          straceStatus: [straceMissing, straceMissing, { exitCode: 0, stdout: "installed" }],
+          update: [success],
+          simulate: [success],
+          download: [success],
+          install: [success],
+          strace: [success],
+          browsers: [success],
+          launch: [success],
+        },
+      });
+      const { receipt, exitCode } = await provision(options({ withStrace: true }), fake.deps);
+      expect(exitCode).toBe(0);
+      expect(receipt.dependencies).toMatchObject({
+        packages: ["libnss3", "strace"],
+        route: "official-archive",
+        configuration: {
+          status: "ubuntu-sources-absent",
+          codename,
+          arch: "amd64",
+          keyring: KEYRING,
+        },
+      });
+      const source = fake.written.get(`${RUNNER_ROUTE_DIR}/sources.list.d/ubuntu.sources`);
+      expect(source).toContain(`Suites: ${codename} ${codename}-updates ${codename}-backports`);
+      expect(source).toContain(`Suites: ${codename}-security`);
+      expect(
+        source.match(/Signed-By: \/usr\/share\/keyrings\/ubuntu-archive-keyring\.gpg/g),
+      ).toHaveLength(2);
+      expect([...fake.written.keys()].some((file) => file.startsWith("/etc/apt/"))).toBe(false);
+      expect(fake.written.has(`${RUNNER_ROUTE_DIR}/sources.list.d/microsoft.list`)).toBe(false);
+      expect(receipt.firstTransportFailure).toBeNull();
+      expect(receipt.phases.filter((phase) => phase.stage === "acquire:metadata")).toMatchObject([
+        { attempt: 1, route: "official-archive", exitCode: 0 },
+      ]);
+      for (const kind of ["simulate", "download", "install"]) {
+        expect(fake.calls.find((call) => call.kind === kind).spec.args).toEqual(
+          expect.arrayContaining(["libnss3", "strace", `APT_CONFIG=${RUNNER_ROUTE_DIR}/apt.conf`]),
+        );
+      }
+      expect(kinds(fake)).toEqual([
+        "dryRun",
+        "straceStatus",
+        "update",
+        "dryRun",
+        "straceStatus",
+        "simulate",
+        "download",
+        "install",
+        "dryRun",
+        "straceStatus",
+        "strace",
+        "browsers",
+        "launch",
+      ]);
+    },
+  );
+
+  it("does not download or retry after joint Scaffold prerequisites fail to resolve", async () => {
+    const absent = { exitCode: 1, tail: "dpkg-query: no packages found matching strace" };
+    const fake = fakeDeps({
+      script: {
+        dryRun: [missing("libnss3"), missing("libnss3")],
+        straceStatus: [absent, absent],
+        update: [success],
+        simulate: [{ exitCode: 100, tail: "E: Unable to locate package strace" }],
+      },
+    });
+    const { exitCode, receipt } = await provision(options({ withStrace: true }), fake.deps);
+    expect(exitCode).toBe(1);
+    expect(receipt.failedStage).toBe("acquire:resolve");
+    expect(receipt.firstTransportFailure).toBeNull();
+    expect(receipt.phases.at(-1)).toMatchObject({
+      stage: "acquire:prerequisites",
+      outputTail: "E: Unable to locate package strace",
+    });
+    expect(kinds(fake)).toEqual([
+      "dryRun",
+      "straceStatus",
+      "update",
+      "dryRun",
+      "straceStatus",
+      "simulate",
+    ]);
+  });
+
+  it.each([null, "# no endpoints configured\n"])(
+    "diagnoses missing mirror data and preserves valid Ubuntu source fields (%j)",
+    async (mirrors) => {
+      const fake = fakeDeps({
+        files: {
+          ...runnerFiles,
+          "/etc/apt/apt-mirrors.txt": mirrors,
+          [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replaceAll(
+            "Components:",
+            "Architectures: amd64\nComponents:",
+          ),
+        },
+        script: {
+          dryRun: [missing("libnss3"), missing("libnss3"), satisfied],
+          update: [success],
+          download: [success],
+          install: [success],
+          browsers: [success],
+          launch: [success],
+        },
+      });
+      const { receipt, exitCode } = await provision(options(), fake.deps);
+      expect(exitCode).toBe(0);
+      expect(receipt.dependencies.configuration).toMatchObject({
+        status: "ubuntu-mirror-data-missing",
+        ubuntuStanzas: 2,
+      });
+      expect(receipt.dependencies.officialRoute.sources["ubuntu.sources"]).toContain(
+        "Architectures: amd64\nComponents: main universe restricted multiverse",
+      );
+      expect(receipt.dependencies.officialRoute.sources["ubuntu.sources"]).not.toContain(
+        "mirror+file",
+      );
+    },
+  );
+
+  it("uses the effective source locations and pins the archive signer on a legacy default route", async () => {
+    const sourcesList = "/etc/apt/effective.list";
+    const sourceParts = "/etc/apt/effective.d";
+    const fake = fakeDeps({
+      files: {
+        ...runnerFiles,
+        [sourcesList]:
+          "deb [arch=amd64] http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble main universe\n",
+        [`${sourceParts}/vendor.list`]: "deb https://vendor.example/ stable/\n",
+      },
+      script: {
+        runnerConfig: [aptShell({ sourcesList, sourceParts, lists: "/var/lib/apt/lists" })],
+        dryRun: [missing("libnss3"), satisfied, satisfied],
+        update: [success],
+        browsers: [success],
+        launch: [success],
+      },
+    });
+    const result = await provision(options(), fake.deps);
+    expect(result.exitCode).toBe(0);
+    expect(result.receipt.dependencies.configuration).toMatchObject({
+      sourcesList,
+      sourceParts,
+      status: "ubuntu-sources-enabled",
+      ubuntuStanzas: 1,
+    });
+    expect(fake.written.get(`${RUNNER_ROUTE_DIR}/sources.list`)).toBe(
+      `deb [arch=amd64 signed-by=${KEYRING}] http://us-west-2.ec2.archive.ubuntu.com/ubuntu noble main universe\n`,
+    );
+    expect(fake.written.has(`${RUNNER_ROUTE_DIR}/sources.list.d/vendor.list`)).toBe(false);
+  });
+
+  it("reads and retains the Deb822 syntax of an effective main source with parts disabled", async () => {
+    const sourcesList = "/etc/apt/main.sources";
+    const sourceParts = "/dev/null";
+    const fake = fakeDeps({
+      files: { ...runnerFiles, [sourcesList]: RUNNER_SOURCES },
+      script: {
+        runnerConfig: [aptShell({ sourcesList, sourceParts, lists: "/var/lib/apt/lists" })],
+        dryRun: [missing("libnss3"), satisfied, satisfied],
+        update: [success],
+        browsers: [success],
+        launch: [success],
+      },
+    });
+    const { exitCode, receipt } = await provision(options(), fake.deps);
+    expect(exitCode).toBe(0);
+    expect(receipt.dependencies.configuration).toMatchObject({
+      sourcesList,
+      sourceParts,
+      status: "ubuntu-sources-enabled",
+      ubuntuStanzas: 2,
+    });
+    expect(fake.written.get(`${RUNNER_ROUTE_DIR}/main.sources`)).toBe(RUNNER_SOURCES);
+    expect(fake.written.get(`${RUNNER_ROUTE_DIR}/apt.conf`)).toContain(
+      `Dir::Etc::SourceList "${RUNNER_ROUTE_DIR}/main.sources";`,
+    );
+  });
+
+  it.each([
+    ["missing keyring", { [KEYRING]: null }, /missing or unreadable Ubuntu archive keyring/],
+    [
+      "unsupported release",
+      { "/etc/os-release": NOBLE.replace("24.04", "25.10") },
+      /unsupported or inconsistent Ubuntu release/,
+    ],
+    [
+      "mismatched codename",
+      { "/etc/os-release": NOBLE.replace("noble", "resolute") },
+      /unsupported or inconsistent Ubuntu release/,
+    ],
+    [
+      "unexpected suite",
+      { [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replaceAll("noble", "resolute") },
+      /source suite does not match noble/,
+    ],
+    [
+      "mixed URI stanza",
+      {
+        [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replace(
+          "apt-mirrors.txt",
+          "apt-mirrors.txt https://example.net/ubuntu/",
+        ),
+      },
+      /mixes official and other URIs/,
+    ],
+    [
+      "unsafe mirror list",
+      { "/etc/apt/apt-mirrors.txt": WEST_MIRRORS.replace("ubuntu.com", "ubuntu.com.example.net") },
+      /names a non-official mirror/,
+    ],
+    [
+      "an unrecognized Ubuntu archive host",
+      {
+        [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replaceAll(
+          "mirror+file:/etc/apt/apt-mirrors.txt",
+          "http://unrelated.example/ubuntu/",
+        ),
+      },
+      /unsupported Ubuntu archive URI/,
+    ],
+    [
+      "an unrecognized mirror method configuration",
+      {
+        [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replaceAll(
+          "mirror+file:/etc/apt/apt-mirrors.txt",
+          "mirror+file:/etc/apt/custom.txt",
+        ),
+      },
+      /unsupported Ubuntu archive URI/,
+    ],
+    [
+      "invalid mirror attributes",
+      { "/etc/apt/apt-mirrors.txt": WEST_MIRRORS.replace("priority:1", "garbage") },
+      /malformed mirror attributes/,
+    ],
+    [
+      "unsafe direct URI",
+      {
+        [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replace(
+          "mirror+file:/etc/apt/apt-mirrors.txt",
+          "http://user@us-west-2.ec2.archive.ubuntu.com:8080/ubuntu/",
+        ),
+      },
+      /unsupported Ubuntu archive URI/,
+    ],
+    [
+      "duplicate source field",
+      {
+        [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replace(
+          "Types: deb",
+          "Types: deb\nTypes: deb-src",
+        ),
+      },
+      /malformed or duplicate Deb822 field/,
+    ],
+    [
+      "disabled authentication",
+      {
+        [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replace(
+          "Types: deb",
+          "Types: deb\nTrusted: yes",
+        ),
+      },
+      /disables authentication/,
+    ],
+  ])("fails configuration before network acquisition with %s", async (_name, files, diagnostic) => {
+    const fake = fakeDeps({
+      files: { ...runnerFiles, ...files },
+      script: { dryRun: [missing("libnss3")] },
+    });
+    const { receipt, exitCode } = await provision(options(), fake.deps);
+    expect(exitCode).toBe(1);
+    expect(receipt.failedStage).toBe("acquire:configuration");
+    expect(receipt.error).toMatch(diagnostic);
+    expect(kinds(fake)).toEqual(["dryRun"]);
+  });
+
+  it.each([
+    [
+      "a foreign APT architecture",
+      systemConfig.stdout.replace("architecture='amd64'", "architecture='arm64'"),
+      /unsupported effective APT architecture: arm64/,
+    ],
+    [
+      "global trust override",
+      systemConfig.stdout.replace("insecure='0'", "insecure='true'"),
+      /unsafe effective APT options: Acquire::AllowInsecureRepositories/,
+    ],
+    [
+      "binary-specific lists override",
+      `${systemConfig.stdout}aptGet_lists='/unexpected/lists'\n`,
+      /unsupported effective APT override: Binary::apt-get::Dir::State::lists/,
+    ],
+  ])("rejects %s in effective config", async (_name, stdout, diagnostic) => {
+    const fake = fakeDeps({
+      script: { dryRun: [missing("libnss3")], runnerConfig: [{ exitCode: 0, stdout }] },
+    });
+    const { receipt, exitCode } = await provision(options(), fake.deps);
+    expect(exitCode).toBe(1);
+    expect(receipt.failedStage).toBe("acquire:configuration");
+    expect(receipt.error).toMatch(diagnostic);
+    expect(kinds(fake)).toEqual(["dryRun"]);
+  });
+
+  it("classifies zero-exit partial metadata before resolving on the official retry", async () => {
+    const output =
+      "W: Failed to fetch https://mirror.example.invalid/ubuntu/dists/noble/InRelease  Connection timed out\nW: Some index files failed to download.";
+    const fake = fakeDeps({
+      script: {
+        dryRun: [missing("libnss3"), satisfied, satisfied],
+        update: [{ exitCode: 0, tail: output }, success],
+        browsers: [success],
+        launch: [success],
+      },
+    });
+    const { exitCode, receipt } = await provision(options(), fake.deps);
+    expect(exitCode).toBe(0);
+    expect(kinds(fake)).toEqual([
+      "dryRun",
+      "update",
+      "aptConfig",
+      "update",
+      "dryRun",
+      "dryRun",
+      "browsers",
+      "launch",
+    ]);
+    expect(
+      fake.calls
+        .filter((call) => call.kind === "update")
+        .every((call) => call.spec.args.includes("--error-on=any")),
+    ).toBe(true);
+    expect(receipt.firstTransportFailure.error).toMatch(/incomplete APT index acquisition/);
+    expect(receipt.phases.filter((phase) => phase.stage === "acquire:metadata")).toMatchObject([
+      { attempt: 1, route: "runner-default", exitCode: 0, failed: true, outputTail: output },
+      { attempt: 2, route: "official-archive", exitCode: 0 },
+    ]);
+  });
+
+  it("rejects a zero-exit update that produced no native base-suite Packages index", async () => {
+    const fake = fakeDeps({
+      script: {
+        dryRun: [missing("libnss3")],
+        update: [{ exitCode: 0, noIndex: true, stdout: "APT::Get::Print-URIs was enabled" }],
+      },
+    });
+    const { exitCode, receipt } = await provision(options(), fake.deps);
+    expect(exitCode).toBe(1);
+    expect(receipt.failedStage).toBe("acquire:metadata");
+    expect(receipt.firstTransportFailure).toBeNull();
+    expect(receipt.error).toMatch(/without a native Packages index for noble\/amd64/);
+    expect(receipt.phases.at(-1)).toMatchObject({
+      stage: "acquire:metadata",
+      exitCode: 0,
+      failed: true,
+      outputTail: "APT::Get::Print-URIs was enabled",
+    });
+    expect(kinds(fake)).toEqual(["dryRun", "update"]);
+  });
+
+  it("accepts the native Resolute amd64v3 Packages index for an amd64 runner", async () => {
+    const fake = fakeDeps({
+      files: {
+        ...runnerFiles,
+        "/etc/os-release": RESOLUTE,
+        [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replaceAll("noble", "resolute"),
+      },
+      playwright: { hostPlatform: "ubuntu26.04-x64" },
+      script: {
+        dryRun: [missing("libnss3"), satisfied, satisfied],
+        update: [{ ...success, indexArchitecture: "amd64v3" }],
+        browsers: [success],
+        launch: [success],
+      },
+    });
+    const { exitCode, receipt } = await provision(options(), fake.deps);
+    expect(exitCode).toBe(0);
+    expect(receipt.dependencies.route).toBe("runner-default");
+    expect(receipt.phases.find((phase) => phase.stage === "acquire:metadata")).toMatchObject({
+      attempt: 1,
+      exitCode: 0,
+    });
+  });
+
+  it("stops at failed official metadata instead of treating it as unresolved dependencies", async () => {
+    const fake = fakeDeps({
+      files: { ...runnerFiles, "/etc/apt/apt-mirrors.txt": null },
+      script: {
+        dryRun: [missing("libnss3")],
+        update: [{ exitCode: 100, tail: "E: The repository is not signed." }],
+      },
+    });
+    const { exitCode, receipt } = await provision(options(), fake.deps);
+    expect(exitCode).toBe(1);
+    expect(receipt.failedStage).toBe("acquire:metadata");
+    expect(receipt.firstTransportFailure).toBeNull();
+    expect(kinds(fake)).toEqual(["dryRun", "update"]);
+  });
+
+  it("requires the installed strace binary before installing the browser", async () => {
+    const fake = fakeDeps({
+      script: {
+        dryRun: [satisfied],
+        straceStatus: [{ exitCode: 0, stdout: "installed" }],
+        strace: [{ exitCode: 127, tail: "not executable" }],
+      },
+    });
+    const { exitCode, receipt } = await provision(options({ withStrace: true }), fake.deps);
+    expect(exitCode).toBe(1);
+    expect(receipt.failedStage).toBe("validate:strace");
+    expect(kinds(fake)).toEqual(["dryRun", "straceStatus", "strace"]);
   });
 
   it.each([
@@ -1093,6 +1608,40 @@ describe("bounded subprocess", () => {
     return file;
   };
   const slowGroup = () => writeScript("slow.sh", '#!/bin/sh\nsleep 60 &\necho "child $!"\nwait\n');
+
+  it("reads the support flag from the installed Playwright bundle", async () => {
+    const receiptDir = scratch();
+    const result = await runBounded({
+      command: process.execPath,
+      args: [
+        "scripts/install-playwright-linux.mjs",
+        "--label",
+        "native-identity",
+        "--engines",
+        "chromium",
+        "--acquire-timeout",
+        "5",
+        "--browser-timeout",
+        "5",
+        "--total-timeout",
+        "30",
+        "--receipt-dir",
+        receiptDir,
+      ],
+      // Playwright marks explicitly overridden host platforms unsupported.
+      env: { ...process.env, PLAYWRIGHT_HOST_PLATFORM_OVERRIDE: "ubuntu24.04-x64" },
+      timeoutMs: 5_000,
+      echo: false,
+    });
+    expect(result.exitCode).toBe(1);
+    const receipt = JSON.parse(readFileSync(join(receiptDir, "native-identity.json"), "utf8"));
+    expect(receipt.failedStage).toBe("identity");
+    expect(receipt.playwright).toMatchObject({
+      hostPlatform: "ubuntu24.04-x64",
+      officiallySupported: false,
+    });
+    expect(receipt.phases).toEqual([]);
+  });
 
   it("times out a slow process group and settles within the liveness bound", async () => {
     const result = await runBounded({
