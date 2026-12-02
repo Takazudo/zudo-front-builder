@@ -2243,7 +2243,7 @@ fn jsx_render_child(node: &MdastNode, ctx: &NestedRenderCtx, fc: &FootnoteRender
     match node {
         // JSX folds physical newlines around inline tags. A string expression
         // keeps a Markdown soft break even at the edge of a text node.
-        MdastNode::Text(t) if t.value.contains(['\n', '\r']) => js_string_literal_in_braces(&t.value),
+        MdastNode::Text(t) if t.value.starts_with(['\n', '\r']) || t.value.ends_with(['\n', '\r']) => js_string_literal_in_braces(&t.value),
         MdastNode::Text(t) => jsx_text_escape(&t.value),
         MdastNode::Html(h) => h.value.clone(),
         MdastNode::MdxFlowExpression(e) => emit_mdx_expression_braced(&e.value),
