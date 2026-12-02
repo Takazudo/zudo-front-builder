@@ -38,14 +38,14 @@ export const RECEIPT_SCHEMA = "zfb-playwright-linux-provisioning/v1";
 export const OFFICIAL_ARCHIVE = "https://archive.ubuntu.com/ubuntu/";
 export const OFFICIAL_SECURITY = "https://security.ubuntu.com/ubuntu/";
 // actions/runner-images configure-apt-sources.sh writes this list. Azure images
-// put azure.archive.ubuntu.com first. AWS images put us-east-2.ec2.archive.ubuntu.com
-// first (image 20261111.127.1). Upstream:
+// put azure.archive.ubuntu.com first. AWS runners use Canonical's region-specific
+// EC2 mirror; only the specific runner regions recorded in #4756 and #4944 qualify.
 // https://github.com/actions/runner-images/blob/f2f91839f985dcbde42542557c72de8d0c2970a6/images/ubuntu/scripts/build/configure-apt-sources.sh
 // Matching a source only makes that stanza eligible to rewrite. Retry URIs stay
 // OFFICIAL_ARCHIVE and OFFICIAL_SECURITY.
 export const RUNNER_MIRROR_LIST = "/etc/apt/apt-mirrors.txt";
 const OFFICIAL_URI =
-  /^https?:\/\/(?:azure\.archive|archive|security|us-east-2\.ec2\.archive|us-west-2\.ec2\.archive)\.ubuntu\.com\/ubuntu\/?$/;
+  /^https?:\/\/(?:azure\.archive|archive|security|us-east-1\.ec2\.archive|us-east-2\.ec2\.archive|us-west-2\.ec2\.archive)\.ubuntu\.com\/ubuntu\/?$/;
 const UBUNTU_KEYRING = "/usr/share/keyrings/ubuntu-archive-keyring.gpg";
 const UBUNTU_RELEASES = new Map([
   ["24.04", "noble"],
@@ -207,8 +207,14 @@ function sourceUriClassifier(mirrorList, recoverMissingMirror) {
       if (mirrorUris.length === 0) {
         if (!recoverMissingMirror) throw new Error(`${RUNNER_MIRROR_LIST} is missing or empty`);
         classify.missingMirror = true;
-      } else if (!mirrorUris.every((entry) => OFFICIAL_URI.test(entry))) {
-        throw new Error(`${RUNNER_MIRROR_LIST} names a non-official mirror`);
+      } else {
+        const unapproved = mirrorUris.find((entry) => !OFFICIAL_URI.test(entry));
+        if (unapproved) {
+          const host = URL.parse(unapproved)?.hostname;
+          throw new Error(
+            `${RUNNER_MIRROR_LIST} names a non-official mirror${host ? ` (host: ${host})` : ""}`,
+          );
+        }
       }
       return "official";
     }
@@ -636,9 +642,9 @@ function nodeDeps() {
       }
     },
     makeTempDir: () => {
-      const dir = fs.mkdtempSync(
-        path.join(process.env.RUNNER_TEMP || os.tmpdir(), "zfb-apt-route-"),
-      );
+      // The GitHub runner temp directory can be private to the runner user.
+      // APT's _apt process needs to traverse the parent of its lists directory.
+      const dir = fs.mkdtempSync("/tmp/zfb-apt-route-");
       fs.chmodSync(dir, 0o755);
       return dir;
     },
@@ -1097,8 +1103,10 @@ export async function provision(options, deps = nodeDeps()) {
     const partial = PARTIAL_METADATA.test(output);
     // Ubuntu APT stores targets under URI-derived names; scope the check to
     // the native base-suite Packages target inside this attempt's fresh lists.
+    // Resolute's optimized amd64v3 index still supplies native amd64 packages.
+    const indexArchitecture = codename === "resolute" && arch === "amd64" ? "amd64(?:v3)?" : arch;
     const binaryIndex = new RegExp(
-      `_dists_${codename}_(?:${[...COMPONENTS].join("|")})_binary-${arch}_Packages(?:\\.(?:bz2|gz|lz4|lzma|xz|zst))?$`,
+      `_dists_${codename}_(?:${[...COMPONENTS].join("|")})_binary-${indexArchitecture}_Packages(?:\\.(?:bz2|gz|lz4|lzma|xz|zst))?$`,
     );
     const noIndex =
       ok(updated) &&

@@ -31,6 +31,7 @@ const RUNNER_MIRRORS =
   "http://azure.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n";
 const AWS_MIRRORS =
   "http://us-east-2.ec2.archive.ubuntu.com/ubuntu/\tpriority:1\nhttps://archive.ubuntu.com/ubuntu/\tpriority:2\nhttps://security.ubuntu.com/ubuntu/\tpriority:3\n";
+const EAST_1_MIRRORS = AWS_MIRRORS.replace("us-east-2", "us-east-1");
 const WEST_MIRRORS = AWS_MIRRORS.replace("us-east-2", "us-west-2");
 const THIRD_PARTY =
   "deb [arch=amd64,arm64,armhf signed-by=/etc/apt/keyrings/microsoft.gpg] https://packages.microsoft.com/repos/azure-cli/ noble main\n";
@@ -179,8 +180,9 @@ function fakeDeps({
           const config = spec.args.find((arg) => arg.startsWith("APT_CONFIG="))?.slice(11);
           const lists = config.replace(/apt\.conf$/, "lists");
           const codename = files["/etc/os-release"].match(/^VERSION_CODENAME=(.*)$/m)[1];
+          const indexArchitecture = outcome.indexArchitecture ?? "amd64";
           written.set(
-            `${lists}/archive.ubuntu.com_ubuntu_dists_${codename}_main_binary-amd64_Packages.lz4`,
+            `${lists}/archive.ubuntu.com_ubuntu_dists_${codename}_main_binary-${indexArchitecture}_Packages.lz4`,
             "",
           );
         }
@@ -487,13 +489,13 @@ describe("official-archive route", () => {
     ],
     [
       "another EC2 region",
-      { mirrorList: "http://us-east-1.ec2.archive.ubuntu.com/ubuntu/\n" },
+      { mirrorList: "http://us-west-1.ec2.archive.ubuntu.com/ubuntu/\n" },
       /non-official mirror/,
     ],
     [
       "user-info on the AWS host",
       { mirrorList: "http://user:pass@us-east-2.ec2.archive.ubuntu.com/ubuntu/\n" },
-      /non-official mirror/,
+      /^\/etc\/apt\/apt-mirrors\.txt names a non-official mirror \(host: us-east-2\.ec2\.archive\.ubuntu\.com\)$/,
     ],
     [
       "a wrong path on the AWS host",
@@ -730,6 +732,7 @@ describe("provisioning flow", () => {
   it.each([
     ["Azure", RUNNER_MIRRORS],
     ["AWS east-2", AWS_MIRRORS],
+    ["AWS east-1", EAST_1_MIRRORS],
     ["AWS west-2", WEST_MIRRORS],
   ])(
     "retries once on the official archive after a slow download reaches its deadline (%s)",
@@ -1341,6 +1344,30 @@ describe("provisioning flow", () => {
       outputTail: "APT::Get::Print-URIs was enabled",
     });
     expect(kinds(fake)).toEqual(["dryRun", "update"]);
+  });
+
+  it("accepts the native Resolute amd64v3 Packages index for an amd64 runner", async () => {
+    const fake = fakeDeps({
+      files: {
+        ...runnerFiles,
+        "/etc/os-release": RESOLUTE,
+        [`${HOST_PARTS}/ubuntu.sources`]: RUNNER_SOURCES.replaceAll("noble", "resolute"),
+      },
+      playwright: { hostPlatform: "ubuntu26.04-x64" },
+      script: {
+        dryRun: [missing("libnss3"), satisfied, satisfied],
+        update: [{ ...success, indexArchitecture: "amd64v3" }],
+        browsers: [success],
+        launch: [success],
+      },
+    });
+    const { exitCode, receipt } = await provision(options(), fake.deps);
+    expect(exitCode).toBe(0);
+    expect(receipt.dependencies.route).toBe("runner-default");
+    expect(receipt.phases.find((phase) => phase.stage === "acquire:metadata")).toMatchObject({
+      attempt: 1,
+      exitCode: 0,
+    });
   });
 
   it("stops at failed official metadata instead of treating it as unresolved dependencies", async () => {
