@@ -351,6 +351,12 @@ impl ResolveLinksPlugin {
             });
         }
 
+        // Site-absolute paths can match a direct map key above, but must
+        // never pick a same-named file in the referring page's directory.
+        if path_str.starts_with('/') {
+            return None;
+        }
+
         // Try resolving against source_dir.
         if let Some(dir) = &self.options.source_dir {
             let joined = normalize_join(dir, path_str);
