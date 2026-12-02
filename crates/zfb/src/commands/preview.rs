@@ -541,17 +541,18 @@ fn resolve_static(dist_root: &Path, url_path: &str) -> Resolution {
     // once, keeping URL separators and the existing containment rules intact.
     let mut decoded = PathBuf::new();
     for segment in clean.split('/') {
-        let Ok(name) = percent_encoding::percent_decode_str(segment).decode_utf8() else {
+        let bytes = super::dev::percent_decode_bytes(segment.as_bytes());
+        let Ok(name) = std::str::from_utf8(&bytes) else {
             return Resolution::NotFound;
         };
         if !matches!(
-            Path::new(name.as_ref()).components().next(),
+            Path::new(name).components().next(),
             Some(Component::Normal(_))
         ) || name.contains(['/', '\\', '\0'])
         {
             return Resolution::NotFound;
         }
-        decoded.push(name.as_ref());
+        decoded.push(name);
     }
     probe_static(dist_root, &decoded, has_trailing, url_path)
 }

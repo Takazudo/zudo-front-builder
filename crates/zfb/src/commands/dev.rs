@@ -10269,7 +10269,7 @@ fn percent_decode_url(path: &str) -> std::borrow::Cow<'_, str> {
 }
 
 /// Decode percent-encoded sequences in a byte slice.
-fn percent_decode_bytes(input: &[u8]) -> Vec<u8> {
+pub(super) fn percent_decode_bytes(input: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len());
     let mut i = 0;
     while i < input.len() {
