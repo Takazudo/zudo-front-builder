@@ -17,17 +17,20 @@ HTML、CSS、JavaScript、JSX と一般的なビルドツールは知ってい�
 
 ## zfb の構成要素
 
-zfb は 1 つの製品ですが、いくつかの明確に分かれた部品からできています。import 文や
-このドキュメントで出会う名前は次のとおりです。
+サイトを作るときに目にする名前と、それぞれの使いどころをまとめました。
 
-| 部品 | import するもの・実行するもの | 担当すること |
+| 名前 | 役割 | 使う場面 |
 | --- | --- | --- |
-| **zfb**（CLI とビルドエンジン） | `zfb` コマンド。`@takazudo/zfb` 経由でインストール | プロジェクトを読み込み、バンドルし、ページをレンダリングして `dist/` に書き出します。*キャリアパッケージ* — ビルド済みバイナリを収めた、プラットフォームごとの小さな npm パッケージ（例: `@takazudo/zfb-linux-x64-gnu`）— で配布されるネイティブバイナリです。 |
-| **ページとコンテンツのパイプライン** | `pages/` 配下のファイル、MDX/Markdown、コンテンツコレクション | ファイルシステムルーティング、動的ルートの `paths()`、`ctx.content`（コンテンツビュー）で読むコレクション。 |
-| **zudo-react** | `@takazudo/zfb/zudo-react` とそのサブパス | zfb の JSX ランタイムとシグナルベースのコンポーネントモデル。React ではなく、独立した npm パッケージでもありません。 |
-| **zudo-wind** | トップレベルの `wind` キー、`zfb css`、`@takazudo/zfb/css` | zfb のユーティリティ CSS コンパイラ。ソースからクラス候補を見つけ、設定で定義されたものについて CSS を生成します。 |
-| **ランタイムパッケージ** | `@takazudo/zfb-runtime` | 両側で使うランタイムのコード。ビルドマシンと Worker で URL をページに対応付けるサーバー側ページルーター（`@takazudo/zfb-runtime/server`）と、ブラウザでのページ内ナビゲーション用の任意の `<ClientRouter />`。 |
-| **デプロイアダプター** | `@takazudo/zfb-adapter-cloudflare` | リクエスト時にレンダリングするページを Cloudflare Worker として包み、`getCloudflareContext()` を提供します。 |
+| `create-zfb` | 新しいサイトのひな形を作ります。 | 最初に `pnpm create zfb` でプロジェクトを作成します。 |
+| `@takazudo/zfb` | サイトの開発・チェック・ビルドに使う `zfb` コマンドを npm で配布します。スタンドアロン版でも同じコマンドを使えます。 | 執筆中は `zfb dev` でプレビューし、公開時は `zfb build` でファイルを生成します。 |
+| ページとコンテンツ | `pages/` のファイルが URL に対応します。`ctx.content` で記事のコレクションを読み込めます。 | マニュアルの記事から目次ページを作ります。 |
+| zudo-wind（zfb に同梱） | ソースで使ったユーティリティクラスに対応する CSS を生成します。`wind` で設定し、`zfb css` や `@takazudo/zfb/css` からも使えます。 | 共通レイアウトの余白や文字色を指定します。 |
+| zudo-react（`@takazudo/zfb/zudo-react`） | zfb に同梱される JSX とシグナルの仕組みで UI を作ります。 | 入力に応じて検索結果を更新します。 |
+| `@takazudo/zfb-runtime` | ビルド時や Worker で URL をページに対応付けます。ブラウザ用には `<ClientRouter />` を提供します。 | ページ全体を再読み込みせずに次の記事へ移動できるようにします。 |
+| `@takazudo/zfb-adapter-cloudflare` | リクエストごとにページを生成する処理を Cloudflare Workers で動かします。 | `getCloudflareContext()` で Worker のデータにアクセスします。 |
+| `@takazudo/zfb-md-wasm` | zfb の Markdown・MDX 処理をブラウザで実行できます。 | CMS の編集画面で執筆中の記事をプレビューします。 |
+| `@takazudo/zfb-slugify` | 見出しからリンク先の ID を作るための関数を提供します。 | 独自の目次から本文の見出しへリンクします。 |
+| OS・CPU 別の配布パッケージ | ビルド済みの `zfb` コマンドを macOS、Linux、Windows 向けに配布します。 | npm がインストール時に環境に合うもの（例：`@takazudo/zfb-linux-x64-gnu`）を選びます。 |
 
 このドキュメントサイトが使っているフレームワーク **zudo-doc** は、エンジンの上に
 作られたものです。これらの部品の利用者であって、部品の 1 つではありません。その境界は

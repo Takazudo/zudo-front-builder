@@ -34,6 +34,8 @@ export default defineConfig(
       wide: true,
       introMarkdown: `Almost all everyday frontend development in one CLI. Create a site, develop pages, check content and types, build, and preview with zfb. Write TSX, MDX, Markdown or HTML; add zudo-react interactivity and zudo-wind styles as needed.
 
+[How the pieces fit together](/docs/getting-started/introduction/#how-the-pieces-fit-together) shows how these tools work together on a documentation site.
+
 Small, composable APIs remain the foundation. The standalone binary and npm package deliver the same CLI; full TypeScript checking and Cloudflare tooling still need Node.js.
 
 For your first project, start with [AI-assisted setup](/docs/getting-started/installation/). See [Build with zfb](/docs/build-with-zfb/) and [Deploy & Embed](/docs/deploy-embed/) for what comes next.`,
@@ -48,6 +50,8 @@ For your first project, start with [AI-assisted setup](/docs/getting-started/ins
         description:
           "日々のフロントエンド開発のほとんどを 1 つの CLI で。ページ、コンテンツ、インタラクティブな機能、スタイル、本番ビルドまで。",
         introMarkdown: `日々のフロントエンド開発のほとんどを 1 つの CLI で。zfb でサイトを作成し、開発、コンテンツと型のチェック、ビルド、プレビューまで進めます。TSX、MDX、Markdown、HTML でページを書き、必要に応じて zudo-react と zudo-wind を組み合わせます。
+
+[各ツールの役割](/ja/docs/getting-started/introduction/#各ツールの役割)では、マニュアルサイトを例に、それぞれの使いどころを紹介します。
 
 基盤は小さく組み合わせやすい API です。スタンドアロンと npm は同じ CLI の配布方法です。完全な TypeScript チェックと Cloudflare のツールには Node.js が必要です。
 

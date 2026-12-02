@@ -17,17 +17,20 @@ full rules. It describes the current published `@takazudo/zfb` architecture.
 
 ## The parts of zfb
 
-zfb is one product with a few clearly separated parts. Names you will meet in
-imports and in these docs:
+Here are the names you’ll encounter while building a site and when each one comes into play.
 
-| Part | What you import or run | What it is responsible for |
+| Name | Role | Where you’ll see it |
 | --- | --- | --- |
-| **zfb** (CLI and build engine) | the `zfb` command, installed through `@takazudo/zfb` | Reads your project, bundles it, renders pages, writes `dist/`. A native binary delivered by *carrier packages* — one small npm package per platform (for example `@takazudo/zfb-linux-x64-gnu`) that contains the prebuilt binary. |
-| **Pages and content pipeline** | files under `pages/`, MDX/Markdown, content collections | File-system routes, `paths()` for dynamic routes, collections read through `ctx.content` (the content view). |
-| **zudo-react** | `@takazudo/zfb/zudo-react` and its subpaths | zfb's JSX runtime and signal-based component model. It is not React and not a separate npm package. |
-| **zudo-wind** | the top-level `wind` key; `zfb css`; `@takazudo/zfb/css` | zfb's utility-CSS compiler. It finds class candidates in your source and generates CSS for the ones your configuration defines. |
-| **Runtime package** | `@takazudo/zfb-runtime` | Runtime code on both sides: the server page router (`@takazudo/zfb-runtime/server`) that maps URLs to pages on the build machine and the Worker, and the optional `<ClientRouter />` for in-page navigation in the browser. |
-| **Deployment adapter** | `@takazudo/zfb-adapter-cloudflare` | Wraps request-time pages as a Cloudflare Worker and provides `getCloudflareContext()`. |
+| `create-zfb` | Creates a starter project. | Run `pnpm create zfb` when starting a site. |
+| `@takazudo/zfb` | Distributes the `zfb` command through npm. The standalone download provides the same command. | Preview as you write with `zfb dev`, then generate the files to publish with `zfb build`. |
+| Pages and content | Files under `pages/` define URLs. Pages can read collections through `ctx.content`. | Build a table of contents from a collection of guides. |
+| zudo-wind (included in zfb) | Generates CSS for the utility classes in your source. Configure it with `wind`, or use `zfb css` or `@takazudo/zfb/css` directly. | Set the spacing and text colors in a shared layout. |
+| zudo-react (`@takazudo/zfb/zudo-react`) | Provides the JSX and signals used to build components. It ships with zfb. | Update search results as the reader types. |
+| `@takazudo/zfb-runtime` | Maps URLs to pages during builds and on Workers. It also provides the browser’s optional `<ClientRouter />`. | Let readers navigate to the next guide without reloading the whole page. |
+| `@takazudo/zfb-adapter-cloudflare` | Runs request-time pages on Cloudflare Workers. | Read a Worker binding through `getCloudflareContext()` when serving a page. |
+| `@takazudo/zfb-md-wasm` | Makes zfb’s Markdown and MDX processor available in the browser. | Show a live preview while someone edits a guide in a CMS. |
+| `@takazudo/zfb-slugify` | Provides helpers for turning headings into anchor IDs. | Link a custom table of contents to the headings in a guide. |
+| Platform packages | Carry prebuilt copies of the CLI for macOS, Linux, and Windows. | npm selects the matching binary at installation, such as `@takazudo/zfb-linux-x64-gnu`. |
 
 **zudo-doc**, the framework this documentation site runs on, is built on top
 of the engine; it is a consumer of these parts, not one of them. See

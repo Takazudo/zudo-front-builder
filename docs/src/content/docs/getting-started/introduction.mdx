@@ -15,6 +15,25 @@ Choose where to start:
 
 Use zfb for documentation, blogs and content inside applications when you want small APIs that compose. Read [Design philosophy](../architecture/design-philosophy.mdx) for the rationale, [Three ways to run zfb](../architecture/three-ways-to-run-zfb.mdx) for the deployment shapes, and [Deploy & Embed](../deploy-embed/index.mdx) for delivery choices.
 
+## How the pieces fit together
+
+Imagine publishing a product manual. You write the guides in Markdown and give them a shared page layout. **zudo-wind** can style the headings and body text. **zudo-react** can power a search box that updates as the reader types. The **zfb** command brings those pieces together so you can preview the manual on your computer and build the files to publish.
+
+```mermaid
+flowchart TD
+    guide["Guides written in Markdown"] --> site["Your manual site"]
+    wind["zudo-wind"] --> styles["Layout and text styles"]
+    styles --> site
+    react["zudo-react"] --> search["Interactive search box"]
+    search --> site
+    site --> preview["zfb dev previews the site"]
+    site --> html["zfb build generates static HTML"]
+```
+
+For a manual, you can publish the generated files on a static host. A page that needs fresh data on each visit can run on Cloudflare Workers. A desktop app can also ship the manual and serve it locally.
+
+[See what each package does](../architecture/architecture-overview.mdx#the-parts-of-zfb)
+
 ## What zfb provides
 
 For the "why this shape" answer — narrow scope, recipes-over-plugins, no middleware layer — see [Design philosophy](../architecture/design-philosophy.mdx).
