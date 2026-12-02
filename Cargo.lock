@@ -6974,6 +6974,7 @@ dependencies = [
  "lol_html",
  "minify-html",
  "owo-colors",
+ "percent-encoding",
  "reqwest",
  "serde",
  "serde_json",

@@ -665,19 +665,23 @@ async fn run_shared_get_scenarios(client: &reqwest::Client, base: &str, session:
     )
     .await;
 
-    // The plugin handler itself, over GET — same handler function as the
-    // POST case below, registered under `devMiddleware`/`previewMiddleware`
-    // respectively.
-    poll_get_contains(
-        client,
-        &format!("{base}/api/echo"),
-        200,
-        "CROSS_MODE_PLUGIN_MARKER method=GET",
-        SCENARIO_DEADLINE,
-        "plugin handler responds to GET",
-        session,
-    )
-    .await;
+    assert_echo_urls(client, base, "/api/echo", "/api/echo").await;
+}
+
+/// Routing sees the pathname, while the hook receives the exact wire query.
+async fn assert_echo_urls(client: &reqwest::Client, base: &str, path: &str, expected_path: &str) {
+    for suffix in ["", "?key=one&key=two&empty=&jp=%E6%97%A5%E6%9C%AC"] {
+        let response = client
+            .get(format!("{base}{path}{suffix}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), 200);
+        assert_eq!(
+            response.text().await.unwrap(),
+            format!("CROSS_MODE_PLUGIN_MARKER method=GET url={expected_path}{suffix}")
+        );
+    }
 }
 
 /// Custom-base GET assertions for issue #1594. The rule sources are
@@ -814,6 +818,25 @@ async fn run_cross_mode_case(case: CrossModeCase, client: &reqwest::Client) -> b
             run_shared_get_scenarios(client, &preview_base, &preview_session).await;
             run_shared_post_scenarios(client, &preview_base, &preview_session).await;
 
+            for (url, original) in [
+                (
+                    "/assets/%E6%97%A5%E6%9C%AC%E8%AA%9E%201.txt",
+                    "日本語 1.txt",
+                ),
+                ("/assets/100%25.txt", "100%.txt"),
+            ] {
+                let response = client
+                    .get(format!("{preview_base}{url}"))
+                    .send()
+                    .await
+                    .unwrap();
+                assert_eq!(response.status(), 200, "{url}");
+                assert_eq!(
+                    response.bytes().await.unwrap().as_ref(),
+                    fs::read(preview_root.join("public/assets").join(original)).unwrap()
+                );
+            }
+
             // Sanity: an unmatched route 404s cleanly (not a panic/500)
             // — cheap belt-and-suspenders check that the
             // redirects/plugin wiring above didn't swallow the ordinary
@@ -829,6 +852,8 @@ async fn run_cross_mode_case(case: CrossModeCase, client: &reqwest::Client) -> b
             .await;
         }
         CrossModeCase::CustomBase => {
+            // Static preview registers against the full request path, independently of base.
+            assert_echo_urls(client, &preview_base, "/api/echo", "/api/echo").await;
             run_custom_base_get_scenarios(client, &preview_base, &preview_session).await;
         }
     }
@@ -855,6 +880,7 @@ async fn run_cross_mode_case(case: CrossModeCase, client: &reqwest::Client) -> b
             run_shared_post_scenarios(client, &dev_base, &dev_session).await;
         }
         CrossModeCase::CustomBase => {
+            assert_echo_urls(client, &dev_base, "/pj/site/api/echo", "/api/echo").await;
             run_custom_base_get_scenarios(client, &dev_base, &dev_session).await;
         }
     }

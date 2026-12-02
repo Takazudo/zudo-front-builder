@@ -406,7 +406,7 @@ async fn serve_preview_request(
             match dispatch_plugin(
                 set,
                 reg,
-                url_path,
+                uri.path_and_query().map_or(url_path, |pq| pq.as_str()),
                 method,
                 headers,
                 &body,
@@ -529,21 +529,44 @@ fn resolve_static(dist_root: &Path, url_path: &str) -> Resolution {
         return Resolution::NotFound;
     }
 
-    let stripped = url_path.trim_start_matches('/');
+    let clean = url_path.trim_matches('/');
+    let has_trailing = url_path.is_empty() || url_path.ends_with('/');
+    // Generated routes can already use the URL spelling on disk.
+    let raw = probe_static(dist_root, clean, has_trailing, url_path);
+    if raw != Resolution::NotFound || !clean.contains('%') {
+        return raw;
+    }
 
-    // `_redirects` is reserved preview/build config (Cloudflare Static
-    // Assets subset, issue #1543), copied verbatim to
-    // `<outdir>/_redirects` by `zfb build` — it must never be servable as
-    // a plain static file (issue #1545), regardless of who reaches this
-    // function: a direct request, or a `_redirects` rewrite whose own
-    // target happens to name it.
-    if stripped == "_redirects" {
+    // Public filenames use their filesystem spelling. Decode each component
+    // once, keeping URL separators and the existing containment rules intact.
+    let mut decoded = PathBuf::new();
+    for segment in clean.split('/') {
+        let Ok(name) = percent_encoding::percent_decode_str(segment).decode_utf8() else {
+            return Resolution::NotFound;
+        };
+        if !matches!(
+            Path::new(name.as_ref()).components().next(),
+            Some(Component::Normal(_))
+        ) || name.contains(['/', '\\', '\0'])
+        {
+            return Resolution::NotFound;
+        }
+        decoded.push(name.as_ref());
+    }
+    probe_static(dist_root, &decoded, has_trailing, url_path)
+}
+
+fn probe_static(
+    dist_root: &Path,
+    clean: impl AsRef<Path>,
+    has_trailing: bool,
+    url_path: &str,
+) -> Resolution {
+    let clean = clean.as_ref();
+    if clean == Path::new("_redirects") {
         return Resolution::NotFound;
     }
-    let has_trailing = url_path.is_empty() || url_path.ends_with('/');
-    let clean = stripped.trim_end_matches('/');
-
-    if clean.is_empty() {
+    if clean.as_os_str().is_empty() {
         // Root: serve dist/index.html or 404.
         let idx = dist_root.join("index.html");
         return if idx.is_file() {
@@ -570,7 +593,7 @@ fn resolve_static(dist_root: &Path, url_path: &str) -> Resolution {
         return Resolution::File(candidate_file);
     }
     if candidate_index.is_file() {
-        return Resolution::Redirect(format!("/{clean}/"));
+        return Resolution::Redirect(format!("/{}/", url_path.trim_matches('/')));
     }
     Resolution::NotFound
 }
@@ -1242,6 +1265,33 @@ mod tests {
         let dist = fixture_dist();
         let res = resolve_static(dist.path(), "/");
         assert_eq!(res, Resolution::File(dist.path().join("index.html")));
+    }
+
+    #[test]
+    fn prefers_generated_route_spelling_and_preserves_redirect_url() {
+        let dist = tempfile::tempdir().unwrap();
+        for (directory, contents) in [
+            ("a%20b", "generated"),
+            ("a b", "public"),
+            ("only public", "public"),
+        ] {
+            let directory = dist.path().join(directory);
+            fs::create_dir(&directory).unwrap();
+            fs::write(directory.join("index.html"), contents).unwrap();
+        }
+        assert_eq!(
+            resolve_static(dist.path(), "/a%20b/"),
+            Resolution::File(dist.path().join("a%20b/index.html"))
+        );
+        assert_eq!(
+            resolve_static(dist.path(), "/only%20public"),
+            Resolution::Redirect("/only%20public/".into())
+        );
+        fs::write(dist.path().join("_redirects"), "reserved").unwrap();
+        assert_eq!(
+            resolve_static(dist.path(), "/%5Fredirects"),
+            Resolution::NotFound
+        );
     }
 
     #[test]
