@@ -97,6 +97,10 @@ setup then run in the background. Eager or non-deferred configurations can do
 renderer work before bind, so bind-first does not mean all project work is
 always postponed.
 
+Between the listening and ready messages, `dev startup:` logs name the work
+in progress and show elapsed time since the dev command started. Long stages
+report periodically, including when the server is already handling requests.
+
 A bound/listening socket is **not full readiness**. `/__zfb/ready` reports
 framework-owned asset publication readiness; it does not certify that every page
 has been prerendered or that every later lazy import is available. With boot-lazy,
@@ -108,8 +112,14 @@ With `--scratch-dir` / `ZFB_SCRATCH_DIR`, session scratch mode does not serve or
 probe the project's `dist/` seed. Without a matching fallback, requests during
 the deferred window can receive the controlled dev 404 with livereload, then
 recover after publication. Once a live renderer and stale route are available,
-the request-time render hook blocks for fresh output. Neither "every startup
-request blocks" nor "startup can never serve old files" is a universal rule.
+the request-time render hook blocks for fresh output.
+
+Dev HTML served from the last-resort `dist/` document lookup carries
+`X-Zfb-Dev-Document-Source: dist-seed` on GET and HEAD. GET also shows a
+notice that the page is from a previous build. The server selects this
+lookup only after the page cache, live dev output and live `public/` miss.
+The notice describes the source even after readiness. It disappears when
+the route serves current output. The original files in `dist/` stay intact.
 
 A large `public/` tree is neither copied during dev boot nor watched. Renderer,
 CSS and islands work still depends on the project; binding first does not make

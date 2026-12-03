@@ -167,6 +167,27 @@ pub fn inject_livereload(html: &str) -> String {
     inject_livereload_with_prefix(html, "")
 }
 
+const DIST_SEED_NOTICE: &str = r#"<p data-zfb-dev-dist-seed style="margin:0;padding:.5rem 1rem;background:#fff4ce;color:#332800;font:small system-ui">ZFB Dev: Showing a page from a previous build.</p>"#;
+
+pub(crate) fn inject_dist_seed_notice(bytes: Vec<u8>) -> Vec<u8> {
+    let Ok(html) = std::str::from_utf8(&bytes) else {
+        return bytes;
+    };
+    let body_found = Cell::new(false);
+    let settings = RewriteStrSettings {
+        element_content_handlers: vec![lol_html::element!("body", |body| {
+            body_found.set(true);
+            body.prepend(DIST_SEED_NOTICE, ContentType::Html);
+            Ok(())
+        })],
+        ..RewriteStrSettings::new()
+    };
+    match lol_html::rewrite_str(html, settings) {
+        Ok(rewritten) if body_found.get() => rewritten.into_bytes(),
+        _ => format!("{html}{DIST_SEED_NOTICE}").into_bytes(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

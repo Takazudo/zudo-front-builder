@@ -1375,7 +1375,56 @@ fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
 }
 
 #[cfg(feature = "direct-v8")]
+struct StartupProgress {
+    started: std::time::Instant,
+    stage: Mutex<StartupStage>,
+}
+
+#[cfg(feature = "direct-v8")]
+enum StartupStage {
+    Running(&'static str, std::time::Instant),
+    Finished,
+}
+
+#[cfg(feature = "direct-v8")]
+impl StartupProgress {
+    fn enter(&self, name: &'static str) {
+        let mut stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
+        if matches!(*stage, StartupStage::Running(..)) {
+            *stage = StartupStage::Running(name, std::time::Instant::now());
+            output::info(format!(
+                "dev startup: {name} ({:.1}s elapsed)",
+                self.started.elapsed().as_secs_f64()
+            ));
+        }
+    }
+
+    fn finish(&self) {
+        *self.stage.lock().unwrap_or_else(|p| p.into_inner()) = StartupStage::Finished;
+    }
+
+    async fn report_long_stages(&self) {
+        let interval = std::time::Duration::from_secs(15);
+        loop {
+            tokio::time::sleep(interval).await;
+            let mut stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
+            let StartupStage::Running(name, last_report) = &mut *stage else {
+                return;
+            };
+            if last_report.elapsed() >= interval {
+                *last_report = std::time::Instant::now();
+                output::info(format!(
+                    "dev startup: still {name} ({:.1}s elapsed)",
+                    self.started.elapsed().as_secs_f64()
+                ));
+            }
+        }
+    }
+}
+
+#[cfg(feature = "direct-v8")]
 async fn run_dev(args: &DevArgs) -> Result<()> {
+    let startup_started = std::time::Instant::now();
     // 1. Resolve the project root and load configuration.
     let project_root =
         zfb_types::current_dir_long().context("failed to read current working dir")?;
@@ -3317,6 +3366,20 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         Err(e) => return Err(e),
     };
 
+    // With --port 0 the OS picks the port. Keep the bind signal separate
+    // from the readiness notification so either can be observed on its own.
+    let bound_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
+    output::info(format!("listening on {host}:{bound_port} (routes pending)"));
+    let startup = Arc::new(StartupProgress {
+        started: startup_started,
+        stage: Mutex::new(StartupStage::Running(
+            "registering startup file watches",
+            std::time::Instant::now(),
+        )),
+    });
+    startup.enter("registering startup file watches");
+    let startup_for_boot = Arc::clone(&startup);
+
     // 7b. Deferred boot task (issues #1166, #1170). Now that the listener
     //     is bound and the server is about to accept connections, run the
     //     work that used to block the bind:
@@ -3457,6 +3520,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                     }
                 }
             }
+            startup_for_boot.enter("building and staging the islands bundle");
             let islands_info = match rebundle_islands(
                 &project_root_for_boot,
                 &dev_assets_root_for_boot,
@@ -3520,6 +3584,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             //    no-op.
             let mut document_routes_usable = !defer_dev_bundle;
             if defer_dev_bundle {
+                startup_for_boot.enter("bundling the renderer and registering routes");
                 // Test-only slow-step injection (issue #1182 regression guard):
                 // `ZFB_DEV_TEST_SLOW_BUNDLE_MS` sleeps right before the deferred
                 // bundle, so an e2e can prove the port accepts connections /
@@ -3652,6 +3717,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             }
 
             // 2. Manifest digest — the size-bound walk moved past bind.
+            startup_for_boot.enter("scanning the startup file manifest");
             let manifest_digest = compute_manifest_digest(
                 &project_root_for_boot,
                 &digest_watch_roots,
@@ -3678,6 +3744,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             //      that already carry edges (from the merge or from the Module
             //      seed above) are left untouched.
             {
+                startup_for_boot.enter("loading and seeding the dependency graph");
                 let persisted =
                     load_persisted_graph(&graph_cache_path_for_boot, manifest_digest.as_ref());
                 let page_ids: Vec<PageId> = dev_session_for_boot
@@ -3713,6 +3780,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                 ctx,
                 dev_session_for_boot.as_ref(),
                 dist_seed_for_boot.as_deref(),
+                &startup_for_boot,
             );
             if !document_routes_usable {
                 boot_render.boundary = BootDocumentBoundary::Failed;
@@ -3724,6 +3792,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                     .boot_render_returned
                     .store(true, Ordering::SeqCst);
             }
+            startup_for_boot.enter("committing startup document state");
             use zfb_build::pipeline::dev::DocumentPublicationEvent;
             match boot_render.boundary {
                 BootDocumentBoundary::Published => {
@@ -3764,6 +3833,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             //     re-runs nothing for a rewrite. See
             //     `crate::dev_rewrite_prewarm` for the rejected alternative.
             if let Some(wiring) = rewrite_prewarm_for_boot.as_ref() {
+                startup_for_boot.enter("preparing redirect rewrite targets");
                 wiring.run_for_caller_drain(&redirects_handle_for_boot);
             }
 
@@ -3885,6 +3955,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                     }
                 }
             }
+            startup_for_boot.finish();
             outcome
         };
 
@@ -3947,22 +4018,13 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         liveness_opts_for_backend(watch_backend_from_config(&cfg)),
     );
 
-    // Announce the ACTUAL bound port, not the requested one: with
-    // `--port 0` the OS picks an ephemeral port, and printing the literal
-    // `0` makes the banner unparseable for callers that need to discover
-    // the port (e.g. the dev E2E harness, #1018). For a fixed port the
-    // two values are identical, so existing UX is unchanged.
-    let bound_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
-    // Keep this bind signal distinct from the ready URL: callers waiting for
-    // `ready on` must never observe Cold's empty route-table scaffold (#4261).
-    output::info(format!("listening on {host}:{bound_port} (routes pending)"));
-
     // Run the server until Ctrl+C. Pass Ctrl+C as the graceful-shutdown
     // signal so axum drains in-flight connections before exiting. The
     // renderer guard tears down on drop here — the explicit `shutdown`
     // call belt-and-braces keeps the surface symmetrical (start ↔ shutdown).
     let ctrl_c = async {
         let _ = tokio::signal::ctrl_c().await;
+        startup.finish();
     };
     // Poll readiness alongside HTTP, never before starting the server: early
     // public/SSE requests and graceful shutdown must not wait for cold boot.
@@ -3975,6 +4037,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                 .unwrap_or_else(|p| p.into_inner())
                 .is_ready()
             {
+                startup.finish();
                 output::ready_with_interfaces("http", &host, bound_port);
                 return;
             }
@@ -3993,6 +4056,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     };
     let result = tokio::select! {
         res = serve_with_readiness => {
+            startup.finish();
             boot_handle.abort();
             // Issue #2103 — abort the `_redirects` watch task alongside
             // `boot_handle` on the graceful-shutdown path, for symmetry;
@@ -4042,6 +4106,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         // render). Aborting it here — not just joining it — matches the
         // serve arm's own teardown discipline.
         res = &mut boot_handle => {
+            startup.finish();
             redirects_watch_join.abort();
             liveness_probe_handle.abort();
             let _ = liveness_probe_handle.await;
@@ -4064,11 +4129,16 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         // shutdown, plugin host shutdown, the final graph save), racing
         // whatever tick it is mid-processing against that teardown.
         res = &mut redirects_watch_join => {
+            startup.finish();
             boot_handle.abort();
             liveness_probe_handle.abort();
             let _ = liveness_probe_handle.await;
             Err(map_redirects_watch_join_result(res))
         }
+        () = async {
+            startup.report_long_stages().await;
+            std::future::pending::<()>().await;
+        } => unreachable!("startup telemetry cannot complete the server"),
     };
 
     // Task-surface disposition audit (issue #2104, Dev Supervision epic
@@ -4664,6 +4734,7 @@ fn run_boot_render(
     ctx: &BuildContext,
     dev_session: Option<&DevRenderSession>,
     dist_seed: Option<&Path>,
+    startup: &StartupProgress,
 ) -> BootRenderResult {
     let mode = dev_session
         .map(|s| {
@@ -4689,6 +4760,9 @@ fn run_boot_render(
     // `false` is the correct value for the other two modes, not merely a
     // cheap placeholder: `should_hint_cold_mode` below is
     // `Auto && !dist_servable`, so it never reads this outside Auto.
+    if mode == BootLazyMode::Auto {
+        startup.enter("checking for prebuilt pages");
+    }
     let dist_servable = match mode {
         BootLazyMode::Auto => dist_seed.is_some_and(dist_is_servable_seed),
         BootLazyMode::Cold | BootLazyMode::Off => false,
@@ -4696,6 +4770,7 @@ fn run_boot_render(
     let boot_lazy = mode.is_active() && (mode == BootLazyMode::Cold || dist_servable);
 
     if boot_lazy {
+        startup.enter("preparing routes for request-time rendering");
         if let Some(session) = dev_session {
             // Consume the one-shot boot-render-pending flag (the eager boot
             // render that would have consumed it is being skipped) so the
@@ -4776,6 +4851,7 @@ fn run_boot_render(
     // `DevAssetPipeline.last_bytes` so the first real edit dedups
     // correctly. Runs on the deferred boot task now (#1166) — see the
     // request-before-render race note in the doc comment above.
+    startup.enter("rendering startup pages and publishing dev assets");
     match orchestrator.initial_build(ctx) {
         Ok(Some(outcome)) => {
             let expected_routes = dev_session.map(|s| s.route_count()).unwrap_or(0);
