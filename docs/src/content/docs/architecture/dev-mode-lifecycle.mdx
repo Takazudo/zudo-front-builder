@@ -100,6 +100,7 @@ always postponed.
 Between the listening and ready messages, `dev startup:` logs name the work
 in progress and show elapsed time since the dev command started. Long stages
 report periodically, including when the server is already handling requests.
+Ctrl+C ends startup reporting as graceful shutdown begins.
 
 A bound/listening socket is **not full readiness**. `/__zfb/ready` reports
 framework-owned asset publication readiness; it does not certify that every page
