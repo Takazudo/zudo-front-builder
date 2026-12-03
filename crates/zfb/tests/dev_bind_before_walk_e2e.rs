@@ -2719,11 +2719,13 @@ async fn dev_startup_marks_only_documents_served_from_a_past_build() {
     let client = client();
     const SOURCE: &str = "x-zfb-dev-document-source";
     const NOTICE: &str = "data-zfb-dev-dist-seed";
+    // The lazy digest hold precedes route-table publication. Eager has a
+    // route table at bind, but hasn't written the new document yet.
     for (eager, lazy_boot, missing_reason, phase) in [
         (
             "0",
             "1",
-            "not-in-route-table",
+            "unavailable",
             "preparing routes for request-time rendering",
         ),
         (

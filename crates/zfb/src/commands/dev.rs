@@ -4022,9 +4022,10 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     // signal so axum drains in-flight connections before exiting. The
     // renderer guard tears down on drop here — the explicit `shutdown`
     // call belt-and-braces keeps the surface symmetrical (start ↔ shutdown).
-    let ctrl_c = async {
+    let startup_for_shutdown = Arc::clone(&startup);
+    let ctrl_c = async move {
         let _ = tokio::signal::ctrl_c().await;
-        startup.finish();
+        startup_for_shutdown.finish();
     };
     // Poll readiness alongside HTTP, never before starting the server: early
     // public/SSE requests and graceful shutdown must not wait for cold boot.
