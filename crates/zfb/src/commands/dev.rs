@@ -1384,6 +1384,7 @@ struct StartupProgress {
 enum StartupStage {
     Running(&'static str, std::time::Instant),
     Finished,
+    Interrupted,
 }
 
 #[cfg(feature = "direct-v8")]
@@ -1400,7 +1401,22 @@ impl StartupProgress {
     }
 
     fn finish(&self) {
-        *self.stage.lock().unwrap_or_else(|p| p.into_inner()) = StartupStage::Finished;
+        let mut stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
+        if matches!(*stage, StartupStage::Running(..)) {
+            *stage = StartupStage::Finished;
+        }
+    }
+
+    fn interrupt(&self) {
+        *self.stage.lock().unwrap_or_else(|p| p.into_inner()) = StartupStage::Interrupted;
+    }
+
+    fn announce_ready(&self, host: &str, port: u16) {
+        let mut stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
+        if !matches!(*stage, StartupStage::Interrupted) {
+            *stage = StartupStage::Finished;
+            output::ready_with_interfaces("http", host, port);
+        }
     }
 
     async fn report_long_stages(&self) {
@@ -4024,7 +4040,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     let startup_for_shutdown = Arc::clone(&startup);
     let ctrl_c = async move {
         let _ = tokio::signal::ctrl_c().await;
-        startup_for_shutdown.finish();
+        startup_for_shutdown.interrupt();
     };
     // Poll readiness alongside HTTP, never before starting the server: early
     // public/SSE requests and graceful shutdown must not wait for cold boot.
@@ -4037,8 +4053,9 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                 .unwrap_or_else(|p| p.into_inner())
                 .is_ready()
             {
-                startup.finish();
-                output::ready_with_interfaces("http", &host, bound_port);
+                // A draining connection can outlive Ctrl+C while boot
+                // publishes. Leave the snapshot alone and suppress the banner.
+                startup.announce_ready(&host, bound_port);
                 return;
             }
         }

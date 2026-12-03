@@ -1176,6 +1176,71 @@ async fn early_shutdown_before_digest_skips_graph_save() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn boot_publication_during_sse_drain_does_not_announce_ready() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+    let fixture = tempfile::tempdir().expect("fixture");
+    let barrier = tempfile::tempdir().expect("barrier outside watched project");
+    let release = barrier.path().join("release");
+    let deadline = tokio::time::Instant::now() + BANNER_DEADLINE;
+    let mut session = spawn_dev(
+        &fixture,
+        &[
+            ("ZFB_DEV_BOOT_LAZY", "cold"),
+            (
+                "ZFB_DEV_TEST_DIGEST_RELEASE_FILE",
+                release.to_str().unwrap(),
+            ),
+        ],
+    );
+    let port = wait_for_binding_port_before(&mut session, deadline)
+        .await
+        .expect("this fixture requires a working native dev binary");
+    wait_for_digest_hold(&mut session, deadline).await;
+    let base = format!("http://localhost:{port}");
+    let remaining_stream = subscribe_sse(&base).await;
+    let events = subscribe_sse(&base).await;
+    assert_eq!(unsafe { libc::kill(-session.guard.pgid, libc::SIGINT) }, 0);
+
+    // The listener closes before Axum drains open responses. Release boot
+    // only when shutdown has begun, with SSE keeping the process alive.
+    tokio::time::timeout(GRACEFUL_SHUTDOWN_DEADLINE, async {
+        while tokio::net::TcpStream::connect(("localhost", port))
+            .await
+            .is_ok()
+        {
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    })
+    .await
+    .expect("listener stopped accepting new connections");
+    assert!(
+        session.guard.try_exit_status().is_none(),
+        "SSE must still be draining"
+    );
+    fs::write(&release, "continue").unwrap();
+    let published = next_sse_event_name(events, RENDER_DEADLINE).await.unwrap();
+    assert_eq!(published.as_deref(), Some("page"), "{}", session.logs());
+    drop(remaining_stream);
+    let status = tokio::time::timeout(GRACEFUL_SHUTDOWN_DEADLINE, async {
+        loop {
+            if let Some(status) = session.guard.try_exit_status() {
+                break status;
+            }
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    })
+    .await
+    .expect("process exited after SSE drain");
+    assert!(status.success(), "{}", session.logs());
+    assert!(
+        !read_log(&session.stdout_path).contains("ready on "),
+        "{}",
+        session.logs()
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Test 4 — bind-before-islands guard (issue #1170).
 // ---------------------------------------------------------------------------
