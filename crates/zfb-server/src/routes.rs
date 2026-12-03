@@ -129,6 +129,8 @@ use crate::ssr::{SsrRequest, SsrRouteSet};
 /// auto-refresh once the missing page lands.
 pub const DEV_404_BODY: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>zfb dev — 404</title></head><body><h1>404 — page not in cache</h1><p>The dev server has no rendered HTML for this URL. If you just added the page, the rebuild may still be in flight.</p></body></html>";
 
+pub(crate) const DEV_DOCUMENT_SOURCE_HEADER: &str = "x-zfb-dev-document-source";
+
 /// One cached page entry: the rendered body plus an optional explicit
 /// `Content-Type`. When `content_type` is `None`, the server derives
 /// one from the cache key's file extension via
@@ -1642,7 +1644,7 @@ async fn serve_from_waterfall(
             );
             if is_html {
                 response.headers_mut().insert(
-                    "x-zfb-dev-document-source",
+                    DEV_DOCUMENT_SOURCE_HEADER,
                     HeaderValue::from_static("dist-seed"),
                 );
             }
@@ -2208,6 +2210,7 @@ async fn dispatch_ssr(
                 | "connection"
                 | "x-zfb-dev-generation"
                 | "x-zfb-dev-ready"
+                | DEV_DOCUMENT_SOURCE_HEADER
         ) {
             continue;
         }
@@ -2281,12 +2284,11 @@ async fn dispatch_embed_handler(
     *req.extensions_mut() = extensions.clone();
 
     let mut response = handler(req, params).await;
-    // Embed handlers own arbitrary response headers, but the Dev publication
-    // pair is reserved for the framework. Strip both names even outside Dev so
-    // Preview/Embed responses cannot leak a handler-supplied readiness signal;
-    // the outer Dev-only HTML layer will publish the authoritative snapshot.
+    // Strip framework-owned diagnostics even outside Dev. The outer Dev-only
+    // HTML layer publishes the authoritative readiness snapshot.
     response.headers_mut().remove("x-zfb-dev-generation");
     response.headers_mut().remove("x-zfb-dev-ready");
+    response.headers_mut().remove(DEV_DOCUMENT_SOURCE_HEADER);
     response
 }
 
@@ -2740,6 +2742,10 @@ mod tests {
             header::HeaderName::from_static("x-zfb-dev-ready"),
             HeaderValue::from_static("false"),
         );
+        response.headers_mut().insert(
+            DEV_DOCUMENT_SOURCE_HEADER,
+            HeaderValue::from_static("dist-seed"),
+        );
         response
     }
 
@@ -2820,6 +2826,7 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_dev_publication_headers(&response, "0", "true");
+        assert!(!response.headers().contains_key(DEV_DOCUMENT_SOURCE_HEADER));
     }
 
     #[tokio::test]
@@ -2851,6 +2858,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert!(response.headers().get("x-zfb-dev-generation").is_none());
         assert!(response.headers().get("x-zfb-dev-ready").is_none());
+        assert!(!response.headers().contains_key(DEV_DOCUMENT_SOURCE_HEADER));
     }
 
     /// Issue #534 regression — on a cache miss the page handler must read
@@ -3055,7 +3063,7 @@ mod tests {
         assert!(!feed.headers().contains_key("x-zfb-dev-document-source"));
         assert_eq!(body_string(feed).await, "<feed/>");
 
-        *publication.write().await = crate::DevPublicationState::from_islands_url(None);
+        *publication.write().unwrap() = crate::DevPublicationState::from_islands_url(None);
         let still_seed = send(
             &router,
             Request::builder()
@@ -4764,6 +4772,10 @@ mod tests {
                 ("content-type".to_string(), "text/html".to_string()),
                 ("x-zfb-dev-generation".to_string(), "999".to_string()),
                 ("x-zfb-dev-ready".to_string(), "false".to_string()),
+                (
+                    DEV_DOCUMENT_SOURCE_HEADER.to_string(),
+                    "dist-seed".to_string(),
+                ),
             ],
             body: "<html><body>plugin</body></html>".to_string(),
             body_encoding: PluginResponseEncoding::Utf8,
@@ -4871,6 +4883,7 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_dev_publication_headers(&response, "0", "true");
+        assert!(!response.headers().contains_key(DEV_DOCUMENT_SOURCE_HEADER));
     }
 
     #[tokio::test]

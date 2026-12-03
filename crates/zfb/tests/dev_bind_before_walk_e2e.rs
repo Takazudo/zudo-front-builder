@@ -2751,6 +2751,14 @@ async fn dev_startup_marks_only_documents_served_from_a_past_build() {
             "<body>Live public page</body>",
         )
         .unwrap();
+        if eager == "1" {
+            fs::write(
+                dev_root.join("pages/current.tsx"),
+                "export const prerender = false;\n\
+                 export default function Page() { return <body>Current SSR page 4957</body>; }",
+            )
+            .unwrap();
+        }
 
         let barrier = tempfile::tempdir().expect("barrier outside watched project");
         let release = barrier.path().join("release");
@@ -2807,6 +2815,17 @@ async fn dev_startup_marks_only_documents_served_from_a_past_build() {
         let body = response.text().await.unwrap();
         assert!(body.contains("Live public page"));
         assert!(!body.contains(NOTICE));
+
+        // The pre-bind eager bundle already owns this request-time route.
+        // This exercises current generated HTML while the list is still a seed.
+        if eager == "1" {
+            let response = client.get(format!("{base}/current")).send().await.unwrap();
+            assert_eq!(response.status(), reqwest::StatusCode::OK);
+            assert!(!response.headers().contains_key(SOURCE));
+            let body = response.text().await.unwrap();
+            assert!(body.contains("Current SSR page 4957"));
+            assert!(!body.contains(NOTICE));
+        }
 
         fs::write(&release, "continue").unwrap();
         wait_for_log_line(&session, "ready on ", RENDER_DEADLINE).await;

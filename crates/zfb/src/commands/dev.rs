@@ -3973,9 +3973,8 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     });
 
     // Issue #1718 (Watcher Liveness epic #1716) — spawn the watcher-
-    // liveness self-check now that the listener is bound, for the same
-    // reason `boot_handle` above is deferred: nothing here may precede or
-    // delay the listening signal printed just below. The ENTIRE lifecycle —
+    // liveness self-check after the listener is bound and announced.
+    // The entire lifecycle —
     // scratch-dir creation, stale-session sweeping, the 10s handshake,
     // any warning, and teardown — lives inside `spawn_watcher_liveness_probe`
     // itself; `run()` only retains the handle so a graceful Ctrl+C can

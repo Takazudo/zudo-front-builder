@@ -119,7 +119,8 @@ Dev HTML served from the last-resort `dist/` document lookup carries
 notice that the page is from a previous build. The server selects this
 lookup only after the page cache, live dev output and live `public/` miss.
 The notice describes the source even after readiness. It disappears when
-the route serves current output. The original files in `dist/` stay intact.
+the route serves current output. The source header is reserved for the
+framework. The original files in `dist/` stay intact.
 
 A large `public/` tree is neither copied during dev boot nor watched. Renderer,
 CSS and islands work still depends on the project; binding first does not make
