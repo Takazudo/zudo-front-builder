@@ -1176,6 +1176,71 @@ async fn early_shutdown_before_digest_skips_graph_save() {
     );
 }
 
+#[tokio::test(flavor = "multi_thread")]
+async fn boot_publication_during_sse_drain_does_not_announce_ready() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+    let fixture = tempfile::tempdir().expect("fixture");
+    let barrier = tempfile::tempdir().expect("barrier outside watched project");
+    let release = barrier.path().join("release");
+    let deadline = tokio::time::Instant::now() + BANNER_DEADLINE;
+    let mut session = spawn_dev(
+        &fixture,
+        &[
+            ("ZFB_DEV_BOOT_LAZY", "cold"),
+            (
+                "ZFB_DEV_TEST_DIGEST_RELEASE_FILE",
+                release.to_str().unwrap(),
+            ),
+        ],
+    );
+    let port = wait_for_binding_port_before(&mut session, deadline)
+        .await
+        .expect("this fixture requires a working native dev binary");
+    wait_for_digest_hold(&mut session, deadline).await;
+    let base = format!("http://localhost:{port}");
+    let remaining_stream = subscribe_sse(&base).await;
+    let events = subscribe_sse(&base).await;
+    assert_eq!(unsafe { libc::kill(-session.guard.pgid, libc::SIGINT) }, 0);
+
+    // The listener closes before Axum drains open responses. Release boot
+    // only when shutdown has begun, with SSE keeping the process alive.
+    tokio::time::timeout(GRACEFUL_SHUTDOWN_DEADLINE, async {
+        while tokio::net::TcpStream::connect(("localhost", port))
+            .await
+            .is_ok()
+        {
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    })
+    .await
+    .expect("listener stopped accepting new connections");
+    assert!(
+        session.guard.try_exit_status().is_none(),
+        "SSE must still be draining"
+    );
+    fs::write(&release, "continue").unwrap();
+    let published = next_sse_event_name(events, RENDER_DEADLINE).await.unwrap();
+    assert_eq!(published.as_deref(), Some("page"), "{}", session.logs());
+    drop(remaining_stream);
+    let status = tokio::time::timeout(GRACEFUL_SHUTDOWN_DEADLINE, async {
+        loop {
+            if let Some(status) = session.guard.try_exit_status() {
+                break status;
+            }
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    })
+    .await
+    .expect("process exited after SSE drain");
+    assert!(status.success(), "{}", session.logs());
+    assert!(
+        !read_log(&session.stdout_path).contains("ready on "),
+        "{}",
+        session.logs()
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Test 4 — bind-before-islands guard (issue #1170).
 // ---------------------------------------------------------------------------
@@ -2682,4 +2747,188 @@ async fn cold_template_ready_banner_follows_route_registration() {
         "readiness is announced once\n{}",
         session.logs()
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_startup_marks_only_documents_served_from_a_past_build() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp
+        .path()
+        .canonicalize()
+        .expect("canonicalize fixture root");
+    let template = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("templates/node-free");
+    copy_dir(&template, &root).expect("copy node-free template");
+    let config_path = root.join("zfb.config.json");
+    let mut config: serde_json::Value =
+        serde_json::from_slice(&fs::read(&config_path).unwrap()).unwrap();
+    config["base"] = "/lab/".into();
+    fs::write(&config_path, serde_json::to_vec(&config).unwrap()).unwrap();
+
+    let built = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .output()
+        .expect("build an old dist");
+    assert!(
+        built.status.success(),
+        "building fixture failed:\n{}\n{}",
+        String::from_utf8_lossy(&built.stdout),
+        String::from_utf8_lossy(&built.stderr),
+    );
+    let dist_index = root.join("dist/index.html");
+    let old_index = fs::read_to_string(&dist_index).expect("old dist index");
+    assert!(old_index.contains("/posts/hello"));
+    assert!(!old_index.contains("Fresh detail 4957"));
+    let client = client();
+    const SOURCE: &str = "x-zfb-dev-document-source";
+    const NOTICE: &str = "data-zfb-dev-dist-seed";
+    // The lazy digest hold precedes route-table publication. Eager has a
+    // route table at bind, but hasn't written the new document yet.
+    for (eager, lazy_boot, missing_reason, phase) in [
+        (
+            "0",
+            "1",
+            "unavailable",
+            "preparing routes for request-time rendering",
+        ),
+        (
+            "1",
+            "0",
+            "route-known-not-rendered",
+            "rendering startup pages and publishing dev assets",
+        ),
+    ] {
+        let dev_fixture = tempfile::tempdir().expect("fresh dev scratch state for each mode");
+        let dev_root = dev_fixture.path().canonicalize().unwrap();
+        copy_dir(&template, &dev_root).unwrap();
+        fs::copy(&config_path, dev_root.join("zfb.config.json")).unwrap();
+        copy_dir(&root.join("dist"), &dev_root.join("dist")).unwrap();
+        fs::write(
+            dev_root.join("content/posts/fresh.md"),
+            "---\ntitle: Fresh detail 4957\n---\n\nFresh body 4957\n",
+        )
+        .unwrap();
+        fs::create_dir_all(dev_root.join("public")).unwrap();
+        fs::write(
+            dev_root.join("public/live.html"),
+            "<body>Live public page</body>",
+        )
+        .unwrap();
+        if eager == "1" {
+            fs::write(
+                dev_root.join("pages/current.tsx"),
+                "export const prerender = false;\n\
+                 export default function Page() { return <body>Current SSR page 4957</body>; }",
+            )
+            .unwrap();
+        }
+
+        let barrier = tempfile::tempdir().expect("barrier outside watched project");
+        let release = barrier.path().join("release");
+        let mut session = spawn_dev_in_root(
+            &dev_root,
+            &[
+                ("ZFB_DEV_EAGER", eager),
+                ("ZFB_DEV_BOOT_LAZY", lazy_boot),
+                (
+                    "ZFB_DEV_TEST_DIGEST_RELEASE_FILE",
+                    release.to_str().unwrap(),
+                ),
+            ],
+        );
+        let deadline = tokio::time::Instant::now() + BANNER_DEADLINE;
+        let port = wait_for_binding_port_before(&mut session, deadline)
+            .await
+            .expect("this fixture requires a working native dev binary");
+        wait_for_digest_hold(&mut session, deadline).await;
+        let base = format!("http://localhost:{port}/lab");
+        let ready_url = format!("{base}/__zfb/ready");
+        let listing = format!("{base}/");
+        let detail = format!("{base}/posts/fresh");
+
+        assert_eq!(ready_json(&client, &ready_url).await["ready"], false);
+        assert!(!read_log(&session.stdout_path).contains("ready on "));
+        let response = client.get(&listing).send().await.unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::OK);
+        assert_eq!(response.headers()[SOURCE], "dist-seed");
+        assert_eq!(response.headers()["x-zfb-dev-ready"], "false");
+        let body = response.text().await.unwrap();
+        assert!(body.contains("/posts/hello"));
+        assert!(body.contains(NOTICE));
+        assert!(body.contains("/lab/__zfb/livereload.js"));
+        assert!(!body.contains("Fresh detail 4957"));
+
+        let response = client.head(&listing).send().await.unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::OK);
+        assert_eq!(response.headers()[SOURCE], "dist-seed");
+        assert!(response.bytes().await.unwrap().is_empty());
+
+        let response = client.get(&detail).send().await.unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::NOT_FOUND);
+        assert_eq!(response.headers()["x-zfb-dev-404-reason"], missing_reason);
+        assert!(!response.headers().contains_key(SOURCE));
+
+        let response = client
+            .get(format!("{base}/live.html"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status(), reqwest::StatusCode::OK);
+        assert!(!response.headers().contains_key(SOURCE));
+        let body = response.text().await.unwrap();
+        assert!(body.contains("Live public page"));
+        assert!(!body.contains(NOTICE));
+
+        // The pre-bind eager bundle already owns this request-time route.
+        // This exercises current generated HTML while the list is still a seed.
+        if eager == "1" {
+            let response = client.get(format!("{base}/current")).send().await.unwrap();
+            assert_eq!(response.status(), reqwest::StatusCode::OK);
+            assert!(!response.headers().contains_key(SOURCE));
+            let body = response.text().await.unwrap();
+            assert!(body.contains("Current SSR page 4957"));
+            assert!(!body.contains(NOTICE));
+        }
+
+        fs::write(&release, "continue").unwrap();
+        wait_for_log_line(&session, "ready on ", RENDER_DEADLINE).await;
+        assert_eq!(ready_json(&client, &ready_url).await["ready"], true);
+        for (url, marker) in [
+            (&listing, "Fresh detail 4957"),
+            (&detail, "Fresh body 4957"),
+        ] {
+            let response = client
+                .get(url)
+                .timeout(RENDER_DEADLINE)
+                .send()
+                .await
+                .unwrap();
+            assert_eq!(response.status(), reqwest::StatusCode::OK, "{url}");
+            assert!(!response.headers().contains_key(SOURCE), "{url}");
+            let body = response.text().await.unwrap();
+            assert!(body.contains(marker), "{url}: {body}");
+            assert!(!body.contains(NOTICE), "{url}: {body}");
+        }
+
+        let stdout = read_log(&session.stdout_path);
+        let listen_at = stdout.find("listening on ").unwrap();
+        let ready_at = stdout.find("ready on ").unwrap();
+        let startup_log = &stdout[listen_at..ready_at];
+        for stage in ["scanning the startup file manifest", phase] {
+            assert!(
+                startup_log
+                    .lines()
+                    .any(|line| line.contains(stage) && line.contains("s elapsed)")),
+                "missing startup stage {stage:?}:\n{startup_log}"
+            );
+        }
+        eprintln!("eager={eager} lazy_boot={lazy_boot}: pending seed 200 and missing detail 404 ({missing_reason}); ready current list and detail 200\n{startup_log}");
+        assert_eq!(
+            fs::read_to_string(dev_root.join("dist/index.html")).unwrap(),
+            old_index
+        );
+        drop(session);
+    }
 }

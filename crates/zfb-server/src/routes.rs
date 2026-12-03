@@ -129,6 +129,8 @@ use crate::ssr::{SsrRequest, SsrRouteSet};
 /// auto-refresh once the missing page lands.
 pub const DEV_404_BODY: &str = "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\"><title>zfb dev — 404</title></head><body><h1>404 — page not in cache</h1><p>The dev server has no rendered HTML for this URL. If you just added the page, the rebuild may still be in flight.</p></body></html>";
 
+pub(crate) const DEV_DOCUMENT_SOURCE_HEADER: &str = "x-zfb-dev-document-source";
+
 /// One cached page entry: the rendered body plus an optional explicit
 /// `Content-Type`. When `content_type` is `None`, the server derives
 /// one from the cache key's file extension via
@@ -1623,7 +1625,12 @@ async fn serve_from_waterfall(
                 content_type_for_extension(ext)
             };
             let is_html = content_type.to_ascii_lowercase().starts_with("text/html");
-            return page_response_bytes(
+            let bytes = if is_html {
+                crate::inject::inject_dist_seed_notice(bytes)
+            } else {
+                bytes
+            };
+            let mut response = page_response_bytes(
                 StatusCode::OK,
                 bytes,
                 &content_type,
@@ -1635,6 +1642,13 @@ async fn serve_from_waterfall(
                 state.islands_bundle_url.as_ref(),
                 current_css_bundle_url(&state.css_bundle_url).as_deref(),
             );
+            if is_html {
+                response.headers_mut().insert(
+                    DEV_DOCUMENT_SOURCE_HEADER,
+                    HeaderValue::from_static("dist-seed"),
+                );
+            }
+            return response;
         }
     }
 
@@ -2196,6 +2210,7 @@ async fn dispatch_ssr(
                 | "connection"
                 | "x-zfb-dev-generation"
                 | "x-zfb-dev-ready"
+                | DEV_DOCUMENT_SOURCE_HEADER
         ) {
             continue;
         }
@@ -2269,12 +2284,11 @@ async fn dispatch_embed_handler(
     *req.extensions_mut() = extensions.clone();
 
     let mut response = handler(req, params).await;
-    // Embed handlers own arbitrary response headers, but the Dev publication
-    // pair is reserved for the framework. Strip both names even outside Dev so
-    // Preview/Embed responses cannot leak a handler-supplied readiness signal;
-    // the outer Dev-only HTML layer will publish the authoritative snapshot.
+    // Strip framework-owned diagnostics even outside Dev. The outer Dev-only
+    // HTML layer publishes the authoritative readiness snapshot.
     response.headers_mut().remove("x-zfb-dev-generation");
     response.headers_mut().remove("x-zfb-dev-ready");
+    response.headers_mut().remove(DEV_DOCUMENT_SOURCE_HEADER);
     response
 }
 
@@ -2728,6 +2742,10 @@ mod tests {
             header::HeaderName::from_static("x-zfb-dev-ready"),
             HeaderValue::from_static("false"),
         );
+        response.headers_mut().insert(
+            DEV_DOCUMENT_SOURCE_HEADER,
+            HeaderValue::from_static("dist-seed"),
+        );
         response
     }
 
@@ -2808,6 +2826,7 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_dev_publication_headers(&response, "0", "true");
+        assert!(!response.headers().contains_key(DEV_DOCUMENT_SOURCE_HEADER));
     }
 
     #[tokio::test]
@@ -2839,6 +2858,7 @@ mod tests {
         assert_eq!(response.status(), StatusCode::OK);
         assert!(response.headers().get("x-zfb-dev-generation").is_none());
         assert!(response.headers().get("x-zfb-dev-ready").is_none());
+        assert!(!response.headers().contains_key(DEV_DOCUMENT_SOURCE_HEADER));
     }
 
     /// Issue #534 regression — on a cache miss the page handler must read
@@ -2963,6 +2983,8 @@ mod tests {
             "<html><body>prebuilt-dist-seed</body></html>",
         )
         .expect("write dist seed html");
+        std::fs::write(dist_dir.path().join("feed.xml"), "<feed/>").unwrap();
+        let publication = Arc::new(RwLock::new(crate::DevPublicationState::pending()));
 
         let state = AppState {
             mode: crate::ServerMode::Dev,
@@ -2977,7 +2999,7 @@ mod tests {
             public_root: std::env::temp_dir().join("zfb-test-public"),
             base_prefix: None,
             trailing_slash: false,
-            islands_bundle_url: None,
+            islands_bundle_url: Some(Arc::clone(&publication)),
             css_bundle_url: None,
             host_validation: crate::host_validation::HostValidation::disabled(),
             render_on_request_hook: None,
@@ -2992,6 +3014,7 @@ mod tests {
         let router = test_router(state);
 
         let resp = router
+            .clone()
             .oneshot(
                 Request::builder()
                     .uri("/blog/")
@@ -3001,12 +3024,82 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.status(), StatusCode::OK);
+        assert_eq!(resp.headers()["x-zfb-dev-document-source"], "dist-seed");
+        assert_eq!(resp.headers()["x-zfb-dev-ready"], "false");
+        let get_headers = resp.headers().clone();
         let body = body_string(resp).await;
         assert!(
             body.contains("prebuilt-dist-seed"),
             "Dev boot-lazy seed leg must serve the prebuilt dist_root copy when \
              html_root misses; got body:\n{body}",
         );
+        assert!(body.contains("<body><p data-zfb-dev-dist-seed"));
+        assert!(body.contains("/__zfb/livereload.js"));
+
+        let head = send(
+            &router,
+            Request::builder()
+                .method(Method::HEAD)
+                .uri("/blog/")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(head.status(), StatusCode::OK);
+        for name in ["x-zfb-dev-document-source", "content-type", "cache-control"] {
+            assert_eq!(head.headers()[name], get_headers[name]);
+        }
+        assert!(body_string(head).await.is_empty());
+
+        let feed = send(
+            &router,
+            Request::builder()
+                .uri("/feed.xml")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(feed.status(), StatusCode::OK);
+        assert!(!feed.headers().contains_key("x-zfb-dev-document-source"));
+        assert_eq!(body_string(feed).await, "<feed/>");
+
+        *publication.write().unwrap() = crate::DevPublicationState::from_islands_url(None);
+        let still_seed = send(
+            &router,
+            Request::builder()
+                .uri("/blog/")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(still_seed.status(), StatusCode::OK);
+        assert_eq!(still_seed.headers()["x-zfb-dev-ready"], "true");
+        assert_eq!(
+            still_seed.headers()["x-zfb-dev-document-source"],
+            "dist-seed"
+        );
+        assert!(body_string(still_seed).await.contains("previous build"));
+
+        assert_eq!(
+            std::fs::read_to_string(dist_page_dir.join("index.html")).unwrap(),
+            "<html><body>prebuilt-dist-seed</body></html>"
+        );
+        let current_dir = html_dir.path().join("blog");
+        std::fs::create_dir(&current_dir).unwrap();
+        std::fs::write(current_dir.join("index.html"), "<body>current page</body>").unwrap();
+        let fresh = send(
+            &router,
+            Request::builder()
+                .uri("/blog/")
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(fresh.status(), StatusCode::OK);
+        assert!(!fresh.headers().contains_key("x-zfb-dev-document-source"));
+        let body = body_string(fresh).await;
+        assert!(body.contains("current page"));
+        assert!(!body.contains("data-zfb-dev-dist-seed"));
     }
 
     /// Companion to `dev_serves_prebuilt_dist_seed_when_html_root_misses`:
@@ -3200,12 +3293,13 @@ mod tests {
         let html_dir = TempDir::new().expect("html tempdir");
         let public_dir = TempDir::new().expect("public tempdir");
 
-        // Same URL (`/logo.svg`) present in BOTH the frozen dist seed and
+        // Same URL present in BOTH the frozen dist seed and
         // the live public dir, with different bodies.
-        std::fs::write(dist_dir.path().join("logo.svg"), "stale-dist-copy")
-            .expect("write dist copy");
-        std::fs::write(public_dir.path().join("logo.svg"), "live-public-edit")
-            .expect("write public file");
+        for name in ["logo.svg", "status.html"] {
+            std::fs::write(dist_dir.path().join(name), "stale-dist-copy").expect("write dist copy");
+            std::fs::write(public_dir.path().join(name), "live-public-edit")
+                .expect("write public file");
+        }
 
         let state = AppState {
             mode: crate::ServerMode::Dev,
@@ -3234,22 +3328,22 @@ mod tests {
         };
         let router = test_router(state);
 
-        let resp = router
-            .oneshot(
-                Request::builder()
-                    .uri("/logo.svg")
-                    .body(Body::empty())
-                    .unwrap(),
+        for path in ["/logo.svg", "/status.html"] {
+            let resp = send(
+                &router,
+                Request::builder().uri(path).body(Body::empty()).unwrap(),
             )
-            .await
-            .unwrap();
-        assert_eq!(resp.status(), StatusCode::OK);
-        let body = body_string(resp).await;
-        assert!(
-            body.contains("live-public-edit") && !body.contains("stale-dist-copy"),
-            "live public/ file must win over the stale dist_root seed copy (#1390); \
-             got body:\n{body}",
-        );
+            .await;
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert!(!resp.headers().contains_key("x-zfb-dev-document-source"));
+            let body = body_string(resp).await;
+            assert!(!body.contains("data-zfb-dev-dist-seed"));
+            assert!(
+                body.contains("live-public-edit") && !body.contains("stale-dist-copy"),
+                "live public/ file must win over the stale dist_root seed copy (#1390); \
+                 got body:\n{body}",
+            );
+        }
     }
 
     #[tokio::test]
@@ -3478,6 +3572,7 @@ mod tests {
         assert_eq!(status, StatusCode::NOT_FOUND, "{body}");
         assert!(body.contains("404 — page not in cache"), "{body}");
         assert!(!body.contains("prebuilt-dist-seed"), "{body}");
+        assert!(!body.contains("data-zfb-dev-dist-seed"), "{body}");
 
         // Same tree, seed enabled: today's behavior.
         let router = build_router(dist_seed_state(
@@ -4677,6 +4772,10 @@ mod tests {
                 ("content-type".to_string(), "text/html".to_string()),
                 ("x-zfb-dev-generation".to_string(), "999".to_string()),
                 ("x-zfb-dev-ready".to_string(), "false".to_string()),
+                (
+                    DEV_DOCUMENT_SOURCE_HEADER.to_string(),
+                    "dist-seed".to_string(),
+                ),
             ],
             body: "<html><body>plugin</body></html>".to_string(),
             body_encoding: PluginResponseEncoding::Utf8,
@@ -4784,6 +4883,7 @@ mod tests {
 
         assert_eq!(response.status(), StatusCode::OK);
         assert_dev_publication_headers(&response, "0", "true");
+        assert!(!response.headers().contains_key(DEV_DOCUMENT_SOURCE_HEADER));
     }
 
     #[tokio::test]
