@@ -335,6 +335,23 @@ mod unix {
             }
         }
 
+        async fn until_os(
+            description: &'static str,
+            mut predicate: impl FnMut() -> bool + Send + 'static,
+        ) {
+            // A blocking task prevents the paused Tokio clock from auto-advancing
+            // while real processes make progress and the runtime handles their I/O.
+            tokio::task::spawn_blocking(move || {
+                let deadline = std::time::Instant::now() + Duration::from_secs(5);
+                while !predicate() {
+                    assert!(std::time::Instant::now() < deadline, "{description}");
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            })
+            .await
+            .unwrap();
+        }
+
         fn process_gone(pid: i32) -> bool {
             // SAFETY: kill(pid, 0) only probes existence, and the pid comes from our helper.
             let result = unsafe { libc::kill(pid, 0) };
@@ -380,7 +397,14 @@ mod unix {
                 "near_deadline" => {
                     // The parent owns the grandchild-readiness barrier. Builtin read avoids
                     // fork/exec polling during the grace window and retries after TERM.
-                    r#"trap 'printf ready > "$ZFB_SUPERVISOR_TERM_ACK"' TERM; "$1" --exact process_supervisor::unix::tests::grandchild_helper & while :; do if IFS= read -r request && [ "$request" = exit ]; then exit 0; fi; done"#
+                    r#"
+                        trap 'printf ready > "$ZFB_SUPERVISOR_TERM_ACK"' TERM
+                        printf '%s\n' "$$" > "$ZFB_SUPERVISOR_LEADER_PID"
+                        "$1" --exact process_supervisor::unix::tests::grandchild_helper &
+                        while :; do
+                            if IFS= read -r request && [ "$request" = exit ]; then exit 0; fi
+                        done
+                    "#
                 }
                 _ => unreachable!(),
             };
@@ -400,6 +424,7 @@ mod unix {
             let reader: std::os::fd::OwnedFd = reader.into();
             cmd.stdin(Stdio::from(reader));
             cmd.env("ZFB_SUPERVISOR_IGNORE_TERM", "1");
+            cmd.env("ZFB_SUPERVISOR_LEADER_PID", info.with_extension("leader"));
             // Keep the writer alive through the supervisor outcome: EOF is not an exit
             // command, and the shell deliberately retries failed/interrupted reads.
             (cmd, writer)
@@ -509,9 +534,8 @@ mod unix {
             const EXIT_WINDOW: Duration = Duration::from_secs(3);
             const ACK_BOUND: Duration = Duration::from_millis(1500);
             let release_at = GRACE - EXIT_WINDOW;
-            // Budget ACK_BOUND for forwarding/acknowledgement, then one shared GRACE.
-            // A restarted window starts when the child exits, after the exit command,
-            // so it ends at release_at + GRACE or later. Assert at the midpoint.
+            // Preserve the cutoff halfway between the original ACK plus grace budget
+            // and a restarted grace window measured from the exit command.
             let correct_by = ACK_BOUND + GRACE;
             let restarted_from = release_at + GRACE;
             let restart_bound = (correct_by + restarted_from) / 2;
@@ -527,19 +551,36 @@ mod unix {
             let mut fields = data.split_whitespace();
             let pid: i32 = fields.next().unwrap().parse().unwrap();
             let port: u16 = fields.next().unwrap().parse().unwrap();
+            let leader_pid: i32 = fs::read_to_string(info.with_extension("leader"))
+                .unwrap()
+                .trim()
+                .parse()
+                .unwrap();
 
+            time::pause();
             let started = Instant::now();
+            let ack_started = std::time::Instant::now();
             tx.send(libc::SIGTERM).unwrap();
-            until(|| ack.exists()).await;
+            until_os("shell did not acknowledge TERM", move || ack.exists()).await;
             assert!(
-                started.elapsed() < ACK_BOUND,
+                ack_started.elapsed() < ACK_BOUND,
                 "TERM acknowledgement was delayed"
             );
-            time::sleep_until(started + release_at).await;
+            time::advance(release_at).await;
             std::io::Write::write_all(&mut exit_writer, b"exit\n").unwrap();
-            // Measured from the exit command: the child exits by the deadline, at most
-            // EXIT_WINDOW + ACK_BOUND later, and a restarted window then runs a full GRACE. The
-            // timeout outlasts that so the regression reaches the restart assertion below (#4653).
+            // Keep time frozen until the supervisor has observed the real shell exit.
+            until_os("supervisor did not reap the shell", move || {
+                process_gone(leader_pid)
+            })
+            .await;
+            assert_eq!(started.elapsed(), release_at);
+            assert_eq!(
+                TcpListener::bind(("127.0.0.1", port)).unwrap_err().kind(),
+                io::ErrorKind::AddrInUse,
+                "grandchild should still hold the port when the shell exits"
+            );
+            // Let the sweep timers run on the paused clock. The timeout outlasts a
+            // restarted window so the regression reaches the assertion below (#4653).
             let result = time::timeout(
                 EXIT_WINDOW + ACK_BOUND + GRACE + Duration::from_secs(1),
                 task,
@@ -554,7 +595,7 @@ mod unix {
                 started.elapsed() < restart_bound,
                 "grace window restarted after child exit"
             );
-            until(|| process_gone(pid)).await;
+            until_os("grandchild was not reaped", move || process_gone(pid)).await;
             assert!(TcpListener::bind(("127.0.0.1", port)).is_ok());
             assert!(unrelated.alive());
         }
