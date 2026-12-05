@@ -224,7 +224,9 @@ post-boot and per tick: those under newly watched directories).
   red twice in CI, green locally where the copy-to-read gap happened to exceed 20 ms).
   `zfb_build::ssr_read_start` waits (~3 ms) until the coarse clock reaches `now()` and returns
   that: earlier writes are stamped before it, later ones at or after it, with no slack either way
-  (Linux only — other platforms keep the 20 ms slack until their stamping clock is verified).
+  (Linux only at first). macOS hit the same trap in `dev_startup_marks_only_documents_served_from_a_past_build`
+  (#4960, macos-15 exam, eager iteration only); APFS stamps from the fine realtime clock, so macOS now
+  returns `now()` with no slack. Windows keeps the 20 ms slack until its stamping clock is verified.
 - **Two overlapping recoveries mask each other's revert proof.** With the reconcile in place,
   reverting #3186's pre-boot registration no longer fails `e2e_3190_edit_before_the_watcher_is_armed_is_served`
   (measured): the reconcile recovers the edit instead. Revert the reconcile to prove the reconcile.

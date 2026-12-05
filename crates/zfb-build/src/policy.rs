@@ -53,7 +53,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Component, Path, PathBuf};
 use std::sync::{Arc, RwLock};
-use std::time::{Duration, SystemTime};
+#[cfg(any(test, not(target_os = "macos")))]
+use std::time::Duration;
+use std::time::SystemTime;
 
 /// Whether an event names either root project config, including deletion.
 /// CSS settings use this independently of graph globals: a cold graph need not
@@ -265,9 +267,10 @@ const STAGING_DIR_PREFIXES: [&str; 3] = [
     CLIENT_PREPROCESS_DIR_PREFIX,
 ];
 
-/// Fallback slack for [`ssr_read_start`] off Linux, where it does not know
-/// which clock file times are stamped from: an edit made just after the read
+/// Fallback slack for [`ssr_read_start`] off Linux and macOS, where it does
+/// not know which clock file times are stamped from: an edit made just after the read
 /// started can carry an mtime up to one timer tick before it (issue #3190).
+#[cfg(not(target_os = "macos"))]
 const SSR_READ_SINCE_MTIME_SLACK: Duration = Duration::from_millis(20);
 
 /// Upper bound on [`ssr_read_start`]'s wait for the Linux coarse clock
@@ -294,7 +297,10 @@ const COARSE_CLOCK_WAIT_LIMIT: Duration = Duration::from_millis(50);
 /// or if the wait gives up, the slack keeps edits from being lost at the cost
 /// of reporting files written just before the read.
 ///
-/// On macOS, Windows, and when the Linux wait times out, this falls back to `now − 20 ms`.
+/// macOS (APFS) stamps file times from the same fine realtime clock as
+/// `SystemTime::now()` (measured: 20,000 writes, none stamped before a
+/// pre-write `now()`), so it returns `now()` with no slack (#4960).
+/// On Windows, and when the Linux wait times out, this falls back to `now − 20 ms`.
 /// On filesystems with 1–2 s mtime resolution (HFS+, FAT/exFAT, some NFS/SMB mounts), an edit
 /// landing just after `ready` can receive a timestamp before the read start and be missed; saving again picks it up (see #3195).
 pub fn ssr_read_start() -> SystemTime {
@@ -312,7 +318,14 @@ pub fn ssr_read_start() -> SystemTime {
             std::thread::sleep(Duration::from_micros(200));
         }
     }
-    now.checked_sub(SSR_READ_SINCE_MTIME_SLACK).unwrap_or(now)
+    #[cfg(target_os = "macos")]
+    {
+        now
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        now.checked_sub(SSR_READ_SINCE_MTIME_SLACK).unwrap_or(now)
+    }
 }
 
 #[cfg(target_os = "linux")]

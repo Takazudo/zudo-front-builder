@@ -434,7 +434,7 @@ jobs:
         run: |
           mkdir -p target/nextest-logs
           set +e
-          cargo nextest run --workspace --profile ci 2>&1 | tee target/nextest-logs/exam-macos-nextest.log
+          cargo nextest run --workspace --profile ci --no-fail-fast 2>&1 | tee target/nextest-logs/exam-macos-nextest.log
           rc_nextest=${PIPESTATUS[0]}
           cargo test --workspace --doc 2>&1 | tee target/nextest-logs/exam-macos-doctest.log
           rc_doctest=${PIPESTATUS[0]}
