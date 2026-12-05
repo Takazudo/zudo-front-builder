@@ -2832,6 +2832,7 @@ async fn dev_startup_marks_only_documents_served_from_a_past_build() {
             &[
                 ("ZFB_DEV_EAGER", eager),
                 ("ZFB_DEV_BOOT_LAZY", lazy_boot),
+                ("ZFB_DEV_TIMING", "1"),
                 (
                     "ZFB_DEV_TEST_DIGEST_RELEASE_FILE",
                     release.to_str().unwrap(),
@@ -2894,7 +2895,13 @@ async fn dev_startup_marks_only_documents_served_from_a_past_build() {
 
         fs::write(&release, "continue").unwrap();
         wait_for_log_line(&session, "ready on ", RENDER_DEADLINE).await;
-        assert_eq!(ready_json(&client, &ready_url).await["ready"], true);
+        let ready = ready_json(&client, &ready_url).await;
+        assert_eq!(
+            ready["ready"],
+            true,
+            "eager={eager}: banner and publication readiness must agree: {ready}\n{}",
+            session.logs()
+        );
         for (url, marker) in [
             (&listing, "Fresh detail 4957"),
             (&detail, "Fresh body 4957"),
