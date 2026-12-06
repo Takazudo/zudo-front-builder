@@ -22,7 +22,7 @@ A library is the right choice when a central fix matters, as with security-sensi
 
 This page mixes two kinds of statement. They carry different weight.
 
-The runtime enforces its **contract**. Breaking it throws, reports a diagnostic, or leaves an island inert. The rest of this page is **recommendation**: defaults that fit the execution model, which a project may override for a stated reason.
+The runtime enforces its **contract**. Breaking it throws, reports a diagnostic, or leaves an island inert. The snapshot and in-place mutation rows are the exception: they fail silently, as UI that never updates. The rest of this page is **recommendation**: defaults that fit the execution model, which a project may override for a stated reason.
 
 | Contract rule | Defined in |
 | --- | --- |
@@ -73,7 +73,7 @@ Every signal, listener, timer and subscription has an owner that determines its 
 | --- | --- | --- |
 | One component instance | During that component's setup | When its scope is disposed |
 | One `Show` branch or `For` item | Inside the branch or item factory | When the branch switches or the key leaves |
-| The page, shared by several islands | A module-level signal in browser code | Never, until the page unloads |
+| The page, shared by several islands | A module-level signal in browser code | Never. It survives client-router navigation until a full page load |
 | One server request | Inside the render for that request | When the render ends |
 
 Module-level state on the server is shared by every request the process or isolate handles. Do not write request data into it. In the browser, a module-level signal is a legitimate way to share live state between islands, because all islands on a page run on one copy of the runtime:
@@ -85,7 +85,7 @@ import { signal } from "@takazudo/zfb/zudo-react";
 export const cartCount = signal(0);
 ~~~
 
-Keep such a signal at a deterministic initial value during server rendering and hydration, and write it from event handlers or activation. Within one tree, pass state through props. A parent can create a state object and hand it to its children explicitly; there is no context to look it up from.
+Write such a signal from event handlers or activation, never during server rendering. Islands hydrate at different times (`load`, `idle`, `visible`, `media`), so a shared signal may already have changed when a later island runs its setup. Do not render it directly from that setup, or the island's text can differ from the server's. Start a local signal at the server value and copy the shared one in `onActivate` or an `effect`, as `fromStore` does in [Connect an external store](#connect-an-external-store). Within one tree, pass state through props. A parent can create a state object and hand it to its children explicitly; there is no context to look it up from.
 
 ## Put browser work in activation
 
@@ -107,9 +107,10 @@ The scope's `abortSignal` aborts when the scope is disposed. It does not abort w
 import type { ReadonlySignal } from "@takazudo/zfb/zudo-react";
 import { computed, For, getScope, Show, signal } from "@takazudo/zfb/zudo-react";
 
+type Result = { id: string; title: string };
 type SearchState =
   | { status: "idle" | "loading" | "error" }
-  | { status: "ready"; items: readonly string[] };
+  | { status: "ready"; items: readonly Result[] };
 
 function SearchResults({ query }: { query: ReadonlySignal<string> }) {
   const state = signal<SearchState>({ status: "idle" });
@@ -124,7 +125,7 @@ function SearchResults({ query }: { query: ReadonlySignal<string> }) {
     state.value = { status: "loading" };
     fetch(`/api/search?q=${encodeURIComponent(text)}`, { signal: controller.signal })
       .then((response) => response.json())
-      .then((items: string[]) => {
+      .then((items: Result[]) => {
         if (!controller.signal.aborted) state.value = { status: "ready", items };
       })
       .catch(() => {
@@ -143,8 +144,11 @@ function SearchResults({ query }: { query: ReadonlySignal<string> }) {
     <section>
       <Show when={loading}>{() => <p>Searching</p>}</Show>
       <ul>
-        <For each={items} by={(item) => item}>
-          {(item) => <li>{item}</li>}
+        <For each={items} by={(item) => item.id}>
+          {(item) => {
+            const title = computed(() => item.value.title);
+            return <li>{title}</li>;
+          }}
         </For>
       </ul>
     </section>
@@ -152,7 +156,7 @@ function SearchResults({ query }: { query: ReadonlySignal<string> }) {
 }
 ~~~
 
-The effect's cleanup runs before each rerun and at disposal, so one controller per run covers both the stale response and the disposed scope. Pending, error and ready are explicit state because rendering does not suspend. A request started from an event handler is not rerun by the runtime; there the scope's `abortSignal` covers disposal, as in [An event handler that fetches](./coming-from-preact-hooks.mdx#patterns-an-event-handler-that-fetches).
+The effect's cleanup runs before each rerun and at disposal, so one controller per run covers both the stale response and the disposed scope. Pending, error and ready are explicit state because rendering does not suspend. `For` keys must be unique, so the list is keyed by a result id. A request started from an event handler is not rerun by the runtime; there the scope's `abortSignal` covers disposal, as in [An event handler that fetches](./coming-from-preact-hooks.mdx#patterns-an-event-handler-that-fetches).
 
 This is the whole pattern. A project that repeats it often can wrap it in its own function, with the caching, retry and deduplication rules that project needs. The runtime does not choose those rules.
 
@@ -188,9 +192,9 @@ function CartBadge({ store }: { store: ExternalStore<number> }) {
 }
 ~~~
 
-`initial` is the value the server rendered. The store is read again at activation so a change between setup and activation is not lost, and the subscription ends with the scope. Returning a `ReadonlySignal` keeps the store as the only writer.
+`initial` is the value the server rendered. The store is read again at activation so a change between setup and activation is not lost, and the subscription ends with the scope. Returning a `ReadonlySignal` keeps the store as the only writer at the type level.
 
-Projects that use zudo-react have written this adapter in different ways: one takes an optional server snapshot from the store, another compares fields before assigning to avoid redundant updates. Those differences come from the stores, which is why the adapter lives in the application.
+Adapters legitimately differ. One store can supply its own server snapshot; another needs a field comparison before assigning to avoid redundant updates. Those differences come from the stores, which is why the adapter lives in the application.
 
 ## Build dialogs and overlays from the platform
 
