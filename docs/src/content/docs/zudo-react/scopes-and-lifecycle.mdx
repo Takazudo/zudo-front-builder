@@ -52,7 +52,7 @@ An effect tracks values read during its callback. Before an effect reruns, its p
 
 If activation fails, the runtime disposes that root's runtime resources and reports the failure. User code that already changed external state must provide its own cleanup; the runtime cannot reverse arbitrary side effects.
 
-Promise-valued cleanup is invalid. Cleanup callbacks are synchronous and must be registered while the scope is active. Callbacks should use the supplied abort signal for later asynchronous work and check it before applying results.
+Promise-valued cleanup is invalid. Cleanup callbacks are synchronous and must be registered while the scope is active. Callbacks should use the supplied abort signal for later asynchronous work and check it before applying results. That signal aborts at disposal, not when an effect reruns; see [Cancel async work per run](./application-patterns.mdx#cancel-async-work-per-run) for an effect that starts a request on each run.
 
 ## Disposal does not remove DOM
 
@@ -133,4 +133,5 @@ form edits and node identity inside the boundary do not survive hydration. See
 - [Reactivity](./reactivity.mdx)
 - [Hydration](./hydration.mdx)
 - [Conditionals and lists](./conditionals-and-lists.mdx)
+- [Application patterns](./application-patterns.mdx)
 - [API reference](./api-reference.mdx)

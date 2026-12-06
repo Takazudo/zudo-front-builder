@@ -1,0 +1,293 @@
+---
+title: アプリケーションパターン
+description: zudo-react の小さなランタイムの上で、signal、スコープ、通常の関数、レシピ、ライブラリのどれを使うかを判断します。
+sidebar_position: 9.5
+---
+
+## ランタイムがアプリケーションに任せること
+
+zudo-react が提供するのは実行の仕組みです。signal と computed 値、effect とクリーンアップを所有するスコープ、サーバーレンダリング、ハイドレーション、明示的な領域である `Show`、`For`、`ErrorBoundary` がこれに当たります。データ取得レイヤー、ストアの方式、[model バインディング](./forms.mdx)を超えるフォームの状態管理、コンポーネントライブラリ、ダイアログ管理、hooks の別名は提供しません。これらは意図的に省いています。理由は[意図的に小さく](./overview.mdx#意図的に小さく)を参照してください。
+
+アプリケーションでこれらが必要になったとき、置き場所は 3 つあります。
+
+| 置き場所 | 内容 | 例 |
+| --- | --- | --- |
+| あなたのプロジェクト | 公開プリミティブの上に書く通常の関数とモジュール | 1 つのストアを signal に接続するセットアップ関数 |
+| レシピ | 1 つの方法の解説。プロジェクトに合わせて応用する | [レシピ](../recipes/index.mdx) |
+| ライブラリ | 独自の保守とリリースを持つ共有実装 | 検証済みのアクセシブルなウィジェット、データクライアント |
+
+1 か所での修正が重要な場合は、ライブラリが適しています。セキュリティ上重要なコード、正しく実装するのが難しいアクセシビリティの挙動、複数のプロジェクトで同一に保つ必要があるロジックなどです。zudo-react の上に UI フレームワークを作ることも同様に問題ありません。避けたいのは、こうした判断をランタイムの中に置くことを前提にすることです。
+
+## 規則と推奨
+
+このページには 2 種類の記述があり、重みが異なります。
+
+ランタイムは**契約**を強制します。違反すると、例外が発生するか、診断が報告されるか、島が有効化されないままになります。スナップショットと、その場での変更の行は例外です。これらはエラーにならず、UI が更新されないという形で現れます。このページのそれ以外の内容は**推奨**です。実行モデルに合う既定の選択であり、理由があればプロジェクトで別の方法を選べます。
+
+| 契約上の規則 | 定義しているページ |
+| --- | --- |
+| コンポーネント関数はインスタンスごとに一度だけ実行されます。以降の変更は、バインディングに渡した signal を通じてのみ DOM に届きます。 | [概要](./overview.mdx#コンポーネントは一度だけ実行される) |
+| `.value` の読み取りはスナップショットです。signal を渡すとライブバインディングになります。 | [リアクティビティ](./reactivity.mdx#スナップショットとバインディングを区別する) |
+| オブジェクトをその場で変更しても通知されません。新しい値を代入します。 | [リアクティビティ](./reactivity.mdx#書き込み可能な値と読み取り専用の値) |
+| `getScope` とスコープへの登録は、同期的なセットアップ中だけ有効です。所有者は `await` をまたいで残りません。 | [スコープとライフサイクル](./scopes-and-lifecycle.mdx#現在の所有者を取得する) |
+| 有効化コールバックと effect はブラウザでのみ実行されます。クリーンアップは同期的です。 | [スコープとライフサイクル](./scopes-and-lifecycle.mdx#セットアップと有効化を分ける) |
+| サーバー出力とクライアントのセットアップは一致する必要があります。不一致の島は有効化されません。 | [ハイドレーション](./hydration.mdx#不一致なら有効化しない) |
+| 島の props は JSON データとしてのみ境界を越えます。 | [サーバーレンダリング](./server-rendering.mdx#props-は-json-で転送する) |
+
+## signal は変化する値のために使う
+
+まず通常の JavaScript を使います。変化しない props から計算する値には、signal も `computed` も不要です。セットアップは一度しか実行されないため、ローカルの定数はそのまま安定しています。
+
+~~~tsx
+function PriceTag({ amount, currency }: { amount: number; currency: string }) {
+  const label = new Intl.NumberFormat("en", { style: "currency", currency }).format(amount);
+  return <span class="price">{label}</span>;
+}
+~~~
+
+セットアップ後にページ上の何かを更新する必要があるときに signal を作ります。そこから導出できる値は、書き込み可能な signal をもう 1 つ用意して手作業で同期するのではなく、`computed` で導出します。
+
+~~~tsx
+import { computed, signal } from "@takazudo/zfb/zudo-react";
+
+function TodoCount() {
+  const items = signal<readonly string[]>([]);
+  const count = computed(() => items.value.length);
+  return (
+    <button on:click={() => { items.value = [...items.value, "New item"]; }}>
+      {count} items
+    </button>
+  );
+}
+~~~
+
+親が後で変更する可能性のある prop は signal として渡し、型でもそれを示します（`ReadonlySignal<string>`）。通常の値として型付けされた prop は、そのインスタンスが存在する間は固定です。
+
+`computed` はライブな導出を表します。再レンダリングが発生しないため、レンダリングのキャッシュではありません。セットアップ中に作ったクロージャーはすでに安定しているので、メモ化のラッパーが果たす役割はありません。
+
+## 状態の所有者を決める
+
+signal、リスナー、タイマー、購読にはそれぞれ所有者があり、所有者が生存期間を決めます。コードを書く前に所有者を決めてください。
+
+| 生存期間 | 状態を作る場所 | 解放される時点 |
+| --- | --- | --- |
+| コンポーネントの 1 インスタンス | そのコンポーネントのセットアップ中 | スコープが破棄されたとき |
+| `Show` の 1 つの分岐、または `For` の 1 項目 | 分岐または項目のファクトリ内 | 分岐が切り替わったとき、またはキーがなくなったとき |
+| ページ全体。複数の島で共有 | ブラウザ用コードのモジュールレベルの signal | 解放されない。クライアントルーターによる遷移をまたいで残り、ページ全体を読み込み直すまで保持される |
+| サーバーの 1 リクエスト | そのリクエストのレンダリング内 | レンダリングが終わったとき |
+
+サーバーのモジュールレベルの状態は、そのプロセスまたは isolate が処理するすべてのリクエストで共有されます。リクエストのデータを書き込まないでください。ブラウザでは、ページ上のすべての島が 1 つのランタイムのコピーで動くため、モジュールレベルの signal は島の間でライブな状態を共有する正当な方法です。
+
+~~~ts
+// cart-state.ts
+import { signal } from "@takazudo/zfb/zudo-react";
+
+export const cartCount = signal(0);
+~~~
+
+このような signal には、イベントハンドラーまたは有効化から書き込みます。サーバーレンダリング中には書き込みません。島はそれぞれ異なるタイミング（`load`、`idle`、`visible`、`media`）でハイドレートされるため、後からセットアップされる島が動く時点で、共有 signal がすでに変わっている可能性があります。そのセットアップから共有 signal を直接レンダリングすると、島のテキストがサーバーの出力と食い違うことがあります。ローカルの signal をサーバーと同じ値で作り、`onActivate` または `effect` で共有 signal の値を反映してください。[外部ストアを接続する](#外部ストアを接続する)の `fromStore` と同じ形です。1 つのツリー内では、状態を props で渡します。親が状態オブジェクトを作り、子へ明示的に渡せます。状態を探し出すための context はありません。
+
+## ブラウザの処理は有効化で行う
+
+セットアップはサーバーで実行され、ハイドレーション時にブラウザでもう一度実行されます。両方が同じ出力を生成する必要があります。セットアップ中に `localStorage`、`matchMedia`、URL、要素のサイズを読むと出力が食い違い、テキストが一致しない島は有効化されません。
+
+- サーバーでも生成できる決定的な値から始めます。
+- ブラウザの値は `onActivate` で読み、そこで signal に代入します。
+- 購読やリスナーのように一度だけ行う処理には `onActivate` を使います。
+- signal の変化に合わせて繰り返す処理には `effect` を使います。
+- どちらの場合も、開始したリスナー、タイマー、observer、購読のすべてについてクリーンアップを返します。
+
+一連の流れは[テーマ切り替えの例](./coming-from-preact-hooks.mdx#一連の移行例)で確認できます。
+
+## 非同期処理は実行ごとにキャンセルする
+
+スコープの `abortSignal` は、スコープが破棄されたときに abort されます。effect が再実行されたときには abort されません。新しい入力のたびにリクエストを開始する effect には、独自のキャンセル処理が必要です。これがないと、遅れて届いた古いレスポンスが新しい結果を上書きする可能性があります。
+
+~~~tsx
+import type { ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import { computed, For, getScope, Show, signal } from "@takazudo/zfb/zudo-react";
+
+type Result = { id: string; title: string };
+type SearchState =
+  | { status: "idle" | "loading" | "error" }
+  | { status: "ready"; items: readonly Result[] };
+
+function SearchResults({ query }: { query: ReadonlySignal<string> }) {
+  const state = signal<SearchState>({ status: "idle" });
+
+  getScope().effect(() => {
+    const text = query.value;
+    if (text === "") {
+      state.value = { status: "idle" };
+      return;
+    }
+    const controller = new AbortController();
+    state.value = { status: "loading" };
+    fetch(`/api/search?q=${encodeURIComponent(text)}`, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((items: Result[]) => {
+        if (!controller.signal.aborted) state.value = { status: "ready", items };
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) state.value = { status: "error" };
+      });
+    return () => controller.abort();
+  });
+
+  const items = computed(() => {
+    const current = state.value;
+    return current.status === "ready" ? current.items : [];
+  });
+  const loading = computed(() => state.value.status === "loading");
+
+  return (
+    <section>
+      <Show when={loading}>{() => <p>Searching</p>}</Show>
+      <ul>
+        <For each={items} by={(item) => item.id}>
+          {(item) => {
+            const title = computed(() => item.value.title);
+            return <li>{title}</li>;
+          }}
+        </For>
+      </ul>
+    </section>
+  );
+}
+~~~
+
+effect のクリーンアップは、再実行の前と破棄時に実行されます。そのため、実行ごとに 1 つの controller を用意すれば、古いレスポンスと破棄済みスコープの両方に対応できます。レンダリングは中断されないため、待機中、エラー、完了は明示的な状態として持ちます。`For` のキーは一意である必要があるため、リストは結果の id をキーにしています。イベントハンドラーから開始したリクエストはランタイムによって再実行されません。この場合はスコープの `abortSignal` で破棄に対応できます。[データを取得するイベントハンドラー](./coming-from-preact-hooks.mdx#移行パターン-データを取得するイベントハンドラー)を参照してください。
+
+パターンはこれですべてです。これを何度も使うプロジェクトは、必要なキャッシュ、リトライ、重複排除の規則とあわせて、独自の関数にまとめられます。それらの規則をランタイムが決めることはありません。
+
+## 外部ストアを接続する
+
+「現在の値を読む」と「変更を購読する」を提供するコントローラー、サードパーティのストア、ブラウザ API は、小さなセットアップ関数でランタイムに接続できます。これが `useSyncExternalStore` の代わりになります。
+
+~~~ts
+import type { ReadonlySignal, Scope } from "@takazudo/zfb/zudo-react";
+import { signal } from "@takazudo/zfb/zudo-react";
+
+interface ExternalStore<T> {
+  get(): T;
+  subscribe(listener: () => void): () => void;
+}
+
+function fromStore<T>(scope: Scope, store: ExternalStore<T>, initial: T): ReadonlySignal<T> {
+  const value = signal(initial);
+  scope.onActivate(() => {
+    value.value = store.get();
+    return store.subscribe(() => { value.value = store.get(); });
+  });
+  return value;
+}
+~~~
+
+~~~tsx
+import { getScope } from "@takazudo/zfb/zudo-react";
+
+function CartBadge({ store }: { store: ExternalStore<number> }) {
+  const count = fromStore(getScope(), store, 0);
+  return <span>{count}</span>;
+}
+~~~
+
+`initial` はサーバーがレンダリングした値です。セットアップから有効化までの間の変更を取りこぼさないよう、有効化時にストアを読み直します。購読はスコープとともに終了します。`ReadonlySignal` を返すことで、型の上では書き込めるのがストアだけになります。
+
+アダプターの形は、正当な理由で異なります。サーバー用のスナップショットを自分で提供するストアもあれば、不要な更新を避けるために代入前のフィールド比較が必要なストアもあります。この違いはストアの性質から生じます。アダプターをアプリケーション側に置くのはそのためです。
+
+## ダイアログとオーバーレイはプラットフォームの機能で作る
+
+portal はありません。ネイティブの `dialog` 要素を使います。モーダルとして開くと、要素がツリーのどこにあってもブラウザが最上位レイヤーに配置します。開閉状態は親が所有する signal に持ち、effect で要素をその状態に合わせます。
+
+~~~tsx
+import type { ReadonlySignal, Ref } from "@takazudo/zfb/zudo-react";
+import { getScope, signal } from "@takazudo/zfb/zudo-react";
+
+function ConfirmDialog({ open, onClose }: { open: ReadonlySignal<boolean>; onClose: () => void }) {
+  const dialog: Ref<HTMLDialogElement> = { current: null };
+
+  getScope().effect(() => {
+    const shouldOpen = open.value;
+    const element = dialog.current;
+    if (element === null) return;
+    if (shouldOpen && !element.open) element.showModal();
+    if (!shouldOpen && element.open) element.close();
+  });
+
+  return (
+    <dialog ref={dialog} on:close={onClose}>
+      <p>Delete this item?</p>
+      <form method="dialog">
+        <button>Close</button>
+      </form>
+    </dialog>
+  );
+}
+
+function Page() {
+  const open = signal(false);
+  return (
+    <main>
+      <button on:click={() => { open.value = true; }}>Delete</button>
+      <ConfirmDialog open={open} onClose={() => { open.value = false; }} />
+    </main>
+  );
+}
+~~~
+
+effect は、読み取りが追跡されるよう最初に `open.value` を読みます。ネイティブの `close` イベントが Escape キーやフォームによる終了を所有者に伝えるため、signal と要素の状態が一致します。フォーカスの扱い、スクロールのロック、終了アニメーションはアプリケーションの判断であり、同じ方法で作れます。ダイアログが存在する間だけサブツリーを持たせたい場合は、内容を `Show` で囲みます。
+
+島のラッパーの外にレンダリングする必要がある UI では、ホストが所有する 2 つ目のルートを mount し、signal を props として渡せます。[自分で所有するホストから mount する](./hydration.mdx#自分で所有するホストから-mount-する)を参照してください。
+
+## 抽象化は意図して追加する
+
+ヘルパーは通常の関数です。スコープと必要な signal を受け取り、処理を登録し、signal やクロージャーを返します。[カスタム hook は通常の関数になる](./coming-from-preact-hooks.mdx#カスタム-hook-は通常の関数になる)を参照してください。`use` という接頭辞は命名上の選択で、ランタイム上の意味はありません。呼び出し順の規則もありません。
+
+- 新しく書く前に、プロジェクト内の既存のヘルパーを探します。同じストアに対するアダプターが 2 つあると、1 つの場合より保守が難しくなります。
+- 責務が 1 つで、変更理由が 1 つで、単独でテストできるときに切り出します。見た目が似ていても変更理由が異なる 2 つのコードは、分けたままにするほうが適切です。
+- リアクティビティが不要なロジックは純粋な関数のままにします。テストにランタイムは必要ありません。
+- サードパーティのライブラリは 1 つのモジュールで包み、ライフサイクルとスコープの接続を 1 か所にまとめます。
+
+何かが足りないと感じたときは、どのレイヤーに不足があるのかを見分けます。
+
+- signal、スコープ、領域、DOM で書ける挙動であれば、**アプリケーションの抽象化が不足**しています。プロジェクト内に書くか、レシピやライブラリを使います。複数のプロジェクトが同じものを必要としていることは、レシピを共有したりライブラリを公開したりする理由になります。それだけではランタイムに追加する理由になりません。
+- 公開 API ではまったく表現できない挙動、またはランタイムが文書化された契約と矛盾する挙動であれば、**ランタイムに不足**があります。最小の再現例を添えて zfb のリポジトリに報告してください。非公開の import で回避しないでください。
+
+## 持ち込まない習慣
+
+以下のパターンは、コンポーネントが再実行されるモデルに由来します。zudo-react では不要か、正しく動きません。
+
+| 習慣 | 持ち込めない理由 |
+| --- | --- |
+| 値やハンドラーをメモ化で包む | セットアップは一度だけ実行されます。レンダリング間でキャッシュするものがありません。 |
+| 隠れた呼び出し順の登録に依存する、hook に似せた `use*` を書く | ヘルパーはスコープを受け取る通常の関数です。 |
+| 表示のために JSX 内で `signal.value` を読む | それはスナップショットです。signal を渡します。 |
+| スナップショットに対する `&&` や三項演算子で分岐する | 分岐は一度だけ選ばれます。`Show` を使うか、`hidden` を signal にバインドします。 |
+| 変化するリストをスナップショットの `array.map` でレンダリングする | リストは一度だけ作られます。安定したキーを指定した `For` を使います。 |
+| prop をローカルの状態にコピーし、effect で同期する | signal を渡すか、`computed` で導出します。 |
+| ほかの signal から値を計算するために effect を使う | それは導出です。`computed` を使います。 |
+| props を渡す手間を省くために context を求める | props を渡すか、所有者が明確なモジュールレベルの signal を共有します。 |
+| `key` で再マウントを強制する | 1 項目のキー付き `For` を使います。[キーで再マウント](./coming-from-preact-hooks.mdx#移行パターン-キーで再マウント)を参照してください。 |
+
+## 仕上げ前の確認
+
+島を書いたのが人でも AI エージェントでも使える、短い確認項目です。
+
+1. 各 signal は、セットアップ後に変化する値を持っていますか。定数や `computed` にできるものはありませんか。
+2. JSX の動的な位置はすべて、`.value` の読み取りではなく signal を受け取っていますか。
+3. セットアップでブラウザの値を読んでいませんか。サーバーとクライアントは同じ出力から始まりますか。
+4. すべてのリスナー、タイマー、observer、購読にクリーンアップがありますか。
+5. 非同期処理は、破棄時と再実行時の両方について、書き込む前にキャンセルを確認していますか。
+6. 共有される状態はそれぞれ 1 つの明確な場所が所有していますか。サーバーのモジュール状態にリクエストのデータを入れていませんか。
+7. 当てはまる既存のプロジェクト内ヘルパーを再利用しましたか。
+8. 実際の島をハイドレートして更新を確認するテストはありますか。[テスト](./testing.mdx)を参照してください。
+
+## 関連ページ
+
+- [概要](./overview.mdx)
+- [リアクティビティ](./reactivity.mdx)
+- [スコープとライフサイクル](./scopes-and-lifecycle.mdx)
+- [Preact hooks からの移行](./coming-from-preact-hooks.mdx)
+- [設計哲学](../architecture/design-philosophy.mdx)
+- [レシピ](../recipes/index.mdx)

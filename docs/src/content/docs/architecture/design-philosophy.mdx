@@ -56,6 +56,12 @@ built on zfb would do this differently, it's not engine."` If there is any
 legitimate reason two downstream frameworks would make different choices, the
 feature does not belong in zfb's surface area. It belongs in the frameworks.
 
+The same principle shapes zudo-react, the JSX runtime. It owns the reactive
+graph, scope lifecycle, server rendering and hydration, and leaves data
+fetching, store conventions, dialogs and component libraries to applications,
+recipes and libraries built on its primitives. See
+[Small on purpose](../zudo-react/overview.mdx#small-on-purpose).
+
 ## Recipes over plugins in the AI era
 
 Before LLMs were part of every workflow, the recipe vs. plugin choice had a
@@ -98,6 +104,12 @@ recipe has been written by hand in three different zfb consumer projects."` One
 project's convenience is a recipe. Three independent projects converging on the
 same solution is evidence of a universal need. At that point, and only at that
 point, the extraction into a plugin API earns its maintenance cost.
+
+Three consumers is a necessary condition, not a sufficient one. A pattern that can be built entirely on
+public primitives can also be shared as a recipe or published as a library,
+and a library keeps real advantages: one place to fix a bug, to review
+security-sensitive code, or to get accessibility right. Promotion into the
+engine or the runtime is reserved for what cannot be built outside it.
 
 ## The opt-in extras catalog
 

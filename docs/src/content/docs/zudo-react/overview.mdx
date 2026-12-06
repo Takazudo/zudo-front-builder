@@ -10,6 +10,14 @@ zudo-react is the JSX runtime shipped inside **@takazudo/zfb**. It gives compone
 
 The runtime is not a React or Preact compatibility layer. It has no hooks, context, portals, class components, or general tree reconciliation. JSX describes work for zudo-react; it does not make the runtime behave like React.
 
+## Small on purpose
+
+The core entry is short: `signal`, `computed`, `batch`, `flush`, `getScope`, `Show`, `For`, `ErrorBoundary`, and the JSX helpers. The server, client and testing entries each add a few functions. That is the intended finished shape, not an early stage of a larger framework. The runtime owns the parts an application cannot build for itself: the reactive graph, scope ownership and cleanup, server output, and fail-closed hydration. Data fetching, store conventions, form state management, dialogs, component libraries and hook-compatible APIs are left to the application, to recipes, or to libraries built on the public primitives.
+
+Two reasons support this. First, upper-layer choices differ between projects, and a choice built into the runtime becomes a contract every project carries. This is the same test zfb applies to its engine in [Design Philosophy](../architecture/design-philosophy.mdx). Second, much application code is now written with AI assistance, which lowers the cost of writing a small, project-specific abstraction from an explanation. Convenience APIs that exist mainly to save typing are worth less under that assumption, and a short, exact contract is easier for a person or an agent to hold in full. This is a design intent; zfb has not measured generated-code quality.
+
+The runtime matures through correctness, stability, performance, specification clarity and verification, not through a growing export list. [Application patterns](./application-patterns.mdx) shows how to build the upper layers and how to tell a contract rule from a recommendation.
+
 ## Configure JSX
 
 Install a zfb package version that includes zudo-react. `zfb build` and `zfb dev` compile page, component, and island JSX with the automatic transform and the fixed import source `@takazudo/zfb/zudo-react`, even when the project has no `tsconfig.json`; they ignore `jsx` and `jsxImportSource` in the project's `tsconfig.json`. A per-file `@jsxImportSource` pragma can override the build transform for that file, but a React or Preact pragma does not add support for those renderers. Set the following options in `tsconfig.json` so `zfb check`, editors, and TypeScript checks of test files use the same runtime's JSX types. Configure test-runner transforms separately in the runner's config.
@@ -91,5 +99,6 @@ The remaining pages cover JSX descriptions, reactive updates, scopes, server ren
 
 - [Components and JSX](./components-and-jsx.mdx)
 - [Reactivity](./reactivity.mdx)
+- [Application patterns](./application-patterns.mdx)
 - [Coming from Preact hooks](./coming-from-preact-hooks.mdx)
 - [Islands](../architecture/islands.mdx)
