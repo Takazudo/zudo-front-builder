@@ -80,7 +80,9 @@ name: $SKILL_NAME
 description: >-
   Search and reference documentation from the zfb (zudo-front-builder) project.
   Use when answering questions about zfb features, CLI usage, configuration,
-  content collections, routing, build pipeline, or architecture decisions.
+  content collections, routing, build pipeline, or architecture decisions, and
+  when writing or reviewing zudo-react components and islands (signals, scopes,
+  hydration, external stores, async data, dialogs, moving from Preact hooks).
 user-invocable: true
 argument-hint: "[-u|--update] [topic keyword, e.g., 'routing', 'build-pipeline', 'content-collections']"
 ---
@@ -104,8 +106,12 @@ Strip the flag from the remaining argument to get the topic keyword.
 1. Find the relevant article(s) from the \`docs/\` directory based on the topic
 2. Read ONLY the specific article(s) you need — do NOT load all articles at once
 3. For architecture questions, look under \`docs/architecture/\` for the relevant page
-4. Apply the information from the article when answering the user's question
-5. Mention the source article path so the user can find it for further reading
+4. For zudo-react implementation decisions, start at
+   \`docs/zudo-react/application-patterns.mdx\`. It separates contract rules from
+   recommendations and links to the page that defines each rule. Follow those
+   links instead of relying on React or Preact habits
+5. Apply the information from the article when answering the user's question
+6. Mention the source article path so the user can find it for further reading
 
 ## Update Mode (\`-u\` / \`--update\`)
 
@@ -129,7 +135,7 @@ The user has new information and wants to add or update documentation in this re
 5. **Update Japanese docs**: Create or update the corresponding file under
    \`docs-ja/\` mirroring the English directory structure. Keep code blocks and
    diagrams identical — only translate surrounding prose.
-6. **Format**: Run \`pnpm format:md\` inside \`docs/\` to format the changed files.
+6. **Format**: From the repo root, run \`pnpm format:mdx\` to format changed Markdown/MDX files.
 7. **Verify**: Run \`pnpm build\` inside \`docs/\` to confirm the site builds correctly.
 
 ## Documentation Structure

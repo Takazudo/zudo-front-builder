@@ -36,7 +36,8 @@ The first paragraph keeps the number that was read while setup ran. The second r
 | useEffect | With an empty dependency list, use getScope().onActivate for browser startup and synchronous cleanup. With dependencies, use getScope().effect to track signal reads and rerun after committed updates. | [Scopes and lifecycle](./scopes-and-lifecycle.mdx), [Reactivity](./reactivity.mdx) |
 | useRef for a DOM element | Pass a Ref object with a current field. The runtime assigns it before activation callbacks. | [Components and JSX](./components-and-jsx.mdx), [Scopes and lifecycle](./scopes-and-lifecycle.mdx) |
 | useMemo | Use computed for a value derived from signals. A value that does not depend on signals can be calculated once during setup. | [Reactivity](./reactivity.mdx) |
-| useCallback | No replacement is needed for stabilizing a closure: setup creates the closure once for that instance. | [Components and JSX](./components-and-jsx.mdx) |
+| useCallback, memo | No replacement is needed for stabilizing a closure or skipping a render: setup creates the closure once for that instance, and nothing re-renders. | [Components and JSX](./components-and-jsx.mdx) |
+| useSyncExternalStore | Write a setup function that subscribes in activation and returns a readonly signal. | [Connect an external store](./application-patterns.mdx#connect-an-external-store) |
 
 An activation callback is for one browser startup, not a render-time effect. A scope effect tracks reads made by the callback; before it reruns, its prior cleanup runs, and its first run follows activation and DOM commit. Both forms are browser-only. If setup needs browser storage, media queries, or another browser API, read it from an activation callback rather than setup so server output and hydration setup start from the same deterministic values. The lifecycle guide covers cleanup and activation order.
 
@@ -398,7 +399,7 @@ function ConnectionStatus() {
 }
 ~~~
 
-getScope is valid during synchronous setup and returns the current owner. Passing it explicitly makes resource ownership visible; a direct helper call during setup shares that same owner and creates no scope of its own. The helper may return computed values, closures, or other ordinary values. See [Scopes and lifecycle](./scopes-and-lifecycle.mdx) and [Reactivity](./reactivity.mdx).
+getScope is valid during synchronous setup and returns the current owner. Passing it explicitly makes resource ownership visible; a direct helper call during setup shares that same owner and creates no scope of its own. The helper may return computed values, closures, or other ordinary values. See [Scopes and lifecycle](./scopes-and-lifecycle.mdx) and [Reactivity](./reactivity.mdx). For when to add such a helper, and for stores, async data and dialogs, see [Application patterns](./application-patterns.mdx).
 
 ## Local error recovery
 
@@ -411,7 +412,7 @@ Hydration recreates the boundary interior even when server and client agree. Sur
 | Preact or React feature | Use instead |
 | --- | --- |
 | Context | Within one runtime tree, pass explicit props, including a signal when several descendants need the same live value. Create request-specific state within the rendered tree. |
-| Portals | Keep the description in its normal owned tree. For dialog-like UI, use the native dialog element and its browser behavior. There is no general DOM teleport. |
+| Portals | Keep the description in its normal owned tree. For dialog-like UI, use the native dialog element and its browser behavior; see [Build dialogs and overlays from the platform](./application-patterns.mdx#build-dialogs-and-overlays-from-the-platform). There is no general DOM teleport. |
 | forwardRef | Pass a Ref object as an ordinary typed prop when a child needs to expose an element. |
 | Suspense and lazy components | Nested promises do not suspend rendering. Start dynamic import from an event handler or browser activation callback, track pending/error state explicitly, and render the resulting state with ordinary bindings or a conditional region. |
 | Class components | Use synchronous function components that create descriptions. Component setup owns its signals and registered work. |

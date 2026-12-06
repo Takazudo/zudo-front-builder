@@ -16,6 +16,15 @@ Either way, a page here is:
 - Written as an explanation, not a code dump — the _why_ matters as much as the _how_
 - Anchored to a specific zfb version range, so you know what state of the engine it assumes
 
+A recipe is knowledge, not a dependency. It explains one way to solve a problem
+with the documented primitives, and the resulting code lives in your project,
+where you and your tools can read and change it. That is deliberate; see
+[Design Philosophy](../architecture/design-philosophy.mdx#recipes-over-plugins-in-the-ai-era).
+A library remains the better choice when several projects need one shared,
+centrally fixed implementation. For patterns inside zudo-react components, such
+as external stores, async data and dialogs, see
+[Application patterns](../zudo-react/application-patterns.mdx).
+
 The nine ordinary external example repositories pin their ZFB packages to
 **6.0.1** and declare **Node.js >=24.0.0** (manifests checked at the immutable
 commits linked on each recipe, 2026-11-11). Their pnpm and Wrangler versions

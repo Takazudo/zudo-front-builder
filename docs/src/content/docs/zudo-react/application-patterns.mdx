@@ -1,0 +1,289 @@
+---
+title: Application patterns
+description: "Decide what belongs in a signal, a scope, a plain function, a recipe or a library when you build on zudo-react's small runtime."
+sidebar_position: 9.5
+---
+
+## What the runtime leaves to you
+
+zudo-react provides execution mechanics: signals and computed values, scopes that own effects and cleanup, server rendering, hydration, and the explicit `Show`, `For` and `ErrorBoundary` regions. It does not provide a data-fetching layer, a store convention, form state management beyond the [model bindings](./forms.mdx), a component library, dialog management, or hook aliases. These are omitted on purpose. See [Small on purpose](./overview.mdx#small-on-purpose) for the reasoning.
+
+When an application needs one of these, it has three places to put it:
+
+| Where it lives | What it is | Example |
+| --- | --- | --- |
+| Your project | Ordinary functions and modules written on the public primitives | A setup function that connects one store to a signal |
+| A recipe | An explanation of one approach that you adapt to your project | [Recipes](../recipes/index.mdx) |
+| A library | A shared implementation with its own maintenance and release cycle | A validated accessibility widget, a data client |
+
+A library is the right choice when a central fix matters, as with security-sensitive code, accessibility behavior that is hard to get right, or logic several projects must keep identical. A UI framework built on zudo-react is equally valid. What stays out is the assumption that these decisions belong inside the runtime.
+
+## Rules and recommendations
+
+This page mixes two kinds of statement. They carry different weight.
+
+The runtime enforces its **contract**. Breaking it throws, reports a diagnostic, or leaves an island inert. The rest of this page is **recommendation**: defaults that fit the execution model, which a project may override for a stated reason.
+
+| Contract rule | Defined in |
+| --- | --- |
+| A component function runs once for each instance. Later changes reach the DOM only through signals passed to bindings. | [Overview](./overview.mdx#a-component-runs-once) |
+| Reading `.value` takes a snapshot. Passing the signal creates a live binding. | [Reactivity](./reactivity.mdx#keep-snapshots-distinct-from-bindings) |
+| Mutating an object in place does not notify. Assign a new value. | [Reactivity](./reactivity.mdx#writable-and-readonly-values) |
+| `getScope` and scope registration are valid only during synchronous setup. No owner survives an `await`. | [Scopes and lifecycle](./scopes-and-lifecycle.mdx#get-the-current-owner) |
+| Activation callbacks and effects run only in the browser. Cleanup is synchronous. | [Scopes and lifecycle](./scopes-and-lifecycle.mdx#separate-setup-from-activation) |
+| Server output and the client's setup must agree. A mismatch leaves the island inert. | [Hydration](./hydration.mdx#mismatches-fail-closed) |
+| Island props cross the boundary as JSON data only. | [Server rendering](./server-rendering.mdx#props-use-json-transport) |
+
+## Signals are for values that change
+
+Use plain JavaScript first. A value computed from props that never change needs no signal and no `computed`: setup runs once, so a local constant is already stable.
+
+~~~tsx
+function PriceTag({ amount, currency }: { amount: number; currency: string }) {
+  const label = new Intl.NumberFormat("en", { style: "currency", currency }).format(amount);
+  return <span class="price">{label}</span>;
+}
+~~~
+
+Create a signal when something on the page must update after setup. Derive from it with `computed` instead of keeping a second writable signal in step by hand:
+
+~~~tsx
+import { computed, signal } from "@takazudo/zfb/zudo-react";
+
+function TodoCount() {
+  const items = signal<readonly string[]>([]);
+  const count = computed(() => items.value.length);
+  return (
+    <button on:click={() => { items.value = [...items.value, "New item"]; }}>
+      {count} items
+    </button>
+  );
+}
+~~~
+
+A prop that the parent may change later is passed as a signal, and its type says so (`ReadonlySignal<string>`). A prop typed as a plain value is fixed for the life of that instance.
+
+`computed` expresses a live derivation. It is not a render cache, because nothing re-renders. Closures created during setup are already stable, so memoization wrappers have nothing to do here.
+
+## Decide who owns each piece of state
+
+Every signal, listener, timer and subscription has an owner that determines its lifetime. Name that owner before writing the code.
+
+| Lifetime | Where the state is created | Released |
+| --- | --- | --- |
+| One component instance | During that component's setup | When its scope is disposed |
+| One `Show` branch or `For` item | Inside the branch or item factory | When the branch switches or the key leaves |
+| The page, shared by several islands | A module-level signal in browser code | Never, until the page unloads |
+| One server request | Inside the render for that request | When the render ends |
+
+Module-level state on the server is shared by every request the process or isolate handles. Do not write request data into it. In the browser, a module-level signal is a legitimate way to share live state between islands, because all islands on a page run on one copy of the runtime:
+
+~~~ts
+// cart-state.ts
+import { signal } from "@takazudo/zfb/zudo-react";
+
+export const cartCount = signal(0);
+~~~
+
+Keep such a signal at a deterministic initial value during server rendering and hydration, and write it from event handlers or activation. Within one tree, pass state through props. A parent can create a state object and hand it to its children explicitly; there is no context to look it up from.
+
+## Put browser work in activation
+
+Setup runs on the server and again in the browser during hydration, and both runs must produce the same output. Reading `localStorage`, `matchMedia`, the URL or element sizes during setup makes them differ, and a text mismatch leaves the island inert.
+
+- Start from a deterministic value that the server can also produce.
+- Read the browser in `onActivate` and assign the signal there.
+- Use `onActivate` for work that happens once, such as a subscription or a listener.
+- Use `effect` when the work must repeat as signals change.
+- Return a cleanup from either one for every listener, timer, observer and subscription it starts.
+
+The [theme toggle example](./coming-from-preact-hooks.mdx#a-worked-example) shows the complete sequence.
+
+## Cancel async work per run
+
+The scope's `abortSignal` aborts when the scope is disposed. It does not abort when an effect reruns. An effect that starts a request for each new input needs its own cancellation, or a slow earlier response can overwrite a newer one.
+
+~~~tsx
+import type { ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import { computed, For, getScope, Show, signal } from "@takazudo/zfb/zudo-react";
+
+type SearchState =
+  | { status: "idle" | "loading" | "error" }
+  | { status: "ready"; items: readonly string[] };
+
+function SearchResults({ query }: { query: ReadonlySignal<string> }) {
+  const state = signal<SearchState>({ status: "idle" });
+
+  getScope().effect(() => {
+    const text = query.value;
+    if (text === "") {
+      state.value = { status: "idle" };
+      return;
+    }
+    const controller = new AbortController();
+    state.value = { status: "loading" };
+    fetch(`/api/search?q=${encodeURIComponent(text)}`, { signal: controller.signal })
+      .then((response) => response.json())
+      .then((items: string[]) => {
+        if (!controller.signal.aborted) state.value = { status: "ready", items };
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) state.value = { status: "error" };
+      });
+    return () => controller.abort();
+  });
+
+  const items = computed(() => {
+    const current = state.value;
+    return current.status === "ready" ? current.items : [];
+  });
+  const loading = computed(() => state.value.status === "loading");
+
+  return (
+    <section>
+      <Show when={loading}>{() => <p>Searching</p>}</Show>
+      <ul>
+        <For each={items} by={(item) => item}>
+          {(item) => <li>{item}</li>}
+        </For>
+      </ul>
+    </section>
+  );
+}
+~~~
+
+The effect's cleanup runs before each rerun and at disposal, so one controller per run covers both the stale response and the disposed scope. Pending, error and ready are explicit state because rendering does not suspend. A request started from an event handler is not rerun by the runtime; there the scope's `abortSignal` covers disposal, as in [An event handler that fetches](./coming-from-preact-hooks.mdx#patterns-an-event-handler-that-fetches).
+
+This is the whole pattern. A project that repeats it often can wrap it in its own function, with the caching, retry and deduplication rules that project needs. The runtime does not choose those rules.
+
+## Connect an external store
+
+A controller, a third-party store or a browser API that offers "read the current value" and "subscribe to changes" connects to the runtime through a small setup function. It replaces `useSyncExternalStore`.
+
+~~~ts
+import type { ReadonlySignal, Scope } from "@takazudo/zfb/zudo-react";
+import { signal } from "@takazudo/zfb/zudo-react";
+
+interface ExternalStore<T> {
+  get(): T;
+  subscribe(listener: () => void): () => void;
+}
+
+function fromStore<T>(scope: Scope, store: ExternalStore<T>, initial: T): ReadonlySignal<T> {
+  const value = signal(initial);
+  scope.onActivate(() => {
+    value.value = store.get();
+    return store.subscribe(() => { value.value = store.get(); });
+  });
+  return value;
+}
+~~~
+
+~~~tsx
+import { getScope } from "@takazudo/zfb/zudo-react";
+
+function CartBadge({ store }: { store: ExternalStore<number> }) {
+  const count = fromStore(getScope(), store, 0);
+  return <span>{count}</span>;
+}
+~~~
+
+`initial` is the value the server rendered. The store is read again at activation so a change between setup and activation is not lost, and the subscription ends with the scope. Returning a `ReadonlySignal` keeps the store as the only writer.
+
+Projects that use zudo-react have written this adapter in different ways: one takes an optional server snapshot from the store, another compares fields before assigning to avoid redundant updates. Those differences come from the stores, which is why the adapter lives in the application.
+
+## Build dialogs and overlays from the platform
+
+There are no portals. Use the native `dialog` element, whose modal form the browser places in the top layer wherever the element sits in the tree. Keep the open state in a signal owned by the parent, and let an effect move the element to match.
+
+~~~tsx
+import type { ReadonlySignal, Ref } from "@takazudo/zfb/zudo-react";
+import { getScope, signal } from "@takazudo/zfb/zudo-react";
+
+function ConfirmDialog({ open, onClose }: { open: ReadonlySignal<boolean>; onClose: () => void }) {
+  const dialog: Ref<HTMLDialogElement> = { current: null };
+
+  getScope().effect(() => {
+    const shouldOpen = open.value;
+    const element = dialog.current;
+    if (element === null) return;
+    if (shouldOpen && !element.open) element.showModal();
+    if (!shouldOpen && element.open) element.close();
+  });
+
+  return (
+    <dialog ref={dialog} on:close={onClose}>
+      <p>Delete this item?</p>
+      <form method="dialog">
+        <button>Close</button>
+      </form>
+    </dialog>
+  );
+}
+
+function Page() {
+  const open = signal(false);
+  return (
+    <main>
+      <button on:click={() => { open.value = true; }}>Delete</button>
+      <ConfirmDialog open={open} onClose={() => { open.value = false; }} />
+    </main>
+  );
+}
+~~~
+
+The effect reads `open.value` before anything else so that the read is tracked. The native `close` event reports Escape and form dismissal back to the owner, which keeps the signal and the element in agreement. Focus handling, scroll locking and exit animation are application decisions built the same way. Wrap the content in `Show` when its subtree should exist only while the dialog is present.
+
+For UI that must render outside the island's wrapper, a host can mount a second root that it owns and pass signals to it as props. See [Mount from a host you own](./hydration.mdx#mount-from-a-host-you-own).
+
+## Add abstractions deliberately
+
+A helper is an ordinary function. It takes a scope and the signals it needs, registers its work, and returns signals or closures; see [Custom hooks become functions](./coming-from-preact-hooks.mdx#custom-hooks-become-functions). A `use` prefix is a naming choice with no runtime meaning: there is no call-order rule.
+
+- Look for an existing helper in the project before writing a new one. Two adapters for the same store are harder to maintain than one.
+- Extract when the code has one responsibility, one reason to change, and can be tested alone. Two similar-looking blocks with different reasons to change are better left separate.
+- Keep logic that needs no reactivity as pure functions. They need no runtime to test.
+- Wrap a third-party library behind one module so that its lifecycle is connected to scopes in one place.
+
+When something feels missing, identify which layer lacks it:
+
+- **The application lacks an abstraction** if the behavior can be written with signals, scopes, regions and the DOM. Write it in the project, or use a recipe or library. That several projects need the same thing is a reason to share a recipe or publish a library. It is not by itself a reason to add it to the runtime.
+- **The runtime has a gap** if the behavior cannot be expressed on the public API at all, or the runtime contradicts its documented contract. Report that upstream with a minimal reproduction; do not work around it with private imports.
+
+## Habits to leave behind
+
+These patterns come from a model where components re-run. Here they are unnecessary or incorrect.
+
+| Habit | Why it does not carry over |
+| --- | --- |
+| Wrapping values and handlers in memoization | Setup runs once; there is nothing to cache between renders. |
+| Writing `use*` hook look-alikes over a hidden call-order registry | Helpers are plain functions that receive a scope. |
+| Reading `signal.value` in JSX to display it | That is a snapshot. Pass the signal. |
+| Branching with `&&` or a ternary on a snapshot | The branch is chosen once. Use `Show`, or bind `hidden` to a signal. |
+| Rendering a changing list with `array.map` on a snapshot | The list is built once. Use `For` with a stable key. |
+| Copying a prop into local state and syncing it in an effect | Pass a signal down, or derive with `computed`. |
+| Using an effect to compute a value from other signals | That is a derivation. Use `computed`. |
+| Reaching for context to avoid passing props | Pass props, or share a module-level signal with a clear owner. |
+| Forcing a remount with `key` | Use a one-item keyed `For`; see [Remount with key](./coming-from-preact-hooks.mdx#patterns-remount-with-key). |
+
+## Check before you finish
+
+A short review for an island, whether a person or an AI agent wrote it:
+
+1. Does each signal hold a value that changes after setup? Could any be a constant or a `computed`?
+2. Does every dynamic position in JSX receive a signal, not a `.value` read?
+3. Is setup free of browser reads, so that server and client start from the same output?
+4. Does every listener, timer, observer and subscription have a cleanup?
+5. Does async work check cancellation before writing, both on disposal and on rerun?
+6. Is each piece of shared state owned by one named place, and is server module state free of request data?
+7. Was an existing project helper reused where one fits?
+8. Is there a test that hydrates the real island and exercises an update? See [Testing](./testing.mdx).
+
+## See also
+
+- [Overview](./overview.mdx)
+- [Reactivity](./reactivity.mdx)
+- [Scopes and lifecycle](./scopes-and-lifecycle.mdx)
+- [Coming from Preact hooks](./coming-from-preact-hooks.mdx)
+- [Design Philosophy](../architecture/design-philosophy.mdx)
+- [Recipes](../recipes/index.mdx)
