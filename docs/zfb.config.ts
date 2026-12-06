@@ -32,7 +32,7 @@ export default defineConfig(
     headerBrand: { icon: "/img/brand/zfb-symbol-small.svg" },
     home: {
       wide: true,
-      introMarkdown: `zfb is a frontend build engine. One CLI creates a project, runs the dev server, checks content and types, builds, and previews. Write pages in TSX, MDX, Markdown or HTML, then add [zudo-react](/docs/zudo-react/) interactivity and [zudo-wind](/docs/zudo-wind/) styles where a page needs them.
+      introMarkdown: `zfb is a frontend build engine. One CLI creates a project, runs the dev server, checks content and types, builds, and previews. Write pages in TSX, MDX, Markdown or HTML, then add [zudo-react](/docs/zudo-react/) interactivity and [zudo-wind](/docs/zudo-wind/) styles where a page needs them. For a first project, start with [AI-assisted setup](/docs/getting-started/installation/).
 
 It grew out of projects that had to render a page the moment its content changed, without a whole-site build or a stack of separate tools. So zfb unifies the toolchain and stops there. You use the engine inside your application instead of building your application inside a framework.
 
@@ -43,7 +43,7 @@ It grew out of projects that had to render a page the moment its content changed
 | Rendering HTML at build time or per request | Which pages are static, and what runs on your server |
 | Islands, hydration and utility CSS generation | The abstractions built on top, by hand or with an AI agent |
 
-## One toolchain, less tooling
+## One toolchain, one CLI
 
 Building, bundling, the dev server, content processing, islands, CSS generation, checks and preview come from the same CLI. The standalone binary runs most of that without Node.js. Full TypeScript checking, JavaScript plugins and the Cloudflare adapter still need Node. [Installation](/docs/getting-started/installation/) lists what each path covers.
 
@@ -53,11 +53,11 @@ zfb has conventions of its own: routes come from files, content lives in collect
 
 ## Static and dynamic, freely composed
 
-Static generation and request-time rendering are choices per page, not modes for the whole site. Prerender everything, render selected routes per request on Cloudflare Workers, render an HTML fragment from your own server code, or run zfb as a local content server inside another program. The built application is a handler that takes a web-standard \`Request\` and returns a \`Response\`, and the host's features stay available. Cache policy and server architecture remain yours. See [Three ways to run zfb](/docs/architecture/three-ways-to-run-zfb/) and [Server rendering](/docs/zudo-react/server-rendering/).
+Static generation and request-time rendering are choices per page, not modes for the whole site. Prerender everything, render selected routes per request on Cloudflare Workers, render an HTML fragment with zudo-react from your own server code, or run the dev server as a local content server inside another program. The built application is a handler that takes a web-standard \`Request\` and returns a \`Response\`. On Workers, Cloudflare bindings stay reachable from page code. Cache policy and server architecture remain yours. See [Three ways to run zfb](/docs/architecture/three-ways-to-run-zfb/) and [Server rendering](/docs/zudo-react/server-rendering/).
 
 ## Small primitives, and recipes for the rest
 
-Many high-level APIs exist to save people from writing code. When an AI agent writes much of an application, that saving matters less, and a small documented surface is one an agent or a person can read in full. zfb keeps its primitives few and shares patterns as [recipes](/docs/recipes/): worked code you copy into your project and adapt, where it stays readable and debuggable. Libraries still earn their place when one fix should reach every user. [Design Philosophy](/docs/architecture/design-philosophy/) explains the trade-off.`,
+Many high-level APIs exist to save people from writing code. When an AI agent writes much of an application, that saving matters less, and a small documented surface is easier for an agent or a person to read in full. zfb keeps its primitives few and shares patterns as [recipes](/docs/recipes/): worked code you copy into your project and adapt, where it stays readable and debuggable. Libraries still earn their place when one fix should reach every user. [Design Philosophy](/docs/architecture/design-philosophy/) explains the trade-off.`,
       sections: [
         {
           type: "doc-cards",
@@ -89,7 +89,7 @@ Many high-level APIs exist to save people from writing code. When an AI agent wr
         dir: "src/content/docs-ja",
         description:
           "ページ、コンテンツ、インタラクティブな UI、スタイルを 1 つのツールチェーンで。アプリケーションの設計は自由なままのフロントエンドエンジンです。",
-        introMarkdown: `zfb はフロントエンドのビルドエンジンです。プロジェクトの作成、開発サーバー、コンテンツと型のチェック、ビルド、プレビューを 1 つの CLI で行います。ページは TSX、MDX、Markdown、HTML で書き、必要なところに [zudo-react](/ja/docs/zudo-react/) のインタラクティブな UI と [zudo-wind](/ja/docs/zudo-wind/) のスタイルを加えます。
+        introMarkdown: `zfb はフロントエンドのビルドエンジンです。プロジェクトの作成、開発サーバー、コンテンツと型のチェック、ビルド、プレビューを 1 つの CLI で行います。ページは TSX、MDX、Markdown、HTML で書き、必要なところに [zudo-react](/ja/docs/zudo-react/) のインタラクティブな UI と [zudo-wind](/ja/docs/zudo-wind/) のスタイルを加えます。最初のプロジェクトは [AI エージェントを使ったセットアップ](/ja/docs/getting-started/installation/)から始めましょう。
 
 zfb は、コンテンツが変わったページをその場でレンダリングしたいプロジェクトから生まれました。サイト全体のビルドや、いくつものツールの組み合わせを前提にしたくなかったためです。そのため zfb が統合するのはツールチェーンまでです。フレームワークの中にアプリケーションを作るのではなく、アプリケーションの中でエンジンを使います。
 
@@ -106,15 +106,15 @@ zfb は、コンテンツが変わったページをその場でレンダリン�
 
 ## アプリケーションフレームワークではなく、エンジン
 
-zfb にも独自の規約はあります。ルートはファイルから決まり、コンテンツはコレクションに置き、1 つのパイプラインがすべてをビルドします。一方、ナビゲーション、データ層、キャッシュ、サーバー構成は zfb が決めません。それらはアプリケーション、またはエンジンの上に作るフレームワークの役割です。このサイトでは zudo-doc がそのフレームワークです。境界については[エンジンとフレームワーク](/ja/docs/architecture/engine-vs-framework/)、ほかのツールが向いている場合については [zfb を選ぶ](/ja/docs/architecture/choosing-zfb/)を参照してください。
+zfb にも独自の規約はあります。ルートはファイルから決まり、コンテンツはコレクションに置き、1 つのパイプラインがすべてをビルドします。一方、ナビゲーション、データの扱い、キャッシュ、サーバーの設計は zfb が決めません。それらはアプリケーション、またはエンジンの上に作るフレームワークの役割です。このサイトでは zudo-doc がそのフレームワークです。境界については[エンジンとフレームワーク](/ja/docs/architecture/engine-vs-framework/)、ほかのツールが向いている場合については [zfb を選ぶ](/ja/docs/architecture/choosing-zfb/)を参照してください。
 
 ## 静的と動的を自由に組み合わせる
 
-静的生成とリクエスト時のレンダリングは、サイト全体のモードではなくページごとの選択です。すべてを事前にレンダリングする、一部のルートだけを Cloudflare Workers でリクエストごとにレンダリングする、自分のサーバーコードから HTML の断片をレンダリングする、別のプログラムの中でローカルコンテンツサーバーとして動かす、といった使い方ができます。ビルドされたアプリケーションは、Web 標準の \`Request\` を受け取って \`Response\` を返すハンドラーで、ホスト環境の機能もそのまま使えます。キャッシュの方針とサーバーの設計はアプリケーション側に残ります。詳しくは [zfb を動かす 3 つの方法](/ja/docs/architecture/three-ways-to-run-zfb/)と[サーバーレンダリング](/ja/docs/zudo-react/server-rendering/)を参照してください。
+静的生成とリクエスト時のレンダリングは、サイト全体のモードではなくページごとの選択です。すべてをプリレンダリングする、一部のルートだけを Cloudflare Workers でリクエストごとにレンダリングする、自分のサーバーコードから zudo-react で HTML の断片をレンダリングする、開発サーバーを別のプログラムの中でローカルコンテンツサーバーとして動かす、といった使い方ができます。ビルドされたアプリケーションは、Web 標準の \`Request\` を受け取って \`Response\` を返すハンドラーです。Workers では、Cloudflare のバインディングをページのコードからそのまま使えます。キャッシュの方針とサーバーの設計はアプリケーション側に残ります。詳しくは [zfb を動かす 3 つの方法](/ja/docs/architecture/three-ways-to-run-zfb/)と[サーバーレンダリング](/ja/docs/zudo-react/server-rendering/)を参照してください。
 
 ## 小さなプリミティブと、レシピ
 
-高水準 API の多くは、人が書くコードを減らすためにあります。アプリケーションの多くを AI エージェントが書くようになると、その利点は小さくなります。そして、小さく文書化された API は、エージェントも人も全体を読み通せます。zfb はプリミティブを少なく保ち、パターンは[レシピ](/ja/docs/recipes/)として共有します。レシピは自分のプロジェクトにコピーして調整するコードなので、読みやすく、デバッグしやすいままです。1 か所の修正を全員に届けたい場合には、ライブラリにも引き続き価値があります。このトレードオフは[設計哲学](/ja/docs/architecture/design-philosophy/)で説明しています。`,
+高水準 API の多くは、人が書くコードを減らすためにあります。アプリケーションの多くを AI エージェントが書くようになると、その利点は小さくなります。そして、小さく、文書化された API なら、エージェントも人も全体を読み通しやすくなります。zfb はプリミティブを少なく保ち、パターンは[レシピ](/ja/docs/recipes/)として共有します。レシピは自分のプロジェクトにコピーして調整するコードなので、読みやすく、デバッグしやすいままです。1 か所の修正を全員に届けたい場合には、ライブラリにも引き続き価値があります。このトレードオフは[設計哲学](/ja/docs/architecture/design-philosophy/)で説明しています。`,
       },
     },
     cjkFriendly: true,
