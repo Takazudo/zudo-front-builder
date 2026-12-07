@@ -227,8 +227,13 @@ function localizedNote(value, locale, field) {
 // crates/zudo-wind/src/extract/script.rs returns its condition directly; behavior and catalog unchanged.
 // #4795 url 2.5.9 (RUSTSEC-2026-0592): Cargo.lock only (url and its required form_urlencoded
 // 1.2.3, version + checksum); neither is reachable from zudo-wind (every edge kind, all targets).
+// #4977 pin-project-lite 0.2.19 (yanked 0.2.17) and serde_json 1.0.157
+// (RUSTSEC-2026-0649, RUSTSEC-2026-0650): Cargo.lock only (version + checksum).
+// pin-project-lite is unreachable from zudo-wind (every edge kind, all targets).
+// serde_json is reachable via lightningcss -> parcel_sourcemap. The 99 non-lock
+// inputs and reviewed support pin stay unchanged.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "33a234a02d10944f2bbbed04a061d9c175bcc714770abd652273b6b831e8dd7e";
+  "a3a6f847ac1bbb2358d821c5d5c341bdf5b1ac410449a1b596a19beb8b47c548";
 export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
   if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
   const paths = [];
