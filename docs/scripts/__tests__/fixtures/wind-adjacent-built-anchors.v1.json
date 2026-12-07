@@ -98,7 +98,7 @@
       "page-loading-overlay"
     ]
   },
-  "docs/guides/examples/index.html": {
+  "docs/recipes/examples/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -271,7 +271,9 @@
       "language-menu-header",
       "desktop-sidebar",
       "recipes",
+      "adopt-a-small-implementation",
       "example-sites",
+      "choose-from-a-finished-project",
       "page-loading-overlay"
     ]
   },
@@ -523,7 +525,7 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/guides/examples/index.html": {
+  "ja/docs/recipes/examples/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -696,7 +698,9 @@
       "language-menu-header",
       "desktop-sidebar",
       "レシピ",
+      "小さな実装を取り込む",
       "サンプルサイト",
+      "完成プロジェクトから選ぶ",
       "page-loading-overlay"
     ]
   },
