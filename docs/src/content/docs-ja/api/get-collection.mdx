@@ -170,7 +170,7 @@ interface PreparedEntry<T = Record<string, unknown>> {
 type ContentProps = { components?: Record<string, unknown> };
 ```
 
-`Content` は **同期的な** コンポーネントです。非同期なのは準備のステップで、レンダリングは同期です。要素のオーバーライドは `components` で渡します。マップは `defaultComponents` → プロジェクトルートの `mdx-components.tsx` → 呼び出しごとの `components` の順でマージされます（[MDX コンポーネント](../architecture/mdx-components.mdx)を参照）。
+`Content` は **同期的な** コンポーネントです。非同期なのは準備のステップで、レンダリングは同期です。要素のオーバーライドは `components` で渡します。マップは `defaultComponents` → プロジェクトルートの `mdx-components.tsx` → 呼び出しごとの `components` の順でマージされます（[MDX コンポーネント](../build-with-zfb/components-interactivity/mdx-components.mdx)を参照）。
 
 `headings` には、コンパイラーが割り当てたすべての見出しが文書順に並び、レンダリングされた見出しと同じ `slug` を持ちます。ページ内の目次に使えます。
 

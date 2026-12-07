@@ -1,7 +1,7 @@
 ---
 title: ライブラリとして組み込む
 description: Server ビルダー API を介して、Rust ホスト（Tauri・CLI・サービス）から zfb の HTTP サーバーをインプロセスで動かす。
-sidebar_position: 7
+sidebar_position: 3
 ---
 
 `zfb-server` クレートは小さなビルダー API を提供しており、Rust ホストが zfb の HTTP サーバーをインプロセスで動かせます。子サイドカーも追加のバイナリも不要です。`zfb dev` と HTTP 配信基盤を共有しますが、最小のビルダーは CLI のコンパイラ、監視、プラグイン、JS SSR パイプラインを起動しません。その接続とライフサイクルはホストが所有します。

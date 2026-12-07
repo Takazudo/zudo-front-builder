@@ -41,7 +41,7 @@ interface ZfbPlugin {
 
 `name` は表示用です。内部でプラグインを識別するのは `name` ではなく、解決されたモジュール指定子で、`name` はログやエラー行にのみ現れます。5 つのフックはすべて任意かつ独立しており、必要なものだけ宣言できます。複数のプラグインが同じ対象を操作するときは、`zfb.config.ts` の `plugins` 配列での宣言順が重要です。
 
-フックの順序、`setup` の 4 つの登録メソッド、`devMiddleware` / `previewMiddleware` のリクエスト・レスポンス契約、実例を含むライフサイクル全体は、[プラグイン](../architecture/plugins.mdx)を参照してください。
+フックの順序、`setup` の 4 つの登録メソッド、`devMiddleware` / `previewMiddleware` のリクエスト・レスポンス契約、実例を含むライフサイクル全体は、[プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx)を参照してください。
 
 ## フックのシグネチャ
 
@@ -55,10 +55,10 @@ interface ZfbPlugin {
 
 各コンテキストには `projectRoot`、`scratchDir`、`config`、`options`、`logger` があります。`options` は当該プラグインの設定です。build フックは `outDir` を受け取り、ミドルウェアには `register` があります。`setup` は `command` と、`addAlias`、`addVirtualModule`、`injectRoute`、`addClientEntry` を受け取ります。
 
-`ZfbBuildHookContext`、`ZfbDevMiddlewareContext`、`ZfbPreviewMiddlewareContext`、`ZfbSetupContext`、`ZfbPluginLogger`、`ZfbRouteEntry`、`ZfbRouteManifest`、`ZfbVirtualModuleLoader`、`ZfbVirtualModuleOptions`、`ZfbWatchDirectory` は `@takazudo/zfb/plugins` からインポートできます。登録、スクラッチ領域、監視、リクエストの詳細は [プラグイン](../architecture/plugins.mdx) を参照してください。
+`ZfbBuildHookContext`、`ZfbDevMiddlewareContext`、`ZfbPreviewMiddlewareContext`、`ZfbSetupContext`、`ZfbPluginLogger`、`ZfbRouteEntry`、`ZfbRouteManifest`、`ZfbVirtualModuleLoader`、`ZfbVirtualModuleOptions`、`ZfbWatchDirectory` は `@takazudo/zfb/plugins` からインポートできます。登録、スクラッチ領域、監視、リクエストの詳細は [プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx) を参照してください。
 
 ## 関連ページ
 
-- [プラグイン](../architecture/plugins.mdx) — フックの契約全体、実例、競合検出エラー（`AliasConflict`、`VirtualModuleConflict`、`InjectRouteConflict`、`ClientEntryConflict`、`InvalidClientEntry`）。
+- [プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx) — フックの契約全体、実例、競合検出エラー（`AliasConflict`、`VirtualModuleConflict`、`InjectRouteConflict`、`ClientEntryConflict`、`InvalidClientEntry`）。
 - [`defineConfig`](./define-config.mdx) — `zfb.config.ts` での `plugins: [{ name: "...", options: {...} }]` の設定。
 - [`definePreset`](./define-preset.mdx) — プリセットが追加するプラグインに出自を付け、相対パスのプラグイン指定子をプリセットパッケージ基準で解決する仕組み。

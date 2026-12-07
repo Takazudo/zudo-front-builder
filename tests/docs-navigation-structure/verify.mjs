@@ -668,7 +668,13 @@ try {
     const secondary = await page
       .locator("[data-home-secondary-nav] a")
       .evaluateAll((nodes) => nodes.map((n) => n.getAttribute("href")));
-    assert.deepEqual(secondary, [`${locale}/docs/playground`, "/docs/changelog", "/docs/claude"]);
+    assert.deepEqual(secondary, [
+      `${locale}/docs/architecture`,
+      `${locale}/docs/markdown-features`,
+      `${locale}/docs/playground`,
+      "/docs/changelog",
+      "/docs/claude",
+    ]);
     evidence.checks.push(`${locale || "EN"} homepage secondary links`);
   }
   // Every actual Cloudflare local redirect, not an emulated mapping.

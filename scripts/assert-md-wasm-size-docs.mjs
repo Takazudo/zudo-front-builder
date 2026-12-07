@@ -9,10 +9,10 @@ export const DOC_FILES = [
   "crates/zfb-md-wasm/npm/README.md",
   "docs/src/content/docs/api/md-wasm.mdx",
   "docs/src/content/docs-ja/api/md-wasm.mdx",
-  "docs/src/content/docs/guides/browser-markdown-preview.mdx",
-  "docs/src/content/docs-ja/guides/browser-markdown-preview.mdx",
-  "docs/src/content/docs/guides/syntax-highlighting.mdx",
-  "docs/src/content/docs-ja/guides/syntax-highlighting.mdx",
+  "docs/src/content/docs/build-with-zfb/components-interactivity/browser-markdown-preview.mdx",
+  "docs/src/content/docs-ja/build-with-zfb/components-interactivity/browser-markdown-preview.mdx",
+  "docs/src/content/docs/build-with-zfb/content-data/syntax-highlighting.mdx",
+  "docs/src/content/docs-ja/build-with-zfb/content-data/syntax-highlighting.mdx",
 ];
 
 export const EXPECTED_SHIPPED_TABLES = [1, 1, 1, 1, 2, 2, 0, 0];

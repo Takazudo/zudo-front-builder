@@ -1,5 +1,5 @@
 {
-  "docs/concepts/styling/index.html": {
+  "docs/build-with-zfb/styles-assets/styling/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -45,7 +45,7 @@
       "page-loading-overlay"
     ]
   },
-  "docs/concepts/plugins/index.html": {
+  "docs/build-with-zfb/extensions-troubleshooting/plugins/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -81,7 +81,7 @@
       "page-loading-overlay"
     ]
   },
-  "docs/guides/migrating-to-v3/index.html": {
+  "docs/build-with-zfb/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -109,7 +109,7 @@
       "page-loading-overlay"
     ]
   },
-  "docs/guides/syntax-highlighting/index.html": {
+  "docs/build-with-zfb/content-data/syntax-highlighting/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -426,7 +426,7 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/concepts/styling/index.html": {
+  "ja/docs/build-with-zfb/styles-assets/styling/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -472,7 +472,7 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/concepts/plugins/index.html": {
+  "ja/docs/build-with-zfb/extensions-troubleshooting/plugins/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -508,7 +508,7 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/guides/migrating-to-v3/index.html": {
+  "ja/docs/build-with-zfb/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -536,7 +536,7 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/guides/syntax-highlighting/index.html": {
+  "ja/docs/build-with-zfb/content-data/syntax-highlighting/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",

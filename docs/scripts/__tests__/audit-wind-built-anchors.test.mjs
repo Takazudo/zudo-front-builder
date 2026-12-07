@@ -30,7 +30,7 @@ test("captured baseline inventory has the expected wind and adjacent route count
       windIds: 2082,
       windHeadingIds: 1618,
       adjacentRoutes: 42,
-      adjacentIds: 682,
+      adjacentIds: 686,
     });
     assert.equal(result.findings.filter((finding) => finding.type === "missing-route").length, 158);
   });

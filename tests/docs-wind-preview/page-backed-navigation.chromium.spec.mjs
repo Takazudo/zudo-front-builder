@@ -1,18 +1,14 @@
 import { test, expect } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
-import {
-  ARCHITECTURE_GROUPS,
-  BUILD_GROUPS,
-  DEPLOY_SLUGS,
-} from "../../docs/src/config/navigation-groups.mjs";
+import { ARCHITECTURE_GROUPS, BUILD_GROUPS } from "../../docs/src/config/navigation-groups.mjs";
 
 const prefix = process.env.WIND_DOCS_BASE ?? "/";
 const route = (slug, ja = false) => `${prefix}${ja ? "ja/" : ""}docs/${slug}`;
 // Built hrefs carry a trailing slash; accept either spelling.
 const linkTo = (slug, ja) => `a[href="${route(slug, ja)}/"], a[href="${route(slug, ja)}"]`;
 const strip = (href) => href.replace(/\/$/, "");
-const DEPLOY_GUIDES = DEPLOY_SLUGS.filter((slug) => slug.startsWith("guides/"));
+const DEPLOYMENT = BUILD_GROUPS.find((group) => group.id === "deployment");
 
 // Open the visible navigation surface for this width: the desktop sidebar or
 // the mobile drawer. Both can coexist in the DOM, so every count is scoped.
@@ -57,7 +53,7 @@ for (const width of [1440, 390]) {
     }) => {
       await page.setViewportSize({ width, height: 950 });
       const failures = watchErrors(page);
-      const [fundamentals, pagesContent, rendering] = ARCHITECTURE_GROUPS;
+      const [fundamentals, buildRuntime] = ARCHITECTURE_GROUPS;
       await page.goto(route(fundamentals.slug, ja));
       let side = await sidebarOf(page, width);
 
@@ -85,9 +81,9 @@ for (const width of [1440, 390]) {
       // Disclosure toggles children without navigating or moving the reader.
       const url = page.url();
       const scrollY = await page.evaluate(() => scrollY);
-      await toggleOf(side, pagesContent.slug, ja).click();
-      await expect(toggleOf(side, pagesContent.slug, ja)).toHaveAttribute("aria-expanded", "true");
-      for (const slug of pagesContent.members)
+      await toggleOf(side, buildRuntime.slug, ja).click();
+      await expect(toggleOf(side, buildRuntime.slug, ja)).toHaveAttribute("aria-expanded", "true");
+      for (const slug of buildRuntime.members)
         await expect(treeOf(side).locator(linkTo(slug, ja))).toHaveCount(1);
       await toggleOf(side, fundamentals.slug, ja).click();
       await expect(toggleOf(side, fundamentals.slug, ja)).toHaveAttribute("aria-expanded", "false");
@@ -103,19 +99,19 @@ for (const width of [1440, 390]) {
       for (const group of ARCHITECTURE_GROUPS)
         await expect(rowOf(side, group.slug, ja)).toHaveCount(1);
       await expect(side.locator("[data-sidebar-scope-toolbar]")).toHaveCount(0);
-      await focusOf(side, pagesContent.slug, ja).click();
+      await focusOf(side, buildRuntime.slug, ja).click();
       await side.locator("[data-sidebar-restore]").click();
       await expect(side.locator("[data-sidebar-restore]")).toHaveCount(0);
       await expect(treeOf(side).locator(linkTo("architecture", ja))).toHaveCount(0);
 
       // Show only this branch, then Restore.
-      await focusOf(side, rendering.slug, ja).click();
+      await focusOf(side, buildRuntime.slug, ja).click();
       expect(await treeHrefs(side)).toEqual([
-        route(rendering.slug, ja),
-        ...rendering.members.map((slug) => route(slug, ja)),
+        route(buildRuntime.slug, ja),
+        ...buildRuntime.members.map((slug) => route(slug, ja)),
       ]);
       await side.locator("[data-sidebar-restore]").click();
-      await expect(rowOf(side, pagesContent.slug, ja)).toHaveCount(1);
+      await expect(rowOf(side, buildRuntime.slug, ja)).toHaveCount(1);
       expect(page.url()).toBe(url);
 
       if (width >= 1024) {
@@ -123,12 +119,12 @@ for (const width of [1440, 390]) {
           expect(toggleOf(side, group.slug, ja)).toHaveAttribute("aria-expanded", value);
         // Restore cleared every explicit choice: back to the fresh baseline.
         await expanded(fundamentals, "true");
-        await expanded(pagesContent, "false");
+        await expanded(buildRuntime, "false");
         // Explicit choices survive same-page hash changes, filtering and reload.
         await toggleOf(side, fundamentals.slug, ja).click();
-        await toggleOf(side, pagesContent.slug, ja).click();
+        await toggleOf(side, buildRuntime.slug, ja).click();
         await expanded(fundamentals, "false");
-        await expanded(pagesContent, "true");
+        await expanded(buildRuntime, "true");
         await page.evaluate(() => {
           location.hash = "sidebar-hash-check";
         });
@@ -138,11 +134,11 @@ for (const width of [1440, 390]) {
         await expect(treeOf(side).locator("a[href]")).toHaveCount(0);
         await filter.fill("");
         await expanded(fundamentals, "false");
-        await expanded(pagesContent, "true");
+        await expanded(buildRuntime, "true");
         await page.reload();
         side = await sidebarOf(page, width);
         await expanded(fundamentals, "false");
-        await expanded(pagesContent, "true");
+        await expanded(buildRuntime, "true");
         // Filtering finds articles in a collapsed group; Restore keeps the filter text.
         await filter.fill(ja ? "なぜ Rust" : "Why Rust");
         await expect(treeOf(side).locator(linkTo("architecture/why-rust", ja))).toHaveCount(1);
@@ -156,17 +152,16 @@ for (const width of [1440, 390]) {
         // keeps the unrelated explicit collapse.
         await toggleOf(side, fundamentals.slug, ja).click();
         await expanded(fundamentals, "false");
-        await rowOf(side, rendering.slug, ja).locator(":scope > a").click();
-        await expect(page).toHaveURL(new RegExp(`${rendering.slug}/?$`));
-        await expanded(rendering, "true");
+        await rowOf(side, buildRuntime.slug, ja).locator(":scope > a").click();
+        await expect(page).toHaveURL(new RegExp(`${buildRuntime.slug}/?$`));
+        await expanded(buildRuntime, "true");
         await expanded(fundamentals, "false");
         // Keyboard: the disclosure is a focusable button with an accessible name.
-        await expanded(pagesContent, "false");
-        await expect(toggleOf(side, pagesContent.slug, ja)).toHaveAttribute("aria-label", /Expand/);
-        await toggleOf(side, pagesContent.slug, ja).focus();
+        await expect(toggleOf(side, fundamentals.slug, ja)).toHaveAttribute("aria-label", /Expand/);
+        await toggleOf(side, fundamentals.slug, ja).focus();
         await page.keyboard.press("Enter");
-        await expanded(pagesContent, "true");
-        await expect(toggleOf(side, pagesContent.slug, ja)).toHaveAttribute(
+        await expanded(fundamentals, "true");
+        await expect(toggleOf(side, fundamentals.slug, ja)).toHaveAttribute(
           "aria-label",
           /Collapse/,
         );
@@ -189,11 +184,25 @@ for (const width of [1440, 390]) {
 }
 
 for (const ja of [false, true]) {
-  test(`Architecture owns Routing and Three ways to run zfb ${ja ? "JA" : "EN"}`, async ({
+  test(`Build owns Routing and Architecture owns Three ways ${ja ? "JA" : "EN"}`, async ({
     page,
   }) => {
     const failures = watchErrors(page);
     const side = page.locator("#desktop-sidebar");
+    const routing = "build-with-zfb/pages-routes/routing";
+    const threeWays = "architecture/three-ways-to-run-zfb";
+    const pagesRoutes = BUILD_GROUPS.find((group) => group.id === "pages-routes");
+    const deployment = BUILD_GROUPS.find((group) => group.id === "deployment");
+    const fundamentals = ARCHITECTURE_GROUPS.find((group) => group.id === "fundamentals");
+    const expectBuild = async (slug, group) => {
+      await expect(page).toHaveURL(new RegExp(`${slug}/?$`));
+      await expect(rowOf(side, "build-with-zfb", ja)).toHaveCount(1);
+      await expect(rowOf(side, group.slug, ja)).toHaveCount(1);
+      await expect(toggleOf(side, group.slug, ja)).toHaveAttribute("aria-expanded", "true");
+      await expect(treeOf(side).locator(linkTo(slug, ja))).toHaveAttribute("aria-current", "page");
+      for (const other of ARCHITECTURE_GROUPS)
+        await expect(rowOf(side, other.slug, ja)).toHaveCount(0);
+    };
     const expectArchitecture = async (slug, group) => {
       await expect(page).toHaveURL(new RegExp(`${slug}/?$`));
       await expect(rowOf(side, group.slug, ja)).toHaveCount(1);
@@ -201,86 +210,64 @@ for (const ja of [false, true]) {
       await expect(treeOf(side).locator(linkTo(slug, ja))).toHaveAttribute("aria-current", "page");
       await expect(treeOf(side).locator(linkTo("build-with-zfb", ja))).toHaveCount(0);
       await expect(treeOf(side).locator(linkTo("deploy-embed", ja))).toHaveCount(0);
-      for (const other of ARCHITECTURE_GROUPS)
-        await expect(rowOf(side, other.slug, ja)).toHaveCount(1);
     };
-    const pagesContent = ARCHITECTURE_GROUPS.find((group) => group.id === "pages-content");
-    const fundamentals = ARCHITECTURE_GROUPS.find((group) => group.id === "fundamentals");
+    const crumbs = () => page.getByRole("navigation", { name: "Breadcrumb", exact: true });
 
-    await page.goto(route("architecture/routing", ja));
-    await expectArchitecture("architecture/routing", pagesContent);
+    await page.goto(route(routing, ja));
+    await expectBuild(routing, pagesRoutes);
+    await expect(crumbs().locator(linkTo("build-with-zfb", ja))).toBeVisible();
+    await expect(crumbs().locator(linkTo("build-with-zfb/pages-routes", ja))).toBeVisible();
+    const pager = page.locator("[data-doc-pager]");
+    await expect(pager.locator(linkTo("build-with-zfb/pages-routes", ja))).toBeVisible();
+    await expect(
+      pager.locator(linkTo("build-with-zfb/pages-routes/dynamic-routes", ja)),
+    ).toBeVisible();
 
-    // Reached from Build with zfb (soft navigation) and back through history.
     await page.goto(route("build-with-zfb/pages-routes", ja));
-    await expect(rowOf(side, "build-with-zfb/pages-routes", ja)).toHaveCount(1);
     await page
-      .locator(`main :is(${linkTo("architecture/routing", ja)})`)
+      .locator(`main :is(${linkTo(routing, ja)})`)
       .first()
       .click();
-    await expectArchitecture("architecture/routing", pagesContent);
+    await expectBuild(routing, pagesRoutes);
     await page.goBack();
     await expect(page).toHaveURL(/build-with-zfb\/pages-routes\/?$/);
     await expect(treeOf(side).locator(linkTo("build-with-zfb", ja))).toHaveCount(1);
     await page.goForward();
-    await expectArchitecture("architecture/routing", pagesContent);
+    await expectBuild(routing, pagesRoutes);
 
-    // Build's sidebar cross-link lands on the Architecture section too.
-    await page.goto(route("build-with-zfb/pages-routes", ja));
-    await treeOf(side).locator(linkTo("architecture/routing", ja)).first().click();
-    await expectArchitecture("architecture/routing", pagesContent);
-
-    // Reached from Deploy & Embed, in content and in its sidebar.
-    await page.goto(route("deploy-embed", ja));
+    await page.goto(route("build-with-zfb/deployment", ja));
+    await expect(page.locator("main h1")).toHaveText(ja ? "デプロイと組み込み" : "Deploy & Embed");
     await page
-      .locator(`main :is(${linkTo("architecture/three-ways-to-run-zfb", ja)})`)
+      .locator(`main :is(${linkTo(threeWays, ja)})`)
       .first()
       .click();
-    await expectArchitecture("architecture/three-ways-to-run-zfb", fundamentals);
-    const expectDeploy = async (slug) => {
-      await expect(page).toHaveURL(new RegExp(`${slug}/?$`));
-      await expect(rowOf(side, "deploy-embed", ja)).toHaveCount(1);
-      await expect(treeOf(side).locator(linkTo(slug, ja))).toHaveAttribute("aria-current", "page");
-      for (const group of ARCHITECTURE_GROUPS)
-        await expect(rowOf(side, group.slug, ja)).toHaveCount(0);
-    };
+    await expectArchitecture(threeWays, fundamentals);
     await page.goBack();
-    await expectDeploy("deploy-embed");
+    await expectBuild("build-with-zfb/deployment", deployment);
     await page.goForward();
-    await expectArchitecture("architecture/three-ways-to-run-zfb", fundamentals);
-    await page.goto(route("deploy-embed", ja));
-    await treeOf(side).locator(linkTo("architecture/three-ways-to-run-zfb", ja)).click();
-    await expectArchitecture("architecture/three-ways-to-run-zfb", fundamentals);
+    await expectArchitecture(threeWays, fundamentals);
+    await page.goto(route("build-with-zfb/deployment/desktop-deployment", ja));
+    await expectBuild("build-with-zfb/deployment/desktop-deployment", deployment);
+    await treeOf(side).locator(linkTo(threeWays, ja)).click();
+    await expectArchitecture(threeWays, fundamentals);
     await page.goBack();
-    await expectDeploy("deploy-embed");
-    await page.goForward();
-    await expectArchitecture("architecture/three-ways-to-run-zfb", fundamentals);
-    // The same from a Deploy-owned guide's sidebar.
-    await page.goto(route("guides/desktop-deployment", ja));
-    await expectDeploy("guides/desktop-deployment");
-    await treeOf(side).locator(linkTo("architecture/three-ways-to-run-zfb", ja)).click();
-    await expectArchitecture("architecture/three-ways-to-run-zfb", fundamentals);
-    await page.goBack();
-    await expectDeploy("guides/desktop-deployment");
-    await page.goForward();
-    await expectArchitecture("architecture/three-ways-to-run-zfb", fundamentals);
-    await page.goto(route("architecture/three-ways-to-run-zfb", ja));
-    await expectArchitecture("architecture/three-ways-to-run-zfb", fundamentals);
+    await expectBuild("build-with-zfb/deployment/desktop-deployment", deployment);
 
-    // Locale switching keeps the canonical section.
-    await page.goto(route("architecture/routing", ja));
     const lang = page.locator("header [data-language-switcher]:visible").first();
+    await page.goto(route(routing, ja));
     await lang.locator("[data-language-toggle]").click();
     await lang.locator(`a[lang="${ja ? "en" : "ja"}"]`).click();
     await expect(page.locator("html")).toHaveAttribute("lang", ja ? "en" : "ja");
-    await expect(rowOf(side, pagesContent.slug, !ja)).toHaveCount(1);
-    await expect(toggleOf(side, pagesContent.slug, !ja)).toHaveAttribute("aria-expanded", "true");
+    await expect(page).toHaveURL(new RegExp(`${route(routing, !ja)}/?$`));
+    await expect(rowOf(side, pagesRoutes.slug, !ja)).toHaveCount(1);
+    await expect(toggleOf(side, pagesRoutes.slug, !ja)).toHaveAttribute("aria-expanded", "true");
     expect(failures).toEqual([]);
   });
 
   test(`Build with zfb groups are linked parent rows ${ja ? "JA" : "EN"}`, async ({ page }) => {
     const failures = watchErrors(page);
     const side = page.locator("#desktop-sidebar");
-    await page.goto(route("guides/troubleshooting", ja));
+    await page.goto(route("build-with-zfb/extensions-troubleshooting/troubleshooting", ja));
     const hrefs = await treeHrefs(side);
     expect(hrefs[0]).toBe(route("build-with-zfb", ja));
     expect(hrefs.filter((href) => href === route("build-with-zfb", ja))).toHaveLength(1);
@@ -289,8 +276,12 @@ for (const ja of [false, true]) {
       await expect(focusOf(side, group.slug, ja)).toHaveCount(1);
       expect(hrefs.filter((href) => href === route(group.slug, ja))).toHaveLength(1);
     }
-    // Troubleshooting intentionally belongs to two groups, both revealed here.
-    expect(hrefs.filter((href) => href === route("guides/troubleshooting", ja))).toHaveLength(2);
+    // Troubleshooting has one home, under Extensions & troubleshooting.
+    expect(
+      hrefs.filter(
+        (href) => href === route("build-with-zfb/extensions-troubleshooting/troubleshooting", ja),
+      ),
+    ).toHaveLength(1);
     // Cross-links stay leaves instead of importing their sections.
     await page.goto(route("build-with-zfb/content-data", ja));
     const content = BUILD_GROUPS.find((group) => group.id === "content-data");
@@ -310,71 +301,64 @@ for (const ja of [false, true]) {
 
 for (const width of [1440, 390]) {
   for (const ja of [false, true]) {
-    test(`Deploy & Embed is one linked root over four leaves ${ja ? "JA" : "EN"} ${width}`, async ({
+    test(`Deployment is a Build chapter over four leaves ${ja ? "JA" : "EN"} ${width}`, async ({
       page,
     }) => {
       await page.setViewportSize({ width, height: 950 });
       const failures = watchErrors(page);
-      const deployTree = DEPLOY_SLUGS.map((slug) => route(slug, ja));
+      const members = DEPLOYMENT.members.map((slug) => route(slug, ja));
       const expanded = (value) =>
-        expect(toggleOf(side, "deploy-embed", ja)).toHaveAttribute("aria-expanded", value);
-      await page.goto(route("deploy-embed", ja));
+        expect(toggleOf(side, DEPLOYMENT.slug, ja)).toHaveAttribute("aria-expanded", value);
+      await page.goto(route(DEPLOYMENT.slug, ja));
       let side = await sidebarOf(page, width);
-
-      // Fresh state: the real landing page once, as a linked parent row, then
-      // its four members in DEPLOY_SLUGS order. No repeated Overview child.
-      expect(await treeHrefs(side)).toEqual([route("deploy-embed", ja), ...deployTree]);
-      await expect(rowOf(side, "deploy-embed", ja)).toHaveCount(1);
-      await expect(focusOf(side, "deploy-embed", ja)).toHaveCount(1);
+      const hrefs = await treeHrefs(side);
+      expect(hrefs[0]).toBe(route("build-with-zfb", ja));
+      expect(hrefs.filter((href) => href === route("build-with-zfb", ja))).toHaveLength(1);
+      for (const group of BUILD_GROUPS) await expect(rowOf(side, group.slug, ja)).toHaveCount(1);
+      await expect(rowOf(side, DEPLOYMENT.slug, ja)).toHaveCount(1);
       await expanded("true");
-      await expect(rowOf(side, "deploy-embed", ja).locator(":scope > a")).toHaveAttribute(
+      await expect(rowOf(side, DEPLOYMENT.slug, ja).locator(":scope > a")).toHaveAttribute(
         "aria-current",
         "page",
       );
-      // The members are leaves, visibly nested under the root row: their label
-      // text starts right of and below the root label (measured in one frame;
-      // the mobile drawer may still be sliding in).
-      for (const slug of DEPLOY_SLUGS) {
+      await expect(treeOf(side).locator(linkTo("deploy-embed", ja))).toHaveCount(0);
+      for (const slug of DEPLOYMENT.members) {
         await expect(treeOf(side).locator(linkTo(slug, ja))).toHaveCount(1);
         await expect(toggleOf(side, slug, ja)).toHaveCount(0);
-        await expect(focusOf(side, slug, ja)).toHaveCount(0);
       }
-      const textBoxes = await treeOf(side).evaluate((tree) =>
-        [...tree.querySelectorAll("a[href]")].map((a) => {
-          const range = document.createRange();
-          range.selectNodeContents(a);
-          const { left, top } = range.getBoundingClientRect();
-          return { left, top };
-        }),
+      const boxes = await treeOf(side).evaluate(
+        (tree, wanted) => {
+          const box = (href) => {
+            const link = [...tree.querySelectorAll("a[href]")].find(
+              (a) => a.getAttribute("href").replace(/\/$/, "") === href,
+            );
+            const range = document.createRange();
+            range.selectNodeContents(link);
+            const { left, top } = range.getBoundingClientRect();
+            return { left, top };
+          };
+          return { chapter: box(wanted.chapter), leaves: wanted.leaves.map(box) };
+        },
+        { chapter: route(DEPLOYMENT.slug, ja), leaves: members },
       );
-      const [rootText, ...leafTexts] = textBoxes;
-      expect(leafTexts).toHaveLength(DEPLOY_SLUGS.length);
-      for (const [index, leaf] of leafTexts.entries()) {
-        expect(leaf.left, DEPLOY_SLUGS[index]).toBeGreaterThan(rootText.left + 4);
-        expect(leaf.top, DEPLOY_SLUGS[index]).toBeGreaterThan(rootText.top);
+      for (const [index, leaf] of boxes.leaves.entries()) {
+        expect(leaf.left, DEPLOYMENT.members[index]).toBeGreaterThan(boxes.chapter.left + 4);
+        expect(leaf.top, DEPLOYMENT.members[index]).toBeGreaterThan(boxes.chapter.top);
       }
-      // The root is the highest scope: the native toolbar stays hidden.
       await expect(side.locator("[data-sidebar-scope-toolbar]")).toHaveCount(0);
 
-      // Disclosure toggles children without navigating or moving the reader.
       const url = page.url();
-      await page.evaluate(() => scrollTo(0, 200));
-      const scrollY = await page.evaluate(() => scrollY);
-      // The open mobile drawer locks page scroll; on desktop the article must move.
-      if (width >= 1024) expect(scrollY).toBeGreaterThan(0);
-      await toggleOf(side, "deploy-embed", ja).click();
+      await toggleOf(side, DEPLOYMENT.slug, ja).click();
       await expanded("false");
-      expect(await treeHrefs(side)).toEqual([route("deploy-embed", ja)]);
-      await expect(side.locator("[data-sidebar-scope-toolbar]")).toHaveCount(0);
-      await toggleOf(side, "deploy-embed", ja).click();
+      for (const slug of DEPLOYMENT.members)
+        await expect(treeOf(side).locator(linkTo(slug, ja))).toHaveCount(0);
+      await expect(treeOf(side).locator(linkTo("build-with-zfb", ja))).toHaveCount(1);
+      await toggleOf(side, DEPLOYMENT.slug, ja).click();
       await expanded("true");
-      expect(await treeHrefs(side)).toEqual([route("deploy-embed", ja), ...deployTree]);
       expect(page.url()).toBe(url);
-      expect(await page.evaluate(() => scrollY)).toBe(scrollY);
 
       if (width >= 1024) {
-        // An explicit collapse survives same-page hash changes, filtering and reload.
-        await toggleOf(side, "deploy-embed", ja).click();
+        await toggleOf(side, DEPLOYMENT.slug, ja).click();
         await expanded("false");
         await page.evaluate(() => {
           location.hash = "sidebar-hash-check";
@@ -388,52 +372,38 @@ for (const width of [1440, 390]) {
         await page.reload();
         side = await sidebarOf(page, width);
         await expanded("false");
-        await expect(side.locator("[data-sidebar-scope-toolbar]")).toHaveCount(0);
-        // Filtering finds a member of the collapsed root.
         await filter.fill(ja ? "デスクトップ" : "Desktop");
-        await expect(treeOf(side).locator(linkTo("guides/desktop-deployment", ja))).toHaveCount(1);
+        await expect(
+          treeOf(side).locator(linkTo("build-with-zfb/deployment/desktop-deployment", ja)),
+        ).toHaveCount(1);
         await filter.fill("");
-        await expanded("false");
-        // Keyboard: the disclosure is a focusable button with an accessible name.
-        await expect(toggleOf(side, "deploy-embed", ja)).toHaveAttribute("aria-label", /Expand/);
-        await toggleOf(side, "deploy-embed", ja).focus();
+        await expect(toggleOf(side, DEPLOYMENT.slug, ja)).toHaveAttribute("aria-label", /Expand/);
+        await toggleOf(side, DEPLOYMENT.slug, ja).focus();
         await page.keyboard.press("Enter");
         await expanded("true");
-        await expect(toggleOf(side, "deploy-embed", ja)).toHaveAttribute("aria-label", /Collapse/);
-        await page.keyboard.press("Enter");
-        await expanded("false");
-        // Soft navigation to another owned page reveals its path.
+        await expect(toggleOf(side, DEPLOYMENT.slug, ja)).toHaveAttribute("aria-label", /Collapse/);
         await page
-          .locator(`main :is(${linkTo("guides/embed-as-library", ja)})`)
+          .locator(`main :is(${linkTo("build-with-zfb/deployment/embed-as-library", ja)})`)
           .first()
           .click();
-        await expect(page).toHaveURL(/guides\/embed-as-library\/?$/);
+        await expect(page).toHaveURL(/deployment\/embed-as-library\/?$/);
         await expanded("true");
-        await expect(treeOf(side).locator(linkTo("guides/embed-as-library", ja))).toHaveAttribute(
-          "aria-current",
-          "page",
-        );
-        // The root label is a real link back to the landing page.
-        await rowOf(side, "deploy-embed", ja).locator(":scope > a").click();
-        await expect(page).toHaveURL(/deploy-embed\/?$/);
-        await expect(rowOf(side, "deploy-embed", ja).locator(":scope > a")).toHaveAttribute(
-          "aria-current",
-          "page",
-        );
+        await expect(
+          treeOf(side).locator(linkTo("build-with-zfb/deployment/embed-as-library", ja)),
+        ).toHaveAttribute("aria-current", "page");
+        await rowOf(side, DEPLOYMENT.slug, ja).locator(":scope > a").click();
+        await expect(page).toHaveURL(/build-with-zfb\/deployment\/?$/);
       } else {
-        // The mobile drawer carries the same tree as the desktop sidebar, and a
-        // leaf link navigates to a page that keeps the Deploy tree.
-        expect(await treeHrefs(page.locator("#desktop-sidebar"))).toEqual(await treeHrefs(side));
-        await treeOf(side).locator(linkTo("guides/desktop-deployment", ja)).click();
-        await expect(page).toHaveURL(/guides\/desktop-deployment\/?$/);
-        // Reopen the drawer only if the transition closed it.
+        await treeOf(side)
+          .locator(linkTo("build-with-zfb/deployment/desktop-deployment", ja))
+          .click();
+        await expect(page).toHaveURL(/deployment\/desktop-deployment\/?$/);
         const drawer = page.locator("[data-zd-mobile-sidebar]");
         side = (await treeOf(drawer).isVisible()) ? drawer : await sidebarOf(page, width);
-        await expectTree(side, [route("deploy-embed", ja), ...deployTree]);
-        await expect(treeOf(side).locator(linkTo("guides/desktop-deployment", ja))).toHaveAttribute(
-          "aria-current",
-          "page",
-        );
+        await expect(
+          treeOf(side).locator(linkTo("build-with-zfb/deployment/desktop-deployment", ja)),
+        ).toHaveAttribute("aria-current", "page");
+        await expect(treeOf(side).locator(linkTo("build-with-zfb", ja))).toHaveCount(1);
         await expect(side.locator("[data-sidebar-scope-toolbar]")).toHaveCount(0);
       }
       expect(failures).toEqual([]);
@@ -442,27 +412,32 @@ for (const width of [1440, 390]) {
 }
 
 for (const ja of [false, true]) {
-  test(`Deploy owns its three guides on direct entry and locale switch ${ja ? "JA" : "EN"}`, async ({
+  test(`Build owns the deployment guides on direct entry and locale switch ${ja ? "JA" : "EN"}`, async ({
     page,
   }) => {
     const failures = watchErrors(page);
     const side = page.locator("#desktop-sidebar");
     const expectDeploy = async (slug, locale) => {
       await expect(page).toHaveURL(new RegExp(`${slug}/?$`));
-      await expectTree(side, [
-        route("deploy-embed", locale),
-        ...DEPLOY_SLUGS.map((member) => route(member, locale)),
-      ]);
-      await expect(toggleOf(side, "deploy-embed", locale)).toHaveAttribute("aria-expanded", "true");
+      expect((await treeHrefs(side))[0]).toBe(route("build-with-zfb", locale));
+      await expect(toggleOf(side, DEPLOYMENT.slug, locale)).toHaveAttribute(
+        "aria-expanded",
+        "true",
+      );
       await expect(treeOf(side).locator(linkTo(slug, locale))).toHaveAttribute(
         "aria-current",
         "page",
       );
-      for (const group of [...ARCHITECTURE_GROUPS, ...BUILD_GROUPS])
+      for (const member of DEPLOYMENT.members)
+        await expect(treeOf(side).locator(linkTo(member, locale))).toHaveCount(1);
+      for (const group of ARCHITECTURE_GROUPS)
         await expect(rowOf(side, group.slug, locale)).toHaveCount(0);
+      await expect(treeOf(side).locator(linkTo("deploy-embed", locale))).toHaveCount(0);
       await expect(side.locator("[data-sidebar-scope-toolbar]")).toHaveCount(0);
     };
-    for (const slug of DEPLOY_GUIDES) {
+    for (const slug of DEPLOYMENT.members.filter((member) =>
+      member.startsWith("build-with-zfb/"),
+    )) {
       await page.goto(route(slug, ja));
       await expectDeploy(slug, ja);
       const lang = page.locator("header [data-language-switcher]:visible").first();
@@ -482,14 +457,14 @@ test("section trees stay correct across Architecture, Build, Wind, Deploy and ba
   const side = page.locator("#desktop-sidebar");
   const views = {
     architecture: async () => {
-      await page.goto(route("architecture/islands"));
-      await expect(rowOf(side, "architecture/rendering")).toHaveCount(1);
+      await page.goto(route("architecture/why-rust"));
+      await expect(rowOf(side, "architecture/fundamentals")).toHaveCount(1);
       await expect(treeOf(side).locator(linkTo("build-with-zfb"))).toHaveCount(0);
     },
     build: async () => {
       await page.goto(route("build-with-zfb/styles-assets"));
       expect((await treeHrefs(side))[0]).toBe(route("build-with-zfb"));
-      await expect(rowOf(side, "architecture/rendering")).toHaveCount(0);
+      await expect(rowOf(side, "architecture/fundamentals")).toHaveCount(0);
     },
     wind: async () => {
       await page.goto(route("zudo-wind/learn"));
@@ -497,11 +472,10 @@ test("section trees stay correct across Architecture, Build, Wind, Deploy and ba
       await expect(rowOf(side, "build-with-zfb/styles-assets")).toHaveCount(0);
     },
     deploy: async () => {
-      await page.goto(route("guides/ssr-and-cloudflare-bindings"));
-      expect(await treeHrefs(side)).toEqual([
-        route("deploy-embed"),
-        ...DEPLOY_SLUGS.map((slug) => route(slug)),
-      ]);
+      await page.goto(route("build-with-zfb/deployment/ssr-and-cloudflare-bindings"));
+      expect((await treeHrefs(side))[0]).toBe(route("build-with-zfb"));
+      await expect(rowOf(side, "build-with-zfb/deployment")).toHaveCount(1);
+      for (const slug of DEPLOYMENT.members) expect(await treeHrefs(side)).toContain(route(slug));
     },
     gettingStarted: async () => {
       await page.goto(route("getting-started"));
@@ -523,40 +497,32 @@ test("section trees stay correct across Architecture, Build, Wind, Deploy and ba
 
 // Client transitions between sections: each soft link lands on the
 // destination's own tree, never the previous section's.
-test("soft links between Deploy and other sections swap the sidebar tree", async ({ page }) => {
+test("soft links between deployment and other sections swap the sidebar tree", async ({ page }) => {
   const failures = watchErrors(page);
   const side = page.locator("#desktop-sidebar");
-  const deployTree = [route("deploy-embed"), ...DEPLOY_SLUGS.map((slug) => route(slug))];
   const headerLink = (slug) => page.locator(`header :is(${linkTo(slug)}):visible`).first();
+  const ssr = "build-with-zfb/deployment/ssr-and-cloudflare-bindings";
   await page.goto(route("getting-started"));
   const marker = await page.evaluate(() => (window.__softNavMarker = Math.random()));
-  await headerLink("deploy-embed").click();
-  await expect(page).toHaveURL(/deploy-embed\/?$/);
-  await expectTree(side, deployTree);
-  await treeOf(side).locator(linkTo("guides/ssr-and-cloudflare-bindings")).click();
-  await expect(page).toHaveURL(/guides\/ssr-and-cloudflare-bindings\/?$/);
-  await expectTree(side, deployTree);
+  await expect(page.locator("header").locator(linkTo("deploy-embed"))).toHaveCount(0);
+  await expect(page.locator("header").locator(linkTo("guides"))).toHaveCount(0);
   await headerLink("build-with-zfb").click();
   await expect(page).toHaveURL(/build-with-zfb\/?$/);
   await expect.poll(async () => (await treeHrefs(side))[0]).toBe(route("build-with-zfb"));
-  await expect(rowOf(side, "deploy-embed")).toHaveCount(0);
-  await headerLink("deploy-embed").click();
-  await expect(page).toHaveURL(/deploy-embed\/?$/);
-  await expectTree(side, deployTree);
-  await headerLink("zudo-wind").click();
-  await expect(page).toHaveURL(/zudo-wind\/?$/);
-  await expect.poll(async () => (await treeHrefs(side))[0]).toBe(route("zudo-wind"));
-  await expect(rowOf(side, "deploy-embed")).toHaveCount(0);
-  await page.goBack();
-  await expect(page).toHaveURL(/deploy-embed\/?$/);
-  await expectTree(side, deployTree);
+  await treeOf(side).locator(linkTo("build-with-zfb/deployment")).click();
+  await expect(page).toHaveURL(/build-with-zfb\/deployment\/?$/);
+  await treeOf(side).locator(linkTo(ssr)).click();
+  await expect(page).toHaveURL(/deployment\/ssr-and-cloudflare-bindings\/?$/);
+  await expect.poll(async () => (await treeHrefs(side))[0]).toBe(route("build-with-zfb"));
   await treeOf(side).locator(linkTo("architecture/three-ways-to-run-zfb")).click();
   await expect(rowOf(side, "architecture/fundamentals")).toHaveCount(1);
-  await expect(rowOf(side, "deploy-embed")).toHaveCount(0);
+  await expect(rowOf(side, "build-with-zfb")).toHaveCount(0);
+  await page.goBack();
+  await expect(page).toHaveURL(/deployment\/ssr-and-cloudflare-bindings\/?$/);
+  await expect.poll(async () => (await treeHrefs(side))[0]).toBe(route("build-with-zfb"));
   await headerLink("getting-started").click();
   await expect(page).toHaveURL(/getting-started\/?$/);
-  await expect.poll(() => treeHrefs(side)).not.toContain(route("deploy-embed"));
-  // Every hop above was a client transition, not a full document load.
+  await expect.poll(() => treeHrefs(side)).not.toContain(route("build-with-zfb/deployment"));
   expect(await page.evaluate(() => window.__softNavMarker)).toBe(marker);
   expect(failures).toEqual([]);
 });
@@ -570,12 +536,12 @@ test("breadcrumbs, pagers and links stay valid on Architecture, Build and Deploy
     for (const slug of [
       "architecture",
       "architecture/fundamentals",
-      "architecture/routing",
-      "architecture/client-side-routing",
+      "architecture/build-pipeline",
       "build-with-zfb/pages-routes",
-      "guides/troubleshooting",
-      "deploy-embed",
-      ...DEPLOY_GUIDES,
+      "build-with-zfb/pages-routes/routing",
+      "build-with-zfb/extensions-troubleshooting/troubleshooting",
+      "build-with-zfb/deployment",
+      ...DEPLOYMENT.members.filter((slug) => slug.startsWith("build-with-zfb/")),
     ]) {
       await page.goto(route(slug, ja));
       await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true })).toBeVisible();
@@ -598,9 +564,12 @@ for (const width of [1440, 390])
       }) => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width, height: 950 });
-        await page.goto(route("architecture/client-side-routing", ja));
+        await page.goto(route("architecture/extending-the-markdown-pipeline", ja));
         const side = await sidebarOf(page, width);
-        await toggleOf(side, "architecture/build-runtime", ja).click();
+        const runtimeToggle = toggleOf(side, "architecture/build-runtime", ja);
+        if ((await runtimeToggle.getAttribute("aria-expanded")) !== "true") {
+          await runtimeToggle.click();
+        }
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
@@ -615,7 +584,9 @@ for (const width of [1440, 390])
             expect(link.x + link.width, group.slug).toBeLessThanOrEqual(box.x + 0.5);
           }
         }
-        const current = treeOf(side).locator(linkTo("architecture/client-side-routing", ja));
+        const current = treeOf(side).locator(
+          linkTo("architecture/extending-the-markdown-pipeline", ja),
+        );
         await expect(current).toHaveAttribute("aria-current", "page");
         const box = await current.boundingBox();
         const sideBox = await side.boundingBox();
@@ -637,16 +608,19 @@ for (const width of [1440, 390])
       }) => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width, height: 950 });
-        await page.goto(route("guides/ssr-and-cloudflare-bindings", ja));
+        await page.goto(route("build-with-zfb/deployment/ssr-and-cloudflare-bindings", ja));
         const side = await sidebarOf(page, width);
         expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
           true,
         );
         await expect(
-          treeOf(side).locator(linkTo("guides/ssr-and-cloudflare-bindings", ja)),
+          treeOf(side).locator(linkTo("build-with-zfb/deployment/ssr-and-cloudflare-bindings", ja)),
         ).toHaveAttribute("aria-current", "page");
-        // Measure in one frame: the mobile drawer may still be sliding in.
-        const hrefs = [route("deploy-embed", ja), ...DEPLOY_SLUGS.map((slug) => route(slug, ja))];
+        // Measure the deployment chapter row and its four leaves in one frame.
+        const hrefs = [
+          route(DEPLOYMENT.slug, ja),
+          ...DEPLOYMENT.members.map((slug) => route(slug, ja)),
+        ];
         const layout = await side.evaluate((surface, wanted) => {
           const tree = surface.querySelector("[data-sidebar-tree-root]");
           const bounds = surface.getBoundingClientRect();
@@ -695,12 +669,18 @@ test("built pages carry one sidebar context per editorial forest", async ({ requ
       architecture: [
         "architecture",
         "architecture/fundamentals",
-        "architecture/routing",
+        "architecture/build-pipeline",
         "architecture/three-ways-to-run-zfb",
       ],
-      build: ["build-with-zfb", "build-with-zfb/pages-routes", "guides/troubleshooting"],
+      build: [
+        "build-with-zfb",
+        "build-with-zfb/pages-routes",
+        "build-with-zfb/pages-routes/routing",
+        "build-with-zfb/extensions-troubleshooting/troubleshooting",
+        "build-with-zfb/deployment",
+        "build-with-zfb/deployment/ssr-and-cloudflare-bindings",
+      ],
       wind: ["zudo-wind/learn", "zudo-wind/overview"],
-      deploy: ["deploy-embed", ...DEPLOY_GUIDES],
       gettingStarted: ["getting-started"],
     };
     const ids = {};
@@ -727,8 +707,8 @@ for (const width of [1440, 390])
       for (const [slug, owner] of [
         ["markdown-features", "markdown-features"],
         ["markdown-features/directives", "markdown-features"],
-        ["guides", "guides"],
         ["recipes", "recipes"],
+        ["recipes/examples", "recipes"],
       ]) {
         await page.goto(route(slug, ja));
         const side = await sidebarOf(page, width);

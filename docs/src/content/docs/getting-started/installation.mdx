@@ -85,7 +85,7 @@ AlmaLinux 9, Ubuntu 22.04 or newer, and Debian 12 or newer. Older distros
 (Ubuntu 20.04, Debian 11) fail at startup with `` version `GLIBC_2.34' not found ``.
 Releases up to and including 3.1.0 required glibc 2.35, which excluded Amazon
 Linux 2023 — see
-[Troubleshooting](../guides/troubleshooting.mdx#glibc-not-found-on-linux) if you
+[Troubleshooting](../build-with-zfb/extensions-troubleshooting/troubleshooting.mdx#glibc-not-found-on-linux) if you
 are pinned to one of those versions.
 
 </Note>
@@ -173,7 +173,7 @@ The Node-free path supports the full feature set for content sites: Markdown,
 MDX, HTML pages, **and islands** — Rolldown and zudo-wind are part of the
 binary itself. Client-side
 hydration and CSS processing therefore work with zero Node involvement. See
-[Styling](../architecture/styling.mdx#zudo-wind-built-into-zfb) for the CSS engine
+[Styling](../build-with-zfb/styles-assets/styling.mdx#zudo-wind-built-into-zfb) for the CSS engine
 and authored-stylesheet contract.
 
 ## Standalone supported platforms
@@ -192,7 +192,7 @@ The two Linux binaries are linked against glibc 2.34: Amazon Linux 2023,
 RHEL / Rocky / AlmaLinux 9, Ubuntu 22.04+, and Debian 12+ all work. On an
 older glibc the binary fails at startup with `` version `GLIBC_2.34' not found ``.
 Releases up to and including 3.1.0 required glibc 2.35 instead — see
-[Troubleshooting](../guides/troubleshooting.mdx#glibc-not-found-on-linux).
+[Troubleshooting](../build-with-zfb/extensions-troubleshooting/troubleshooting.mdx#glibc-not-found-on-linux).
 
 </Note>
 

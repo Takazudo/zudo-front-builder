@@ -1,7 +1,7 @@
 ---
 title: SSR and Cloudflare Bindings
 description: Serve dynamic routes with the Cloudflare adapter and read Worker bindings — secrets, KV, and D1 databases — from inside an SSR handler.
-sidebar_position: 7
+sidebar_position: 1
 ---
 
 <Info title="What this page covers">
@@ -797,7 +797,7 @@ The **Cache API is a runtime global**, not a Wrangler-declared `Env` binding.
 Use `caches.default` for the default cache or `await caches.open("name")` for a
 named cache inside the Worker. See Cloudflare's [Cache API reference](https://developers.cloudflare.com/workers/runtime-apis/cache/)
 and the [Workers Cache recipe](../../recipes/workers-cache.mdx). The
-[Examples](../../guides/examples.mdx) index also has KV, Workers AI, and reverse-proxy recipes.
+[Examples](../../recipes/examples.mdx) index also has KV, Workers AI, and reverse-proxy recipes.
 
 ## Local development
 
@@ -815,7 +815,7 @@ is the shop's own design choice, not a zfb limitation; zfb supports
 
 For more Cloudflare recipes beyond webshop — Workers KV, Workers AI, a
 reverse proxy, a password gate, and more — see the
-[Examples](../../guides/examples.mdx) index of every standalone example repository.
+[Examples](../../recipes/examples.mdx) index of every standalone example repository.
 
 There are two ways to run the app locally, and they answer different questions:
 

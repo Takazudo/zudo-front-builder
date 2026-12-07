@@ -129,7 +129,7 @@ token stylesheet (`zfb-hi.css`, shipped by `zfb-css`), making highlight colours
 re-themeable design tokens. The 18 roles and their class suffixes are frozen —
 `hi_roles` is the authoritative source, and the config-side
 `CODE_HIGHLIGHT_ROLES` list is asserted to stay in sync. See the docs site's
-[Syntax Highlighting → Class mode](../../docs/src/content/docs/guides/syntax-highlighting.mdx)
+[Syntax Highlighting → Class mode](../../docs/src/content/docs/build-with-zfb/content-data/syntax-highlighting.mdx)
 guide for the full role table and re-theming recipes.
 
 ## Key public types
