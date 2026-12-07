@@ -442,14 +442,13 @@ describe("supervisor watch strict-finding reason in the tracking issue (#4975)",
     }
   });
 
-  it("R-A: a failed record names the rule and every pass it tripped", async () => {
+  it("R-A: a failed record is reported once, naming every pass it tripped", async () => {
     const fixtures = strictPopulation([{ log: mainLog({ outcome: "failed" }) }]);
     const result = await runWatch(fixtures);
 
     expect(result.stdout).toContain("verdict=red");
     expect(readOutputs(result.githubOutput).reason).toBe(
-      "Strict findings: all: R-A outcome=failed in 1 record(s) (case(s): up+boom)" +
-        " | main: R-A outcome=failed in 1 record(s) (case(s): up+boom)",
+      "Strict findings: all+main: R-A outcome=failed (all: 1 record(s), main: 1 record(s); case(s): up+boom)",
     );
   });
 
@@ -462,7 +461,7 @@ describe("supervisor watch strict-finding reason in the tracking issue (#4975)",
 
     expect(result.stdout).toBe("verdict=red all=red:0/2 main=ok:1/0\n");
     expect(readOutputs(result.githubOutput).reason).toBe(
-      "Strict findings: all: R-B pre-UP timing breach in case up+boom (env contract v1): max 12500ms >= threshold 12000ms (0.75 x 16000ms budget)",
+      "Strict findings: all: R-B pre-UP timing breach in case up+boom (env contract v1): max 12500ms >= boundary 12000ms (threshold 0.75 x 16000ms budget)",
     );
   });
 
@@ -475,10 +474,10 @@ describe("supervisor watch strict-finding reason in the tracking issue (#4975)",
     const result = await runWatch(fixtures);
 
     expect(readOutputs(result.githubOutput).reason).toBe(
-      "Strict findings: all: R-B pre-UP timing breach in case up+boom (env contract v1): max 13000ms >= threshold 12000ms (0.75 x 16000ms budget)" +
+      "Strict findings: all: R-B pre-UP timing breach in case up+boom (env contract v1): max 13000ms >= boundary 12000ms (threshold 0.75 x 16000ms budget)" +
         " | main: zudoDoc identity drift in case up+boom (env contract v1): 15.0.1, 15.0.2" +
         " | main: env identity drift in case up+boom (env contract v1): v1:sha256:173aae2cffffffff, v1:sha256:ed62f5285936a0ca" +
-        " | main: R-B pre-UP timing breach in case up+boom (env contract v1): max 13000ms >= threshold 12000ms (0.75 x 16000ms budget)",
+        " | main: R-B pre-UP timing breach in case up+boom (env contract v1): max 13000ms >= boundary 12000ms (threshold 0.75 x 16000ms budget)",
     );
   });
 

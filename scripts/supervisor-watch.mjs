@@ -158,7 +158,7 @@ export const REASON_LIMITS = { findings: 6, values: 8, valueChars: 48, totalChar
  * command, or render as markup/mentions in an issue, and bound the length.
  */
 export function normalizeToken(value, maxChars = REASON_LIMITS.valueChars) {
-  const safe = String(value).replace(/[^A-Za-z0-9._:+/=-]/g, "?");
+  const safe = String(value).replace(/[^A-Za-z0-9_.:+/=-]/g, "?");
   if (safe === "") return "?";
   return safe.length > maxChars ? `${safe.slice(0, maxChars - 3)}...` : safe;
 }
@@ -176,11 +176,8 @@ function boundedList(values) {
 
 function formatFinding(pass, finding) {
   const where = (f) => `in case ${normalizeToken(f.caseLabel)} (env contract v${f.version})`;
-  if (finding.rule === "R-A") {
-    return `${pass}: R-A outcome=failed in ${finding.failed} record(s) (case(s): ${boundedList(finding.cases)})`;
-  }
   if (finding.rule === "R-B") {
-    return `${pass}: R-B pre-UP timing breach ${where(finding)}: max ${finding.max}ms >= threshold ${finding.boundary}ms (${finding.threshold} x ${finding.budgetMs}ms budget)`;
+    return `${pass}: R-B pre-UP timing breach ${where(finding)}: max ${finding.max}ms >= boundary ${finding.boundary}ms (threshold ${finding.threshold} x ${finding.budgetMs}ms budget)`;
   }
   return `${pass}: ${finding.field} identity drift ${where(finding)}: ${boundedList(finding.values)}`;
 }
@@ -190,9 +187,25 @@ function formatFinding(pass, finding) {
  * pass, in the summarizer's own evaluation order; "" when there are none.
  */
 export function formatStrictReason(passes) {
-  const items = passes.flatMap(({ pass, findings }) =>
-    findings.map((finding) => formatFinding(normalizeToken(pass), finding)),
+  // Pass B's records are a subset of pass A's and both evaluate R-A, so one
+  // failed main record would otherwise appear twice and spend the finding cap.
+  // Report R-A once, first, naming every pass it tripped with its count.
+  const rA = passes.flatMap(({ pass, findings }) =>
+    findings.filter((f) => f.rule === "R-A").map((f) => ({ pass: normalizeToken(pass), ...f })),
   );
+  const items = [];
+  if (rA.length > 0) {
+    const counts = rA.map((f) => `${f.pass}: ${f.failed} record(s)`).join(", ");
+    const cases = boundedList([...new Set(rA.flatMap((f) => f.cases))]);
+    items.push(
+      `${rA.map((f) => f.pass).join("+")}: R-A outcome=failed (${counts}; case(s): ${cases})`,
+    );
+  }
+  for (const { pass, findings } of passes) {
+    for (const finding of findings) {
+      if (finding.rule !== "R-A") items.push(formatFinding(normalizeToken(pass), finding));
+    }
+  }
   if (items.length === 0) return "";
   const shown = items.slice(0, REASON_LIMITS.findings);
   const hidden = items.length - shown.length;

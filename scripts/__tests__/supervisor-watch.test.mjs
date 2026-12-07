@@ -530,6 +530,20 @@ describe("strict-finding reason normalization and bounds (#4975)", () => {
     expect(reason).toContain("?team");
   });
 
+  it("keeps underscores, and merges R-A across passes ahead of the other findings", () => {
+    expect(normalizeToken("linux_x64")).toBe("linux_x64");
+    const rA = (failed, cases) => ({ rule: "R-A", failed, cases });
+    expect(
+      formatStrictReason([
+        { pass: "all", findings: [rA(2, ["up+up2", "up+boom"])] },
+        { pass: "main", findings: [rA(1, ["up+boom"]), drift("runner", ["pnpm", "npm"])] },
+      ]),
+    ).toBe(
+      "Strict findings: all+main: R-A outcome=failed (all: 2 record(s), main: 1 record(s); case(s): up+boom, up+up2)" +
+        " | main: runner identity drift in case up+boom (env contract v1): npm, pnpm",
+    );
+  });
+
   it("bounds the values of one finding with an explicit count of the rest", () => {
     const values = Array.from({ length: REASON_LIMITS.values + 3 }, (_, index) => `1.0.${index}`);
     const reason = formatStrictReason([{ pass: "main", findings: [drift("zudoDoc", values)] }]);

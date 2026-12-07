@@ -622,7 +622,7 @@ export async function runCli(
     }
   }
 
-  const findings = strictFindings(records, analysis, options);
+  const findings = options.strict ? strictFindings(records, analysis, options) : [];
   const tripStrict = () => {
     onStrictFindings?.(findings);
     return EXIT_STRICT;
