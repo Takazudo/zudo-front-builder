@@ -1,6 +1,6 @@
 {
   "name": "@takazudo/zfb-linux-x64-gnu",
-  "version": "8.1.5",
+  "version": "8.2.0",
   "description": "Platform-specific zfb binary (linux-x64-gnu)",
   "license": "MIT",
   "os": [
