@@ -148,6 +148,76 @@ export function deriveVerdict(statusA, statusB) {
   return { verdict: "green", exitCode: 0 };
 }
 
+// Bounds for the strict-finding reason that reaches GITHUB_OUTPUT and the
+// tracking issue (#4975). The full summaries stay in the artifact.
+export const REASON_LIMITS = { findings: 6, values: 8, valueChars: 48, totalChars: 1500 };
+
+/**
+ * Identity values and case labels come from harvested job-log text. Keep
+ * only characters that cannot break a GITHUB_OUTPUT line, start a workflow
+ * command, or render as markup/mentions in an issue, and bound the length.
+ */
+export function normalizeToken(value, maxChars = REASON_LIMITS.valueChars) {
+  const safe = String(value).replace(/[^A-Za-z0-9_.:+/=-]/g, "?");
+  if (safe === "") return "?";
+  return safe.length > maxChars ? `${safe.slice(0, maxChars - 3)}...` : safe;
+}
+
+// Harvest order is not stable across runs, so list values sorted
+// (numeric-aware: 10.0.3 before 15.0.0) to keep repeat comments comparable.
+function boundedList(values) {
+  const sorted = [...values].sort((a, b) =>
+    String(a).localeCompare(String(b), "en", { numeric: true }),
+  );
+  const shown = sorted.slice(0, REASON_LIMITS.values).map((value) => normalizeToken(value));
+  const more = sorted.length - shown.length;
+  return more > 0 ? `${shown.join(", ")}, ... (+${more} more)` : shown.join(", ");
+}
+
+function formatFinding(pass, finding) {
+  const where = (f) => `in case ${normalizeToken(f.caseLabel)} (env contract v${f.version})`;
+  if (finding.rule === "R-B") {
+    return `${pass}: R-B pre-UP timing breach ${where(finding)}: max ${finding.max}ms >= boundary ${finding.boundary}ms (threshold ${finding.threshold} x ${finding.budgetMs}ms budget)`;
+  }
+  return `${pass}: ${finding.field} identity drift ${where(finding)}: ${boundedList(finding.values)}`;
+}
+
+/**
+ * One bounded line explaining the findings that tripped --strict, pass by
+ * pass, in the summarizer's own evaluation order; "" when there are none.
+ */
+export function formatStrictReason(passes) {
+  // Pass B's records are a subset of pass A's and both evaluate R-A, so one
+  // failed main record would otherwise appear twice and spend the finding cap.
+  // Report R-A once, first, naming every pass it tripped with its count.
+  const rA = passes.flatMap(({ pass, findings }) =>
+    findings.filter((f) => f.rule === "R-A").map((f) => ({ pass: normalizeToken(pass), ...f })),
+  );
+  const items = [];
+  if (rA.length > 0) {
+    const counts = rA.map((f) => `${f.pass}: ${f.failed} record(s)`).join(", ");
+    const cases = boundedList([...new Set(rA.flatMap((f) => f.cases))]);
+    items.push(
+      `${rA.map((f) => f.pass).join("+")}: R-A outcome=failed (${counts}; case(s): ${cases})`,
+    );
+  }
+  for (const { pass, findings } of passes) {
+    for (const finding of findings) {
+      if (finding.rule !== "R-A") items.push(formatFinding(normalizeToken(pass), finding));
+    }
+  }
+  if (items.length === 0) return "";
+  const shown = items.slice(0, REASON_LIMITS.findings);
+  const hidden = items.length - shown.length;
+  if (hidden > 0) shown.push(`... +${hidden} more finding(s) truncated (see the job summary)`);
+  let reason = `Strict findings: ${shown.join(" | ")}`;
+  if (reason.length > REASON_LIMITS.totalChars) {
+    const marker = " ... [truncated; see the job summary]";
+    reason = `${reason.slice(0, REASON_LIMITS.totalChars - marker.length)}${marker}`;
+  }
+  return reason;
+}
+
 function fileOrNone(text) {
   return text === "" ? "none\n" : text;
 }
@@ -155,6 +225,7 @@ function fileOrNone(text) {
 function buildStepSummary({
   verdict,
   detail,
+  reason,
   mainBranch,
   mainCount,
   failedRuns,
@@ -171,6 +242,7 @@ function buildStepSummary({
   return [
     `## Supervisor watch — ${verdict}\n\n`,
     `\`verdict=${verdict} ${detail}\`\n\n`,
+    reason ? `\`${reason}\`\n\n` : "",
     "### Runs with failed supervisor records (R-A: read the saved job log)\n\n",
     "```\n",
     fileOrNone(failedRuns),
@@ -273,10 +345,14 @@ export async function runCli(
   const allSummarySink = stringSink((chunk) => {
     allSummary += chunk;
   });
+  let findingsA = [];
   const srcA = await runSummarizer(["--strict", "--allow-drift", IDENTITY_FIELDS.join(",")], {
     stdin: timelines,
     stdout: allSummarySink,
     stderr: allSummarySink,
+    onStrictFindings: (findings) => {
+      findingsA = findings;
+    },
   });
   await writeFile(join(out, "all", "summary.txt"), allSummary);
   const statusA = classifyPassA(hrcA, srcA);
@@ -308,6 +384,7 @@ export async function runCli(
 
   const mainCount = mainLogs.length;
   let srcB = "-";
+  let findingsB = [];
   let mainSummary;
   if (mainCount === 0) {
     mainSummary = `no ${options.mainBranch} runs were harvested in this window (see all/manifest.txt)\n`;
@@ -322,6 +399,9 @@ export async function runCli(
     srcB = await runSummarizer(["--strict", ...mainLogs], {
       stdout: mainSummarySink,
       stderr: mainSummarySink,
+      onStrictFindings: (findings) => {
+        findingsB = findings;
+      },
     });
   }
   await writeFile(join(out, "main", "summary.txt"), mainSummary);
@@ -373,6 +453,12 @@ export async function runCli(
 
   const { verdict, exitCode } = deriveVerdict(statusA, statusB);
   const detail = `all=${statusA}:${hrcA}/${srcA} main=${statusB}:${mainCount}/${srcB}`;
+  // Exactly the findings that made each summarizer exit 2 -- never a
+  // re-derivation -- so the issue text and the strict decision agree.
+  const reason = formatStrictReason([
+    { pass: "all", findings: findingsA },
+    { pass: options.mainBranch, findings: findingsB },
+  ]);
 
   // The step summary precedes archiving so a broken archive cannot erase the
   // R-A triage pointers or the rendered diagnostics. Its append is awaited:
@@ -383,6 +469,7 @@ export async function runCli(
       buildStepSummary({
         verdict,
         detail,
+        reason,
         mainBranch: options.mainBranch,
         mainCount,
         failedRuns,
@@ -420,7 +507,10 @@ export async function runCli(
   stderr.write(`==> archived job logs to ${archive}, removed the plain directory\n`);
 
   if (env.GITHUB_OUTPUT) {
-    await appendFile(env.GITHUB_OUTPUT, `verdict=${verdict}\ndetail=${detail}\n`);
+    // `reason` only when a strict finding exists, so every other verdict's
+    // outputs stay byte-identical and the filer keeps its fallback text.
+    const reasonLine = reason ? `reason=${reason}\n` : "";
+    await appendFile(env.GITHUB_OUTPUT, `verdict=${verdict}\ndetail=${detail}\n${reasonLine}`);
   }
   stdout.write(`verdict=${verdict} ${detail}\n`);
   return exitCode;

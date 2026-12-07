@@ -338,9 +338,51 @@ function strictRelevantDrift(drift, allowDrift) {
   return drift.driftedFields.filter((field) => !allowDrift.includes(field));
 }
 
-/** True when `--strict` has something to act on in this cohort. */
-function cohortTripsStrict(cohort, allowDrift) {
-  return strictRelevantDrift(cohort.drift, allowDrift).length > 0 || cohort.rb.tripped;
+/**
+ * The structured findings `--strict` acts on, evaluated once so the exit
+ * decision and any consumer that explains it (the weekly watch's tracking
+ * issue) can never disagree. In precedence order:
+ *
+ *   - `{ rule: "R-A", failed, cases }` -- `outcome=failed` anywhere (global);
+ *   - per cohort of the selected case, `{ rule: "drift", caseLabel, version,
+ *     field, values }` for each drifted field NOT on `allowDrift`, then
+ *     `{ rule: "R-B", caseLabel, version, max, boundary, threshold, budgetMs }`.
+ *
+ * `analysis` is `analyzeCase()`'s result, or null when the case has no samples.
+ */
+export function strictFindings(records, analysis, { caseLabel, allowDrift, budgetMs, threshold }) {
+  const findings = [];
+  const failed = records.filter((record) => record.outcome === "failed");
+  if (failed.length > 0) {
+    findings.push({
+      rule: "R-A",
+      failed: failed.length,
+      cases: [...new Set(failed.map((record) => record.case))],
+    });
+  }
+  for (const cohort of analysis?.cohorts ?? []) {
+    for (const field of strictRelevantDrift(cohort.drift, allowDrift)) {
+      findings.push({
+        rule: "drift",
+        caseLabel,
+        version: cohort.version,
+        field,
+        values: cohort.drift.distinct[field],
+      });
+    }
+    if (cohort.rb.tripped) {
+      findings.push({
+        rule: "R-B",
+        caseLabel,
+        version: cohort.version,
+        max: cohort.rb.max,
+        boundary: cohort.rb.boundary,
+        threshold,
+        budgetMs,
+      });
+    }
+  }
+  return findings;
 }
 
 function formatCohortSizes(cohorts) {
@@ -473,7 +515,14 @@ async function collectInput(files, stdin) {
  */
 export async function runCli(
   argv,
-  { stdin, stdout = process.stdout, stderr = process.stderr } = {},
+  {
+    stdin,
+    stdout = process.stdout,
+    stderr = process.stderr,
+    // In-process only: called with `strictFindings()`'s list exactly when
+    // --strict exits 2 because of it, so a caller explains the same decision.
+    onStrictFindings,
+  } = {},
 ) {
   let options;
   try {
@@ -573,14 +622,14 @@ export async function runCli(
     }
   }
 
-  if (options.strict && anyFailed) return EXIT_STRICT;
-  if (caseRecords.length === 0) return EXIT_NO_SAMPLES;
-  if (
-    options.strict &&
-    analysis.cohorts.some((cohort) => cohortTripsStrict(cohort, options.allowDrift))
-  ) {
+  const findings = options.strict ? strictFindings(records, analysis, options) : [];
+  const tripStrict = () => {
+    onStrictFindings?.(findings);
     return EXIT_STRICT;
-  }
+  };
+  if (options.strict && anyFailed) return tripStrict();
+  if (caseRecords.length === 0) return EXIT_NO_SAMPLES;
+  if (options.strict && findings.length > 0) return tripStrict();
   return EXIT_OK;
 }
 

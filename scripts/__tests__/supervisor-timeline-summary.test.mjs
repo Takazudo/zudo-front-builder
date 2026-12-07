@@ -38,6 +38,7 @@ import {
   parseTimelines,
   quantile,
   runCli,
+  strictFindings,
   summarizeCase,
 } from "../supervisor-timeline-summary.mjs";
 
@@ -568,6 +569,97 @@ describe("runCli exit-code precedence (locked in #2902/#2903)", () => {
     expect(s.out()).toMatch(/case "up\+boom"/);
     expect(s.out()).toMatch(/pre-UP/);
     expect(s.out()).toMatch(/R-B verdict/);
+  });
+});
+
+describe("strict findings drive the --strict exit and its explanation (#4975)", () => {
+  async function run(argv, lines) {
+    const calls = [];
+    const s = sink();
+    const code = await runCli(argv, {
+      ...s,
+      stdin: lines.join("\n"),
+      onStrictFindings: (findings) => calls.push(findings),
+    });
+    return { code, calls };
+  }
+
+  it("reference incident: zudoDoc drift alone is the one finding behind exit 2", async () => {
+    const versions = ["15.0.2", "15.0.1", "15.0.0", "10.0.3"];
+    const { code, calls } = await run(
+      ["--strict"],
+      versions.map((zudoDoc) => upBoomLine({ zudoDoc, "first-up-line": 115 })),
+    );
+    expect(code).toBe(EXIT_STRICT);
+    expect(calls).toEqual([
+      [{ rule: "drift", caseLabel: "up+boom", version: 1, field: "zudoDoc", values: versions }],
+    ]);
+  });
+
+  it("R-A outside the selected case still exits 2 and is the only finding", async () => {
+    const { code, calls } = await run(
+      ["--strict"],
+      [upBoomLine({ case: "up+up2", outcome: "failed" })],
+    );
+    expect(code).toBe(EXIT_STRICT);
+    expect(calls).toEqual([[{ rule: "R-A", failed: 1, cases: ["up+up2"] }]]);
+  });
+
+  it("R-B carries the observed max and the threshold boundary", async () => {
+    const { code, calls } = await run(
+      ["--strict", "--budget-ms", "500", "--threshold", "0.5"],
+      [UP_BOOM_LINE],
+    );
+    expect(code).toBe(EXIT_STRICT);
+    expect(calls).toEqual([
+      [
+        {
+          rule: "R-B",
+          caseLabel: "up+boom",
+          version: 1,
+          max: 430,
+          boundary: 250,
+          threshold: 0.5,
+          budgetMs: 500,
+        },
+      ],
+    ]);
+  });
+
+  it("keeps simultaneous findings in evaluation order: R-A, then per-cohort drift, then R-B", async () => {
+    const { code, calls } = await run(
+      ["--strict", "--budget-ms", "500", "--threshold", "0.5"],
+      [UP_BOOM_LINE, upBoomLine({ runner: "npm", outcome: "failed" })],
+    );
+    expect(code).toBe(EXIT_STRICT);
+    expect(calls[0].map((finding) => finding.rule)).toEqual(["R-A", "drift", "R-B"]);
+    expect(calls[0][1]).toMatchObject({ field: "runner", values: ["pnpm", "npm"] });
+  });
+
+  it("never reports allow-listed drift, and never calls back when --strict does not trip", async () => {
+    const drifted = [UP_BOOM_LINE, upBoomLine({ zudoDoc: "16.0.0" })];
+    expect(await run(["--strict", "--allow-drift", "zudoDoc"], drifted)).toEqual({
+      code: EXIT_OK,
+      calls: [],
+    });
+    expect(await run([], drifted)).toEqual({ code: EXIT_OK, calls: [] });
+    expect(await run(["--strict", "--case", "absent"], drifted)).toEqual({
+      code: EXIT_NO_SAMPLES,
+      calls: [],
+    });
+  });
+
+  it("strictFindings is empty exactly when the population is strict-clean", () => {
+    const records = parseTimelines(SAMPLE_LOG);
+    const options = {
+      caseLabel: DEFAULT_CASE,
+      allowDrift: [],
+      budgetMs: DEFAULT_BUDGET_MS,
+      threshold: DEFAULT_THRESHOLD,
+    };
+    const caseRecords = records.filter((record) => record.case === DEFAULT_CASE);
+    expect(strictFindings(records, analyzeCase(caseRecords, options), options)).toEqual([]);
+    expect(strictFindings(records, null, options)).toEqual([]);
   });
 });
 
