@@ -146,6 +146,10 @@ If you ever need to bypass the wrangler version gate (e.g. while a bump is mid-f
 
 Runtime deps on publishable packages are supply-chain liabilities for downstream users. See [SECURITY-DEPS.md](./SECURITY-DEPS.md) for the full policy, the current runtime-dep audit, and the checklist to follow before adding a new runtime dependency.
 
+## Documentation
+
+Japanese docs terminology is [`docs/TRANSLATION.md`](./docs/TRANSLATION.md). Read it before editing `docs/src/content/docs-ja/` or translating docs. Site commands and content rules are in [`docs/CLAUDE.md`](./docs/CLAUDE.md).
+
 ## License
 
 By contributing, you agree that your contributions will be licensed under the [MIT License](./LICENSE).

@@ -8,7 +8,7 @@ sidebar_position: 31
 
 ## 変換、エンジン、ホスト API、レンダリング
 
-- ネイティブ Rolldown が TSX/JSX と準備済みの MDX モジュールを変換してバンドルします。zudo-react は JSX ランタイムとページレンダラーを提供します。ブラウザーの島は zudo-react クライアントでハイドレートまたはマウントします。
+- ネイティブ Rolldown が TSX/JSX と準備済みの MDX モジュールを変換してバンドルします。zudo-react は JSX ランタイムとページレンダラーを提供します。ブラウザーの Island は zudo-react クライアントでハイドレートまたはマウントします。
 - SSG と dev では、組み込みホストが ES モジュールをロードし、生成した `createPageRouter` アプリケーションの `default { fetch }` に Web の `Request` を渡して `Response` を受け取ります。ページを実行するために Node は不要で、zfb が使う Web API はホストが提供します。
 - 組み込みサンドボックスは汎用の Node ランタイムではありません。`node:fs` や `node:async_hooks` などは組み込み経路ではスタブです。Node 専用の処理には対応するビルドまたはプラグイン環境を使用し、リクエスト時のコードは実際のデプロイ先が提供する機能を使ってください。
 

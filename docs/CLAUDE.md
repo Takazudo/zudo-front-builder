@@ -32,7 +32,9 @@ Keep real page-backed parent rows in the editorial forests, with separate disclo
 
 ## Content
 
+- Japanese terminology is [`TRANSLATION.md`](./TRANSLATION.md). Read it before writing or translating Japanese docs. Do not restate that policy in this file or in a skill.
 - Write English in `src/content/docs/` (`/docs/…`) and Japanese in `src/content/docs-ja/` (`/ja/docs/…`). Missing Japanese pages use the EN fallback. Changelog and generated Claude resources are EN-only, as listed in `defaultLocaleOnlyPrefixes`. Keep paired authored pages and navigation aligned.
+- `docs/.claude/skills/zudo-doc-translate/SKILL.md` is upstream zudo-doc skill output with a repo pointer at the top. On a skill refresh, keep that pointer to `TRANSLATION.md`. Do not copy the policy back into the skill. The structural notes in the skill (component names, code, paths, commands, frontmatter keys) stay; terminology does not.
 - Give each article one primary home. Link from another chapter only with the context for why the reader is leaving. Give parent pages the choice, the comparison, or the procedure; child pages keep the detail. Name one canonical page for a spec or version that can change, and link to it from the other pages.
 - Each file needs a `title` string. Optional fields include `description`, numeric `sidebar_position`, `sidebar_label`, `category`, and `tags`. Top-level category metadata belongs in each locale's `index.mdx`, never a `_category_.json` sidecar. `category_sort_order` defaults to `"asc"`; changelog lanes use descending order. Avoid `category_no_page: true` for a header navigation target because the page disappears while the header still links to it.
 - Use relative `.mdx` links for same-locale content. For a target absent from the locale collection, use a root-relative URL that the base rewriter can prefix. Bare relative URL paths can fail after a trailing-slash redirect.

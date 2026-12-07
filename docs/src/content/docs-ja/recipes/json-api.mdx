@@ -7,7 +7,7 @@ category: Recipes
 
 <Info title="このページで扱うこと">
 
-`zfb-example-json-api` は、サンプル群のなかで最も小さい完結した SSR スターターです。静的なホームページ、zudo-react アイランド 1 つ、そして生成された Worker から JSON を返す `prerender = false` の API ルート 2 本で構成されています。zfb の SSR コントラクト — リテラルな `prerender` エクスポート、`getCloudflareContext()` 経由で受け取るリクエスト、isolate と同じ寿命を持つモジュールスコープの状態 — を、**プロビジョニングすべき Cloudflare のバインディングなし**で体験できます。
+`zfb-example-json-api` は、サンプル群のなかで最も小さい完結した SSR スターターです。静的なホームページ、zudo-react Island 1 つ、そして生成された Worker から JSON を返す `prerender = false` の API ルート 2 本で構成されています。zfb の SSR コントラクト — リテラルな `prerender` エクスポート、`getCloudflareContext()` 経由で受け取るリクエスト、isolate と同じ寿命を持つモジュールスコープの状態 — を、**プロビジョニングすべき Cloudflare のバインディングなし**で体験できます。
 
 </Info>
 
@@ -31,7 +31,7 @@ category: Recipes
 - **isolate の寿命だけ生きるキャッシュとしてのモジュールスコープ**。`/api/search` は初回利用時に MiniSearch インデックスを構築し、`indexBuiltAt` と `indexBuildCount` を返すので、ウォームな isolate がインデックスを再利用する様子を観察できます。
 - **クエリによる絞り込みとページネーション**。`/api/items` は `q`・`page`・`per` を受け取ります。`page` と `per` はデータ層に届く前に上下限へクランプされ、要求されたページ番号は実在する最終ページまでに切り詰められます。
 - **CORS とメソッド処理を自前で書く**。共有モジュール `lib/cors.ts` が `OPTIONS` プリフライトに `204` を返し、`GET` 以外を JSON の `405` で弾き、すべてのボディに `content-type: application/json` を付けます。
-- **自分の API を叩く zudo-react アイランド。** `"use client"` なコンポーネントがシグナル、
+- **自分の API を叩く zudo-react Island。** `"use client"` なコンポーネントがシグナル、
   `<Show>`、`<For>` を使い、両エンドポイントを並行に fetch して結果とインデックスの
   メトリクスを描画します。
 
@@ -152,7 +152,7 @@ function getSearchIndex() {
 - **`indexBuildCount`** は遅延構築のガードが効いていることを示します。1 つの isolate のなかでは初回リクエストで `0 → 1` になり、以降はずっと `1` のままです。この値が増えていくようなら、`if (!searchIndex)` のガードが機能していません。
 - **`indexBuiltAt`** は isolate の世代を示します。同じウォームなプロセスに対して `/api/search` を 2 回叩けば、タイムスタンプは完全に同一です。それが再利用の証拠です。あとのリクエストでタイムスタンプが *変わった* 場合、それはインデックスがその場で作り直されたという意味ではありません。Cloudflare が別のコールドな isolate を割り当てたということであり、その isolate はゼロから自前のインデックスを構築して、やはり `indexBuildCount: 1` を返します。
 
-ホームページのアイランドはこの 2 つをライブのカウンターとして表示するので、操作しながら数値の動きを見られます。これはモジュールスコープのキャッシュ全般についての正直な注意書きでもあります。それは調整機構も追い出しポリシーも持たない、isolate 単位の最適化です。コードとして出荷済みのデータから導かれる 30 件のインデックスにはまさに最適であり、2 人の同時アクセス者のあいだで整合していなければならないものにはまったく不向きです。
+ホームページの Island はこの 2 つをライブのカウンターとして表示するので、操作しながら数値の動きを見られます。これはモジュールスコープのキャッシュ全般についての正直な注意書きでもあります。それは調整機構も追い出しポリシーも持たない、isolate 単位の最適化です。コードとして出荷済みのデータから導かれる 30 件のインデックスにはまさに最適であり、2 人の同時アクセス者のあいだで整合していなければならないものにはまったく不向きです。
 
 ### 意図的な JSON エラーをスタイル付き 404 に飲み込ませない
 
@@ -195,7 +195,7 @@ pnpm preview   # Worker-shaped API behavior
 
 リポジトリはこの制約をはっきり書いています。`zfb dev` は `prerender = false` のコードを SSR の経路に通しますが、Worker のバインディングは用意しません。したがって **エンドポイントの確認は `pnpm build` と、`pnpm preview` あるいは `pnpm exec wrangler dev` の組み合わせで行う** ことになります。
 
-「このデモにはバインディングがないのだから対象外では」と思えるだけに、*なぜ* そうなるかを押さえておく価値があります。対象外ではありません。`getCloudflareContext()` はそもそも Worker のリクエストスコープが存在することを前提としており、`zfb dev` にはそれがないので、バインディングの有無が問題になる前に呼び出しが例外を投げます。このデモのハンドラはそのコンテキストから `request` を読んでいて、それだけで Worker のループが必要になります。`pnpm dev` は静的なシェルとアイランドの反復開発に使い、JSON を返さなければならないものには `pnpm preview` を使ってください。[`prerender = false` の dev と本番の同等性](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings#prerender-false-の-dev-と本番の同等性) も参照してください。
+「このデモにはバインディングがないのだから対象外では」と思えるだけに、*なぜ* そうなるかを押さえておく価値があります。対象外ではありません。`getCloudflareContext()` はそもそも Worker のリクエストスコープが存在することを前提としており、`zfb dev` にはそれがないので、バインディングの有無が問題になる前に呼び出しが例外を投げます。このデモのハンドラはそのコンテキストから `request` を読んでいて、それだけで Worker のループが必要になります。`pnpm dev` は静的なシェルと Island の反復開発に使い、JSON を返さなければならないものには `pnpm preview` を使ってください。[`prerender = false` の dev と本番の同等性](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings#prerender-false-の-dev-と本番の同等性) も参照してください。
 
 </Warning>
 

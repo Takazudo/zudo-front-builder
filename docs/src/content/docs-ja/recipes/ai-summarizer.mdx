@@ -1,13 +1,13 @@
 ---
 title: "サンプル: AI Summarizer"
-description: zudo-react アイランドから prerender = false のワーカールートへ POST し、Cloudflare Workers AI バインディングで要約する例。Cloudflare アカウントなしでも動く決定的なフォールバックつき
+description: zudo-react Island から prerender = false のワーカールートへ POST し、Cloudflare Workers AI バインディングで要約する例。Cloudflare アカウントなしでも動く決定的なフォールバックつき
 sidebar_position: 10
 category: Recipes
 ---
 
 <Info title="このページで扱うこと">
 
-インタラクティブな部分が zudo-react アイランド 1 つだけの小さな zfb サイトです。その裏側には
+インタラクティブな部分が zudo-react Island 1 つだけの小さな zfb サイトです。その裏側には
 **Cloudflare Workers AI** を呼ぶ `prerender = false` のルートが 1 本だけあります。zudo-react のシグナル、
 Cloudflare アダプターのリクエストごとのコンテキスト、そして AI バインディングをあえてデフォルトの
 Wrangler 環境から外した `wrangler.toml` の構成 — Cloudflare アカウントがまったくなくても、アプリは
@@ -29,9 +29,9 @@ Wrangler 環境から外した `wrangler.toml` の構成 — Cloudflare アカ�
 
 ## 何を示すか
 
-- **UI 全体が 1 つの zudo-react アイランド。** `pages/index.tsx` は静的な HTML で、
-  `"use client"` なコンポーネントを `<Island>` ラッパーで包みます。アイランドはシグナルと
-  `<Show>` でフォームの状態を描画します。[アイランド](/ja/docs/build-with-zfb/components-interactivity/islands) を参照してください。
+- **UI 全体が 1 つの zudo-react Island。** `pages/index.tsx` は静的な HTML で、
+  `"use client"` なコンポーネントを `<Island>` ラッパーで包みます。Island はシグナルと
+  `<Show>` でフォームの状態を描画します。[Islands](/ja/docs/build-with-zfb/components-interactivity/islands) を参照してください。
 - **`prerender = false` の API ルート。** `pages/api/summarize.tsx` は生成されたワーカー上で動き、
   `POST` のボディを読んで JSON を返します。
 - **Cloudflare バインディングの読み取り。** ルートはハンドラーの引数ではなく
@@ -212,7 +212,7 @@ try {
 使わない、完全に決定的な処理です。4 つの `reason`（`empty-input`、`missing-ai-binding`、
 `empty-ai-output`、`ai-run-failed`）は、レスポンスを曖昧な失敗ではなく診断情報に変えます。本番で
 `missing-ai-binding` が返るなら、そのワーカーは `--env ai` **なし** でデプロイされています。
-`ai-run-failed` なら、バインディングはあるがモデル呼び出しが届かなかった、ということです。アイランドは
+`ai-run-failed` なら、バインディングはあるがモデル呼び出しが届かなかった、ということです。Island は
 どちらの状態も UI に出し、要約の隣に `Fallback` バッジと `reason` の文字列を表示します。
 
 リポジトリのデプロイ後スモークテストがどちらの応答も受け入れるのも同じ理由です。生きたモデル出力を
@@ -238,7 +238,7 @@ pnpm install
 
 <Note>
 
-`pnpm dev` は **UI 専用** の高速ループです。アイランドとスタイリングには使えますが、エンドポイントには
+`pnpm dev` は **UI 専用** の高速ループです。Island とスタイリングには使えますが、エンドポイントには
 使えません。`zfb dev` はワーカーのリクエストスコープを持たない SSG ランタイムでページを描画するため、
 `pages/api/summarize.tsx` はそこで受信リクエストを読めず、動くコマンドを案内する `503` を返します。
 
@@ -272,6 +272,6 @@ pnpm exec wrangler deploy --env ai
 
 - [ワーカー上の SSR（アダプターモード）](/ja/docs/architecture/ssr-on-a-worker) — `dist/_worker.js` が実際に何であるかのメンタルモデル
 - [SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) — アダプターと `wrangler.toml` の実践的なセットアップ
-- [アイランド](/ja/docs/build-with-zfb/components-interactivity/islands) と [`<Island>`](/ja/docs/api/island) — `"use client"` のコンポーネントモデルとハイドレーションのタイミング
+- [Islands](/ja/docs/build-with-zfb/components-interactivity/islands) と [`<Island>`](/ja/docs/api/island) — `"use client"` のコンポーネントモデルとハイドレーションのタイミング
 - [スタイリング](/ja/docs/build-with-zfb/styles-assets/styling) — zudo-wind の設定と手書き CSS
 - [サンプル集](/ja/docs/recipes/examples) — 他のサンプルサイト

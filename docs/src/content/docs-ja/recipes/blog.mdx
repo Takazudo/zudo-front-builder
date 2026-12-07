@@ -1,13 +1,13 @@
 ---
 title: "サンプル: Blog"
-description: Markdown/MDX の記事、3 種類の動的ルート、zudo-react のテーマ切り替えアイランド、手書き CSS のテーマを備えた純粋 SSG のブログ。アセットのみの Cloudflare Worker としてデプロイされています
+description: Markdown/MDX の記事、3 種類の動的ルート、zudo-react のテーマ切り替え Island、手書き CSS のテーマを備えた純粋 SSG のブログ。アセットのみの Cloudflare Worker としてデプロイされています
 sidebar_position: 11
 category: Recipes
 ---
 
 <Info title="このページで扱うこと">
 
-実際にデプロイされている zfb 製のブログです。Markdown と MDX の記事からなる `blog` コンテンツコレクション、3 種類の動的ルート、zudo-react の `"use client"` アイランド 1 つ、そして手書き CSS で作ったテーマで構成されています。**完全な静的ビルド**で、SSR も Cloudflare のバインディングもアダプタも使いません。コンテンツ駆動の zfb サイトとして、現実的な最小構成になっています。
+実際にデプロイされている zfb 製のブログです。Markdown と MDX の記事からなる `blog` コンテンツコレクション、3 種類の動的ルート、zudo-react の `"use client"` Island 1 つ、そして手書き CSS で作ったテーマで構成されています。**完全な静的ビルド**で、SSR も Cloudflare のバインディングもアダプタも使いません。コンテンツ駆動の zfb サイトとして、現実的な最小構成になっています。
 
 </Info>
 
@@ -30,19 +30,19 @@ category: Recipes
 - 3 つのルートファイルによる 3 種類の[動的ルート](/ja/docs/build-with-zfb/pages-routes/dynamic-routes) — 記事個別ページ（`pages/blog/[slug].tsx`）、ページネーション付き一覧（`pages/blog/page/[page].tsx`）、タグ別ページ（`pages/tags/[tag].tsx`）。それぞれが独自の `paths()` を持ちます。
 - ソート済みの配列をそのまま `paths()` の戻り値に変換する [`paginate()`](/ja/docs/api/paginate)。
 - 準備済みエントリの `prepared.Content` の `components` プロパティ経由でページに届く独自の MDX コンポーネント（`<Note>`） — [MDX コンポーネント](/ja/docs/build-with-zfb/components-interactivity/mdx-components)を参照。
-- 初回レンダリングが SSR セーフな zudo-react の[アイランド](/ja/docs/build-with-zfb/components-interactivity/islands) 1 つ（`ThemeToggle`）と、誤ったテーマで描画されないようにするインラインの事前スクリプト。
+- 初回レンダリングが SSR セーフな zudo-react の[Island](/ja/docs/build-with-zfb/components-interactivity/islands) 1 つ（`ThemeToggle`）と、誤ったテーマで描画されないようにするインラインの事前スクリプト。
 - `prefers-color-scheme` ではなく `data-theme` 属性で切り替える、`styles/global.css` にすべて記述したテーマ。
 
 ## 使用技術
 
 | 項目 | zfb-example-blog |
 | --- | --- |
-| フレームワーク | zudo-react と zfb **6.0.1**。テーマ切り替えには zudo-react のアイランドランタイムを使用 |
+| フレームワーク | zudo-react と zfb **6.0.1**。テーマ切り替えには zudo-react の Island ランタイムを使用 |
 | ランタイム | `@takazudo/zfb-runtime` **6.0.1** |
 | スタイリング | `styles/global.css` の手書き CSS。`wind.reset: "owned-v1"` と preflight 互換の手書き `@layer base` ブロック |
 | レンダリング | **純粋な SSG**。`export const prerender = false` を持つルートはありません |
 | コンテンツ | コレクション 1 つ — `blog` → `content/blog`（`.md` 4 本 + `.mdx` 1 本） |
-| インタラクション | `"use client"` アイランド 1 つを `<Island when="idle">` でマウント |
+| インタラクション | `"use client"` Island 1 つを `<Island when="idle">` でマウント |
 | Cloudflare | Workers Static Assets、**アセットのみ** — `wrangler.toml` に `main` キーはありません |
 | バインディング | なし |
 | アダプタ | `@takazudo/zfb-adapter-cloudflare` は依存関係に**含まれていません** |
@@ -97,6 +97,6 @@ pnpm typecheck  # zfb check — collection validation + tsc --noEmit
 - [コンテンツコレクション](/ja/docs/build-with-zfb/content-data/content-collections) — このサイトの土台になっている `blog` コレクション。
 - [動的ルート](/ja/docs/build-with-zfb/pages-routes/dynamic-routes)と[ルーティング](/ja/docs/build-with-zfb/pages-routes/routing) — 3 種類のルートすべての背後にある `paths()` の契約。
 - [`paginate()`](/ja/docs/api/paginate) — 上で引用したページネーションヘルパー。
-- [アイランド](/ja/docs/build-with-zfb/components-interactivity/islands)と [`<Island>`](/ja/docs/api/island) — ハイドレーション境界とそのスケジューリング戦略。
+- [Islands](/ja/docs/build-with-zfb/components-interactivity/islands)と [`<Island>`](/ja/docs/api/island) — ハイドレーション境界とそのスケジューリング戦略。
 - [Coming from Tailwind](/ja/docs/zudo-wind/coming-from-tailwind) — preflight の測定比較と手書き CSS の説明。
 - [静的アセット](/ja/docs/build-with-zfb/styles-assets/static-assets) — HTML と並んで `dist/` に出力されるもの。

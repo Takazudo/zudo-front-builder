@@ -22,7 +22,7 @@ Astro はすべてを `src/` の下に配置します。zfb はそうしませ�
 
 ## コンポーネント: モデルは 1 つ、2 つではない
 
-Astro の目玉機能は `.astro` ファイル — サーバー専用のテンプレート言語であり、オプションでフレームワークコードのアイランドを含められます。zfb はこれを単一のコンポーネントモデルに統合します。すべてのコンポーネントは `.tsx` ファイルです。すべての `.tsx` コンポーネントは独自の zudo-react ランタイムを使います。レイアウト、ページ、コンポーネントで同じ JSX 方言を使い、インタラクティブな状態はレンダリング時の hooks ではなく signal に置きます。モデルと制限は [zudo-react の概要](../zudo-react/overview.mdx)を参照してください。
+Astro の目玉機能は `.astro` ファイル — サーバー専用のテンプレート言語であり、オプションでフレームワークコードの Island を含められます。zfb はこれを単一のコンポーネントモデルに統合します。すべてのコンポーネントは `.tsx` ファイルです。すべての `.tsx` コンポーネントは独自の zudo-react ランタイムを使います。レイアウト、ページ、コンポーネントで同じ JSX 方言を使い、インタラクティブな状態はレンダリング時の hooks ではなく signal に置きます。モデルと制限は [zudo-react の概要](../zudo-react/overview.mdx)を参照してください。
 
 ```tsx
 export default function MarketingPage() {
@@ -64,7 +64,8 @@ Zod はありません。スキーマの検証には最小限の JSON-Schema 方
 
 宣言したスキーマに対して collection frontmatter を検証するには `zfb check` を実行してください。CI ではこれが強制の関門です。
 
-## アイランド
+<a id="アイランド"></a>
+## Islands
 
 Astro はインポートしたフレームワークコンポーネントの JSX 属性として `client:load`、`client:visible` などを使います。zfb はその代わりにファイルレベルの `"use client"` ディレクティブと明示的な `<Island>` 境界を使います:
 
@@ -79,7 +80,7 @@ export default function Counter() {
 }
 ```
 
-`"use client"` はクライアント境界の対象を示しますが、それだけで島は起動しません。対象コンポーネントを明示的な `<Island>` で包んでください。セットアップは一度実行され、signal のバインディングが島の DOM を更新します。[`Island`](../api/island.mdx) を参照してください。
+`"use client"` はクライアント境界の対象を示しますが、それだけで Island は起動しません。対象コンポーネントを明示的な `<Island>` で包んでください。セットアップは一度実行され、signal のバインディングが Island の DOM を更新します。[`Island`](../api/island.mdx) を参照してください。
 
 MDX のコンポーネントに残った `client:load`、`client:idle`、`client:visible`、`client:media`、`client:only` は ZB014 の警告でファイルと行が示されます。コンポーネントがこの props を無視すると起動タイミングには影響しません。DOM 要素へ転送すると `ZR_ATTRIBUTE` でレンダリングに失敗する場合があります。明示的な `<Island>` を使ってください。
 
@@ -100,8 +101,8 @@ export default function DocsLayout({ children }) {
 - **ビュートランジション** — `@takazudo/zfb-runtime` の `<ClientRouter />` を使います
   （Astro の `<ClientRouter />` が提供するのと同じ、ビュートランジションアニメーション付きの
   SPA ルーターです）。
-- **アイランド / クライアントディレクティブ** — `"use client"` と明示的な `<Island>` に
-  置き換えられています。[アイランド](../build-with-zfb/components-interactivity/islands.mdx)を参照してください。
+- **Islands / クライアントディレクティブ** — `"use client"` と明示的な `<Island>` に
+  置き換えられています。[Islands](../build-with-zfb/components-interactivity/islands.mdx)を参照してください。
 
 SSR ルートは `Response` を返すことができ、HTML 以外や GET 以外のエンドポイントにも使えます。
 規約は `export const prerender = false` を持つページのデフォルトエクスポートであり、
@@ -221,7 +222,7 @@ Astro の機能の一部には、zfb エンジンの一対一の API があり�
 
 ### `client:media` — メディアクエリによる条件付きハイドレーション
 
-Astro の `client:media="(max-width: 768px)"` は、クエリが一致するまで島の起動を遅らせます。zfb では島の境界に `when="media"` と必須のクエリを指定して、同じタイミングを表します。
+Astro の `client:media="(max-width: 768px)"` は、クエリが一致するまで Island の起動を遅らせます。zfb では Island の境界に `when="media"` と必須のクエリを指定して、同じタイミングを表します。
 
 ```tsx
 import { Island } from "@takazudo/zfb";
@@ -232,7 +233,7 @@ export default function Header() {
 }
 ```
 
-クエリが最初に一致したときに島が起動します。このクエリは起動をスケジュールするものであり、その後の変化に応じてコンポーネントを繰り返しマウント、アンマウントしません。
+クエリが最初に一致したときに Island が起動します。このクエリは起動をスケジュールするものであり、その後の変化に応じてコンポーネントを繰り返しマウント、アンマウントしません。
 
 ### ページごとの `<head>` 追加（Astro の `<Fragment slot="head">`）
 
@@ -271,7 +272,7 @@ export default function BlogPost({ post }) {
 
 ### Astro コンポーネント用ブリッジエイリアスの除去
 
-Astro プロジェクトでは、`.astro` コンポーネントを JSX の島に橋渡しするため、`@/components/svg` や `@/components/responsive-image` のようなエイリアスを登録することがあります。
+Astro プロジェクトでは、`.astro` コンポーネントを JSX の Island に橋渡しするため、`@/components/svg` や `@/components/responsive-image` のようなエイリアスを登録することがあります。
 
 zfb ではコンポーネントは `.tsx` です。橋渡しされていた各コンポーネントを書き換え、その `.tsx` 実装を import してください。中間のエイリアスは通常、削除または簡略化できます。
 
@@ -287,9 +288,9 @@ addAlias("@/svg", "./components/svg.tsx");
 
 ### `data-island` マーカーによるカスタムハイドレーション
 
-Astro の島は、レンダリング済み HTML の隣にある `<script type="application/json">` に props を JSON として保存します。独自の `data-island` 属性を足すプロジェクトもあります。
+Astro の Island は、レンダリング済み HTML の隣にある `<script type="application/json">` に props を JSON として保存します。独自の `data-island` 属性を足すプロジェクトもあります。
 
-カスタムマーカーは別のウィジェットシステムに属せますが、zfb の島境界ではありません。zfb のクライアントランタイムが所有するコンポーネントには `<Island>` ヘルパーを使います。ラッパーの識別子、厳格な JSON props の受け渡し、スケジュール、クライアントエントリが用意されます。
+カスタムマーカーは別のウィジェットシステムに属せますが、zfb の Island 境界ではありません。zfb のクライアントランタイムが所有するコンポーネントには `<Island>` ヘルパーを使います。ラッパーの識別子、厳格な JSON props の受け渡し、スケジュール、クライアントエントリが用意されます。
 
 ```tsx
 // pages/blog/[slug].tsx
@@ -305,7 +306,7 @@ export default function BlogPost() {
 }
 ```
 
-島の子は登録済みの同期コンポーネント 1 つに限られ、props は厳格な JSON データでなければなりません。不完全な `data-zfb-island` ラッパーを手書きしないでください。永続化ラッパーには [Island API](../api/island.mdx)に記載された完全な transport メタデータが必要です。
+Island の子は登録済みの同期コンポーネント 1 つに限られ、props は厳格な JSON データでなければなりません。不完全な `data-zfb-island` ラッパーを手書きしないでください。永続化ラッパーには [Island API](../api/island.mdx)に記載された完全な transport メタデータが必要です。
 
 ### カスタム remark / rehype プラグイン
 
