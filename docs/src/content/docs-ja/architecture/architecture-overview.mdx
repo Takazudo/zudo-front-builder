@@ -51,7 +51,7 @@ flowchart TD
     build["1. ビルドマシン\nzfb dev / zfb build\n（ネイティブ CLI + 組み込み V8）"]
     assets["dist/ の静的ファイル\nHTML、CSS、assets/ の JS、public/ のファイル"]
     worker["2. Worker\nリクエスト時の SSR\n_worker.js + _zfb_inner.mjs"]
-    browser["3. ブラウザ\nHTML、CSS、島、クライアントスクリプト"]
+    browser["3. ブラウザ\nHTML、CSS、Island、クライアントスクリプト"]
 
     src --> build
     build --> assets
@@ -64,7 +64,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | **1. ビルドマシン** — `zfb dev` や `zfb build` を実行しているあなたのコンピューターまたは CI | ソースファイルと `zfb.config.*` | `zfb` CLI がページをバンドルし、組み込みの V8 エンジンで実行してプリレンダリング対象のページを描画し、zudo-wind で CSS をコンパイルし、ブラウザ用のコードをバンドルします。 | `dist/` のファイル。アダプターがあれば Worker モジュールも出力します。`zfb dev` では同じ処理の結果をローカルの dev サーバーから配信します。 |
 | **2. Worker** — リクエスト時の Cloudflare Worker（`prerender = false` のルートのみ） | HTTP リクエストと Worker のバインディング | Cloudflare のランタイム（workerd）が `_worker.js` を実行します。まず静的ファイルを配信し、該当しなければコンパイル済みのページ関数を呼び出します。 | HTTP レスポンス（通常は HTML）。 |
-| **3. ブラウザ** — 訪問者の端末 | 配信された HTML、CSS、JavaScript | ブラウザが HTML を描画し、CSS を適用し、島をハイドレートし、クライアントスクリプトと（使っていれば）クライアントルーターを実行します。 | 訪問者が見て操作するもの。 |
+| **3. ブラウザ** — 訪問者の端末 | 配信された HTML、CSS、JavaScript | ブラウザが HTML を描画し、CSS を適用し、Island をハイドレートし、クライアントスクリプトと（使っていれば）クライアントルーターを実行します。 | 訪問者が見て操作するもの。 |
 
 Rust の CLI とその組み込み V8 エンジンはビルドマシンにとどまります。Worker に
 アップロードされることも、ブラウザに配信されることもありません。
@@ -86,9 +86,9 @@ Rust の CLI とその組み込み V8 エンジンはビルドマシンにとど
 ブラウザ用 JavaScript は互いに独立した 2 つの仕組みから生まれます。プロジェクトは
 どちらか、両方、あるいはどちらも使わないことができます。
 
-- **島** — `"use client"` モジュールからエクスポートされたコンポーネントを
+- **Island** — `"use client"` モジュールからエクスポートされたコンポーネントを
   ターゲットとする `<Island>` 境界の中でレンダリングされるコンポーネント。すべてが
-  1 つのバンドル `assets/islands-<hash>.js` を共有します。島を含むビルドでは、
+  1 つのバンドル `assets/islands-<hash>.js` を共有します。Island を含むビルドでは、
   zfb が生成したページにそのバンドルを読む `<script type="module">` タグを 1 つ追加し、
   バンドルが `mountIslands()` を呼んで各 `[data-zfb-island]` 要素をハイドレートします。
   [Islands](../build-with-zfb/components-interactivity/islands.mdx) を参照してください。
@@ -96,7 +96,7 @@ Rust の CLI とその組み込み V8 エンジンはビルドマシンにとど
   `<name>.client.ts`（または `.tsx`、`.js`、`.jsx`）ファイル。それぞれが個別に
   バンドルされ、本番では `/assets/client/<name>-<hash>.js` から配信されます。ページは
   `clientScript("name")` でそれを参照します。クライアントスクリプトは普通の ES
-  モジュールで、コンポーネントをハイドレートすることも、島のプロトコルに
+  モジュールで、コンポーネントをハイドレートすることも、Island のプロトコルに
   参加することもありません。[クライアントスクリプト](../build-with-zfb/components-interactivity/client-scripts.mdx) を参照してください。
 
 訪問者のブラウザに届くのはこれらのブラウザ用バンドルだけです。zfb がビルドマシンで
@@ -110,11 +110,11 @@ zfb には「静的モード」「SSR モード」「SPA モード」のどれ�
 | 選択 | 決めること | デフォルト | 有効にする方法 |
 | --- | --- | --- | --- |
 | **SSG か SSR か** | ページの HTML を *いつ* 生成するか（ビルド時に 1 回か、リクエストごとか） | ビルド時（SSG） | ページで `export const prerender = false`、加えて Cloudflare アダプター |
-| **島とクライアントスクリプト** | ページがブラウザでの振る舞いを持つかどうか | なし | `<Island>` 境界、または `.client.*` ファイル |
+| **Island とクライアントスクリプト** | ページがブラウザでの振る舞いを持つかどうか | なし | `<Island>` 境界、または `.client.*` ファイル |
 | **ClientRouter** | リンクのクリックで新しいドキュメントを読み込む代わりに、その場で内容を差し替えるかどうか | 通常のページ遷移 | レイアウトに `<ClientRouter />` を置く |
 
-プリレンダリングされたページに島を置くことも、リクエスト時のページを純粋な
-HTML にすることも、島の有無にかかわらずクライアントルーターを使うこともできます。
+プリレンダリングされたページに Island を置くことも、リクエスト時のページを純粋な
+HTML にすることも、Island の有無にかかわらずクライアントルーターを使うこともできます。
 それぞれの選択には専用の詳細ページがあります。
 [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)、
 [Islands](../build-with-zfb/components-interactivity/islands.mdx)、
@@ -153,7 +153,7 @@ export default function HomePage() {
 
 `zfb build` の間に、ビルドマシンがこの関数を 1 回実行し、結果を `dist/index.html` に
 書き出します。そのあと zfb がこのファイルにスタイルシートの `<link>`（ビルドに
-島があれば島の `<script>` も）を追加します。リクエスト時には静的ホストが
+Island があれば Island の `<script>` も）を追加します。リクエスト時には静的ホストが
 このファイルを配信するだけで、ページのコードは実行されません。
 
 JSX にも注目してください。zudo-react は HTML の属性名を使うので、`className` ではなく
@@ -220,10 +220,11 @@ export default defineConfig({
   その場合にレイアウトからスタイルシートを参照する方法は
   [サンプル: Webshop](../recipes/webshop.mdx) にあります。
 
-### ステップ 3 インタラクティブな島を加える
+<a id="1-つのページを追いかける-ステップ-3-インタラクティブな島を加える"></a>
+### ステップ 3: インタラクティブな Island を加える
 
 インタラクティブな UI は別の選択です。コンポーネントは、`"use client"` モジュールから
-エクスポートされ、`<Island>` 境界のただ 1 つの子として使われたときに島の
+エクスポートされ、`<Island>` 境界のただ 1 つの子として使われたときに Island の
 ターゲットになります。
 
 ```tsx
@@ -261,14 +262,14 @@ export default function HomePage() {
 ```
 
 `Counter` は 2 つの場所で 2 回実行されます。ビルドマシンでは、ボタンの初期 HTML を
-ページに描画します。ブラウザでは、島のバンドルがもう一度実行し、既存のボタンに
+ページに描画します。ブラウザでは、Island のバンドルがもう一度実行し、既存のボタンに
 クリックハンドラを取り付けます。マークアップを置き換えるわけではありません。シグナルは
 セットアップ時に 1 回だけ作られ、値が変わるとテキストが更新されます。コンポーネント関数が
 再度呼ばれることはありません。
 
-json-api の例は意図的にこの形を取っています。島はプリレンダリングされたページに
+json-api の例は意図的にこの形を取っています。Island はプリレンダリングされたページに
 置き、ライブデータが必要なときは `fetch` で `prerender = false` の API ルートを
-呼び出します。島、ハイドレーションのタイミング、境界の完全なルールは
+呼び出します。Island、ハイドレーションのタイミング、境界の完全なルールは
 [Islands](../build-with-zfb/components-interactivity/islands.mdx) にあります。
 
 ## ルーティングとハイドレーション
@@ -279,14 +280,14 @@ json-api の例は意図的にこの形を取っています。島はプリレ�
 | --- | --- | --- |
 | **サーバー側ページルーター**（`@takazudo/zfb-runtime/server` の `createPageRouter`） | ビルドマシンと Worker | URL をページモジュールに対応付け、そのデフォルトエクスポートをページ props 付きで呼び出します。自動で生成されるので、自分で呼ぶことはありません。 |
 | **ClientRouter**（`@takazudo/zfb-runtime` の `<ClientRouter />`） | ブラウザ（置いた場合のみ） | 同一オリジンのリンクのクリックを横取りし、次のページの HTML を取得して内容を差し替え、履歴とスクロールを管理します。 |
-| **ハイドレーション**（zudo-react） | ブラウザ | すでにページ上にあるサーバー描画済みの DOM に、島の振る舞いを取り付けます。 |
+| **ハイドレーション**（zudo-react） | ブラウザ | すでにページ上にあるサーバー描画済みの DOM に、Island の振る舞いを取り付けます。 |
 
 これらは重なり合うのではなく、連携します。サーバー側ルーターは、事前でもリクエストごとでも、
 すべての HTML ドキュメントを生成します。ClientRouter が変えるのは、ブラウザが次の
 ドキュメントを *どう読み込むか* だけです。差し替えのあと、新しい内容に含まれる
-島は受け取ったマークアップからマウントされます。ハイドレーションは
+Island は受け取ったマークアップからマウントされます。ハイドレーションは
 ClientRouter があってもなくても動きます。ClientRouter がなければ、すべての遷移は
-通常のページ読み込みになり、島のバンドルが新しいページをハイドレートします。
+通常のページ読み込みになり、Island のバンドルが新しいページをハイドレートします。
 詳しくは [ルーティング](../build-with-zfb/pages-routes/routing.mdx)、[クライアントサイドルーティングと View Transitions](../build-with-zfb/components-interactivity/client-side-routing.mdx)、
 [ハイドレーション](../zudo-react/hydration.mdx) を参照してください。
 
@@ -380,7 +381,7 @@ export default defineConfig({
 `/jsx-runtime` と `/jsx-dev-runtime`（JSX 変換用）、`/server`（サーバーレンダリング）、
 `/client`（`hydrate`、`mount`、`parseProps`）、`/testing` です。zfb のビルドの外では、
 JSX の変換とマウント／ライフサイクルの境界はあなたのホストが受け持ちます。zfb の
-島の識別プロトコルを手で作り直すのではなく、既存のレシピに従ってください。
+Island の識別プロトコルを手で作り直すのではなく、既存のレシピに従ってください。
 [自分で所有するホストから mount する](../zudo-react/hydration.mdx#自分で所有するホストから-mount-する)
 と
 [zfb ビルドの外で Island をレンダリングする](../zudo-react/server-rendering.mdx#zfb-ビルドの外で-island-をレンダリングする)

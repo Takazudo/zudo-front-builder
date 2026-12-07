@@ -135,7 +135,7 @@ function canDelegateToAssets(env) {
 
 フォールスルーの規則は「404 のみ」であり「200 以外のみ」ではありません。これが重要なのは、アセットサーバーが、プリレンダリングされたルートの末尾スラッシュを正規化するためにリダイレクト（Workers Static Assets では 307、Cloudflare Pages では 308）を出すためです。ラッパーはこれらをクライアントへ届けて、ブラウザがそれを辿って `index.html` へ到達できるようにしなければなりません。`worker-wrapper.mjs` を見ると、ラッパーは `await env.ASSETS.fetch(request)` を呼び、`assetResponse.status !== 404` のときはレスポンスを手を加えずに返します。
 
-**なぜ GET/HEAD は静的優先なのか:** アセットサーバーは上で説明した末尾スラッシュの正規化を担当します。そしてプリレンダリングされたページは静的ファイルとしてしか存在しません。それらのファイルには、スタイルと島のハイドレーションを機能させるビルド時の head 注入（`<link rel="stylesheet">`、`<script type="module" src="/assets/islands-<hash>.js">`）が含まれており、そのルート自体は絞り込まれた内側のバンドルにまったく含まれていません。先に内側のルーターに尋ねても、せいぜい 404 が返るだけです。
+**なぜ GET/HEAD は静的優先なのか:** アセットサーバーは上で説明した末尾スラッシュの正規化を担当します。そしてプリレンダリングされたページは静的ファイルとしてしか存在しません。それらのファイルには、スタイルと Island のハイドレーションを機能させるビルド時の head 注入（`<link rel="stylesheet">`、`<script type="module" src="/assets/islands-<hash>.js">`）が含まれており、そのルート自体は絞り込まれた内側のバンドルにまったく含まれていません。先に内側のルーターに尋ねても、せいぜい 404 が返るだけです。
 
 **なぜ POST/PUT/PATCH/DELETE は直接通すのか:** アセットサーバーは定義上リードオンリーです。フォーム送信のためにそれを探っても、常に 404 か 405 を返すだけ — 利益のない不要な往復です。フォーム送信、JSON API 呼び出し、あらゆるミューテーションは直接内側のワーカーへ進みます。
 
@@ -188,11 +188,11 @@ compatibility_flags = ["nodejs_compat"]
 
 2 つのカテゴリの出力が、`dist/_worker.js` と `dist/_zfb_inner.mjs` から意図的に欠けています。
 
-**島のブラウザ用コード** — 別のネイティブ Rolldown 処理が共有のブラウザエントリと必要に応じた lazy チャンクを出力します。dev のデフォルトは `.zfb-build/dev-assets/assets/islands.js` で、`/assets/islands.js` から配信します。scratch 設定でディスク上のディレクトリを変更できます。本番では `dist/assets/islands-<hash>.js` と追加チャンクを書き出します。
+**Island のブラウザ用コード** — 別のネイティブ Rolldown 処理が共有のブラウザエントリと必要に応じた lazy チャンクを出力します。dev のデフォルトは `.zfb-build/dev-assets/assets/islands.js` で、`/assets/islands.js` から配信します。scratch 設定でディスク上のディレクトリを変更できます。本番では `dist/assets/islands-<hash>.js` と追加チャンクを書き出します。
 
-島のある本番ビルドは、島のルート要素を持たないページも含む**すべてのプリレンダリング済み HTML ページ**に共有エントリを注入します。島のないビルドは出力しません。この後処理の規則は、任意のリクエスト時 SSR レスポンスには及びません。SSR 側は対応する構成で必要なブラウザアセットを提供する必要があります。ブラウザエントリは `_worker.js` や `_zfb_inner.mjs` の一部ではなく、そのハイドレーションコードが `[data-zfb-island]` 要素を走査します。[Islands](../build-with-zfb/components-interactivity/islands.mdx)を参照してください。
+Island のある本番ビルドは、Island のルート要素を持たないページも含む**すべてのプリレンダリング済み HTML ページ**に共有エントリを注入します。Island を含まないビルドは出力しません。この後処理の規則は、任意のリクエスト時 SSR レスポンスには及びません。SSR 側は対応する構成で必要なブラウザアセットを提供する必要があります。ブラウザエントリは `_worker.js` や `_zfb_inner.mjs` の一部ではなく、そのハイドレーションコードが `[data-zfb-island]` 要素を走査します。[Islands](../build-with-zfb/components-interactivity/islands.mdx)を参照してください。
 
-この分離が当てはまるのは *ブラウザ用* のバンドルだけです。島のコンポーネントにはサーバーレンダリング用のコードもあります。SSR ルートが `<Island>` をレンダリングする場合、Worker がその初期 HTML を描画するため、そのコンポーネントと import 先はサーバー側のグラフに含まれます。そのコードが `_zfb_inner.mjs` に存在しないとは考えないでください。
+この分離が当てはまるのは *ブラウザ用* のバンドルだけです。Island のコンポーネントにはサーバーレンダリング用のコードもあります。SSR ルートが `<Island>` をレンダリングする場合、Worker がその初期 HTML を描画するため、そのコンポーネントと import 先はサーバー側のグラフに含まれます。そのコードが `_zfb_inner.mjs` に存在しないとは考えないでください。
 
 **プリレンダリングされたページ** — `prerender = true` をエクスポートする（またはエクスポートを省略する。デフォルトは true）任意のページは、ビルド時に静的 HTML へレンダリングされます。リクエスト時には、アセット層が `.html` ファイルを直接配信します — Workers Static Assets（`run_worker_first = false`）ではプラットフォームのエッジアセットルーターが、Cloudflare Pages では内側の `env.ASSETS` プローブが配信します — そのため、それらのルートに対して内側の Worker の `fetch` ハンドラは **呼ばれません**。
 

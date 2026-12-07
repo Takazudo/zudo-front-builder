@@ -254,7 +254,7 @@ export interface IslandIdentity {
 }
 ~~~
 
-IslandIdentity は島をコンポーネント名と不透明なビルド識別子に結び付けます。[ハイドレーション](./hydration.mdx)を参照してください。
+IslandIdentity は Island をコンポーネント名と不透明なビルド識別子に結び付けます。[ハイドレーション](./hydration.mdx)を参照してください。
 
 ### Diagnostic
 
@@ -386,7 +386,7 @@ export interface RenderOptions {
 }
 ~~~
 
-RenderOptions に identity を渡すと、独立した島内部のマーカーモードを選びます。[サーバーレンダリング](./server-rendering.mdx)を参照してください。
+RenderOptions に identity を渡すと、独立した Island 内部のマーカーモードを選びます。[サーバーレンダリング](./server-rendering.mdx)を参照してください。
 
 ### IslandOptions
 
@@ -410,7 +410,7 @@ IslandOptions はラッパーの識別子、スケジュールモード、media 
 export function renderToString(node: Child, options?: RenderOptions): string;
 ~~~
 
-renderToString は同期的な記述ツリー全体をエスケープしてシリアライズし、明示的な島ルートの外にはマーカーを付けません。[サーバーレンダリング](./server-rendering.mdx)を参照してください。
+renderToString は同期的な記述ツリー全体をエスケープしてシリアライズし、明示的な Island ルートの外にはマーカーを付けません。[サーバーレンダリング](./server-rendering.mdx)を参照してください。
 
 ### islandRoot
 
@@ -418,7 +418,7 @@ renderToString は同期的な記述ツリー全体をエスケープしてシ�
 export function islandRoot(child: Description, options: IslandOptions): Description;
 ~~~
 
-islandRoot は zfb 向けの明示的な島ラッパー記述を作ります。[サーバーレンダリング](./server-rendering.mdx)を参照してください。
+islandRoot は zfb 向けの明示的な Island ラッパー記述を作ります。[サーバーレンダリング](./server-rendering.mdx)を参照してください。
 
 ### serializeProps
 
@@ -430,7 +430,7 @@ serializeProps は JSON transport のデータを検証し、ラッパー属性�
 
 ## Client: @takazudo/zfb/zudo-react/client
 
-クライアントエントリは DOM のハイドレーション、クライアントレンダリング、島の prop の解析を担当します。
+クライアントエントリは DOM のハイドレーション、クライアントレンダリング、Island の prop の解析を担当します。
 
 ### RootOptions
 
@@ -480,11 +480,11 @@ mount は検証済みのラッパー内にクライアント DOM を作り、想
 export function parseProps(json: string): Record<string, unknown>;
 ~~~
 
-parseProps は厳密な島の props レコードを解析・検証し、不正な入力では名前付きの転送エラーを投げます。[ハイドレーション](./hydration.mdx)を参照してください。
+parseProps は厳密な Island の props レコードを解析・検証し、不正な入力では名前付きの転送エラーを投げます。[ハイドレーション](./hydration.mdx)を参照してください。
 
 ## Testing: @takazudo/zfb/zudo-react/testing
 
-testing エントリは実際のサーバーレンダラーでアイランドを描画し、呼び出し元の document で解析して、有効化、診断、flush、破棄用のヘルパーを提供します。DOM に触れない server エントリとは分かれたテスト環境向けの API です。
+testing エントリは実際のサーバーレンダラーで Island を描画し、呼び出し元の document で解析して、有効化、診断、flush、破棄用のヘルパーを提供します。DOM に触れない server エントリとは分かれたテスト環境向けの API です。
 
 ### createIslandTest
 

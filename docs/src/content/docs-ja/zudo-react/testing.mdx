@@ -1,6 +1,6 @@
 ---
 title: テスト
-description: Vitest で zudo-react アイランドのシリアライズ、ハイドレーション、マウント、診断、クリーンアップをテストします。
+description: Vitest で zudo-react Island のシリアライズ、ハイドレーション、マウント、診断、クリーンアップをテストします。
 sidebar_position: 11
 ---
 
@@ -36,9 +36,10 @@ export default defineConfig({
 }
 ~~~
 
-## アイランドをハイドレートしてマウントする
+<a id="アイランドをハイドレートしてマウントする"></a>
+## Island をハイドレートしてマウントする
 
-`createIslandTest` は実際のサーバーレンダラーを呼び、指定した document で HTML を解析し、ラッパーを `document.body` に追加します。返される `host` はアイランドのラッパーです。ハイドレーションは解析済みの子ノードを引き継ぎ、mount は子ノードをクライアントレンダリングした DOM に置き換えます。
+`createIslandTest` は実際のサーバーレンダラーを呼び、指定した document で HTML を解析し、ラッパーを `document.body` に追加します。返される `host` は Island のラッパーです。ハイドレーションは解析済みの子ノードを引き継ぎ、mount は子ノードをクライアントレンダリングした DOM に置き換えます。
 
 ~~~tsx
 import { afterEach, expect, it } from "vitest";
@@ -90,7 +91,7 @@ it("サーバー DOM をハイドレートし signal の更新を flush する",
 クライアントレンダリングの経路は、別の harness で `mount()` を呼び出して確認できます。ラッパーは維持したまま、解析済みの子ノードを置き換えます。
 
 ~~~tsx
-it("解析済みの島ラッパーにマウントする", () => {
+it("解析済みの Island ラッパーにマウントする", () => {
   function Card() {
     return <p>client content</p>;
   }

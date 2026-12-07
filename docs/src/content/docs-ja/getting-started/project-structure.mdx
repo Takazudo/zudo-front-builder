@@ -64,11 +64,11 @@ my-site/
 
 ## components/
 
-素のコンポーネントと **島** です。テンプレートには 2 つのコンポーネントと 1 つの型宣言が含まれます。
+素のコンポーネントと **Island** です。テンプレートには 2 つのコンポーネントと 1 つの型宣言が含まれます。
 
 - `components/callout.tsx` は、ベースとなる `Callout` に加えて `Note`・`Tip`・`Important`・`Warning`・`Caution` の 5 つの名前付きラッパーをエクスポートします。この 5 つの名前は [GitHub アラート](../markdown-features/github-alerts.mdx)機能によって固定されています。この機能は `> [!NOTE]` の引用ブロックを、レンダリング前に `<Note>` 要素へ書き換えます。
-- `components/theme-toggle.tsx` はテンプレート唯一の `"use client"` 島です。ダークモードを切り替えるもので、ブラウザへ JavaScript を出力する唯一のコンポーネントでもあります。ファイル先頭の `"use client"` はクライアント対象になれることを示します。到達可能な明示的 `<Island>` が、対象となれる単一のコンポーネント子を指定して初めてハイドレーション対象になります。ディレクティブだけではハイドレーションされません。また、ディレクティブのないモジュールも import や再エクスポートを通してクライアントグラフに入ることがあります。考え方の全体像は [Islands](../build-with-zfb/components-interactivity/islands.mdx) にあります。
-- `components/zfb-shim.d.ts` はコンポーネントではありません。対応するベアの `zfb` インポート群を TypeScript に宣言し、`@takazudo/zfb` の公開エントリからそれぞれの型を再エクスポートします。ビルドツールは SSR、島のスキャン、クライアントバンドル、JSX pragma の判定、zudo-wind のクラス抽出でこれらのエイリアスを解決します。設定ローダーは `zfb/config` を別途、内部のランタイム専用スタブへ対応づけます。ビルド時のエイリアスは TypeScript を設定せず、`zfb check` も `compilerOptions.paths` を注入しません。エディタと `zfb check` は、プロジェクトの `tsconfig` に含まれるこのシムでベア指定子を解決します。標準テンプレートは `components/` を含みます。既存のシムがある場合は、不足しているモジュール宣言を追加してください。宣言ファイル全体は[ベアの `zfb` インポートの型付け](../api/define-config.mdx#typing-bare-zfb-imports)を参照してください。
+- `components/theme-toggle.tsx` はテンプレート唯一の `"use client"` Island です。ダークモードを切り替えるもので、ブラウザへ JavaScript を出力する唯一のコンポーネントでもあります。ファイル先頭の `"use client"` はクライアント対象になれることを示します。到達可能な明示的 `<Island>` が、対象となれる単一のコンポーネント子を指定して初めてハイドレーション対象になります。ディレクティブだけではハイドレーションされません。また、ディレクティブのないモジュールも import や再エクスポートを通してクライアントグラフに入ることがあります。考え方の全体像は [Islands](../build-with-zfb/components-interactivity/islands.mdx) にあります。
+- `components/zfb-shim.d.ts` はコンポーネントではありません。対応するベアの `zfb` インポート群を TypeScript に宣言し、`@takazudo/zfb` の公開エントリからそれぞれの型を再エクスポートします。ビルドツールは SSR、Island のスキャン、クライアントバンドル、JSX pragma の判定、zudo-wind のクラス抽出でこれらのエイリアスを解決します。設定ローダーは `zfb/config` を別途、内部のランタイム専用スタブへ対応づけます。ビルド時のエイリアスは TypeScript を設定せず、`zfb check` も `compilerOptions.paths` を注入しません。エディタと `zfb check` は、プロジェクトの `tsconfig` に含まれるこのシムでベア指定子を解決します。標準テンプレートは `components/` を含みます。既存のシムがある場合は、不足しているモジュール宣言を追加してください。宣言ファイル全体は[ベアの `zfb` インポートの型付け](../api/define-config.mdx#typing-bare-zfb-imports)を参照してください。
 
 ## content/
 
@@ -127,7 +127,7 @@ my-site/
 
 `zfb.config.ts` で `base` が設定されている場合（例: `base: "/pj/site/"`）、`public/` 内のファイルもそのプレフィックス配下で配信されます。`public/logo.svg` → `/pj/site/logo.svg` です。同じ前置がビルド時にも行われるため、プレフィックスは dev と prod で一貫します。
 
-`public/` を使う場合と島向けに TSX import を使う場合の使い分けを含む完全なリファレンスは、[静的アセット](../build-with-zfb/styles-assets/static-assets.mdx) を参照してください。
+`public/` を使う場合と Island 向けに TSX import を使う場合の使い分けを含む完全なリファレンスは、[静的アセット](../build-with-zfb/styles-assets/static-assets.mdx) を参照してください。
 
 ## zfb.config.ts
 
@@ -172,7 +172,7 @@ export default defineConfig({
 
 標準的なプロジェクトの設定ファイル群です。`package.json` はプロジェクトの依存関係と `dev`、`build`、`preview`、`typecheck` の 4 つのスクリプトを宣言します。所有 JSX ランタイムは `@takazudo/zfb` のサブパスで、別のフレームワークパッケージは不要です。`zfb new` は zfb のパッケージをスキャフォールドに使用した CLI のバージョンへ厳密に固定し、新しいリリースへ静かに移らないようにします。
 
-`tsconfig.json` では `jsx` と `jsxImportSource` を指定し、TypeScript が zfb と同じランタイムに対して JSX を検査するようにします。`zfb build` と `zfb dev` はページ、コンポーネント、アイランドの JSX を自動変換と `@takazudo/zfb/zudo-react` でコンパイルします（ファイル単位の `@jsxImportSource` pragma がある場合を除く）。これらの tsconfig 設定は読みません。また、`~/*` をプロジェクトルートに解決するパスエイリアスを設定します。ルート直下のファイルを import するときは `~/lib/types` のように `~/` を使ってください。`lib/types` のようなベア import はプロジェクトルート基準にはなりません。このエイリアスは `baseUrl` なしで使え、テンプレート内の import も一貫してこの形式です。
+`tsconfig.json` では `jsx` と `jsxImportSource` を指定し、TypeScript が zfb と同じランタイムに対して JSX を検査するようにします。`zfb build` と `zfb dev` はページ、コンポーネント、Island の JSX を自動変換と `@takazudo/zfb/zudo-react` でコンパイルします（ファイル単位の `@jsxImportSource` pragma がある場合を除く）。これらの tsconfig 設定は読みません。また、`~/*` をプロジェクトルートに解決するパスエイリアスを設定します。ルート直下のファイルを import するときは `~/lib/types` のように `~/` を使ってください。`lib/types` のようなベア import はプロジェクトルート基準にはなりません。このエイリアスは `baseUrl` なしで使え、テンプレート内の import も一貫してこの形式です。
 
 `README.md` は同じツリーの短い案内に加えて、このスターターで有効になっている markdown 機能と、利用可能だが無効にしてある機能を、それぞれリファレンスページへのリンク付きで表にまとめたものです。
 

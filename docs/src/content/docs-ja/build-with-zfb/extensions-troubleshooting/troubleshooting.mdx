@@ -81,7 +81,7 @@ entry は拒否されます。map key が `Island` でも、
 `factory-composition-default-suppressed`、
 `factory-composition-host-with-default-suppressed`、
 `factory-map-default`、`factory-map-host-override`、
-`factory-map-settings-disabled` です。[Islands ガイド](../components-interactivity/islands.mdx#境界ターゲットの検出と移行-カスタマイズ可能なパッケージ島の合成境界)
+`factory-map-settings-disabled` です。[Islands ガイド](../components-interactivity/islands.mdx#境界ターゲットの検出と移行-カスタマイズ可能なパッケージ-island-の合成境界)
 に各 route marker と操作を記載しています。両方が有効な client export で
 `PropsReceiver` が固定 target の場合、関数を Island JSON prop に渡すと、
 より後の SSR で `ZR_ISLAND_PROPS PropsReceiver: ZR_PROPS_FUNCTION at props.component`
@@ -255,9 +255,9 @@ module. Tracked at https://github.com/Takazudo/zudo-front-builder/issues/1385
 and https://github.com/Takazudo/zudo-front-builder/issues/1412.
 ```
 
-**原因:** `import.meta.glob` は Vite 専用のビルド時マクロです。そのため zfb は、島のバンドラーがファイルを目にする前に、サポートされる唯一の形式を自分で展開します。サポートされるのは、glob 呼び出しが島から到達可能なモジュール内にあり、そのモジュールが展開済みの実体あるシャドウコピーファイルとして書き出される場合の `import.meta.glob("<string-literal>", { eager: true })` だけです。パターンはインポート元ファイル自身のディレクトリ配下に解決される必要があります。それ以外のすべて — デフォルトの lazy 形式、`{ eager: false }`、リテラルでないパターン、`import`/`query`/`as` オプション、`../` でディレクトリを抜け出すパターン — は拒否されます。JS 風のファイルが raw-mirrored な glob ターゲット、またはサブツリー内の companion ファイルとしてだけ到達していて、その中に glob がある場合も拒否されます。そうしなければ、そのファイルは未展開のままブラウザへ配信され、hydration 中に例外を投げるためです。
+**原因:** `import.meta.glob` は Vite 専用のビルド時マクロです。そのため zfb は、Island のバンドラーがファイルを目にする前に、サポートされる唯一の形式を自分で展開します。サポートされるのは、glob 呼び出しが Island から到達可能なモジュール内にあり、そのモジュールが展開済みの実体あるシャドウコピーファイルとして書き出される場合の `import.meta.glob("<string-literal>", { eager: true })` だけです。パターンはインポート元ファイル自身のディレクトリ配下に解決される必要があります。それ以外のすべて — デフォルトの lazy 形式、`{ eager: false }`、リテラルでないパターン、`import`/`query`/`as` オプション、`../` でディレクトリを抜け出すパターン — は拒否されます。JS 風のファイルが raw-mirrored な glob ターゲット、またはサブツリー内の companion ファイルとしてだけ到達していて、その中に glob がある場合も拒否されます。そうしなければ、そのファイルは未展開のままブラウザへ配信され、hydration 中に例外を投げるためです。
 
-**対処:** 完全なサポートマトリクスと代替手段は [Islands: `import.meta.glob` のサポート](../components-interactivity/islands.mdx#import-meta-glob-のサポート) を参照してください。使える場所では eager + 文字列リテラル形式に直し、ネストした glob は島から到達可能なモジュールへ hoist するか、raw-mirrored な glob ターゲット／サブツリー内ファイルを glob されたサブツリーの外へ移動するか、明示的な静的インポートへ置き換えてください。なお **クライアントスクリプト**（`*.client.ts`）は `import.meta.glob` を一切サポートせず、しかも島とは異なり、その失敗はビルド時には検出され *ません*。[クライアントスクリプト: `import.meta.glob` はサポートされていません](../components-interactivity/client-scripts.mdx#import-meta-glob-はサポートされていません) を参照してください。
+**対処:** 完全なサポートマトリクスと代替手段は [Islands: `import.meta.glob` のサポート](../components-interactivity/islands.mdx#import-meta-glob-のサポート) を参照してください。使える場所では eager + 文字列リテラル形式に直し、ネストした glob は Island から到達可能なモジュールへ hoist するか、raw-mirrored な glob ターゲット／サブツリー内ファイルを glob されたサブツリーの外へ移動するか、明示的な静的インポートへ置き換えてください。なお **クライアントスクリプト**（`*.client.ts`）は `import.meta.glob` を一切サポートせず、しかも Island とは異なり、その失敗はビルド時には検出され *ません*。[クライアントスクリプト: `import.meta.glob` はサポートされていません](../components-interactivity/client-scripts.mdx#import-meta-glob-はサポートされていません) を参照してください。
 
 ## `bundle.loaders` または `bundle.define` が拒否される
 

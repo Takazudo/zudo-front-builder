@@ -87,7 +87,7 @@ TypeScript プラグインのバンドル出力は `node22` をターゲット�
 
 ### `.tsx` プラグイン entry における JSX
 
-プラグインプロジェクト自身の `tsconfig.json` が JSX（`jsx` / `jsxImportSource`）を制御します。`paths` エイリアスと同じように、各ファイルに最も近い tsconfig が適用されます。tsconfig がない場合はコンパイラのデフォルトの JSX 変換が適用されるため、そのデフォルトに頼らず JSX のオプションを明示的に設定してください。ページ、コンポーネント、アイランドの JSX は zfb 固定の自動変換を使います。[JSX を設定する](../../zudo-react/overview.mdx)を参照してください。zfb が所有する JSX ランタイムを使う `.tsx` プラグイン entry は、自身の tsconfig に `"jsx": "react-jsx"` と `"jsxImportSource": "@takazudo/zfb/zudo-react"` を設定するか、互換性のある factory を明示的に import してください。
+プラグインプロジェクト自身の `tsconfig.json` が JSX（`jsx` / `jsxImportSource`）を制御します。`paths` エイリアスと同じように、各ファイルに最も近い tsconfig が適用されます。tsconfig がない場合はコンパイラのデフォルトの JSX 変換が適用されるため、そのデフォルトに頼らず JSX のオプションを明示的に設定してください。ページ、コンポーネント、Island の JSX は zfb 固定の自動変換を使います。[JSX を設定する](../../zudo-react/overview.mdx)を参照してください。zfb が所有する JSX ランタイムを使う `.tsx` プラグイン entry は、自身の tsconfig に `"jsx": "react-jsx"` と `"jsxImportSource": "@takazudo/zfb/zudo-react"` を設定するか、互換性のある factory を明示的に import してください。
 
 ### バンドルエラー
 

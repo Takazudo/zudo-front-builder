@@ -20,7 +20,7 @@ zudo-react は **@takazudo/zfb** に同梱される JSX ランタイムです。
 
 ## JSX を設定する
 
-zudo-react を含むバージョンの zfb パッケージをインストールします。`zfb build` と `zfb dev` は、プロジェクトに `tsconfig.json` がなくても、ページ、コンポーネント、アイランドの JSX を自動変換と固定の import source `@takazudo/zfb/zudo-react` でコンパイルします。プロジェクトの `tsconfig.json` にある `jsx` と `jsxImportSource` はこの変換に影響しません。ファイル単位の `@jsxImportSource` pragma はそのファイルの build 変換を上書きできますが、React や Preact の pragma を指定しても、それらのレンダラーがサポートされるわけではありません。`zfb check`、エディター、TypeScript によるテストファイルの型検査で同じランタイムの JSX 型を使うには、次の設定を `tsconfig.json` に追加します。テストランナーの変換設定は、ランナー自身の設定ファイルに指定してください。
+zudo-react を含むバージョンの zfb パッケージをインストールします。`zfb build` と `zfb dev` は、プロジェクトに `tsconfig.json` がなくても、ページ、コンポーネント、Island の JSX を自動変換と固定の import source `@takazudo/zfb/zudo-react` でコンパイルします。プロジェクトの `tsconfig.json` にある `jsx` と `jsxImportSource` はこの変換に影響しません。ファイル単位の `@jsxImportSource` pragma はそのファイルの build 変換を上書きできますが、React や Preact の pragma を指定しても、それらのレンダラーがサポートされるわけではありません。`zfb check`、エディター、TypeScript によるテストファイルの型検査で同じランタイムの JSX 型を使うには、次の設定を `tsconfig.json` に追加します。テストランナーの変換設定は、ランナー自身の設定ファイルに指定してください。
 
 ~~~json
 {
@@ -83,7 +83,7 @@ zudo-react は独立した npm パッケージではありません。**@takazud
 | `@takazudo/zfb/zudo-react/client` | `hydrate`、`mount`、`parseProps` |
 | `@takazudo/zfb/zudo-react/testing` | `createIslandTest` と `withIslandTestContext` |
 
-zfb サイトの中では、`zfb build` と `zfb dev` が JSX を変換し、島の境界を登録し、ハイドレーションをスケジュールし、サーバーからクライアントへ props を運びます。外部のホストではこれらの処理は行われないため、ホスト自身が受け持ちます。
+zfb サイトの中では、`zfb build` と `zfb dev` が JSX を変換し、Island の境界を登録し、ハイドレーションをスケジュールし、サーバーからクライアントへ props を運びます。外部のホストではこれらの処理は行われないため、ホスト自身が受け持ちます。
 
 - **JSX の変換。** ホスト側の変換を自動ランタイムで設定し、JSX のインポート元に `@takazudo/zfb/zudo-react` を指定します。別の JSX ランタイムが作った要素は zudo-react の記述ではありません。
 - **マウント境界とそのライフサイクル。** ホストはラッパー要素を作って接続し、ラッパーと一致する識別子を渡して `@takazudo/zfb/zudo-react/client` の `mount` または `hydrate` を呼び、`null` が返った場合に対処し、境界を取り除くときに `dispose()` または `unmount()` を呼びます。[自分で所有するホストから mount する](./hydration.mdx#自分で所有するホストから-mount-する)を参照してください。
@@ -93,7 +93,7 @@ zfb サイトの中では、`zfb build` と `zfb dev` が JSX を変換し、島
 
 ## 次に読むページ
 
-以降のページでは、JSX の記述、リアクティブな更新、スコープ、サーバーレンダリング、ハイドレーション、フォーム、構造を持つ領域を説明します。島のスケジュールと永続化に関する zfb 側の仕組みは、島のガイドを参照してください。
+以降のページでは、JSX の記述、リアクティブな更新、スコープ、サーバーレンダリング、ハイドレーション、フォーム、構造を持つ領域を説明します。Island のスケジュールと永続化に関する zfb 側の仕組みは、Islands ガイドを参照してください。
 
 ## 関連ページ
 
@@ -101,4 +101,4 @@ zfb サイトの中では、`zfb build` と `zfb dev` が JSX を変換し、島
 - [リアクティビティ](./reactivity.mdx)
 - [アプリケーションパターン](./application-patterns.mdx)
 - [Preact hooks からの移行](./coming-from-preact-hooks.mdx)
-- [島](../build-with-zfb/components-interactivity/islands.mdx)
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx)

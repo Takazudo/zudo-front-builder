@@ -39,13 +39,19 @@ Check `zfb.config.ts`'s `zudoDoc({...})` call: if it sets a non-empty
 
 ## Translation Rules
 
+{/* zfb repo override: keep this pointer when refreshing the upstream skill. Terminology lives in docs/TRANSLATION.md; do not duplicate it here. */}
+
+### Terminology
+
+Read [`docs/TRANSLATION.md`](../../../TRANSLATION.md) before translating. It is the canonical terminology policy. Do not copy it into this skill. If this skill and that file disagree, follow `docs/TRANSLATION.md`.
+
 ### Keep in English (do NOT translate)
 
 - Component names: `<Note>`, `<Tip>`, `<Info>`, `<Warning>`, `<Danger>`, `<Tabs>`, `<TabItem>`, `<Details>`
 - Code blocks — code is universal
 - File paths: `src/content/docs/...`, `.claude/skills/...`, etc.
 - CLI commands: `<pm> run dev`, `<pm> run build`, etc. (`<pm>` = this project's package manager)
-- Technical terms that are standard in English (e.g., component, props, frontmatter, slug)
+- Which technical words stay in English is decided by `docs/TRANSLATION.md`, not by a glossary in this skill
 - Frontmatter field keys (`title`, `description`, `sidebar_position`, `category`)
 
 ### Translate
