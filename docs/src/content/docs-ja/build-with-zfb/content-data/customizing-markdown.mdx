@@ -1,7 +1,7 @@
 ---
 title: Markdown のカスタマイズ
 description: zfb が Markdown をどうレンダリングするか、そしてパイプラインを設定・拡張する方法
-sidebar_position: 3
+sidebar_position: 4
 ---
 
 zfb の Markdown パイプラインは `zfb-content` という Rust クレートにあります。各ファイルをパースし、visitor のチェーン（常時オンの Core に加えて、有効化した Opt-in 機能）を実行し、コードブロックを syntect でサーバーサイドにハイライトし、各エントリを生の `body` 文字列とすぐにレンダリングできる `Content` コンポーネントの両方として返します。

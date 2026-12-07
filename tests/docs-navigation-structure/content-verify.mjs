@@ -3,10 +3,7 @@ import { chromium, expect, webkit } from "@playwright/test";
 import assert from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
-import {
-  ARCHITECTURE_GROUPS,
-  DOCS_CATEGORY_ORDER,
-} from "../../docs/src/config/navigation-groups.mjs";
+import { ARCHITECTURE_GROUPS } from "../../docs/src/config/navigation-groups.mjs";
 
 const origin = process.env.DOCS_VERIFY_ORIGIN ?? "http://127.0.0.1:4333";
 const output = process.env.DOCS_VERIFY_OUTPUT ?? "/tmp/zfb-docs-verification";
@@ -72,13 +69,15 @@ try {
   for (const locale of ["", "/ja"]) {
     await goto(`${locale}/`);
     const blocks = page.locator("[data-site-nav] > div");
-    await expect(blocks).toHaveCount(8);
+    await expect(blocks).toHaveCount(6);
     const roots = [];
     for (const block of await blocks.all())
       roots.push(normalize(await block.locator("a[href]").first().getAttribute("href")));
     assert.deepEqual(
       roots,
-      DOCS_CATEGORY_ORDER.slice(0, 8).map((slug) => route(locale, slug)),
+      ["getting-started", "build-with-zfb", "zudo-wind", "zudo-react", "api", "recipes"].map(
+        (slug) => route(locale, slug),
+      ),
     );
     const rows = blocks.first().locator("[data-note-tray-row]");
     assert.deepEqual(
@@ -86,7 +85,7 @@ try {
       chapters.map((slug) => route(locale, `getting-started/${slug}`)),
     );
     evidence.checks.push(
-      `${locale || "EN"}: eight native homepage blocks in order and four note-tray chapter rows`,
+      `${locale || "EN"}: six primary homepage blocks in order and four note-tray chapter rows`,
     );
 
     await goto(route(locale, "getting-started"));
@@ -164,14 +163,14 @@ try {
       }
     }
     evidence.checks.push(
-      `${locale || "EN"}: native pager clicked through Architecture root, four overviews, and all 28 articles`,
+      `${locale || "EN"}: native pager clicked through Architecture root, two overviews, and all 15 articles`,
     );
   }
 
   // Actual native search index and result navigation, not a source-file inventory.
   for (const { query, slug } of [
     { query: "Installation", slug: "getting-started/installation" },
-    { query: "Routing", slug: "architecture/routing" },
+    { query: "Routing", slug: "build-with-zfb/pages-routes/routing" },
     { query: "Grid", slug: "zudo-wind/utilities/grid" },
   ]) {
     await goto("/docs/getting-started/introduction");
@@ -196,10 +195,10 @@ try {
     await expect(dialog).not.toBeVisible();
   }
   evidence.checks.push(
-    "Native search returns and navigates to canonical Installation, Architecture Routing, and Grid",
+    "Native search returns and navigates to canonical Installation, Build Routing, and Grid",
   );
 
-  await goto("/docs/architecture/routing");
+  await goto("/docs/build-with-zfb/pages-routes/routing");
   for (const mode of ["Dark", "Light"]) {
     const trigger = page.locator("header [data-zd-theme-menu]:visible > button").first();
     await expect(trigger).not.toHaveAttribute("aria-disabled", "true");
@@ -210,15 +209,18 @@ try {
   const language = page.locator("header [data-language-switcher]:visible").first();
   await language.locator("[data-language-toggle]").click();
   const jaLink = language.locator('a[lang="ja"]');
-  assert.equal(normalize(await jaLink.getAttribute("href")), "/ja/docs/architecture/routing");
+  assert.equal(
+    normalize(await jaLink.getAttribute("href")),
+    "/ja/docs/build-with-zfb/pages-routes/routing",
+  );
   await jaLink.click();
-  await at("/ja/docs/architecture/routing");
+  await at("/ja/docs/build-with-zfb/pages-routes/routing");
   await expect(page.locator("html")).toHaveAttribute("lang", "ja");
   await expect(language.locator('[lang="ja"][aria-current="page"]')).toHaveCount(1);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   await language.locator("[data-language-toggle]").click();
   await language.locator('a[lang="en"]').click();
-  await at("/docs/architecture/routing");
+  await at("/docs/build-with-zfb/pages-routes/routing");
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await goto("/docs/architecture/render-artifacts");
   const fallbackTitle = await page.locator("main h1").textContent();

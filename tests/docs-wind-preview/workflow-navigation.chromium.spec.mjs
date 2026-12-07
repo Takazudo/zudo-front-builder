@@ -28,18 +28,21 @@ for (const width of [1440, 390]) {
         ja ? "ページとルーティング" : "Pages & routes",
       );
       await page
-        .locator(`main a[href="${route("architecture/routing", ja)}"]`)
+        .locator(`main a[href="${route("build-with-zfb/pages-routes/routing", ja)}"]`)
         .first()
         .click();
       if (width < 1024) {
         await page.getByRole("button", { name: /Open sidebar|サイドバーを開く/ }).click();
       }
       const sidebar = page.locator(width < 1024 ? "[data-zd-mobile-sidebar]" : "#desktop-sidebar");
-      // Architecture owns Routing even when it is reached from Build with zfb.
+      // Build owns Routing. The current chapter stays open and Architecture does not.
       await expect(
-        sidebar.locator(`a[href="${route("architecture/pages-content", ja)}"]`),
+        sidebar.locator(`a[href="${route("build-with-zfb/pages-routes", ja)}"]`),
       ).toBeVisible();
-      await expect(sidebar.locator(`a[href="${route("build-with-zfb", ja)}"]`)).toHaveCount(0);
+      await expect(sidebar.locator(`a[href="${route("build-with-zfb", ja)}"]`)).toHaveCount(1);
+      await expect(
+        sidebar.locator(`a[href="${route("architecture/fundamentals", ja)}"]`),
+      ).toHaveCount(0);
       if (width < 1024) {
         await sidebar.locator(`a[lang="${ja ? "en" : "ja"}"]`).click();
       } else {
@@ -48,16 +51,24 @@ for (const width of [1440, 390]) {
         await lang.locator(`a[lang="${ja ? "en" : "ja"}"]`).click();
       }
       await expect(page.locator("html")).toHaveAttribute("lang", ja ? "en" : "ja");
-      await expect(page).toHaveURL(new RegExp(`${ja ? "" : "/ja"}/docs/architecture/routing/?$`));
+      await expect(page).toHaveURL(
+        new RegExp(`${ja ? "" : "/ja"}/docs/build-with-zfb/pages-routes/routing/?$`),
+      );
 
       await page.goto(route("api/cli", ja) + "#zfb-wind");
       await expect(page.locator('[id="zfb-wind"]')).toBeVisible();
       await page.locator("header [data-open-search]:visible").first().click();
       await page.locator("[data-search-input]:visible").fill("zfb wind");
       await expect(page.locator("[data-search-dialog] a[href*='/docs/']").first()).toBeVisible();
-      await page.locator("[data-close-search]:visible").click();
+      await page
+        .locator("[data-search-input]:visible")
+        .fill(ja ? "ファイルシステムルーティング" : "file-system routing");
+      const moved = page.locator('[data-search-dialog] a[href*="pages-routes/routing"]').first();
+      await expect(moved).toBeVisible();
+      await moved.click();
+      await expect(page).toHaveURL(/pages-routes\/routing\/?$/);
 
-      await page.goto(route("deploy-embed", ja));
+      await page.goto(route("build-with-zfb/deployment", ja));
       await expect(page.locator("main h1")).toHaveText(
         ja ? "デプロイと組み込み" : "Deploy & Embed",
       );
@@ -105,9 +116,77 @@ test("localized reference, legacy anchors and discovery retain their contracts",
   const sitemap = await (await request.get(`${prefix}sitemap.xml`)).text();
   const llms = await (await request.get(`${prefix}llms.txt`)).text();
   const jaLlms = await (await request.get(`${prefix}ja/llms.txt`)).text();
-  for (const slug of ["build-with-zfb", "deploy-embed"]) {
-    expect(sitemap).toContain(`/docs/${slug}`);
-    expect(llms).toContain(`/docs/${slug}`);
-    expect(jaLlms).toContain(`/ja/docs/${slug}`);
+  for (const slug of [
+    "build-with-zfb",
+    "build-with-zfb/deployment",
+    "build-with-zfb/pages-routes/routing",
+    "recipes/examples",
+  ]) {
+    expect(sitemap, slug).toContain(`/docs/${slug}`);
+    expect(llms, slug).toContain(`/docs/${slug}`);
+    expect(jaLlms, slug).toContain(`/ja/docs/${slug}`);
+  }
+  for (const retired of ["/docs/deploy-embed", "/docs/guides", "/docs/architecture/routing"]) {
+    expect(sitemap).not.toContain(retired);
+    expect(llms).not.toContain(retired);
+    expect(jaLlms).not.toContain(retired.replace("/docs/", "/ja/docs/"));
   }
 });
+
+for (const width of [1440, 390]) {
+  for (const ja of [false, true]) {
+    test(`first site reaches Workers, desktop, and Rust embed ${ja ? "JA" : "EN"} ${width}`, async ({
+      page,
+    }) => {
+      await page.setViewportSize({ width, height: 950 });
+      await page.goto(route("getting-started/your-first-site", ja));
+      await page
+        .locator(
+          `main a[href="${route("build-with-zfb/deployment", ja)}"], main a[href="${route("build-with-zfb/deployment", ja)}/"]`,
+        )
+        .first()
+        .click();
+      await expect(page.locator("main h1")).toHaveText(
+        ja ? "デプロイと組み込み" : "Deploy & Embed",
+      );
+      await expect(page.locator(ja ? "#配信先を選ぶ" : "#choose-a-destination")).toBeVisible();
+      for (const slug of [
+        "ssr-and-cloudflare-bindings",
+        "desktop-deployment",
+        "embed-as-library",
+      ]) {
+        await page.locator(`main a[href*="deployment/${slug}"]`).first().click();
+        await expect(page).toHaveURL(new RegExp(`${slug}/?$`));
+        await expect(page.locator("main h1")).not.toBeEmpty();
+        await page.goBack();
+        await expect(page.locator(ja ? "#配信先を選ぶ" : "#choose-a-destination")).toBeVisible();
+      }
+    });
+
+    test(`recipes comparison opens a case study ${ja ? "JA" : "EN"} ${width}`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 950 });
+      await page.goto(route("recipes", ja));
+      await expect(page.locator(ja ? "#レシピ" : "#recipes")).toHaveCount(1);
+      await expect(page.locator(ja ? "#サンプルサイト" : "#example-sites")).toHaveCount(1);
+      await page
+        .locator(
+          `main a[href="${route("recipes/examples", ja)}"], main a[href="${route("recipes/examples", ja)}/"]`,
+        )
+        .first()
+        .click();
+      await expect(
+        page.locator(ja ? "#worker-を伴うサンプル" : "#worker-backed-examples"),
+      ).toBeVisible();
+      await expect(page.locator(ja ? "#静的なサンプル" : "#static-examples")).toBeVisible();
+      await expect(
+        page.locator(ja ? "#ローカル専用のサンプル" : "#local-only-example"),
+      ).toBeVisible();
+      await page.locator('main a[href*="recipes/ai-summarizer"]').first().click();
+      await expect(page).toHaveURL(/ai-summarizer\/?$/);
+      await expect(page.locator("main h1")).not.toBeEmpty();
+      await expect(
+        page.locator('main a[href*="ssr-and-cloudflare-bindings"]').first(),
+      ).toBeVisible();
+    });
+  }
+}

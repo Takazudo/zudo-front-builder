@@ -150,12 +150,15 @@ zfb にも独自の規約はあります。ルートはファイルから決ま�
     },
     siteTreeNavSecondary: [
       "architecture",
-      "guides",
       "markdown-features",
       "playground",
       "changelog",
       "claude",
     ],
+    translations: {
+      en: { "nav.recipesExamples": "Recipes & examples" },
+      ja: { "nav.recipesExamples": "レシピと実例" },
+    },
     // The 56-page "Utility reference" group otherwise dominates the home tree.
     siteTreeNavInitiallyCollapsed: ["zudo-wind/utilities"],
     headerNav: [
@@ -173,11 +176,14 @@ zfb にも独自の規約はあります。ルートはファイルから決ま�
         ],
       },
       { label: "zudo-react", path: "/docs/zudo-react", categoryMatch: "zudo-react" },
-      { label: "Deploy & Embed", path: "/docs/deploy-embed", categoryMatch: "deploy-embed" },
       { label: "Reference", path: "/docs/api", categoryMatch: "api" },
-      { label: "Recipes", path: "/docs/recipes", categoryMatch: "recipes" },
+      {
+        label: "Recipes & examples",
+        labelKey: "nav.recipesExamples",
+        path: "/docs/recipes",
+        categoryMatch: "recipes",
+      },
       { label: "Architecture", path: "/docs/architecture", categoryMatch: "architecture" },
-      { label: "Migration & guides", path: "/docs/guides", categoryMatch: "guides" },
       {
         label: "Markdown Features",
         path: "/docs/markdown-features",

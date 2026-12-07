@@ -1,7 +1,7 @@
 ---
 title: シンタックスハイライト
 description: zfb は syntect によるサーバーサイドのシンタックスハイライトを搭載しています。このページでは組み込みテーマの設定方法、カスタム .tmTheme ファイルの使い方、補足パターンを解説します。
-sidebar_position: 4
+sidebar_position: 5
 ---
 
 zfb は [syntect](https://github.com/trishume/syntect) による **サーバーサイドのシンタックスハイライト** を搭載しています。syntect は `crates/zfb-content` の内部でビルド時に動作する Rust ライブラリです。パイプラインがフェンス付きコードブロックに遭遇すると、`SyntectPlugin` が言語タグを調べ、設定されたテーマでソースをハイライトし、`<pre><code>` 要素を出力に焼き込まれた `<pre class="syntect-…"><code>…</code></pre>` の HTML 断片に置き換えます。ハイライトのために JavaScript がブラウザへ送られることはありません。

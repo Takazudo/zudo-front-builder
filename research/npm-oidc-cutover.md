@@ -141,8 +141,8 @@ That admission and the owner's acknowledgement permit publication without npm pr
 The consumer's package manager applies its own trust policy. Trust-age settings and deliberate,
 scoped exclusions can affect admission while the published provenance stays the same. A lockfile
 that omitted carriers can require explicit re-resolution of the already selected ZFB version.
-See the [English troubleshooting guide](../docs/src/content/docs/guides/troubleshooting.mdx#missing-darwin-binary-with-pnpm-trust-policy)
-and the [Japanese troubleshooting guide](../docs/src/content/docs-ja/guides/troubleshooting.mdx#pnpm-の-trust-policy-で-darwin-バイナリが見つからない場合)
+See the [English troubleshooting guide](../docs/src/content/docs/build-with-zfb/extensions-troubleshooting/troubleshooting.mdx#missing-darwin-binary-with-pnpm-trust-policy)
+and the [Japanese troubleshooting guide](../docs/src/content/docs-ja/build-with-zfb/extensions-troubleshooting/troubleshooting.mdx#pnpm-の-trust-policy-で-darwin-バイナリが見つからない場合)
 for diagnosis and configuration details.
 
 The release preflight is default-deny for an unacknowledged downgrade. The owner can acknowledge

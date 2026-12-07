@@ -1,7 +1,7 @@
 ---
 title: Embed as library
 description: "Run zfb's HTTP server in-process from a Rust host (Tauri, CLI, service) via the Server builder API."
-sidebar_position: 7
+sidebar_position: 3
 ---
 
 The `zfb-server` crate ships a small builder API so a Rust host can run zfb's HTTP server in-process — no child sidecar, no extra binary. It shares HTTP-serving infrastructure with `zfb dev`, but the minimal builder does not start the CLI compiler, watcher, plugins, or JS SSR pipeline. The host owns that wiring as well as the lifecycle.

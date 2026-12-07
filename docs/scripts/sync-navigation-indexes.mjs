@@ -1,10 +1,9 @@
 #!/usr/bin/env node
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import {
   ARCHITECTURE_GROUPS,
   BUILD_GROUPS,
-  DEPLOY_SLUGS,
   WIND_UTILITY_GROUPS,
   WIND_ENTRY_SLUGS,
   WIND_LEARN_SLUGS,
@@ -15,13 +14,31 @@ import {
 export const NAVIGATION_INDEX_MEMBERS = new Map([
   ["build-with-zfb/index", BUILD_GROUPS.map((group) => group.slug)],
   ...BUILD_GROUPS.map((group) => [group.slug, group.members]),
-  ["deploy-embed/index", DEPLOY_SLUGS],
   ["architecture/index", ARCHITECTURE_GROUPS.map((group) => group.slug)],
   ...ARCHITECTURE_GROUPS.map((group) => [group.slug, group.members]),
   ["zudo-wind/index", WIND_ENTRY_SLUGS],
   ["zudo-wind/learn", WIND_LEARN_SLUGS],
   ...WIND_UTILITY_GROUPS.map((group) => [group.slug, group.members]),
 ]);
+
+// Chapter landings with children are `<chapter>/index.mdx`. A landing that
+// has no directory of its own (daily-workflow) stays `<slug>.mdx`. Exactly
+// one of the two paths is the page.
+export function navigationIndexFile(locale, slug) {
+  const base = fileURLToPath(new URL(`../src/content/${locale}/${slug}`, import.meta.url));
+  const flat = `${base}.mdx`;
+  const nested = `${base}/index.mdx`;
+  const flatExists = existsSync(flat);
+  const nestedExists = existsSync(nested);
+  if (flatExists === nestedExists) {
+    throw new Error(
+      flatExists
+        ? `Both ${flat} and ${nested} exist`
+        : `Missing navigation index: expected ${flat} or ${nested}`,
+    );
+  }
+  return flatExists ? flat : nested;
+}
 
 export function materializeNavigationIndex(source, members, file = "native index") {
   if (
@@ -43,7 +60,7 @@ export function syncNavigationIndexes(check = false) {
   let stale = false;
   for (const locale of ["docs", "docs-ja"])
     for (const [slug, members] of NAVIGATION_INDEX_MEMBERS) {
-      const file = fileURLToPath(new URL(`../src/content/${locale}/${slug}.mdx`, import.meta.url));
+      const file = navigationIndexFile(locale, slug);
       const source = readFileSync(file, "utf8");
       const next = materializeNavigationIndex(source, members, file);
       if (next === source) continue;

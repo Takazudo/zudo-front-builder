@@ -1,7 +1,7 @@
 ---
 title: SSR と Cloudflare バインディング
 description: Cloudflare アダプターで動的ルートを配信し、Worker バインディング（シークレット・KV・D1 データベース）を SSR ハンドラ内から読み取る。
-sidebar_position: 7
+sidebar_position: 1
 ---
 
 <Info title="このページの内容">
@@ -582,7 +582,7 @@ R2 バケット、Workers AI、Durable Objects、service binding など、宣言
 Worker 内で、デフォルトのキャッシュには `caches.default`、名前付きのキャッシュには
 `await caches.open("name")` を使います。Cloudflare の [Cache API リファレンス](https://developers.cloudflare.com/workers/runtime-apis/cache/)
 と [Workers Cache レシピ](../../recipes/workers-cache.mdx)を参照してください。
-[サンプル](../../guides/examples.mdx)には KV・Workers AI・リバースプロキシのレシピもあります。
+[サンプル](../../recipes/examples.mdx)には KV・Workers AI・リバースプロキシのレシピもあります。
 
 ## ローカル開発
 

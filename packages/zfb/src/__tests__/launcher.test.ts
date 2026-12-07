@@ -79,7 +79,7 @@ describe("launcher missing-platform diagnostics (issue #4802)", () => {
     expect(stderr).toMatch(/package-manager\s+policy/i);
     expect(stderr).toMatch(/logs\/NDJSON/i);
     expect(stderr).toContain(
-      "/docs/guides/troubleshooting/#missing-darwin-binary-with-pnpm-trust-policy",
+      "/docs/build-with-zfb/extensions-troubleshooting/troubleshooting/#missing-darwin-binary-with-pnpm-trust-policy",
     );
     expect(stderr).not.toMatch(/is a trust downgrade|ERR_PNPM_TRUST_DOWNGRADE/);
   }

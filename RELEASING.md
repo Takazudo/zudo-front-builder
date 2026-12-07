@@ -613,7 +613,7 @@ allow this producer to publish honest owner-Mac bytes; they do not override a
 consumer's package-manager policy. A pnpm trust-policy rejection can omit an
 optional carrier despite a successful install and an existing npm publication.
 Another normal `mac-local` release does not restore Darwin provenance or pnpm
-consumer admission. See the [consumer troubleshooting guidance](docs/src/content/docs/guides/troubleshooting.mdx)
+consumer admission. See the [consumer troubleshooting guidance](docs/src/content/docs/build-with-zfb/extensions-troubleshooting/troubleshooting.mdx)
 for opt-in, package-specific exceptions and lockfile re-resolution.
 
 Earlier Darwin versions stay attested forever (`@takazudo/zfb-darwin-arm64` since 1.0.0,

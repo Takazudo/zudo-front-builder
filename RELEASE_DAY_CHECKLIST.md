@@ -186,7 +186,7 @@ version itself is immutable. The same normal follow-up still publishes the two
 locally built Darwin carriers without provenance, and cannot automatically restore
 their consumer admission. Consumers who choose to accept this ongoing model need
 explicit, narrowly scoped guidance in
-[the docs troubleshooting page](docs/src/content/docs/guides/troubleshooting.mdx)
+[the docs troubleshooting page](docs/src/content/docs/build-with-zfb/extensions-troubleshooting/troubleshooting.mdx)
 under `ERR_PNPM_TRUST_DOWNGRADE`. A producer acknowledgement in
 `release/provenance-policy.json` does not waive pnpm's consumer checks.
 

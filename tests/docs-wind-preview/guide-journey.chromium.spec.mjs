@@ -13,11 +13,11 @@ const DETAILS = [
   "getting-started/your-first-site",
   "architecture/three-ways-to-run-zfb",
   "architecture/ssr-on-a-worker",
-  "guides/ssr-and-cloudflare-bindings",
-  "architecture/islands",
-  "guides/client-scripts",
-  "architecture/routing",
-  "architecture/client-side-routing",
+  "build-with-zfb/deployment/ssr-and-cloudflare-bindings",
+  "build-with-zfb/components-interactivity/islands",
+  "build-with-zfb/components-interactivity/client-scripts",
+  "build-with-zfb/pages-routes/routing",
+  "build-with-zfb/components-interactivity/client-side-routing",
   "zudo-react/overview",
   "zudo-react/hydration",
   "zudo-react/server-rendering",
@@ -32,7 +32,7 @@ const ENTRY_PAGES = [
   "architecture",
   "architecture/fundamentals",
   "build-with-zfb",
-  "deploy-embed",
+  "build-with-zfb/deployment",
   "zudo-react",
   "zudo-wind",
 ];
@@ -141,7 +141,7 @@ const RETAINED = {
       "the-hono-cloudflare-workers-portability-bet",
       "layering-summary",
     ],
-    "architecture/islands": [
+    "build-with-zfb/components-interactivity/islands": [
       "boundary-discovery-and-migration",
       "boundary-discovery-and-migration-factory-provided-targets",
       "boundary-discovery-and-migration-composition-seam-for-customisable-package-islands",
@@ -150,7 +150,7 @@ const RETAINED = {
       "module-workers",
       "import-meta-glob-support",
     ],
-    "guides/ssr-and-cloudflare-bindings": [
+    "build-with-zfb/deployment/ssr-and-cloudflare-bindings": [
       "dev-prod-parity-for-prerender-false",
       "importing-wasm-in-an-ssr-route",
       "importing-wasm-in-an-ssr-route-emitted-wasm-layout",
@@ -174,7 +174,7 @@ const RETAINED = {
     ],
   },
   ja: {
-    "architecture/islands": [
+    "build-with-zfb/components-interactivity/islands": [
       "境界ターゲットの検出と移行",
       "境界ターゲットの検出と移行-ファクトリから渡すターゲット",
       "境界ターゲットの検出と移行-カスタマイズ可能なパッケージ島の合成境界",
@@ -183,7 +183,7 @@ const RETAINED = {
       "module-worker",
       "import-meta-glob-のサポート",
     ],
-    "guides/ssr-and-cloudflare-bindings": [
+    "build-with-zfb/deployment/ssr-and-cloudflare-bindings": [
       "prerender-false-の-dev-と本番の同等性",
       "ssr-ルートで-wasm-をインポートする",
       "ssr-ルートで-wasm-をインポートする-生成される-wasm-レイアウト",
