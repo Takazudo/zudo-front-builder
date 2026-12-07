@@ -47,8 +47,11 @@ concurrency:
 jobs:
   probes:
     name: Rolldown probes (linux-x64, direct-v8)
-    # The probes pin @playwright/test@1.58.2, which cannot install chromium on
-    # ubuntu-26.04 (what ubuntu-latest became on 2026-10-25, #4558).
+    # ubuntu-24.04: @playwright/test@1.58.2 cannot install Chromium on
+    # ubuntu-26.04 (what ubuntu-latest became on 2026-10-25, #4558), and this
+    # job stays on that runner. The package itself is 1.61.0, the workspace
+    # lock version. 1.58.2 hangs after the browser zip reaches 100% on Node
+    # 26 (microsoft/playwright#40724; the yauzl extract fix shipped in 1.60.0).
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
@@ -133,7 +136,7 @@ jobs:
           pnpm -C packages/zfb-slugify build
           pnpm -C packages/zfb-runtime build
           pnpm -C packages/zfb build
-          npm install --prefix "$PWD/target/rolldown-tools" --no-audit --no-fund hono@4.12.25 @playwright/test@1.58.2
+          npm install --prefix "$PWD/target/rolldown-tools" --no-audit --no-fund hono@4.12.25 @playwright/test@1.61.0
           "$PWD/target/rolldown-tools/node_modules/.bin/playwright" install --with-deps chromium
           echo "ZFB_PROTOTYPE_TOOLS=$PWD/target/rolldown-tools" >> "$GITHUB_ENV"
           {
