@@ -1,6 +1,6 @@
 ---
-title: Recipes
-description: Self-contained patterns and worked example sites for zfb. Curated section — one topic per page.
+title: Recipes & examples
+description: Adopt a small implementation, or choose a finished zfb project from the comparison of ten repositories.
 sidebar_position: 60
 category: Recipes
 ---
@@ -25,30 +25,22 @@ centrally fixed implementation. For patterns inside zudo-react components, such
 as external stores, async data and dialogs, see
 [Application patterns](../zudo-react/application-patterns.mdx).
 
-The nine ordinary external example repositories pin their ZFB packages to
-**6.0.1** and declare **Node.js >=24.0.0** (manifests checked at the immutable
-commits linked on each recipe, 2026-11-11). Their pnpm and Wrangler versions
-vary; use each recipe's prerequisite table rather than this monorepo's tooling.
-They use zudo-react, with configured zudo-wind utilities and authored CSS.
+Package versions and prerequisite tools for a finished project are not listed
+here. Each write-up cites the immutable commit whose manifest was checked, and
+that write-up is the source.
 
-[Agent Conversations](./agent-conversations.mdx) links to a dated zfb 3.1.0 snapshot from 2026-10-01.
+## Adopt a small implementation
 
-## Recipes
+Copy one pattern into a project you already have. These two pages are not standalone repositories.
 
 - [Enlargeable Images](./enlargeable-images.mdx) — reproduce the old `imageEnlarge` built-in in userland using the `img` component override. Covers the server-rendered variant (shared layout JS, no island runtime or per-image bundle) and islands variant, plus the `no-enlarge` opt-out.
 - [Admonitions](./admonitions.mdx) — register `:::note`, `:::tip`, `:::info`, `:::warning`, `:::danger`, `:::caution`, and `:::details` using the `directives` feature with minimal component stubs and CSS hooks.
 
-## Example sites
+## Choose from a finished project
 
-Ten standalone repositories, each a complete zfb project. Nine are deployed and running on Cloudflare; Agent Conversations has no deployment and runs locally. Every page below covers one of them — what it demonstrates, the exact stack it uses, how it works, and how to run it locally — and links to the repository so you can clone it. [Examples](../guides/examples.mdx) puts the same ten side by side as a comparison matrix.
+[Examples](./examples.mdx) compares the ten standalone repositories. The table keeps the Worker-backed, static, and local-only groups, and each row links to bindings, styling, the repository, the demo when one exists, and the write-up.
 
-- [Agent Conversations](./agent-conversations.mdx) — a static shell with one zudo-react island over a framework-neutral conversation controller: queued runs, cancellation, and reviewed host changes, backed by a memory-only service or a local HTTP and SQLite server. The provider is synthetic and nothing is deployed.
-- [AI Summarizer](./ai-summarizer.mdx) — one zudo-react island posting to a `prerender = false` route backed by a Workers AI binding, with a deterministic fallback so the endpoint still answers with no Cloudflare account.
-- [Blog](./blog.mdx) — a pure-SSG Markdown and MDX blog: three dynamic-route shapes, `paginate()`, one zudo-react theme-toggle island, and an authored CSS design system. zudo-wind supplies only its `owned-v1` reset. No SSR, no adapter.
-- [Corporate Website](./corporate-website.mdx) — a static zudo-react marketing site styled entirely with CSS Modules. It sets `wind: false`, so zudo-wind is disabled and the site uses only authored CSS.
-- [JSON API](./json-api.mdx) — the smallest complete SSR starter: two `prerender = false` GET endpoints, one of which builds a MiniSearch index lazily and reuses it across warm-isolate requests. Nothing to provision.
-- [KV Guestbook](./kv-guestbook.mdx) — a write path through a Cloudflare binding. One route both renders the entry list and handles a no-JavaScript form post against Workers KV, alongside a token-guarded admin delete.
-- [Password Gate](./password-gate.mdx) — a static site fronted by a hand-written Worker with `run_worker_first = true`, the one example that talks to Cloudflare without the zfb adapter. Its live demo answers `401` by design.
-- [Reverse Proxy](./reverse-proxy.mdx) — a catch-all `prerender = false` route forwarding method, path, query, and body to a fixed upstream, with a deliberate header policy in both directions.
-- [Webshop](./webshop.mdx) — a fully SSR shop on Cloudflare D1 with accounts, a cart, and checkout. Every route is `prerender = false` and every button is a form, so the build emits no HTML and no client JavaScript.
-- [Workers Cache](./workers-cache.mdx) — caching expressed purely as HTTP: per-route `Cache-Control`, `Cache-Tag`, and `Vary`, plus a token-protected purge route calling `ctx.cache.purge()`.
+Nine of those projects are deployed. [Agent Conversations](./agent-conversations.mdx) is separate in two ways, and the two facts are not the same:
+
+- **Local-only.** It has no deployment. The comparison lists it under its own heading for that reason.
+- **A dated snapshot.** Its write-up cites the 2026-10-01 source commit. The other nine write-ups cite later manifests. Being local-only does not make the source a snapshot, and the snapshot date does not say where the project runs.

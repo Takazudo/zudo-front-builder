@@ -18,4 +18,16 @@ This example adds a conversation UI to a static page with one zudo-react [island
 
 The [2026-10-01 example source](https://github.com/Takazudo/zfb-example-agent-convos/tree/a21cc1081f656027d075c1e09c425e65f368f3ae) uses zfb and zfb-runtime 3.1.0 in both apps. That commit's root declares Node.js 22.16 or newer and pnpm 10.12.1. Read its README for the commands that apply to that checkout.
 
+Those three manifests were read again on 2026-12-07 at commit `a21cc1081f656027d075c1e09c425e65f368f3ae`. This table is the source for the versions and prerequisite tools. The comparison does not repeat them.
+
+| Prerequisite / tool | Declared value |
+| --- | --- |
+| Node.js | `>=22.16.0` in the root `package.json` |
+| Package manager | `pnpm@10.12.1` in the root `package.json` |
+| zfb packages | `@takazudo/zfb` **3.1.0** and `@takazudo/zfb-runtime` **3.1.0** in both `apps/showcase/package.json` and `apps/local/package.json` |
+| Wrangler | not declared |
+| TypeScript (root devDependency) | `5.8.3` |
+
+Running locally and citing that commit are different facts. There is no deployment, so the comparison lists this example as local-only. The 2026-10-01 commit is a dated snapshot of the manifests above. The missing deployment does not choose the pin, and the pin does not mean the example is deployed.
+
 The provider and host are synthetic. The example has no live model calls, production authentication, or deployment. The Cloudflare handler factory is exercised with injected ports, so its tests do not establish behavior on workerd, D1, or Queue.
