@@ -26,8 +26,6 @@ import {
   WIND_ENTRY_SLUGS,
 } from "../src/config/navigation-groups.mjs";
 
-import { migratedDocSlug } from "../src/config/route-migrations.mjs";
-
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const EXPECTED = Object.freeze({
   adjacentRoutes: 42,
@@ -73,9 +71,7 @@ function sourceForBuiltRoute(root, route) {
   const japanese = route.startsWith("ja/");
   const unprefixed = route.replace(/^ja\//, "");
   if (!unprefixed.startsWith("docs/")) fail(`Unexpected docs route in coverage fixture: ${route}`);
-  const page = migratedDocSlug(
-    unprefixed.slice("docs/".length).replace(/\/index\.html$/, ""),
-  ).split("#")[0];
+  const page = unprefixed.slice("docs/".length).replace(/\/index\.html$/, "");
   const contentRoot = join(root, "docs/src/content", japanese ? "docs-ja" : "docs");
   const candidates = [join(contentRoot, `${page}.mdx`), join(contentRoot, page, "index.mdx")];
   const existing = candidates.filter((path) => {

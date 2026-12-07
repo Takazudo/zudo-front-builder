@@ -17,7 +17,7 @@
       "page-loading-overlay"
     ]
   },
-  "docs/concepts/build-pipeline/index.html": {
+  "docs/architecture/build-pipeline/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -30,13 +30,12 @@
       "page-loading-overlay"
     ]
   },
-  "docs/concepts/dev-mode-lifecycle/index.html": {
+  "docs/architecture/dev-mode-lifecycle/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
       "desktop-sidebar",
       "you-save-a-tsx-file-then-what",
-      "the-three-sse-event-types",
       "why-filenames-stay-stable-in-dev",
       "what-this-means-in-practice",
       "boot-is-bind-first",
@@ -86,15 +85,6 @@
       "language-toggle-header",
       "language-menu-header",
       "desktop-sidebar",
-      "before-you-start",
-      "configuration",
-      "stylesheets",
-      "components-and-islands",
-      "components-and-islands-optional-island-props",
-      "mdx-and-md-wasm",
-      "cli-and-environment",
-      "packages-that-ship-classes-or-components",
-      "checklist",
       "page-loading-overlay"
     ]
   },
@@ -247,7 +237,7 @@
       "page-loading-overlay"
     ]
   },
-  "docs/install/node-free/index.html": {
+  "docs/getting-started/installation/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -270,9 +260,7 @@
       "language-toggle-header",
       "language-menu-header",
       "desktop-sidebar",
-      "recipes",
       "adopt-a-small-implementation",
-      "example-sites",
       "choose-from-a-finished-project",
       "page-loading-overlay"
     ]
@@ -444,7 +432,7 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/concepts/build-pipeline/index.html": {
+  "ja/docs/architecture/build-pipeline/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -457,13 +445,12 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/concepts/dev-mode-lifecycle/index.html": {
+  "ja/docs/architecture/dev-mode-lifecycle/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
       "desktop-sidebar",
       "tsx-ファイルを保存する。それから？",
-      "3-つの-sse-イベント種別",
       "なぜ-dev-ではファイル名が安定したままなのか",
       "実際にはどういう意味になるのか",
       "ブートは-bind-ファースト",
@@ -513,15 +500,6 @@
       "language-toggle-header",
       "language-menu-header",
       "desktop-sidebar",
-      "はじめる前に",
-      "設定",
-      "スタイルシート",
-      "コンポーネントと島",
-      "コンポーネントと島-任意の島-prop",
-      "mdx-と-md-wasm",
-      "cli-と環境変数",
-      "クラスやコンポーネントを配布するパッケージ",
-      "チェックリスト",
       "page-loading-overlay"
     ]
   },
@@ -674,7 +652,7 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/install/node-free/index.html": {
+  "ja/docs/getting-started/installation/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
@@ -697,9 +675,7 @@
       "language-toggle-header",
       "language-menu-header",
       "desktop-sidebar",
-      "レシピ",
       "小さな実装を取り込む",
-      "サンプルサイト",
       "完成プロジェクトから選ぶ",
       "page-loading-overlay"
     ]

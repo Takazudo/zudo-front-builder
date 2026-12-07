@@ -148,7 +148,7 @@ Runtime deps on publishable packages are supply-chain liabilities for downstream
 
 ## Documentation
 
-Japanese docs terminology is [`docs/TRANSLATION.md`](./docs/TRANSLATION.md). Read it before editing `docs/src/content/docs-ja/` or translating docs. Site commands and content rules are in [`docs/CLAUDE.md`](./docs/CLAUDE.md).
+Japanese docs terminology is [`docs/TRANSLATION.md`](./docs/TRANSLATION.md). Read it before editing `docs/src/content/docs-ja/` or translating docs. Renamed headings and paths do not get compatibility anchors or redirects; update internal links to the current id or path. Site commands and content rules are in [`docs/CLAUDE.md`](./docs/CLAUDE.md).
 
 ## License
 

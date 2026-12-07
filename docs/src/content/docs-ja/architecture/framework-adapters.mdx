@@ -24,7 +24,6 @@ import { hydrate, mount } from "@takazudo/zfb/zudo-react/client";
 
 コンポーネントはセットアップ中に一度実行されます。signal は変化する値を提供し、スコープに属する effect とクリーンアップが、そのコンポーネントインスタンスのブラウザー上の処理を管理します。コンポーネントモデルとランタイム API は [zudo-react の概要](../zudo-react/overview.mdx)を参照してください。
 
-<a id="島のライフサイクル"></a>
 ## Island のライフサイクル
 
 生成されたクライアントマニフェストは、登録済みコンポーネントごとに mount 関数を公開します。確定したコントラクトは `mount(props, element, mode: "hydrate" | "render") => RootHandle | null` です。`hydrate` はラッパー内にある子 DOM を引き受け、`render` は新しい子の部分ツリーを作ります。事前検査またはマウントが失敗した場合は `null` を返し、サーバーマークアップを非活性のまま残します。モードを暗黙に切り替えません。

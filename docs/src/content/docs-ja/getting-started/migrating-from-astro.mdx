@@ -64,7 +64,6 @@ Zod はありません。スキーマの検証には最小限の JSON-Schema 方
 
 宣言したスキーマに対して collection frontmatter を検証するには `zfb check` を実行してください。CI ではこれが強制の関門です。
 
-<a id="アイランド"></a>
 ## Islands
 
 Astro はインポートしたフレームワークコンポーネントの JSX 属性として `client:load`、`client:visible` などを使います。zfb はその代わりにファイルレベルの `"use client"` ディレクティブと明示的な `<Island>` 境界を使います:
@@ -128,8 +127,6 @@ export default function MethodEndpoint() {
 [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)を参照してください。
 インテグレーションのマーケットプレイスや Astro DB に直接対応するものはないため、
 必要に応じてプラグインやアダプターを検討してください。
-
-<a id="zfb-が異なる形で提供するもの-v0-以降のエンジン追加機能"></a>
 
 ### サイト設定と連携
 

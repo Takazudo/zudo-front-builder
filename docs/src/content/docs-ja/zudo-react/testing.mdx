@@ -36,7 +36,6 @@ export default defineConfig({
 }
 ~~~
 
-<a id="アイランドをハイドレートしてマウントする"></a>
 ## Island をハイドレートしてマウントする
 
 `createIslandTest` は実際のサーバーレンダラーを呼び、指定した document で HTML を解析し、ラッパーを `document.body` に追加します。返される `host` は Island のラッパーです。ハイドレーションは解析済みの子ノードを引き継ぎ、mount は子ノードをクライアントレンダリングした DOM に置き換えます。

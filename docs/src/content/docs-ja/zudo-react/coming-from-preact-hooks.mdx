@@ -623,7 +623,6 @@ export default function ThemeToggle() {
 
 signal が書き込み可能な状態を保持し、computed 値が押下状態、次のラベル、アクセシブルなラベルを導きます。アイコンは実際の条件領域なので、テーマを切り替えるとボタンを残したまま所有する分岐だけを置き換えます。スカラーのバインディングにツリーの差分更新を任せず、SVG の構造変化を明示できます。[リアクティビティ](./reactivity.mdx)、[スコープとライフサイクル](./scopes-and-lifecycle.mdx)、[条件分岐とリスト](./conditionals-and-lists.mdx)を参照してください。
 
-<a id="島の-props"></a>
 ## Island の props
 
 Island の境界を越えられるのは JSON と互換性のある初期 props だけです。コールバック、DOM ノード、signal、computed 値、コンポーネントの記述は、同一性や動作を保ったまま転送されません。ブラウザはコンポーネントモジュールをインポートし、Island のインスタンスのセットアップを実行して、転送されたデータから signal とクロージャーを作り直します。

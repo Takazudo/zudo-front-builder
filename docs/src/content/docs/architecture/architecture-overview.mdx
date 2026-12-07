@@ -37,9 +37,6 @@ of the engine; it is a consumer of these parts, not one of them. See
 [Engine vs Framework](./engine-vs-framework.mdx) for that boundary and
 [Introduction](../getting-started/introduction.mdx) for the product overview.
 
-<a id="build-time-vs-browser-the-two-classes-of-output"></a>
-<a id="what-runs-where"></a>
-
 ## Three execution locations
 
 Every piece of zfb-related code runs in one of three places. Most confusion
@@ -418,8 +415,6 @@ path to a CSS file, not a string of CSS, and `config` is configuration you have
 already evaluated — `compileCss` does not load `zfb.config.ts`. It is not a
 browser or Worker entry point. See [`compileCss`](../api/compile-css.mdx).
 
-<a id="the-hono-cloudflare-workers-portability-bet"></a>
-
 ## One handler shape on every host
 
 The generated page-rendering bundle is shaped like a Cloudflare Workers module:
@@ -441,8 +436,6 @@ runs a **second bundle pass** limited to `prerender = false` routes and what
 they import, and only that smaller bundle is deployed as `_zfb_inner.mjs`.
 [SSR on a Worker](./ssr-on-a-worker.mdx) covers the Worker output and request
 dispatch.
-
-<a id="layering-summary"></a>
 
 ## Transformation and execution are separate
 

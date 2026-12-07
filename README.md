@@ -15,7 +15,7 @@ For your first zfb project, copy the prompt from the **[Installation guide](http
 
 ## Install without Node
 
-No Node.js required. zfb ships as a self-contained binary: Rolldown bundles pages, islands, client scripts, plugins and `zfb.config.ts` in process, and CSS generation uses the Rust-native zudo-wind engine. For the full install guide including Homebrew, Windows, and which features still need Node as an escape hatch, see the **[Install without Node](https://zfb.takazudomodular.com/docs/getting-started/installation/#standalone-installation)** docs page.
+No Node.js required. zfb ships as a self-contained binary: Rolldown bundles pages, islands, client scripts, plugins and `zfb.config.ts` in process, and CSS generation uses the Rust-native zudo-wind engine. For the full install guide including Homebrew, Windows, and which features still need Node as an escape hatch, see the **[Install without Node](https://zfb.takazudomodular.com/docs/getting-started/installation/#install-without-node)** docs page.
 
 **Linux / macOS (curl):**
 

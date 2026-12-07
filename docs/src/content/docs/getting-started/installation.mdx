@@ -56,7 +56,7 @@ give me the exact commands and guide me through the results.
 
 To set up zfb yourself, follow the manual instructions below. Both distributions provide the same CLI and core engine.
 
-`@takazudo/zfb` ships as an npm package that pulls a prebuilt platform binary via npm optional-deps. No Rust toolchain is required. You can also [install the standalone binary](#standalone-installation) without Node.js. The prerequisites below apply to the npm / pnpm path.
+`@takazudo/zfb` ships as an npm package that pulls a prebuilt platform binary via npm optional-deps. No Rust toolchain is required. You can also [install the standalone binary](#install-without-node) without Node.js. The prerequisites below apply to the npm / pnpm path.
 
 ## Prerequisites
 
@@ -154,8 +154,6 @@ cargo install --path crates/zfb
 ```
 
 `crates/zfb/build.rs` embeds Hono from the workspace pnpm store, so install the workspace's JavaScript dependencies first; without them the build stops and asks for `pnpm install --frozen-lockfile`. The first build compiles V8 and takes 15 to 30 minutes.
-
-<a id="standalone-installation"></a>
 
 ## Install without Node
 

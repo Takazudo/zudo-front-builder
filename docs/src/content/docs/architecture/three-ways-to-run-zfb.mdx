@@ -124,7 +124,7 @@ What makes this practical is that the process stays small. A config with
 `plugins: []` spawns no Node plugin host, and the config itself is evaluated in-process by the V8 isolate that ships in the
 binary. This needs the standard, published `zfb` binary: a binary compiled from
 source without V8 cannot run `zfb dev` at all (see
-[JS runtime](./js-runtime.mdx#current-defaults-and-experiments)).
+[JS runtime](./js-runtime.mdx#cargo-feature)).
 
 From there the host drives content by writing files. Other parts of the program
 generate MDX into the content tree, and `zfb dev`'s content watcher picks the

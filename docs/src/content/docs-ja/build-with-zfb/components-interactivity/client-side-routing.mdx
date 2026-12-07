@@ -7,7 +7,6 @@ category: Concepts
 
 zfb のページはデフォルトで静的 HTML です。**`<ClientRouter />`** は、それらを SPA スタイルのナビゲーションにオプトインします。同一オリジンのリンクをクリックすると、次のページをバックグラウンドで取得し、`<body>`（と変化した `<head>` ノード）だけを入れ替え、View Transition アニメーションを再生します。ブラウザの完全なリロードは発生しません。
 
-<a id="clientrouter-がある場合とない場合の島"></a>
 ## ClientRouter がある場合とない場合の Island
 
 ClientRouter は任意の機能であり、サーバー側のルーティングともハイドレーションとも別のものです。[サーバー側のルーティング](../pages-routes/routing.mdx)は、ある URL の HTML をどのページファイルが生成するかを決めます。ClientRouter が変えるのは、ブラウザがそれらの HTML ページ間を移動する方法だけです。次のページを取得し、その内容を現在のドキュメントに差し替え、履歴とスクロールを管理します。[ハイドレーション](./islands.mdx)はすでに画面にある HTML に Island の振る舞いを結び付けるもので、ClientRouter をマウントしているかどうかに関係なく、どのページでも動作します。
@@ -649,7 +648,6 @@ console.log(transitionEnabledOnThisPage());
 
 ルーターは、body スワップの前に永続化された要素を `<html>` へ持ち上げ（Chrome 133+ では切り離しゼロの `moveBefore()` API を、そうでなければフォールバックの `appendChild` を使用）、新しい body 内の対応するターゲットへ再アタッチします。これは、Astro が WebGL コンテキストや再生状態を失わずに `<canvas>` や `<video>` を生かし続けるために使っているのと同じ仕組みです。
 
-<a id="view-transitions-ナビゲーションをまたいで要素を永続化する-island-で島を永続化する"></a>
 #### `<Island>` で Island を永続化する
 
 Island には SDK の `persist` プロパティを使います。SDK は、クライアントランタイムが検証するコンポーネント、ビルド、transport、protocol、props のメタデータとともに、所有するラッパーへ永続化キーを出力します。
@@ -678,7 +676,6 @@ Island を存続させたい各ページで、同じ空でない `persist` キ�
 
 `persistProps` は、サイト共通のサイドバーのようにページ間で props が変わらない Island に使います。boolean の SDK オプションで、デフォルトは `false` です。`persistProps` を有効にしても、コンポーネントまたはビルド識別子が変わる場合はルートを作り直します。ページ固有の目次や「最終更新」ウィジェットで古い props を維持すると、前のページのデータが表示されることがあります。
 
-<a id="view-transitions-ナビゲーションをまたいで要素を永続化する-永続化された要素の内側にある島"></a>
 #### 永続化された要素の内側にある Island
 
 `data-zfb-transition-persist` を持つ要素の内側なら、どの深さにある Island でも、受信ページのその要素の内側に同じ Island があれば、ナビゲーションをまたいでライブなコンポーネントインスタンスと内部状態を保ちます。同じ Island とみなされるには、コンポーネント、ルートの種類、トランスポート、プロトコル、ビルドが一致する必要があります。`data-zfb-transition-persist-props` によって props のリフレッシュをオプトアウトしていない限り、`data-props` も同一でなければなりません。
