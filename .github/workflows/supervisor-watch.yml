@@ -204,6 +204,11 @@ jobs:
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           LEG: "supervisor watch (verdict=${{ steps.watch.outputs.verdict }} rc=${{ steps.watch.outputs.rc }} ${{ steps.watch.outputs.detail }}; failed runs and summaries in the run's job summary + supervisor-watch artifact)"
+          # #4975: the bounded, normalized strict findings (R-A / R-B /
+          # non-allow-listed identity drift, per pass). The script writes
+          # `reason` only when a strict finding exists; otherwise this is
+          # empty and the issue keeps the fallback text above.
+          DETAILS: ${{ steps.watch.outputs.reason }}
         run: bash scripts/file-exam-issue.sh "Supervisor watch"
 
       # `!cancelled()` so an artifact-upload failure after a green watch still

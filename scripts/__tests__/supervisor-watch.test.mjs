@@ -10,7 +10,15 @@ import {
   makeRun,
   setupFixtures,
 } from "./fixtures/gh-fixture-tree.mjs";
-import { classifyPassA, classifyPassB, deriveVerdict, runCli } from "../supervisor-watch.mjs";
+import {
+  REASON_LIMITS,
+  classifyPassA,
+  classifyPassB,
+  deriveVerdict,
+  formatStrictReason,
+  normalizeToken,
+  runCli,
+} from "../supervisor-watch.mjs";
 
 const FIXTURE_ENV = "GH_STUB_FIXTURES_DIR";
 const ENV_A = "sha256:ed62f5285936a0ca";
@@ -488,4 +496,80 @@ describe("status precedence", () => {
       expect(deriveVerdict(statusA, statusB)).toEqual({ verdict, exitCode });
     },
   );
+});
+
+describe("strict-finding reason normalization and bounds (#4975)", () => {
+  const drift = (field, values) => ({
+    rule: "drift",
+    caseLabel: "up+boom",
+    version: 1,
+    field,
+    values,
+  });
+
+  it("is empty when no pass reported a strict finding", () => {
+    expect(formatStrictReason([])).toBe("");
+    expect(
+      formatStrictReason([
+        { pass: "all", findings: [] },
+        { pass: "main", findings: [] },
+      ]),
+    ).toBe("");
+  });
+
+  it("neutralizes mentions, markup, workflow-command and line-breaking characters", () => {
+    expect(normalizeToken("@octocat")).toBe("?octocat");
+    expect(normalizeToken("`x`<b>")).toBe("?x??b?");
+    expect(normalizeToken("a\nreason=b\r%0A")).toBe("a?reason=b??0A");
+    expect(normalizeToken("")).toBe("?");
+    expect(normalizeToken("x".repeat(100))).toBe(`${"x".repeat(REASON_LIMITS.valueChars - 3)}...`);
+    const reason = formatStrictReason([
+      { pass: "main", findings: [drift("zudoDoc", ["@team", "1.0.0\n::error::x"])] },
+    ]);
+    expect(reason).not.toMatch(/[@\n\r`<>]/);
+    expect(reason).toContain("?team");
+  });
+
+  it("keeps underscores, and merges R-A across passes ahead of the other findings", () => {
+    expect(normalizeToken("linux_x64")).toBe("linux_x64");
+    const rA = (failed, cases) => ({ rule: "R-A", failed, cases });
+    expect(
+      formatStrictReason([
+        { pass: "all", findings: [rA(2, ["up+up2", "up+boom"])] },
+        { pass: "main", findings: [rA(1, ["up+boom"]), drift("runner", ["pnpm", "npm"])] },
+      ]),
+    ).toBe(
+      "Strict findings: all+main: R-A outcome=failed (all: 2 record(s), main: 1 record(s); case(s): up+boom, up+up2)" +
+        " | main: runner identity drift in case up+boom (env contract v1): npm, pnpm",
+    );
+  });
+
+  it("bounds the values of one finding with an explicit count of the rest", () => {
+    const values = Array.from({ length: REASON_LIMITS.values + 3 }, (_, index) => `1.0.${index}`);
+    const reason = formatStrictReason([{ pass: "main", findings: [drift("zudoDoc", values)] }]);
+    expect(reason).toContain(
+      "1.0.0, 1.0.1, 1.0.2, 1.0.3, 1.0.4, 1.0.5, 1.0.6, 1.0.7, ... (+3 more)",
+    );
+  });
+
+  it("bounds the number of findings with an explicit truncation indicator", () => {
+    const findings = Array.from({ length: REASON_LIMITS.findings + 2 }, (_, index) =>
+      drift(`field${index}`, ["a", "b"]),
+    );
+    const reason = formatStrictReason([{ pass: "main", findings }]);
+    expect(reason.split(" | ")).toHaveLength(REASON_LIMITS.findings + 1);
+    expect(reason).toMatch(/ \| \.\.\. \+2 more finding\(s\) truncated \(see the job summary\)$/);
+  });
+
+  it("caps the whole line and marks the cut", () => {
+    const findings = Array.from({ length: REASON_LIMITS.findings }, () =>
+      drift(
+        "zudoDoc",
+        Array.from({ length: REASON_LIMITS.values }, () => "9".repeat(60)),
+      ),
+    );
+    const reason = formatStrictReason([{ pass: "main", findings }]);
+    expect(reason.length).toBe(REASON_LIMITS.totalChars);
+    expect(reason.endsWith(" ... [truncated; see the job summary]")).toBe(true);
+  });
 });

@@ -225,6 +225,26 @@ else
   pass "file_failure: DRY_RUN=1 made no mutating calls (label create AND issue create both skipped)"
 fi
 
+GH_LOG=$(mktemp)
+: >"$GH_LOG"
+assert_exit 'file_failure: DETAILS set → extra line in the issue body (#4975)' 0 \
+  "MOCK_LABELS_JSON='$LABELS_WITH_EXAM' MOCK_ISSUES_JSON='$ISSUES_WITH_MATCH' MOCK_GH_LOG='$GH_LOG' RUN_URL='https://example.test/run/6' LEG='ubuntu-latest' DETAILS='Strict findings: main: zudoDoc identity drift' file_failure owner/repo 'Drift net'"
+if grep -q '^Run: https://example.test/run/6$' "$GH_LOG" && grep -q '^Strict findings: main: zudoDoc identity drift' "$GH_LOG"; then
+  pass "file_failure: DETAILS line follows the Run line"
+else
+  fail "file_failure: expected the DETAILS line after Run:, got: $(cat "$GH_LOG")"
+fi
+
+GH_LOG=$(mktemp)
+: >"$GH_LOG"
+assert_exit 'file_failure: empty DETAILS → body unchanged' 0 \
+  "MOCK_LABELS_JSON='$LABELS_WITH_EXAM' MOCK_ISSUES_JSON='$ISSUES_WITH_MATCH' MOCK_GH_LOG='$GH_LOG' RUN_URL='https://example.test/run/7' LEG='ubuntu-latest' DETAILS='' file_failure owner/repo 'Drift net'"
+if [ "$(tail -n 1 "$GH_LOG")" = 'Run: https://example.test/run/7' ]; then
+  pass "file_failure: empty DETAILS leaves Run: as the last body line"
+else
+  fail "file_failure: empty DETAILS changed the body: $(cat "$GH_LOG")"
+fi
+
 # ── close_on_green ────────────────────────────────────────────────────────────
 
 GH_LOG=$(mktemp)
