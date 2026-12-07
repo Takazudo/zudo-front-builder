@@ -1,0 +1,19 @@
+---
+title: コンテンツとデータ
+description: コレクション、フロントマター、データをページと Markdown で利用します。
+sidebar_position: 3
+---
+
+持っている入力に、それを読むページを合わせます。
+
+| 入力 | 使うページ | 結果 |
+| --- | --- | --- |
+| 1 ページのフィールド（`title` や `date`） | [フロントマター](./frontmatter.mdx) | `.md` / `.mdx` の YAML、または `.tsx` の `export const frontmatter` が、そのページの 1 つの JSON オブジェクトになります。 |
+| 文章のディレクトリ | [Content Collections](./content-collections.mdx) | `ctx.content` がエントリを列挙します。`zfb check` がコレクションのスキーマでフロントマターを検証します。本文は描画できます。 |
+| 構造化レコード、または小さな TypeScript の参照 | [データ](./data.mdx) | 本文のないフロントマターだけのコレクションは、スキーマと id と `ctx.content` を使えます。定数や関数なら `data/` のモジュールが軽い経路です。コレクションウォーカーは JSON、YAML、TOML を受け付けません。 |
+| ページの中で Markdown 本文をどう描画するか | [Markdown のカスタマイズ](./customizing-markdown.mdx) | ページ内の描画経路と、その周りの拡張点です。 |
+| ハイライトのテーマ、`.tmTheme`、クラスモード | [シンタックスハイライト](./syntax-highlighting.mdx) | その変更の手順です。 |
+
+ハイライトの設定キー、既定値、ビジターの処理順の正本は [シンタックスハイライト](../../markdown-features/syntax-highlighting.mdx) です。この章はそのページを置き換えません。オプトインの Markdown カタログの残りは [Markdown 機能](../../markdown-features/index.mdx) です。
+
+<CategoryNav categories={["build-with-zfb/content-data/frontmatter","build-with-zfb/content-data/content-collections","build-with-zfb/content-data/data","build-with-zfb/content-data/customizing-markdown","build-with-zfb/content-data/syntax-highlighting","markdown-features"]} />

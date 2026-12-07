@@ -1,0 +1,60 @@
+---
+title: Deploy & Embed
+description: Static hosting, Workers, local servers and embedding.
+sidebar_position: 7
+---
+
+## Choose a destination
+
+- **Static hosting** — upload the output of `zfb build` (default `dist/`) to a static host. Inspect the built output with `zfb preview`. For a subpath, configure `base`, rebuild, and verify links and assets at that prefix. The steps are on this page.
+- **Cloudflare Workers** — use the Cloudflare adapter and `prerender = false` for request-time routes. Node.js and Wrangler are required. With the adapter configured, preview delegates to Wrangler. See [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx).
+- **Local server** — see [Desktop deployment](./desktop-deployment.mdx) for an application that spawns the CLI.
+- **Library embedding** — see [Embed as library](./embed-as-library.mdx) for the host-controlled integration boundary and its limits.
+
+There is no `zfb deploy` command. Use your host’s deployment tools.
+
+The [frontend developer guide](../../architecture/architecture-overview.mdx) explains which outputs are public static files and which are deployed as Worker code. [Three ways to run zfb](../../architecture/three-ways-to-run-zfb.mdx) compares the static site, the Worker, and the embedded server.
+
+## Publish a static site
+
+From the project directory:
+
+```bash
+zfb build
+zfb preview
+```
+
+`zfb build` writes the production files to the directory selected by CLI `--outdir`, then config `outDir`, then the built-in `dist/` default. It enumerates routes and writes one HTML file per static route. The build command has no `--port` flag, because it does not start a server.
+
+`zfb preview` uses the same output-directory precedence and serves that directory over HTTP. Preview's `--port` flag wins over config `port`. When neither is set, preview uses `4321`. An explicit `--outdir` on either command overrides the configured directory.
+
+Publish by uploading that directory with the host's tools. zfb does not copy the output to a host.
+
+## Publish under a subpath
+
+Set `base` to the public URL prefix, for example `base: "/pj/my-site/"`. `base` prefixes asset URLs. It is not the canonical origin; that field is `site`. Run `zfb build` again so the emitted links and assets use the prefix.
+
+Then open the built HTML and confirm that page links and asset URLs include the prefix. A URL that still starts at `/assets/...` 404s when the site is mounted at `/pj/my-site/`.
+
+`copyPublicWithBase` defaults to `true`, which copies `public/` under the `base` segment inside the output directory. Set it to `false` only when the deploy step moves the whole output tree into the prefix (`cp -a dist/. deploy-root/pj/site/`). Otherwise the path is nested twice. See [Static assets](../styles-assets/static-assets.mdx).
+
+Static `zfb preview` serves the output directory as written and does not strip `base`. Check the prefixed links in the built files. The [`zfb preview` note](../../api/cli.mdx#zfb-preview) describes how `_redirects` matches a custom `base`.
+
+## Request-time routes
+
+A page that must run on each request exports `prerender = false`. Set `adapter` to `"@takazudo/zfb-adapter-cloudflare"`. That build needs Node.js and Wrangler. When the adapter is configured, `zfb preview` hands off to `wrangler dev` instead of zfb's static server. The output directory is only checked to exist; Wrangler decides what it serves.
+
+Bindings, `wrangler.toml`, and the local edit loop are in [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx).
+
+## Desktop and Rust embedding
+
+[Desktop deployment](./desktop-deployment.mdx) keeps four configurations. Pick the one that matches where zfb runs:
+
+- **Mode A** — ship the built `dist/` only. Content is produced at build time and bundled with the release.
+- **Mode B** — run the zfb binary as a Tauri sidecar when the app needs zfb's runtime without a large Tauri-side integration.
+- **Mode C** — custom Rust crates that use zfb at build time only, with no zfb process inside the app.
+- **Mode D** — embed zfb as a Rust crate inside Tauri, in-process, on a loopback listener.
+
+[Embed as library](./embed-as-library.mdx) is the host-controlled Rust boundary outside that desktop list. The host owns the listener. Host handlers take precedence over runtime SSR. The method budget and the live-content limits on that page still apply.
+
+<CategoryNav categories={["architecture/three-ways-to-run-zfb","build-with-zfb/deployment/ssr-and-cloudflare-bindings","build-with-zfb/deployment/desktop-deployment","build-with-zfb/deployment/embed-as-library"]} />

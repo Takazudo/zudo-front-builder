@@ -1,0 +1,85 @@
+---
+title: Customizing Markdown
+description: How zfb renders Markdown and how to configure or extend the pipeline.
+sidebar_position: 3
+---
+
+zfb's Markdown pipeline lives in the `zfb-content` Rust crate. It parses
+each file, runs a chain of visitors (Core always-on, plus any Opt-in
+features you enable), highlights code blocks server-side with syntect,
+and hands each entry back as both a raw `body` string and a
+ready-to-render `Content` component.
+
+For the full list of what the pipeline provides — Core features that are
+always on, Opt-in features you enable in `zfb.config.ts`, and how to add
+your own visitors in-tree — see the
+[Markdown Features](../../markdown-features/index.mdx) category.
+
+## Rendering Markdown in a page
+
+The standard pattern is to list entry metadata in `paths()`, prepare the
+matched entry in `getStaticProps()`, and render its `Content` component:
+
+```tsx
+import type { EntryMeta, PathsContext, PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog");
+  return posts.map((post) => ({
+    params: { slug: post.id },
+    props: { post },
+  }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta };
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
+
+export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
+  return (
+    <article class="prose">
+      <prepared.Content />
+    </article>
+  );
+}
+```
+
+`prepared.Content` is the synchronous component zfb prepares from your
+Markdown. It renders MDX-aware output including syntect-highlighted code
+blocks and any custom directives you have registered. If you only need the
+raw markdown source (for example, to compute a summary or feed an RSS
+generator), call `ctx.content.readSource(post.ref)` and use its `body`
+instead — it reads the text without preparing the document.
+
+## Extension points
+
+The `plugins: []` field in `zfb.config` is the build-orchestration plugin
+system. Each registered plugin exposes five optional hooks — `setup`,
+`preBuild`, `postBuild`, `devMiddleware`, and `previewMiddleware` — for tasks like registering
+import aliases and virtual modules at boot (`setup`), emitting extra files
+alongside the build (`preBuild`), running post-build verification
+(`postBuild`), or adding routes to the dev server or static preview server
+(`devMiddleware` / `previewMiddleware`). Plugins
+do **not** participate in Markdown rendering: the parse and visitor chain run
+inside the Rust engine and never call back into npm-installed plugins.
+
+Markdown-pipeline customisation lives in-tree as `MdastVisitor` /
+`HastVisitor` implementations on the engine side. See
+[Extending the Markdown Pipeline](../../architecture/extending-the-markdown-pipeline.mdx).
+
+<Tip>
+
+  When in doubt, render the body and style it. Most "I want to customize
+  Markdown" requests turn out to be styling questions that CSS solves.
+
+</Tip>
+
+## See also
+
+- [Markdown Features](../../markdown-features/index.mdx) — full catalog of Core and Opt-in
+  features.
+- [Custom Directives](../extensions-troubleshooting/custom-directives.mdx) — register new
+  directive names against the `DirectiveRegistry`, no Rust required.
+- [Extending the Markdown Pipeline](../../architecture/extending-the-markdown-pipeline.mdx) —
+  write a Rust visitor and wire it into the engine.

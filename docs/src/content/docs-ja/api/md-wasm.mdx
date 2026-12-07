@@ -6,9 +6,9 @@ sidebar_position: 7
 
 ## 概要
 
-`@takazudo/zfb-md-wasm` は、zfb の markdown/MDX → JS/HTML パイプラインを WebAssembly にコンパイルして提供します。このページはシグネチャと型のリファレンスです。パッケージのインストール、ブラウザでのコンパイル済みモジュールの評価、JSX ランタイムの import map 設定、パリティ保証の制限といったナラティブな解説については、[ブラウザでの Markdown プレビュー](../guides/browser-markdown-preview.mdx) を参照してください。
+`@takazudo/zfb-md-wasm` は、zfb の markdown/MDX → JS/HTML パイプラインを WebAssembly にコンパイルして提供します。このページはシグネチャと型のリファレンスです。パッケージのインストール、ブラウザでのコンパイル済みモジュールの評価、JSX ランタイムの import map 設定、パリティ保証の制限といったナラティブな解説については、[ブラウザでの Markdown プレビュー](../build-with-zfb/components-interactivity/browser-markdown-preview.mdx) を参照してください。
 
-このパッケージは、ビルド時に `.wasm` モジュールを SSR ルートへインポートすることとは無関係です — そちらは別の機能で、[Wasm のインポート](../guides/importing-wasm.mdx) で扱います。
+このパッケージは、ビルド時に `.wasm` モジュールを SSR ルートへインポートすることとは無関係です — そちらは別の機能で、[Wasm のインポート](../build-with-zfb/extensions-troubleshooting/importing-wasm.mdx) で扱います。
 
 ## エクスポート
 
@@ -403,6 +403,6 @@ gzip 後のバイトの約 54% に収まります。
 ## 関連項目
 
 - [Playground](../playground/render.mdx) — ブラウザで Rust パイプラインをインタラクティブに試せます。
-- [ブラウザでの Markdown プレビュー](../guides/browser-markdown-preview.mdx) — ナラティブなガイド: インストール、コンパイル済みモジュールの評価、JSX ランタイムの import map の落とし穴、リソースの遅延ロード、パリティ保証の明示的な制限。
-- [Wasm のインポート](../guides/importing-wasm.mdx) — ビルド時に `.wasm` モジュールを SSR ルートへインポートするという、別の無関係な機能。
-- [シンタックスハイライト](../guides/syntax-highlighting.mdx) — このパッケージの `fancy-regex` バックエンドと比較するための、ネイティブ zfb の syntect のセットアップ。
+- [ブラウザでの Markdown プレビュー](../build-with-zfb/components-interactivity/browser-markdown-preview.mdx) — ナラティブなガイド: インストール、コンパイル済みモジュールの評価、JSX ランタイムの import map の落とし穴、リソースの遅延ロード、パリティ保証の明示的な制限。
+- [Wasm のインポート](../build-with-zfb/extensions-troubleshooting/importing-wasm.mdx) — ビルド時に `.wasm` モジュールを SSR ルートへインポートするという、別の無関係な機能。
+- [シンタックスハイライト](../build-with-zfb/content-data/syntax-highlighting.mdx) — このパッケージの `fancy-regex` バックエンドと比較するための、ネイティブ zfb の syntect のセットアップ。

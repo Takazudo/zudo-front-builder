@@ -1,0 +1,19 @@
+---
+title: Content & data
+description: Load collections, frontmatter and data into pages and Markdown.
+sidebar_position: 3
+---
+
+Match the input you have to the page that loads it.
+
+| The input | Use | Outcome |
+| --- | --- | --- |
+| Fields on one page, such as `title` and `date` | [Frontmatter](./frontmatter.mdx) | YAML in `.md` or `.mdx`, or `export const frontmatter` in `.tsx`, becomes one JSON object on that page. |
+| A directory of prose | [Content collections](./content-collections.mdx) | `ctx.content` lists the entries. `zfb check` validates frontmatter against the collection schema. The body can be rendered. |
+| Structured records, or a small TypeScript lookup | [Data](./data.mdx) | A frontmatter-only collection gives you schema, ids, and `ctx.content` without a Markdown body. A module under `data/` is the light path for a constant or a function. The collection walker does not accept JSON, YAML, or TOML files. |
+| How a Markdown body is rendered in a page | [Customizing Markdown](./customizing-markdown.mdx) | The in-page render path, and the extension points around it. |
+| A different highlight theme, a `.tmTheme`, or class mode | [Syntax highlighting](./syntax-highlighting.mdx) | The procedure for that change. |
+
+Highlight configuration keys, their defaults, and the visitor order are specified in [Syntax highlighting](../../markdown-features/syntax-highlighting.mdx). This chapter does not replace that page. The rest of the opt-in Markdown catalog is [Markdown features](../../markdown-features/index.mdx).
+
+<CategoryNav categories={["build-with-zfb/content-data/frontmatter","build-with-zfb/content-data/content-collections","build-with-zfb/content-data/data","build-with-zfb/content-data/customizing-markdown","build-with-zfb/content-data/syntax-highlighting","markdown-features"]} />

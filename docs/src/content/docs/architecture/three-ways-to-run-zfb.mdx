@@ -112,7 +112,7 @@ The limits are worth stating plainly:
 
 For the mental model, read [SSR on a Worker](./ssr-on-a-worker.mdx). For
 hands-on setup — `wrangler.toml`, `compatibility_flags`, D1 queries — read
-[SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx).
+[SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 
 ## Shape 3: local content server
 
@@ -146,7 +146,7 @@ it is not:
   local client can read.
 - **Not an in-process library API.** The host owns a child process and a port.
   A Rust host that wants the server inside its own process instead can use the
-  `zfb-server` builder — see [Embed as library](../guides/embed-as-library.mdx)
+  `zfb-server` builder — see [Embed as library](../build-with-zfb/deployment/embed-as-library.mdx)
   — but that is a separate path, the crate is not published to crates.io, and it
   is not what CCResDoc does.
 

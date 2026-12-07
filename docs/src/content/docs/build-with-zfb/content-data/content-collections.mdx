@@ -1,0 +1,167 @@
+---
+title: Content Collections
+description: Define typed collections of Markdown content in zfb.config and load them from pages.
+sidebar_position: 13
+category: Concepts
+---
+
+A **content collection** is a directory of `.md`, `.mdx`, or `.tsx` entries declared in your project config. zfb indexes the directory, parses each entry's frontmatter, and exposes the entries to your pages through the content view every page function receives as `ctx.content`.
+
+## Declaring a collection
+
+Collections are configured in `zfb.config.ts` (or `zfb.config.json`) under the `collections` key. Each entry has a `name` and a `path`:
+
+```ts
+export default {
+  collections: [
+    {
+      name: "blog",
+      path: "content/blog",
+    },
+  ],
+};
+```
+
+The `name` is the identifier you pass to `ctx.content.list()` or `ctx.content.get()`. The `path` is the directory (relative to the project root) holding the entries. zfb walks that directory, accepts `.md`, `.mdx`, and `.tsx` files, and exposes the resulting entries through `ctx.content.list("blog")`.
+
+Markdown and MDX entries parse YAML frontmatter and compile the body through the MDX pipeline. TSX entries use a literal `export const frontmatter = { ... }` and carry the TSX source as the entry module; their raw-source `body` is empty because there is no separate Markdown body.
+
+You can additionally supply an optional `schema` field — a JSON Schema subset that validates each entry's frontmatter when you run `zfb check` (the build itself does not enforce it). The supported keywords (`type`, `properties`, `items`, `required`, `enum`) are documented on the [`defineConfig`](../../api/define-config.mdx) page. The `[{ name, path }]` form remains supported for projects that don't need per-field validation.
+
+## Filtering and id rewriting
+
+Two more fields narrow which files count as entries and normalize ids across locale variants.
+
+### `include` / `exclude`
+
+Both take an array of globs in the `globset` dialect (Unix-style: `*`, `**`, `?`, `[...]`), matched against each candidate file's path **relative to the collection's `path`** (not the project root). When set:
+
+- `include` runs first — an entry is kept only if at least one pattern matches. Omit it (or leave it empty) to skip this stage entirely; every file then passes.
+- `exclude` runs second, against entries that already passed `include` — a match drops the entry.
+
+```ts
+export default {
+  collections: [
+    {
+      name: "blog",
+      path: "content/blog",
+      include: ["**/*.mdx"],
+      exclude: ["**/*.draft.mdx"],
+    },
+  ],
+};
+```
+
+This mirrors Astro's `['**/*.mdx', '!**/*.draft.mdx']` convention — zfb
+splits the negative side into its own `exclude` field instead of
+prefixing a pattern with `!`.
+
+### `idStripSuffix`
+
+When an entry's derived id ends with this fixed string, the suffix
+is stripped from the entry's `id`; entries that don't end with the
+suffix pass through unchanged. The main use case is a multi-locale
+layout where one directory holds both the default-locale file and a
+locale-suffixed override (`foo.mdx` and `foo.en.mdx`): declare a
+second collection over the same `path` with `idStripSuffix: ".en"`,
+and that collection's ids round-trip as `foo` instead of `foo.en`.
+`ctx.content.get("blog-en", "foo")` resolves even though the
+underlying file is `foo.en.mdx`; `path` still reports the real file.
+
+## Loading entries from a page
+
+Pages never import a content function. Every page-module function receives a context whose `content` is an immutable content view: `paths(ctx)`, `getStaticProps(ctx)` and `default(props, ctx)`. A listing page reads metadata only:
+
+```tsx
+// pages/blog/index.tsx
+import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
+
+type PostData = { title: string };
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  return { props: { posts: await content.list<"blog", PostData>("blog") } };
+}
+
+export default function BlogIndex({ posts }: { posts: EntryMeta<PostData>[] }) {
+  return (
+    <ul>
+      {posts.map((post) => (
+        <li>
+          <a href={`/blog/${post.id}/`}>{post.data.title}</a>
+        </li>
+      ))}
+    </ul>
+  );
+}
+```
+
+Use `content.get(name, id)` when you already know the id. To render a body, prepare it explicitly in `getStaticProps()`:
+
+```tsx
+// pages/index.tsx
+import type { StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const featured = await content.get("blog", "hello-zfb");
+  return { props: { featured: featured ? await content.prepare(featured.ref) : null } };
+}
+
+export default function Home({ featured }) {
+  return featured ? <featured.Content /> : null;
+}
+```
+
+The view separates three kinds of read:
+
+- `list(name)` / `get(name, id)` — metadata: `id`, `data` (the parsed frontmatter), `format`, `path`, `digest` and an opaque `ref`. No body is compiled or rendered. A supplied collection schema is validated by `zfb check`, not automatically by every build; generic type hints do not perform runtime validation.
+- `prepare(ref)` — explicit document preparation. Returns a `PreparedEntry` whose synchronous `Content` component you render as `<prepared.Content components={...} />`; see [MDX Components](../components-interactivity/mdx-components.mdx) for `components` and `defaultComponents`.
+- `readSource(ref)` — the raw text (`body` without frontmatter, and `raw`), without preparation.
+
+`id` is derived from the file path (`my-first-post.md` → `my-first-post`); nested directories become slash-separated ids.
+
+The router captures one view per request, so everything a request reads comes from one revision of each source. The complete API — shapes, `ContentError` codes, typed collections and testing with `createMemoryProvider` — is documented at [Content view](../../api/get-collection.mdx).
+
+## Snapshot and runtime collections
+
+A collection is a **snapshot** collection by default: it is indexed when the build (or a `zfb dev` generation) is produced, by parsing frontmatter only. A clean `zfb build` fails on invalid required input; in dev, a failed regeneration keeps the last-good generation and reports diagnostics.
+
+Set `lifetime: "runtime"` on a collection entry to opt into a **runtime** collection instead:
+
+```ts
+export default {
+  collections: [{ name: "notes", path: "content/notes", lifetime: "runtime" }],
+};
+```
+
+A runtime collection is served by a native local-directory provider owned by the Rust host. Each request validates the directory and commits a new immutable generation, so an edit saved before a request is visible to it without a rebuild. It is native-host only: it is read by request-time routes (`export const prerender = false`) in `zfb dev` and native serving. A prerendered route that reads it fails with `unsupported-source`, and a Worker/Cloudflare adapter build that contains one fails with `unsupported-source`.
+
+## Collections outside the project root
+
+By default, a collection's `path` must resolve inside the project root — a `..` segment that would escape it is rejected at config-load time. Set `allowOutsideRoot: true` on a collection to opt into a `path` that walks outside the root, which is useful in a monorepo where content is co-located with a sibling package rather than duplicated into the docs project:
+
+```ts
+export default {
+  collections: [
+    {
+      name: "componentDocs",
+      path: "../packages/ui/src",
+      include: ["**/*.mdx"],
+      allowOutsideRoot: true,
+    },
+  ],
+};
+```
+
+This walks up from the project root into a sibling `packages/ui/src` directory and collects every `.mdx` file under it, letting component documentation live next to the component source it describes instead of being copied into the docs project.
+
+Keep these in mind before enabling the flag:
+
+- **Only `..`-relative escapes are relaxed.** `allowOutsideRoot` widens the `..`-escape check alone. An absolute `path` (e.g. `/etc/passwd` or a Windows drive-relative form like `C:temp`) is still rejected even with the flag set — there is no way to opt into an absolute collection path.
+- **A preset that sets this flag widens your read surface.** Presets are merged into your config before validation, so a `collections` entry contributed by a preset runs through the same `validate` step as one you write yourself. If a preset you install declares a collection with `allowOutsideRoot: true`, you are trusting that preset to read anywhere on the filesystem its `..`-relative path can reach — review any preset-contributed collection the same way you'd review a preset-contributed plugin.
+- **Out-of-root directories are watched too.** `zfb dev` resolves an out-of-root collection's root to a canonical absolute path and watches it through the same absolute watch channel used for `extraWatchPaths` (see [Watching paths outside the project root](../../api/define-config.mdx#watching-paths-outside-the-project-root)). Edits under the out-of-root directory trigger live reload exactly like edits to an in-root collection.
+
+## How parsing works
+
+zfb indexes frontmatter metadata in the configured collection roots. The build snapshot carries serialized static documents and lazily loaded executable modules. Dev keeps a live content generation and prepares static bodies on demand. Pages call `ctx.content.prepare(ref)` before rendering a body. See [Content view](../../api/get-collection.mdx) for preparation and revision semantics.
+
+See [MDX Components](../components-interactivity/mdx-components.mdx) for the rendering side.

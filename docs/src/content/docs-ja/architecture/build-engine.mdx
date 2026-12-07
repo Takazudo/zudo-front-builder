@@ -6,7 +6,7 @@ sidebar_position: 30
 
 このページは zfb のビルドエンジンの *構造* についての解説です。ファイルを保存したときに何が起こるかの手順を追いたい場合は [ビルドパイプライン](../architecture/build-pipeline.mdx) を読んでください。このページではなぜこの構造になっているのかを説明します。
 
-関連: [フロントエンド開発者のための zfb 全体像](../architecture/architecture-overview.mdx) · [Islands](../architecture/islands.mdx) · [インクリメンタルリビルド](../architecture/incremental-rebuild.mdx)
+関連: [フロントエンド開発者のための zfb 全体像](../architecture/architecture-overview.mdx) · [Islands](../build-with-zfb/components-interactivity/islands.mdx) · [インクリメンタルリビルド](../architecture/incremental-rebuild.mdx)
 
 ## クレートの分割
 
@@ -64,4 +64,4 @@ SSR ルートはリクエスト時に実行されます。[Worker での SSR](./
 
 ### ライブラリとしての組み込み: ホストが供給する HTTP ハンドラ
 
-Rust のホストは `zfb-server` に HTTP ハンドラーを登録できます。設定とルート優先順位は [ライブラリとして組み込む](../guides/embed-as-library.mdx)を参照してください。
+Rust のホストは `zfb-server` に HTTP ハンドラーを登録できます。設定とルート優先順位は [ライブラリとして組み込む](../build-with-zfb/deployment/embed-as-library.mdx)を参照してください。

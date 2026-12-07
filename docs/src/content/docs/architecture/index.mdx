@@ -6,6 +6,9 @@ category_sort_order: asc
 sidebar_initial_expansion: collapsed
 ---
 
-From core concepts and content authoring to extensions, builds, and runtime internals. New to zfb? Start with [How zfb works: a guide for frontend developers](./architecture-overview.mdx); the pages below hold the detailed contracts.
+Architecture is how zfb is built and how it runs. New to zfb? Start with [How zfb works: a guide for frontend developers](./architecture-overview.mdx). The two groups below hold the contracts. Practical articles — routes, content, components, styles, and plugins — live in [Build with zfb](../build-with-zfb/index.mdx).
 
-<CategoryNav categories={["architecture/fundamentals","architecture/pages-content","architecture/rendering","architecture/build-runtime"]} />
+- [Fundamentals](./fundamentals.mdx) — what zfb is for, [three ways to run zfb](./three-ways-to-run-zfb.mdx), [design philosophy](./design-philosophy.mdx), and the engine-versus-framework choice.
+- [Build & runtime](./build-runtime.mdx) — the pipeline, incremental rebuilds, the dev lifecycle, [SSR on a Worker](./ssr-on-a-worker.mdx), the JS runtime, adapters, and [extending the Markdown pipeline](./extending-the-markdown-pipeline.mdx).
+
+<CategoryNav categories={["architecture/fundamentals","architecture/build-runtime"]} />

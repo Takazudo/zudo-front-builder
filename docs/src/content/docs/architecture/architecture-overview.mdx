@@ -90,13 +90,13 @@ use either, both, or neither:
   `assets/islands-<hash>.js`. On builds that contain islands, zfb adds a single
   `<script type="module">` tag for it to the generated pages, and the bundle
   calls `mountIslands()` to hydrate each `[data-zfb-island]` element. See
-  [Islands](./islands.mdx).
+  [Islands](../build-with-zfb/components-interactivity/islands.mdx).
 - **Client scripts** — any `<name>.client.ts` (or `.tsx`, `.js`, `.jsx`) file
   under `pages/`, `components/` or `src/`. Each is bundled on its own and
   served from `/assets/client/<name>-<hash>.js` in production; a page
   references it with `clientScript("name")`. A client script is a plain ES
   module: it does not hydrate a component or take part in the island protocol.
-  See [Client Scripts](../guides/client-scripts.mdx).
+  See [Client Scripts](../build-with-zfb/components-interactivity/client-scripts.mdx).
 
 Only these browser bundles reach the visitor's browser. The page-rendering
 bundle that zfb runs on the build machine never does.
@@ -115,9 +115,9 @@ pick one of. It has separate choices that combine freely:
 A prerendered page can have islands; a request-time page can be pure HTML; a
 site can use the client router with or without any islands. Each choice has
 its own detail page:
-[SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx),
-[Islands](./islands.mdx) and
-[Client-side routing](./client-side-routing.mdx).
+[SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx),
+[Islands](../build-with-zfb/components-interactivity/islands.mdx) and
+[Client-side routing](../build-with-zfb/components-interactivity/client-side-routing.mdx).
 
 These three *execution locations* are also different from the three
 *deployment shapes* — a static site, a static site plus a Worker for SSR
@@ -212,7 +212,7 @@ What changes:
   a Worker request; it throws during build-time rendering and under `zfb dev`.
   The guestbook example wraps the call in `try`/`catch` and answers `503` when
   no request context is available. See
-  [The default export receives props, not the Request](../guides/ssr-and-cloudflare-bindings.mdx#the-default-export-receives-props-not-the-request).
+  [The default export receives props, not the Request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#the-default-export-receives-props-not-the-request).
 - The automatic `<link>`/`<script>` insertion from step 1 is a build-time
   post-process on generated HTML files, so it does not touch request-time
   responses. The [Webshop recipe](../recipes/webshop.mdx) shows how a layout
@@ -267,7 +267,7 @@ when its value changes — the component function is not called again.
 The json-api example uses this shape on purpose: the island lives on a
 prerendered page and calls `prerender = false` API routes with `fetch` when it
 needs live data. Islands, hydration timing and the full boundary rules are in
-[Islands](./islands.mdx).
+[Islands](../build-with-zfb/components-interactivity/islands.mdx).
 
 ## Routing and hydration
 
@@ -285,7 +285,7 @@ document, whether ahead of time or per request. The ClientRouter only changes
 content are mounted from the incoming markup. Hydration works with or without
 the ClientRouter: without it, every navigation is an ordinary page load and the
 islands bundle hydrates the new page. Details:
-[Routing](./routing.mdx), [Client-side routing](./client-side-routing.mdx),
+[Routing](../build-with-zfb/pages-routes/routing.mdx), [Client-side routing](../build-with-zfb/components-interactivity/client-side-routing.mdx),
 [Hydration](../zudo-react/hydration.mdx).
 
 ## How CSS is generated
@@ -467,8 +467,8 @@ is its own component model. Backend details and their history live in
 | --- | --- |
 | Build a first site | [Your first site](../getting-started/your-first-site.mdx) |
 | Understand CSS generation | [zudo-wind](../zudo-wind/index.mdx), [Sources and candidates](../zudo-wind/sources-and-candidates.mdx) |
-| Add interactive UI | [Islands](./islands.mdx), [Client Scripts](../guides/client-scripts.mdx) |
+| Add interactive UI | [Islands](../build-with-zfb/components-interactivity/islands.mdx), [Client Scripts](../build-with-zfb/components-interactivity/client-scripts.mdx) |
 | Use components on their own | [zudo-react overview](../zudo-react/overview.mdx) |
-| Render pages per request | [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx), [SSR on a Worker](./ssr-on-a-worker.mdx) |
+| Render pages per request | [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx), [SSR on a Worker](./ssr-on-a-worker.mdx) |
 | Pick a deployment shape | [Three ways to run zfb](./three-ways-to-run-zfb.mdx) |
 | Inspect the internals | [Build pipeline](./build-pipeline.mdx), [Build engine](./build-engine.mdx), [JS runtime](./js-runtime.mdx) |
