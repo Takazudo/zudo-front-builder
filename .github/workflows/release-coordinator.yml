@@ -107,7 +107,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24.14.0
+          node-version: 26.13.1
           package-manager-cache: false
 
       - name: Gate the candidate (read-only)
@@ -150,7 +150,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24.14.0
+          node-version: 26.13.1
           package-manager-cache: false
 
       - name: Create or confirm v<version> at the candidate
@@ -192,7 +192,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24.14.0
+          node-version: 26.13.1
           package-manager-cache: false
 
       - name: Publish the draft without GitHub Latest
@@ -226,7 +226,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24.14.0
+          node-version: 26.13.1
           package-manager-cache: false
 
       - name: Start (or reuse) the release.yml run at the tag

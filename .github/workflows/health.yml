@@ -265,11 +265,11 @@ jobs:
 
       - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
 
-      # Node 24.14.0: the workspace toolchain line. The docs member's
-      # @takazudo/zudo-doc requires Node 24 under `engineStrict: true`.
+      # Node 26.13.1: the workspace toolchain line. engines.node admits
+      # ^24.11.0 || >=26.0.0; this job runs the current pin.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24.14.0
+          node-version: 26.13.1
           cache: pnpm
 
       # Offline shell unit tests (issue #791). tests/unit/install-prerelease.sh
@@ -854,9 +854,10 @@ jobs:
           # at the 1-day floor like release.yml's transfer artifacts.
           retention-days: 1
 
-      # The size contract pins Node and zlib separately because gzip-9 is part
-      # of the measured byte oracle. This job already runs on the same Node
-      # (#4433); the explicit pin keeps the contract independent of that.
+      # The size contract pins Node 24.14.0 and zlib 1.3.1-e00f703 separately
+      # because gzip-9 is part of the measured byte oracle. The workspace
+      # toolchain above is 26.13.1; this step stays on the oracle so the
+      # reviewed ceilings remain comparable.
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         id: size_node
         if: ${{ !cancelled() && steps.build_binary.outcome == 'success' }}
@@ -1108,7 +1109,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24.14.0
+          node-version: 26.13.1
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (2026-03-27)
@@ -1211,7 +1212,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24.14.0
+          node-version: 26.13.1
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (2026-03-27)
@@ -1386,7 +1387,7 @@ jobs:
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
-          node-version: 24.14.0
+          node-version: 26.13.1
           cache: pnpm
 
       # @playwright/test is a root devDependency. The fixture's package is
