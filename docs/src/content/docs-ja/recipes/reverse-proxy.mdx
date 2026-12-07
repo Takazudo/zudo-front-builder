@@ -324,7 +324,7 @@ pnpm typecheck  # zfb check
 アイソレートで実行する一方、Worker のバインディングを一切公開しないという事実です。読み取る
 べき Cloudflare のリクエストスコープが存在しないため、`getCloudflareContext()` は例外を
 投げます。詳しくは
-[SSR と Cloudflare バインディング](/ja/docs/guides/ssr-and-cloudflare-bindings) を参照してください。
+[SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) を参照してください。
 
 ローカルの Worker に対してプロキシを試すには、先にビルドしてから Wrangler を直接動かします。
 
@@ -357,10 +357,10 @@ curl -i "http://127.0.0.1:8788/proxy/response-headers?Content-Security-Policy=de
 - [SSR on a Worker（アダプターモード）](/ja/docs/architecture/ssr-on-a-worker) — `dist/_worker.js`
   の中身、リクエストのディスパッチ、`getCloudflareContext()` を支える `AsyncLocalStorage` の
   仕組み。
-- [SSR と Cloudflare バインディング](/ja/docs/guides/ssr-and-cloudflare-bindings) —
+- [SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) —
   アダプターの導入、`wrangler.toml`、ローカル開発ループという実践的なセットアップガイド。
-- [動的ルート](/ja/docs/architecture/dynamic-routes) — このルートが省略できた `paths()` の契約と、
+- [動的ルート](/ja/docs/build-with-zfb/pages-routes/dynamic-routes) — このルートが省略できた `paths()` の契約と、
   プリレンダリングされるページにとってキャッチオールセグメントが何を意味するか。
-- [静的アセット](/ja/docs/architecture/static-assets) — `public/` と出力される `dist/` が、この
+- [静的アセット](/ja/docs/build-with-zfb/styles-assets/static-assets) — `public/` と出力される `dist/` が、この
   Worker の手前に立つアセット層とどう関係するか。
 - [サンプル集](/ja/docs/recipes/examples) — 独立した zfb サンプルリポジトリの一覧。

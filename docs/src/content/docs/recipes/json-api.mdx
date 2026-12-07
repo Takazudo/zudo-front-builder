@@ -129,7 +129,7 @@ declaration shape. Route the same value through an object, a helper, or a comput
 and the detection misses — the route quietly falls back to SSG, gets rendered once at build
 time, and ships as a static file whose body never changes. There is no error, because from the
 build's point of view nothing went wrong. The full support matrix is in
-[SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx); the same literal-only
+[SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx); the same literal-only
 rule applies to the `frontmatter` export.
 
 The handler also takes **no parameters**. That is deliberate, and it is the second half of the
@@ -277,7 +277,7 @@ under `zfb dev` there is none, so the call throws before the absence of bindings
 relevant. These handlers read `request` from that context, which is enough to require the
 Worker loop. Use `pnpm dev` for the static shell and island iteration; use `pnpm preview` for
 anything that has to answer with JSON. See
-[dev-prod parity for `prerender = false`](../guides/ssr-and-cloudflare-bindings.mdx#dev-prod-parity-for-prerender-false).
+[dev-prod parity for `prerender = false`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#dev-prod-parity-for-prerender-false).
 
 </Warning>
 
@@ -297,9 +297,9 @@ search request twice against the same process to watch `indexBuiltAt` hold stead
 
 - [SSR on a Worker](../architecture/ssr-on-a-worker.mdx) — the two-layer worker output, the dispatch
   order, and how `getCloudflareContext()` gets `{ env, request, ctx }` to your handler.
-- [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx) — the literal-export
+- [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — the literal-export
   rule, the props-not-`Request` contract, `wrangler.toml` setup, and the styled-404 precedence
   rules this repo is configured around.
-- [Islands](../architecture/islands.mdx) — how the `"use client"` item browser becomes a
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx) — how the `"use client"` item browser becomes a
   browser-shipped bundle that lives outside the Worker.
 - [Examples](./examples.mdx) — the rest of the standalone example repositories.

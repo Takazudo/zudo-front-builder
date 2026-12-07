@@ -131,7 +131,7 @@ generated HTML to inject into. So the layout hard-codes a stable path, `/assets/
 `scripts/stable-css.mjs` is 40 lines of `copyFileSync`, and it fails loudly if it finds anything
 other than exactly one `dist/assets/styles-*.css`. The hashed original stays in place for long-term
 caching; the copy is just the handle the SSR layout needs. See
-[Styling](../architecture/styling.mdx) and [Static Assets](../architecture/static-assets.mdx) for how the
+[Styling](../build-with-zfb/styles-assets/styling.mdx) and [Static Assets](../build-with-zfb/styles-assets/static-assets.mdx) for how the
 stylesheet gets there in the first place.
 
 ### A route returns a Response not a VNode
@@ -164,7 +164,7 @@ export default async function CheckoutPage(): Promise<Response> {
 ```
 
 `getCloudflareContext<Env>()` is the adapter's accessor for the Worker request scope — see
-[SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx). Everything below it is
+[SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx). Everything below it is
 ordinary D1:
 
 ```ts title="lib/shop.ts"
@@ -231,7 +231,7 @@ read with `new URL(request.url).searchParams`.
 That is this demo's choice, not a limit zfb imposes — and `pages/order.tsx` carries a stale comment
 claiming otherwise, that a `[id].tsx` segment can only come from a build-time `paths()` enumeration.
 The enumeration part is real enough: order ids do not exist until a customer checks out, so there is
-nothing to enumerate. But a [dynamic route](../architecture/dynamic-routes.mdx) with `prerender = false`
+nothing to enumerate. But a [dynamic route](../build-with-zfb/pages-routes/dynamic-routes.mdx) with `prerender = false`
 is matched at request time and needs no `paths()` export at all — the runtime router hands the
 component its `params` — so `pages/order/[id].tsx` would have served just as well. See
 [Page module exports](../api/meta-export.mdx).
@@ -281,7 +281,7 @@ rebuilds, so it checks a finished `dist/` rather than tracking your edits.)
 ## Related
 
 - [SSR on a Worker](../architecture/ssr-on-a-worker.mdx) — what `dist/_worker.js` and `dist/_zfb_inner.mjs` actually are, and how `getCloudflareContext()` works
-- [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx) — reading D1 and KV from an SSR handler, and wiring the bindings up
-- [Dynamic Routes](../architecture/dynamic-routes.mdx) — the `paths()` contract, and how a `prerender = false` dynamic route is matched at request time
-- [Routing](../architecture/routing.mdx) — how `pages/*.tsx` becomes a URL
+- [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — reading D1 and KV from an SSR handler, and wiring the bindings up
+- [Dynamic Routes](../build-with-zfb/pages-routes/dynamic-routes.mdx) — the `paths()` contract, and how a `prerender = false` dynamic route is matched at request time
+- [Routing](../build-with-zfb/pages-routes/routing.mdx) — how `pages/*.tsx` becomes a URL
 - [zudo-wind configuration](../zudo-wind/configuration.mdx) — configuring tokens and resets
