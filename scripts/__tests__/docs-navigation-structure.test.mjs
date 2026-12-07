@@ -3,7 +3,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import {
   ARCHITECTURE_GROUPS,
   BUILD_GROUPS,
-  DEPLOY_SLUGS,
   WIND_UTILITY_GROUPS,
   WIND_LEARN_SLUGS,
   WIND_ENTRY_SLUGS,
@@ -156,6 +155,11 @@ describe("documentation navigation contracts", () => {
     expect([...config.matchAll(/categoryMatch: "([^"]+)"/g)].map((match) => match[1])).toEqual(
       DOCS_CATEGORY_ORDER,
     );
+    expect(config).not.toContain("deploy-embed");
+    expect(config).not.toContain("Migration & guides");
+    expect(config).toContain('labelKey: "nav.recipesExamples"');
+    expect(config).toContain('"nav.recipesExamples": "Recipes & examples"');
+    expect(config).toContain('"nav.recipesExamples": "レシピと実例"');
     const { syncNavigationIndexes, materializeNavigationIndex } =
       await import("../../docs/scripts/sync-navigation-indexes.mjs");
     expect(syncNavigationIndexes(true)).toBe(true);
@@ -169,8 +173,8 @@ describe("documentation navigation contracts", () => {
   });
   it("assigns every Architecture article and utility family exactly once", () => {
     const architecture = ARCHITECTURE_GROUPS.flatMap((group) => group.members);
-    expect(architecture).toHaveLength(28);
-    expect(new Set(architecture).size).toBe(28);
+    expect(architecture).toHaveLength(15);
+    expect(new Set(architecture).size).toBe(15);
     const families = WIND_UTILITY_GROUPS.flatMap((group) =>
       group.members.map((slug) => slug.split("/").at(-1)),
     );
@@ -377,11 +381,37 @@ describe("documentation navigation contracts", () => {
     expect(DOCS_ROUTE_MIGRATIONS["concepts/render-artifacts"]).toBe(
       "architecture/render-artifacts",
     );
+    expect(DOCS_ROUTE_MIGRATIONS["concepts/routing"]).toBe("build-with-zfb/pages-routes/routing");
+    expect(DOCS_ROUTE_MIGRATIONS["concepts/styling"]).toBe("build-with-zfb/styles-assets/styling");
+    expect(DOCS_ROUTE_MIGRATIONS["concepts/plugins"]).toBe(
+      "build-with-zfb/extensions-troubleshooting/plugins",
+    );
+    expect(DOCS_ROUTE_MIGRATIONS["guides/migrating-to-v3"]).toBe("build-with-zfb");
+    expect(DOCS_ROUTE_MIGRATIONS["guides/migrating-from-eleventy"]).toBe("build-with-zfb");
+    expect(DOCS_ROUTE_MIGRATIONS["guides/migrating-to-v6"]).toBe("architecture/build-engine");
+    expect(DOCS_ROUTE_MIGRATIONS["guides/migrating-to-content-view"]).toBe("api/get-collection");
+    for (const [from, to] of [
+      ["/docs/deploy-embed", "/docs/build-with-zfb/deployment/"],
+      ["/docs/deploy-embed/", "/docs/build-with-zfb/deployment/"],
+      ["/ja/docs/deploy-embed", "/ja/docs/build-with-zfb/deployment/"],
+      ["/docs/guides", "/docs/build-with-zfb/"],
+      ["/docs/guides/", "/docs/build-with-zfb/"],
+      ["/ja/docs/guides/", "/ja/docs/build-with-zfb/"],
+      ["/docs/architecture/pages-content", "/docs/build-with-zfb/pages-routes/"],
+      ["/docs/architecture/pages-content/", "/docs/build-with-zfb/pages-routes/"],
+      ["/docs/architecture/rendering/", "/docs/build-with-zfb/components-interactivity/"],
+      ["/ja/docs/architecture/rendering", "/ja/docs/build-with-zfb/components-interactivity/"],
+      ["/docs/guides/examples", "/docs/recipes/examples/"],
+      ["/docs/guides/examples/", "/docs/recipes/examples/"],
+      ["/ja/docs/guides/examples/", "/ja/docs/recipes/examples/"],
+      ["/docs/architecture/routing", "/docs/build-with-zfb/pages-routes/routing/"],
+      ["/docs/concepts/routing/", "/docs/build-with-zfb/pages-routes/routing/"],
+    ])
+      expect(redirects, from).toContain(`${from} ${to} 301`);
   });
-  // URL-shaped native tree for Architecture, Build with zfb and Deploy & Embed:
-  // group landing pages are URL siblings of their articles, and Build/Deploy
-  // members live in other sections (cross-links such as Markdown Features carry
-  // their own subtrees).
+  // URL-shaped native tree. Chapter articles nest under their chapter directory.
+  // Cross-links (Markdown Features, zudo-wind, the CLI, the first site, and
+  // Three ways to run zfb) keep a routed node in their own section.
   function nativeSectionTree(locale = "ja") {
     const at = (slug, children = []) => ({
       ...node(slug, children),
@@ -389,9 +419,8 @@ describe("documentation navigation contracts", () => {
       href: `${locale === "ja" ? "/ja" : ""}/docs/${slug}/`,
     });
     const architecture = ARCHITECTURE_GROUPS.flatMap((group) => [group.slug, ...group.members]);
-    const guides = [
-      ...new Set([...BUILD_GROUPS.flatMap((group) => group.members), ...DEPLOY_SLUGS]),
-    ].filter((slug) => slug.startsWith("guides/"));
+    const chapterChildren = (group) =>
+      group.members.filter((slug) => slug.startsWith(`${group.slug}/`)).map((slug) => at(slug));
     return [
       at("getting-started", [
         at("getting-started/introduction"),
@@ -399,7 +428,7 @@ describe("documentation navigation contracts", () => {
       ]),
       at(
         "build-with-zfb",
-        BUILD_GROUPS.map((group) => at(group.slug)),
+        BUILD_GROUPS.map((group) => at(group.slug, chapterChildren(group))),
       ),
       at("zudo-wind", [at("zudo-wind/learn"), at("zudo-wind/utilities")]),
       at("api", [at("api/cli")]),
@@ -407,12 +436,8 @@ describe("documentation navigation contracts", () => {
         "architecture",
         architecture.map((slug) => at(slug)),
       ),
-      at(
-        "guides",
-        guides.map((slug) => at(slug)),
-      ),
       at("markdown-features", [at("markdown-features/directives")]),
-      at("deploy-embed"),
+      at("recipes", [at("recipes/examples")]),
     ];
   }
   function sectionNavigation(slug, navSection, locale = "ja", tree = nativeSectionTree(locale)) {
@@ -433,7 +458,7 @@ describe("documentation navigation contracts", () => {
     );
   }
   const walk = (nodes) => nodes.flatMap((current) => [current, ...walk(current.children)]);
-  it("rebuilds Architecture from its real landing page with four linked groups", () => {
+  it("rebuilds Architecture from its real landing page with two linked groups", () => {
     for (const locale of ["en", "ja"]) {
       const tree = nativeSectionTree(locale);
       const before = JSON.stringify(tree);
@@ -444,18 +469,17 @@ describe("documentation navigation contracts", () => {
       expect(root.children.map((group) => group.slug)).toEqual(
         ARCHITECTURE_GROUPS.map((group) => group.slug),
       );
-      expect(root.children.map((group) => group.children.length)).toEqual([6, 7, 7, 8]);
+      expect(root.children.map((group) => group.children.length)).toEqual([6, 9]);
       for (const [index, group] of ARCHITECTURE_GROUPS.entries()) {
         const row = root.children[index];
         expect(row.hasPage).toBe(true);
         expect(row.href).toBe(`${locale === "ja" ? "/ja" : ""}/docs/${group.slug}/`);
         expect(row.label).toBe(`${locale}:${group.slug}`);
-        // No repeated own-index child: the group row is the landing page link.
         expect(row.children.map((child) => child.slug)).toEqual(group.members);
         for (const child of row.children) expect(child.children).toEqual([]);
       }
       const slugs = walk([root]).map((current) => current.slug);
-      expect(slugs).toHaveLength(1 + 4 + 28);
+      expect(slugs).toHaveLength(1 + 2 + 15);
       expect(new Set(slugs).size).toBe(slugs.length);
       for (const current of walk([root])) expect(current.metadata.retained).toBe(true);
     }
@@ -465,14 +489,16 @@ describe("documentation navigation contracts", () => {
     const withoutGroupPage = nativeSectionTree();
     const architectureNode = withoutGroupPage.find((current) => current.slug === "architecture");
     architectureNode.children = architectureNode.children.filter(
-      (current) => current.slug !== "architecture/rendering",
+      (current) => current.slug !== "architecture/build-runtime",
     );
     expect(() => buildEditorialForest(withoutGroupPage, "architecture")).toThrow(
-      "requires routed node architecture/rendering",
+      "requires routed node architecture/build-runtime",
     );
-    expect(() => buildEditorialForest([], "guides")).toThrow("No editorial navigation for guides");
+    expect(() => buildEditorialForest([], "recipes")).toThrow(
+      "No editorial navigation for recipes",
+    );
   });
-  it("shows Architecture's four groups as peers, rooted at the real landing page", () => {
+  it("shows Architecture's two groups as peers, rooted at the real landing page", () => {
     const ids = new Set();
     const articles = ARCHITECTURE_GROUPS.flatMap((group) => [group.slug, ...group.members]);
     for (const slug of articles) {
@@ -482,7 +508,6 @@ describe("documentation navigation contracts", () => {
         ARCHITECTURE_GROUPS.map((group) => group.slug),
       );
       expect(navigation.roots.map((current) => current.slug)).toEqual(["architecture"]);
-      // Native Broaden reaches the real Architecture landing page, then stops.
       const occurrences = indexSidebarOccurrences(navigation.roots);
       const broader = broaderSidebarScope(navigation, nodes, null);
       expect(occurrences.get(broader).slug).toBe("architecture");
@@ -492,36 +517,34 @@ describe("documentation navigation contracts", () => {
       expect(navigation.initialExpansion).toEqual({
         architecture: "collapsed",
       });
-      // Fresh state reveals only the group holding the current page.
       const mode = sidebarInitialExpansion(navigation, slug);
       expect(mode).toBe("collapsed");
       expect(nodes.map((group) => sidebarBaselineOpen(group, mode, slug))).toEqual(
         ARCHITECTURE_GROUPS.map((group) => group.slug === slug || group.members.includes(slug)),
       );
     }
-    // The overview is the native node-mode root view: its row once, then the groups.
     const overview = sectionNavigation("architecture", "architecture");
     expect(overview.nodes).toHaveLength(1);
     expect(overview.nodes[0].slug).toBe("architecture");
-    expect(overview.nodes[0].children).toHaveLength(4);
+    expect(overview.nodes[0].children).toHaveLength(2);
     expect(overview.navigation).not.toHaveProperty("localParentId");
     expect(broaderSidebarScope(overview.navigation, overview.nodes, null)).toBeNull();
     const overviewMode = sidebarInitialExpansion(overview.navigation, "architecture");
     expect(sidebarBaselineOpen(overview.nodes[0], overviewMode, "architecture")).toBe(true);
     for (const group of overview.nodes[0].children)
       expect(sidebarBaselineOpen(group, overviewMode, "architecture")).toBe(false);
-    // One editorial context across the overview and four-group baselines.
     ids.add(overview.navigation.id);
     expect(ids.size).toBe(1);
   });
-  it("gives Build with zfb six linked groups with intentional repeats and leaf cross-links", () => {
+  it("gives Build with zfb seven linked groups and leaf cross-links", () => {
     for (const locale of ["en", "ja"]) {
       const tree = nativeSectionTree(locale);
       const before = JSON.stringify(tree);
       for (const slug of [
         "build-with-zfb",
         "build-with-zfb/pages-routes",
-        "guides/troubleshooting",
+        "build-with-zfb/extensions-troubleshooting/troubleshooting",
+        "build-with-zfb/deployment",
       ]) {
         const { nodes, navigation } = sectionNavigation(slug, "build-with-zfb", locale, tree);
         expect(JSON.stringify(tree)).toBe(before);
@@ -537,85 +560,57 @@ describe("documentation navigation contracts", () => {
           expect(root.children[index].children.map((child) => child.slug)).toEqual(group.members);
         }
         const occurrences = walk(nodes).map((current) => current.slug);
-        expect(occurrences.filter((current) => current === "guides/troubleshooting")).toHaveLength(
-          2,
-        );
+        expect(
+          occurrences.filter(
+            (current) => current === "build-with-zfb/extensions-troubleshooting/troubleshooting",
+          ),
+        ).toHaveLength(1);
         for (const group of BUILD_GROUPS)
           expect(occurrences.filter((current) => current === group.slug)).toHaveLength(1);
-        // Cross-links stay leaves instead of importing their sections.
-        for (const leaf of ["markdown-features", "zudo-wind", "api/cli", "architecture/routing"])
+        for (const leaf of [
+          "markdown-features",
+          "zudo-wind",
+          "api/cli",
+          "getting-started/your-first-site",
+          "architecture/three-ways-to-run-zfb",
+          "build-with-zfb/pages-routes/routing",
+        ])
           expect(walk(nodes).find((current) => current.slug === leaf).children).toEqual([]);
         expect(occurrences).not.toContain("markdown-features/directives");
         expect(occurrences).not.toContain("zudo-wind/learn");
+        expect(occurrences).not.toContain("deploy-embed");
         expect(broaderSidebarScope(navigation, nodes, null)).toBeNull();
       }
     }
   });
-  it("rebuilds Deploy & Embed from its real landing page with four ordered leaves", () => {
-    const owned = DEPLOY_SLUGS.filter((slug) => slug.startsWith("guides/"));
-    expect(owned).toHaveLength(3);
-    for (const locale of ["en", "ja"]) {
-      const prefix = locale === "ja" ? "/ja" : "";
-      const tree = nativeSectionTree(locale);
-      const before = JSON.stringify(tree);
-      const [forestRoot] = buildEditorialForest(tree, "deploy-embed");
-      expect(forestRoot.slug).toBe("deploy-embed");
-      expect(forestRoot.children.map((child) => child.slug)).toEqual(DEPLOY_SLUGS);
-      const ids = new Set();
-      for (const slug of ["deploy-embed", ...owned]) {
-        const scope = resolveNavigationScope(slug, canonicalNavSection(slug, "deploy-embed"));
-        expect(scope.id).toBe("deploy");
-        expect(sidebarDefinitionFor(scope)).toEqual({
-          items: [{ type: "autogenerated" }],
-          initialPath: [0],
-          initialPathMode: "node",
-        });
-        // The chrome canonicalizes first: a guide reached from Guides still uses Deploy.
-        const navSection = canonicalNavSection(slug, slug === "deploy-embed" ? slug : "guides");
-        expect(navSection).toBe("deploy-embed");
-        const { nodes, navigation } = sectionNavigation(slug, navSection, locale, tree);
-        expect(JSON.stringify(tree)).toBe(before);
-        ids.add(navigation.id);
-        // One page-backed root, then the four members as leaves; the landing
-        // page is not repeated as an Overview child.
-        expect(nodes).toHaveLength(1);
-        const [root] = nodes;
-        expect(root.slug).toBe("deploy-embed");
-        expect(root.hasPage).toBe(true);
-        expect(root.href).toBe(`${prefix}/docs/deploy-embed/`);
-        expect(root.label).toBe(`${locale}:deploy-embed`);
-        expect(root.children.map((child) => child.slug)).toEqual(DEPLOY_SLUGS);
-        for (const child of root.children) {
-          expect(child.children).toEqual([]);
-          expect(child.href).toBe(`${prefix}/docs/${child.slug}/`);
-          expect(child.label).toBe(`${locale}:${child.slug}`);
-        }
-        const slugs = walk(nodes).map((current) => current.slug);
-        expect(slugs.filter((current) => current === "deploy-embed")).toHaveLength(1);
-        expect(slugs).toHaveLength(1 + DEPLOY_SLUGS.length);
-        for (const current of walk(nodes)) expect(current.metadata.retained).toBe(true);
-        // The real Deploy root is the highest scope: Broaden has nowhere to go.
-        expect(navigation.roots.map((current) => current.slug)).toEqual(["deploy-embed"]);
-        expect(navigation).not.toHaveProperty("localParentId");
-        expect(broaderSidebarScope(navigation, nodes, null)).toBeNull();
-        // Fresh arrival reveals the root and its children.
-        const mode = sidebarInitialExpansion(navigation, slug);
-        expect(sidebarBaselineOpen(root, mode, slug)).toBe(true);
-      }
-      // One editorial context for the landing page and its three owned guides.
-      expect(ids.size).toBe(1);
+  it("keeps deployment inside Build and Three ways owned by Architecture", () => {
+    const deployment = BUILD_GROUPS.find((group) => group.id === "deployment");
+    expect(deployment.members[0]).toBe("architecture/three-ways-to-run-zfb");
+    expect(deployment.members.slice(1)).toEqual([
+      "build-with-zfb/deployment/ssr-and-cloudflare-bindings",
+      "build-with-zfb/deployment/desktop-deployment",
+      "build-with-zfb/deployment/embed-as-library",
+    ]);
+    for (const linked of ["build-with-zfb", "architecture", undefined]) {
+      const section = canonicalNavSection("architecture/three-ways-to-run-zfb", linked);
+      expect(section).toBe("architecture");
+      expect(resolveNavigationScope("architecture/three-ways-to-run-zfb", section).id).toBe(
+        "architecture",
+      );
     }
-    const withoutGuide = nativeSectionTree();
-    const guidesNode = withoutGuide.find((current) => current.slug === "guides");
-    guidesNode.children = guidesNode.children.filter(
-      (current) => current.slug !== "guides/embed-as-library",
-    );
-    expect(() => buildEditorialForest(withoutGuide, "deploy-embed")).toThrow(
-      "requires routed node guides/embed-as-library",
-    );
+    expect(
+      resolveNavigationScope("architecture/three-ways-to-run-zfb", "build-with-zfb"),
+    ).toBeUndefined();
+    for (const slug of deployment.members.slice(1))
+      for (const linked of ["build-with-zfb", "guides", undefined])
+        expect(canonicalNavSection(slug, linked)).toBe("build-with-zfb");
+    expect(
+      resolveNavigationScope("build-with-zfb/deployment/future", "build-with-zfb"),
+    ).toBeUndefined();
+    expect(resolveNavigationScope("deploy-embed", "deploy-embed")).toBeUndefined();
   });
   it("keeps native category sections to their own forest with no Broaden to the full site", () => {
-    const owners = ["getting-started", "guides", "markdown-features", "claude"];
+    const owners = ["getting-started", "recipes", "markdown-features", "claude"];
     const ownerOf = (slug) => resolveCategoryOwner(slug, owners);
     const tree = [
       ...nativeSectionTree(),
@@ -625,7 +620,7 @@ describe("documentation navigation contracts", () => {
     const before = JSON.stringify(tree);
     for (const [navSection, slugs] of [
       ["markdown-features", ["markdown-features", "markdown-features/directives"]],
-      ["guides", ["guides", "guides/troubleshooting"]],
+      ["recipes", ["recipes", "recipes/examples"]],
       ["claude", ["claude", "claude-skills/zfb-wisdom"]],
     ]) {
       const forest = sectionForest(tree, navSection, ownerOf);
@@ -640,7 +635,6 @@ describe("documentation navigation contracts", () => {
           () => forest,
           owners,
         );
-        // The category's own nodes are the whole forest, so Broaden has nowhere to go.
         expect(navigation.roots.map((root) => root.slug)).toEqual(forest.map((root) => root.slug));
         expect(nodes.map((root) => root.slug)).toEqual(forest.map((root) => root.slug));
         expect(
@@ -654,66 +648,43 @@ describe("documentation navigation contracts", () => {
       "claude",
       "claude-skills",
     ]);
-    // Home (no section) and a section owning nothing keep the full tree.
     expect(sectionForest(tree, undefined, ownerOf)).toBe(tree);
     expect(sectionForest(tree, "unknown", ownerOf)).toBe(tree);
     expect(JSON.stringify(tree)).toBe(before);
   });
-  it("keeps Three ways to run zfb listed in Deploy but owned by Architecture", () => {
-    expect(DEPLOY_SLUGS[0]).toBe("architecture/three-ways-to-run-zfb");
-    for (const linked of ["deploy-embed", "architecture", undefined]) {
-      const section = canonicalNavSection("architecture/three-ways-to-run-zfb", linked);
-      expect(section).toBe("architecture");
-      expect(resolveNavigationScope("architecture/three-ways-to-run-zfb", section).id).toBe(
-        "architecture",
-      );
-    }
-    // Ownership never follows the link that reached the page.
-    expect(
-      resolveNavigationScope("architecture/three-ways-to-run-zfb", "deploy-embed"),
-    ).toBeUndefined();
-    for (const slug of DEPLOY_SLUGS.filter((current) => current.startsWith("guides/")))
-      for (const linked of ["deploy-embed", "guides", "build-with-zfb", undefined])
-        expect(canonicalNavSection(slug, linked)).toBe("deploy-embed");
-    // Unknown Deploy pages fall back to native navigation.
-    expect(resolveNavigationScope("deploy-embed/future", "deploy-embed")).toBeUndefined();
-    expect(resolveNavigationScope("guides/troubleshooting", "deploy-embed")).toBeUndefined();
-  });
-  it("keeps Architecture canonical for every Architecture route", () => {
+  it("keeps primary ownership on the page URL, not the link that reached it", () => {
     for (const group of ARCHITECTURE_GROUPS)
       for (const slug of [group.slug, ...group.members])
         for (const linked of ["architecture", "build-with-zfb", "deploy-embed", undefined])
           expect(canonicalNavSection(slug, linked)).toBe("architecture");
     expect(canonicalNavSection("architecture", "architecture")).toBe("architecture");
-    expect(canonicalNavSection("architecture/routing", "build-with-zfb")).toBe("architecture");
-    expect(canonicalNavSection("architecture/three-ways-to-run-zfb", "deploy-embed")).toBe(
+    expect(canonicalNavSection("architecture/three-ways-to-run-zfb", "build-with-zfb")).toBe(
       "architecture",
     );
-    // Unrelated Guide/Deploy handling is preserved.
-    expect(canonicalNavSection("guides/ssr-and-cloudflare-bindings", "guides")).toBe(
-      "deploy-embed",
-    );
-    expect(canonicalNavSection("guides/troubleshooting", "guides")).toBe("build-with-zfb");
-    expect(canonicalNavSection("guides/client-scripts", "guides")).toBe("build-with-zfb");
-    expect(canonicalNavSection("api/cli", "api")).toBe("api");
-    expect(canonicalNavSection("getting-started/your-first-site", "getting-started")).toBe(
+    const routing = "build-with-zfb/pages-routes/routing";
+    for (const linked of ["architecture", "build-with-zfb", "guides", undefined])
+      expect(canonicalNavSection(routing, linked)).toBe("build-with-zfb");
+    expect(canonicalNavSection("api/cli", "build-with-zfb")).toBe("api");
+    expect(canonicalNavSection("getting-started/your-first-site", "build-with-zfb")).toBe(
       "getting-started",
     );
-    expect(canonicalNavSection("markdown-features", "markdown-features")).toBe("markdown-features");
+    expect(canonicalNavSection("markdown-features", "build-with-zfb")).toBe("markdown-features");
+    expect(canonicalNavSection("zudo-wind/learn", "build-with-zfb")).toBe("zudo-wind");
+    expect(resolveNavigationScope("api/cli", "build-with-zfb")).toBeUndefined();
+    expect(resolveNavigationScope(routing, "build-with-zfb").id).toBe("build");
   });
   it("gives every distinct editorial forest and baseline its own chrome cache key", () => {
     const cases = [
       ["architecture", "architecture"],
-      ["architecture/routing", "architecture"],
+      ["architecture/build-pipeline", "architecture"],
       ["build-with-zfb", "build-with-zfb"],
-      ["guides/troubleshooting", "build-with-zfb"],
+      ["build-with-zfb/extensions-troubleshooting/troubleshooting", "build-with-zfb"],
       ["zudo-wind", "zudo-wind"],
       ["zudo-wind/learn", "zudo-wind"],
-      ["deploy-embed", "deploy-embed"],
-      ["guides/ssr-and-cloudflare-bindings", "guides"],
-      ["guides/embed-as-library", "deploy-embed"],
-      ["architecture/three-ways-to-run-zfb", "deploy-embed"],
+      ["build-with-zfb/deployment/ssr-and-cloudflare-bindings", "guides"],
+      ["architecture/three-ways-to-run-zfb", "build-with-zfb"],
       ["getting-started/introduction", "getting-started"],
+      ["api/cli", "build-with-zfb"],
     ];
     const byKey = new Map();
     for (const [slug, navSection] of cases) {
@@ -733,13 +704,13 @@ describe("documentation navigation contracts", () => {
       "en:build",
       "en:wind",
       "en:wind-learn",
-      "en:deploy",
       "en:native:getting-started",
+      "en:native:api",
     ]);
-    expect(chromeCacheKey("ja", undefined, "guides")).not.toBe(
-      chromeCacheKey("en", undefined, "guides"),
+    expect([...byKey.keys()]).not.toContain("en:deploy");
+    expect(chromeCacheKey("ja", undefined, "recipes")).not.toBe(
+      chromeCacheKey("en", undefined, "recipes"),
     );
-    // Unknown pages fall back to native (unscoped) navigation.
     expect(resolveNavigationScope("architecture/future", "architecture")).toBeUndefined();
     expect(resolveNavigationScope("build-with-zfb/future", "build-with-zfb")).toBeUndefined();
   });
@@ -749,13 +720,21 @@ describe("documentation navigation contracts", () => {
         /^---\n[\s\S]*?^sidebar_initial_expansion: collapsed$[\s\S]*?^---$/m,
       );
   });
-  it("resolves every Architecture, Build with zfb and Deploy page to an editorial scope", () => {
+  it("resolves every Architecture and Build page to an editorial scope", () => {
+    function collect(dir, prefix) {
+      const slugs = [];
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (entry.isDirectory())
+          slugs.push(...collect(`${dir}/${entry.name}`, `${prefix}/${entry.name}`));
+        else if (entry.name.endsWith(".mdx"))
+          slugs.push(`${prefix}/${entry.name.replace(/\.mdx$/, "")}`.replace(/\/index$/, ""));
+      }
+      return slugs;
+    }
     for (const locale of ["docs", "docs-ja"])
-      for (const section of ["architecture", "build-with-zfb", "deploy-embed"])
-        for (const file of readdirSync(`docs/src/content/${locale}/${section}`)) {
-          const slug = `${section}/${file.replace(/\.mdx$/, "")}`.replace(/\/index$/, "");
+      for (const section of ["architecture", "build-with-zfb"])
+        for (const slug of collect(`docs/src/content/${locale}/${section}`, section))
           expect(resolveNavigationScope(slug, section), `${locale}/${slug}`).toBeDefined();
-        }
     const scopes = [
       ...WIND_LEARN_SLUGS,
       ...WIND_UTILITY_GROUPS.map((group) => group.slug),
@@ -764,10 +743,11 @@ describe("documentation navigation contracts", () => {
     ].map((slug) => resolveNavigationScope(slug, "zudo-wind"));
     scopes.push(
       resolveNavigationScope("architecture", "architecture"),
-      resolveNavigationScope("architecture/routing", "architecture"),
+      resolveNavigationScope("architecture/build-pipeline", "architecture"),
       resolveNavigationScope("build-with-zfb", "build-with-zfb"),
-      resolveNavigationScope("deploy-embed", "deploy-embed"),
-      resolveNavigationScope("guides/desktop-deployment", "deploy-embed"),
+      resolveNavigationScope("build-with-zfb/pages-routes/routing", "build-with-zfb"),
+      resolveNavigationScope("build-with-zfb/deployment/desktop-deployment", "build-with-zfb"),
+      resolveNavigationScope("architecture/three-ways-to-run-zfb", "architecture"),
     );
     const byId = new Map(scopes.map((scope) => [scope.id, scope]));
     for (const scope of scopes) expect(byId.get(scope.id)).toBe(scope);

@@ -1,0 +1,430 @@
+---
+title: MDX Components
+description: How MDX entries reach your pages as zudo-react components, and how to override individual elements via the components prop.
+sidebar_position: 1
+category: Concepts
+---
+
+<Info title="What this page covers">
+
+How `.mdx` content collection entries become renderable JSX components, what `ctx.content.prepare()` gives you, how to override individual HTML elements with your own components, how the global `mdx-components.tsx` convention works, and the baseline props and additional attributes each override can receive.
+
+</Info>
+
+## The mental model
+
+Every `.mdx` file in a content collection is compiled to a JSX module at build time. The compiled module exports an `MDXContent({ components })` function — a regular component whose only job is to render the post body, with optional per-element overrides supplied through the `components` prop. When a page prepares the entry, zfb either evaluates that module (the `executable` representation) or renders an equivalent serialized element tree (the `static` representation, used when the emitted output has no expressions, ESM, non-literal attributes or synthesized exports). Both honour the same `components` lookup described below.
+
+This is the same contract Astro's `@astrojs/mdx` exposes via `<Content components={...} />`. zfb adopts it directly so the mental model transfers across the Astro ecosystem.
+
+The shape is:
+
+```tsx
+// Conceptually, your `hello-zfb.mdx` becomes:
+export default function MDXContent({ components }: { components?: Record<string, unknown> }) {
+  // ...renders the post body, looking up <p>, <a>, <Note>, etc. in `components`
+}
+```
+
+When MDX encounters `<p>some text</p>` (which is what a markdown paragraph compiles to), it looks up `p` in the `components` map. If you supply one, your component renders. If you don't, the raw HTML element renders. The same lookup applies to your custom JSX — `<Note>...</Note>` in the post body is resolved against `components.Note` at evaluation time. Register source TSX components in the root `mdx-components.tsx` map or pass them in the per-call map. The current emitter drops original MDX ESM (`import`/`export`) statements; importing a TSX component inside the `.mdx` source does not establish a usable binding.
+
+## What `ctx.content.prepare()` gives you
+
+You don't construct `MDXContent` yourself. Listing a collection returns metadata only; rendering a body is an explicit step. Call `ctx.content.prepare(ref)` — normally in `getStaticProps()` — and it returns a `PreparedEntry` whose `Content` is a synchronous, renderable component:
+
+```tsx
+import type { EntryMeta, PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta };
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
+
+export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
+  // `prepared.Content` is a renderable component:
+  return <prepared.Content />;
+}
+```
+
+The prepared entry carries `meta` (the same `EntryMeta`, with `data` and `id`), `Content` (the renderable body), `headings` and `representation`. Same shape for `.md` and `.mdx` — CommonMark is a strict MDX subset, so the same pipeline handles both. Plain markdown entries simply have no JSX nodes to override, but the `components` prop still applies to the HTML elements they emit.
+
+Preparation either succeeds or throws a `ContentError` with code `prepare-failed` (cause attached); there is no silent fallback rendering. When a production build cannot parse an entry's compiled `.md`/`.mdx` module, the bundler warns and leaves that entry without a prepared representation, so preparing it fails. Set [`strictContentBridge`](../../api/define-config.mdx) to `true` or pass `--strict-content-bridge` to fail the build on affected entries instead; the gate is build-only. See [Content view](../../api/get-collection.mdx) for the full API.
+
+## Spreading `defaultComponents`
+
+zfb ships a `defaultComponents` map from its root export — a set of element-level overrides (the **htmlOverrides** convention) that wrap the bare HTML tags MDX emits with sensible component implementations. The recipe is to spread it first, then layer your own overrides on top:
+
+```tsx
+import { defaultComponents } from "@takazudo/zfb";
+import { Note } from "../../components/callout";
+
+<prepared.Content components={{ ...defaultComponents, ...mine, Note }} />;
+```
+
+Spread order matters: keys to the right win. Putting `defaultComponents` first means your individual overrides take precedence on collisions, while everything you don't override still picks up the default behavior.
+
+The current `defaultComponents` set covers:
+
+| Key          | Component           | Wraps                                       |
+| ------------ | ------------------- | ------------------------------------------- |
+| `h2`         | `ContentH2`         | `<h2>`                                      |
+| `h3`         | `ContentH3`         | `<h3>`                                      |
+| `h4`         | `ContentH4`         | `<h4>`                                      |
+| `p`          | `ContentParagraph`  | `<p>`                                       |
+| `a`          | `ContentLink`       | `<a>`                                       |
+| `strong`     | `ContentStrong`     | `<strong>`                                  |
+| `blockquote` | `ContentBlockquote` | `<blockquote>`                              |
+| `ul`         | `ContentUl`         | `<ul>`                                      |
+| `ol`         | `ContentOl`         | `<ol>`                                      |
+| `table`      | `ContentTable`      | `<table>`                                   |
+| `code`       | `ContentCode`       | `<code>` (inline; block code is unaffected) |
+
+Each is also exported individually (`import { ContentLink } from "@takazudo/zfb"`) for cases where you want a single override without dragging in the whole map.
+
+`h1` is intentionally absent: page titles render `<h1>` from frontmatter, per the zudo-doc convention. Keep that page title separate from content-body headings. An authored Markdown `h1` remains intentionally unslugged even though the component map can override its rendering.
+
+## The global `mdx-components.tsx` convention
+
+For project-wide element overrides you want applied to every `<prepared.Content />` call without per-call spreading, place an `mdx-components.tsx` file at your project root (next to `zfb.config.ts`) with a **default export** that is a flat `{ tag: Component }` map:
+
+```tsx
+// mdx-components.tsx (project root)
+import MyH2 from "./components/my-h2";
+
+export default {
+  h2: MyH2,
+};
+```
+
+The build pipeline discovers this file, copies it into the shadow bundle, and installs its default export on `globalThis.__zfb.mdxComponents` before the page router runs. From that point every `<prepared.Content />` call picks it up automatically — no spreading required at the call site.
+
+### Precedence order
+
+When components are merged, later entries win. The merge order is:
+
+1. `defaultComponents` (lowest priority — the 11 built-in passthroughs)
+2. `mdx-components.tsx` default export (project-wide overrides)
+3. `components` prop on `<prepared.Content />` (highest priority — per-call overrides)
+
+So a per-call `components={{ h2: MyCallSiteH2 }}` beats the project-root file, which beats the built-in defaults. Under the hood, `mergeMdxComponents` (exported from `"zfb"`) performs this three-way spread:
+
+```ts
+{ ...defaultComponents, ...globalSlot, ...perCall }
+```
+
+### Runnable example — wrapping `<h2>` with a `<span>`
+
+A common pattern is to wrap headings in a styled container:
+
+```tsx
+// mdx-components.tsx (project root)
+import type { HTMLAttributes } from "@takazudo/zfb/zudo-react";
+
+type Props = HTMLAttributes<HTMLHeadingElement>;
+
+function MyH2({ children, ...attrs }: Props) {
+  return (
+    <h2 {...attrs}>
+      <span>{children}</span>
+    </h2>
+  );
+}
+
+export default { h2: MyH2 };
+```
+
+Every `##` heading in every content entry now renders `<h2 id="…"><span>…</span></h2>` project-wide, with no per-page wiring needed.
+
+## The canonical mappable element set
+
+The following HTML tags are routed through `_components.<tag>` by the MDX emitter, making them overridable via the `components` map. Tags not on this list are either not emitted by markdown at all, or emit as raw HTML literals (not overridable by the components map).
+
+**Core CommonMark:**
+
+`a` `blockquote` `br` `code` `em` `h1` `h2` `h3` `h4` `h5` `h6` `hr` `img` `li` `ol` `p` `pre` `strong` `ul`
+
+**GFM extensions** (available when GFM constructs are enabled in `zfb.config.ts`):
+
+`del` `input` `section` `sup` `table` `tbody` `td` `th` `thead` `tr`
+
+The `defaultComponents` map pre-wires 11 of these (h2–h4, p, a, strong, blockquote, ul, ol, table, code). The rest default to their plain HTML string, but you can override any of them by including the key in your `components` map.
+
+## Props contract
+
+Each override receives the attributes emitted for that element by the Markdown/MDX pipeline. The table below lists common baseline props, **not an exhaustive whitelist**. Feature-generated and authored attributes can also be forwarded, including table alignment `style`, checkbox `type`/`checked`/`disabled`, and footnote `data-*`, `aria-*` and `id` attributes.
+
+| Element(s)    | Props received                                        |
+| ------------- | ----------------------------------------------------- |
+| `a`           | `href`, `title` (optional), `children`               |
+| `img`         | `src`, `alt`, `title` (optional) — void, no children |
+| `h2`–`h6`    | `id` (present when the heading-links plugin is active and has slugged the heading), `children` |
+| `h1`          | `children` only — `h1` is not slugged                |
+| `pre`         | `children` (wraps a `<code>` child)                  |
+| `code`        | `class="language-*"` (fenced blocks only; inline code receives `children` only) |
+| `ol`          | `start` (only when non-1), `children`                |
+| all others    | `children` only                                       |
+
+Preserve received attributes when wrapping an element: destructure the props you handle and spread the remaining attributes onto the corresponding HTML element. Dropping them can break alignment, task-list semantics, footnote navigation, accessibility or feature hooks. Ordinary Markdown `h1` remains intentionally unslugged; this does not prevent an authored JSX element from supplying its own attributes.
+
+## Lowercase vs. PascalCase asymmetry
+
+There is a deliberate behavioural difference between lowercase HTML tags and PascalCase component names in the `components` map:
+
+- **Lowercase tags** (`h2`, `p`, `a`, …) default to their plain HTML string in the emitted `_components` map. If you omit a lowercase key, the raw element renders — no error.
+- **PascalCase names** (`Note`, `Callout`, …) are looked up from the caller's `components` prop with a hard throw:
+
+  ```js
+  // Inside compiled MDX output:
+  const Note = _components.Note ?? components.Note;
+  if (!Note) throw new Error("MDX requires `Note` to be passed via the `components` prop");
+  ```
+
+  A PascalCase component referenced in an `.mdx` file but absent from the merged `components` map throws during evaluation/rendering. This can fail static build prerendering as well as request-time rendering. The compiled module stays portable; the caller must supply every required component.
+
+## Islands constraint
+
+A `components` map is a plain JavaScript object resolved during SSR. Its
+function values cannot cross the hydration boundary as JSON. Keep the map and
+its wrappers on the server; put an interactive, fixed client component inside
+`<Island>`, and pass only JSON-serializable props across that boundary.
+
+For a fresh consumer without a package alias, use the public package entrypoints:
+
+~~~json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@takazudo/zfb/zudo-react"
+  }
+}
+~~~
+
+That setting resolves JSX syntax through
+`@takazudo/zfb/zudo-react/jsx-runtime` in production and
+`@takazudo/zfb/zudo-react/jsx-dev-runtime` in development. Import runtime
+helpers from `@takazudo/zfb/zudo-react` and `Island` from
+`@takazudo/zfb`. The checked map recipe below uses the existing bare `zfb`
+alias for the same package. With that alias, set `jsxImportSource` to
+`zfb/zudo-react`; the later migration example uses the public specifiers.
+
+```tsx
+// components/counter.tsx
+"use client";
+import { signal } from "zfb/zudo-react";
+
+export default function Counter() {
+  const count = signal(0);
+  return (
+    <button on:click={() => { count.value += 1; }}>
+      Count: {count}
+    </button>
+  );
+}
+
+export function NamedCounter() {
+  const count = signal(0);
+  return (
+    <button on:click={() => { count.value += 1; }}>
+      Named counter: {count}
+    </button>
+  );
+}
+```
+
+The supported map recipe uses a named server wrapper, a fixed target, and a
+Fragment around the Island. That Fragment adds no DOM element and keeps the
+concrete boundary visible to the scanner:
+
+```tsx
+// mdx-components.tsx (project root)
+import { Island } from "zfb";
+import Counter from "./components/counter";
+
+function WrappedCounter() {
+  return (
+    <>
+      <Island when="load">
+        <Counter />
+      </Island>
+    </>
+  );
+}
+
+export default { Counter: WrappedCounter };
+```
+
+A page-scoped map uses the same shape. Every target remains fixed:
+
+```tsx
+// pages/_mdx-components.tsx
+import { Island } from "zfb";
+import { NamedCounter } from "../components/counter";
+
+function WrappedNamedCounter() {
+  return (
+    <>
+      <Island when="load">
+        <NamedCounter />
+      </Island>
+    </>
+  );
+}
+
+export const components = { NamedCounter: WrappedNamedCounter };
+```
+
+Import the map into a reachable page and pass it to the entry renderer. The
+map module must be reachable from a page for the scanner to find its fixed
+target:
+
+```tsx
+// pages/blog/[slug].tsx — prepared = await ctx.content.prepare(post.ref) in getStaticProps
+import defaultComponents from "../../mdx-components";
+import { components as pageComponents } from "../_mdx-components";
+
+<prepared.Content components={{ ...defaultComponents, ...pageComponents }} />
+```
+
+These map values are server-only. The component map is not serialized; only
+JSON-compatible Island props cross to the client. A child function, server
+component, or rendered server child is not an Island JSON prop.
+
+Do not store bare-return fixed wrappers or generic forwarding boundary
+wrappers in an opaque map. Both forms escape scanner discovery:
+
+~~~tsx
+import { Island } from "@takazudo/zfb";
+import Counter from "./components/counter";
+
+function BareCounterIsland() {
+  return <Island when="load"><Counter /></Island>;
+}
+const rejectedBareMap = { Counter: BareCounterIsland };
+// Build reason: boundary wrapper escapes into an opaque container.
+
+function ForwardBoundary({ component: Target }) {
+  return <Island when="load"><Target /></Island>;
+}
+const rejectedForwardMap = { Island: ForwardBoundary };
+// Build reason: boundary wrapper escapes into an opaque container.
+const rejectedShorthand = { ForwardBoundary };
+// Build reason: boundary wrapper escapes into an opaque object.
+~~~
+
+Use the Fragment-wrapped fixed-target map above. A wrapper such as
+`function IslandWrapper({ children }) { return children ?? null; }` is a
+plain SSR passthrough. A map key named `Island` does not make that
+function an SDK Island boundary.
+
+A component value selected conditionally inside `<Island>` remains
+unsupported, including when the condition is written in a plain object. Safe
+object syntax does not make the selected component static. The downstream
+zudo-doc fix is a public composition-seam migration: its caller must own the
+host/default boundary choice while package settings remain in nested server
+factories. This migration needs verification in that consumer; these docs do
+not claim downstream browser parity. See [Factory-provided targets](./islands.mdx#boundary-discovery-and-migration-factory-provided-targets),
+[Composition seam for customisable package islands](./islands.mdx#boundary-discovery-and-migration-composition-seam-for-customisable-package-islands),
+and [issue #3824](https://github.com/Takazudo/zudo-front-builder/issues/3824).
+The locked `factory-map-default`, `factory-map-host-override`, and
+`factory-map-settings-disabled` rows are listed with the full matrix in
+[Islands](./islands.mdx#boundary-discovery-and-migration-composition-seam-for-customisable-package-islands).
+
+## Whole-document wrapping
+
+Some MDX implementations treat `components.wrapper` as a special whole-document wrapper. zfb does not: its emitter wraps the body in `<_Fragment>` without looking up that key. Wrap `<prepared.Content />` explicitly in your page or layout when you need a whole-document container.
+
+## Authoring `.mdx` with custom components
+
+The bundled `basic-blog` template demonstrates the end-to-end shape. Its `hello-zfb.mdx` post writes a `<Tip>` admonition as JSX directly in the body:
+
+```mdx
+---
+title: Hello, zfb
+date: 2026-04-20
+description: What this starter contains and how the pieces fit together.
+---
+
+Welcome to **basic-blog**. This is a working zfb site: a content collection,
+a handful of routes, one interactive island, and a shared stylesheet.
+
+<Tip>
+
+Run `zfb check` (or `pnpm typecheck`) to typecheck the project **and**
+validate every post's frontmatter against the collection schema.
+
+</Tip>
+```
+
+Nothing in the per-post route wires `<Tip>` up. The route passes `defaultComponents` and nothing else:
+
+```tsx
+// pages/blog/[slug].tsx
+import { defaultComponents } from "@takazudo/zfb";
+
+export default function BlogPostPage({ post, prepared }: Props) {
+  return (
+    <article>
+      <h1>{post.data.title}</h1>
+      <prepared.Content components={{ ...defaultComponents }} />
+    </article>
+  );
+}
+```
+
+The admonitions arrive through the project-root `mdx-components.tsx`, which zfb merges into every entry:
+
+```tsx
+// mdx-components.tsx (project root)
+import { Note, Tip, Important, Warning, Caution } from "~/components/callout";
+
+export default { Note, Tip, Important, Warning, Caution };
+```
+
+Putting the five names there rather than in each route is what makes them work in **plain `.md`** posts too. The template enables `markdown.features.githubAlerts` in its `zfb.config.ts`, so a `> [!NOTE]` blockquote is rewritten into a `<Note>` element before rendering — and a PascalCase name missing from the map throws at render time. Wiring them per route would mean every route that renders a post has to remember all five.
+
+The components themselves are ordinary synchronous zudo-react components. `components/callout.tsx` exports one base component plus five named wrappers, each taking only `children`:
+
+```tsx
+// components/callout.tsx
+import type { Child } from "@takazudo/zfb/zudo-react";
+
+type Variant = "note" | "tip" | "important" | "warning" | "caution";
+
+const LABELS: Record<Variant, string> = {
+  note: "Note",
+  tip: "Tip",
+  important: "Important",
+  warning: "Warning",
+  caution: "Caution",
+};
+
+export function Callout({ variant, children }: { variant: Variant; children: Child }) {
+  return (
+    <aside data-component={variant} role="note">
+      <p>{LABELS[variant]}</p>
+      <div>{children}</div>
+    </aside>
+  );
+}
+
+export function Note({ children }: { children: Child }) {
+  return <Callout variant="note">{children}</Callout>;
+}
+
+// …Tip, Important, Warning, and Caution are one line each, like Note.
+```
+
+The five component names are fixed by the feature, not chosen by you — see [GitHub alerts](../../markdown-features/github-alerts.mdx) for the alert syntax, and [Project structure](../../getting-started/project-structure.mdx) for where these files sit in the scaffold.
+
+## Reference
+
+- The `defaultComponents` set is zfb's port of the htmlOverrides convention pioneered by [zudo-doc](https://github.com/zudolab/zudo-doc), where the same map shape solves the same problem for that documentation framework.
+- The upstream pattern from Astro is documented at [Astro: Assigning custom components to HTML elements](https://docs.astro.build/en/guides/integrations-guide/mdx/#assigning-custom-components-to-html-elements). The contract is intentionally identical: a flat record of element-name → component, passed through the `components` prop.
+
+## See also
+
+- [Content Collections](../content-data/content-collections.mdx) — how entries are discovered and exposed through `ctx.content`.
+- [Content view](../../api/get-collection.mdx) — `list`, `get`, `prepare` and `readSource`.
+- [Build Pipeline](../../architecture/build-pipeline.mdx) — where MDX-to-JSX compilation sits in the end-to-end flow.
+- [Custom Directives](../extensions-troubleshooting/custom-directives.mdx) — adding new MDX directive syntax (e.g. `:::callout`) that maps to your JSX components.
+- [Islands](./islands.mdx) — how to make interactive components work inside a content entry.

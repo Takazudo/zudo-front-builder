@@ -1,7 +1,6 @@
 import {
   ARCHITECTURE_GROUPS,
   BUILD_GROUPS,
-  DEPLOY_SLUGS,
   WIND_ENTRY_SLUGS,
   WIND_LEARN_SLUGS,
   WIND_UTILITY_GROUPS,
@@ -10,7 +9,6 @@ import {
 const WIND_ROOT_SLUG = "zudo-wind";
 const ARCHITECTURE_ROOT_SLUG = "architecture";
 const BUILD_ROOT_SLUG = "build-with-zfb";
-const DEPLOY_ROOT_SLUG = "deploy-embed";
 
 // Editorial parent → ordered members. Members are often URL siblings of their
 // parent (`utilities/background` under `utilities/surfaces-borders`), so the
@@ -32,13 +30,24 @@ function groupedMembers(rootSlug, groups) {
 }
 const ARCHITECTURE_EDITORIAL_MEMBERS = groupedMembers(ARCHITECTURE_ROOT_SLUG, ARCHITECTURE_GROUPS);
 const BUILD_EDITORIAL_MEMBERS = groupedMembers(BUILD_ROOT_SLUG, BUILD_GROUPS);
-const DEPLOY_EDITORIAL_MEMBERS = new Map([[DEPLOY_ROOT_SLUG, DEPLOY_SLUGS]]);
 
 function slugsOf(members) {
   return new Set([...members].flatMap(([parent, children]) => [parent, ...children]));
 }
 const ARCHITECTURE_SLUGS = slugsOf(ARCHITECTURE_EDITORIAL_MEMBERS);
 const BUILD_SLUGS = slugsOf(BUILD_EDITORIAL_MEMBERS);
+
+// A page's URL prefix is its primary home. Architecture articles stay
+// Architecture even when a Build chapter lists them. Cross-links
+// (getting-started, api, markdown-features, zudo-wind) keep their own section.
+const OWNED_PREFIXES = [
+  ARCHITECTURE_ROOT_SLUG,
+  BUILD_ROOT_SLUG,
+  "getting-started",
+  "api",
+  "markdown-features",
+  WIND_ROOT_SLUG,
+];
 
 // Occurrence indexes from `rootSlug` to `slug` along an editorial tree.
 function editorialPath(members, rootSlug, slug) {
@@ -68,7 +77,7 @@ const utilitiesScope = windScope("wind-utilities", "zudo-wind/utilities");
 const groupScopes = WIND_UTILITY_GROUPS.map((group) => windScope(group.id, group.slug));
 
 // Architecture's landing page is its own linked root view; every other
-// Architecture page starts at the root's four linked group rows, and native
+// Architecture page starts at the root's two linked group rows, and native
 // Broaden reaches the real landing page. Both views share one forest, so
 // reader choices carry between them.
 const architectureOverviewScope = {
@@ -84,7 +93,8 @@ const architectureScope = {
   id: "architecture",
   initialPathMode: "children",
 };
-// Build keeps its landing page as the visible root row above its six groups.
+// Build keeps its landing page as the visible root row above its seven groups.
+// Deployment is the seventh chapter, not a separate header section.
 const buildScope = {
   id: "build",
   navSection: BUILD_ROOT_SLUG,
@@ -93,37 +103,23 @@ const buildScope = {
   path: [],
   initialPathMode: "node",
 };
-// Deploy & Embed is its own highest scope: the real landing row above its four
-// leaves. Three ways to run zfb stays listed here but is owned by Architecture.
-const deployScope = {
-  id: "deploy",
-  navSection: DEPLOY_ROOT_SLUG,
-  rootSlug: DEPLOY_ROOT_SLUG,
-  editorialRootSlug: DEPLOY_ROOT_SLUG,
-  path: [],
-  initialPathMode: "node",
-};
 
 const EDITORIAL_MEMBERS = new Map([
   [WIND_ROOT_SLUG, WIND_EDITORIAL_MEMBERS],
   [ARCHITECTURE_ROOT_SLUG, ARCHITECTURE_EDITORIAL_MEMBERS],
   [BUILD_ROOT_SLUG, BUILD_EDITORIAL_MEMBERS],
-  [DEPLOY_ROOT_SLUG, DEPLOY_EDITORIAL_MEMBERS],
 ]);
 
 /**
  * The sidebar section that owns a page, independent of the link that reached
- * it. Architecture owns its routes even when Build or Deploy also lists them;
- * practical guides keep their Deploy/Build membership without moving URLs.
+ * it. Architecture owns `architecture/*` even when the deployment chapter
+ * lists Three ways to run zfb. Practical pages under `build-with-zfb/` are
+ * owned by Build. Cross-linked pages keep the section of their own URL.
  */
 export function canonicalNavSection(currentSlug = "", navSection) {
-  if (
-    currentSlug === ARCHITECTURE_ROOT_SLUG ||
-    currentSlug.startsWith(`${ARCHITECTURE_ROOT_SLUG}/`)
-  )
-    return ARCHITECTURE_ROOT_SLUG;
-  if (DEPLOY_SLUGS.includes(currentSlug)) return DEPLOY_ROOT_SLUG;
-  if (currentSlug.startsWith("guides/") && BUILD_SLUGS.has(currentSlug)) return BUILD_ROOT_SLUG;
+  for (const prefix of OWNED_PREFIXES) {
+    if (currentSlug === prefix || currentSlug.startsWith(`${prefix}/`)) return prefix;
+  }
   return navSection;
 }
 
@@ -132,12 +128,12 @@ export function resolveNavigationScope(currentSlug, navSection) {
     if (currentSlug === ARCHITECTURE_ROOT_SLUG) return architectureOverviewScope;
     return ARCHITECTURE_SLUGS.has(currentSlug) ? architectureScope : undefined;
   }
-  if (navSection === BUILD_ROOT_SLUG) return BUILD_SLUGS.has(currentSlug) ? buildScope : undefined;
-  if (navSection === DEPLOY_ROOT_SLUG)
-    return (currentSlug === DEPLOY_ROOT_SLUG || DEPLOY_SLUGS.includes(currentSlug)) &&
-      canonicalNavSection(currentSlug, navSection) === DEPLOY_ROOT_SLUG
-      ? deployScope
+  if (navSection === BUILD_ROOT_SLUG) {
+    return BUILD_SLUGS.has(currentSlug) &&
+      canonicalNavSection(currentSlug, navSection) === BUILD_ROOT_SLUG
+      ? buildScope
       : undefined;
+  }
   if (navSection !== WIND_ROOT_SLUG) return undefined;
   // Coming from Tailwind keeps the entry view without being one of its menu members.
   if (
@@ -211,7 +207,7 @@ export function editorialForestFor(scope, tree) {
  * category owns (`ownerOf` mirrors zudo-doc's category matching, satellites
  * such as `claude-skills` included) as the sidebar forest. The baseline then
  * is the whole forest, so a category landing page such as Markdown Features
- * or Migration & guides has no "Broaden tree" step up to the full-site nav.
+ * has no "Broaden tree" step up to the full-site nav.
  * A section that owns no top-level node keeps the full tree.
  */
 export function sectionForest(tree, navSection, ownerOf) {

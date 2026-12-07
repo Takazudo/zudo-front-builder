@@ -85,7 +85,7 @@ AlmaLinux 9、Ubuntu 22.04 以降、Debian 12 以降で動作します。それ�
 ディストリビューション（Ubuntu 20.04、Debian 11）では起動時に
 `` version `GLIBC_2.34' not found `` で失敗します。3.1.0 までのリリースは glibc 2.35
 を必要としており、Amazon Linux 2023 では動きませんでした。それらのバージョンに
-固定している場合は [トラブルシューティング](../guides/troubleshooting.mdx#linux-で-glibc-が見つからない)
+固定している場合は [トラブルシューティング](../build-with-zfb/extensions-troubleshooting/troubleshooting.mdx#linux-で-glibc-が見つからない)
 を参照してください。
 
 </Note>
@@ -161,7 +161,7 @@ cargo install --path crates/zfb
 
 zfb は自己完結型の Rust バイナリとして配布されます。**インストールにも実行にも Node.js は不要です。** ページ、islands、クライアントスクリプト、プラグイン、`zfb.config.ts` のバンドラーである Rolldown と zudo-wind は zfb バイナリ自体にコンパイルされています。TypeScript のプラグインと `zfb.config.ts` は、同じ `zfb` 実行ファイルを動かすワーカープロセスでバンドルされます。zfb は esbuild バイナリを同梱も、ダウンロードも、実行もせず、`zfb` の隣に別の release tarball バイナリとして配布されるものもありません。Node が必要なのは一部の機能をオプトインで使う場合だけです（下記の [Node が依然として必要なケース](#node-が依然として必要なケース) を参照してください）。
 
-Node なしでも、コンテンツサイト向けの Markdown、MDX、HTML ページ、**islands** を利用できます。Rolldown と zudo-wind はバイナリ自身の一部です。クライアントサイドのハイドレーションと CSS 処理にも Node は不要です。CSS エンジンと手書き CSS の契約は [スタイリング](../architecture/styling.mdx#zudo-wind-zfb-に組み込まれたエンジン) を参照してください。
+Node なしでも、コンテンツサイト向けの Markdown、MDX、HTML ページ、**islands** を利用できます。Rolldown と zudo-wind はバイナリ自身の一部です。クライアントサイドのハイドレーションと CSS 処理にも Node は不要です。CSS エンジンと手書き CSS の契約は [スタイリング](../build-with-zfb/styles-assets/styling.mdx#zudo-wind-zfb-に組み込まれたエンジン) を参照してください。
 
 ## スタンドアロンの対応プラットフォーム
 
@@ -179,7 +179,7 @@ Node なしでも、コンテンツサイト向けの Markdown、MDX、HTML ペ�
 RHEL / Rocky / AlmaLinux 9、Ubuntu 22.04 以降、Debian 12 以降はいずれも動作します。
 それより古い glibc では起動時に `` version `GLIBC_2.34' not found `` で失敗します。
 3.1.0 までのリリースは代わりに glibc 2.35 を必要としていました。詳しくは
-[トラブルシューティング](../guides/troubleshooting.mdx#linux-で-glibc-が見つからない)
+[トラブルシューティング](../build-with-zfb/extensions-troubleshooting/troubleshooting.mdx#linux-で-glibc-が見つからない)
 を参照してください。
 
 </Note>

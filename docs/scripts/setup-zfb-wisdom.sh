@@ -69,6 +69,10 @@ DOC_TREE=""
 for dir in "$DOCS_CONTENT_DIR"/*/; do
   [ -d "$dir" ] || continue
   dirname="$(basename "$dir")"
+  # Frozen reorg data and other underscored directories are not reader categories.
+  case "$dirname" in
+    _*) continue ;;
+  esac
   DOC_TREE="${DOC_TREE}- ${dirname}/
 "
 done
@@ -132,6 +136,11 @@ The user has new information and wants to add or update documentation in this re
      Start with \`## h2\` headings.
    - Use available MDX components (\`<Note>\`, \`<Tip>\`, \`<Info>\`, \`<Warning>\`,
      \`<Danger>\`) where appropriate.
+   - Editing rules:
+     - Give each article one primary home.
+     - Link from another chapter only with the context for why the reader is leaving.
+     - Give parent pages the choice, the comparison, or the procedure. Child pages keep the detail.
+     - Name one canonical page for a spec or version that can change. Other pages link to it.
 5. **Update Japanese docs**: Create or update the corresponding file under
    \`docs-ja/\` mirroring the English directory structure. Keep code blocks and
    diagrams identical — only translate surrounding prose.

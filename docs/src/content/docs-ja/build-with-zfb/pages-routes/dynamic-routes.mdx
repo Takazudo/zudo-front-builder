@@ -1,0 +1,244 @@
+---
+title: 動的ルート
+description: paths() を使って [slug].tsx や [...slug].tsx ページがビルドすべき具体的な URL を列挙し、URL ごとの props をコンポーネントへ渡す。
+sidebar_position: 2
+category: Concepts
+---
+
+<Info title="このページで扱う内容">
+
+`paths()` が、動的ページやキャッチオールページが出力すべき URL をどう
+列挙するか、それが返す `{ params, props }` の契約、そしてページ
+コンポーネントがそのデータをどう受け取るかを解説します。静的ルートの
+基礎については [Routing](./routing.mdx) を参照してください。
+
+</Info>
+
+動的ルート — `pages/blog/[slug].tsx` — は単一の URL にマッピングされません。
+角かっこで囲まれたセグメントはパラメータであり、zfb はビルド時にそれを
+どの具体的な値で埋めればよいかを知る必要があります。それが `paths()` の
+仕事です。
+
+キャッチオールルート — `pages/docs/[...slug].tsx` — も同じように動作しますが、
+その `slug` パラメータは単一のセグメントではなく、末尾の 1 つ以上の
+セグメントをキャプチャします。
+
+## `paths()` の契約
+
+`paths()` は `{ params, props }` オブジェクトの配列を返します。同期的に返しても、
+Promise として返しても構いません。ルーターはその配列を消費し、1 エントリが 1 つの
+レンダリング済み URL になります。
+
+```ts
+type PathEntry<P = Record<string, unknown>> = {
+  /** Values for the bracketed segments, keyed by parameter name. */
+  params: Record<string, string | string[]>;
+  /** Optional per-URL data threaded to the page component as `props`. */
+  props?: P;
+};
+
+export function paths(ctx: PathsContext): PathEntry[] | Promise<PathEntry[]>;
+```
+
+`ctx.content` は、この評価のために取得された[コンテンツビュー](../../api/get-collection.mdx)です。
+コレクションのメタデータの列挙に使い、本文の準備は後の `getStaticProps()` で行います。
+
+- `params` のキーは、ファイル名の角かっこ内の名前と一致する必要があります。
+  `[slug].tsx` ならキーは `slug` です。`[lang]/[slug].tsx` なら `lang` と
+  `slug` の両方を指定します。キャッチオール `[...slug].tsx` では、`slug` は
+  末尾セグメントの `string[]` です。
+- `props` はオプションで、エンジンにとっては不透明な、あなたが管理する
+  データです。ただし `props` という名前のネストしたオブジェクトとして
+  コンポーネントへ渡されるわけでは **ありません**。各キーは `params`
+  と並んで、コンポーネントの props の **トップレベルに展開（spread）**
+  されます。`paths()` のエントリが `props: { title: "..." }` を返した
+  場合、コンポーネントが受け取るのは `{ params, title }` であり、
+  `{ params, props: { title } }` ではありません。`props` のキーが
+  `params` と衝突した場合は `props` 側の値が優先されます。
+
+### ソースとコンパイル済み entrypoint
+
+動的ルートには、プロジェクトページでも `injectRoute` で登録したコンパイル済み
+`.js` モジュールでも、ESM の `paths` export が必要です。
+コンパイル出力では、ローカル binding を export clause で公開する形がよく使われます。
+
+```js
+function paths() {
+  return [{ params: { slug: "intro" } }];
+}
+export { paths };
+```
+
+zfb はこのローカル export-clause 形式を認識します。戻り値が静的にリテラルなら
+直接 URL を列挙できます。`paths()` が import、collection、非同期処理、その他の
+非リテラルなコードに依存するときは、ルート列挙中に実行時の export を評価します。
+そのためパッケージはビルド済みの `dist/` ルートを直接注入でき、元の `.tsx`
+entrypoint を並行して用意する必要はありません。ファイルシステムの検出でも `.js` はページとして扱われます。対象拡張子は
+`.tsx`、`.ts`、`.jsx`、`.js`、`.mdx`、`.md`、`.html` です。private パス、クライアントスクリプト、型定義、テストの除外条件は[ルーティング](./routing.mdx)を参照してください。
+
+### `injectRoute` のパターンに `_` で始まるセグメントを含めない
+
+`pages/` 相対パスの祖先ディレクトリやファイル自身の stem が `_` で始まる場合（例: `_engine/tokens.tsx`）、規約上非公開です。ルーターの走査とバンドラーのルート導出の両方がスキップし、ページも `routes.json` のエントリも生成しません。そのようなパスを生む `injectRoute("/_engine/tokens", "./engine/tokens.tsx")` も同じルールに従います。`zfb dev` と `zfb build` の両方がパターン名とプラグイン名を含む警告を出し、ページを生成しません。配信したいルートなら、`/_engine/tokens` を `/sg-engine/tokens` にするなど、セグメントが `_` で始まらない名前に変えてください。
+
+<Warning title="dev と build の両方でスキップする">
+
+`zfb dev` と `zfb build` は、注入されたルートに同じ `_` プレフィックスの非公開ルールを適用します。どちらも `_` で始まるパターンを配信・ビルドしません。dev 起動時とビルド時の両方に出る警告と、ページを生成しないことが契約です。
+
+</Warning>
+
+## ブログ記事ページ
+
+`paths()` の典型的な用途は、コンテンツコレクションから id を列挙し、
+マッチしたエントリを `getStaticProps()` で準備することです。
+
+```tsx
+// pages/blog/[slug].tsx
+import { defaultComponents } from "@takazudo/zfb";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
+
+type PostData = { title: string };
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", PostData>("blog"); // メタデータのみ
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } };
+}
+
+export default function BlogPost({
+  post,
+  prepared,
+}: {
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
+}) {
+  return (
+    <article>
+      <h2>{post.data.title}</h2>
+      <prepared.Content components={{ ...defaultComponents }} />
+    </article>
+  );
+}
+```
+
+いくつか注目すべき点があります。
+
+- `content.list()` が返すのはメタデータだけです。そのためすべての記事を
+  列挙するコストは frontmatter インデックス 1 回分で、記事ごとにコンパイル
+  済みドキュメントを用意することはありません。`content.prepare()` は本文の
+  ための明示的なステップで、実際にレンダリングされるページについて 1 回だけ
+  実行されます。
+- `params.slug` が URL に現れるものです。`id: "hello-zfb"` の記事は
+  `/blog/hello-zfb` になります。
+- `post` は — `props` に入れた他のキーと同様に — 上で説明したとおり
+  `params` と並んでコンポーネントのトップレベル props に展開されて届きます。
+  `getStaticProps()` も同じマッチしたエントリを `ctx.props`（`{ params, post }`）
+  として受け取り、返した props はコンポーネントが呼ばれる前にその上に展開されます。
+
+## キャッチオール: ツリー全体のドキュメントページ
+
+キャッチオールルートは末尾セグメントを任意の数だけキャプチャします。
+同じテンプレートが 1 つのプレフィックスの下で多くの深さをレンダリングする
+場合に便利です。`slug` パラメータは `string[]` として到着します。
+
+```tsx
+// pages/docs/[...slug].tsx
+import type { EntryMeta, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const entries = await content.list("docs");
+  return entries.map((entry) => ({
+    // entry.id looks like "guides/setup" or "architecture/routing"
+    params: { slug: entry.id.split("/") },
+    props: { entry },
+  }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { entry } = props as { entry: EntryMeta };
+  return { props: { prepared: await content.prepare(entry.ref) } };
+}
+
+export default function DocsPage({ prepared }) {
+  return <prepared.Content />;
+}
+```
+
+`/docs/architecture/routing` は `params.slug === ["architecture", "routing"]` で
+マッチします。`/docs/guides/setup` は `params.slug === ["guides", "setup"]`
+でマッチします。エントリを `props` で運ぶので、ページが `slug.join("/")` で
+コレクションを検索し直す必要はありません。
+
+## 静的・動的・キャッチオール — どう組み合わさるか
+
+| ファイル名 | 種類 | URL の例 | `params` の形 |
+| -------- | ---- | ----------- | -------------- |
+| `pages/about.tsx` | 静的 | `/about` | なし |
+| `pages/blog/[slug].tsx` | 動的 | `/blog/hello-zfb` | `{ slug: string }` |
+| `pages/docs/[...slug].tsx` | キャッチオール | `/docs/a/b/c` | `{ slug: string[] }` |
+| `pages/docs/[[...slug]].tsx` | オプショナルキャッチオール | `/docs` と `/docs/a/b/c` | `{ slug: string[] }`（素の URL では `[]`） |
+| `pages/[lang]/[slug].tsx` | 動的 × 2 | `/ja/intro` | `{ lang: string, slug: string }` |
+
+2 つのパターンが同じ URL にマッチしうる場合は、より具体的なほうが
+勝ちます。**静的が動的に勝ち、動的がキャッチオールに勝ちます。**
+ルーターはルートテーブルを構築するときにこれを強制します。完全な
+ソート順については [Routing](./routing.mdx) を参照してください。
+
+## ルールと落とし穴
+
+- すべての `params` キーには値が必要です。キーが欠けていると、HTML が
+  1 つでも書き出される前にビルドエラーが発生します。
+- キャッチオールセグメントでは、`params.slug` は（要素が 1 つでも）
+  `string[]` でなければなりません。素の文字列を渡すと型エラーになります。
+- 必須キャッチオール（`[...slug]`）は空配列を拒否します。常に少なくとも
+  1 つのセグメントが必要です。素のディレクトリ URL（`/docs`）をビルド
+  するには、ファイルをオプショナル形（`[[...slug]]`）にリネームし、
+  明示的に `{ params: { slug: [] } }` エントリを返してください。`[""]` と
+  `""` はどちらの形でも無効のままです。
+- `paths()` は **同期的にも async にも** できます。コンテンツの読み取りは非同期
+  （`await ctx.content.list(...)`）なので、コレクションを列挙するルートは `async` 関数に
+  なります。結果は決定論的に保ってください。ルーターはレンダーのはるか前、ルート列挙の段階で
+  これを呼び出します。また、扱うのはメタデータだけにして、本文の準備は `getStaticProps()` で
+  行ってください。
+- 静的にリテラルな `paths` の結果はモジュールを実行せずに読み取れます。実行時の
+  `paths()` の結果は **（ルート, ビューのリビジョン）** ごとにメモ化され、ソースが
+  変わらない間はそのルートからレンダリングされるすべてのページで再利用されます。
+  `paths()` 内のエントリごとの処理（コレクションのマッピングなど）は安全で、出力 URL
+  ごとに繰り返されることはありません。ランタイムコレクション（`lifetime: "runtime"`、
+  リクエスト時のルート専用）が新しいリビジョンをコミットすると、次のリクエストで
+  リビルドなしに `paths()` が再評価されます。
+- 同じテンプレートに解決される 2 つのルートは、ビルド時に
+  `RouterError::AmbiguousRoute` を発生させます。また、2 つのルートが
+  パラメータ名だけ異なり、同じ URL にマッチする場合（たとえば
+  `docs/[a].tsx` と `docs/[b].tsx`）には `RouterError::AmbiguousShape` を、
+  オプショナルキャッチオールが同じ位置で別のルートと重なる場合には
+  `RouterError::OptionalCatchallConflict` を発生させます。ルーターが黙って
+  勝者を選ぶことは決してありません。
+- 先頭のルートセグメントが `__paths__` で、さらに後続セグメントがあると、
+  スキャン時に `RouterError::ReservedRoutePrefix` が発生します。zfb は
+  `paths()` export を評価する内部エンドポイント `/__paths__/<route-key>` を
+  すべてのユーザーページより先に登録するため、このプレフィックス配下の
+  ページでは GET / HEAD リクエストを配信できません。ちょうど `/__paths__`
+  になるルート、途中に `__paths__` を含むルート、ルートの catchall は有効です。
+  このエラーがあると `zfb build` と `zfb check` は失敗します。`zfb dev` は警告を
+  出し、起動時なら空のページキャッシュで、セッション中の編集後なら直前の
+  renderer を維持して配信を続けます。
+
+## 関連項目
+
+- [Routing](./routing.mdx) — 静的ルートの基礎。
+- [Content Collections](../content-data/content-collections.mdx) — ほとんどの
+  `paths()` 呼び出しがデータソースとして参照するもの。
+- [コンテンツビュー](../../api/get-collection.mdx) — `paths()` と
+  `getStaticProps()` が読み取る `ctx.content` API。
+- [`getStaticProps()`](../../api/meta-export.mdx#getstaticprops) — 静的ルートと
+  動的ルートの両方で実行され、マッチした `paths()` エントリを `ctx.props`
+  として受け取る非同期のページデータ処理ステップ。

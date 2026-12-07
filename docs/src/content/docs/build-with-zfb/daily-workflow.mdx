@@ -4,6 +4,17 @@ description: Create a project, run the dev loop, check content and types, then b
 sidebar_position: 1
 ---
 
-Create a project, run the dev loop, check content and types, then build and preview.
+On a project that already exists, pick the command for the stage you are in. The command changes what you can see.
 
-<CategoryNav categories={["getting-started/your-first-site","api/cli","guides/troubleshooting"]} />
+| You need | Run | Result |
+| --- | --- | --- |
+| A local server that reloads when you save | `zfb dev` | Pages are served from the project. The default address is `http://localhost:3000`. This is not the production output. |
+| TypeScript and collection frontmatter checked | `zfb check` | One pass runs `tsc` and validates each collection entry against its JSON Schema. `zfb build` does not validate frontmatter, so a missing `title` or `date` is caught here. |
+| The files a host will serve | `zfb build` | Static HTML and assets land in the configured output directory. The default is `dist/`. Build does not start a server and has no `--port` flag. |
+| Those files over HTTP | `zfb preview` | The same output directory is served. `--port` wins over config `port`; otherwise the port is `4321`. |
+
+[Your first site](../getting-started/your-first-site.mdx) is the scaffold-to-preview walkthrough for a new project, including the Node-free binary. It links to the publishing steps. [CLI](../api/cli.mdx) is the flag reference for each command. Uploading the output, including a subpath `base`, is [Deploy & Embed](./deployment/index.mdx). There is no `zfb deploy` command.
+
+When a command fails, the message index is [Troubleshooting](./extensions-troubleshooting/troubleshooting.mdx). That article belongs to Extensions & troubleshooting. This chapter only sends you there.
+
+<CategoryNav categories={["getting-started/your-first-site","api/cli"]} />

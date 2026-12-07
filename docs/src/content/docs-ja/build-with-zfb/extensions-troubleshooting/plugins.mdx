@@ -1,0 +1,497 @@
+---
+title: プラグイン
+description: zfb プラグインの作成と利用 — 5 つのライフサイクルフック、仮想モジュール、インポートエイリアス、注入ルート、client entry。
+sidebar_position: 1
+category: Concepts
+---
+
+zfb プラグインは、デフォルトエクスポートが `ZfbPlugin` オブジェクトである素の ES モジュールです。zfb の build、dev、preview の各ホストは、各プラグインモジュールを起動時に一度だけロードし、5 つのオプションなライフサイクルフックをそこにディスパッチします。プラグインは 5 つのうち任意の部分集合だけを宣言できます。省略したものは暗黙的に何もしません。
+
+このページはプラグイン作成者向けのコントラクトを説明します。対応する API リファレンスは [`defineConfig.plugins`](../../api/define-config.mdx) にあります。
+
+プラグインホストが起動するのは、実際にプラグインコードを実行しうるコマンド — `zfb build`、`zfb dev`、`zfb preview` — だけです。`zfb check` はプラグインホストを決して起動しません。`zfb check` は純粋な lint コマンド（`tsc --noEmit` とコンテンツコレクションのスキーマ検証）であり、`zfb check` の実行中はプラグインの `setup`／`preBuild` などが走ることはありません。
+
+## プラグインが本当に必要になるとき
+
+プラグインは仮想モジュール、完全一致エイリアス、ページルート、クライアントエントリ、HTTP ミドルウェアをエンジンに登録できます。入力と出力だけで完結する処理にはビルド前後のスクリプトも使えます。
+
+## 5 つのフック
+
+フックの型と実行時点は [definePlugin](../../api/define-plugin.mdx) を参照してください。プラグインは設定の `plugins` 配列順で実行します。フックが例外を投げるとビルドまたはサーバーの起動を止め、プラグイン名とフックを報告します。
+
+## プラグインからのログ出力
+
+`ctx.logger`（すべてのフックコンテキストで利用可能）とグローバルな `console` オブジェクトは、いずれも `zfb dev` / `zfb build` / `zfb preview` のターミナルに、それを出力したプラグインの名前が付いた形でレンダリングされます。
+
+```text
+zfb <level>: ZB010 plugin:<name>: <message>
+```
+
+- `ctx.logger.info(msg)`、`.warn(msg)`、`.error(msg)` は、それぞれ宣言どおりのレベルでレンダリングされます。
+- `console.log`、`.info`、`.dir`、`.table` など `console` の stdout 側のメソッドはレベル `info` でレンダリングされます。`console.warn`、`.error`、`.trace`、`.assert` など stderr 側のメソッドはレベル `error` でレンダリングされます — `warn` では **ありません**。これは Node 自身の `Console` API の仕様に従うもので、そこにはレベルごとの出力先ではなく stdout と stderr の 2 つの出力ストリームしかありません。実際に `warn` レベルの行が必要なら、`console.warn(...)` ではなく `ctx.logger.warn(...)` を呼んでください。
+- 出力の帰属先は、その呼び出しが実行された時点で実際にスタック上にあるプラグイン（`await` された処理の内部を含む）に従います。そのため、重なり合うフック呼び出しや同時並行の `devMiddleware`／`previewMiddleware` のリクエストハンドラも、それぞれ正しいプラグインに帰属し、混ざることはありません。どのプラグインのコードの外（ホストのブートストラップ時）で出力されたログ行は `plugin-host` に帰属します。
+
+`console` を経由しないプラグインホストサブプロセス自身の stderr への生の書き込み（ネイティブ依存ライブラリからの出力など）や、ホストが解析できなかった行は、帰属させるプラグインがないため、代わりに `zfb warn: ZB006 plugin-host:stderr: <line>` / `zfb warn: ZB006 plugin-host:stdout: <line>` としてレンダリングされます。
+
+`ctx.logger.info/warn/error` は任意の第 2 引数で `{ code, sourceId, file, line, byteColumn }` を受け取ります。たとえば `ctx.logger.warn("missing asset", { code: "my-plugin/missing-asset", file: "src/page.mdx", line: 4, byteColumn: 2 })` と書けます。`ZfbPluginDiagnosticMetadata` 型は `@takazudo/zfb/plugins` とパッケージルートの両方から export されます。コード未指定時は ZB010、`sourceId` 未指定時は `plugin:<name>` です。`line` と `byteColumn` は正の整数で、`byteColumn` は 1 始まりの UTF-8 バイト列です。プラグイン固有コードは名前空間を付け、ZB / ZW は zfb 用に予約されています。生のホスト出力は ZB006 です。
+
+## 中間ファイル用のスクラッチ領域
+
+すべてのフックコンテキスト（`setup`、`preBuild`/`postBuild`、`devMiddleware`、`previewMiddleware`）には `ctx.scratchDir` があります。これは、キャッシュ、生成したインデックス、ダウンロードしたデータなど、プラグイン自身だけが読み戻す中間ファイルを置くためのディレクトリです。
+
+- **常に存在し、絶対パスです。** デフォルトは `<projectRoot>/.zfb-build/plugins` です。コマンドを `--scratch-dir` や `ZFB_SCRATCH_DIR` 付きで実行した場合は `<スクラッチディレクトリ>/plugins` になるため、同時に実行するコマンドはそれぞれ別のプラグイン用ディレクトリを使います。[スクラッチディレクトリ](../../api/cli.mdx#スクラッチディレクトリ) を参照してください。
+- **zfb はこのディレクトリを作成しません。** プラグイン側で作成してください。また、プラグイン同士が衝突しないよう、プラグイン名のサブディレクトリにファイルを置いてください。
+
+  ```ts
+  import { mkdir, writeFile } from "node:fs/promises";
+  import { join } from "node:path";
+  import { definePlugin } from "@takazudo/zfb/plugins";
+
+  export default definePlugin({
+    name: "search-index",
+    async preBuild({ scratchDir }) {
+      const dir = join(scratchDir, "search-index");
+      await mkdir(dir, { recursive: true });
+      await writeFile(join(dir, "terms.json"), JSON.stringify(terms));
+    },
+  });
+  ```
+
+- **置けるのは中間ファイルだけです。** `scratchDir` はインポートできる場所ではありません。ここに生成したルートモジュールなどのソースファイルはバンドルにステージされないため、`injectRoute`、`addAlias`、ページのインポートからここのファイルを参照しないでください。インポートされる生成ソースは従来どおりの場所に置き、ここにはプラグイン自身が読み戻すファイルだけを書き込んでください。
+
+<Note title="プラグインの分離にはプラグイン側の対応が必要">
+
+`--scratch-dir` が同時に実行するコマンド間で分離するのは、zfb 自身の生成物です。プロジェクトルートにある自前のディレクトリ（たとえば `.zudo-doc/`）に書き込み続けるプラグインは、それらのコマンドの間でそのディレクトリを共有したままなので、互いのファイルを上書きし合うことがあります。プラグインを安全に同時実行できるのは、そのプラグインが中間ファイルを `ctx.scratchDir` の下に移してからです。
+
+</Note>
+
+## プラグインの entry ファイル — `.ts`、`.tsx`、`.mts`、`.cts` のサポート
+
+拡張子が `.ts`、`.tsx`、`.mts`、`.cts` のいずれかであるプラグインの `name` entry は、`zfb build`、`zfb dev`、`zfb preview` のいずれでも、ロードされる前に zfb のネイティブコンパイラワーカーでコンパイルされます。コンパイラは Node 22 向けの ESM ファイルを 1 つ出力し、インラインソースマップと `createRequire` バナーを付けます。そのため、`.cts` や CommonJS 形式の entry の `require(...)` も引き続き動作します。これにより、`.ts` プラグイン entry では次のことが可能です。
+
+- **複数ファイルに分割できる。** `./helper.js` という specifier が、兄弟の `helper.ts` ソースファイルに解決される場合も含みます。
+- **TypeScript の完全な構文を使える。** `enum`、`namespace`、コンストラクタのパラメータプロパティは、いずれも正しくバンドル・変換されます。
+- **`.tsx` モジュールを import できる。** JSX ごとです。
+- **tsconfig の `paths` エイリアスを使える。** コンパイラは、プラグインプロジェクト自身のツールチェーンと同じように、各ファイルに最も近い `tsconfig.json` を解決するため、`paths`/`baseUrl` のエイリアス解決はそのまま機能します。
+
+`.js`、`.mjs`、`.cjs` の entry は影響を受けません — これまでどおり、バンドルなしでそのままロードされます。bare package specifier（例: `name: "@acme/my-plugin"`）は、そのパッケージの `exports`/`main` が `.ts` 系ファイルに解決される場合にのみバンドルされます。実際には、公開パッケージがこの形になることはほぼありません。
+
+### 残っている制限
+
+- `.js`/`.mjs` の entry 自体が `.ts` の隣接ファイルを import している場合、その entry はバンドル**されません** — バンドルするかどうかを決めるのは entry 自身の拡張子だけです。この import は、これまでどおりの素の Node の挙動のままです。つまり、新しいバージョンの Node で strip-only 互換な TypeScript 構文に対してのみ動作し、`node_modules` の下では決して解決されません。これに当たった場合は、entry 自体を `.ts` にリネームしてください。
+- ステージされたバンドル自身の `import.meta.url` は、元のソースパスではなくステージされたファイルを指しますが、`dirname()` 相対の読み取りは引き続き正しく動作します（バンドルは entry 自身のディレクトリにステージされます）。
+
+### Node バージョンの下限
+
+TypeScript プラグインのバンドル出力は `node22` をターゲットとし、Node の型消去には依存しません。zfb の npm 配布物が要求する Node のバージョンは [インストール](../../getting-started/installation.mdx) を参照してください。
+
+### `.tsx` プラグイン entry における JSX
+
+プラグインプロジェクト自身の `tsconfig.json` が JSX（`jsx` / `jsxImportSource`）を制御します。`paths` エイリアスと同じように、各ファイルに最も近い tsconfig が適用されます。tsconfig がない場合はコンパイラのデフォルトの JSX 変換が適用されるため、そのデフォルトに頼らず JSX のオプションを明示的に設定してください。ページ、コンポーネント、アイランドの JSX は zfb 固定の自動変換を使います。[JSX を設定する](../../zudo-react/overview.mdx)を参照してください。zfb が所有する JSX ランタイムを使う `.tsx` プラグイン entry は、自身の tsconfig に `"jsx": "react-jsx"` と `"jsxImportSource": "@takazudo/zfb/zudo-react"` を設定するか、互換性のある factory を明示的に import してください。
+
+### バンドルエラー
+
+**コンパイルの失敗**（entry 自身のソースが不正、またはその import のいずれかが解決できない場合）は、`` plugin bundling: failed to compile plugin `{name}` ({entry}): `` に続けて、解決できない import や不正なソースを示すコンパイラの診断情報として現れます。それ以外のバンドルの問題は、コンパイル診断を伴わない、それぞれ別個の `plugin bundling: …` メッセージとして現れます。entry のディレクトリが書き込み不可の場合は `` failed to stage bundle for plugin `{name}` ``、コンパイラワーカー自体が失敗するか 300 秒の期限を過ぎた場合は `` compiler worker failed for plugin `{name}` `` です（ワーカーは停止され、何も公開されません）。ロード時や `setup`／ライフサイクルフックの実行中にコードが throw するプラグインは、これまでどおりお馴染みのプラグイン `init`／フックエラーとして現れます — バンドルの失敗と実行時の失敗は、区別して報告されます。
+
+### ステージされたバンドルの置き場所
+
+`.ts`/`.tsx`/`.mts`/`.cts` プラグイン entry は、`.zfb-plugin-bundle-<random>.mjs` という名前の一時ファイルにバンドルされ、**entry 自身のディレクトリ**にステージされます — 共有のシステム一時ディレクトリではありません。この配置は付随的なものではなく、正しく動作するための前提条件です。パッケージは external のまま残されるため、あらゆる bare import（`from "some-npm-package"`）はバンドル時には未解決のまま残され、代わりにロード時に Node 自身の `import()` によって、**ステージされたファイル自身の位置**（`import.meta.url`）から祖先の `node_modules` ディレクトリを辿って解決されます — これは元の、バンドルされていない entry が行っていたのとまったく同じ walk です。エイリアス、tsconfig の `paths`/`baseUrl` のマッピング、`package.json` の `#` imports は先に解決されるため、ローカルファイルを指すマッピングは引き続きバンドルされます。entry の隣にステージすることで、プロジェクトローカルのプラグイン（依存関係がプロジェクトの `node_modules` に hoist されている場合）とパッケージプラグイン（自身のネストした `node_modules` を持つ場合）のどちらでも、この解決が entry 本来のものと同一に保たれます。
+
+ステージされたファイルは、それを作ったプラグインホストがシャットダウンすると自動的に削除されます。その機会を得る前に `zfb` プロセスが kill された場合（`SIGKILL`、デバッガセッションの中断など）、`.zfb-plugin-bundle-*.mjs` の迷子ファイルが残ることがあります。同じディレクトリに次に `.ts`/`.tsx`/`.mts`/`.cts` プラグインバンドルがステージされる際、zfb は以前の実行が残した迷子ファイルを自動的に掃除します。掃除対象となるのは、10 分より古く、**かつ**存命のプロセスによるアドバイザリロックを保持していないファイルだけです — たとえ 10 分より古くても、ホストが一時停止しているだけで実際にバンドル中のファイルは決して触れられません。
+
+<Note title="既存プロジェクトでは gitignore に追記する">
+
+新規にスキャフォールドされたプロジェクトは、ステージされたプラグインバンドルを自動的に無視します。このグロブが導入される前からあるプロジェクトでは、`.gitignore` に `**/.zfb-plugin-bundle-*.mjs` を追加してください。プラグインのソースは任意の深さに置かれうるため、このグロブはルート起点ではありません。wind のソースプランについては [スタイリング — ソースの検出](../styles-assets/styling.mdx#zudo-wind-ソースの検出)を参照してください。
+
+</Note>
+
+## `setup` — 仮想モジュール、エイリアス、注入ルート、client entry の登録
+
+`zfb build` ホストの起動ごとに **一度**、`zfb dev` ホストの起動ごとに一度、そして `zfb preview`（静的モード）ホストの起動ごとに一度、`preBuild` の前に実行されます。このフックは、プラグインがモジュール解決パイプライン（仮想モジュール + インポートエイリアス）、合成ページルート、package-owned client entry に寄与する場所です。`setup` が完了すると、レジストリはその実行の残りの期間中、凍結されます。以降に走るものが登録を追加したり、削除したり、差し替えたりすることはできません。
+
+凍結されるのは登録であって、登録が生み出すものすべてではありません。`watchFiles` を宣言した仮想モジュールは、`zfb dev` 中にそのファイルのいずれかが変更されると **loader が再実行されます**。ただし、それが属するレジストリのエントリ自体は `setup` が作ったままです。後述の `addVirtualModule` を参照してください。
+
+`zfb preview` では、`setup` は最小限の非 V8 経路で実行されます — preview は再ビルドを行わないため `preBuild` はそこでは決して実行されません。また `addAlias`/`addVirtualModule`/`injectRoute`/`addClientEntry` の呼び出しは形の一貫性のために受け付けられますが、**無効（inert）** です。preview はすでにビルド済みの `dist/` をそのまま配信するだけで、これらのレジストリが供給する scan → bundle → render パイプラインに再突入することは決してありません。`"preview"` の下で意味を持つのは、フック自身の副作用（例えば `previewMiddleware` 用の設定を計算するためにファイルを読むなど）と `previewMiddleware` の登録そのものだけです。
+
+```ts
+setup({
+  command,
+  projectRoot,
+  scratchDir,
+  config,
+  options,
+  logger,
+  addAlias,
+  addVirtualModule,
+  injectRoute,
+  addClientEntry,
+}) {
+  // `command` is "build", "dev", or "preview". Gate dev-only registrations on it.
+  addAlias("@/components/foo", "./src/components/foo.tsx");
+  addVirtualModule("virtual:my-data", () =>
+    `export default ${JSON.stringify(myJson)}`,
+  );
+  injectRoute("/preset-page", "./preset/page.tsx");
+  addClientEntry("./client/analytics.client.ts");
+  if (command === "dev") {
+    injectRoute("/dev/preview", "./scripts/dev-preview.tsx");
+  }
+}
+```
+
+### `addAlias(from, to)` — 完全一致のインポート書き換え
+
+**完全に**一致したときに `to` へ解決される、単一のインポート specifier を登録します。パスはプロジェクトルートを基準に結合されます。
+
+```ts
+addAlias("@/components/foo", "./src/components/foo.tsx");
+```
+
+これにより、`import Foo from "@/components/foo"` は `./src/components/foo.tsx` に解決されます。
+
+サブパスのインポートは一致しません。`import "@/components/foo/bar"` は書き換えられず、バンドル時に未解決インポートエラーとして現れます。3 つすべての利用者（SSR と `paths()` 評価を駆動する組み込み V8 ホスト、メインのページ／レイアウトバンドラ、クライアントサイドの `"use client"` バンドルを生成する islands バンドラ）は、同じ完全一致のコントラクトを尊重します。
+
+islands scanner も境界ターゲットの検出時に、この完全一致の alias edge を解決します。plugin edge の到達性と `tsconfig.json` の `paths` の優先順位は [境界ターゲットの検出と移行](../components-interactivity/islands.mdx#境界ターゲットの検出と移行)を参照してください。
+
+**衝突検出。** 2 つのプラグインが同じ `from` を異なる `to` で登録すると `AliasConflict` が発生し、両方の問題プラグインを名指ししてビルドを中断します。冪等な再登録（同じプラグイン、同じ `to`）は許可されます。
+
+**`node_modules` 内からのインポート。** `to` が単一の既存ファイルに解決される場合、ネイティブバンドラーの resolver alias を通して `node_modules` 内からのインポートにも適用できます。ディレクトリを指す `to` や存在しない `to` は tsconfig の `paths` だけに適用され、`node_modules` 内からのインポートには効きません。そこから使うパッケージは、ファイルごとに alias を登録するか `addVirtualModule` を使ってください。ユーザーの tsconfig マッピングが優先されます。別の登録済み alias、virtual module の specifier、`zfb` などの予約名とスラッシュ境界で名前が重なる alias は、完全一致を保つため tsconfig だけに適用されます。ページ／SSR バンドルでは、対象ファイルがビルド用にステージされたツリー内にあることも必要です。ステージされていないソースファイルへのフォールバックは tsconfig だけに適用されます。
+
+### `addVirtualModule(specifier, loader, options?)` — 合成モジュールソース
+
+ソーステキストが `loader` によってオンデマンドで生成される bare specifier を登録します。推奨されるプレフィックスは `virtual:` ですが強制ではありません。実モジュールの specifier と衝突しないものなら何でも使えます。
+
+```ts
+addVirtualModule("virtual:metadata-db", () =>
+  `export default ${JSON.stringify(buildMetadataIndex())}`,
+);
+```
+
+`loader` は **完全な ESM ソーステキスト** を文字列として返します。バンドラ／組み込み V8 ホストは、返された文字列をそのモジュールのソースとしてそのまま使います。loader は **遅延実行ではなく、即時に実行されます** — `zfb build` の実行ごとに 1 回、`zfb dev` のホスト起動ごとに 1 回、すべてのプラグインの `setup` フックが返り終えた直後の setup フェーズで実行されます。登録された specifier がどのページ／モジュールからも import されなくても実行されます。生成されたソースはメモ化され、以降その specifier を import するたびに再利用されます。（`zfb preview` の下では、この登録は形の一貫性のために受け付けられますが無効です — 前述の `setup` セクションを参照してください — そのため loader はそこでは決して実行されません。）
+
+islands scanner は `addVirtualModule` の edge を通じて実ファイルもたどります。virtual source から static import／re-export した実ファイルに `"use client"` の module を置けます。その module は別の実ファイルで定義された関数を re-export しても構いません。export した関数は到達可能な `<Island>` 境界の具体的な target である必要があります。virtual source 内に直接書いた `"use client"` ディレクティブや `import.meta.glob` は警告が出てスキップされます。virtual source 内の bare import がインストール済み package、workspace package、または別の virtual module に解決される場合もスキップされます。スキャナーの解決順序と制限は [境界ターゲットの検出と移行](../components-interactivity/islands.mdx#境界ターゲットの検出と移行)を参照してください。
+
+loader のコントラクトは **1 つ** だけです。「loader が JSON を返し zfb がそれをラップする」という代替モードはありません。JSON を公開したいなら、自分で `() => "export default " + JSON.stringify(data)` としてください。
+
+**`options.watchFiles` — `zfb dev` 中にメモ化を更新する。** このメモ化は、ディスク上の実ファイルを読む loader が `zfb dev` で必ずぶつかる壁です。loader は起動時に一度走ったきりなので、そのファイルを編集してもページが import する内容は変わりません。loader が読むファイルを登録時に宣言しておくと、これを解消できます。
+
+```ts
+const dataFile = join(projectRoot, "data/metadata.json");
+
+addVirtualModule(
+  "virtual:metadata-db",
+  () => `export default ${readFileSync(dataFile, "utf-8")}`,
+  { watchFiles: [dataFile] },
+);
+```
+
+`zfb dev` はこれらのパスを監視します。いずれかが変更されると、**その loader だけ** がメモ化をバイパスして再実行され、メモ化されたソースが新しい結果で置き換わり、再レンダリングされます。ライブリロードが届けるページは、編集後のファイルから組み立てられたものになります。宣言したファイルが変更されなかった loader は、再実行されることはありません。
+
+- **絶対パスのみ。** 相対パスや空文字のエントリは `setup` の時点で throw し、起動を中断します。エントリは dev ウォッチャーへそのまま渡され、プロジェクトルートを基準に解決されることは決してないため、相対パスには解決の起点がありません。[`extraWatchPaths`](../../api/define-config.mdx) と同じ理由による、同じルールです。
+- **エントリはファイルでなければならない — ディレクトリは拒否される。** zfb は `watchFiles` のエントリを、その**親**ディレクトリへの非再帰的な監視として登録し、正確なパスでマッチさせます。そのため、ディレクトリを指すエントリの下で実際に何かが観測されることは決してありません。黙って無効な登録になるのではなく、すでにディレクトリとして存在するエントリは `setup` の時点で throw し、起動を中断します。**まだ存在しない**パスを指すエントリは問題ありません — このディレクトリチェックは、そのパスが実際に存在するようになってから初めて実行されます。
+- **まだ作られていないファイルも、親ディレクトリが存在するようになれば監視される。** `watchFiles` は、あなたの loader がのちに作成して読み返すファイルを、先んじて名指ししても構いません。zfb はファイル自体ではなくその親ディレクトリを監視対象として登録します（そうすることで削除・再作成も観測可能なままになります）。zfb が登録を試みた時点で親ディレクトリがまだ存在しない場合、その登録はスキップされ、以降の tick で自動的に再試行されます。そのため、親ディレクトリがディスク上に現れた時点で、`zfb dev` の再起動なしにそのファイルの監視が始まります。
+- **登録時の宣言であって、自動検出ではない。** 一覧は `setup` が返った時点で確定します。`watchFiles` だけを使う loader が後から見つけたファイルは監視対象の外です。loader がディレクトリを列挙するなら、ファイルではなくディレクトリを [`watchDirectories`](#setup-—-仮想モジュール、エイリアス、注入ルート、client-entry-の登録-ディレクトリの監視) で宣言してください。loader の実行中に呼べる `addWatchFile()` のようなものはありません。
+- **登録自体は依然として凍結されている。** リフレッシュが置き換えるのは loader の **結果** です。specifier を追加することも、削除することも、loader 関数を差し替えることもできません。仮想モジュールの集合は `setup` が登録したものがすべてです。
+- **再実行に失敗したときは直前の正常なソースを保持する — そしてターミナルにそう表示する。** 再実行した loader が throw した場合（書き込み途中のファイル、保存中に読んでしまった不完全な JSON など）、zfb は直前にメモ化したソースをそのまま保持し、プラグイン名と specifier を名指しした警告を表示します。
+
+  ```text
+  plugin "<name>" failed to reload virtual module "<specifier>": <error>
+    serving the last-good output for now; zfb will retry on the next change to a registered plugin watch file
+  ```
+
+  リフレッシュは all-or-nothing です。1 回の変更で複数の loader が再実行され、そのうち 1 つでも失敗した場合、新しいソースはどれも反映されません。更新が中途半端に混ざった状態が配信されることはありません。次に正常にロードできた変更でメモが置き換わるため、ファイルを削除して作り直せば自力で復帰します。
+- **dev 専用。** `zfb build` は各 loader をちょうど一度だけ実行し、再実行することはないため、`watchFiles` は出荷される成果物に影響しません。無条件に宣言して構いません。
+- **`extraWatchPaths` とは別物。** [`extraWatchPaths`](../../api/define-config.mdx) は、プロジェクトルート外のファイルの変更を dev ウォッチャーに **気づかせ**、リビルドを起こします。しかしリビルドだけでは、メモ化された loader のソースがそのまま再生されるだけです。loader を無効化するのは `watchFiles` の役目であり、しかもパスの監視自体も `watchFiles` が引き受けます。ここで宣言したファイルに対応する `extraWatchPaths` のエントリは不要です。
+
+### ディレクトリの監視
+
+ディレクトリを列挙する loader（記事、データファイル、生成された断片など）は、既知のファイルが変わったときだけでなく、ファイルが追加・削除されたときにも再実行する必要があります。ファイルではなくディレクトリを宣言します。
+
+```ts
+const postsDir = join(projectRoot, "posts");
+
+addVirtualModule(
+  "virtual:posts",
+  () => {
+    const files = readdirSync(postsDir, { recursive: true })
+      .map(String)
+      .filter((p) => p.endsWith(".md"));
+    return `export default ${JSON.stringify(files.sort())}`;
+  },
+  {
+    watchDirectories: [
+      { path: postsDir, include: ["**/*.md"], exclude: ["drafts", "drafts/**"] },
+    ],
+  },
+);
+```
+
+`zfb dev` は各 `path` を再帰的に監視し、一致するファイルが追加・変更・削除・リネームされると、メモ化を使わずに loader を再実行します。どの深さのファイルでも、空のルートに最初のファイルが追加された場合も同じです。リフレッシュの規則は `watchFiles` と同じです。1 回の変更で複数の loader が影響を受けてもそれぞれ 1 回だけ再実行し、結果は全部公開されるか何も公開されないかのどちらかです。失敗したときは最後に成功したソースを使い続け、次の変更で再試行します。リフレッシュはリビルドがモジュールを読む前に完了します。
+
+- **`path` は既存のディレクトリの絶対パス。** 相対パス、存在しないパス、ファイルを指定すると `setup` 中に例外になります。zfb はディレクトリを作成せず、現れるのを待つこともしません。`setup` 後にルートを削除・再作成・リネームした場合は扱われます。`rm -rf posts && mv posts.new posts` やブランチのチェックアウトのように一度に置き換えた場合も同じです。その変更で loader がリフレッシュされ、新しいディレクトリが再び監視されます。
+- **glob はルートからの相対パスで、区切りは `/`。** `*` は 1 つのパスセグメント、`**` は任意の数のセグメントに一致します。`*.md` はルート直下のファイルだけに、`**/*.md` はすべての深さに一致します。バックスラッシュは glob のメタ文字をエスケープします（`\[slug\].md` は `[slug].md` に一致します）。絶対パス、ドライブレターで始まるもの（`C:/`）、何もエスケープしないバックスラッシュを含むもの、`..` や `.` のセグメント、空のセグメント（`a//b`、末尾の `/`）を含むもの、glob として不正なものは `setup` 中に例外になります。`.git` セグメントを含む `include` の glob も同じです。`include` を省略するとルート以下のすべてのファイルに一致します。空の `include` 配列は例外になります。
+- **ディレクトリの変更は、ファイルの glob に一致しなくても扱われる。** ルート以下でディレクトリを作成・削除・リネームすると、一覧が変わり得るため loader がリフレッシュされます。どの `include` にも一致しないファイルや、`exclude` に一致するファイルを編集しても、何もリフレッシュされません。
+- **`exclude` が効くのはその宣言の中だけ。** ある宣言で除外したパスでも、別の宣言が一致すれば、その loader はリフレッシュされます。ディレクトリ自体の作成・削除も無視するには、中身だけでなくディレクトリも除外します（`"drafts"` と `"drafts/**"`）。
+- **ディレクトリの列挙は loader 自身が実行ごとに行う。** zfb は loader にファイル一覧を渡しません。決めるのは再実行の **タイミング** だけです。
+- **zfb 自身の出力と `.git` は一致しない。** `zfb dev` 中に zfb が書き込むディレクトリ（出力ディレクトリ、dev アセット、`.zfb-build` の作業領域）と `.git` ディレクトリの下のファイルは loader をリフレッシュしません。そのため、プロジェクトルートのようなルートでも自分自身を起動し続けることはありません。これらのディレクトリの中に宣言したルートは loader をリフレッシュせず、`zfb dev` は起動時に警告を表示します（出力ディレクトリは dev コマンドしか知らないため、`setup` では拒否できません）。`node_modules` など zfb が自分の走査で除外するその他のディレクトリは、宣言したルートの中では届きます。絞り込むには `exclude` を使います。宣言したルートの中に CSS のソースルートがある場合、その下ではソースルート自身の除外リストが引き続き適用されます。
+- **宣言は `setup` 時にコピーされる。** その後にオブジェクトや配列を変更しても影響はありません。登録は凍結されたままで、後からディレクトリを追加する方法はありません。
+- `watchFiles` と同じく **dev 専用** です。`zfb build` は各 loader を 1 回だけ実行します。
+
+**衝突検出。** 2 つのプラグインが同じ `specifier` を登録すると `VirtualModuleConflict` が発生し、ビルドを中断します。
+
+### `injectRoute(pattern, entrypoint, opts?)` — 合成ページルート
+
+`pages/<...>.tsx` と同じページレンダリングパイプラインを通る URL パターンの下に ESM ページモジュールを登録します。entrypoint はソース TSX/TS でも、コンパイル済み ESM `.js` モジュールでも構いません。パッケージは公開済みの `dist/` 内ルートを直接注入でき、利用側プロジェクトに元のルートソースをコピーする必要はありません。パターンは `pages/` のファイル名文法（`/blog/[slug]`、`/api/dev/x`、`/docs/[...rest]`）に従い、相対 `entrypoint` はプロジェクトルートを基準に解決されます。
+
+先頭のセグメントが `__paths__` で、その後にもセグメントが続くパターンは、zfb が内部の `paths()` エンドポイント用に予約しています。ルートのスキャンはこのパターンを `RouterError::ReservedRoutePrefix` として拒否し、エラーには登録元のプラグイン名も示されます。ちょうど `/__paths__` になるパターンや、途中のセグメントに `__paths__` を含むパターンは有効です。
+
+```ts
+injectRoute("/preset-page", "./preset/page.tsx");
+injectRoute("/package-docs/[slug]", "./node_modules/@acme/docs/dist/routes/page.js");
+injectRoute("/docs/[slug]", "./preset/doc.tsx", { prerender: true });
+injectRoute("/account", "./preset/account.tsx", { prerender: false });
+```
+
+**build** モードでは、注入ルートはビルドごとの overlay pages root に materialize され、通常の scan -> bundle -> render パイプラインを通ります。`opts.prerender` はビルド形状を制御します。省略または `true` はルートを prerender し、`false` は SSR 形状のルートとしてマークします。`output: "static"` はそれを拒否します。
+
+**dev** モードでは、静的および動的な注入ルートは `zfb dev` によってレンダリングされます。静的ルートは起動時に dev route universe へ seed され、動的ルートは最初のリクエスト時にレンダリングされます。`opts.prerender` は build 専用メタデータであり、dev では無視されます。
+
+`injectRoute("/", entrypoint)` は build と dev のどちらでも有効です。プロジェクトに `pages/index` がなければサイトの root を提供します。同じ URL 形状を持つユーザー作成ルートは、`/` に対する `pages/index` を含め、どちらのモードでも常に優先されます。
+
+ルートがローカル開発だけを目的とする場合は、登録を自分でガードしてください。
+
+```ts
+setup({ command, injectRoute }) {
+  if (command === "dev") {
+    injectRoute("/dev/preview", "./scripts/dev-preview.tsx");
+  }
+}
+```
+
+**衝突検出。** 2 つのプラグインが同じ `pattern` を異なる entrypoint で登録すると `InjectRouteConflict` が発生し、build / dev の起動を中断します。
+
+### `addClientEntry(entrypoint)` — package-owned client scripts
+
+プラグインまたは preset が所有するクライアント側 side-effect entry を登録します。
+
+```ts
+addClientEntry("./client/analytics.client.ts");
+```
+
+`entrypoint` は `*.client.{ts,tsx,js,jsx}` ファイルを指す必要があります。client entry 名は `.client` を除いたファイル名 stem から導出され（`analytics.client.ts` -> `analytics`）、出力は通常の client-script 形状に従います。dev では安定 URL `/assets/client/<name>.js`、production ではハッシュ付き URL `/assets/client/<name>-<hash>.js` です。相対 entrypoint はプロジェクトルートから解決されます。
+
+同じ名前を持つユーザー作成の client entry は、package-owned entry より優先されます。2 つのプラグインが同じ導出名を異なる entrypoint で登録すると `ClientEntryConflict` が発生します。`*.client.*` entry 規約に一致しないパスは `InvalidClientEntry` を発生させます。
+
+### `injectRoute` vs `devMiddleware` — 正しいフックを選ぶ
+
+どちらも `zfb dev` 中に URL を追加できますが、狙う問題が異なります。
+
+| Hook | Returns | Use when |
+| --- | --- | --- |
+| `injectRoute(pattern, entrypoint, opts?)` | ページレンダラが評価して HTML にラスタライズする ESM ページモジュール（ソース TSX/TS またはコンパイル済み `.js`） | ディスク上の `pages/` ツリーの外に存在する実在する JSX 形状のページが欲しいとき。package-owned build route も含みます。 |
+| `devMiddleware(ctx)` → `ctx.register(path, handler)` | リクエストごとに `{ status, headers, body }` を返す JS 関数 | HTTP ハンドラが欲しいとき — JSON API、ホットリロードブリッジ、アップロードエンドポイントなど。ページパイプラインも JSX もなし。 |
+
+応答がページでないときは `devMiddleware` が正解、ディスク上の `pages/` ツリーの外に存在する合成ページモジュールが欲しいときは `injectRoute` が正解です。
+
+同じ選択は `previewMiddleware` を通じて `zfb preview` にも当てはまります — これは `devMiddleware` のリクエストごとのハンドラを寸分たがわず継承したもので、dev ではなく preview の静的モードに紐づけられているだけです（後述の [`previewMiddleware(ctx)`](#previewmiddleware-ctx) を参照）。`injectRoute` には preview 相当の仕組みはありません — preview は再レンダリングを一切行わないため、`injectRoute` で登録した合成ルートはそこでは無効です（前述の `setup` セクションを参照）。
+
+### 閉じた面 — マークダウン拡張フックはなし
+
+`SetupContext` が公開する登録メソッドは正確に 4 つだけです: `addAlias`、`addVirtualModule`、`injectRoute`、`addClientEntry`。意図的に省かれているもの:
+
+- `addRemarkPlugin` / `addRehypePlugin` / `addMarkdownVisitor` はなし、
+- `addModuleLoader` / `addModuleTransform` はなし、
+- `onConfigResolved` / `onModuleLoad` はなし。
+
+`addVirtualModule` の任意オプション `watchFiles` と `watchDirectories` は、これを 5 つにするものではありません。すでに存在するメソッドの登録 **オプション** であり、得られるものも意図的に狭く抑えられています。loader が読むファイルやディレクトリを宣言すれば、その loader が再実行される — それだけです。汎用のホットアップデート面（Vite の `handleHotUpdate` / `invalidate` や、loader の実行中に呼べる `addWatchFile()` など）は、上の一覧にある他のものとまったく同じ理由で、省かれる側に属します。
+
+マークダウンの拡張性は zfb のツリー **内部** に in-tree な Rust ビジター（TOC、外部リンク、CJK 処理など）として存在します。将来のマークダウン機能は JS プラグインポイントとして公開されるのではなく、エンジンに追加されます。これにより v1 のコントラクトは狭く保たれ、ビルドパイプラインは監査可能になります。
+
+## `preBuild(ctx)` と `postBuild(ctx)`
+
+- `preBuild` は `setup` の後、バンドラ／レンダラ／CSS／islands の作業の前に実行されます。下流のステージが見るファイルを生成するのに使います。
+- `postBuild` は `dist/` が完全に書き出された後（アダプタによるラッピングを含む）に実行されます。ディスク上に完全なツリーを必要とする仕上げのステップに使います。
+
+どちらのフックも `{ projectRoot, scratchDir, outDir, config, options, logger }` を受け取ります（`scratchDir` については [中間ファイル用のスクラッチ領域](#中間ファイル用のスクラッチ領域) を参照してください）。`postBuild` はさらに `ctx.routes` — ビルドの完全なルートマニフェスト — を受け取ります。完全な形については [`ZfbBuildHookContext`](https://github.com/Takazudo/zudo-front-builder/blob/main/packages/zfb/src/plugins.ts) を参照してください。
+
+### `ctx.routes` — ルートマニフェスト（postBuild のみ）
+
+`postBuild` プラグインは、ビルドが生成したすべての URL を記述する `ctx.routes` オブジェクトを受け取ります。このフィールドは `preBuild` 中は **存在しません（`undefined`）** — マニフェストはレンダリングが完了するまで利用できません。
+
+```ts
+interface ZfbRouteManifest {
+  routes: ZfbRouteEntry[];
+}
+
+interface ZfbRouteEntry {
+  url: string;         // emitted URL path, e.g. "/blog/hello/"
+  output: string;      // path under outDir, e.g. "blog/hello/index.html"
+  extension: string;   // file extension: "html", "xml", "rss", "txt", "json", …
+  source: string;      // source page module, e.g. "pages/blog/[slug].tsx"
+  prerender: boolean;  // true = SSG (written to disk under outDir);
+                       // false = SSR (no on-disk artifact, served by the adapter)
+  params?: Record<string, string | string[]>; // absent for static routes;
+                       // dynamic params are strings, catchall params are string[]
+}
+```
+
+ルートは、実行をまたいでバイト単位で安定した出力にするため `url` でソートされます。HTML 以外のルート（`sitemap.xml.tsx`、`feed.rss.tsx`、`llms.txt.tsx`）は、実際の拡張子と出力パスで現れます。
+
+マニフェストには SSG ルート（`prerender: true`）と SSR ルート（`prerender: false`）の **両方** が含まれます。SSR ルートはアダプタが提供する有効な実行時 URL ですが、`outDir` の下にディスク上のアーティファクトを持ちません。「ビルドがディスクに書き出した URL」を列挙するインデックス（sitemap.xml、search-index.json など）は、それらを表面化させないために `r.prerender !== false` でフィルタすべきです。
+
+### ディスク上アクセス — `dist/__zfb/routes.json`
+
+同じマニフェストは、すべての `zfb build` の終わりに `<outDir>/__zfb/routes.json` にも書き出されます（#347）。ディスク上のファイルはメモリ内の `ctx.routes` の形を 1 対 1 で反映します — 同じフィールド、同じ url ソート順 — ので、`pnpm build` に組み込まれた任意のスクリプト（兄弟の sitemap ジェネレータ、OGP インデクサ、検索シャードビルダ）は、zfb プラグインを書かずにマニフェストを読めます。
+
+```json
+{
+  "routes": [
+    { "url": "/", "output": "index.html", "extension": "html",
+      "source": "pages/index.tsx", "prerender": true },
+    { "url": "/blog/hello/", "output": "blog/hello/index.html",
+      "extension": "html", "source": "pages/blog/[slug].tsx",
+      "prerender": true, "params": { "slug": "hello" } }
+  ]
+}
+```
+
+プラグインの `ctx.routes` とディスク上の `routes.json` は、同じデータに対する 2 つのアクセス形状であって、2 つのコントラクトではありません。deploy 前に `dist/` から出荷アセット以外をすべて剥ぎ取るプロジェクトでは、`zfb.config.ts` で `emitRoutesManifest: false` を設定してオプトアウトできます。
+
+### 実践例: `postBuild` で `sitemap.xml` を生成する
+
+ビルドが生成したすべての HTML ルートから `sitemap.xml` を書き出すプラグインです。フィルタは `extension === "html"`（`.xml` / `.rss` / `.txt` ルートをスキップ）と `prerender !== false`（ディスク上のアーティファクトを持たない SSR ルートをスキップ）を組み合わせています。`siteUrl` は `ctx.options` から取得します — この plugin の `zfb.config.ts` 内の `options` エントリからそのままコピーされる、プラグイン固有のブロックです。これにより、ソースを編集しなくても同じプラグインモジュールをプロジェクトをまたいで使い回せます。
+
+```ts
+// plugins/sitemap.ts
+import { definePlugin } from "@takazudo/zfb/plugins";
+import { writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+export default definePlugin({
+  name: "sitemap",
+  postBuild({ outDir, routes, options }) {
+    if (!routes) return; // guard: absent on preBuild
+    const siteUrl = options.siteUrl as string;
+    const htmlRoutes = routes.routes.filter(
+      (r) => r.extension === "html" && r.prerender !== false,
+    );
+    const xml = [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">',
+      ...htmlRoutes.map(
+        (r) => `  <url><loc>${siteUrl}${r.url}</loc></url>`,
+      ),
+      "</urlset>",
+    ].join("\n");
+    writeFileSync(join(outDir, "sitemap.xml"), xml, "utf-8");
+  },
+});
+```
+
+```ts
+// zfb.config.ts
+import { defineConfig } from "zfb/config";
+
+export default defineConfig({
+  plugins: [
+    { name: "./plugins/sitemap.ts", options: { siteUrl: "https://example.com" } },
+  ],
+});
+```
+
+`options` はこの `PluginConfig` エントリからそのままコピーされ、`setup`、`preBuild`、`postBuild` のすべてのフックに `ctx.options` として渡されます。型は付いていない（`Record<string, unknown>`）ので、上記のように読み出すフィールドはキャストするか検証してください。
+
+このプラグインは `dist/` が完全に書き出された後に実行されます。生成された HTML ページの隣に作るファイルは、本番では静的アセットとして提供されます。
+
+## `devMiddleware(ctx)`
+
+v1 から変更ありません。`ctx.register(path, handler)` で 1 つ以上の HTTP ハンドラを登録します。ハンドラは `{ status, headers, body }` を返します（または `undefined` を返すと zfb 組み込みの dev ルートにフォールスルーします）。
+
+形については [`ZfbDevMiddlewareContext`](https://github.com/Takazudo/zudo-front-builder/blob/main/packages/zfb/src/plugins.ts) を参照してください。
+
+### リクエストとレスポンスの契約
+
+`ctx.register(path, handler)` は、URL パスの **プレフィックス** ごとに 1 つのハンドラをインストールします。`/doc-history` への登録は `/doc-history` と `/doc-history/foo` にマッチしますが、`/doc-historyx` にはマッチしません — これは単純な文字列プレフィックスではなく、境界を意識したプレフィックスマッチです。同じ `path` で `register` を 2 回呼び出すと、以前登録したハンドラを **上書き** します。同じパスに 2 つのハンドラを積み重ねる方法はありません。
+
+ハンドラはリクエストを受け取ります。
+
+```ts
+interface ZfbDevMiddlewareRequest {
+  method: string;
+  url: string;
+  headers: Record<string, string>; // lower-cased header names -> first value
+  body?: string;                    // absent for GET/HEAD; UTF-8 only (no binary in v1)
+}
+```
+
+そして（`undefined` を返すと、page cache や `/__zfb/livereload.js` など zfb 組み込みの dev ルートにフォールスルーします）レスポンスを返します。
+
+```ts
+interface ZfbDevMiddlewareResponse {
+  status: number;
+  headers?: Record<string, string>;
+  body?: string;
+  bodyEncoding?: "utf8" | "base64"; // set "base64" to return binary content
+}
+```
+
+`body` はデフォルトで UTF-8 文字列です。バイナリペイロードを返すには `bodyEncoding: "base64"` を設定して base64 エンコードしてください。この契約は `previewMiddleware` が使うものと同じです — 次で説明します。
+
+## `previewMiddleware(ctx)`
+
+`devMiddleware` の `zfb preview`（静的モード）版です（#1542、epic #1541 Preview Parity）。形も、`ctx.register(path, handler)` の呼び出しも、[リクエストとレスポンスの契約](#devmiddleware-ctx-リクエストとレスポンスの契約)も同じですが、**モードごとに個別のオプトイン** です。`devMiddleware` しか定義していないプラグインは `zfb preview` の下ではリクエスト時ハンドラを一切持たず、その逆も同様です。両方のモードで使えるようにしたいときは、同じハンドラを両方のフックに登録してください。
+
+```ts
+// plugins/api-echo.ts
+import { definePlugin } from "@takazudo/zfb/plugins";
+
+function echo({ method, url }: { method: string; url: string }) {
+  return { status: 200, body: `${method} ${url}` };
+}
+
+export default definePlugin({
+  name: "api-echo",
+  devMiddleware({ register }) {
+    register("/api/echo", echo);
+  },
+  previewMiddleware({ register }) {
+    register("/api/echo", echo);
+  },
+});
+```
+
+`devMiddleware` との違いは 2 点です。
+
+- **`preBuild` がない。** `setup` は `"preview"` の下でも実行されます（前述）が、preview は再ビルドを行わないため、それに先行すべき `preBuild`/`postBuild` のステップがありません。
+- **静的モード専用。** `previewMiddleware` は、`zfb preview` がプロジェクト自身の静的ルーター（`adapter: "none"`／省略）を配信するときに実行されます。アダプタモードでは `wrangler dev` がサイト全体を直接配信します — zfb はそこでは自身のルーターを一切起動しないため、`previewMiddleware` の登録は単に実行されません。プロジェクトにプラグインが設定されていてアダプタモードが有効な場合、`zfb preview` は起動時に一度だけ警告します。
+
+`previewMiddleware` は、`devMiddleware` が `zfb dev` で `public/_redirects` より優先されるのとまったく同じように、同じ URL に対して `public/_redirects` より優先されます — [Static Assets — `_redirects`](../styles-assets/static-assets.mdx#_redirects-—-リダイレクト／リライトルール) を参照してください。
+
+形については [`ZfbPreviewMiddlewareContext`](https://github.com/Takazudo/zudo-front-builder/blob/main/packages/zfb/src/plugins.ts) を参照してください。
+
+## 実践例: `virtual:metadata-db`
+
+メタデータを返す仮想モジュールを使う場合は、ローダーが列挙するディレクトリを `watchDirectories` に登録してください。[ディレクトリの監視](#setup-—-仮想モジュール、エイリアス、注入ルート、client-entry-の登録-ディレクトリの監視) に例があります。zfb のコンテンツコレクションのメタデータだけが必要なら、ページで [`ctx.content.list()`](../../api/get-collection.mdx) を使えます。
+
+## 衝突検出のまとめ
+
+setup の登録が衝突しているか無効な場合、zfb は以下のいずれかのエラーで build / dev を中断します。
+
+- `AliasConflict` — 同じ `from`、異なる `to`。
+- `VirtualModuleConflict` — 同じ specifier、異なるプラグイン。
+- `InjectRouteConflict` — 同じ URL パターン、異なるプラグイン。
+- `ClientEntryConflict` — 同じ導出 client-entry 名、異なる entrypoint。
+- `InvalidClientEntry` — `addClientEntry` のパスが有効な `*.client.{ts,tsx,js,jsx}` entry ではない。
+- `InvalidWatchDirectory` — `addVirtualModule` の `watchDirectories` のエントリがプラグインホストの検査を通ったものの、glob をコンパイルできない（閉じていない `[` などの構文エラー）。存在しない・相対・ディレクトリでないパス、空の `include`、上記のパターン規則への違反は、それより先にホストが `setup` のエラーとして例外にします。
+
+## 必要ないとき — レシピを書く
+
+生成済みのファイルだけで完結する処理は、独立したスクリプトとして `pnpm build` の後に実行できます。検索インデックスや OGP 画像などがその例です。
+
+## 関連項目
+
+- [`defineConfig`](../../api/define-config.mdx) — `plugins: [{ name: "...", options: {...} }]` の配線。
+- [ビルドパイプライン](../../architecture/build-pipeline.mdx) — 各フックが全体の流れのどこに位置するか。
+- [CLI リファレンス — スクラッチディレクトリ](../../api/cli.mdx#スクラッチディレクトリ) — 同時に実行するコマンドに別々のスクラッチディレクトリを使う方法と、そのときの `ctx.scratchDir` の場所。
+- [CLI リファレンス — `zfb preview`](../../api/cli.mdx#zfb-preview) — `previewMiddleware` と `_redirects` が静的 preview のリクエストパイプラインにどう組み込まれるか。
+- [Static Assets — `_redirects`](../styles-assets/static-assets.mdx#_redirects-—-リダイレクト／リライトルール) — `previewMiddleware` が優先されるリダイレクト／リライトルール。

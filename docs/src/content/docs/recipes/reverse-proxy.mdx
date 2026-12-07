@@ -324,7 +324,7 @@ Wrangler dev after building when checking the SSR proxy path.
 The underlying reason is that `zfb dev` runs `prerender = false` **render code** through
 its embedded V8 isolate but exposes no Worker bindings at all, so `getCloudflareContext()`
 throws under it — there is no Cloudflare request scope to read. See
-[dev-prod parity for `prerender = false`](../guides/ssr-and-cloudflare-bindings.mdx#dev-prod-parity-for-prerender-false).
+[dev-prod parity for `prerender = false`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#dev-prod-parity-for-prerender-false).
 
 To exercise the proxy against a local Worker, build first and run Wrangler directly:
 
@@ -357,10 +357,10 @@ domain. Point it anywhere: `pnpm smoke http://127.0.0.1:8788`.
 - [SSR on a Worker (adapter mode)](../architecture/ssr-on-a-worker.mdx) — what `dist/_worker.js`
   contains, how requests are dispatched, and the `AsyncLocalStorage` mechanism behind
   `getCloudflareContext()`.
-- [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx) — the hands-on
+- [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — the hands-on
   setup guide: adapter install, `wrangler.toml`, and the local development loop.
-- [Dynamic Routes](../architecture/dynamic-routes.mdx) — the `paths()` contract this route gets
+- [Dynamic Routes](../build-with-zfb/pages-routes/dynamic-routes.mdx) — the `paths()` contract this route gets
   to skip, and what catchall segments mean for a prerendered page.
-- [Static Assets](../architecture/static-assets.mdx) — how `public/` and the emitted `dist/`
+- [Static Assets](../build-with-zfb/styles-assets/static-assets.mdx) — how `public/` and the emitted `dist/`
   relate to the asset layer sitting in front of this Worker.
-- [Examples](../guides/examples.mdx) — the index of every standalone zfb example repository.
+- [Examples](./examples.mdx) — the index of every standalone zfb example repository.

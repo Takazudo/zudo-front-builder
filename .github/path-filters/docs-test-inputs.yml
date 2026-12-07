@@ -4,4 +4,4 @@
 inputs:
   # tests/sdk-alias-consumer/run.mjs (health.yml) builds this page's fenced
   # tsx recipes in a packed consumer.
-  - "docs/src/content/docs/architecture/mdx-components.mdx"
+  - "docs/src/content/docs/build-with-zfb/components-interactivity/mdx-components.mdx"

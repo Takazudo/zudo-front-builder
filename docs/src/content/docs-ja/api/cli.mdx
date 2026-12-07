@@ -42,7 +42,7 @@ zfb new <name> [--template <template>]
 zfb は 2 つのテンプレートを同梱しており、どちらもコンパイル時に `crates/zfb/templates/` からバイナリに焼き込まれています。
 
 - `basic-blog`（デフォルト）— `package.json` を備えたフル機能のブログスキャフォールド。pnpm が `PATH` にある場合、`zfb new` は自動的に `pnpm install` を実行します。
-- `node-free` — `package.json` を同梱せず、スキャフォールド後の `pnpm install` ステップも完全にスキップします。`PATH` に Node / pnpm がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../architecture/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
+- `node-free` — `package.json` を同梱せず、スキャフォールド後の `pnpm install` ステップも完全にスキップします。`PATH` に Node / pnpm がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
 
 ### 例
 
@@ -355,7 +355,7 @@ zfb preview [--port <port>] [--host [<host>]] [--outdir <dir>]
             [--scratch-dir <path>]
 ```
 
-静的モード（アダプタなし、または `adapter: "none"`）では、`zfb preview` は `zfb dev` と同じ2つのリクエスト時レイヤーを、通常の静的ファイル配信より前段で実行します: プラグインの `previewMiddleware` 登録、続いて `public/_redirects`（[Static Assets — `_redirects`](../architecture/static-assets.mdx#_redirects-—-リダイレクト／リライトルール) を参照）。同じ URL に対してプラグインが `_redirects` のルールより常に優先されます。
+静的モード（アダプタなし、または `adapter: "none"`）では、`zfb preview` は `zfb dev` と同じ2つのリクエスト時レイヤーを、通常の静的ファイル配信より前段で実行します: プラグインの `previewMiddleware` 登録、続いて `public/_redirects`（[Static Assets — `_redirects`](../build-with-zfb/styles-assets/static-assets.mdx#_redirects-—-リダイレクト／リライトルール) を参照）。同じ URL に対してプラグインが `_redirects` のルールより常に優先されます。
 
 `_redirects` のマッチャーに到達するのは `GET`/`HEAD` リクエストのみです — これは実際の Workers Static Assets がアセット層（したがって `_redirects`）をこの2つのメソッドに対してしかプローブしない挙動を反映しています。それ以外のメソッドはプラグインハンドラ（すべてのメソッドを受け付けます）に到達するか、405 になります。`GET /old-page` に対して発火するはずのルールが `POST /old-page` では決して発火しません。
 
@@ -367,7 +367,7 @@ zfb preview [--port <port>] [--host [<host>]] [--outdir <dir>]
 
 </Note>
 
-`zfb.config.json` の `adapter` フィールドがサポート対象のアダプタ（例: `@takazudo/zfb-adapter-cloudflare`）を指定している場合、`zfb preview` は zfb 自身の静的サーバーではなく `wrangler dev` に処理を引き渡します。この場合、`--outdir` または config の `outDir` から選ばれた出力ディレクトリは、存在するかを事前確認するだけになります。実際に何を配信するかは wrangler 自身の設定が制御するためです。[SSR と Cloudflare バインディング](../guides/ssr-and-cloudflare-bindings.mdx) を参照してください。
+`zfb.config.json` の `adapter` フィールドがサポート対象のアダプタ（例: `@takazudo/zfb-adapter-cloudflare`）を指定している場合、`zfb preview` は zfb 自身の静的サーバーではなく `wrangler dev` に処理を引き渡します。この場合、`--outdir` または config の `outDir` から選ばれた出力ディレクトリは、存在するかを事前確認するだけになります。実際に何を配信するかは wrangler 自身の設定が制御するためです。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
 
 アダプタの preview は、処理を引き渡す前に `pnpm exec wrangler --version` の事前チェックを実行し、zfb がテスト済みのベースラインを **最小サポートバージョン** として扱います。それより古い wrangler はアップグレード案内とともに中断しますが、同じかそれより新しいものは続行します（新しいバージョンでは情報行を、未テストのメジャーバージョンでは警告を出力します）。`ZFB_SKIP_WRANGLER_VERSION_CHECK=1` は、一時的な escape hatch としてのみ設定してください（例: wrangler のバージョン出力形式が変わった場合）。
 
@@ -514,7 +514,7 @@ zfb はスクラッチディレクトリを削除せず、古いものを自動�
 | `dev-pages/`、`dev-assets/` | `zfb dev`。 |
 | `graph.bin` | `zfb dev`（永続化された依存グラフ。デフォルトレイアウトでは `.zfb/graph.bin` に置かれます）。 |
 | `watcher-liveness-probe/` | `zfb dev`。 |
-| `plugins/` | `ctx.scratchDir` を通じてプラグインが書き込みます。zfb 自身は作成しません。[プラグイン](../architecture/plugins.mdx#中間ファイル用のスクラッチ領域) を参照してください。 |
+| `plugins/` | `ctx.scratchDir` を通じてプラグインが書き込みます。zfb 自身は作成しません。[プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx#中間ファイル用のスクラッチ領域) を参照してください。 |
 
 `zfb check` と `zfb preview` は、スクラッチディレクトリに zfb 自身のファイルを何も書き込みません。検証してロックするだけです。ただし `zfb preview` で動くプラグインも `ctx.scratchDir` を受け取るため、そこに書き込むことはあります。
 
@@ -542,7 +542,7 @@ scratch dir in use (<scratch>): ignoring prebuilt <outDir> — no dist/ fallback
 - **もともとプロセスごとに分かれている一時ファイル。** プロジェクトルートに置かれるバンドラーのエントリ、tsconfig、仮想モジュールの一時ファイル、shadow セッション、設定ローダーの一時ディレクトリは、プロセスごとに一意の名前が付くため衝突しません。
 - **ユーザーの tsconfig が出力する `.tsbuildinfo`。** tsconfig で `incremental` や `composite` を有効にしている場合、`zfb check` は設定を変えずに `tsc` を実行するため、tsc は tsconfig の指定どおりの場所にこのファイルを書き込みます。
 - **`.zfb/` ステージングディレクトリ。** プロジェクトのコードがここからインポートするため、移動できません。
-- **プラグインが独自に持つディレクトリ。** プロジェクトルートにある自前のディレクトリ（たとえば `.zudo-doc/`）に書き込むプラグインは、同時に実行するコマンドの間でそれを共有したままです。プラグインまで分離するには、プラグイン側が `ctx.scratchDir` を使うように対応する必要があります。[プラグイン](../architecture/plugins.mdx#中間ファイル用のスクラッチ領域) を参照してください。
+- **プラグインが独自に持つディレクトリ。** プロジェクトルートにある自前のディレクトリ（たとえば `.zudo-doc/`）に書き込むプラグインは、同時に実行するコマンドの間でそれを共有したままです。プラグインまで分離するには、プラグイン側が `ctx.scratchDir` を使うように対応する必要があります。[プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx#中間ファイル用のスクラッチ領域) を参照してください。
 
 ## 呼び出し単位の define
 

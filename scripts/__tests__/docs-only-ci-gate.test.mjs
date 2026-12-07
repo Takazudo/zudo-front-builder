@@ -56,7 +56,9 @@ describe("docs-only path filter", () => {
       expect(pattern).not.toContain("tests");
       expect(pattern).not.toContain("fixtures");
     }
-    expect(testInputs.inputs).toContain("docs/src/content/docs/architecture/mdx-components.mdx");
+    expect(testInputs.inputs).toContain(
+      "docs/src/content/docs/build-with-zfb/components-interactivity/mdx-components.mdx",
+    );
   });
 });
 

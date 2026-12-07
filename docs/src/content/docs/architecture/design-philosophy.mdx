@@ -90,7 +90,7 @@ with no legitimate reason to deviate?"
 
 **The narrow plugin API zfb ships today** — the five lifecycle hooks, virtual
 modules, import aliases, injected routes, and client entries documented in
-[Plugins](./plugins.mdx) — is exactly that narrow exception. The `setup`
+[Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx) — is exactly that narrow exception. The `setup`
 hook's virtual module, alias, injected-route, and client-entry registrations,
 the `preBuild` / `postBuild` file-generation hooks, and the `devMiddleware` /
 `previewMiddleware` handlers cover patterns that are structurally inseparable from the build pipeline: things a consumer
@@ -130,7 +130,7 @@ If you have a Markdown feature that does not clear the bar, the recipe path
 is the right answer. Write the visitor in-tree for your project.
 
 See [Markdown Features](../markdown-features/index.mdx) for the full opt-in catalog
-and [Extending the Markdown Pipeline](../guides/extending-the-markdown-pipeline.mdx)
+and [Extending the Markdown Pipeline](./extending-the-markdown-pipeline.mdx)
 for the in-tree visitor path.
 
 ## Where to go next
@@ -138,7 +138,7 @@ for the in-tree visitor path.
 - [Engine vs Framework](./engine-vs-framework.mdx) — the current surfaces
   zfb provides, and the line between engine and framework concerns.
 - [Markdown Features](../markdown-features/index.mdx) — the opt-in extras catalog.
-- [Plugins](./plugins.mdx) — the narrow exception: the five lifecycle hooks
+- [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx) — the narrow exception: the five lifecycle hooks
   and what they do and do not cover.
 - [Choosing zfb](./choosing-zfb.mdx) — when the narrow-on-purpose tradeoff
   is the right call for your project, and when it is not.

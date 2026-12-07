@@ -4,6 +4,17 @@ description: プロジェクトの作成から開発、型とコンテンツの�
 sidebar_position: 1
 ---
 
-プロジェクトの作成から開発、型とコンテンツのチェック、ビルド、プレビューまで。
+すでにあるプロジェクトでは、いまの段階に合うコマンドを選びます。コマンドが違えば、見られるものも違います。
 
-<CategoryNav categories={["getting-started/your-first-site","api/cli","guides/troubleshooting"]} />
+| 必要なこと | 実行するコマンド | 結果 |
+| --- | --- | --- |
+| 保存するたびに再読み込みするローカルサーバー | `zfb dev` | プロジェクトからページを配信します。既定は `http://localhost:3000` です。これは本番の出力ではありません。 |
+| TypeScript とコレクションのフロントマターの検査 | `zfb check` | 1 回の実行で `tsc` と、各コレクションエントリの JSON Schema 検証を行います。`zfb build` はフロントマターを検証しないため、欠けた `title` や `date` はここで見つかります。 |
+| ホストが配信するファイル | `zfb build` | 静的な HTML とアセットが、設定された出力先に書かれます。既定は `dist/` です。build はサーバーを起動せず、`--port` はありません。 |
+| そのファイルを HTTP で確認する | `zfb preview` | 同じ出力ディレクトリを配信します。`--port` は設定の `port` より優先され、どちらも無ければ `4321` です。 |
+
+[最初のサイト](../getting-started/your-first-site.mdx)は、新規プロジェクトをスキャフォールドからプレビューまで進める手順です。Node なしのバイナリも含み、公開手順へリンクしています。[CLI](../api/cli.mdx)は各コマンドのフラグです。出力のアップロードとサブパスの `base` は[デプロイと組み込み](./deployment/index.mdx)です。`zfb deploy` コマンドはありません。
+
+コマンドが失敗したときのメッセージ索引は[トラブルシューティング](./extensions-troubleshooting/troubleshooting.mdx)です。その記事の所属は拡張とトラブルシューティングだけです。この章はそこへ案内するだけです。
+
+<CategoryNav categories={["getting-started/your-first-site","api/cli"]} />
