@@ -1,0 +1,62 @@
+---
+title: Markdown のカスタマイズ
+description: zfb が Markdown をどうレンダリングするか、そしてパイプラインを設定・拡張する方法
+sidebar_position: 3
+---
+
+zfb の Markdown パイプラインは `zfb-content` という Rust クレートにあります。各ファイルをパースし、visitor のチェーン（常時オンの Core に加えて、有効化した Opt-in 機能）を実行し、コードブロックを syntect でサーバーサイドにハイライトし、各エントリを生の `body` 文字列とすぐにレンダリングできる `Content` コンポーネントの両方として返します。
+
+パイプラインが提供するものの全リスト — 常時オンの Core 機能、`zfb.config.ts` で有効化する Opt-in 機能、そして独自の visitor を in-tree で追加する方法 — については、[Markdown Features](/ja/docs/markdown-features/) カテゴリを参照してください。
+
+## ページ内で Markdown をレンダリングする
+
+標準的なパターンは、`paths()` でエントリーのメタデータを列挙し、マッチしたエントリーを `getStaticProps()` で準備して、その `Content` コンポーネントをレンダリングすることです。
+
+```tsx
+import type { EntryMeta, PathsContext, PreparedEntry, StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog");
+  return posts.map((post) => ({
+    params: { slug: post.id },
+    props: { post },
+  }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta };
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
+
+export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
+  return (
+    <article class="prose">
+      <prepared.Content />
+    </article>
+  );
+}
+```
+
+`prepared.Content` は、zfb が Markdown から準備する同期コンポーネントです。syntect でハイライトされたコードブロックや、登録済みの独自ディレクティブを含む、MDX を意識した出力をレンダリングします。生の Markdown ソースだけが必要な場合（たとえば要約を計算したり RSS ジェネレーターに渡したりする場合）は、代わりに `ctx.content.readSource(post.ref)` を呼び出してその `body` を使ってください。ドキュメントを準備せずにテキストだけを読み取ります。
+
+## 拡張ポイント
+
+`zfb.config` の `plugins: []` フィールドは、ビルドオーケストレーション用のプラグインシステムです。登録された各プラグインは 5 つのオプションフックを公開します — `setup`、`preBuild`、`postBuild`、`devMiddleware`、`previewMiddleware` — それぞれ、起動時のインポートエイリアスや仮想モジュールの登録（`setup`）、ビルドと並行した追加ファイルの出力（`preBuild`）、ビルド後の検証の実行（`postBuild`）、開発サーバーまたは静的 preview サーバーへのルート追加（`devMiddleware` / `previewMiddleware`）といったタスクのためのものです。これらのプラグインは Markdown のレンダリングには**関与しません**。パースと visitor チェーンは Rust エンジンの内部で実行され、npm でインストールされたプラグインへコールバックすることはありません。
+
+Markdown パイプラインのカスタマイズは、エンジン側で `MdastVisitor` /
+`HastVisitor` 実装として in-tree に存在します。[Extending the Markdown Pipeline](../../architecture/extending-the-markdown-pipeline.mdx) を参照してください。
+
+<Tip>
+
+  迷ったら、body をレンダリングしてスタイルを当ててください。「Markdown をカスタマイズしたい」という要望のほとんどは、結局のところ CSS で解決できるスタイリングの問題です。
+
+</Tip>
+
+## 関連項目
+
+- [Markdown Features](/ja/docs/markdown-features/) — Core と Opt-in
+  機能の完全なカタログ。
+- [Custom Directives](../extensions-troubleshooting/custom-directives.mdx) — `DirectiveRegistry`
+  に新しいディレクティブ名を登録する。Rust 不要。
+- [Extending the Markdown Pipeline](../../architecture/extending-the-markdown-pipeline.mdx) —
+  Rust の visitor を書いてエンジンに組み込む。

@@ -1,0 +1,286 @@
+---
+title: Markdown パイプラインの拡張
+description: zfb の Markdown / MDX パイプラインに新しい機能を追加する方法 — ディレクティブで足りるとき、Rust の visitor を書くとき、AST コンバーター自体に新しいアームが必要なとき
+sidebar_position: 25.5
+---
+
+<Info title="このページで扱う内容">
+
+`zfb-content` の Markdown パイプラインをエンジン側で拡張するための面（サーフェス）です。新しい構文レベルの機能 — admonition のバリエーション、見出しの書き換え、独自のコードブロック処理、リンクリゾルバなど — を追加したいとき、それをどこに置き、どう組み込むかをこのページで説明します。
+
+</Info>
+
+Markdown / MDX を HTML に変換するパイプラインは
+`crates/zfb-content` にあります。これはプラグイン的な構造になっています。すなわち、mdast にパースし、mdast visitor を実行し、hast に変換し、hast visitor を実行し、シリアライズする、という流れです。ランタイム / ユーザーランドのプラグインローダーは存在せず、すべての visitor はバイナリにコンパイルされます。ただし、新しい visitor を in-tree で追加するための面は小さく安定しており、「新しい Markdown 機能がほしい」という変更のほとんどはここに収まります。
+
+機能が単に新しいディレクティブ名（`:::callout`、
+`::youtube`、`:badge`）であれば、このページは不要です。ディレクティブレジストリが処理してくれるため、一行の
+`register` 呼び出し以上に Rust へ手を入れる必要はありません。そのパスについては [Custom Directives](../build-with-zfb/extensions-troubleshooting/custom-directives.mdx)
+を参照してください。
+
+## 判断: ディレクティブ、visitor、それとも AST アーム
+
+| やりたいこと | パス | 置き場所 |
+|---|---|---|
+| JSX コンポーネントにコンパイルされる `:::name` / `::name` / `:name` 構文を追加する | ディレクティブを登録する | `Pipeline::with_defaults` + `DirectiveRegistry`（[Custom Directives](../build-with-zfb/extensions-troubleshooting/custom-directives.mdx)） |
+| 既存の AST ノードを書き換える（見出しのスラッグ化、コードブロックのラップ、`<img>` の JSX マーカーへの置き換え、リンクの正規化） | visitor を書く | `crates/zfb-content/src/plugins/` 配下の新規ファイル |
+| markdown-rs はパースするが zfb が現状捨てている Markdown 構文を表面化する（定義と参照スタイルのリンク・画像） | AST コンバーターを拡張する | `crates/zfb-content/src/pipeline.rs` の `mdast_to_hast` |
+| markdown-rs がパースできない、まったく新しい Markdown 構文を追加する | 対象外 | `markdown` クレートへのアップストリーム変更、その後 zfb のコンバーターアーム |
+
+ほとんどの貢献は 2 行目 — 新しい visitor — に収まります。
+
+## 2 段階パイプライン
+
+パイプラインは、2 つの異なる AST に対して 2 つの異なるパスを実行します。
+
+1. markdown-rs と MDX を意識したオプションを使って、入力を mdast（`markdown::mdast::Node`）に**パース**します。
+2. **mdast visitor** — `MdastVisitor` 実装が markdown
+   AST をその場で書き換えます。一部の変換は HTML 構造が存在する前にしか意味をなさないため、最初に実行されます。デフォルトの mdast visitor は、GFM autolink literal が有効なときの `CjkAutolinkBoundaryPlugin` と `CjkFriendlyPlugin` です。`TranscludePlugin`、`CodeTabsPlugin`、`GithubAlertsPlugin`、`ReadingTimePlugin`、`RubyPlugin`、`DirectiveRegistry` などの設定済み extras は、機能フラグが有効なときにこのフェーズへ挿入されます。ディレクティブレジストリは、`:::name` / `:::` で区切られた段落の並びを単一の MDX JSX 要素に畳み込みますが、これは `<p>` タグが現れた後よりも mdast 上のほうがはるかに扱いやすいからです。
+3. `mdast_to_hast` を介して mdast → hast に**変換**します。hast は zfb の最小限の
+   HTML AST（`HastNode`）です。
+4. **hast visitor** — `HastVisitor` 実装が HTML AST
+   をその場で書き換えます。HTML 要素構造を対象とする書き換え（見出しアンカー、`<figure>`
+   ラッパー、`<img>` → JSX マーカー、シンタックスハイライト）のほとんどはここにあります。
+5. `zfb_content::serializer` で hast を HTML 文字列に**シリアライズ**します。
+
+操作対象に合った段階を選んでください。経験則として、元の
+Markdown 構造（ディレクティブ、段落の並び、特定のリンク参照スタイル）を見る必要があるなら
+mdast を、HTML 要素構造（`<pre>`、見出しレベル、width 属性を持つ
+`<img>`）を見る必要があるなら hast を使います。
+
+## visitor トレイトの形
+
+visitor トレイトは `zfb-md-ast` クレートにあり、ローカル呼び出し元向けに `zfb_content::pipeline` から再エクスポートされています。どちらのトレイトも意図的に小さく作られています。context-free な変換では `visit` を実装し、プラグインが `BuildContext` からソースパス、プロジェクトルート、diagnostics、heading registry を必要とする場合だけ `visit_with_context` を override してください。
+
+```rust
+pub trait MdastVisitor {
+    fn visit(&mut self, node: &mut MdastNode);
+
+    fn visit_with_context(&mut self, node: &mut MdastNode, _ctx: &mut BuildContext<'_>) {
+        self.visit(node);
+    }
+}
+
+pub trait HastVisitor {
+    fn visit(&mut self, node: &mut HastNode);
+
+    fn visit_with_context(&mut self, node: &mut HastNode, _ctx: &mut BuildContext<'_>) {
+        self.visit(node);
+    }
+}
+```
+
+パイプラインは `visit` をルートノードに対して厳密に一度だけ呼び出します。
+再帰は visitor の責任であり、自動的なウォークはありません。
+典型的な hast visitor は次のようになります。
+
+```rust
+use zfb_md_ast::{HastNode, HastVisitor};
+
+pub struct MyPlugin;
+
+impl HastVisitor for MyPlugin {
+    fn visit(&mut self, node: &mut HastNode) {
+        match node {
+            HastNode::Root { children }
+            | HastNode::Element { children, .. } => {
+                for child in children {
+                    // mutate `child` here, then recurse
+                    self.visit(child);
+                }
+            }
+            _ => {}
+        }
+    }
+}
+```
+
+visitor は状態を持つことができます（ドキュメントごとのスラッグカウンタ、設定オプション、共有リソースへの参照など）。`HeadingLinksPlugin` は
+github-slugger 相当の重複排除のために `HashMap<String, usize>` を保持し、`SyntectPlugin`
+は `Arc<Highlighter>` を保持して、ビルド内のすべてのコードブロックでシンタックステーマを共有します。
+
+## Core にするか Opt-in 機能にするか
+
+どちらも Rust の visitor として存在しますが、どこに組み込むかは、何人の消費者がその機能を必要とするかによって決まります。
+
+**Core（`Pipeline::with_defaults` に組み込む）** にするのは、その動作が普遍的なとき
+です。つまり、すべてのコンテンツコレクション消費者が同じ形で必要とし、オプトアウトする正当な理由がないときです。例: `CjkFriendlyPlugin`、`HeadingLinksPlugin`、`CodeTitlePlugin`、`SyntectPlugin`。
+
+**Opt-in（`Pipeline::with_defaults_and_features` に組み込む）** にするのは、その
+機能が価値はあるものの普遍的には必要とされないとき、あるいはプロジェクト固有の設定（ソースマップ、フィーチャーフラグ、独自オプション）を必要とするときです。例: `zfb-md-extras` の 12 個すべての機能。
+
+昇格のしきい値は [3 消費者ルール](./design-philosophy.mdx)に従います。
+すなわち、同じパターンが 3 つの異なる zfb 消費者プロジェクトで手書きされるまでは抽出しないということです。1 つのプロジェクトの利便性はレシピにすぎません。
+
+## ファイルの置き場所
+
+Core プラグインは `crates/zfb-content/src/plugins/` 配下に、Opt-in
+機能は `crates/zfb-md-extras/src/` 配下に置きます。慣例として、機能ごとに 1 ファイルです。
+
+```
+crates/zfb-content/src/plugins/
+├── cjk_autolink.rs
+├── cjk_friendly.rs
+├── code_title.rs
+├── directives.rs
+├── external_links.rs
+├── hard_breaks.rs
+├── heading_links.rs
+├── mermaid.rs
+├── resolve_links.rs
+├── strip_md_ext.rs
+├── syntect_plugin.rs
+├── toc.rs                  # heading-marker TOC (wired via features)
+└── util/
+
+crates/zfb-md-extras/src/
+├── code_enrichment.rs
+├── code_tabs.rs
+├── github_alerts.rs
+├── heading_marker_toc.rs
+├── image_dimensions.rs
+├── link_validation.rs
+├── mermaid.rs
+├── reading_time.rs
+├── ruby.rs
+├── toc_export.rs
+└── transclude.rs
+```
+
+Core プラグインの場合は、ファイルを追加し、`crates/zfb-content/src/plugins.rs`
+から再エクスポートします。
+
+```rust
+// in plugins.rs
+pub mod my_plugin;
+pub use my_plugin::MyPlugin;
+```
+
+Opt-in 機能の場合は、ファイルを追加し、対応する
+`MarkdownConfig::features` フラグでゲートしたうえで、`crates/zfb-md-extras/src/lib.rs`
+からその機能を公開します。
+
+テストは通常、プラグインと同じファイル内の `#[cfg(test)] mod tests {}` ブロックに置き、プラグインをまたぐ統合ケースは
+`crates/zfb-content/tests/` に置きます。既存の
+`tests/integration_pipeline.rs` がリファレンスとなる形です。
+
+## デフォルトパイプラインへの組み込み
+
+`Pipeline::with_defaults()` はプロジェクト全体のデフォルトプラグインチェーンです。
+ここに visitor を追加すると、デフォルトを使うすべての呼び出し元が自動的にそれを取り込みます。正しい段階に追加してください。
+
+```rust
+// in crates/zfb-content/src/pipeline.rs, inside the defaults builder
+let mut p = Self::with_resolved_gfm_constructs(resolved);
+
+// mdast phase
+if resolved.autolink_literal {
+    p.push_config_derived_mdast_visitor(Box::new(CjkAutolinkBoundaryPlugin::new()));
+}
+p.push_config_derived_mdast_visitor(Box::new(CjkFriendlyPlugin::new()));
+p.push_config_derived_mdast_visitor(Box::new(MyMdastPlugin::new())); // <-- new, if mdast
+
+// hast phase
+p.push_config_derived_hast_visitor(Box::new(HeadingLinksPlugin::new()));
+p.push_config_derived_hast_visitor(Box::new(CodeTitlePlugin::new()));
+p.push_config_derived_hast_visitor(Box::new(MyPlugin)); // <-- new
+p.push_config_derived_hast_visitor(Box::new(MermaidPlugin::new()));
+p.push_config_derived_hast_visitor(Box::new(SyntectPlugin::new(highlighter)));
+p
+```
+
+プラグインが opt-in の場合は、`with_defaults()` に**入れないで**ください。
+`Pipeline::with_defaults_and_features()` に組み込みます。これは `MarkdownFeatures`
+設定構造体を受け取り、フラグがセットされている visitor だけを追加します。`zfb-md-extras` の 12 個の機能はすべてこの方法で組み込まれています。
+`ResolveLinksPlugin` と `StripMdExtensionPlugin` は、単なるフィーチャーフラグではなくプロジェクト固有のソースマップを必要とするため、別途扱われます。
+
+## 順序が重要
+
+visitor の順序は**負荷を担う（load-bearing）**ものです。デフォルトの完全な根拠は
+`Pipeline::with_defaults_and_features` のドキュメントコメントに記載されていますが、最もよく問題になるルールは次のとおりです。
+
+- **`CjkAutolinkBoundaryPlugin` は GFM autolink literal が有効なとき、`CjkFriendlyPlugin` より前に実行されます。** CJK emphasis の再トークン化が周囲の text node を変える前に、過剰に取り込まれた bare URL を分割します。
+- **`CjkFriendlyPlugin` は mdast フェーズの早い段階で実行されます。** CJK 隣接の emphasis がトークン化されていることに依存する visitor は、その後に実行してください。
+- **`HeadingLinksPlugin` は hast フェーズで最初に実行されます。** 後で見出しを変更するものはすべて、スラッグ化された `id` 属性を見ることになります。
+  `TocPlugin` と `TocExportPlugin` はこれらの `id` 値に依存します。
+- **`CodeTitlePlugin` は `SyntectPlugin` より前に実行されます。** SyntectPlugin
+  は `<pre>` 要素全体を `HastNode::Raw` の HTML
+  フラグメントに置き換えます。これが起きると、`title="…"` を運ぶ `data-meta`
+  属性は構造化された AST としてはもう到達できなくなります。
+- **`MermaidPlugin` は `SyntectPlugin` より前に実行されます。** MermaidPlugin
+  は mermaid コードブロックに `data-mermaid="true"` のフラグを立て、SyntectPlugin
+  はそのフラグを使って、図のソースをシンタックスハイライトせずスキップします。
+- **`CodeEnrichmentPlugin` は `SyntectPlugin` の後に実行されます。** これは
+  syntect が出力する行ごとの `<span class="line">` 構造を後処理します。syntect がそれらの span を生成する前には実行できません。
+- **`ImageDimensionsPlugin`** は hast フェーズで `SyntectPlugin` より前に実行されます。
+  `<img>` 要素だけを扱い、見出し / コードブロックの visitor に対しては順序非依存です。
+- **`GithubAlertsPlugin` は mdast フェーズで実行されます**。directive registry
+  より前、mdast → hast 変換より前です。blockquote ノードを MDX JSX 要素へ書き換えます。
+- **`TranscludePlugin` は mdast フェーズで最初に実行されます。** 取り込まれた
+  コンテンツは、他のどの visitor が見るよりも前に AST にマージされなければなりません。
+
+新しいプラグインを挿入するときは、こう問いかけてください。後続のプラグインが消し去る要素の形を見る必要があるか? あるなら、そのプラグインより前に実行する。先行プラグインの書き換え結果（生成された `id`、合成された JSX 要素）が必要か? あるなら、その後に実行する。
+
+## 本当に新しい構文を追加する
+
+markdown-rs がパースする Markdown 構文の一部は、mdast → hast
+コンバーターによって現状**捨てられています**。`crates/zfb-content/src/pipeline.rs`
+の `mdast_to_hast` を見てください。
+
+```rust
+// 未対応入力でクラッシュしないよう空の Raw にフォールバックします。
+// 参照リンク・画像の定義、
+// 参照リンク・画像、ESM、frontmatter などが対象です。
+_ => HastNode::Raw(String::new()),
+```
+
+テーブル、脚注、`Math`、`InlineMath` のコンバーターは実装済みです。
+テーブルは列の配置を持つ table / head / body 構造を出力し、脚注は収集したモデルから
+参照・定義・戻りリンクを生成します。数式ノードはエスケープ済みソースを
+`code.language-math`（ブロック数式では `pre` の内側）に出力し、数式の組版はしません。
+コンバーター自体はパーサーの構文を有効にしないため、脚注や数式にはパーサー設定も必要です。
+数式の組版エンジンは別途統合するもので、このコンバーターの実装機能ではありません。
+
+参照スタイルのリンク・画像の定義と参照は、今もキャッチオールに落ちます。
+こうした未対応構文を実装するには、次の 2 つの変更が必要です。
+
+1. **match アーム**を `mdast_to_hast` に追加し、その mdast
+   バリアントを適切な `HastNode::Element`（パススルーの JSX/HTML なら
+   `Raw`）に変換します。既存のアームに倣い、子は
+   `convert_children` で処理し、属性は
+   `Vec<(String, String)>` として構築します。
+2. **`markdown::ParseOptions` の切り替えが必要な場合もあります**。その構文が拡張フラグを必要とするときです。現在の `Pipeline::with_mdx()` は
+   `markdown::ParseOptions::mdx()` を使っています。追加の `constructs.*`
+   フィールドを有効にしたカスタムの `ParseOptions` が必要になることがあります。
+   正確なフラグについては `markdown` クレートのドキュメントを確認してください。
+
+コンバーター変更のテストは、`pipeline.rs` 自身の
+`#[cfg(test)] mod tests {}` ブロック（このファイルはすでに見出し、コードブロック、リンク、画像、リスト、blockquote、MDX JSX をカバーしています）に加え、`crates/zfb-content/tests/` 内の対応するラウンドトリップケースに置きます。
+
+## ランタイム / ユーザーランドプラグインについては?
+
+Markdown パイプラインのプラグインローダーは存在しません。すべての visitor はバイナリにコンパイルされます。`zfb.config` の `plugins: []` フィールドは
+**ビルドオーケストレーション**用のプラグインシステム（`setup`、`preBuild`、`postBuild`、`devMiddleware`、`previewMiddleware`
+の 5 つのフック）であり、エイリアス登録、仮想モジュール、追加ファイルの出力、開発サーバー／preview サーバーのルートを扱います。これは
+Markdown のパース＆visitor チェーンには手を出しません。そのチェーンは Rust エンジンの内部で完結して実行されます。
+
+実用的な Markdown パイプライン拡張モデルは、visitor を in-tree
+で追加することです。visitor トレイトはワークスペース全体で安定しているため、新しい `plugins/`
+ファイルとして書かれた機能は、コードベースの他の部分が動いても、追従的な変更が必要になることはめったにありません。
+
+## 関連項目
+
+- [Markdown Features](/ja/docs/markdown-features/) — Core と
+  Opt-in 機能の完全なカタログ。機能ごとの順序に関する注記つき。
+- [Custom Directives](../build-with-zfb/extensions-troubleshooting/custom-directives.mdx) — `:::name` / `::name` / `:name` 構文の作者向けの解説。Rust 不要。
+- [Customizing Markdown](../build-with-zfb/content-data/customizing-markdown.mdx) — コンテンツコレクション消費者の視点から見た Markdown レンダリングパイプライン。
+- `crates/zfb-md-ast/src/lib.rs` — `MdastVisitor`、`HastVisitor`、
+  `BuildContext`、`visit_with_context` のデフォルトメソッド。
+- `crates/zfb-content/src/pipeline.rs` — `Pipeline` 構築、および
+  `Pipeline::with_defaults()` の順序の根拠（ドキュメントコメント内）。
+- `crates/zfb-content/src/plugins/code_title.rs` — 小さくステートレスな
+  `HastVisitor` の例。
+- `crates/zfb-content/src/plugins/heading_links.rs` — ステートフルな
+  `HastVisitor`（ドキュメントごとのスラッグカウンタ）の例。
+- `crates/zfb-content/src/plugins/directives.rs` — `DirectiveRegistry`
+  とその `MdastVisitor` 実装。

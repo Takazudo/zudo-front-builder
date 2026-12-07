@@ -1,0 +1,19 @@
+---
+title: Extensions & troubleshooting
+description: Extend the pipeline through its documented hooks and diagnose common failures.
+sidebar_position: 6
+---
+
+Match the change to the mechanism that can express it. A Markdown directive you register in config is not the Rust directive registry, and neither of those is a plugin.
+
+| The change | Choose | Outcome |
+| --- | --- | --- |
+| A JSX component for `:::callout` or `:badge[new]`, with no Rust | [Custom directives](./custom-directives.mdx) | You register the name in config and point it at a component. The engine registry starts empty. Nothing is pre-registered, including admonitions. |
+| Syntax the directive feature cannot express | [Extending the Markdown pipeline](../../architecture/extending-the-markdown-pipeline.mdx) | A Rust mdast or hast visitor compiled into `zfb-content`. There is no userland visitor loader. This article stays in Architecture, on the Build & runtime list. |
+| A virtual module, an alias, an injected route, or dev/preview middleware | [Plugins](./plugins.mdx) | An ES module `ZfbPlugin`. `zfb dev`, `zfb build`, and `zfb preview` load it. `zfb check` does not. |
+| A `.wasm` import from a page or an SSR route | [Importing Wasm](./importing-wasm.mdx) | The build emits that module for the route. This is not `@takazudo/zfb-md-wasm`. |
+| A command failed and you have the message | [Troubleshooting](./troubleshooting.mdx) | The symptom index. This is its only home. Daily workflow links here and does not own the page. |
+
+Project configuration is [`defineConfig`](../../api/define-config.mdx). Markdown render options that are not a new directive are [Customizing Markdown](../content-data/customizing-markdown.mdx).
+
+<CategoryNav categories={["build-with-zfb/extensions-troubleshooting/plugins","build-with-zfb/extensions-troubleshooting/custom-directives","build-with-zfb/extensions-troubleshooting/importing-wasm","build-with-zfb/extensions-troubleshooting/troubleshooting"]} />

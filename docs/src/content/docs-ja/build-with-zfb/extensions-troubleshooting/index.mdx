@@ -1,0 +1,19 @@
+---
+title: 拡張とトラブルシューティング
+description: 公開フックでパイプラインを拡張し、よくある問題を診断します。
+sidebar_position: 6
+---
+
+変更を、それを表現できる仕組みに合わせます。設定で登録する Markdown ディレクティブは Rust のディレクティブレジストリではなく、どちらもプラグインではありません。
+
+| 変更 | 選ぶページ | 結果 |
+| --- | --- | --- |
+| Rust を書かずに `:::callout` や `:badge[new]` を JSX コンポーネントにする | [カスタムディレクティブ](./custom-directives.mdx) | 設定で名前を登録し、コンポーネントを指します。エンジンのレジストリは空から始まります。admonition を含め、あらかじめ登録された名前はありません。 |
+| ディレクティブ機能では表現できない構文 | [Markdown パイプラインの拡張](../../architecture/extending-the-markdown-pipeline.mdx) | `zfb-content` にコンパイルされる Rust の mdast / hast visitor です。ユーザーランドの visitor ローダーはありません。この記事は Architecture のビルドとランタイムに残します。 |
+| 仮想モジュール、エイリアス、注入ルート、dev / preview のミドルウェア | [プラグイン](./plugins.mdx) | ES モジュールの `ZfbPlugin` です。`zfb dev`、`zfb build`、`zfb preview` が読みます。`zfb check` は読みません。 |
+| ページや SSR ルートからの `.wasm` インポート | [WebAssembly のインポート](./importing-wasm.mdx) | ビルドがそのルート向けにモジュールを出力します。これは `@takazudo/zfb-md-wasm` ではありません。 |
+| コマンドが失敗し、メッセージがある | [トラブルシューティング](./troubleshooting.mdx) | 症状の索引です。所属はこの章だけです。日々のワークフローはリンクするだけで、このページを持ちません。 |
+
+プロジェクトの設定は [`defineConfig`](../../api/define-config.mdx) です。新しいディレクティブではない Markdown の描画オプションは [Markdown のカスタマイズ](../content-data/customizing-markdown.mdx) です。
+
+<CategoryNav categories={["build-with-zfb/extensions-troubleshooting/plugins","build-with-zfb/extensions-troubleshooting/custom-directives","build-with-zfb/extensions-troubleshooting/importing-wasm","build-with-zfb/extensions-troubleshooting/troubleshooting"]} />

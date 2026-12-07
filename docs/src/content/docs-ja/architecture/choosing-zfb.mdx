@@ -69,14 +69,14 @@ Static Assets デプロイ（Pages 互換）にそのまま投入できます。
 一部のルートをリクエスト時に実行する必要があり、ターゲットが Cloudflare Workers で
 あるときに強くマッチします。`prerender = false` でプリレンダリングをオプトアウトした
 ルートは
-[`@takazudo/zfb-adapter-cloudflare`](../guides/ssr-and-cloudflare-bindings.mdx)
+[`@takazudo/zfb-adapter-cloudflare`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
 が配信し、Cloudflare のバインディングは prop-drilling なしに
 `getCloudflareContext()` から任意のページコンポーネントに届きます。
 
 2 つの形のあいだでバンドルの契約は変わりません。ビルドが組み込み V8 アイソレートの
 中で駆動するワーカーバンドルは、動的ルートのために Workers へデプロイされるものと
 同じ形です。メンタルモデルは [Worker 上の SSR](./ssr-on-a-worker.mdx)、実際の
-セットアップは [SSR and Cloudflare bindings ガイド](../guides/ssr-and-cloudflare-bindings.mdx)
+セットアップは [SSR and Cloudflare bindings ガイド](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
 にあります。このモデルは Workers Static Assets 上で検証されています。Cloudflare
 Pages のアドバンストモードはこのアダプターについて未検証です。
 
@@ -95,8 +95,8 @@ content-watch の HMR がリビルドなしにその変更を拾います。
 リソースディレクトリから MDX を出力し、ホストは実際のページをポーリングして、
 レスポンスが期待するシェルを含むまでサーバーを準備完了とみなしません。子プロセスとして
 起動したサーバーと、インプロセスの
-[`zfb-server` クレート](../guides/embed-as-library.mdx) との
-組み合わせのマトリクスは [Desktop deployment](../guides/desktop-deployment.mdx) を
+[`zfb-server` クレート](../build-with-zfb/deployment/embed-as-library.mdx) との
+組み合わせのマトリクスは [Desktop deployment](../build-with-zfb/deployment/desktop-deployment.mdx) を
 参照してください。
 
 ### 軽量なインタラクティブアイランド

@@ -11,7 +11,7 @@ The watcher coalesces editor events into a tick. The dev pipeline selects affect
 
 zfb watches source roots such as `pages/`, `content/`, `components/`, `layouts/`, `styles/`, `data/`, and `src/`, plus the config, collection roots and `extraWatchPaths`. The watcher debounces native notifications over a 50 ms quiet window.
 
-Files under `public/` are read on request and do not trigger live reload. Imported package stylesheets are watched through the CSS import graph. If you replace an asset referenced by a package stylesheet's `url()`, restart dev or touch the watched stylesheet to recompile the companion asset. See [Static assets](./static-assets.mdx).
+Files under `public/` are read on request and do not trigger live reload. Imported package stylesheets are watched through the CSS import graph. If you replace an asset referenced by a package stylesheet's `url()`, restart dev or touch the watched stylesheet to recompile the companion asset. See [Static assets](../build-with-zfb/styles-assets/static-assets.mdx).
 
 An eligible static content body edit updates the content generation without rebuilding the SSR bundle. Other edits can refresh the renderer and route tables before affected pages render or become stale. [Incremental rebuild](./incremental-rebuild.mdx) describes the admission rules and invalidation.
 
@@ -135,4 +135,4 @@ The ready banner follows the socket bind and can precede watcher registration or
 
 - [Build pipeline](./build-pipeline.mdx)
 - [Incremental rebuild](./incremental-rebuild.mdx)
-- [Islands](./islands.mdx)
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx)

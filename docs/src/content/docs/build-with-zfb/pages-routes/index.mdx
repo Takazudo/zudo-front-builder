@@ -1,0 +1,23 @@
+---
+title: Pages & routes
+description: Choose a page format and map files or generated paths to URLs.
+sidebar_position: 2
+---
+
+A URL comes from a file under `pages/`, from data that lists concrete paths, or from a response that is not HTML. Pick the row that matches the URL you want.
+
+| You are publishing | Example | Outcome | Read |
+| --- | --- | --- | --- |
+| One stable page | `pages/about.tsx` or `pages/about.md` | The file is `/about`. One file, one URL. | [Routing](./routing.mdx), [Markdown and HTML pages](./md-html-pages.mdx) |
+| One URL per record | `pages/blog/[slug].tsx` whose `paths()` returns each post id | `/blog/hello` exists only for an id you returned. The next build adds a URL when you add a post. | [Dynamic routes](./dynamic-routes.mdx) |
+| Something other than an HTML page | `pages/sitemap.xml.ts`, or a frontmatter extension override | The same router writes XML, text, or another content type. | [Non-HTML pages](./non-html-pages.mdx) |
+
+`.md` and `.html` pages are static only. A script page can also export `prerender = false` and run on each request. That publishing choice is [Deploy & Embed](../deployment/index.mdx).
+
+Pages & content used to list the route articles together with the content articles. Frontmatter, collections, and data now live in [Content & data](../content-data/index.mdx):
+
+- [Frontmatter](../content-data/frontmatter.mdx) — YAML or `export const frontmatter` on the page itself.
+- [Content collections](../content-data/content-collections.mdx) — a directory of entries loaded with `ctx.content`.
+- [Data](../content-data/data.mdx) — frontmatter-only records, or a plain TS module under `data/`.
+
+<CategoryNav categories={["build-with-zfb/pages-routes/routing","build-with-zfb/pages-routes/dynamic-routes","build-with-zfb/pages-routes/md-html-pages","build-with-zfb/pages-routes/non-html-pages"]} />

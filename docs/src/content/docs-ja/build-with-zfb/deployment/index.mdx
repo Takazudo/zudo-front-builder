@@ -1,0 +1,60 @@
+---
+title: デプロイと組み込み
+description: 静的ホスティング、Workers、ローカルサーバーと組み込み。
+sidebar_position: 7
+---
+
+## 配信先を選ぶ
+
+- **静的ホスティング** — `zfb build` の出力（標準は `dist/`）を静的ホストに配置します。`zfb preview` でビルド済み出力を確認します。サブパスでは `base` を設定して再ビルドし、リンクとアセットを確認してください。手順はこのページにあります。
+- **Cloudflare Workers** — リクエスト時の処理には Cloudflare アダプターと `prerender = false` を使います。Node.js と Wrangler が必要です。アダプター設定時の preview は Wrangler に委譲します。詳細は [SSR と Cloudflare バインディング](./ssr-and-cloudflare-bindings.mdx) です。
+- **ローカルサーバー** — アプリから CLI を起動する構成は [デスクトップ展開](./desktop-deployment.mdx) を参照してください。
+- **ライブラリとして組み込む** — ホストが処理を制御する場合は [ライブラリとして組み込む](./embed-as-library.mdx) の境界と制約を確認してください。
+
+`zfb deploy` コマンドはありません。ホストの配信ツールを使います。
+
+[フロントエンド開発者のための zfb 全体像](../../architecture/architecture-overview.mdx)では、どの出力が公開される静的ファイルで、どれが Worker のコードとしてデプロイされるのかを説明しています。[zfb を動かす 3 つの方法](../../architecture/three-ways-to-run-zfb.mdx)は、静的サイト、Worker、組み込みサーバーを比較します。
+
+## 静的サイトを公開する
+
+プロジェクトのディレクトリで実行します。
+
+```bash
+zfb build
+zfb preview
+```
+
+`zfb build` は、CLI の `--outdir`、次に設定の `outDir`、どちらも無ければ組み込みの `dist/` へ本番ファイルを書き出します。ルートを列挙し、静的ルートごとに HTML を 1 ファイル書きます。build はサーバーを起動しないため、`--port` はありません。
+
+`zfb preview` も同じ出力ディレクトリの優先順位で、そのディレクトリを HTTP で配信します。preview の `--port` は設定の `port` より優先されます。どちらも無ければ `4321` です。どちらのコマンドでも、明示した `--outdir` が設定値より優先されます。
+
+そのディレクトリを、ホストのツールでアップロードして公開します。zfb は出力をホストへコピーしません。
+
+## サブパスで公開する
+
+`base` に公開 URL のプレフィックスを設定します。例は `base: "/pj/my-site/"` です。`base` はアセット URL に付きます。正規のオリジンではありません。オリジンは `site` です。プレフィックス付きのリンクとアセットになるよう、もう一度 `zfb build` を実行します。
+
+その後、生成された HTML を開き、ページのリンクとアセット URL にプレフィックスが含まれることを確認します。`/assets/...` のままの URL は、サイトが `/pj/my-site/` に載っていると 404 になります。
+
+`copyPublicWithBase` の既定は `true` で、`public/` は出力ディレクトリ内の `base` セグメントの下へコピーされます。デプロイ手順が出力ツリー全体をプレフィックスの位置へ移す場合だけ `false` にします（`cp -a dist/. deploy-root/pj/site/`）。それ以外ではパスが二重になります。[静的アセット](../styles-assets/static-assets.mdx)を参照してください。
+
+静的な `zfb preview` は、書かれたとおりの出力ディレクトリを配信し、`base` を取り除きません。プレフィックス付きのリンクは、生成されたファイルで確認します。[`zfb preview` の注意](../../api/cli.mdx#zfb-preview)は、カスタム `base` で `_redirects` がどう一致するかを説明しています。
+
+## リクエスト時のルート
+
+リクエストのたびに実行するページは `prerender = false` をエクスポートします。`adapter` を `"@takazudo/zfb-adapter-cloudflare"` にします。このビルドには Node.js と Wrangler が必要です。アダプターを設定すると、`zfb preview` は zfb の静的サーバーではなく `wrangler dev` に委譲します。出力ディレクトリは存在確認だけに使い、何を配信するかは Wrangler が決めます。
+
+バインディング、`wrangler.toml`、ローカルの編集ループは [SSR と Cloudflare バインディング](./ssr-and-cloudflare-bindings.mdx) にあります。
+
+## デスクトップと Rust への組み込み
+
+[デスクトップ展開](./desktop-deployment.mdx)は 4 つの構成を維持しています。zfb がどこで動くかに合わせて選びます。
+
+- **モード A** — ビルド済みの `dist/` だけを同梱します。コンテンツはビルド時に作られ、リリースに含まれます。
+- **モード B** — zfb バイナリを Tauri のサイドカーとして動かします。Tauri 側の統合を小さくしたまま、zfb のランタイムが必要なときに使います。
+- **モード C** — zfb をビルド時だけ使うカスタム Rust クレートです。アプリの中に zfb のプロセスはありません。
+- **モード D** — zfb を Rust クレートとして Tauri のプロセス内に埋め込み、ループバックのリスナーでつなぎます。
+
+[ライブラリとして組み込む](./embed-as-library.mdx)は、そのデスクトップの一覧とは別の、ホストが制御する Rust の境界です。リスナーはホストが持ちます。ホストのハンドラはランタイム SSR より優先されます。そのページのメソッド予算と、ライブコンテンツの制限はそのままです。
+
+<CategoryNav categories={["architecture/three-ways-to-run-zfb","build-with-zfb/deployment/ssr-and-cloudflare-bindings","build-with-zfb/deployment/desktop-deployment","build-with-zfb/deployment/embed-as-library"]} />
