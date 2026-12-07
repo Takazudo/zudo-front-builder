@@ -67,7 +67,7 @@ If you already have the zfb CLI installed globally (see [Installation](./install
 zfb new my-site --template basic-blog
 ```
 
-`--template basic-blog` is the default, so you can omit it. A `node-free` template is also available for projects that need no Node.js dependency — it ships no `package.json` and relies on `.md`/`.html` page entries alongside `.tsx`; see [Markdown and HTML Pages](../architecture/md-html-pages.mdx) for the authoring surface it uses.
+`--template basic-blog` is the default, so you can omit it. A `node-free` template is also available for projects that need no Node.js dependency — it ships no `package.json` and relies on `.md`/`.html` page entries alongside `.tsx`; see [Markdown and HTML Pages](../build-with-zfb/pages-routes/md-html-pages.mdx) for the authoring surface it uses.
 
 `basic-blog` scaffolds a `zfb.config.ts` (not JSON), a `blog` content collection with three seed posts, four routes, and one client island. Its `README.md` is a tour of the tree; [Project structure](./project-structure.mdx) covers the same ground in more depth.
 
@@ -115,6 +115,8 @@ npx zfb preview
 
 All three commands honor `outDir` in `zfb.config.*`. For build and preview, an explicit `--outdir` always overrides the configured value.
 
+Publishing that directory is [Deploy & Embed](../build-with-zfb/deployment/index.mdx): the configured output directory (default `dist/`), `zfb preview`, a subpath `base` with a rebuild and a link and asset check, and the host's own upload tools. There is no `zfb deploy` command.
+
 ## Type-check the project
 
 ```bash
@@ -143,7 +145,7 @@ cd my-site
 zfb dev
 ```
 
-The `node-free` starter has no `package.json` and needs no `pnpm install` or `npm install`. It uses `zfb.config.json`, Markdown / HTML / TSX pages, and an explicit Wind stylesheet. See [Markdown and HTML Pages](../architecture/md-html-pages.mdx) for its page authoring surface.
+The `node-free` starter has no `package.json` and needs no `pnpm install` or `npm install`. It uses `zfb.config.json`, Markdown / HTML / TSX pages, and an explicit Wind stylesheet. See [Markdown and HTML Pages](../build-with-zfb/pages-routes/md-html-pages.mdx) for its page authoring surface.
 
 Open `http://localhost:3000`, the default dev-server address. Changes to pages and styles trigger live reload. To choose another address, use `zfb dev --port 4000 --host 0.0.0.0`.
 
@@ -157,6 +159,8 @@ zfb preview
 ```
 
 The build writes static files to `dist/` by default. Preview serves them at `http://localhost:4321` by default. Both commands honor config `outDir`, with CLI `--outdir` taking precedence. Change preview's port with `zfb preview --port 4000`; build has no `--port` flag.
+
+The same publishing steps — output directory, preview, subpath, and the host's tools — are [Deploy & Embed](../build-with-zfb/deployment/index.mdx). There is no `zfb deploy` command.
 
 ## Check without Node
 
@@ -195,6 +199,6 @@ it has no design-seed selector or seed flag.
 ## What to read next
 
 - [Project structure](./project-structure.mdx) — what every directory the template created actually does.
-- [Routing](../architecture/routing.mdx) — how `pages/` becomes URLs, including dynamic and catchall routes.
-- [Islands](../architecture/islands.mdx) — how to opt individual components into client-side hydration.
+- [Routing](../build-with-zfb/pages-routes/routing.mdx) — how `pages/` becomes URLs, including dynamic and catchall routes.
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx) — how to opt individual components into client-side hydration.
 - [Build engine](../architecture/build-engine.mdx) — how the Rust crates fit together under the hood.

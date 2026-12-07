@@ -47,7 +47,7 @@ export default {
 exclusive with `theme`. The `<pre>` carries `class="syntect-dual"` and the
 consumer resolves the colours with a single `light-dark()` CSS rule. These are
 syntect theme names, not Shiki names. See the
-[dedicated guide](../guides/syntax-highlighting.mdx#dual-light-dark-themes) for
+[dedicated guide](../build-with-zfb/content-data/syntax-highlighting.mdx#dual-light-dark-themes) for
 the emitted markup and the CSS rule.
 
 ## Output modes
@@ -63,16 +63,16 @@ theme fields:
 - **Class mode** (recommended) — `mode: "class"`; each token gets a semantic role
   class (`hi-kw`, …) coloured through re-themeable `--zfb-hi-*` custom
   properties, with no baked-in colours. See the guide's
-  [Class mode](../guides/syntax-highlighting.mdx#class-mode-recommended) section.
+  [Class mode](../build-with-zfb/content-data/syntax-highlighting.mdx#class-mode-recommended) section.
 
 `mode` is mutually exclusive with the theme fields: `mode: "class"` alongside any
 of `theme` / `themeLight` / `themeDark` / `themesDir` is a build error.
 
 ## Full documentation
 
-For theme names, custom `.tmTheme` loading, class-mode role tokens, client-side
+This page is the canonical source for the configuration keys, their defaults, and the visitor order in [Ordering note](#ordering-note). For theme names, custom `.tmTheme` loading, class-mode role tokens, client-side
 supplementary highlighting, and post-build custom grammar patterns, see
-[Syntax Highlighting](../guides/syntax-highlighting.mdx).
+[Syntax Highlighting](../build-with-zfb/content-data/syntax-highlighting.mdx).
 
 ## Ordering note
 

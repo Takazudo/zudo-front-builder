@@ -13,7 +13,7 @@ sidebar_position: 1
 
 ## 誰のためのものか
 
-ドキュメントサイト、ブログ、コンテンツを組み込むアプリを、小さな API で構築したい人に向いています。設計の背景は[設計哲学](../architecture/design-philosophy.mdx)、デプロイの形は [zfb を動かす 3 つの方法](../architecture/three-ways-to-run-zfb.mdx)、配信先の選択は[デプロイと組み込み](../deploy-embed/index.mdx)を参照してください。
+ドキュメントサイト、ブログ、コンテンツを組み込むアプリを、小さな API で構築したい人に向いています。設計の背景は[設計哲学](../architecture/design-philosophy.mdx)、デプロイの形は [zfb を動かす 3 つの方法](../architecture/three-ways-to-run-zfb.mdx)、配信先の選択は[デプロイと組み込み](../build-with-zfb/deployment/index.mdx)を参照してください。
 
 ## 各ツールの役割
 
@@ -41,10 +41,10 @@ flowchart TD
 - **組み込み V8 によるレンダリング** — ビルド時、ページは `zfb` バイナリに組み込まれた V8 JavaScript エンジンの中でレンダリングされます。別途 Node プロセスを起動する必要はありません。
 - **アトミックな書き出し** — 生成ファイルはファイル単位でアトミックに書き込まれるため、読み手が半分だけ書かれた HTML ファイルを観測することはありません。`zfb build` は書き込みを始める前に出力ディレクトリを消去するため、失敗したビルドが以前の `dist/` を完全なまま残す保証はありません。
 - **ページ単位のインクリメンタルリビルド** — 共有レイアウトを変更すると、それを import しているページだけが対象になり、サイト全体には及びません。リビルドのコストはバンドル、コンテンツスナップショット、影響ページに依存します。[インクリメンタルリビルド](../architecture/incremental-rebuild.mdx)を参照してください。
-- **オプトイン方式の島** — `"use client"` は export を島のターゲットとして利用可能にします。島を有効にするには到達可能な `<Island>` 境界が必要です。島のないページでも[独立したクライアントスクリプト](../guides/client-scripts.mdx)を読み込めます。
+- **オプトイン方式の島** — `"use client"` は export を島のターゲットとして利用可能にします。島を有効にするには到達可能な `<Island>` 境界が必要です。島のないページでも[独立したクライアントスクリプト](../build-with-zfb/components-interactivity/client-scripts.mdx)を読み込めます。
 - **フロントマターとコンテンツコレクション** — 名前付きディレクトリに置いた Markdown・MDX・TSX エントリは、ページから `ctx.content` で読み取れます。`list`/`get` はメタデータを返し、`prepare` がドキュメントを 1 つレンダリング可能にします。任意のスキーマは `zfb check` が検証し、すべてのビルドで自動検証するわけではありません。
 - **動的ルート** — `pages/blog/[slug].tsx` は `paths()` 関数をエクスポートします。zfb はビルド時にこれを評価し、ルートを slug ごとに 1 つの HTML ファイルへ展開します。
-- **MDX コンポーネント** — TSX コンポーネントをルートの `mdx-components.tsx` または呼び出しごとの `components` マップに登録し、`.mdx` でその JSX 名を使います。現在のエミッターは元の MDX ESM import を削除するため、ソースコンポーネントの binding は作られません。[MDX コンポーネント](../architecture/mdx-components.mdx)を参照してください。
+- **MDX コンポーネント** — TSX コンポーネントをルートの `mdx-components.tsx` または呼び出しごとの `components` マップに登録し、`.mdx` でその JSX 名を使います。現在のエミッターは元の MDX ESM import を削除するため、ソースコンポーネントの binding は作られません。[MDX コンポーネント](../build-with-zfb/components-interactivity/mdx-components.mdx)を参照してください。
 - **HTML 以外のページ** — ページファイルは `contentType` をエクスポートすることで、HTML の代わりに JSON・XML・RSS など任意のテキスト形式を生成できます。
 - **コンテンツビュー** — `paths(ctx)`、`getStaticProps(ctx)`、ページコンポーネントは `ctx.content`（リクエストごとに 1 つのイミュータブルなビュー）を受け取ります。そこでクエリしてデータを props として渡し、MDX のコンポーネントは対応するマップから渡してください。元の MDX ESM import には依存しないでください。
 - **単一バイナリのエンジン** — エンジンは 1 つのネイティブバイナリです。Node なしでスタンドアロンにインストールすることも、同じバイナリをプラットフォーム別パッケージで届ける `@takazudo/zfb` からインストールすることもできます。監査すべきプラグインレジストリはありません。
@@ -63,7 +63,7 @@ Astro から来た人には、コンセプトは次のように対応します�
 | 静的アセット用の `public/` | `public/` — 同じセマンティクス |
 | `astro.config.mjs` | `zfb.config.ts`（TypeScript、直接ロード） |
 
-コンポーネントには zfb 独自の JSX ランタイムである zudo-react と TSX を使います。React や Preact の差し替え互換ではありません。ページは Markdown、MDX、HTML にも対応します。[Markdown と HTML ページ](../architecture/md-html-pages.mdx)を参照してください。
+コンポーネントには zfb 独自の JSX ランタイムである zudo-react と TSX を使います。React や Preact の差し替え互換ではありません。ページは Markdown、MDX、HTML にも対応します。[Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx)を参照してください。
 
 ## Next.js から見て馴染みのある点
 
@@ -78,7 +78,7 @@ Next.js から来た人には、コンセプトは次のように対応します
 | 静的アセット用の `public/` | `public/` — 同じセマンティクス |
 | ページをラップするレイアウトコンポーネント | ページをラップするレイアウトコンポーネント — 素の TSX 合成 |
 
-異なる点: zfb は **デフォルトで SSG** です。すべてのページはビルド時に計算され、静的 HTML になります。本当にリクエスト時の挙動を必要とするルートは `prerender = false` でオプトアウトし、設定済みのアダプター（例: [`@takazudo/zfb-adapter-cloudflare`](../guides/ssr-and-cloudflare-bindings.mdx) 経由の Cloudflare Workers Static Assets）が処理します。Cloudflare Workers 上の SSR は、明示された制約を伴うサポートされた形です。アダプターは Cloudflare 向けの 1 つだけであり、App Router も、React Server Components も、ミドルウェア層も、自動 ISR もありません。デフォルトは静的ビルドのままです。
+異なる点: zfb は **デフォルトで SSG** です。すべてのページはビルド時に計算され、静的 HTML になります。本当にリクエスト時の挙動を必要とするルートは `prerender = false` でオプトアウトし、設定済みのアダプター（例: [`@takazudo/zfb-adapter-cloudflare`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) 経由の Cloudflare Workers Static Assets）が処理します。Cloudflare Workers 上の SSR は、明示された制約を伴うサポートされた形です。アダプターは Cloudflare 向けの 1 つだけであり、App Router も、React Server Components も、ミドルウェア層も、自動 ISR もありません。デフォルトは静的ビルドのままです。
 
 ## クライアントルーターと View Transitions
 
@@ -86,7 +86,7 @@ Next.js から来た人には、コンセプトは次のように対応します
 
 ## マイグレーションガイド
 
-- [Astro からの移行](../guides/migrating-from-astro.mdx) — 既存の Astro 静的サイトを zfb へ移行するための、コンセプトごとの対応表。
+- [Astro からの移行](./migrating-from-astro.mdx) — 既存の Astro 静的サイトを zfb へ移行するための、コンセプトごとの対応表。
 
 ## 次に読むもの
 

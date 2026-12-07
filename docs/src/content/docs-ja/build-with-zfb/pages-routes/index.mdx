@@ -1,0 +1,23 @@
+---
+title: ページとルーティング
+description: ページ形式を選び、ファイルと生成パスを URL に対応させます。
+sidebar_position: 2
+---
+
+URL は、`pages/` のファイル、具体的なパスを返すデータ、または HTML 以外の応答から決まります。作りたい URL に合う行を選んでください。
+
+| 公開するもの | 例 | 結果 | 読むページ |
+| --- | --- | --- | --- |
+| 1 枚の固定ページ | `pages/about.tsx` または `pages/about.md` | そのファイルが `/about` になります。ファイル 1 つが URL 1 つです。 | [ルーティング](./routing.mdx)、[Markdown と HTML ページ](./md-html-pages.mdx) |
+| レコードごとの URL | `paths()` が記事 id を返す `pages/blog/[slug].tsx` | `/blog/hello` は、返した id にだけ存在します。記事を足すと次のビルドで URL が増えます。 | [動的ルート](./dynamic-routes.mdx) |
+| HTML ページではないもの | `pages/sitemap.xml.ts`、またはフロントマターによる拡張子の上書き | 同じルーターが XML やテキストなど、別の content type を書き出します。 | [HTML 以外のページ](./non-html-pages.mdx) |
+
+`.md` と `.html` のページは静的出力だけです。スクリプトページは `prerender = false` を書き、リクエストのたびに実行することもできます。その公開の選び方は[デプロイと組み込み](../deployment/index.mdx)です。
+
+ページとコンテンツは、以前はルートの記事とコンテンツの記事を同じ場所に並べていました。フロントマター、コレクション、データは[コンテンツとデータ](../content-data/index.mdx)にあります。
+
+- [フロントマター](../content-data/frontmatter.mdx) — ページ自身の YAML、または `export const frontmatter`。
+- [Content Collections](../content-data/content-collections.mdx) — `ctx.content` で読むエントリのディレクトリ。
+- [データ](../content-data/data.mdx) — フロントマターだけのレコード、または `data/` の普通の TS モジュール。
+
+<CategoryNav categories={["build-with-zfb/pages-routes/routing","build-with-zfb/pages-routes/dynamic-routes","build-with-zfb/pages-routes/md-html-pages","build-with-zfb/pages-routes/non-html-pages"]} />

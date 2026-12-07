@@ -11,7 +11,7 @@ category: Concepts
 
 zfb は `pages/`、`content/`、`components/`、`layouts/`、`styles/`、`data/`、`src/` などのソースルートと、設定ファイル、コレクションのルート、`extraWatchPaths` を監視します。ネイティブイベントは通知が落ち着くまで 50 ms 待ってまとめます。
 
-`public/` のファイルはリクエスト時に読み込まれ、ライブリロードは発生しません。インポートしたパッケージのスタイルシートは CSS の import グラフ経由で監視します。パッケージのスタイルシートが `url()` で参照するアセットを置き換えた場合、dev を再起動するか、監視対象のスタイルシートを更新して付随アセットを再生成してください。[静的アセット](./static-assets.mdx) を参照してください。
+`public/` のファイルはリクエスト時に読み込まれ、ライブリロードは発生しません。インポートしたパッケージのスタイルシートは CSS の import グラフ経由で監視します。パッケージのスタイルシートが `url()` で参照するアセットを置き換えた場合、dev を再起動するか、監視対象のスタイルシートを更新して付随アセットを再生成してください。[静的アセット](../build-with-zfb/styles-assets/static-assets.mdx) を参照してください。
 
 条件を満たす静的な本文の編集は、SSR バンドルを作り直さずにコンテンツ世代を更新します。ほかの編集では、影響を受けるページをレンダリングするか stale としてマークする前に、レンダラーとルートテーブルを更新できます。適用条件と無効化は [インクリメンタルリビルド](./incremental-rebuild.mdx) を参照してください。
 
@@ -93,4 +93,4 @@ ready バナーはソケットの bind より後に表示されます。ウォ�
 
 - [ビルドパイプライン](./build-pipeline.mdx)
 - [インクリメンタルリビルド](./incremental-rebuild.mdx)
-- [Islands](./islands.mdx)
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx)

@@ -6,9 +6,9 @@ sidebar_position: 7
 
 ## Overview
 
-`@takazudo/zfb-md-wasm` ships zfb's markdown/MDX → JS/HTML pipeline compiled to WebAssembly. This page is the signature/type reference. For the narrative walkthrough — installing the package, evaluating a compiled module in a browser, the JSX-runtime import-map setup, and the parity guarantee's limitations — see [Browser Markdown Preview](../guides/browser-markdown-preview.mdx).
+`@takazudo/zfb-md-wasm` ships zfb's markdown/MDX → JS/HTML pipeline compiled to WebAssembly. This page is the signature/type reference. For the narrative walkthrough — installing the package, evaluating a compiled module in a browser, the JSX-runtime import-map setup, and the parity guarantee's limitations — see [Browser Markdown Preview](../build-with-zfb/components-interactivity/browser-markdown-preview.mdx).
 
-This package is unrelated to importing a `.wasm` module into an SSR route at build time — that is a separate feature covered in [Importing Wasm](../guides/importing-wasm.mdx).
+This package is unrelated to importing a `.wasm` module into an SSR route at build time — that is a separate feature covered in [Importing Wasm](../build-with-zfb/extensions-troubleshooting/importing-wasm.mdx).
 
 ## Exports
 
@@ -406,6 +406,6 @@ The package is **ESM-only** (`"type": "module"`, no `require` support) and requi
 ## See also
 
 - [Playground](../playground/render.mdx) — try the browser-based Rust pipeline interactively.
-- [Browser Markdown Preview](../guides/browser-markdown-preview.mdx) — the narrative guide: installation, evaluating a compiled module, the JSX-runtime import-map footgun, lazy resource loading, and the parity guarantee's explicit limitations.
-- [Importing Wasm](../guides/importing-wasm.mdx) — the separate, unrelated feature of importing a `.wasm` module into an SSR route at build time.
-- [Syntax Highlighting](../guides/syntax-highlighting.mdx) — native zfb's syntect setup, for comparison with this package's `fancy-regex` backend.
+- [Browser Markdown Preview](../build-with-zfb/components-interactivity/browser-markdown-preview.mdx) — the narrative guide: installation, evaluating a compiled module, the JSX-runtime import-map footgun, lazy resource loading, and the parity guarantee's explicit limitations.
+- [Importing Wasm](../build-with-zfb/extensions-troubleshooting/importing-wasm.mdx) — the separate, unrelated feature of importing a `.wasm` module into an SSR route at build time.
+- [Syntax Highlighting](../build-with-zfb/content-data/syntax-highlighting.mdx) — native zfb's syntect setup, for comparison with this package's `fancy-regex` backend.

@@ -12,4 +12,39 @@ Full TypeScript checking and Cloudflare tooling need Node.js. Use your project t
 
 </Note>
 
-<CategoryNav categories={["build-with-zfb/daily-workflow","build-with-zfb/pages-routes","build-with-zfb/content-data","build-with-zfb/components-interactivity","build-with-zfb/styles-assets","build-with-zfb/extensions-troubleshooting"]} />
+Each chapter below is the single home for its articles. Pick the chapter that matches the decision in front of you. A later chapter links back when the task crosses that boundary.
+
+| Chapter | Choose it when | You leave with |
+| --- | --- | --- |
+| [Daily workflow](./daily-workflow.mdx) | You already have a project and need dev, check, build, or preview | The command that matches the stage, and where publishing continues |
+| [Pages & routes](./pages-routes/index.mdx) | You are deciding which file or data set becomes a URL | A fixed URL, a URL per record, or a non-HTML response |
+| [Content & data](./content-data/index.mdx) | The input is frontmatter, a collection, a TS module, or Markdown rendering | The loader for that input, and where highlight keys are specified |
+| [Components & interactivity](./components-interactivity/index.mdx) | You are choosing static JSX, an island, or a standalone script | Markup that stays static, or the one piece that runs in the browser |
+| [Styles & assets](./styles-assets/index.mdx) | You are adding CSS, utilities, or files from `public/` | Authored CSS, a pointer into zudo-wind, or a served asset URL |
+| [Extensions & troubleshooting](./extensions-troubleshooting/index.mdx) | You are adding a directive, a plugin, or diagnosing a failure | The mechanism that owns the change, and the symptom index |
+| [Deploy & Embed](./deployment/index.mdx) | The site is ready to leave your machine | A static upload, a Worker, a desktop app, or a Rust embed |
+
+## Related references
+
+<a id="before-you-start"></a>
+<a id="configuration"></a>
+<a id="stylesheets"></a>
+
+[Configuration](../api/define-config.mdx) and [zudo-wind](../zudo-wind/configuration.mdx).
+
+<a id="components-and-islands"></a>
+<a id="components-and-islands-optional-island-props"></a>
+<a id="components-and-islands-linting-zudo-react-jsx"></a>
+<a id="same-package-duplicate-island-definitions"></a>
+<a id="islands-rendered-outside-a-zfb-build"></a>
+
+[JSX](../zudo-react/components-and-jsx.mdx), [islands](./components-interactivity/islands.mdx), and [server rendering](../zudo-react/server-rendering.mdx).
+
+<a id="mdx-and-md-wasm"></a>
+<a id="cli-and-environment"></a>
+<a id="packages-that-ship-classes-or-components"></a>
+<a id="checklist"></a>
+
+[Markdown/WASM](../api/md-wasm.mdx), [CLI](../api/cli.mdx), and [package extensions](./extensions-troubleshooting/plugins.mdx).
+
+<CategoryNav categories={["build-with-zfb/daily-workflow","build-with-zfb/pages-routes","build-with-zfb/content-data","build-with-zfb/components-interactivity","build-with-zfb/styles-assets","build-with-zfb/extensions-troubleshooting","build-with-zfb/deployment"]} />

@@ -1,0 +1,257 @@
+---
+title: Dynamic Routes
+description: Use paths() to enumerate the concrete URLs a [slug].tsx or [...slug].tsx page should build, and pass per-URL props to the component.
+sidebar_position: 10
+category: Concepts
+---
+
+<Info title="What this page covers">
+
+How `paths()` enumerates the URLs a dynamic or catchall page should
+emit, the `{ params, props }` contract it returns, and how page
+components receive the data. For static-route fundamentals, see
+[Routing](./routing.mdx).
+
+</Info>
+
+A dynamic route — `pages/blog/[slug].tsx` — doesn't map to a single
+URL. The bracketed segment is a parameter, and zfb needs to know
+which concrete values to fill it with at build time. That's the job
+of `paths()`.
+
+Catchall routes — `pages/docs/[...slug].tsx` — work the same way, but
+their `slug` parameter captures one or more trailing segments instead
+of a single one.
+
+## The `paths()` contract
+
+`paths()` returns an array of `{ params, props }` objects, either
+synchronously or as a Promise. The router consumes the array; one entry
+becomes one rendered URL.
+
+```ts
+type PathEntry<P = Record<string, unknown>> = {
+  /** Values for the bracketed segments, keyed by parameter name. */
+  params: Record<string, string | string[]>;
+  /** Optional per-URL data threaded to the page component as `props`. */
+  props?: P;
+};
+
+export function paths(ctx: PathsContext): PathEntry[] | Promise<PathEntry[]>;
+```
+
+`ctx.content` is the [content view](../../api/get-collection.mdx) captured for
+this evaluation. Use it to list collection metadata; prepare bodies later, in
+`getStaticProps()`.
+
+- `params` keys must match the bracketed names in the filename. For
+  `[slug].tsx`, the key is `slug`. For `[lang]/[slug].tsx`, you supply
+  both `lang` and `slug`. For catchall `[...slug].tsx`, `slug` is a
+  `string[]` of the trailing segments.
+- `props` is optional and opaque to the engine — it's just data you
+  control. It is **not** passed to the component as a nested `props`
+  object: each key is spread onto the component's props at the top
+  level, alongside `params`. A `paths()` entry returning
+  `props: { title: "..." }` means the component receives
+  `{ params, title }`, not `{ params, props: { title } }`. If a
+  `props` key collides with `params`, the `props` value wins.
+
+### Source and compiled entrypoints
+
+A dynamic route needs an ESM `paths` export whether its entrypoint is a
+project page or a compiled `.js` module registered with `injectRoute`.
+Compiled output often keeps the local binding and exports it with a clause:
+
+```js
+function paths() {
+  return [{ params: { slug: "intro" } }];
+}
+export { paths };
+```
+
+zfb recognizes this local export-clause form. When its result is statically
+literal, zfb can enumerate it directly. When `paths()` depends on imports,
+collections, async work, or other nonliteral code, zfb evaluates the runtime
+export during route enumeration. A package can therefore inject its built
+`dist/` route directly; it does not need a parallel source `.tsx` entrypoint.
+File-system discovery also accepts `.js` pages: the supported extensions are
+`.tsx`, `.ts`, `.jsx`, `.js`, `.mdx`, `.md`, and `.html`, subject to the
+private-path, client-script, declaration and test exclusions in [Routing](./routing.mdx).
+
+### `injectRoute` patterns must not have a `_`-prefixed segment
+
+A `pages/`-relative path with a `_`-prefixed segment (an ancestor directory
+or the file's own stem, e.g. `_engine/tokens.tsx`) is private by convention —
+the router scan and the bundler's route derivation both skip it, so it never
+produces a page or a `routes.json` entry. `injectRoute` patterns that derive
+such a path — `injectRoute("/_engine/tokens", "./engine/tokens.tsx")` — hit
+the same rule: both `zfb dev` and `zfb build` print a warning naming the
+pattern and the plugin and materialise no page for it. Rename the segment
+so it does not start with `_` (for example `/sg-engine/tokens` instead of
+`/_engine/tokens`) if the route is meant to be served.
+
+<Warning title="Dev and build both skip it">
+
+`zfb dev` and `zfb build` apply the same `_`-prefix privacy rule to injected
+routes: neither ever serves or builds a `_`-prefixed pattern. Treat the
+warning (no page, printed at both dev boot and build time) as the contract.
+
+</Warning>
+
+## A blog post page
+
+The canonical use of `paths()` is enumerating ids from a content
+collection, then preparing the matched entry in `getStaticProps()`:
+
+```tsx
+// pages/blog/[slug].tsx
+import { defaultComponents } from "@takazudo/zfb";
+import type {
+  EntryMeta,
+  PathsContext,
+  PreparedEntry,
+  StaticPropsContext,
+} from "@takazudo/zfb/content";
+
+type PostData = { title: string };
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"blog", PostData>("blog"); // metadata only
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<PostData> };
+  return { props: { prepared: await content.prepare<PostData>(post.ref) } };
+}
+
+export default function BlogPost({
+  post,
+  prepared,
+}: {
+  post: EntryMeta<PostData>;
+  prepared: PreparedEntry<PostData>;
+}) {
+  return (
+    <article>
+      <h2>{post.data.title}</h2>
+      <prepared.Content components={{ ...defaultComponents }} />
+    </article>
+  );
+}
+```
+
+A few things worth noting:
+
+- `content.list()` returns metadata only, so enumerating every post costs
+  a frontmatter index, not one compiled document per post.
+  `content.prepare()` is the explicit body step and runs once, for the
+  page actually being rendered.
+- `params.slug` is what hits the URL. A post with `id: "hello-zfb"`
+  becomes `/blog/hello-zfb`.
+- `post` — like any key you put in `props` — arrives spread onto the
+  component's top-level props alongside `params` (see above), and
+  `getStaticProps()` receives the same matched entry as
+  `ctx.props` (`{ params, post }`). Its returned props are spread over
+  those before the component is called.
+
+## Catchall: a full-tree docs page
+
+Catchall routes capture any number of trailing segments, useful when
+the same template renders many depths under one prefix. The `slug`
+parameter arrives as `string[]`:
+
+```tsx
+// pages/docs/[...slug].tsx
+import type { EntryMeta, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const entries = await content.list("docs");
+  return entries.map((entry) => ({
+    // entry.id looks like "guides/setup" or "architecture/routing"
+    params: { slug: entry.id.split("/") },
+    props: { entry },
+  }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { entry } = props as { entry: EntryMeta };
+  return { props: { prepared: await content.prepare(entry.ref) } };
+}
+
+export default function DocsPage({ prepared }) {
+  return <prepared.Content />;
+}
+```
+
+`/docs/architecture/routing` matches with `params.slug === ["architecture", "routing"]`.
+`/docs/guides/setup` matches with `params.slug === ["guides", "setup"]`.
+Carrying the entry in `props` means the page never has to search the
+collection again by `slug.join("/")`.
+
+## Static, dynamic, and catchall — how they fit together
+
+| Filename | Kind | Example URL | `params` shape |
+| -------- | ---- | ----------- | -------------- |
+| `pages/about.tsx` | static | `/about` | n/a |
+| `pages/blog/[slug].tsx` | dynamic | `/blog/hello-zfb` | `{ slug: string }` |
+| `pages/docs/[...slug].tsx` | catchall | `/docs/a/b/c` | `{ slug: string[] }` |
+| `pages/docs/[[...slug]].tsx` | optional catchall | `/docs` and `/docs/a/b/c` | `{ slug: string[] }` (`[]` for the bare URL) |
+| `pages/[lang]/[slug].tsx` | dynamic × 2 | `/ja/intro` | `{ lang: string, slug: string }` |
+
+When two patterns can match the same URL, the more specific one wins:
+**static beats dynamic; dynamic beats catchall.** The router enforces
+this when it builds the route table — see
+[Routing](./routing.mdx) for the full sort.
+
+## Rules and gotchas
+
+- Every `params` key must have a value. Missing keys raise a build
+  error before any HTML is written.
+- For catchall segments, `params.slug` must be a `string[]` (even with
+  one element). Passing a plain string is a type error.
+- A required catchall (`[...slug]`) rejects the empty array — it always
+  needs at least one segment. To build the bare directory URL (`/docs`),
+  rename the file to the optional form (`[[...slug]]`) and return an
+  explicit `{ params: { slug: [] } }` entry. `[""]` and `""` stay
+  invalid for both forms.
+- `paths()` may be **synchronous or async**. Content reads are
+  asynchronous (`await ctx.content.list(...)`), so a route that enumerates
+  a collection is an `async` function. Keep the result deterministic — the
+  router calls it during route enumeration, well before render — and keep
+  it to metadata: prepare bodies in `getStaticProps()`.
+- A statically literal `paths` result can be read without running the
+  module. A runtime `paths()` result is memoised per **(route, view
+  revision)** and reused for every page rendered from that route while the
+  sources are unchanged. Per-entry work inside `paths()` (such as mapping a
+  collection) is safe and will not be repeated for each output URL. When a
+  runtime collection (`lifetime: "runtime"`, request-time routes only)
+  commits a new revision, the next request re-evaluates `paths()` without a
+  rebuild.
+- Two routes that resolve to the same template raise
+  `RouterError::AmbiguousRoute` at build time. The router also raises
+  `RouterError::AmbiguousShape` when two routes differ only in
+  parameter names but match the same URLs (e.g. `docs/[a].tsx` vs
+  `docs/[b].tsx`), and `RouterError::OptionalCatchallConflict` when an
+  optional catchall overlaps another route at the same position. The
+  router never silently picks a winner.
+- A route whose first segment is `__paths__` and which has at least one
+  further segment raises `RouterError::ReservedRoutePrefix` during the
+  scan. zfb registers `/__paths__/<route-key>` before every user page as
+  its internal endpoint for evaluating `paths()` exports, so a page under
+  that prefix could never serve GET or HEAD requests. Exactly `/__paths__`,
+  a `__paths__` segment elsewhere in the route, and root catchalls remain
+  valid. `zfb build` and `zfb check` fail on the error; `zfb dev` warns and
+  keeps serving an empty page cache at boot or the previous renderer after
+  a mid-session edit.
+
+## See also
+
+- [Routing](./routing.mdx) — static-route fundamentals.
+- [Content Collections](../content-data/content-collections.mdx) — the data
+  source most `paths()` calls draw from.
+- [Content view](../../api/get-collection.mdx) — the `ctx.content` API
+  `paths()` and `getStaticProps()` read from.
+- [`getStaticProps()`](../../api/meta-export.mdx#getstaticprops) — the
+  async page-data step that runs for static and dynamic routes alike and
+  receives the matched `paths()` entry as `ctx.props`.

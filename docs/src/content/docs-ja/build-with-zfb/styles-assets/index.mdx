@@ -1,0 +1,17 @@
+---
+title: スタイルとアセット
+description: CSS や zudo-wind でページを装飾し、静的アセットを配信します。
+sidebar_position: 5
+---
+
+自前の CSS、ユーティリティクラス、`public/` のファイルは、別の入力です。
+
+| 足すもの | 選ぶページ | 結果 |
+| --- | --- | --- |
+| プロジェクトの CSS。`styles/global.css`、CSS の `@import`、CSS Modules | [スタイリング](./styling.mdx) | パイプラインがその CSS を処理して含めます。CSS Modules は 1 つのコンポーネントにセレクタを閉じ込めます。 |
+| ユーティリティクラス | [zudo-wind](../../zudo-wind/index.mdx) | ユーティリティ言語には専用の章があります。設定、候補のソース、クラスのリファレンスです。[スタイリング](./styling.mdx)は、zfb プロジェクトでそのユーティリティを有効にする箇所だけを示します。 |
+| ページではないファイル。たとえば `public/` の画像 | [静的アセット](./static-assets.mdx) | そのファイルは URL で配信されます。サイトを `base` の下に公開すると、URL にもそのプレフィックスが付きます。 |
+
+zudo-wind のスタイルシート設定は [zudo-wind の設定](../../zudo-wind/configuration.mdx) です。
+
+<CategoryNav categories={["build-with-zfb/styles-assets/styling","build-with-zfb/styles-assets/static-assets","zudo-wind"]} />

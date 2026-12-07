@@ -1,0 +1,24 @@
+---
+title: コンポーネントとインタラクション
+description: JSX と MDX を組み合わせ、島、独立したスクリプト、画面遷移を追加します。
+sidebar_position: 4
+---
+
+静的な JSX、ハイドレートする island、独立したスクリプトは、別のページになります。ブラウザーで欲しい挙動の行を選んでください。
+
+| 欲しいもの | 選ぶページ | 結果 |
+| --- | --- | --- |
+| Markdown の中の JSX を、ページと一緒に描画する | [MDX コンポーネント](./mdx-components.mdx) | `<Callout>` は HTML に入ります。そのコンポーネントを island にしない限り、ブラウザーでは動きません。 |
+| ブラウザーで動く 1 つのコンポーネント | [Islands](./islands.mdx) | そのコンポーネントだけがハイドレートします。ページの残りは静的な HTML のままです。 |
+| コンポーネントではないスクリプト | [クライアントスクリプト](./client-scripts.mdx) | `*.client.ts` がバンドルされ、それを参照したページから読み込まれます。ルートにはなりません。 |
+| 全再読み込みなしで次のページの HTML を差し替える | [クライアントサイドルーティングと View Transitions](./client-side-routing.mdx) | `ClientRouter` は、サーバールーターがすでに作った HTML を取得します。どのファイルが URL を返すかは決めません。 |
+| ブラウザーの中で Markdown をコンパイルする | [ブラウザでの Markdown プレビュー](./browser-markdown-preview.mdx) | `compile`、`renderHtml`、`parseToAst`、`highlightCode` の使用例です。 |
+
+WASM パッケージの型シグネチャは [`@takazudo/zfb-md-wasm`](../../api/md-wasm.mdx) にあります。この章はブラウザーの使用例を残し、型の一覧は繰り返しません。JSX、任意の island prop、zfb ビルドの外での island の描画は [JSX](../../zudo-react/components-and-jsx.mdx) と [サーバーレンダリング](../../zudo-react/server-rendering.mdx) にあります。
+
+レンダリングと拡張は、以前はこれらの記事をスタイルやプラグインと一緒に並べていました。それらの記事はそれぞれの章に移りました。
+
+- [スタイリング](../styles-assets/styling.mdx) と [静的アセット](../styles-assets/static-assets.mdx)
+- [カスタムディレクティブ](../extensions-troubleshooting/custom-directives.mdx) と [プラグイン](../extensions-troubleshooting/plugins.mdx)
+
+<CategoryNav categories={["build-with-zfb/components-interactivity/mdx-components","build-with-zfb/components-interactivity/islands","build-with-zfb/components-interactivity/client-scripts","build-with-zfb/components-interactivity/client-side-routing","build-with-zfb/components-interactivity/browser-markdown-preview"]} />

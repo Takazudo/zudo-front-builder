@@ -70,14 +70,14 @@ The built `dist/` is the deployment artifact.
 A strong match when some routes have to run at request time and your target is
 Cloudflare Workers. Routes that opt out of prerendering with
 `prerender = false` are served by
-[`@takazudo/zfb-adapter-cloudflare`](../guides/ssr-and-cloudflare-bindings.mdx),
+[`@takazudo/zfb-adapter-cloudflare`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx),
 and Cloudflare bindings reach any page component through
 `getCloudflareContext()` without prop-drilling.
 
 The bundle contract does not change between the two shapes: the worker bundle
 the build drives in an embedded V8 isolate is the same shape that deploys to
 Workers for the dynamic routes. [SSR on a Worker](./ssr-on-a-worker.mdx) is the
-mental model; the [SSR and Cloudflare bindings guide](../guides/ssr-and-cloudflare-bindings.mdx)
+mental model; the [SSR and Cloudflare bindings guide](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
 is the hands-on setup. This model is verified on Workers Static Assets;
 Cloudflare Pages advanced mode has not been verified for the adapter.
 
@@ -95,9 +95,9 @@ spawns the native `zfb` binary as a subprocess on a settings-selected loopback
 port, Rust generators and watchers emit MDX from the configured Claude and
 Codex resource directories, and the host polls a real page until the response
 carries the expected shell before it treats the server as ready. See
-[Desktop deployment](../guides/desktop-deployment.mdx) for the composition
+[Desktop deployment](../build-with-zfb/deployment/desktop-deployment.mdx) for the composition
 matrix between a spawned server and the in-process
-[`zfb-server` crate](../guides/embed-as-library.mdx).
+[`zfb-server` crate](../build-with-zfb/deployment/embed-as-library.mdx).
 
 ### Light interactive islands
 

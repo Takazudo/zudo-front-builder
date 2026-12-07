@@ -46,7 +46,7 @@ export default {
 排他です。`<pre>` には `class="syntect-dual"` が付与され、利用側は 1 つの
 `light-dark()` CSS ルールで色を解決します。これらは Shiki ではなく syntect の
 テーマ名です。出力される markup と CSS ルールについては、
-[専用ガイド](../guides/syntax-highlighting.mdx#ライト-ダークのデュアルテーマ)
+[専用ガイド](../build-with-zfb/content-data/syntax-highlighting.mdx#ライト-ダークのデュアルテーマ)
 を参照してください。
 
 ## 出力モード
@@ -62,7 +62,7 @@ export default {
 - **クラスモード**（推奨） — `mode: "class"`。各トークンに意味的なロールクラス
   （`hi-kw`、…）が付き、再テーマ可能な `--zfb-hi-*` カスタムプロパティで着色され、
   色は焼き込まれません。ガイドの
-  [クラスモード](../guides/syntax-highlighting.mdx#クラスモード（推奨）)の節を
+  [クラスモード](../build-with-zfb/content-data/syntax-highlighting.mdx#クラスモード（推奨）)の節を
   参照してください。
 
 `mode` はテーマ関連フィールドと排他です。`mode: "class"` を `theme` / `themeLight`
@@ -70,9 +70,9 @@ export default {
 
 ## 詳細なドキュメント
 
-テーマ名、カスタム `.tmTheme` の読み込み、クラスモードのロールトークン、
+このページが、設定キー、既定値、[順序に関する注意](#順序に関する注意)の処理順の正本です。テーマ名、カスタム `.tmTheme` の読み込み、クラスモードのロールトークン、
 クライアントサイドの補助的なハイライト、ビルド後のカスタム文法パターンについては、
-[シンタックスハイライト](../guides/syntax-highlighting.mdx)を参照してください。
+[シンタックスハイライト](../build-with-zfb/content-data/syntax-highlighting.mdx)を参照してください。
 
 ## 順序に関する注意
 

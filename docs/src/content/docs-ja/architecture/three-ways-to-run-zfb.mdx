@@ -110,7 +110,7 @@ import するコードをまとめたバンドルである `dist/_zfb_inner.mjs`
 
 メンタルモデルは [Worker 上の SSR（アダプターモード）](./ssr-on-a-worker.mdx) を、実際のセットアップ —
 `wrangler.toml`、`compatibility_flags`、D1 のクエリ — は
-[SSR と Cloudflare バインディング](../guides/ssr-and-cloudflare-bindings.mdx) を
+[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を
 読んでください。
 
 ## 実行形態 3 ローカルコンテンツサーバー
@@ -143,7 +143,7 @@ Node のプラグインホストを一切起動しません。config 自体も
   からでも読めます。
 - **インプロセスのライブラリ API ではありません。** ホストが持つのは子プロセスと 1 つの
   ポートです。サーバーを自分のプロセスの内側に置きたい Rust ホストは `zfb-server` ビルダーを
-  使えます — [ライブラリとして組み込む](../guides/embed-as-library.mdx) を参照 — が、それは
+  使えます — [ライブラリとして組み込む](../build-with-zfb/deployment/embed-as-library.mdx) を参照 — が、それは
   別の経路であり、クレートは crates.io に公開されておらず、CCResDoc がやっていることでも
   ありません。
 

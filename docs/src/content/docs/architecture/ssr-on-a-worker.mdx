@@ -14,7 +14,7 @@ without prop-drilling.
 
 This page is the mental model. For hands-on setup — installing the adapter,
 wiring up `wrangler.toml`, querying D1, and configuring `compatibility_flags` —
-read [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx).
+read [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 This page is also specifically about zfb's emitted `dist/_worker.js`, not
 external Workers you deploy separately with wrangler.
 
@@ -62,7 +62,7 @@ export default async function AccountPage() {
 ```
 
 The default export is called with page props, never with the `Request` — see
-[The default export receives props, not the Request](../guides/ssr-and-cloudflare-bindings.mdx#the-default-export-receives-props-not-the-request).
+[The default export receives props, not the Request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#the-default-export-receives-props-not-the-request).
 Cloudflare's `(request, env, ctx)` tuple is available through
 `getCloudflareContext()` anywhere in the call tree — layouts, helpers, lib
 modules. A `POST` from a `<form method="post">` on the same page reaches the
@@ -127,10 +127,10 @@ When an SSR route imports Wasm, zfb emits a `<name>-<hash>.wasm` file (e.g.
 convention, not a zfb-specific scheme) beside these two JavaScript files.
 `_zfb_inner.mjs` imports it as a compiled `WebAssembly.Module`, while
 `.assetsignore` prevents it from becoming a public asset. See
-[Importing WebAssembly](../guides/importing-wasm.mdx) for the
+[Importing WebAssembly](../build-with-zfb/extensions-troubleshooting/importing-wasm.mdx) for the
 adapter-agnostic build primitive — the default import, ambient typing, and
 dev/SSG/SSR behavior — and the
-[SSR and Cloudflare Bindings guide](../guides/ssr-and-cloudflare-bindings.mdx#importing-wasm-in-an-ssr-route)
+[SSR and Cloudflare Bindings guide](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#importing-wasm-in-an-ssr-route)
 for the Satori/Resvg setup, Wrangler rule, and package-size details.
 
 The adapter itself does not bundle again: it copies the narrowed bundle to
@@ -306,7 +306,7 @@ compatibility_flags = ["nodejs_compat"]
 
 Without this flag, the Worker fails to boot. The error message names
 `node:async_hooks` as the missing module. See the
-[SSR and Cloudflare Bindings guide](../guides/ssr-and-cloudflare-bindings.mdx)
+[SSR and Cloudflare Bindings guide](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
 for the full `wrangler.toml` configuration.
 
 **Why AsyncLocalStorage instead of prop-drilling.** Page handlers compose shared
@@ -351,7 +351,7 @@ none. That post-processing rule does not extend to arbitrary request-time SSR
 responses; those must provide the required browser assets through their own
 supported composition. The browser entry is not part of `_worker.js` or
 `_zfb_inner.mjs`; its hydration code visits `[data-zfb-island]` elements. See
-[Islands](./islands.mdx).
+[Islands](../build-with-zfb/components-interactivity/islands.mdx).
 
 This separation covers the *browser* bundle only. An island's component also
 has server-rendering code: when an SSR route renders an `<Island>`, that
@@ -382,8 +382,8 @@ assets may never boot the Worker — and so never load the inner bundle — at a
 - [How zfb works](./architecture-overview.mdx) — the three execution
   locations and how the shared `fetch` handler shape connects build time and
   production.
-- [Islands](./islands.mdx) — how `"use client"` opts a component into the
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx) — how `"use client"` opts a component into the
   browser-shipped bundle that lives outside the Worker.
-- [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx) — for
+- [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — for
   hands-on setup: `wrangler.toml`, D1 queries, secrets, and local development
   with `wrangler dev`.
