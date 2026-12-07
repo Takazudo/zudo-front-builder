@@ -170,7 +170,7 @@ interface PreparedEntry<T = Record<string, unknown>> {
 type ContentProps = { components?: Record<string, unknown> };
 ```
 
-`Content` is a **synchronous** component: preparation is the async step, rendering is not. Pass element overrides through `components`; the map is merged as `defaultComponents` → project-root `mdx-components.tsx` → per-call `components` (see [MDX Components](../architecture/mdx-components.mdx)).
+`Content` is a **synchronous** component: preparation is the async step, rendering is not. Pass element overrides through `components`; the map is merged as `defaultComponents` → project-root `mdx-components.tsx` → per-call `components` (see [MDX Components](../build-with-zfb/components-interactivity/mdx-components.mdx)).
 
 `headings` lists every heading the compiler allocated, in document order, with the same `slug` the rendered heading carries — use it for an on-page table of contents.
 

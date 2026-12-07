@@ -13,7 +13,7 @@ Choose where to start:
 
 ## Who this is for
 
-Use zfb for documentation, blogs and content inside applications when you want small APIs that compose. Read [Design philosophy](../architecture/design-philosophy.mdx) for the rationale, [Three ways to run zfb](../architecture/three-ways-to-run-zfb.mdx) for the deployment shapes, and [Deploy & Embed](../deploy-embed/index.mdx) for delivery choices.
+Use zfb for documentation, blogs and content inside applications when you want small APIs that compose. Read [Design philosophy](../architecture/design-philosophy.mdx) for the rationale, [Three ways to run zfb](../architecture/three-ways-to-run-zfb.mdx) for the deployment shapes, and [Deploy & Embed](../build-with-zfb/deployment/index.mdx) for delivery choices.
 
 ## How the pieces fit together
 
@@ -41,10 +41,10 @@ For the "why this shape" answer — narrow scope, recipes-over-plugins, no middl
 - **Embedded V8 rendering** — at build time, pages render inside the V8 JavaScript engine embedded in the `zfb` binary. No separate Node process is required.
 - **Atomic writes** — generated files are written atomically per file, so readers never observe a half-written HTML file. `zfb build` wipes the output directory before it starts writing, so a failed build does not guarantee the previous `dist/` remains intact.
 - **Per-page incremental rebuild** — changing a shared layout touches only the pages that import it, not the whole site. Rebuild cost depends on the bundle, content snapshot and affected pages; see [Incremental rebuild](../architecture/incremental-rebuild.mdx).
-- **Opt-in islands** — a `"use client"` module makes exports eligible as targets; a reachable `<Island>` boundary activates an island. Pages without islands can still load [independent client scripts](../guides/client-scripts.mdx).
+- **Opt-in islands** — a `"use client"` module makes exports eligible as targets; a reachable `<Island>` boundary activates an island. Pages without islands can still load [independent client scripts](../build-with-zfb/components-interactivity/client-scripts.mdx).
 - **Frontmatter and content collections** — Markdown, MDX, and TSX entries in a named directory are read from pages through `ctx.content`: `list`/`get` return metadata, `prepare` readies one document for rendering. Optional schemas are checked by `zfb check`, not automatically by every build.
 - **Dynamic routes** — `pages/blog/[slug].tsx` exports a `paths()` function; zfb evaluates it at build time to expand the route into one HTML file per slug.
-- **MDX components** — register TSX components in root `mdx-components.tsx` or pass a per-call `components` map, then use their JSX names in `.mdx`. Original MDX ESM imports are dropped by the current emitter; they do not create usable source-component bindings. See [MDX Components](../architecture/mdx-components.mdx).
+- **MDX components** — register TSX components in root `mdx-components.tsx` or pass a per-call `components` map, then use their JSX names in `.mdx`. Original MDX ESM imports are dropped by the current emitter; they do not create usable source-component bindings. See [MDX Components](../build-with-zfb/components-interactivity/mdx-components.mdx).
 - **Non-HTML pages** — a page file can export a `contentType` to produce JSON, XML, RSS, or any other text format instead of HTML.
 - **Content view** — `paths(ctx)`, `getStaticProps(ctx)` and the page component receive `ctx.content`, one immutable view per request. Query there, pass the data down as props, and supply MDX components through the supported maps; do not depend on original MDX ESM imports.
 - **Single-binary engine** — the engine is one native binary: install it standalone without Node, or through `@takazudo/zfb`, which delivers the same binary through a platform-specific package. There is no plugin registry to audit.
@@ -63,7 +63,7 @@ If you come from Astro, the concepts map like this:
 | `public/` for static assets | `public/` — same semantics |
 | `astro.config.mjs` | `zfb.config.ts` (TypeScript, loaded directly) |
 
-Components use TSX with zudo-react, zfb’s owned JSX runtime. It is not drop-in React or Preact compatibility. Pages also support Markdown, MDX and HTML; see [Markdown and HTML pages](../architecture/md-html-pages.mdx).
+Components use TSX with zudo-react, zfb’s owned JSX runtime. It is not drop-in React or Preact compatibility. Pages also support Markdown, MDX and HTML; see [Markdown and HTML pages](../build-with-zfb/pages-routes/md-html-pages.mdx).
 
 ## Familiar from Next.js
 
@@ -78,7 +78,7 @@ If you come from Next.js, the concepts map like this:
 | `public/` for static assets | `public/` — same semantics |
 | Layout components wrapping pages | Layout components wrapping pages — plain TSX composition |
 
-What is different: zfb is **SSG by default** — every page is computed at build time into static HTML. Routes that genuinely need request-time behavior opt out with `prerender = false` and are served by a configured adapter (e.g. Cloudflare Workers Static Assets via [`@takazudo/zfb-adapter-cloudflare`](../guides/ssr-and-cloudflare-bindings.mdx)). SSR on Cloudflare Workers is a supported shape with stated limits: Cloudflare is the only adapter, and there is no App Router, no React Server Components, no middleware layer, and no automatic ISR. Static build stays the default.
+What is different: zfb is **SSG by default** — every page is computed at build time into static HTML. Routes that genuinely need request-time behavior opt out with `prerender = false` and are served by a configured adapter (e.g. Cloudflare Workers Static Assets via [`@takazudo/zfb-adapter-cloudflare`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)). SSR on Cloudflare Workers is a supported shape with stated limits: Cloudflare is the only adapter, and there is no App Router, no React Server Components, no middleware layer, and no automatic ISR. Static build stays the default.
 
 ## Client router and view transitions
 
@@ -86,7 +86,7 @@ The `@takazudo/zfb-runtime` package ships a `<ClientRouter />` component that in
 
 ## Migration guides
 
-- [Migrating from Astro](../guides/migrating-from-astro.mdx) — concept-by-concept map for moving an existing Astro static site to zfb.
+- [Migrating from Astro](./migrating-from-astro.mdx) — concept-by-concept map for moving an existing Astro static site to zfb.
 
 ## What to read next
 

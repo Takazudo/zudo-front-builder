@@ -97,7 +97,7 @@ export default async function ItemsApi() {
 
 この冒頭部分には、見た目以上に重要な点が 2 つあります。
 
-`export const prerender = false;` をわざわざ長い形で書いているのは、zfb がこれを **ビルド時の静的な AST 検査** で読んでいるからです。モジュールを評価しているわけではなく、まさにこの宣言の形を探しています。同じ値をオブジェクト経由やヘルパー関数、あるいは計算式で与えると検出は外れ、そのルートは静かに SSG へフォールバックし、ビルド時に一度だけレンダリングされて、ボディが決して変わらない静的ファイルとして配信されます。エラーは出ません。ビルドから見れば何も問題は起きていないからです。対応形式の一覧は [SSR と Cloudflare バインディング](/ja/docs/guides/ssr-and-cloudflare-bindings) にあります。同じリテラル限定のルールは `frontmatter` エクスポートにも適用されます。
+`export const prerender = false;` をわざわざ長い形で書いているのは、zfb がこれを **ビルド時の静的な AST 検査** で読んでいるからです。モジュールを評価しているわけではなく、まさにこの宣言の形を探しています。同じ値をオブジェクト経由やヘルパー関数、あるいは計算式で与えると検出は外れ、そのルートは静かに SSG へフォールバックし、ビルド時に一度だけレンダリングされて、ボディが決して変わらない静的ファイルとして配信されます。エラーは出ません。ビルドから見れば何も問題は起きていないからです。対応形式の一覧は [SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) にあります。同じリテラル限定のルールは `frontmatter` エクスポートにも適用されます。
 
 そしてハンドラは **引数を取りません**。これは意図的で、コントラクトのもう半分にあたります。zfb がページのデフォルトエクスポートを呼ぶときに渡すのは、受信した `Request` ではなくそのページの props オブジェクトです。そのため `request: Request` と宣言したハンドラはきれいにコンパイルが通ったうえで、実行時にそこから `undefined` を読むことになります。サポートされた入口は `getCloudflareContext<Env>()` で、生成された `_worker.js` がこのリクエストのために開いた `AsyncLocalStorage` のスコープから `{ env, request, ctx }` を返します。
 
@@ -195,7 +195,7 @@ pnpm preview   # Worker-shaped API behavior
 
 リポジトリはこの制約をはっきり書いています。`zfb dev` は `prerender = false` のコードを SSR の経路に通しますが、Worker のバインディングは用意しません。したがって **エンドポイントの確認は `pnpm build` と、`pnpm preview` あるいは `pnpm exec wrangler dev` の組み合わせで行う** ことになります。
 
-「このデモにはバインディングがないのだから対象外では」と思えるだけに、*なぜ* そうなるかを押さえておく価値があります。対象外ではありません。`getCloudflareContext()` はそもそも Worker のリクエストスコープが存在することを前提としており、`zfb dev` にはそれがないので、バインディングの有無が問題になる前に呼び出しが例外を投げます。このデモのハンドラはそのコンテキストから `request` を読んでいて、それだけで Worker のループが必要になります。`pnpm dev` は静的なシェルとアイランドの反復開発に使い、JSON を返さなければならないものには `pnpm preview` を使ってください。[`prerender = false` の dev と本番の同等性](/ja/docs/guides/ssr-and-cloudflare-bindings#prerender-false-の-dev-と本番の同等性) も参照してください。
+「このデモにはバインディングがないのだから対象外では」と思えるだけに、*なぜ* そうなるかを押さえておく価値があります。対象外ではありません。`getCloudflareContext()` はそもそも Worker のリクエストスコープが存在することを前提としており、`zfb dev` にはそれがないので、バインディングの有無が問題になる前に呼び出しが例外を投げます。このデモのハンドラはそのコンテキストから `request` を読んでいて、それだけで Worker のループが必要になります。`pnpm dev` は静的なシェルとアイランドの反復開発に使い、JSON を返さなければならないものには `pnpm preview` を使ってください。[`prerender = false` の dev と本番の同等性](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings#prerender-false-の-dev-と本番の同等性) も参照してください。
 
 </Warning>
 
@@ -213,6 +213,6 @@ curl -i -X POST 'http://localhost:8787/api/items'
 ## 関連
 
 - [SSR on a Worker](/ja/docs/architecture/ssr-on-a-worker) — 2 層構成の Worker 出力、ディスパッチの順序、そして `getCloudflareContext()` がハンドラに `{ env, request, ctx }` を届ける仕組み。
-- [SSR と Cloudflare バインディング](/ja/docs/guides/ssr-and-cloudflare-bindings) — リテラルエクスポートのルール、`Request` ではなく props を受け取るコントラクト、`wrangler.toml` の設定、そしてこのリポジトリが前提にしているスタイル付き 404 の優先順位。
-- [Islands](/ja/docs/architecture/islands) — `"use client"` のアイテムブラウザが、Worker の外側に置かれるブラウザ向けバンドルになる仕組み。
-- [サンプル](/ja/docs/guides/examples) — ほかのスタンドアロンなサンプルリポジトリ一覧。
+- [SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) — リテラルエクスポートのルール、`Request` ではなく props を受け取るコントラクト、`wrangler.toml` の設定、そしてこのリポジトリが前提にしているスタイル付き 404 の優先順位。
+- [Islands](/ja/docs/build-with-zfb/components-interactivity/islands) — `"use client"` のアイテムブラウザが、Worker の外側に置かれるブラウザ向けバンドルになる仕組み。
+- [サンプル](/ja/docs/recipes/examples) — ほかのスタンドアロンなサンプルリポジトリ一覧。

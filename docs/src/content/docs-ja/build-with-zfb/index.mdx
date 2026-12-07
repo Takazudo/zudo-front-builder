@@ -12,4 +12,39 @@ sidebar_position: 10
 
 </Note>
 
-<CategoryNav categories={["build-with-zfb/daily-workflow","build-with-zfb/pages-routes","build-with-zfb/content-data","build-with-zfb/components-interactivity","build-with-zfb/styles-assets","build-with-zfb/extensions-troubleshooting"]} />
+各章が、その記事の唯一の所属です。いま決めたいことに合う章を選んでください。境界をまたぐ作業は、後の章から戻るリンクを置いています。
+
+| 章 | 選ぶとき | 読み終えると |
+| --- | --- | --- |
+| [日々のワークフロー](./daily-workflow.mdx) | 既存プロジェクトで dev、check、build、preview のどれを使うか | その段階のコマンドと、公開手順への続き |
+| [ページとルーティング](./pages-routes/index.mdx) | どのファイルやデータが URL になるか | 固定 URL、レコードごとの URL、または HTML 以外の応答 |
+| [コンテンツとデータ](./content-data/index.mdx) | 入力がフロントマター、コレクション、TS モジュール、Markdown の描画か | その入力の読み込み方と、ハイライトの設定キーの正本 |
+| [コンポーネントとインタラクション](./components-interactivity/index.mdx) | 静的 JSX、island、独立スクリプトのどれか | 静的な HTML のままか、ブラウザーで動く一部分か |
+| [スタイルとアセット](./styles-assets/index.mdx) | CSS、ユーティリティ、`public/` のファイルを足す | 自前の CSS、zudo-wind への案内、または配信されるアセット URL |
+| [拡張とトラブルシューティング](./extensions-troubleshooting/index.mdx) | directive、plugin を足す、または失敗を切り分ける | その変更を受け持つ仕組みと、症状の索引 |
+| [デプロイと組み込み](./deployment/index.mdx) | サイトを手元の外へ出す | 静的アップロード、Worker、デスクトップアプリ、または Rust 埋め込み |
+
+## 関連リファレンス
+
+<a id="はじめる前に"></a>
+<a id="設定"></a>
+<a id="スタイルシート"></a>
+
+[設定](../api/define-config.mdx)と [zudo-wind](../zudo-wind/configuration.mdx)。
+
+<a id="コンポーネントと島"></a>
+<a id="コンポーネントと島-任意の島-prop"></a>
+<a id="コンポーネントと島-zudo-react-の-jsx-と-eslint"></a>
+<a id="パッケージ内で重複する島の定義"></a>
+<a id="zfb-ビルドの外でレンダリングする島"></a>
+
+[JSX](../zudo-react/components-and-jsx.mdx)、[島](./components-interactivity/islands.mdx)、[サーバーレンダリング](../zudo-react/server-rendering.mdx)。
+
+<a id="mdx-と-md-wasm"></a>
+<a id="cli-と環境変数"></a>
+<a id="クラスやコンポーネントを配布するパッケージ"></a>
+<a id="チェックリスト"></a>
+
+[Markdown/WASM](../api/md-wasm.mdx)、[CLI](../api/cli.mdx)、[パッケージ連携](./extensions-troubleshooting/plugins.mdx)。
+
+<CategoryNav categories={["build-with-zfb/daily-workflow","build-with-zfb/pages-routes","build-with-zfb/content-data","build-with-zfb/components-interactivity","build-with-zfb/styles-assets","build-with-zfb/extensions-troubleshooting","build-with-zfb/deployment"]} />

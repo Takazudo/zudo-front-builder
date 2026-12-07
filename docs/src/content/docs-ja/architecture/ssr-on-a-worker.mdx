@@ -9,7 +9,7 @@ category: Concepts
 
 `prerender = false` の zfb ページがプロダクションで実際に何を動かすのかというメンタルモデル。2 層のワーカー出力、リクエストが正しいハンドラへどうディスパッチされるか、そして `getCloudflareContext()` が prop-drilling なしに任意のページコンポーネントへ Cloudflare のバインディングを届ける方法を扱います。
 
-このページはメンタルモデルです。実際のセットアップ（アダプターのインストール、`wrangler.toml` の配線、D1 へのクエリ、`compatibility_flags` の設定）については [SSR と Cloudflare バインディング](../guides/ssr-and-cloudflare-bindings.mdx) を読んでください。
+このページはメンタルモデルです。実際のセットアップ（アダプターのインストール、`wrangler.toml` の配線、D1 へのクエリ、`compatibility_flags` の設定）については [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を読んでください。
 また、このページは zfb が出力する `dist/_worker.js` に特化したものであり、wrangler で別途デプロイする外部の Worker についてではありません。
 
 このモデルは **Workers Static Assets** 上で検証されています。Cloudflare Pages のアドバンストモードはこのアダプターについて未検証であるため、以下の Pages との比較はデプロイサポートを主張するものではありません。
@@ -47,7 +47,7 @@ export default async function AccountPage() {
 }
 ```
 
-デフォルトエクスポートはページ props 付きで呼ばれ、`Request` を受け取ることはありません。[デフォルトエクスポートが受け取るのは props であり Request ではない](../guides/ssr-and-cloudflare-bindings.mdx#デフォルトエクスポートが受け取るのは-props-であり-request-ではない) を参照してください。Cloudflare の `(request, env, ctx)` のタプルは、コールツリーのどこでも（レイアウト、ヘルパー、lib モジュール）`getCloudflareContext()` 経由で利用できます。同じページ上の `<form method="post">` からの `POST` は同じハンドラに到達します。`request.method` での分岐がミューテーションの経路です。
+デフォルトエクスポートはページ props 付きで呼ばれ、`Request` を受け取ることはありません。[デフォルトエクスポートが受け取るのは props であり Request ではない](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#デフォルトエクスポートが受け取るのは-props-であり-request-ではない) を参照してください。Cloudflare の `(request, env, ctx)` のタプルは、コールツリーのどこでも（レイアウト、ヘルパー、lib モジュール）`getCloudflareContext()` 経由で利用できます。同じページ上の `<form method="post">` からの `POST` は同じハンドラに到達します。`request.method` での分岐がミューテーションの経路です。
 
 戻り値がどう扱われるかは、リクエストのたびにデフォルトエクスポートを await するサーバー側ページルーター（`@takazudo/zfb-runtime/server` の `createPageRouter`）が決めます。
 
@@ -70,7 +70,7 @@ export default async function AccountPage() {
 
 ### コンパイル済み Wasm モジュール
 
-SSR ルートが Wasm をインポートすると、zfb はこれら 2 つの JavaScript ファイルの隣に `<name>-<hash>.wasm` ファイル（例: `index_bg-a1b2c3d4.wasm` — これはバンドラーの `[name]-[hash]` というアセット名の命名規則であり、zfb 固有の仕様ではありません）を出力します。`_zfb_inner.mjs` はこれをコンパイル済みの `WebAssembly.Module` としてインポートし、`.assetsignore` はそれが公開アセットにならないようにします。Satori/Resvg の設定、Wrangler のルール、パッケージサイズの詳細は [SSR と Cloudflare バインディングのガイド](../guides/ssr-and-cloudflare-bindings.mdx#ssr-ルートで-wasm-をインポートする) にあります。
+SSR ルートが Wasm をインポートすると、zfb はこれら 2 つの JavaScript ファイルの隣に `<name>-<hash>.wasm` ファイル（例: `index_bg-a1b2c3d4.wasm` — これはバンドラーの `[name]-[hash]` というアセット名の命名規則であり、zfb 固有の仕様ではありません）を出力します。`_zfb_inner.mjs` はこれをコンパイル済みの `WebAssembly.Module` としてインポートし、`.assetsignore` はそれが公開アセットにならないようにします。Satori/Resvg の設定、Wrangler のルール、パッケージサイズの詳細は [SSR と Cloudflare バインディングのガイド](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#ssr-ルートで-wasm-をインポートする) にあります。
 
 アダプター自身はバンドルし直しません。絞り込まれたバンドルを `_zfb_inner.mjs` にコピーし、その隣にラッパーを書き出すだけです。Workerd のモジュールローダーは、デプロイされたワーカーディレクトリ内の相対 ESM インポートを解決するため、`_worker.js` は単純に `import inner from "./_zfb_inner.mjs"` でき、両ファイルは独立したままです。
 
@@ -164,7 +164,7 @@ als.run({ env, ctx, request }, () => inner.fetch(request));
 compatibility_flags = ["nodejs_compat"]
 ```
 
-このフラグがないと、Worker は起動に失敗します。エラーメッセージは欠けているモジュールとして `node:async_hooks` を名指しします。完全な `wrangler.toml` 設定については [SSR と Cloudflare バインディングのガイド](../guides/ssr-and-cloudflare-bindings.mdx) を参照してください。
+このフラグがないと、Worker は起動に失敗します。エラーメッセージは欠けているモジュールとして `node:async_hooks` を名指しします。完全な `wrangler.toml` 設定については [SSR と Cloudflare バインディングのガイド](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
 
 **なぜ prop-drilling ではなく AsyncLocalStorage なのか。** ページハンドラは共有のレイアウトや lib ヘルパーを自由に組み合わせます。`env` を明示的なパラメータとして引き回すと、すべてのコンポーネントとヘルパーがそれを受け取ることを強いられます。Cloudflare 固有のインフラと汎用的な UI コードの間の漏れのある結合です。ALS はフレームワークの境界をきれいに保ちます。アダプターがストレージを所有し、ユーザーコードはそれが必要な場所でだけ読みます。
 
@@ -190,7 +190,7 @@ compatibility_flags = ["nodejs_compat"]
 
 **島のブラウザ用コード** — 別のネイティブ Rolldown 処理が共有のブラウザエントリと必要に応じた lazy チャンクを出力します。dev のデフォルトは `.zfb-build/dev-assets/assets/islands.js` で、`/assets/islands.js` から配信します。scratch 設定でディスク上のディレクトリを変更できます。本番では `dist/assets/islands-<hash>.js` と追加チャンクを書き出します。
 
-島のある本番ビルドは、島のルート要素を持たないページも含む**すべてのプリレンダリング済み HTML ページ**に共有エントリを注入します。島のないビルドは出力しません。この後処理の規則は、任意のリクエスト時 SSR レスポンスには及びません。SSR 側は対応する構成で必要なブラウザアセットを提供する必要があります。ブラウザエントリは `_worker.js` や `_zfb_inner.mjs` の一部ではなく、そのハイドレーションコードが `[data-zfb-island]` 要素を走査します。[Islands](./islands.mdx)を参照してください。
+島のある本番ビルドは、島のルート要素を持たないページも含む**すべてのプリレンダリング済み HTML ページ**に共有エントリを注入します。島のないビルドは出力しません。この後処理の規則は、任意のリクエスト時 SSR レスポンスには及びません。SSR 側は対応する構成で必要なブラウザアセットを提供する必要があります。ブラウザエントリは `_worker.js` や `_zfb_inner.mjs` の一部ではなく、そのハイドレーションコードが `[data-zfb-island]` 要素を走査します。[Islands](../build-with-zfb/components-interactivity/islands.mdx)を参照してください。
 
 この分離が当てはまるのは *ブラウザ用* のバンドルだけです。島のコンポーネントにはサーバーレンダリング用のコードもあります。SSR ルートが `<Island>` をレンダリングする場合、Worker がその初期 HTML を描画するため、そのコンポーネントと import 先はサーバー側のグラフに含まれます。そのコードが `_zfb_inner.mjs` に存在しないとは考えないでください。
 
@@ -201,5 +201,5 @@ compatibility_flags = ["nodejs_compat"]
 ## 関連
 
 - [フロントエンド開発者のための zfb 全体像](./architecture-overview.mdx) — 3 つの実行場所と、共通の `fetch` ハンドラの形がビルド時とプロダクションをどうつなぐか。
-- [Islands](./islands.mdx) — `"use client"` がコンポーネントを Worker の外に存在するブラウザ配信バンドルへどう opt-in させるか。
-- [SSR と Cloudflare バインディング](../guides/ssr-and-cloudflare-bindings.mdx) — 実際のセットアップ向け: `wrangler.toml`、D1 クエリ、シークレット、`wrangler dev` でのローカル開発。
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx) — `"use client"` がコンポーネントを Worker の外に存在するブラウザ配信バンドルへどう opt-in させるか。
+- [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — 実際のセットアップ向け: `wrangler.toml`、D1 クエリ、シークレット、`wrangler dev` でのローカル開発。

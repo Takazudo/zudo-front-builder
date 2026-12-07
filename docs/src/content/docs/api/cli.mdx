@@ -42,7 +42,7 @@ zfb new <name> [--template <template>]
 zfb ships two templates, both baked into the binary at compile time from `crates/zfb/templates/`:
 
 - `basic-blog` (default) — full-featured blog scaffold with `package.json`; `zfb new` runs `pnpm install` for it automatically when pnpm is on `PATH`.
-- `node-free` — ships no `package.json` and skips the post-scaffold `pnpm install` step entirely, for projects run with no Node/pnpm on `PATH`. See [Markdown and HTML Pages](../architecture/md-html-pages.mdx) for the `.md`/`.html` page-authoring surface, and [Install without Node](../getting-started/installation.mdx) for installing the `zfb` binary itself without Node.
+- `node-free` — ships no `package.json` and skips the post-scaffold `pnpm install` step entirely, for projects run with no Node/pnpm on `PATH`. See [Markdown and HTML Pages](../build-with-zfb/pages-routes/md-html-pages.mdx) for the `.md`/`.html` page-authoring surface, and [Install without Node](../getting-started/installation.mdx) for installing the `zfb` binary itself without Node.
 
 ### Example
 
@@ -355,7 +355,7 @@ zfb preview [--port <port>] [--host [<host>]] [--outdir <dir>]
             [--scratch-dir <path>]
 ```
 
-In static mode (no adapter, or `adapter: "none"`), `zfb preview` also runs the SAME two request-time layers `zfb dev` does, ahead of the plain static-file waterfall: a plugin's `previewMiddleware` registrations, then `public/_redirects` (see [Static Assets — `_redirects`](../architecture/static-assets.mdx#_redirects-—-redirect-rewrite-rules)). A plugin claiming a URL always wins over a `_redirects` rule for that same URL.
+In static mode (no adapter, or `adapter: "none"`), `zfb preview` also runs the SAME two request-time layers `zfb dev` does, ahead of the plain static-file waterfall: a plugin's `previewMiddleware` registrations, then `public/_redirects` (see [Static Assets — `_redirects`](../build-with-zfb/styles-assets/static-assets.mdx#_redirects-—-redirect-rewrite-rules)). A plugin claiming a URL always wins over a `_redirects` rule for that same URL.
 
 Only `GET`/`HEAD` requests reach the `_redirects` matcher — mirrors real Workers Static Assets, which only ever probes the asset layer (and therefore `_redirects`) for those two methods. Any other method either reaches a plugin handler (which accepts every method) or 405s; a rule that would otherwise fire for `GET /old-page` never fires for `POST /old-page`.
 
@@ -365,7 +365,7 @@ Static preview serves whatever `zfb build` emitted under the selected output dir
 
 </Note>
 
-When `zfb.config.json`'s `adapter` field names a supported adapter (e.g. `@takazudo/zfb-adapter-cloudflare`), `zfb preview` hands off to `wrangler dev` instead of zfb's own static server — the output directory selected from `--outdir` or config `outDir` then only pre-checks that the directory exists, since wrangler's own config controls what it actually serves. See [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx).
+When `zfb.config.json`'s `adapter` field names a supported adapter (e.g. `@takazudo/zfb-adapter-cloudflare`), `zfb preview` hands off to `wrangler dev` instead of zfb's own static server — the output directory selected from `--outdir` or config `outDir` then only pre-checks that the directory exists, since wrangler's own config controls what it actually serves. See [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 
 Adapter preview runs a pre-flight `pnpm exec wrangler --version` check before handing off, treating zfb's tested baseline as the **minimum supported version**: an older wrangler aborts with upgrade guidance, while an equal or newer one proceeds (newer versions print an info line, or a warning on an untested major). Set `ZFB_SKIP_WRANGLER_VERSION_CHECK=1` only as a temporary escape hatch (e.g. if wrangler's version output format changes).
 
@@ -512,7 +512,7 @@ zfb never removes a scratch dir and never reaps old ones. The lock file stays in
 | `dev-pages/`, `dev-assets/` | `zfb dev`. |
 | `graph.bin` | `zfb dev` (the persisted dependency graph; the default layout keeps it at `.zfb/graph.bin` instead). |
 | `watcher-liveness-probe/` | `zfb dev`. |
-| `plugins/` | Plugins, through `ctx.scratchDir`. zfb does not create it. See [Plugins](../architecture/plugins.mdx#scratch-space-for-intermediates). |
+| `plugins/` | Plugins, through `ctx.scratchDir`. zfb does not create it. See [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx#scratch-space-for-intermediates). |
 
 `zfb check` and `zfb preview` write nothing of their own into a scratch dir. They only validate and lock it. Plugins that run under `zfb preview` still receive `ctx.scratchDir` and may write there.
 
@@ -540,7 +540,7 @@ A scratch dir isolates zfb's own generated artifacts. These stay shared between 
 - **Temp files that are already per-process.** Bundler entry, tsconfig, and virtual-module temp files in the project root, shadow sessions, and config-loader temp dirs each get a unique name per process, so they do not collide.
 - **A user tsconfig's `.tsbuildinfo`.** When your tsconfig turns on `incremental` or `composite`, `zfb check` runs `tsc` with your settings unchanged, so tsc writes that file where your tsconfig says.
 - **The `.zfb/` staging directory.** Project code imports from it, so it cannot move.
-- **Plugin-owned directories.** A plugin that writes to its own project-root directory (for example `.zudo-doc/`) is still shared between concurrent commands. Plugin isolation requires the plugin to adopt `ctx.scratchDir`. See [Plugins](../architecture/plugins.mdx#scratch-space-for-intermediates).
+- **Plugin-owned directories.** A plugin that writes to its own project-root directory (for example `.zudo-doc/`) is still shared between concurrent commands. Plugin isolation requires the plugin to adopt `ctx.scratchDir`. See [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx#scratch-space-for-intermediates).
 
 ## Per-invocation defines
 

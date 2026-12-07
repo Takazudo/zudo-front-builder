@@ -1,10 +1,14 @@
+// Reader homes after the ownership reorg (#4967). Practical articles live under
+// their Build chapter. Architecture keeps fundamentals and build & runtime.
+// `architecture/three-ways-to-run-zfb` stays an Architecture article and is
+// linked from the deployment chapter. Troubleshooting has one home.
 export const BUILD_GROUPS = [
   {
     id: "daily-workflow",
     slug: "build-with-zfb/daily-workflow",
     title: "Daily workflow",
     titleJa: "日々のワークフロー",
-    members: ["getting-started/your-first-site", "api/cli", "guides/troubleshooting"],
+    members: ["getting-started/your-first-site", "api/cli"],
   },
   {
     id: "pages-routes",
@@ -12,10 +16,10 @@ export const BUILD_GROUPS = [
     title: "Pages & routes",
     titleJa: "ページとルーティング",
     members: [
-      "architecture/routing",
-      "architecture/dynamic-routes",
-      "architecture/md-html-pages",
-      "architecture/non-html-pages",
+      "build-with-zfb/pages-routes/routing",
+      "build-with-zfb/pages-routes/dynamic-routes",
+      "build-with-zfb/pages-routes/md-html-pages",
+      "build-with-zfb/pages-routes/non-html-pages",
     ],
   },
   {
@@ -24,9 +28,11 @@ export const BUILD_GROUPS = [
     title: "Content & data",
     titleJa: "コンテンツとデータ",
     members: [
-      "architecture/frontmatter",
-      "architecture/content-collections",
-      "architecture/data",
+      "build-with-zfb/content-data/frontmatter",
+      "build-with-zfb/content-data/content-collections",
+      "build-with-zfb/content-data/data",
+      "build-with-zfb/content-data/customizing-markdown",
+      "build-with-zfb/content-data/syntax-highlighting",
       "markdown-features",
     ],
   },
@@ -36,10 +42,11 @@ export const BUILD_GROUPS = [
     title: "Components & interactivity",
     titleJa: "コンポーネントとインタラクション",
     members: [
-      "architecture/mdx-components",
-      "architecture/islands",
-      "guides/client-scripts",
-      "architecture/client-side-routing",
+      "build-with-zfb/components-interactivity/mdx-components",
+      "build-with-zfb/components-interactivity/islands",
+      "build-with-zfb/components-interactivity/client-scripts",
+      "build-with-zfb/components-interactivity/client-side-routing",
+      "build-with-zfb/components-interactivity/browser-markdown-preview",
     ],
   },
   {
@@ -47,7 +54,11 @@ export const BUILD_GROUPS = [
     slug: "build-with-zfb/styles-assets",
     title: "Styles & assets",
     titleJa: "スタイルとアセット",
-    members: ["architecture/styling", "architecture/static-assets", "zudo-wind"],
+    members: [
+      "build-with-zfb/styles-assets/styling",
+      "build-with-zfb/styles-assets/static-assets",
+      "zudo-wind",
+    ],
   },
   {
     id: "extensions-troubleshooting",
@@ -55,20 +66,24 @@ export const BUILD_GROUPS = [
     title: "Extensions & troubleshooting",
     titleJa: "拡張とトラブルシューティング",
     members: [
-      "architecture/plugins",
-      "architecture/custom-directives",
-      "guides/customizing-markdown",
-      "guides/extending-the-markdown-pipeline",
-      "guides/troubleshooting",
+      "build-with-zfb/extensions-troubleshooting/plugins",
+      "build-with-zfb/extensions-troubleshooting/custom-directives",
+      "build-with-zfb/extensions-troubleshooting/importing-wasm",
+      "build-with-zfb/extensions-troubleshooting/troubleshooting",
     ],
   },
-];
-
-export const DEPLOY_SLUGS = [
-  "architecture/three-ways-to-run-zfb",
-  "guides/ssr-and-cloudflare-bindings",
-  "guides/desktop-deployment",
-  "guides/embed-as-library",
+  {
+    id: "deployment",
+    slug: "build-with-zfb/deployment",
+    title: "Deploy & Embed",
+    titleJa: "デプロイと組み込み",
+    members: [
+      "architecture/three-ways-to-run-zfb",
+      "build-with-zfb/deployment/ssr-and-cloudflare-bindings",
+      "build-with-zfb/deployment/desktop-deployment",
+      "build-with-zfb/deployment/embed-as-library",
+    ],
+  },
 ];
 
 // Shared native navigation membership for issue #4079.
@@ -88,42 +103,13 @@ export const ARCHITECTURE_GROUPS = [
     ],
   },
   {
-    id: "pages-content",
-    slug: "architecture/pages-content",
-    title: "Pages & content",
-    titleJa: "ページとコンテンツ",
-    members: [
-      "architecture/routing",
-      "architecture/dynamic-routes",
-      "architecture/frontmatter",
-      "architecture/md-html-pages",
-      "architecture/content-collections",
-      "architecture/data",
-      "architecture/non-html-pages",
-    ],
-  },
-  {
-    id: "rendering",
-    slug: "architecture/rendering",
-    title: "Rendering & extensions",
-    titleJa: "レンダリングと拡張",
-    members: [
-      "architecture/mdx-components",
-      "architecture/custom-directives",
-      "architecture/styling",
-      "architecture/static-assets",
-      "architecture/islands",
-      "architecture/client-side-routing",
-      "architecture/plugins",
-    ],
-  },
-  {
     id: "build-runtime",
     slug: "architecture/build-runtime",
     title: "Build & runtime",
     titleJa: "ビルドとランタイム",
     members: [
       "architecture/build-pipeline",
+      "architecture/extending-the-markdown-pipeline",
       "architecture/render-artifacts",
       "architecture/incremental-rebuild",
       "architecture/dev-mode-lifecycle",
@@ -291,11 +277,9 @@ export const DOCS_CATEGORY_ORDER = [
   "build-with-zfb",
   "zudo-wind",
   "zudo-react",
-  "deploy-embed",
   "api",
   "recipes",
   "architecture",
-  "guides",
   "markdown-features",
   "playground",
   "changelog",

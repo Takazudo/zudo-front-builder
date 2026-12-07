@@ -68,7 +68,7 @@ Check `zfb.config.ts`'s `zudoDoc({...})` call: if it sets a non-empty
 
 - Japanese files use the **same filenames** as English (e.g., `writing-docs.mdx`)
 - Only the parent directory differs: `docs/` vs `docs-ja/`
-- Example: `src/content/docs/guides/writing-docs.mdx` → `src/content/docs-ja/guides/writing-docs.mdx`
+- Example: `src/content/docs/getting-started/installation.mdx` → `src/content/docs-ja/getting-started/installation.mdx`
 
 ## Workflow
 

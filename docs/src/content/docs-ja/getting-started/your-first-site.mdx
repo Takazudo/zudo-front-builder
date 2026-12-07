@@ -68,7 +68,7 @@ zfb CLI をすでにグローバルインストールしている場合（[Insta
 zfb new my-site --template basic-blog
 ```
 
-`--template basic-blog` はデフォルトなので、省略できます。Node.js 依存を一切必要としないプロジェクト向けに `node-free` テンプレートも利用できます。`package.json` を同梱せず、`.tsx` に加えて `.md`/`.html` のページエントリを使います。このページの書き方については [Markdown and HTML Pages](../architecture/md-html-pages.mdx) を参照してください。
+`--template basic-blog` はデフォルトなので、省略できます。Node.js 依存を一切必要としないプロジェクト向けに `node-free` テンプレートも利用できます。`package.json` を同梱せず、`.tsx` に加えて `.md`/`.html` のページエントリを使います。このページの書き方については [Markdown and HTML Pages](../build-with-zfb/pages-routes/md-html-pages.mdx) を参照してください。
 
 `basic-blog` がスキャフォールドするのは、`zfb.config.ts`（JSON ではありません）、3 つのシード記事を持つ `blog` コンテンツコレクション、4 つのルート、そして 1 つのクライアント島です。同梱の `README.md` がツリーの案内になっており、[プロジェクト構造](./project-structure.mdx) が同じ範囲をより詳しく扱います。
 
@@ -116,6 +116,8 @@ npx zfb preview
 
 3 つのコマンドはすべて `zfb.config.*` の `outDir` を尊重します。build と preview では、明示的な `--outdir` が常に設定値より優先されます。
 
+そのディレクトリの公開手順は[デプロイと組み込み](../build-with-zfb/deployment/index.mdx)です。設定された出力先（既定は `dist/`）、`zfb preview`、サブパスの `base`（再ビルドと、リンクおよびアセットの確認）、ホストのツールでの配置をこの 1 ページで完結させます。`zfb deploy` コマンドはありません。
+
 ## プロジェクトを型チェックする
 
 ```bash
@@ -128,7 +130,7 @@ npx zfb check
 
 ## 動作するサンプル
 
-[zfb-example-blog](https://github.com/Takazudo/zfb-example-blog) は、読んでそのままデプロイできるスタンドアロンのサンプルサイトです（[ライブビルド](https://zfb-example-blog.takazudomodular.com/)）。同梱テンプレートのコピーではなく独立したリポジトリとして保守されているため、ファイル構成は `zfb new` がスキャフォールドするものとは異なります。手元のプロジェクトの写しではなく、作り込まれた実例として読んでください。この例の詳しい解説は [Blog](/ja/docs/recipes/blog) にあり、その他のサンプルは [サンプル](../guides/examples.mdx) にまとまっています。
+[zfb-example-blog](https://github.com/Takazudo/zfb-example-blog) は、読んでそのままデプロイできるスタンドアロンのサンプルサイトです（[ライブビルド](https://zfb-example-blog.takazudomodular.com/)）。同梱テンプレートのコピーではなく独立したリポジトリとして保守されているため、ファイル構成は `zfb new` がスキャフォールドするものとは異なります。手元のプロジェクトの写しではなく、作り込まれた実例として読んでください。この例の詳しい解説は [Blog](/ja/docs/recipes/blog) にあり、その他のサンプルは [サンプル](../recipes/examples.mdx) にまとまっています。
 
 </TabItem>
 
@@ -144,7 +146,7 @@ cd my-site
 zfb dev
 ```
 
-`node-free` は `package.json` を持たず、`pnpm install` や `npm install` は不要です。`zfb.config.json`、Markdown / HTML / TSX のページ、明示的な Wind スタイルシートを使います。[Markdown と HTML ページ](../architecture/md-html-pages.mdx)でページの書き方を確認できます。
+`node-free` は `package.json` を持たず、`pnpm install` や `npm install` は不要です。`zfb.config.json`、Markdown / HTML / TSX のページ、明示的な Wind スタイルシートを使います。[Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx)でページの書き方を確認できます。
 
 開発サーバーの既定の URL は `http://localhost:3000` です。ページやスタイルを編集するとライブリロードします。別のアドレスで起動する場合は `zfb dev --port 4000 --host 0.0.0.0` を使います。
 
@@ -158,6 +160,8 @@ zfb preview
 ```
 
 ビルドは既定で `dist/` に静的ファイルを生成します。プレビューの既定の URL は `http://localhost:4321` です。設定の `outDir` は両コマンドに適用され、CLI の `--outdir` が優先します。プレビューのポートは `zfb preview --port 4000` で変更できます。build には `--port` はありません。
+
+公開の手順（出力先、プレビュー、サブパス、ホストのツール）は同じ[デプロイと組み込み](../build-with-zfb/deployment/index.mdx)です。`zfb deploy` コマンドはありません。
 
 ## Node-free の検証
 
@@ -195,6 +199,6 @@ Node なしで TypeScript 以外のチェックを実行します。完全な Ty
 ## 次に読むもの
 
 - [Project structure](./project-structure.mdx) — テンプレートが作成した各ディレクトリが実際に何をするのか。
-- [Routing](../architecture/routing.mdx) — `pages/` がどのように URL になるか。動的ルートやキャッチオールルートも含みます。
-- [Islands](../architecture/islands.mdx) — 個々のコンポーネントをクライアントサイドのハイドレーションにオプトインする方法。
+- [Routing](../build-with-zfb/pages-routes/routing.mdx) — `pages/` がどのように URL になるか。動的ルートやキャッチオールルートも含みます。
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx) — 個々のコンポーネントをクライアントサイドのハイドレーションにオプトインする方法。
 - [Build engine](../architecture/build-engine.mdx) — Rust クレートが内部でどう組み合わさっているか。

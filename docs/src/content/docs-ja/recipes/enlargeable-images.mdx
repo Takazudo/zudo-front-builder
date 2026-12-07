@@ -7,7 +7,7 @@ category: Recipes
 
 <Info title="このページで扱うこと">
 
-削除された組み込み機能 `imageEnlarge` を、ユーザーランドの `EnlargeableImg` コンポーネントを [MDX オーバーライド API](../architecture/mdx-components.mdx) 経由で接続することで置き換える方法です。サーバーで描画するバリアント（共有レイアウトの JavaScript を使い、アイランドランタイムや画像ごとのバンドルは不要）と、アイランドバリアント（`<Island>` によるクライアントサイドのインタラクティブ性）の両方を示します。
+削除された組み込み機能 `imageEnlarge` を、ユーザーランドの `EnlargeableImg` コンポーネントを [MDX オーバーライド API](../build-with-zfb/components-interactivity/mdx-components.mdx) 経由で接続することで置き換える方法です。サーバーで描画するバリアント（共有レイアウトの JavaScript を使い、アイランドランタイムや画像ごとのバンドルは不要）と、アイランドバリアント（`<Island>` によるクライアントサイドのインタラクティブ性）の両方を示します。
 
 </Info>
 
@@ -279,5 +279,5 @@ export default function EnlargeableImg({ src, alt, title }: Props) {
 
 ## 関連項目
 
-- [MDX コンポーネント](../architecture/mdx-components.mdx) — `components` prop、`defaultComponents`、そして `mdx-components.tsx` のグローバル規約です。
-- [アイランド](../architecture/islands.mdx) — `<Island>` ラッパー、ハイドレーション戦略、そして `"use client"` ディレクティブです。
+- [MDX コンポーネント](../build-with-zfb/components-interactivity/mdx-components.mdx) — `components` prop、`defaultComponents`、そして `mdx-components.tsx` のグローバル規約です。
+- [アイランド](../build-with-zfb/components-interactivity/islands.mdx) — `<Island>` ラッパー、ハイドレーション戦略、そして `"use client"` ディレクティブです。

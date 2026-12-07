@@ -41,7 +41,7 @@ interface ZfbPlugin {
 
 `name` is informational — the resolved module specifier, not `name`, is what zfb uses to identify the plugin internally; `name` only surfaces in log/error lines. All five hooks are optional and independent; a plugin declares any subset. Declaration order in `zfb.config.ts`'s `plugins` array matters when multiple plugins touch the same surface.
 
-See [Plugins](../architecture/plugins.mdx) for the full lifecycle narrative — hook ordering, `setup`'s four registration methods, the `devMiddleware`/`previewMiddleware` request/response contract, and worked examples.
+See [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx) for the full lifecycle narrative — hook ordering, `setup`'s four registration methods, the `devMiddleware`/`previewMiddleware` request/response contract, and worked examples.
 
 ## Hook signatures
 
@@ -55,10 +55,10 @@ See [Plugins](../architecture/plugins.mdx) for the full lifecycle narrative — 
 
 Every context supplies `projectRoot`, `scratchDir`, `config`, `options`, and `logger`. The `options` value comes from that plugin's config. Build hooks receive `outDir`. Middleware hooks receive `register`. Setup receives `command` and the methods `addAlias`, `addVirtualModule`, `injectRoute`, and `addClientEntry`.
 
-Import `ZfbBuildHookContext`, `ZfbDevMiddlewareContext`, `ZfbPreviewMiddlewareContext`, `ZfbSetupContext`, `ZfbPluginLogger`, `ZfbRouteEntry`, `ZfbRouteManifest`, `ZfbVirtualModuleLoader`, `ZfbVirtualModuleOptions`, and `ZfbWatchDirectory` from `@takazudo/zfb/plugins`. See [Plugins](../architecture/plugins.mdx) for the registration, scratch, watcher and request contracts.
+Import `ZfbBuildHookContext`, `ZfbDevMiddlewareContext`, `ZfbPreviewMiddlewareContext`, `ZfbSetupContext`, `ZfbPluginLogger`, `ZfbRouteEntry`, `ZfbRouteManifest`, `ZfbVirtualModuleLoader`, `ZfbVirtualModuleOptions`, and `ZfbWatchDirectory` from `@takazudo/zfb/plugins`. See [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx) for the registration, scratch, watcher and request contracts.
 
 ## See also
 
-- [Plugins](../architecture/plugins.mdx) — the full plugin hook contract, worked examples, and conflict-detection errors (`AliasConflict`, `VirtualModuleConflict`, `InjectRouteConflict`, `ClientEntryConflict`, `InvalidClientEntry`).
+- [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx) — the full plugin hook contract, worked examples, and conflict-detection errors (`AliasConflict`, `VirtualModuleConflict`, `InjectRouteConflict`, `ClientEntryConflict`, `InvalidClientEntry`).
 - [`defineConfig`](./define-config.mdx) — wiring `plugins: [{ name: "...", options: {...} }]` in `zfb.config.ts`.
 - [`definePreset`](./define-preset.mdx) — stamping preset-contributed plugins with provenance so relative-path plugin specifiers resolve against the preset package.

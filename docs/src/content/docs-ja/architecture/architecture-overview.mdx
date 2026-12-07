@@ -91,13 +91,13 @@ Rust の CLI とその組み込み V8 エンジンはビルドマシンにとど
   1 つのバンドル `assets/islands-<hash>.js` を共有します。島を含むビルドでは、
   zfb が生成したページにそのバンドルを読む `<script type="module">` タグを 1 つ追加し、
   バンドルが `mountIslands()` を呼んで各 `[data-zfb-island]` 要素をハイドレートします。
-  [Islands](./islands.mdx) を参照してください。
+  [Islands](../build-with-zfb/components-interactivity/islands.mdx) を参照してください。
 - **クライアントスクリプト** — `pages/`、`components/`、`src/` 配下にある
   `<name>.client.ts`（または `.tsx`、`.js`、`.jsx`）ファイル。それぞれが個別に
   バンドルされ、本番では `/assets/client/<name>-<hash>.js` から配信されます。ページは
   `clientScript("name")` でそれを参照します。クライアントスクリプトは普通の ES
   モジュールで、コンポーネントをハイドレートすることも、島のプロトコルに
-  参加することもありません。[クライアントスクリプト](../guides/client-scripts.mdx) を参照してください。
+  参加することもありません。[クライアントスクリプト](../build-with-zfb/components-interactivity/client-scripts.mdx) を参照してください。
 
 訪問者のブラウザに届くのはこれらのブラウザ用バンドルだけです。zfb がビルドマシンで
 実行するページレンダリング用のバンドルが届くことはありません。
@@ -116,9 +116,9 @@ zfb には「静的モード」「SSR モード」「SPA モード」のどれ�
 プリレンダリングされたページに島を置くことも、リクエスト時のページを純粋な
 HTML にすることも、島の有無にかかわらずクライアントルーターを使うこともできます。
 それぞれの選択には専用の詳細ページがあります。
-[SSR と Cloudflare バインディング](../guides/ssr-and-cloudflare-bindings.mdx)、
-[Islands](./islands.mdx)、
-[クライアントサイドルーティングと View Transitions](./client-side-routing.mdx) です。
+[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)、
+[Islands](../build-with-zfb/components-interactivity/islands.mdx)、
+[クライアントサイドルーティングと View Transitions](../build-with-zfb/components-interactivity/client-side-routing.mdx) です。
 
 この 3 つの *実行場所* は、3 つの *デプロイ形態* — 静的サイト、SSR ルート用の Worker を
 加えた静的サイト、別のプログラムの内側で動くローカルコンテンツサーバー — とは別の話です。
@@ -213,7 +213,7 @@ export default defineConfig({
   リクエストの中でだけ動き、ビルド時のレンダリング中や `zfb dev` では例外を投げます。
   guestbook の例ではこの呼び出しを `try`/`catch` で包み、リクエストコンテキストが
   ないときは `503` を返しています。
-  [デフォルトエクスポートが受け取るのは props であり Request ではない](../guides/ssr-and-cloudflare-bindings.mdx#デフォルトエクスポートが受け取るのは-props-であり-request-ではない)
+  [デフォルトエクスポートが受け取るのは props であり Request ではない](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#デフォルトエクスポートが受け取るのは-props-であり-request-ではない)
   を参照してください。
 - ステップ 1 の `<link>`/`<script>` の自動追加は、生成された HTML ファイルに対する
   ビルド時の後処理です。そのためリクエスト時のレスポンスには適用されません。
@@ -269,7 +269,7 @@ export default function HomePage() {
 json-api の例は意図的にこの形を取っています。島はプリレンダリングされたページに
 置き、ライブデータが必要なときは `fetch` で `prerender = false` の API ルートを
 呼び出します。島、ハイドレーションのタイミング、境界の完全なルールは
-[Islands](./islands.mdx) にあります。
+[Islands](../build-with-zfb/components-interactivity/islands.mdx) にあります。
 
 ## ルーティングとハイドレーション
 
@@ -287,7 +287,7 @@ json-api の例は意図的にこの形を取っています。島はプリレ�
 島は受け取ったマークアップからマウントされます。ハイドレーションは
 ClientRouter があってもなくても動きます。ClientRouter がなければ、すべての遷移は
 通常のページ読み込みになり、島のバンドルが新しいページをハイドレートします。
-詳しくは [ルーティング](./routing.mdx)、[クライアントサイドルーティングと View Transitions](./client-side-routing.mdx)、
+詳しくは [ルーティング](../build-with-zfb/pages-routes/routing.mdx)、[クライアントサイドルーティングと View Transitions](../build-with-zfb/components-interactivity/client-side-routing.mdx)、
 [ハイドレーション](../zudo-react/hydration.mdx) を参照してください。
 
 ## CSS が生成される仕組み
@@ -468,8 +468,8 @@ zfb が用意した層です。JavaScript の言語機能がすべて使える�
 | --- | --- |
 | 最初のサイトを作る | [最初のサイト](../getting-started/your-first-site.mdx) |
 | CSS の生成を理解する | [zudo-wind](../zudo-wind/index.mdx)、[ソースと候補](../zudo-wind/sources-and-candidates.mdx) |
-| インタラクティブな UI を加える | [Islands](./islands.mdx)、[クライアントスクリプト](../guides/client-scripts.mdx) |
+| インタラクティブな UI を加える | [Islands](../build-with-zfb/components-interactivity/islands.mdx)、[クライアントスクリプト](../build-with-zfb/components-interactivity/client-scripts.mdx) |
 | コンポーネントを単体で使う | [zudo-react の概要](../zudo-react/overview.mdx) |
-| リクエストごとにページをレンダリングする | [SSR と Cloudflare バインディング](../guides/ssr-and-cloudflare-bindings.mdx)、[Worker 上の SSR（アダプターモード）](./ssr-on-a-worker.mdx) |
+| リクエストごとにページをレンダリングする | [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)、[Worker 上の SSR（アダプターモード）](./ssr-on-a-worker.mdx) |
 | デプロイ形態を選ぶ | [zfb を動かす 3 つの方法](./three-ways-to-run-zfb.mdx) |
 | 内部を調べる | [ビルドパイプライン](./build-pipeline.mdx)、[ビルドエンジン](./build-engine.mdx)、[JS ランタイム](./js-runtime.mdx) |

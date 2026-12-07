@@ -1,0 +1,17 @@
+---
+title: Styles & assets
+description: Style pages with authored CSS or zudo-wind and serve static assets.
+sidebar_position: 5
+---
+
+Authored CSS, utility classes, and files in `public/` are three different inputs.
+
+| You are adding | Choose | Outcome |
+| --- | --- | --- |
+| Project CSS: `styles/global.css`, CSS `@import`, or a CSS Module | [Styling](./styling.mdx) | The pipeline processes that CSS and includes it. A CSS Module scopes selectors to one component. |
+| Utility classes | [zudo-wind](../../zudo-wind/index.mdx) | The utility language has its own chapter: configuration, candidate sources, and the class reference. [Styling](./styling.mdx) only shows how a zfb project turns those utilities on. |
+| A file that is not a page, such as an image under `public/` | [Static assets](./static-assets.mdx) | The file is served at a URL. When the site is published under `base`, the URL includes that prefix. |
+
+Stylesheet configuration for zudo-wind is [zudo-wind configuration](../../zudo-wind/configuration.mdx).
+
+<CategoryNav categories={["build-with-zfb/styles-assets/styling","build-with-zfb/styles-assets/static-assets","zudo-wind"]} />

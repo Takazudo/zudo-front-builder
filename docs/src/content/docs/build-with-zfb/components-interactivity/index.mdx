@@ -1,0 +1,24 @@
+---
+title: Components & interactivity
+description: Compose JSX and MDX, then add islands, independent scripts or navigation.
+sidebar_position: 4
+---
+
+Static JSX, a hydrated island, and a standalone script produce different pages. Choose the row for the behavior you want in the browser.
+
+| You want | Choose | Outcome |
+| --- | --- | --- |
+| JSX inside Markdown, rendered with the page | [MDX components](./mdx-components.mdx) | `<Callout>` is in the HTML. It does not run in the browser unless that component is also an island. |
+| One component that runs in the browser | [Islands](./islands.mdx) | That component hydrates. The rest of the page stays static HTML. |
+| A script that is not a component | [Client scripts](./client-scripts.mdx) | A `*.client.ts` entry is bundled and loaded by the page that references it. It is not a route. |
+| The next page's HTML swapped in without a full reload | [Client-side routing](./client-side-routing.mdx) | `ClientRouter` fetches HTML the server router already produced. It does not decide which file serves a URL. |
+| Markdown compiled in the browser | [Browser Markdown preview](./browser-markdown-preview.mdx) | Worked examples for `compile`, `renderHtml`, `parseToAst`, and `highlightCode`. |
+
+The type signatures for the WASM package are in [`@takazudo/zfb-md-wasm`](../../api/md-wasm.mdx). This chapter keeps the browser examples and does not repeat that type list. JSX, optional island props, and rendering an island outside a zfb build are in [JSX](../../zudo-react/components-and-jsx.mdx) and [server rendering](../../zudo-react/server-rendering.mdx).
+
+Rendering & extensions used to group these articles with styles and plugins. Those articles now live in their own chapters:
+
+- [Styling](../styles-assets/styling.mdx) and [Static assets](../styles-assets/static-assets.mdx)
+- [Custom directives](../extensions-troubleshooting/custom-directives.mdx) and [Plugins](../extensions-troubleshooting/plugins.mdx)
+
+<CategoryNav categories={["build-with-zfb/components-interactivity/mdx-components","build-with-zfb/components-interactivity/islands","build-with-zfb/components-interactivity/client-scripts","build-with-zfb/components-interactivity/client-side-routing","build-with-zfb/components-interactivity/browser-markdown-preview"]} />

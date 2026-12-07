@@ -31,7 +31,7 @@ endpoint still answers, with no Cloudflare account at all.
 
 - **A zudo-react island as the entire UI.** `pages/index.tsx` is static HTML that wraps one
   `"use client"` component in the `<Island>` wrapper. The island uses signals and `<Show>` for
-  its live form state — see [Islands](../architecture/islands.mdx).
+  its live form state — see [Islands](../build-with-zfb/components-interactivity/islands.mdx).
 - **A `prerender = false` API route.** `pages/api/summarize.tsx` runs on the emitted
   Worker, reads a `POST` body, and returns JSON.
 - **Reading a Cloudflare binding.** The route gets `request`, `env`, and `ctx` from
@@ -162,7 +162,7 @@ pages from an SSG runtime that has none. The `try` turns "wrong runtime" from an
 into a `503` whose body names the two commands that do work. For the mechanism underneath —
 the two-layer worker output and the `AsyncLocalStorage` that carries the context — see
 [SSR on a Worker (adapter mode)](../architecture/ssr-on-a-worker.mdx) and
-[SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx).
+[SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 
 ### Why POST still reaches the Worker
 
@@ -278,7 +278,7 @@ pnpm exec wrangler deploy --env ai
 ## Related docs
 
 - [SSR on a Worker (adapter mode)](../architecture/ssr-on-a-worker.mdx) — the mental model for what `dist/_worker.js` actually is
-- [SSR and Cloudflare Bindings](../guides/ssr-and-cloudflare-bindings.mdx) — hands-on adapter and `wrangler.toml` setup
-- [Islands](../architecture/islands.mdx) and [`<Island>`](../api/island.mdx) — the `"use client"` component model and hydration timing
-- [Styling](../architecture/styling.mdx) — zudo-wind configuration and authored CSS
-- [Examples](../guides/examples.mdx) — the rest of the example sites
+- [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — hands-on adapter and `wrangler.toml` setup
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx) and [`<Island>`](../api/island.mdx) — the `"use client"` component model and hydration timing
+- [Styling](../build-with-zfb/styles-assets/styling.mdx) — zudo-wind configuration and authored CSS
+- [Examples](./examples.mdx) — the rest of the example sites

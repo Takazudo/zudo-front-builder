@@ -10,13 +10,13 @@ const FONT_BYTES = 19900;
 const LOCALES = {
   en: {
     home: prefix,
-    inner: `${prefix}docs/architecture/client-side-routing/`,
+    inner: `${prefix}docs/build-with-zfb/components-interactivity/client-side-routing/`,
     light: "Light",
     dark: "Dark",
   },
   ja: {
     home: `${prefix}ja/`,
-    inner: `${prefix}ja/docs/architecture/client-side-routing/`,
+    inner: `${prefix}ja/docs/build-with-zfb/components-interactivity/client-side-routing/`,
     light: "ライト",
     dark: "ダーク",
   },
@@ -335,7 +335,7 @@ test("a saved theme-pack value of default uses Graphite", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("zudo-doc-theme-pack", "default");
   });
-  await page.goto(`${prefix}docs/architecture/client-side-routing/`);
+  await page.goto(`${prefix}docs/build-with-zfb/components-interactivity/client-side-routing/`);
   await expect(page.locator("html")).toHaveAttribute("data-theme-pack", "graphite");
   await expect(page.locator("link[data-zd-theme-pack-css]")).toHaveAttribute(
     "href",
@@ -348,7 +348,7 @@ test("a saved classic theme pack stays classic", async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem("zudo-doc-theme-pack", "classic");
   });
-  await page.goto(`${prefix}docs/architecture/client-side-routing/`);
+  await page.goto(`${prefix}docs/build-with-zfb/components-interactivity/client-side-routing/`);
   await expect(page.locator("html")).toHaveAttribute("data-theme-pack", "classic");
   await expect(page.locator("link[data-zd-theme-pack-css]")).toHaveCount(0);
   expect(await page.evaluate(() => localStorage.getItem("zudo-doc-theme-pack"))).toBe("classic");
