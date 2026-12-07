@@ -335,3 +335,191 @@ describe("supervisor watch incomplete-window handoff (#3230)", () => {
     expect(summary).toMatch(/incomplete: reason=unavailable-evidence/);
   });
 });
+
+// #4975: a red watch explains its strict findings in the tracking issue.
+// These drive the real watch into GITHUB_OUTPUT, then hand its `reason`
+// output to the real scripts/file-exam-issue.sh exactly as
+// supervisor-watch.yml's filing step does (DETAILS env), with a `gh` stub
+// that records the issue body it would have posted.
+const WORKFLOW_PATH = new URL("../../.github/workflows/supervisor-watch.yml", import.meta.url);
+const FILER_PATH = new URL("../file-exam-issue.sh", import.meta.url);
+
+function readOutputs(path) {
+  const outputs = {};
+  for (const line of readIfPresent(path).split("\n")) {
+    const eq = line.indexOf("=");
+    if (eq > 0) outputs[line.slice(0, eq)] = line.slice(eq + 1);
+  }
+  return outputs;
+}
+
+function mainLog(options) {
+  return jobLog({ outcome: "ok", firstUpLine: 115, total: 540, env: ENV_DIGEST, ...options });
+}
+
+function strictPopulation(entries) {
+  const runs = [];
+  const jobsById = {};
+  const logsByJobId = {};
+  entries.forEach(({ branch = "main", log }, index) => {
+    const runId = 4001 + index;
+    const jobId = 8001 + index;
+    runs.push(makeRun({ databaseId: runId, headBranch: branch }));
+    jobsById[runId] = jobsJson(jobId);
+    logsByJobId[jobId] = log;
+  });
+  return setupFixtures({ runs, jobsById, logsByJobId });
+}
+
+// Runs the filer as the workflow's filing step would, against a `gh` stub
+// that either has no open tracking issue (create) or one (repeat comment).
+function fileIssue(dir, { details, existing = false }) {
+  const bin = join(dir, "filer-bin");
+  const log = join(dir, "filer-gh.log");
+  execFileSync("mkdir", ["-p", bin]);
+  writeFileSync(log, "");
+  writeFileSync(
+    join(bin, "gh"),
+    [
+      "#!/bin/sh",
+      'case "$1 $2" in',
+      "  'label list') printf '[{\"name\":\"exam-failure\"}]' ;;",
+      `  'issue list') printf '%s' '${existing ? '[{"number":4962,"title":"[exam-failure] Supervisor watch is failing"}]' : "[]"}' ;;`,
+      '  *) for arg in "$@"; do printf \'%s\\n\' "$arg"; done >>"$FILER_GH_LOG" ;;',
+      "esac",
+      "",
+    ].join("\n"),
+    { mode: 0o755 },
+  );
+  const env = {
+    ...process.env,
+    PATH: `${bin}:${process.env.PATH}`,
+    FILER_GH_LOG: log,
+    REPO: "owner/repo",
+    RUN_URL: "https://example.test/run/1",
+    LEG: "supervisor watch (verdict=red)",
+  };
+  if (details === undefined) delete env.DETAILS;
+  else env.DETAILS = details;
+  execFileSync("bash", [FILER_PATH.pathname, "Supervisor watch"], { env, stdio: "pipe" });
+  const args = readFileSync(log, "utf8");
+  const body = args.split("\n--body\n")[1]?.split("\n--label\n")[0] ?? "";
+  return { args, body: body.replace(/\n$/, "") };
+}
+
+describe("supervisor watch strict-finding reason in the tracking issue (#4975)", () => {
+  it("the workflow hands the watch's reason output to the filer as DETAILS", () => {
+    const workflow = readFileSync(WORKFLOW_PATH, "utf8");
+    const filingStep = workflow.slice(
+      workflow.indexOf("- name: File or comment on tracking issue"),
+    );
+    expect(filingStep.slice(0, filingStep.indexOf("run:"))).toContain(
+      "DETAILS: ${{ steps.watch.outputs.reason }}",
+    );
+  });
+
+  it("reference incident: main-only zudoDoc drift names the pass, the field, and every version", async () => {
+    const versions = ["15.0.2", "15.0.1", "15.0.0", "10.0.3"];
+    const fixtures = strictPopulation(versions.map((zudoDoc) => ({ log: mainLog({ zudoDoc }) })));
+    const result = await runWatch(fixtures);
+
+    expect(result.exitCode).toBe(2);
+    expect(result.stdout).toBe("verdict=red all=ok:0/0 main=red:4/2\n");
+    const outputs = readOutputs(result.githubOutput);
+    expect(outputs.verdict).toBe("red");
+    expect(outputs.detail).toBe("all=ok:0/0 main=red:4/2");
+    const reason =
+      "Strict findings: main: zudoDoc identity drift in case up+boom (env contract v1): 10.0.3, 15.0.0, 15.0.1, 15.0.2";
+    expect(outputs.reason).toBe(reason);
+    expect(readFileSync(result.stepSummary, "utf8")).toContain(`\`${reason}\``);
+
+    for (const existing of [false, true]) {
+      const filed = fileIssue(fixtures.dir, { details: outputs.reason, existing });
+      expect(filed.args).toMatch(existing ? /^issue\ncomment\n4962\n/ : /^issue\ncreate\n/);
+      expect(filed.body).toBe(
+        `Failing leg: supervisor watch (verdict=red)\nRun: https://example.test/run/1\n${reason}`,
+      );
+    }
+  });
+
+  it("R-A: a failed record names the rule and every pass it tripped", async () => {
+    const fixtures = strictPopulation([{ log: mainLog({ outcome: "failed" }) }]);
+    const result = await runWatch(fixtures);
+
+    expect(result.stdout).toContain("verdict=red");
+    expect(readOutputs(result.githubOutput).reason).toBe(
+      "Strict findings: all: R-A outcome=failed in 1 record(s) (case(s): up+boom)" +
+        " | main: R-A outcome=failed in 1 record(s) (case(s): up+boom)",
+    );
+  });
+
+  it("R-B: a timing breach names the pass, the observed max, and the threshold", async () => {
+    const fixtures = strictPopulation([
+      { log: mainLog() },
+      { branch: "feat/slow", log: mainLog({ firstUpLine: 12_500 }) },
+    ]);
+    const result = await runWatch(fixtures);
+
+    expect(result.stdout).toBe("verdict=red all=red:0/2 main=ok:1/0\n");
+    expect(readOutputs(result.githubOutput).reason).toBe(
+      "Strict findings: all: R-B pre-UP timing breach in case up+boom (env contract v1): max 12500ms >= threshold 12000ms (0.75 x 16000ms budget)",
+    );
+  });
+
+  // Values are sorted (numeric-aware), independent of harvest order.
+  it("simultaneous findings are all preserved, in strict-evaluation order", async () => {
+    const fixtures = strictPopulation([
+      { log: mainLog({ zudoDoc: "15.0.2" }) },
+      { log: mainLog({ zudoDoc: "15.0.1", env: "sha256:173aae2cffffffff", firstUpLine: 13_000 }) },
+    ]);
+    const result = await runWatch(fixtures);
+
+    expect(readOutputs(result.githubOutput).reason).toBe(
+      "Strict findings: all: R-B pre-UP timing breach in case up+boom (env contract v1): max 13000ms >= threshold 12000ms (0.75 x 16000ms budget)" +
+        " | main: zudoDoc identity drift in case up+boom (env contract v1): 15.0.1, 15.0.2" +
+        " | main: env identity drift in case up+boom (env contract v1): v1:sha256:173aae2cffffffff, v1:sha256:ed62f5285936a0ca" +
+        " | main: R-B pre-UP timing breach in case up+boom (env contract v1): max 13000ms >= threshold 12000ms (0.75 x 16000ms budget)",
+    );
+  });
+
+  it("allow-listed (all-branch) drift is not reported and leaves the green outputs unchanged", async () => {
+    const fixtures = strictPopulation([
+      { log: mainLog() },
+      { branch: "feat/bump", log: mainLog({ zudoDoc: "16.0.0" }) },
+    ]);
+    const result = await runWatch(fixtures);
+
+    expect(result.stdout).toBe("verdict=green all=ok:0/0 main=ok:1/0\n");
+    expect(readFileSync(result.githubOutput, "utf8")).toBe(
+      "verdict=green\ndetail=all=ok:0/0 main=ok:1/0\n",
+    );
+  });
+
+  it("a red verdict without a strict finding (silent main job) keeps the fallback issue text", async () => {
+    const fixtures = strictPopulation([{ log: mainLog() }, { log: jobLogNoRecords() }]);
+    const result = await runWatch(fixtures);
+
+    expect(result.stdout).toBe("verdict=red all=ok:0/0 main=silent:2/0\n");
+    const outputs = readOutputs(result.githubOutput);
+    expect(Object.keys(outputs)).toEqual(["verdict", "detail"]);
+    expect(fileIssue(fixtures.dir, { details: outputs.reason }).body).toBe(
+      "Failing leg: supervisor watch (verdict=red)\nRun: https://example.test/run/1",
+    );
+  });
+
+  it("an archive failure writes no outputs, so the filer keeps the fallback text", async () => {
+    const versions = ["15.0.2", "15.0.1"];
+    const fixtures = strictPopulation(versions.map((zudoDoc) => ({ log: mainLog({ zudoDoc }) })));
+    const result = await runWatch(fixtures, {
+      tar: async () => {
+        throw new Error("simulated tar failure");
+      },
+    });
+
+    expect(readIfPresent(result.githubOutput)).toBe("");
+    // GitHub expands a never-written step output to the empty string.
+    expect(fileIssue(fixtures.dir, { details: "" }).body).toBe(
+      "Failing leg: supervisor watch (verdict=red)\nRun: https://example.test/run/1",
+    );
+  });
+});

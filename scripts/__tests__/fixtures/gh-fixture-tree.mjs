@@ -56,14 +56,15 @@ export function jobsJson(jobId, { conclusion = "success" } = {}) {
 
 /**
  * Build the canonical up+boom record used by the former shell harness.
- * Only the four scenario-specific tokens are changed; every other field
+ * Only the scenario-specific tokens (and an optional zudoDoc) are changed; every other field
  * remains owned by the shared timeline corpus.
  */
-export function timelineLine({ outcome, firstUpLine, total, env }) {
-  const record = TIMELINE_SAMPLES.UP_BOOM_LINE.replace(/outcome=[^ ]+/, `outcome=${outcome}`)
+export function timelineLine({ outcome, firstUpLine, total, env, zudoDoc }) {
+  let record = TIMELINE_SAMPLES.UP_BOOM_LINE.replace(/outcome=[^ ]+/, `outcome=${outcome}`)
     .replace(/first-up-line=[^ ]+/, `first-up-line=${firstUpLine}`)
     .replace(/total=[^ ]+/, `total=${total}`)
     .replace(/env=[^ ]+/, `env=${env}`);
+  if (zudoDoc !== undefined) record = record.replace(/zudoDoc=[^ ]+/, `zudoDoc=${zudoDoc}`);
   return `${REST_LOG_PREFIX}${record}`;
 }
 
