@@ -94,7 +94,7 @@ for (const width of [1440, 390]) {
   }
 }
 
-test("localized reference, legacy anchors and discovery retain their contracts", async ({
+test("localized reference, current anchors and discovery retain their contracts", async ({
   page,
   request,
 }) => {
@@ -109,7 +109,7 @@ test("localized reference, legacy anchors and discovery retain their contracts",
     }),
   ).toHaveCount(0);
   for (const ja of [false, true]) {
-    const anchor = ja ? "6-つのエンジンプリミティブ" : "the-six-engine-primitives";
+    const anchor = ja ? "現在のエンジン-api" : "current-engine-surfaces";
     await page.goto(route("architecture/engine-vs-framework", ja) + "#" + anchor);
     await expect(page.locator(`[id="${anchor}"]`)).toHaveCount(1);
   }
@@ -166,8 +166,12 @@ for (const width of [1440, 390]) {
     test(`recipes comparison opens a case study ${ja ? "JA" : "EN"} ${width}`, async ({ page }) => {
       await page.setViewportSize({ width, height: 950 });
       await page.goto(route("recipes", ja));
-      await expect(page.locator(ja ? "#レシピ" : "#recipes")).toHaveCount(1);
-      await expect(page.locator(ja ? "#サンプルサイト" : "#example-sites")).toHaveCount(1);
+      await expect(
+        page.locator(ja ? '[id="小さな実装を取り込む"]' : "#adopt-a-small-implementation"),
+      ).toHaveCount(1);
+      await expect(
+        page.locator(ja ? '[id="完成プロジェクトから選ぶ"]' : "#choose-from-a-finished-project"),
+      ).toHaveCount(1);
       await page
         .locator(
           `main a[href="${route("recipes/examples", ja)}"], main a[href="${route("recipes/examples", ja)}/"]`,

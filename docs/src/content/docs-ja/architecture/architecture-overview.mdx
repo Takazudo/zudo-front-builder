@@ -37,9 +37,6 @@ HTML、CSS、JavaScript、JSX と一般的なビルドツールは知ってい�
 [エンジンとフレームワーク](./engine-vs-framework.mdx) を、製品の概要は
 [はじめに](../getting-started/introduction.mdx) を参照してください。
 
-<a id="ビルド時とブラウザ-2-つの出力クラス"></a>
-<a id="何がどこで動くのか"></a>
-
 ## 3 つの実行場所
 
 zfb に関わるコードは、どれも次の 3 つの場所のどこかで動きます。混乱の多くは、
@@ -220,7 +217,6 @@ export default defineConfig({
   その場合にレイアウトからスタイルシートを参照する方法は
   [サンプル: Webshop](../recipes/webshop.mdx) にあります。
 
-<a id="1-つのページを追いかける-ステップ-3-インタラクティブな島を加える"></a>
 ### ステップ 3: インタラクティブな Island を加える
 
 インタラクティブな UI は別の選択です。コンポーネントは、`"use client"` モジュールから
@@ -421,8 +417,6 @@ CSS ファイルへのパスで、CSS の文字列ではありません。`confi
 向けのエントリポイントでもありません。[`compileCss`](../api/compile-css.mdx) を
 参照してください。
 
-<a id="hono-cloudflare-workers-への移植性という賭け"></a>
-
 ## どのホストでも同じハンドラの形
 
 生成されるページレンダリング用のバンドルは、Cloudflare Workers のモジュールの形をしています。
@@ -443,8 +437,6 @@ export default {
 `prerender = false` のルートとそれらが import するものだけに絞った **2 回目のバンドル**
 を実行し、その小さいバンドルだけを `_zfb_inner.mjs` としてデプロイします。Worker 向けの
 出力とリクエストのディスパッチは [Worker 上の SSR（アダプターモード）](./ssr-on-a-worker.mdx) で扱います。
-
-<a id="レイヤリングのまとめ"></a>
 
 ## 変換と実行は別のもの
 

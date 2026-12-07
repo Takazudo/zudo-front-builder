@@ -16,7 +16,6 @@ import { describe, expect, it } from "vite-plus/test";
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DOCS_ROOT = join(REPO_ROOT, "docs");
 const CHANGELOG_ROOT = join(DOCS_ROOT, "src", "content", "docs", "changelog");
-const REDIRECTS_PATH = join(DOCS_ROOT, "public", "_redirects");
 // The release skills are thin entries; the canonical procedure (and its changelog contract) is RELEASING.md (#4690).
 const RELEASE_SKILL_RELATIVE_PATH = "RELEASING.md";
 const POSITION_HELPER_PATH = join(REPO_ROOT, "scripts", "next-changelog-sidebar-position.mjs");
@@ -147,17 +146,6 @@ function sectionBetween(text, start, end) {
   const endIndex = end ? text.indexOf(end, bodyStart) : text.length;
   expect(endIndex, `missing section end marker: ${end}`).toBeGreaterThanOrEqual(bodyStart);
   return text.slice(bodyStart, endIndex);
-}
-
-function parseRedirects(text) {
-  return text
-    .split(/\r?\n/)
-    .filter((line) => line.trim() !== "")
-    .map((line) => {
-      const parts = line.trim().split(/\s+/);
-      expect(parts, `redirect must have source, target, and status: ${line}`).toHaveLength(3);
-      return { source: parts[0], target: parts[1], status: parts[2], line };
-    });
 }
 
 describe("integrated changelog contract", () => {
@@ -317,47 +305,6 @@ describe("integrated changelog contract", () => {
     expect(relativeLinks).toHaveLength(19);
     expect(relativeLinks.every((target) => target.startsWith("../../"))).toBe(true);
     expect((page.text.match(/\.\.\/\.\.\//g) ?? []).length).toBe(19);
-  });
-
-  it("keeps exactly two 301 compatibility redirects per migrated release", () => {
-    const redirects = parseRedirects(readFileSync(REDIRECTS_PATH, "utf8")).filter((redirect) =>
-      redirect.source.startsWith("/docs/changelog/"),
-    );
-    const migrated = releaseEntries("zfb").filter((entry) => isHistorical(entry.version));
-    const migratedVersions = new Set(migrated.map((entry) => entry.version));
-    expect(redirects).toHaveLength(migrated.length * 2);
-
-    const sources = new Set();
-    const redirectsByVersion = new Map();
-    for (const redirect of redirects) {
-      expect(redirect.status, redirect.line).toBe("301");
-      expect(redirect.source).not.toMatch(/^\/docs\/changelog\/?$/);
-      expect(redirect.source).not.toMatch(new RegExp(`^/docs/changelog/(?:${LANES.join("|")})/?$`));
-      expect(redirect.source).toMatch(/^\/docs\/changelog\/v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\/?$/);
-      expect(redirect.target).toMatch(
-        /^\/docs\/changelog\/zfb\/v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?\/$/,
-      );
-
-      const sourceVersion = redirect.source.match(/^\/docs\/changelog\/(v[^/]+)\/?$/)[1];
-      const targetVersion = redirect.target.match(/^\/docs\/changelog\/zfb\/(v[^/]+)\/$/)[1];
-      expect(targetVersion).toBe(sourceVersion);
-      expect(migratedVersions.has(sourceVersion), redirect.line).toBe(true);
-      expect(releaseEntries("zfb").some((entry) => entry.version === targetVersion)).toBe(true);
-      expect(sources.has(redirect.source), `duplicate redirect source: ${redirect.source}`).toBe(
-        false,
-      );
-      sources.add(redirect.source);
-      const versions = redirectsByVersion.get(sourceVersion) ?? [];
-      versions.push(redirect.source);
-      redirectsByVersion.set(sourceVersion, versions);
-    }
-
-    for (const version of migratedVersions) {
-      expect(redirectsByVersion.get(version)?.sort()).toEqual([
-        `/docs/changelog/${version}`,
-        `/docs/changelog/${version}/`,
-      ]);
-    }
   });
 
   it("keeps the release skill authoring and staging five independent lane pages", () => {

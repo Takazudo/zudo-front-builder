@@ -11,7 +11,6 @@ zfb のページはデフォルトで静的 HTML にレンダリングされま�
 
 このページでは、まず基本的な Island を示し、続いてビルドがその Island に対して何を出力し、ブラウザがそれをどうロードしてハイドレートするかを説明します。その後に応用的な内容が続きます。ビルドが境界ターゲットをどう検出するか、ファクトリから渡すターゲット、パッケージ Island の合成境界、サードパーティウィジェット、そして `?raw`・module worker・`import.meta.glob` といったバンドル機能です。zfb のほかの部分の中で Island がどこに位置するかは、[アーキテクチャ概要](../../architecture/architecture-overview.mdx)を参照してください。
 
-<a id="島とは何か"></a>
 ## Island とは
 
 `.tsx` ファイルの先頭に `"use client"` ディレクティブを追加します。
@@ -33,7 +32,6 @@ export default function Counter() {
 
 `"use client"` は、そのモジュールの export を island target として使えるようにします。関数がハイドレーション対象として登録されるのは、到達可能なページで SDK の `<Island>` 境界の唯一のコンポーネント子として使われる場合だけです。client module は別の場所で定義された関数を re-export できます。登録された関数が使う import や resource も、通常の bundle graph を通じてブラウザーに届きます。
 
-<a id="島とは何か-ページから島を使う"></a>
 ### ページから Island を使う
 
 ページやレイアウトがコンポーネントを描画する場所で、SDK の `<Island>` 境界でそのコンポーネントを包みます。境界が受け取るコンポーネントの子はちょうど 1 つです。
@@ -57,7 +55,6 @@ export default function Home() {
 
 見出しと `<main>` は静的な HTML のままです。JavaScript を配信するのは `Counter` だけです。デフォルトのスターターテンプレート `basic-blog` も同じ形を使っています。その `layouts/default.tsx` は `Island` をインポートし、`"use client"` のテーマ切り替えを包んでいます。
 
-<a id="島とは何か-ビルドからブラウザまでの流れ"></a>
 ### ビルドからブラウザまでの流れ
 
 1. **レンダリング。** zfb はページを HTML にレンダリングします（静的ページならビルド時、SSR ルートならリクエストごと）。カウンターの初期出力（`Count: 0`）もここで描画され、その出力は Island の識別子と props を持つ `<div data-zfb-island="Counter" …>` 要素で包まれます。
@@ -67,7 +64,6 @@ export default function Home() {
 
 ハイドレーションに [`<ClientRouter />`](./client-side-routing.mdx) は必要ありません。ClientRouter がなければ、すべてのリンクは通常のページ全体の読み込みになり、各ページが自分の Island をマウントします。ClientRouter があれば、ルーターはボディを差し替える前に古いページの Island をアンマウントし、差し替えた後に新しいページの Island をマウントします。[ClientRouter がある場合とない場合の Island](./client-side-routing.mdx#clientrouter-がある場合とない場合の-island)を参照してください。
 
-<a id="n-個の島に対してバンドラーが生成するもの"></a>
 ## N 個の Island に対してバンドラーが生成するもの
 
 3 つの Island（`Counter`・`ThemeToggle`・`SearchBox`）を持つプロジェクトの場合、islands のビルドステップは **1 つの共有バンドル** を出力します。
@@ -92,7 +88,6 @@ dist/assets/islands-chunk-<hash>.js
 
 **ハッシュ化を担うのはビルドの 1 つの処理だけです。** バンドラーはまず安定した `islands.js` を書き出し、続いて本番アセット処理がハッシュ付きへのリネームを行い、出力された HTML 内の注入されたスクリプト URL を書き換えます。下流の処理がファイル名を推測する必要はありません。
 
-<a id="島がどうロードされるか"></a>
 ## Island がどうロードされるか
 
 レンダリング後、各 Island のサーバー描画済み HTML は、コンポーネント識別子と transport メタデータを持つ `<div>` でラップされます。`data-zfb-island*` 境界属性は残り、ランタイムのコメント領域は子の部分ツリーに限定されます。
@@ -145,7 +140,6 @@ export default function Header() {
 
 共有 islands バンドル（`islands-<hash>.js`）には、登録された Island target と、それらが必要とするバンドルの依存関係が含まれます。スキャナーが発見した静的なマーカー名（`data-zfb-island` 属性の値）で各ターゲットを登録し、その後 `mountIslands()` を呼び出します。`mountIslands()` はラッパーのメタデータを検証し、JSON の `data-props` を読み取り、予定されたエントリの実行時に既存の子 DOM を引き受けます。
 
-<a id="島がどうロードされるか-マウント状態を監視する"></a>
 ### マウント状態を監視する
 
 ランタイムは、マウント後のマーカー `data-zfb-island-mounted` を 2 種類の Island 要素に公開します。ハイドレートされる `data-zfb-island` マーカーと、SSR をスキップする `data-zfb-island-skip-ssr` マーカーの両方が対象です。この属性は、クライアントルートのマウントに成功した後だけ追加されます。そのため、遅延されている Island には `data-when` の条件を待っている間はマウント済みマーカーがなく、利用者は次のような CSS セレクターでハイドレーション前のスタイルを切り替えられます。
@@ -285,12 +279,10 @@ createBoundary({ ...defaults, ...defaults });          // Counter
 
 最初に該当するファクトリ理由が報告され、ソース位置と既存の汎用 rewrite suffix が続きます。[トラブルシューティング](../extensions-troubleshooting/troubleshooting.mdx)に症状と修正方法をまとめています。
 
-<a id="境界ターゲットの検出と移行-カスタマイズ可能なパッケージ島の合成境界"></a>
 ### カスタマイズ可能なパッケージ Island の合成境界
 
 ホストによる差し替えが必要なパッケージは、公開 composition seam を用意します。デフォルトターゲットは固定した server boundary wrapper に置き、ホストは別の固定ターゲット wrapper を用意し、パッケージの server slot は描画済みの子をそのまま渡します。どの境界記述を描画するかは呼び出し側が選びます。コンポーネント関数や描画済み server child を Island の JSON prop として渡してはいけません。
 
-<a id="境界ターゲットの検出と移行-カスタマイズ可能なパッケージ島の合成境界-ネストしたファクトリ、設定ゲート、ホスト-override"></a>
 #### ネストしたファクトリ、設定ゲート、ホスト override
 
 2 段の通常の server factory に機能設定と描画ゲートを残せます。ホスト／デフォルトの選択は composition site が担当します。
@@ -364,7 +356,6 @@ export default function Page() {
 
 zudo-doc に必要な変更は、downstream の公開 composition seam migration です。設定はネストした factory に残し、host／default 選択を呼び出し側が所有する server composition site に移します。これは consumer の source/API migration であり、その consumer で検証が必要です。このドキュメントは downstream browser parity を主張しません。
 
-<a id="境界ターゲットの検出と移行-カスタマイズ可能なパッケージ島の合成境界-固定ターゲットを使うコンポーネントマップ"></a>
 #### 固定ターゲットを使うコンポーネントマップ
 
 マップを使う移行では、bare return の固定 wrapper と汎用転送 boundary entry の両方を書き換えます。`function BarePanelIsland() { return <Island><DefaultPanel /></Island>; }` を `{ Panel: BarePanelIsland }` に格納すると `boundary wrapper escapes into an opaque container` で拒否されます。`ForwardBoundary` を `{ Island: ForwardBoundary }` に格納しても同じ理由です。省略記法 `{ ForwardBoundary }` では `boundary wrapper escapes into an opaque object` と診断されます。
@@ -617,7 +608,6 @@ raw-mirrored ファイルのチェックは意図的に保守的です。glob �
 - **プラグインの仮想モジュール** — プラグインの `setup` フック内で（`node:fs` や glob ライブラリなどを使って）Node 側で自分でファイル一覧を計算し、`addVirtualModule` 経由で公開します。フックの完全な契約と実際に動作する仮想モジュールの例は [Plugins](../extensions-troubleshooting/plugins.mdx) を参照してください。
 - **明示的な静的インポート** — `import` 文を手で書き出すか、あるいは小さなプリビルドスクリプトで実際の `.ts`/`.tsx` ファイルを生成し、それを zfb が通常どおりバンドルします。
 
-<a id="島ではないクライアント-js-のための抜け道"></a>
 ## Island ではないクライアント JS のための抜け道
 
 Island はステートフルな UI コンポーネントをカバーします。それ以外のクライアントサイド JavaScript のニーズには、標準的な HTML の仕組みを直接使ってください。
@@ -652,7 +642,6 @@ export default function Layout({ children }) {
 
 **できないこと**: 通常の（`"use client"` でない）`.ts` や `.tsx` モジュールをページからインポートして、そのブラウザ側のコードがクライアントに届くことを期待すること。サーバー側ページからのインポートだけではブラウザのエントリにはなりません。ネイティブ Rolldown がページアプリケーションにバンドルし、組み込み V8 が実行して zudo-react がレンダリングします。ディレクティブのないモジュールも、Island やクライアントスクリプトからの import／re-export を通じてブラウザのグラフに入ることがあります。`"use client"` は明示的な Island ターゲットの適格性を示すもので、サーバー専用とクライアント専用を完全に分ける指定ではありません。
 
-<a id="島を使わないほうがよいとき"></a>
 ## Island を使わないほうがよいとき
 
 Island は JavaScript を配信します。それにはコストがあります。追加する前に、それなしで問題を解決できないか自問してください。

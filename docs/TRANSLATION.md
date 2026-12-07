@@ -75,22 +75,11 @@ leave a broken particle pattern behind.
 `島` and `アイランド` are not the standard terms. They may remain only when:
 
 - the word is a geographic metaphor, not the technical term;
-- the words are inside a historical quotation that must stay verbatim;
-- the word is inside an existing compatibility fragment id
-  (`<a id="コンポーネントと島"></a>`). Do not rewrite `島` inside those ids.
+- the words are inside a historical quotation that must stay verbatim.
 
-A new heading does not keep `島` in its generated id. When a heading's
-generated id changes, keep the old published fragment with an anchor placed
-before the heading, using the same pattern as
-`docs/src/content/docs-ja/build-with-zfb/index.mdx`:
-
-```mdx
-<a id="旧-fragment-id"></a>
-## Island とは
-```
-
-Point internal links at the new generated id. Leave the compatibility id in
-place so already published URLs still resolve.
+A new heading does not keep `島` in its generated id. Renamed headings and
+paths do not get compatibility anchors or redirects. Update internal links to
+the current generated id or path.
 
 ## Bilingual content
 
@@ -107,9 +96,10 @@ place so already published URLs still resolve.
   prefix.
 - Check rendered heading ids in the built HTML, or with the installed
   `@takazudo/zudo-doc` heading allocator. Do not invent a slug by hand.
-  `zfb check` does not validate fragments. After a heading id changes, confirm
-  that the new fragment resolves, the old compatibility fragment resolves, ids
-  are unique on the page, and the table of contents points at the new id.
+  `zfb check` does not validate fragments. After a heading id changes, update
+  internal links to the new id. Ids stay unique on the page, and the table of
+  contents points at the new id. Renamed headings and paths do not get
+  compatibility anchors or redirects.
 - Page paths and navigation membership stay stable when only terminology
   changes.
 - Edit generated docs through their editorial source or generator, then

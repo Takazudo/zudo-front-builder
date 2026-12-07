@@ -18,8 +18,6 @@ sidebar_position: 31
 
 プリレンダリングでは zfb が合成リクエストを送り、dev の SSR では実際のリクエストを渡します。Cloudflare へのデプロイでは、別のバンドルをアダプターでラップして同じ形のエントリを workerd で実行します。バインディングはデプロイ先のランタイムが供給します。アダプターの `node:async_hooks` には `nodejs_compat` が必要です。出力ファイルとホストの制約は [Worker での SSR](./ssr-on-a-worker.mdx) を参照してください。
 
-<a id="現在のデフォルトと実験"></a>
-
 ## Cargo フィーチャー
 
 `direct-v8` は既定で有効です。V8 の ICU データはリポジトリで管理し、コンパイル時に組み込みます。`cargo build --locked -p zfb --no-default-features --bin zfb` で作る軽量バイナリは TypeScript 設定の評価に Node サブプロセスを使用し、build や dev でレンダリングしようとすると `direct-v8 = off` と報告します。プロジェクト設定でエンジンは切り替えられません。

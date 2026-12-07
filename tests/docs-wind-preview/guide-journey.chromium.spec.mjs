@@ -131,15 +131,14 @@ test("entry pages link the guide in both locales", async ({ page }) => {
     }
 });
 
-// Fragments other pages, tests and package READMEs link to (inventory in #4639),
-// plus the guide's pre-rewrite ids kept as compatibility anchors.
+// Current heading ids that other pages, tests, and package READMEs link to
+// (inventory in #4639). Renamed headings keep only the generated id.
 const RETAINED = {
   en: {
     [GUIDE]: [
-      "build-time-vs-browser-the-two-classes-of-output",
-      "what-runs-where",
-      "the-hono-cloudflare-workers-portability-bet",
-      "layering-summary",
+      "three-execution-locations",
+      "one-handler-shape-on-every-host",
+      "transformation-and-execution-are-separate",
     ],
     "build-with-zfb/components-interactivity/islands": [
       "boundary-discovery-and-migration",
@@ -162,7 +161,7 @@ const RETAINED = {
       "the-dispatch-flow-the-in-worker-env-assets-probe-is-not-dead-code",
       "the-getcloudflarecontext-trick",
     ],
-    "architecture/js-runtime": ["current-defaults-and-experiments"],
+    "architecture/js-runtime": ["cargo-feature"],
     "zudo-react/hydration": ["mount-from-a-host-you-own", "boundary-hydration"],
     "zudo-react/server-rendering": [
       "read-a-render-failure",
@@ -177,7 +176,7 @@ const RETAINED = {
     "build-with-zfb/components-interactivity/islands": [
       "境界ターゲットの検出と移行",
       "境界ターゲットの検出と移行-ファクトリから渡すターゲット",
-      "境界ターゲットの検出と移行-カスタマイズ可能なパッケージ島の合成境界",
+      "境界ターゲットの検出と移行-カスタマイズ可能なパッケージ-island-の合成境界",
       "サードパーティウィジェットの埋め込み",
       "raw-でテキストをインポートする",
       "module-worker",
@@ -194,7 +193,7 @@ const RETAINED = {
       "ディスパッチフロー-内側の-env-assets-プローブはデッドコードではない",
       "getcloudflarecontext-のトリック",
     ],
-    "architecture/js-runtime": ["現在のデフォルトと実験"],
+    "architecture/js-runtime": ["cargo-フィーチャー"],
     "zudo-react/hydration": ["自分で所有するホストから-mount-する"],
     "zudo-react/server-rendering": ["zfb-ビルドの外で-island-をレンダリングする"],
     "zudo-wind/configuration": [

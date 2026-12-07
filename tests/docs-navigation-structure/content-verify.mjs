@@ -102,7 +102,9 @@ try {
     await goto(route(locale, "getting-started/installation"));
     await expect(await selectTab("npm")).toContainText("npm install -D @takazudo/zfb");
     await expect(await selectTab("pnpm")).toContainText("pnpm add -D @takazudo/zfb");
-    await expect(page.locator("#standalone-installation")).toHaveCount(1);
+    await expect(
+      page.locator(locale === "/ja" ? '[id="node-なしでインストール"]' : "#install-without-node"),
+    ).toHaveCount(1);
     for (const command of [
       "brew install Takazudo/tap/zfb",
       "ZFB_INSTALL",

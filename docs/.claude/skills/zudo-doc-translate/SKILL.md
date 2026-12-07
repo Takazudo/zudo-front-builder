@@ -103,3 +103,4 @@ Read [`docs/TRANSLATION.md`](../../../TRANSLATION.md) before translating. It is 
 - Code blocks are untouched
 - Internal links use the correct locale prefix
 - Directory structure mirrors the source language
+- Renamed headings and paths do not get compatibility anchors or redirects. Update internal links to the current id or path.

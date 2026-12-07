@@ -10,8 +10,6 @@ zfb packages routing, content processing, bundling, and rendering in one distrib
 
 The standalone CLI embeds native Rolldown, V8, and the CSS compiler. With a prebuilt binary on a supported platform, rendering static pages needs no Rust or Node installation. See [Installation](../getting-started/installation.mdx) for features that use other tools, such as TypeScript checking and Cloudflare preview.
 
-<a id="honest-counterpoint-build-cost"></a>
-
 ## Build cost
 
 The first source build prepares the Rust workspace and native dependencies. Later builds can reuse cached artifacts. See [JS runtime](./js-runtime.mdx) for the V8 feature and the limits of a slim build.

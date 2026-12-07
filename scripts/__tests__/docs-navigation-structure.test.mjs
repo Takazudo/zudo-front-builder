@@ -6,7 +6,6 @@ import {
   WIND_UTILITY_GROUPS,
   WIND_LEARN_SLUGS,
   WIND_ENTRY_SLUGS,
-  COMPATIBILITY_BUCKETS,
   DOCS_CATEGORY_ORDER,
 } from "../../docs/src/config/navigation-groups.mjs";
 import { WIND_REFERENCE_FAMILIES } from "../../docs/scripts/wind-reference-families.mjs";
@@ -20,7 +19,6 @@ import {
   sectionForest,
   sidebarDefinitionFor,
 } from "../../docs/src/config/navigation-scope.mjs";
-import { DOCS_ROUTE_MIGRATIONS } from "../../docs/src/config/route-migrations.mjs";
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 
@@ -366,48 +364,6 @@ describe("documentation navigation contracts", () => {
         expect(resolveNavigationScope(slug, "zudo-wind").rootSlug).toBe(group.slug);
     expect(resolveNavigationScope("zudo-wind/future-page", "zudo-wind")).toBeUndefined();
     expect(resolveNavigationScope("zudo-wind/utilities/grid", "guides")).toBeUndefined();
-  });
-  it("records explicit bilingual slash variants for every migration", () => {
-    const redirects = readFileSync("docs/public/_redirects", "utf8");
-    expect(COMPATIBILITY_BUCKETS).toHaveLength(23);
-    for (const prefix of ["/docs", "/ja/docs"])
-      for (const [from, to] of Object.entries(DOCS_ROUTE_MIGRATIONS)) {
-        const [slug, anchor] = to.split("#");
-        for (const slash of ["", "/"])
-          expect(redirects).toContain(
-            `${prefix}/${from}${slash} ${prefix}/${slug}/${anchor ? "#" + anchor : ""} 301`,
-          );
-      }
-    expect(DOCS_ROUTE_MIGRATIONS["concepts/render-artifacts"]).toBe(
-      "architecture/render-artifacts",
-    );
-    expect(DOCS_ROUTE_MIGRATIONS["concepts/routing"]).toBe("build-with-zfb/pages-routes/routing");
-    expect(DOCS_ROUTE_MIGRATIONS["concepts/styling"]).toBe("build-with-zfb/styles-assets/styling");
-    expect(DOCS_ROUTE_MIGRATIONS["concepts/plugins"]).toBe(
-      "build-with-zfb/extensions-troubleshooting/plugins",
-    );
-    expect(DOCS_ROUTE_MIGRATIONS["guides/migrating-to-v3"]).toBe("build-with-zfb");
-    expect(DOCS_ROUTE_MIGRATIONS["guides/migrating-from-eleventy"]).toBe("build-with-zfb");
-    expect(DOCS_ROUTE_MIGRATIONS["guides/migrating-to-v6"]).toBe("architecture/build-engine");
-    expect(DOCS_ROUTE_MIGRATIONS["guides/migrating-to-content-view"]).toBe("api/get-collection");
-    for (const [from, to] of [
-      ["/docs/deploy-embed", "/docs/build-with-zfb/deployment/"],
-      ["/docs/deploy-embed/", "/docs/build-with-zfb/deployment/"],
-      ["/ja/docs/deploy-embed", "/ja/docs/build-with-zfb/deployment/"],
-      ["/docs/guides", "/docs/build-with-zfb/"],
-      ["/docs/guides/", "/docs/build-with-zfb/"],
-      ["/ja/docs/guides/", "/ja/docs/build-with-zfb/"],
-      ["/docs/architecture/pages-content", "/docs/build-with-zfb/pages-routes/"],
-      ["/docs/architecture/pages-content/", "/docs/build-with-zfb/pages-routes/"],
-      ["/docs/architecture/rendering/", "/docs/build-with-zfb/components-interactivity/"],
-      ["/ja/docs/architecture/rendering", "/ja/docs/build-with-zfb/components-interactivity/"],
-      ["/docs/guides/examples", "/docs/recipes/examples/"],
-      ["/docs/guides/examples/", "/docs/recipes/examples/"],
-      ["/ja/docs/guides/examples/", "/ja/docs/recipes/examples/"],
-      ["/docs/architecture/routing", "/docs/build-with-zfb/pages-routes/routing/"],
-      ["/docs/concepts/routing/", "/docs/build-with-zfb/pages-routes/routing/"],
-    ])
-      expect(redirects, from).toContain(`${from} ${to} 301`);
   });
   // URL-shaped native tree. Chapter articles nest under their chapter directory.
   // Cross-links (Markdown Features, zudo-wind, the CLI, the first site, and

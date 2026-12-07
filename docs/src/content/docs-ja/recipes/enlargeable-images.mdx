@@ -51,12 +51,10 @@ if (props.title === "no-enlarge") {
 }
 ```
 
-<a id="バリアント-a-—-サーバーサイドのみ（アイランドなし）"></a>
 ## バリアント A — サーバーサイドのみ（Island を含まない）
 
 これはよりシンプルなバリアントです。`EnlargeableImg` はサーバーコンポーネントで、ディスクロージャー風のズームボタンを持つ `<figure>` をレンダリングし、すべてのインタラクティブ性はレイアウト内の小さなグローバルクリックスクリプトに委ねます。JavaScript は必要で、共有レイアウトがドキュメントごとに一度クリックスクリプトを含めます。この版には Island ランタイムや画像ごとの個別バンドルはありません。
 
-<a id="バリアント-a-—-サーバーサイドのみ（アイランドなし）-コンポーネント"></a>
 ### コンポーネント
 
 ```tsx title="components/enlargeable-img.tsx"
@@ -94,7 +92,6 @@ export default function EnlargeableImg({ src, alt, title, ...rest }: Props) {
 }
 ```
 
-<a id="バリアント-a-—-サーバーサイドのみ（アイランドなし）-グローバルクリックスクリプト"></a>
 ### グローバルクリックスクリプト
 
 これをレイアウトに一度だけ追加します。イベント委譲を使っているため、ページ上に画像がいくつあっても、ページ全体に対してリスナーは 1 つだけです。
@@ -113,7 +110,6 @@ export default function EnlargeableImg({ src, alt, title, ...rest }: Props) {
     `} />
 ```
 
-<a id="バリアント-a-—-サーバーサイドのみ（アイランドなし）-css（最小限）"></a>
 ### CSS（最小限）
 
 ```css
@@ -148,7 +144,6 @@ export default function EnlargeableImg({ src, alt, title, ...rest }: Props) {
 }
 ```
 
-<a id="バリアント-a-—-サーバーサイドのみ（アイランドなし）-オーバーライドのマウント"></a>
 ### オーバーライドのマウント
 
 ルートごとのマウント。
@@ -184,7 +179,6 @@ export default {
 
 プロジェクトルートに `mdx-components.tsx` が存在すると、zfb はビルド時にそれを自動的に `globalThis.__zfb.mdxComponents` へインストールします。準備済みエントリーの `Content`（`prepared.Content`）のレンダリングはすべて、`defaultComponents` → ルートのグローバルマップ → 呼び出しごとの `components` prop の順にマージし、後のマップが優先されるため、すべてのルートで `img: EnlargeableImg` を渡す必要はありません。
 
-<a id="バリアント-b-—-インタラクティブなアイランド"></a>
 ## バリアント B — インタラクティブな Island
 
 より豊かなクライアントサイドの挙動が必要なとき、たとえばフォーカスをトラップし、キーボードナビゲーションをサポートし、オーバーレイをレンダリングする本物のライトボックスが必要なときは、このバリアントを使います。コンポーネントは `<Island>` をラップし、その子の Island は `src` と `alt` をシリアライズ可能な props として受け取ります。
@@ -195,7 +189,6 @@ export default {
 
 </Info>
 
-<a id="バリアント-b-—-インタラクティブなアイランド-アイランド（クライアントコンポーネント）"></a>
 ### Island（クライアントコンポーネント）
 
 ```tsx title="components/image-lightbox.tsx"
@@ -248,7 +241,6 @@ export default function ImageLightbox({ src, alt }: Props) {
 }
 ```
 
-<a id="バリアント-b-—-インタラクティブなアイランド-サーバーラッパー"></a>
 ### サーバーラッパー
 
 ```tsx title="components/enlargeable-img.tsx (island variant)"

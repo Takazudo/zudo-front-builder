@@ -18,8 +18,6 @@ The embedded host rejects outbound `fetch` during prerendering. Request-time dev
 
 zfb sends synthetic requests to prerender pages and live requests to dev SSR routes. A Cloudflare deployment uses the same entry shape in workerd, with a separate bundle and adapter wrapper. This runtime supplies its own bindings; the adapter requires `nodejs_compat` for `node:async_hooks`. See [SSR on a Worker](./ssr-on-a-worker.mdx) for emitted files and host limits.
 
-<a id="current-defaults-and-experiments"></a>
-
 ## Cargo feature
 
 `direct-v8` is the default feature. The V8 ICU data is vendored and embedded at compile time. A deliberately slim `cargo build --locked -p zfb --no-default-features --bin zfb` uses a Node subprocess for TypeScript config evaluation and reports `direct-v8 = off` for build and dev rendering. Changing project config cannot select a different engine.

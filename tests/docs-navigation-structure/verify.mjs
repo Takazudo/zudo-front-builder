@@ -10,7 +10,6 @@ import {
   WIND_ENTRY_SLUGS,
   WIND_LEARN_SLUGS,
 } from "../../docs/src/config/navigation-groups.mjs";
-import { DOCS_ROUTE_MIGRATIONS } from "../../docs/src/config/route-migrations.mjs";
 import { NAVIGATION_INDEX_MEMBERS } from "../../docs/scripts/sync-navigation-indexes.mjs";
 const origin = process.env.DOCS_VERIFY_ORIGIN ?? "http://127.0.0.1:4333";
 const output = process.env.DOCS_VERIFY_OUTPUT ?? "/tmp/zfb-docs-verification";
@@ -676,29 +675,6 @@ try {
       "/docs/claude",
     ]);
     evidence.checks.push(`${locale || "EN"} homepage secondary links`);
-  }
-  // Every actual Cloudflare local redirect, not an emulated mapping.
-  for (const prefix of ["/docs", "/ja/docs"])
-    for (const [from, to] of Object.entries(DOCS_ROUTE_MIGRATIONS))
-      for (const slash of ["", "/"]) {
-        const response = await page.request.get(origin + `${prefix}/${from}${slash}`, {
-          maxRedirects: 0,
-        });
-        assert.equal(response.status(), 301, `${from}${slash}`);
-        const [slug, hash] = to.split("#");
-        assert.equal(
-          new URL(response.headers().location, origin).pathname +
-            new URL(response.headers().location, origin).hash,
-          `${prefix}/${slug}/${hash ? "#" + hash : ""}`,
-        );
-      }
-  evidence.checks.push(
-    "200 explicit EN/JA slash/no-slash redirects return exact targets in local Cloudflare runtime",
-  );
-  for (const locale of ["", "/ja"]) {
-    await goto(`${locale}/docs/zudo-wind/compatibility/m/`);
-    await expect(page).toHaveURL(new RegExp("/compatibility/#compat-m$"));
-    await expect(page.locator("#compat-m")).toBeInViewport();
   }
   const flex = WIND_UTILITY_GROUPS.find((g) => g.id === "flex-grid"),
     type = WIND_UTILITY_GROUPS.find((g) => g.id === "typography");
