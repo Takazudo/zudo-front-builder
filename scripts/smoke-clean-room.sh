@@ -266,6 +266,7 @@ for pkg in @takazudo/zfb @takazudo/zfb-runtime; do
     echo "::error::Installed ${pkg}@${installed}; expected ${VERSION}." >&2
     exit 1
   fi
+  echo "Installed ${pkg}@${installed}"
 done
 cli_version=$(pnpm exec zfb -V)
 if [[ "$cli_version" != "zfb ${VERSION}" ]]; then

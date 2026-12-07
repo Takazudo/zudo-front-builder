@@ -1195,6 +1195,28 @@ describe("workflow jobs, steps and attempts", () => {
     expect(check(report, "workflow", "delivery-path").status).toBe(STATUS.INCOMPLETE);
   });
 
+  it("accepts pnpm 12 package lines in the clean-room log", async () => {
+    const { report } = await run((w) => {
+      const job = w.releaseJobs.find((j) => j.name.startsWith("smoke-clean-room"));
+      w.logs[job.id] = w.logs[job.id]
+        .replace(`+ @takazudo/zfb ${VERSION}`, `  @takazudo/zfb@${VERSION}`)
+        .replace(`+ @takazudo/zfb-runtime ${VERSION}`, `  @takazudo/zfb-runtime@${VERSION}`);
+    });
+    expect(check(report, "consumption", "release-clean-room").status).toBe(STATUS.VERIFIED);
+  });
+
+  it("does not treat a sibling package line as @takazudo/zfb", async () => {
+    const { report } = await run((w) => {
+      const job = w.releaseJobs.find((j) => j.name.startsWith("smoke-clean-room"));
+      w.logs[job.id] = w.logs[job.id].replace(
+        `+ @takazudo/zfb ${VERSION}`,
+        `  @takazudo/zfb-slugify@${VERSION}`,
+      );
+    });
+    expect(check(report, "consumption", "release-clean-room").status).toBe(STATUS.FAILED);
+    expect(check(report, "consumption", "release-clean-room").reason).toContain("installedZfb");
+  });
+
   it("keeps a normal run normal when its unused finalize job is skipped", async () => {
     const { report } = await run((w) => {
       w.releaseJobs.push({

@@ -866,6 +866,18 @@ function cleanLog(text) {
     .map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").replace(/\x1b\[[0-9;]*m/g, ""));
 }
 
+/**
+ * pnpm 8 printed `+ name version`. pnpm 12 lists a fresh package as
+ * `name@version`, and the clean-room smoke prints `Installed name@version`
+ * after it reads the installed manifest. A name prefix must not match a
+ * sibling such as `@takazudo/zfb-runtime`.
+ */
+function installedPackageEvidence(name, version) {
+  const pkg = escapeRegExp(name);
+  const ver = escapeRegExp(version);
+  return new RegExp(`^(?:\\+ ${pkg} ${ver}|\\s*${pkg}@${ver}|Installed ${pkg}@${ver})$`);
+}
+
 function logEvidence(lines, expectations) {
   const found = {};
   const missing = [];
@@ -2034,8 +2046,8 @@ async function verifyConsumption(ctx) {
           registryResolved: new RegExp(
             `Registry resolved create-zfb@\\S+ -> ${escapeRegExp(version)}$`,
           ),
-          installedZfb: new RegExp(`^\\+ @takazudo/zfb ${escapeRegExp(version)}$`),
-          installedRuntime: new RegExp(`^\\+ @takazudo/zfb-runtime ${escapeRegExp(version)}$`),
+          installedZfb: installedPackageEvidence("@takazudo/zfb", version),
+          installedRuntime: installedPackageEvidence("@takazudo/zfb-runtime", version),
           builtSite: "[PASS] dist/index.html exists",
         });
         const evidence = { job: jobSummary(smoke), found };
