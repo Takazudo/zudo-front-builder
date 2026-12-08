@@ -76,7 +76,7 @@ const SHOWCASE_FEATURE_MARKUP: [(&str, &str); 13] = [
         // explicit `[GFM constructs docs](https://zfb...)` link shares the
         // href but not the text, so a plain-href needle would not prove
         // autolinking happened.
-        "<a href=\"https://zfb.takazudomodular.com\">https://zfb.takazudomodular.com</a>",
+        "<a href=\"https://zfb.zudolab.dev\">https://zfb.zudolab.dev</a>",
         "GFM autolink literal (markdown.gfm.autolinkLiteral, default on)",
     ),
     (

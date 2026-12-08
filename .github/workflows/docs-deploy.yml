@@ -136,7 +136,7 @@ jobs:
             "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/domains" \
             -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             -H "Content-Type: application/json" \
-            -d '{"hostname":"zfb.takazudomodular.com","service":"zfb-docs","environment":"production","zone_name":"takazudomodular.com"}')
+            -d '{"hostname":"zfb.zudolab.dev","service":"zfb-docs","environment":"production","zone_name":"zudolab.dev"}')
           echo "$RESPONSE"
           # 100116 = custom domain already attached; 100122 = zone already has this route
           CODE=$(echo "$RESPONSE" | node -e "const d=require('fs').readFileSync('/dev/stdin','utf8');const j=JSON.parse(d);console.log((j.errors||[]).map(e=>e.code).join(','))")
@@ -158,7 +158,7 @@ jobs:
       - name: Verify live site is serving
         shell: bash
         run: |
-          URL="https://zfb.takazudomodular.com"
+          URL="https://zfb.zudolab.dev"
           # "zudo-front-builder" is the GitHub repo name/link rendered in the
           # docs header/footer — specific enough to avoid false positives from
           # a generic error page, and stable (unlikely to change wording).

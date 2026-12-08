@@ -28,7 +28,7 @@ for utility roles, and the local dark overrides in `styles/global.css`.
 Read the existing
 `content/blog/styling-with-zudo-wind.md` article on the built site.
 
-Try alternatives in the [Design system playground](https://zfb.takazudomodular.com/docs/playground/design-system/)
+Try alternatives in the [Design system playground](https://zfb.zudolab.dev/docs/playground/design-system/)
 and merge the exported Wind token maps deliberately. The initializer does not
 yet select a design seed.
 
@@ -72,7 +72,7 @@ when adding imports such as `zfb` or `zfb/zudo-react`.
 
 zfb's markdown pipeline has a core layer that is always on, and a set of
 opt-in features enabled per project. The
-[markdown features index](https://zfb.takazudomodular.com/docs/markdown-features)
+[markdown features index](https://zfb.zudolab.dev/docs/markdown-features)
 is the full map; `content/blog/markdown-showcase.md` renders a live example
 of every row marked **on** below.
 
@@ -80,15 +80,15 @@ of every row marked **on** below.
 
 | Feature | Config key | Docs |
 | --- | --- | --- |
-| Heading anchor links | always on | [heading-links](https://zfb.takazudomodular.com/docs/markdown-features/heading-links) |
-| Syntax highlighting | always on | [syntax-highlighting](https://zfb.takazudomodular.com/docs/markdown-features/syntax-highlighting) |
-| Code block title | always on | [code-title](https://zfb.takazudomodular.com/docs/markdown-features/code-title) |
-| CJK-friendly emphasis | always on | [cjk-friendly](https://zfb.takazudomodular.com/docs/markdown-features/cjk-friendly) |
-| Tables, strikethrough | `markdown.gfm` (default) | [gfm](https://zfb.takazudomodular.com/docs/markdown-features/gfm) |
-| Task lists, footnotes | `markdown.gfm` (opted in) | [gfm](https://zfb.takazudomodular.com/docs/markdown-features/gfm) |
-| GitHub alerts | `markdown.features.githubAlerts` | [github-alerts](https://zfb.takazudomodular.com/docs/markdown-features/github-alerts) |
-| Code enrichment | `markdown.features.codeEnrichment` | [code-enrichment](https://zfb.takazudomodular.com/docs/markdown-features/code-enrichment) |
-| Heading-marker TOC | `markdown.features.headingMarkerToc` | [heading-marker-toc](https://zfb.takazudomodular.com/docs/markdown-features/heading-marker-toc) |
+| Heading anchor links | always on | [heading-links](https://zfb.zudolab.dev/docs/markdown-features/heading-links) |
+| Syntax highlighting | always on | [syntax-highlighting](https://zfb.zudolab.dev/docs/markdown-features/syntax-highlighting) |
+| Code block title | always on | [code-title](https://zfb.zudolab.dev/docs/markdown-features/code-title) |
+| CJK-friendly emphasis | always on | [cjk-friendly](https://zfb.zudolab.dev/docs/markdown-features/cjk-friendly) |
+| Tables, strikethrough | `markdown.gfm` (default) | [gfm](https://zfb.zudolab.dev/docs/markdown-features/gfm) |
+| Task lists, footnotes | `markdown.gfm` (opted in) | [gfm](https://zfb.zudolab.dev/docs/markdown-features/gfm) |
+| GitHub alerts | `markdown.features.githubAlerts` | [github-alerts](https://zfb.zudolab.dev/docs/markdown-features/github-alerts) |
+| Code enrichment | `markdown.features.codeEnrichment` | [code-enrichment](https://zfb.zudolab.dev/docs/markdown-features/code-enrichment) |
+| Heading-marker TOC | `markdown.features.headingMarkerToc` | [heading-marker-toc](https://zfb.zudolab.dev/docs/markdown-features/heading-marker-toc) |
 
 ### Available, not enabled here
 
@@ -96,31 +96,31 @@ Add any of these to `zfb.config.ts` to turn it on or configure it.
 
 | Feature | Config key | Docs |
 | --- | --- | --- |
-| Code tabs | `markdown.features.codeTabs` | [code-tabs](https://zfb.takazudomodular.com/docs/markdown-features/code-tabs) |
-| Mermaid diagrams | `markdown.features.mermaid` | [mermaid](https://zfb.takazudomodular.com/docs/markdown-features/mermaid) |
-| Ruby annotation | `markdown.features.ruby` | [ruby](https://zfb.takazudomodular.com/docs/markdown-features/ruby) |
-| Reading time | `markdown.features.readingTime` | [reading-time](https://zfb.takazudomodular.com/docs/markdown-features/reading-time) |
-| Image dimensions | `markdown.features.imageDimensions` | [image-dimensions](https://zfb.takazudomodular.com/docs/markdown-features/image-dimensions) |
-| Link validation | `markdown.features.linkValidation` | [link-validation](https://zfb.takazudomodular.com/docs/markdown-features/link-validation) |
-| Transclusion | `markdown.features.transclude` | [transclude](https://zfb.takazudomodular.com/docs/markdown-features/transclude) |
-| TOC export | `markdown.features.tocExport` | [toc-export](https://zfb.takazudomodular.com/docs/markdown-features/toc-export) |
-| Custom directives | `markdown.features.directives` | [directives](https://zfb.takazudomodular.com/docs/markdown-features/directives) |
-| Heading ID strategy | `markdown.features.headingIds` | [heading-links](https://zfb.takazudomodular.com/docs/markdown-features/heading-links) |
-| External link attributes | `markdown.externalLinks` | [external-links](https://zfb.takazudomodular.com/docs/markdown-features/external-links) |
-| Hard line breaks | `markdown.hardBreaks` | [hard-breaks](https://zfb.takazudomodular.com/docs/markdown-features/hard-breaks) |
-| Strip `.md` from links | `stripMdExt` | [strip-md-ext](https://zfb.takazudomodular.com/docs/markdown-features/strip-md-ext) |
-| Resolve markdown links | `resolveMarkdownLinks` | [resolve-links](https://zfb.takazudomodular.com/docs/markdown-features/resolve-links) |
+| Code tabs | `markdown.features.codeTabs` | [code-tabs](https://zfb.zudolab.dev/docs/markdown-features/code-tabs) |
+| Mermaid diagrams | `markdown.features.mermaid` | [mermaid](https://zfb.zudolab.dev/docs/markdown-features/mermaid) |
+| Ruby annotation | `markdown.features.ruby` | [ruby](https://zfb.zudolab.dev/docs/markdown-features/ruby) |
+| Reading time | `markdown.features.readingTime` | [reading-time](https://zfb.zudolab.dev/docs/markdown-features/reading-time) |
+| Image dimensions | `markdown.features.imageDimensions` | [image-dimensions](https://zfb.zudolab.dev/docs/markdown-features/image-dimensions) |
+| Link validation | `markdown.features.linkValidation` | [link-validation](https://zfb.zudolab.dev/docs/markdown-features/link-validation) |
+| Transclusion | `markdown.features.transclude` | [transclude](https://zfb.zudolab.dev/docs/markdown-features/transclude) |
+| TOC export | `markdown.features.tocExport` | [toc-export](https://zfb.zudolab.dev/docs/markdown-features/toc-export) |
+| Custom directives | `markdown.features.directives` | [directives](https://zfb.zudolab.dev/docs/markdown-features/directives) |
+| Heading ID strategy | `markdown.features.headingIds` | [heading-links](https://zfb.zudolab.dev/docs/markdown-features/heading-links) |
+| External link attributes | `markdown.externalLinks` | [external-links](https://zfb.zudolab.dev/docs/markdown-features/external-links) |
+| Hard line breaks | `markdown.hardBreaks` | [hard-breaks](https://zfb.zudolab.dev/docs/markdown-features/hard-breaks) |
+| Strip `.md` from links | `stripMdExt` | [strip-md-ext](https://zfb.zudolab.dev/docs/markdown-features/strip-md-ext) |
+| Resolve markdown links | `resolveMarkdownLinks` | [resolve-links](https://zfb.zudolab.dev/docs/markdown-features/resolve-links) |
 
 ## Next steps
 
 - **Paginate the post list** — `paginate()` turns a collection into one route
-  per page: [paginate reference](https://zfb.takazudomodular.com/docs/api/paginate).
+  per page: [paginate reference](https://zfb.zudolab.dev/docs/api/paginate).
 - **Add tag pages** — posts already carry `tags` in their frontmatter; a
   `pages/tags/[tag].tsx` route can group them:
-  [routing](https://zfb.takazudomodular.com/docs/concepts/routing).
+  [routing](https://zfb.zudolab.dev/docs/concepts/routing).
 - **Add another island** — mark a component `"use client"` and wrap it in
-  `<Island>`: [islands](https://zfb.takazudomodular.com/docs/concepts/islands).
+  `<Island>`: [islands](https://zfb.zudolab.dev/docs/concepts/islands).
 - **Override markdown elements globally** — extend `mdx-components.tsx`:
-  [mdx components](https://zfb.takazudomodular.com/docs/concepts/mdx-components).
+  [mdx components](https://zfb.zudolab.dev/docs/concepts/mdx-components).
 - **Deploy** — `dist/` is a plain folder of static files, so any static host
-  will serve it: [guides](https://zfb.takazudomodular.com/docs/guides).
+  will serve it: [guides](https://zfb.zudolab.dev/docs/guides).

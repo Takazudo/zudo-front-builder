@@ -25,5 +25,5 @@ independently of gap-y-vsp-stack. max-w-reading limits prose, while
 rounded-panel shares the corner rule. Basic blog's local dark overrides live
 in styles/global.css and follow its existing theme toggle.
 
-Explore alternatives in the [Design system playground](https://zfb.takazudomodular.com/docs/playground/design-system/).
+Explore alternatives in the [Design system playground](https://zfb.zudolab.dev/docs/playground/design-system/).
 Choosing another design in the playground does not change the initializer.

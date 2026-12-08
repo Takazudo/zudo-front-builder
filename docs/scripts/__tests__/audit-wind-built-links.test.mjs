@@ -202,7 +202,7 @@ test("a configured prefix is required and same-origin canonical anchors are audi
     writeRoute(
       dist,
       gap,
-      '<!doctype html><html><body><a href="https://zfb.takazudomodular.com/wind-docs-preview/docs/zudo-wind/overview/#guide-start">Canonical guide</a><a href="https://example.invalid/docs/zudo-wind/overview/">External</a></body></html>',
+      '<!doctype html><html><body><a href="https://zfb.zudolab.dev/wind-docs-preview/docs/zudo-wind/overview/#guide-start">Canonical guide</a><a href="https://example.invalid/docs/zudo-wind/overview/">External</a></body></html>',
     );
     const prefixed = auditBuiltMarkdownLinks(dist, {
       windBaseline: { [gap]: { ids: [] }, [overview]: { ids: ["guide-start"] } },

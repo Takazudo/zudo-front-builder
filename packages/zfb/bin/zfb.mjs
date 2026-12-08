@@ -47,7 +47,7 @@ if (detectMuslLinux()) {
 
 let binPath;
 const troubleshootingUrl =
-  "https://zfb.takazudomodular.com/docs/build-with-zfb/extensions-troubleshooting/troubleshooting/#missing-darwin-binary-with-pnpm-trust-policy";
+  "https://zfb.zudolab.dev/docs/build-with-zfb/extensions-troubleshooting/troubleshooting/#missing-darwin-binary-with-pnpm-trust-policy";
 function missingPlatformDiagnostic(detail) {
   console.error(
     `[zfb] platform binary not installed: ${pkg}\n` +

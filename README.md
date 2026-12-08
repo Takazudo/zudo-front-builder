@@ -11,11 +11,11 @@ Almost all everyday frontend development in one CLI: create, develop, check, bui
 
 ## Set up with your AI agent
 
-For your first zfb project, copy the prompt from the **[Installation guide](https://zfb.takazudomodular.com/docs/getting-started/installation/)** into your AI coding agent. Describe what you want to build so your agent can choose a setup and verify the site locally.
+For your first zfb project, copy the prompt from the **[Installation guide](https://zfb.zudolab.dev/docs/getting-started/installation/)** into your AI coding agent. Describe what you want to build so your agent can choose a setup and verify the site locally.
 
 ## Install without Node
 
-No Node.js required. zfb ships as a self-contained binary: Rolldown bundles pages, islands, client scripts, plugins and `zfb.config.ts` in process, and CSS generation uses the Rust-native zudo-wind engine. For the full install guide including Homebrew, Windows, and which features still need Node as an escape hatch, see the **[Install without Node](https://zfb.takazudomodular.com/docs/getting-started/installation/#install-without-node)** docs page.
+No Node.js required. zfb ships as a self-contained binary: Rolldown bundles pages, islands, client scripts, plugins and `zfb.config.ts` in process, and CSS generation uses the Rust-native zudo-wind engine. For the full install guide including Homebrew, Windows, and which features still need Node as an escape hatch, see the **[Install without Node](https://zfb.zudolab.dev/docs/getting-started/installation/#install-without-node)** docs page.
 
 **Linux / macOS (curl):**
 
@@ -41,7 +41,7 @@ This downloads the `x86_64-pc-windows-msvc` binary, verifies its SHA-256 checksu
 
 ## Install via npm (Node required)
 
-For Node.js tools that need CSS directly, use the asynchronous [`compileCss` API](https://zfb.takazudomodular.com/docs/api/compile-css/) from `@takazudo/zfb/css` (Node ≥24). It accepts in-memory configuration and uses the same compiler as `zfb css`.
+For Node.js tools that need CSS directly, use the asynchronous [`compileCss` API](https://zfb.zudolab.dev/docs/api/compile-css/) from `@takazudo/zfb/css` (Node ≥24). It accepts in-memory configuration and uses the same compiler as `zfb css`.
 
 ```sh
 # Scaffold a new site
@@ -57,13 +57,13 @@ pnpm add -D @takazudo/zfb
 
 ## What zfb is
 
-zfb provides the router, renderer, content collections, build pipeline, and browser islands. Use it to build a static site, run request-time SSR on Cloudflare Workers, or embed a local content server in a host app. Read the [architecture overview](https://zfb.takazudomodular.com/docs/architecture/architecture-overview/) for how the same request/response application runs in these environments.
+zfb provides the router, renderer, content collections, build pipeline, and browser islands. Use it to build a static site, run request-time SSR on Cloudflare Workers, or embed a local content server in a host app. Read the [architecture overview](https://zfb.zudolab.dev/docs/architecture/architecture-overview/) for how the same request/response application runs in these environments.
 
-Site code reads collection metadata through `ctx.content` and prepares document bodies explicitly. See the [content view reference](https://zfb.takazudomodular.com/docs/api/get-collection/) and the [direct V8 host](https://zfb.takazudomodular.com/docs/architecture/js-runtime/).
+Site code reads collection metadata through `ctx.content` and prepares document bodies explicitly. See the [content view reference](https://zfb.zudolab.dev/docs/api/get-collection/) and the [direct V8 host](https://zfb.zudolab.dev/docs/architecture/js-runtime/).
 
 ## Docs site
 
-The documentation site lives under [`docs/`](./docs) and is published at <https://zfb.takazudomodular.com/>.
+The documentation site lives under [`docs/`](./docs) and is published at <https://zfb.zudolab.dev/>.
 
 ## Contributing
 
