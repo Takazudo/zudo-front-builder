@@ -81,8 +81,8 @@ jobs:
       # build fails before compiling anything without this.
       - run: pnpm install --frozen-lockfile
 
-      # Crate-qualified features: a bare `--features` across several `-p` is
-      # resolved against the workspace root, not each selected crate.
+      # Crate-qualified features are unambiguous with several `-p` selections
+      # (each crate declares the feature; zfb forwards to the other three).
       - name: clippy (renderer-memory-observe)
         run: >-
           cargo clippy --locked
