@@ -652,6 +652,7 @@ fn fake_blog_discovery_hook(
             pages: out,
             renderer_reloaded: true,
             vanished_output_paths: vec![],
+            prepared: None,
         })
     })
 }
@@ -1377,6 +1378,7 @@ fn discovery_reload_suppresses_pipeline_reload_in_same_tick() {
             pages: hook_pages.clone(),
             renderer_reloaded: true,
             vanished_output_paths: vec![],
+            prepared: None,
         })
     });
 

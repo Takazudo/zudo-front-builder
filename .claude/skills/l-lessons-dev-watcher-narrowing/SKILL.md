@@ -274,3 +274,51 @@ defers request repair commits exactly as it already did for additions. The known
 - **A test hook that unconditionally returns `renderer_reloaded: true` now also runs on removal
   ticks.** Fake hooks that model created-only behaviour must return the default outcome when
   `created` is empty, or they silently skip the pipeline's reload and prune for a removal.
+
+## 2026-12-08 — the discovery refresh swapped the host outside the exclusion (issue #4992)
+
+#4985 moved the structural rebundle into the discovery hook, and the hook did the whole refresh there,
+host swap included. Two orderings followed, both reproduced by a deterministic in-process test before
+the fix:
+
+- **A request's bytes from the previous host stayed fresh.** `adopt_prepared_bundle` replaces the host
+  and only later calls `note_table_swap`, which bumps the claim generation. Outside the exclusion a
+  request that had rendered on host A could run `request_write_guarded_then` in that gap: its
+  `claim_is_current` check passed, it wrote A's bytes and cleared the claim. A cold route the tick did
+  not select stayed fresh with A's bytes.
+- **The new host served before its browser entries existed.** The hook ran before `apply_tick`'s
+  client-script and island passes, and a failed pass left the new host live.
+
+**What worked:** discovery uses the #4991 split. The hook prepares the bundle and the candidate host
+and returns `DiscoveryOutcome::prepared`; the orchestrator marks the plan `ssr_reload_needed` (so a
+tick with no page still applies and reaches a reload site), clears `fan_out_safe` (G6), and hands the
+value to `apply_prepared` in place of the edit preparer's (one bundle per tick). `apply_tick` adopts it
+under the exclusion after the entry passes. Changed sources and vanished outputs then arrive through
+the adoption's `RefreshOutcome`, like an edit tick's.
+
+### Watch for next time
+
+- **What moved to the adoption:** the host swap, route tables, claim generation, live SSR route set,
+  `known_content.insert_many`, `note_discovery_document_boundary`, the skip key and the latch.
+  `begin_discovery_publication` + `Begin` stay in the hook, before the bundle, so request repairs
+  during the bundle are still deferred. A failed preparation still arms the latch in the hook.
+- **The pipeline reads the discovery boundary probe at `begin`, before the adoption.** A failure after
+  an in-tick adoption would have answered `AbortBeforeDocumentWrite` with a new host live. The reload
+  sites re-read the probe after a `Refreshed` result and switch the fallback to `LeavePending`
+  (`external_document_boundary_reached`).
+- **A candidate the tick never adopts releases the discovery transaction in its `Drop`.** The
+  pipeline's Drop fallback has already answered the server (`active` is false by then), so the `Drop`
+  only clears the session state and replays a deferred lazy repair. If `active` is still set, no
+  pipeline terminal ran, and the `Drop` emits the `Abort` itself.
+- **Vanished outputs of an in-tick adoption exist only in that tick.** The route tables have moved,
+  so `apply_prepared` queues them as prune retries when the tick fails after the adoption (the
+  `renderer_fresh && prune_paths` carry no longer sees them).
+- **A discovery tick that fails before the adoption publishes nothing.** The created file is not in
+  the live host until a later tick bundles again (#4993 owns failed-tick carries).
+- **The `renderer-memory-observe` Linux build keeps the old in-hook swap**, so both orderings remain
+  there. It cannot be compiled on a Mac.
+- **Drive ordering tests through the real hook, orchestrator and pipeline over stub hosts.**
+  `refresh_test_seams` queues a `PreparedBundle` for `prepare_bundle_and_routes` and runs a hook
+  between the host swap and `note_table_swap`; `before_guarded_write_seam` stops a request after its
+  render and before its guarded write; `RequestWriter::tick_exclusion_is_held` tells the swap hook
+  whether a request write can land. No bundler, no V8, no sleeps.

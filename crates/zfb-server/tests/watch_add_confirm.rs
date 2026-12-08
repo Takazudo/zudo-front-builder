@@ -256,6 +256,7 @@ fn make_discovery_hook(
             pages: out,
             renderer_reloaded: true,
             vanished_output_paths: vec![],
+            prepared: None,
         })
     })
 }
