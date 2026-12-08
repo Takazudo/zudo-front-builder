@@ -13394,6 +13394,16 @@ impl PreparedDiscoveryRefresh {
         // The watcher can report a created DIRECTORY (its children never
         // surface as individual events), and the event paths also admit
         // `pages/` and `content/` files that are not collection members.
+        //
+        // The walk runs after the bundle read its content baseline, snapshot
+        // and metadata index, so it can register a file created in between
+        // that the bundle lacks (#4994). Its `Created` event then normalizes
+        // to an edit, which is harmless: a `Modified` content path always
+        // needs an SSR reload, and the content fast path refuses it against
+        // the committed baseline (opened before the other reads, so it lacks
+        // the file too) with "collection metadata changed" and rebundles.
+        // Pinned by `dev_content_on_demand_e2e`'s
+        // `a_file_recreated_between_the_snapshot_and_the_membership_walk_is_published`.
         self.known_content
             .insert_many(std::mem::take(&mut self.collection_entries));
         // Issue #807 — the live SSR route set moves with the tables, so a

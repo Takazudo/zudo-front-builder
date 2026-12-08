@@ -61,6 +61,12 @@
 //! must answer 404. The failed removal tick's page selection reaches the
 //! fixing tick only as a carry.
 //!
+//! The #4994 test re-creates a removed document while the removal tick's
+//! bundle is held, so it lands after the bundle's content reads and before
+//! the discovery refresh's membership walk. Its `Created` event becomes an
+//! edit; the content fast path must still refuse it against the committed
+//! baseline and rebundle, so the document's route and the listing serve it.
+//!
 //! Spawns `zfb dev`: flock-adopting, registered in nextest's
 //! `e2e-heavy-locked` group. Not `#[ignore]`d.
 
@@ -1335,4 +1341,96 @@ async fn a_removal_during_a_broken_client_script_is_published_once_it_is_fixed()
         "no SSR generation was rejected, so the latch reselected nothing\n{}",
         dev.logs()
     );
+}
+
+// ── #4994: known-content registration vs the bundle's content snapshot ──
+
+/// Executable like the `c.mdx` it replaces, so only a bundle that carries
+/// the re-created entry can render it.
+const RECREATED_C: &str = "---\ntitle: Reborn\n---\n\nREBORN-{40 + 2}-BODY\n";
+
+/// The `tick(): kinds=[...]` entry for `name` in the first tick line at or
+/// after `from` that names it.
+async fn tick_kind_of(dev: &Dev, from: usize, name: &str, phase: &str) -> String {
+    let needle = format!("tick(): kinds=[{name}:");
+    let at = wait_for_line(dev, from, &needle, phase).await;
+    dev.stderr()[at..]
+        .split([',', ']'])
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// A collection file removed and re-created inside the removal tick's
+/// window: after its bundle took the content baseline, snapshot and
+/// metadata index (the gate sits after all three), before the discovery
+/// refresh walks the collection membership it registers as known content.
+/// The re-created file's own `Created` event then arrives for a path that is
+/// already known, so it is normalized to an edit (`Modified`) and never
+/// reaches discovery. The edit tick's content fast path compares the
+/// collection metadata against the baseline the removal bundle committed,
+/// which the file is absent from, so it rebundles: the re-created entry's
+/// route answers with the new body and the listing shows its new title.
+///
+/// The registry is not the only reason the path is known: the removal
+/// tick's render batch re-derives the graph's `Content` edges from a
+/// membership walk of its own, also after the window, so the kind is
+/// `Modified` even without the registration. What makes the outcome
+/// correct is the baseline comparison, not the event kind.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_recreated_between_the_snapshot_and_the_membership_walk_is_published() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    // Rendered before the removal, so each must be rendered again from the
+    // re-created file.
+    poll_until(&dev, &client, &format!("{base}/docs"), "listing", |b| {
+        b.contains("LIST:Computed")
+    })
+    .await;
+    poll_until(&dev, &client, &format!("{base}/docs/c"), "C", |b| {
+        b.contains("COMPUTED-42-VALUE")
+    })
+    .await;
+
+    let target = docs.join("c.mdx");
+    let held = hold_bundle_for(&dev, &gate, &target, || fs::remove_file(&target).unwrap()).await;
+    fs::write(&target, RECREATED_C).unwrap();
+    gate.release();
+
+    let removal_done = wait_for_line(&dev, held, REFRESH_DONE, "removal refresh").await;
+    let kind = tick_kind_of(&dev, removal_done, "c.mdx", "re-creation tick").await;
+    assert_eq!(
+        kind,
+        "Modified",
+        "the re-created file is already known after the removal tick, so its \
+         Created event is normalized to an edit\n{}",
+        dev.logs()
+    );
+    wait_for_line(&dev, removal_done, METADATA_REASON, "re-creation tick").await;
+
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/c"),
+        "re-created C",
+        |b| b.contains("REBORN-42-BODY") && b.contains("TITLE:Reborn"),
+    )
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing with the re-created C",
+        |b| b.contains("LIST:Reborn") && !b.contains("LIST:Computed"),
+    )
+    .await;
 }

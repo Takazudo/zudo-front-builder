@@ -352,3 +352,26 @@ A merged selection or refresh clears `fan_out_safe`, which also turns off the co
   entry that is not written), and the carry clears on the first success.
 - `ZFB_DEV_TIMING=1` prints `failed-tick carry: pages=… islands=… client_scripts=… ssr_reload=…`
   when a tick merges a carry.
+
+## 2026-12-09 — the known-content registry races the bundle's snapshot, harmlessly (issue #4994)
+
+The discovery refresh walks collection membership after the bundle read its content baseline,
+snapshot and metadata index, and registers the walk at adoption. A file re-created in between is
+registered without being in the bundle, so its `Created` event normalizes to `Modified`.
+`ZFB_DEV_TEST_NATIVE_BUNDLE_GATE` holds the bundle after all three reads and before the walk, which
+makes the window deterministic with no new seam.
+
+**Outcome:** harmless, no product change. A `Modified` content path always marks
+`ssr_reload_needed`, so the edit tick reaches the content fast path, and the committed baseline
+(opened first, so it lacks the file) refuses it with "collection metadata changed" and rebundles.
+
+### Watch for next time
+
+- **The registry is not the only source of "known".** With the registration at adoption disabled
+  the re-created file was still `Modified`: the removal tick's render batch re-derives the graph's
+  `Content` edges from its own membership walk. Do not read the event kind as proof that the
+  registry fired.
+- **A static re-creation cannot tell a rebundle from none.** `paths()` and the listing read the
+  host `"dev"` source at request time, so a static document is served correctly even when the edit
+  tick skips the rebundle. Make the re-created entry executable; only a bundle that carries it can
+  render it.
