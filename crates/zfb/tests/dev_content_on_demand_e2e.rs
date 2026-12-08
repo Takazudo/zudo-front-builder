@@ -61,6 +61,11 @@
 //! must answer 404. The failed removal tick's page selection reaches the
 //! fixing tick only as a carry.
 //!
+//! The #5002 test keeps that broken client script while it creates a
+//! static and an executable document: neither creation tick may print an
+//! `ssr-bundle: start` or drop an unadopted preparation, and once the
+//! script is removed both documents and the listing are served.
+//!
 //! The #4994 test re-creates a removed document while the removal tick's
 //! bundle is held, so it lands after the bundle's content reads and before
 //! the discovery refresh's membership walk. Its `Created` event becomes an
@@ -1341,6 +1346,111 @@ async fn a_removal_during_a_broken_client_script_is_published_once_it_is_fixed()
         "no SSR generation was rejected, so the latch reselected nothing\n{}",
         dev.logs()
     );
+}
+
+// ── #5002: no discarded preparation while an entry carry is pending ──────
+
+const DISCOVERY_DROPPED: &str = "[zfb-timing] discovery-prepare: dropped unadopted";
+const EDIT_DROPPED: &str = "[zfb-timing] edit-prepare: dropped unadopted";
+const STATIC_E: &str = "---\ntitle: Echo\n---\n\nECHO-STATIC-BODY\n";
+/// Executable, so only a bundle that carries the entry can render it.
+const EXECUTABLE_F: &str = "---\ntitle: Foxtrot\n---\n\nFOXTROT-{40 + 2}-BODY\n";
+
+const DISCOVERY_DEFERRED: &str = "[zfb-timing] discovery-prepare: deferred";
+
+/// The log of the tick that discovered `name`, from its `discovery:
+/// created=` line to the `rebuild tick failed` that ends it. Keyed on the
+/// discovery line rather than on the next failure, so a stray tick for an
+/// earlier change cannot stand in for it.
+async fn creation_tick(dev: &Dev, from: usize, name: &str) -> String {
+    let start = Instant::now();
+    while start.elapsed() < SCENARIO_DEADLINE {
+        let log = dev.stderr();
+        let rest = log.get(from..).unwrap_or_default();
+        let discovery = rest.lines().find(|line| {
+            line.starts_with("[zfb-timing] discovery: created=") && line.contains(name)
+        });
+        if let Some(line) = discovery {
+            let at = rest.find(line).expect("line of rest");
+            if let Some(end) = rest[at..].find(TICK_FAILED) {
+                return rest[at..at + end + TICK_FAILED.len()].to_string();
+            }
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    panic!("no failed discovery tick for {name}\n{}", dev.logs());
+}
+
+/// While a broken client script keeps every tick failing at its
+/// client-script pass, creating a static and an executable document
+/// prepares nothing: each creation tick re-runs only the islands pass
+/// (`zfb dev`'s browser-graph refresh), not the carried client-script pass,
+/// so a bundle and candidate host prepared for it could only be dropped.
+/// Removing the script re-runs the client scripts; that tick prepares the
+/// carried refresh and publishes both entries and the listing.
+#[tokio::test(flavor = "multi_thread")]
+async fn creations_during_a_broken_client_script_bundle_nothing_until_it_is_fixed() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    // Rendered now, so it stays fresh on disk until a tick selects it.
+    poll_until(&dev, &client, &format!("{base}/docs"), "listing", |b| {
+        b.contains("LIST:Alpha")
+    })
+    .await;
+
+    let script = root.join("components/widget.client.ts");
+    let failed = log_count(&dev, TICK_FAILED);
+    fs::write(&script, BROKEN_CLIENT_SCRIPT).unwrap();
+    wait_for_new_log(&dev, "broken client script", TICK_FAILED, failed).await;
+
+    for (name, body) in [("e.md", STATIC_E), ("f.mdx", EXECUTABLE_F)] {
+        let from = dev.stderr().len();
+        fs::write(docs.join(name), body).unwrap();
+        let tick = creation_tick(&dev, from, name).await;
+        for needle in [BUNDLE_START, DISCOVERY_DROPPED, EDIT_DROPPED] {
+            assert!(
+                !tick.contains(needle),
+                "the {name} tick carried the failed client-script pass and printed \
+                 `{needle}`:\n{tick}\n{}",
+                dev.logs()
+            );
+        }
+        assert!(
+            tick.contains(DISCOVERY_DEFERRED),
+            "the {name} tick told discovery not to prepare:\n{tick}\n{}",
+            dev.logs()
+        );
+    }
+
+    fs::remove_file(&script).unwrap();
+    poll_until(&dev, &client, &format!("{base}/docs/e"), "static E", |b| {
+        b.contains("ECHO-STATIC-BODY") && b.contains("TITLE:Echo")
+    })
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/f"),
+        "executable F",
+        |b| b.contains("FOXTROT-42-BODY") && b.contains("TITLE:Foxtrot"),
+    )
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing with E and F",
+        |b| b.contains("LIST:Echo") && b.contains("LIST:Foxtrot"),
+    )
+    .await;
 }
 
 // ── #4994: known-content registration vs the bundle's content snapshot ──

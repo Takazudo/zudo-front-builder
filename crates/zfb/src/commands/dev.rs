@@ -13560,6 +13560,26 @@ fn make_discovery_hook(
         if relevant.is_empty() {
             return Ok(DiscoveryOutcome::default());
         }
+        // #5002 — a carried island or client-script pass fails this tick
+        // before any adoption, so a bundle and candidate host prepared here
+        // would only be dropped. Prepare nothing and open no publication
+        // (`apply_tick` opens and closes its own); the orchestrator marks the
+        // tick `ssr_reload_needed`, which the failed tick carries until a
+        // tick reaches a reload site. That tick's refresh publishes the
+        // change: its known-content registration, live SSR route set and
+        // vanished outputs.
+        if changes.defer_refresh {
+            if dev_timing_enabled() {
+                eprintln!(
+                    "[zfb-timing] discovery-prepare: deferred (entry-runner carry) paths={}",
+                    relevant.len()
+                );
+            }
+            return Ok(DiscoveryOutcome {
+                refresh_deferred: true,
+                ..DiscoveryOutcome::default()
+            });
+        }
 
         // Discovery owns the publication Begin: it is opened before the
         // bundle, so a request repair that lands while the bundle runs is
@@ -13689,6 +13709,7 @@ fn refresh_for_discovery(
         renderer_reloaded: true,
         vanished_output_paths: vanished_abs,
         prepared: None,
+        refresh_deferred: false,
     })
 }
 
@@ -23195,10 +23216,12 @@ mod tests {
             zfb_build::DiscoveryChanges {
                 created: vec![root.join("styles/new.css")],
                 removed: Vec::new(),
+                defer_refresh: false,
             },
             zfb_build::DiscoveryChanges {
                 created: Vec::new(),
                 removed: vec![root.join("styles/old.css")],
+                defer_refresh: false,
             },
         ] {
             let outcome = discover(&changes).unwrap();
