@@ -23,4 +23,10 @@ The admitted edit publishes a new content generation. Subsequent evaluations ope
 
 In default lazy mode a content edit can eagerly re-render its own concrete routes and mark other affected pages stale. A request for a stale prerendered page renders it before serving the new output. Eager mode renders affected pages during the tick and skips the write when the HTML bytes match. SSR routes render per request. [Dev mode lifecycle](./dev-mode-lifecycle.mdx) covers boot, live reload and the rendering switches.
 
-Set `ZFB_DEV_TIMING=1` to see `content-fast-path` decisions and `content-prepare` timing.
+Set `ZFB_DEV_TIMING=1` to see `content-fast-path` decisions and `content-prepare` timing. zfb prints one `content-prepare` line each time it compiles a Markdown or MDX document. A prepared-cache hit prints nothing, and neither does a `.tsx` entry, which is always executable. The line ends with `representation=static`, `representation=executable` or `representation=failed` (preparation failed after the compile was attempted):
+
+```text
+[zfb-timing] content-prepare: source=dev entry=docs/a compiles=1 representation=static
+```
+
+Route code reads the same choice from [`PreparedEntry.representation`](../api/get-collection.mdx).

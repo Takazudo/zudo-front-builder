@@ -23,4 +23,10 @@ dev パイプラインは、出力を更新するページと、レンダラー�
 
 既定の lazy モードでは、編集したコンテンツ自身の具体的なルートを先に再レンダリングし、ほかの影響を受けるページは stale としてマークできます。stale なプリレンダリング対象へのリクエストでは、新しい出力をレンダリングしてから返します。eager モードでは更新処理中に対象ページをレンダリングし、HTML のバイト列に変更がなければ書き込みを省きます。SSR はリクエストごとにレンダリングします。起動、ライブリロード、オプションは [dev モードのライフサイクル](./dev-mode-lifecycle.mdx) を参照してください。
 
-`ZFB_DEV_TIMING=1` で `content-fast-path` の判定と `content-prepare` の計測結果を確認できます。
+`ZFB_DEV_TIMING=1` で `content-fast-path` の判定と `content-prepare` の計測結果を確認できます。`content-prepare` の行は、Markdown または MDX の文書をコンパイルするたびに 1 行出力されます。準備済みキャッシュから返した場合と、常に実行可能な表現になる `.tsx` のエントリでは出力しません。行の末尾には `representation=static`、`representation=executable`、`representation=failed`（コンパイルを試みたあと準備に失敗した場合）のいずれかが付きます。
+
+```text
+[zfb-timing] content-prepare: source=dev entry=docs/a compiles=1 representation=static
+```
+
+ルートのコードでは、同じ値を [`PreparedEntry.representation`](../api/get-collection.mdx) から読み取れます。

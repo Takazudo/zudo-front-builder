@@ -19,7 +19,9 @@
 //! Scenarios, in order:
 //!
 //! 1. requesting `/docs/a` prepares only `docs/a`;
-//! 2. an executable MDX document renders through its bundled module;
+//! 2. an executable MDX document renders through its bundled module, and
+//!    each `content-prepare` line ends with the representation the document
+//!    took (`representation=static` for `a`, `executable` for `c`; #4986);
 //! 3. a body-only edit of `a` is served fresh with zero SSR bundles and
 //!    `docs/b` still unprepared;
 //!    An edit of `d`, which `pages/direct.tsx` imports as a module, is
@@ -122,6 +124,18 @@ impl Dev {
             .lines()
             .filter(|l| l.contains(&needle))
             .count()
+    }
+
+    /// The `representation=` token of each `content-prepare` line for
+    /// `entry`, in log order (#4986).
+    fn representations_of(&self, entry: &str) -> Vec<String> {
+        let needle = format!("content-prepare: source=dev entry={entry} ");
+        self.stderr()
+            .lines()
+            .filter(|l| l.contains(&needle))
+            .filter_map(|l| l.split(" representation=").nth(1))
+            .map(|rest| rest.trim().to_string())
+            .collect()
     }
 
     fn compiled_entries(&self) -> Vec<String> {
@@ -281,6 +295,20 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
     .await;
     assert!(c.contains("TITLE:Computed"), "{c}");
     assert_eq!(dev.compiles_of("docs/b"), 0, "{}", dev.logs());
+
+    // 2b. Each compilation reports the representation it chose (#4986).
+    assert_eq!(
+        dev.representations_of("docs/a"),
+        vec!["static".to_string()],
+        "{}",
+        dev.logs()
+    );
+    assert_eq!(
+        dev.representations_of("docs/c"),
+        vec!["executable".to_string()],
+        "{}",
+        dev.logs()
+    );
 
     // The watcher must be live before the measured edits: rewrite a
     // dedicated entry until its tick is observed.
