@@ -3,6 +3,47 @@
 This ledger applies the [canonical policy](../CLAUDE.md#moving-development-and-frozen-qualification).
 It is not release approval, a scheduler, or a replacement for source-bound receipts.
 
+## Checkpoint — 2026-12-09 (dev-carry-followups epic #4999, integrated, CI observed)
+
+Development head: `base/dev-carry-followups` at `f61b9132b3254fe5ca88b616533c31960f7c7b83`, draft PR
+[#5005](https://github.com/Takazudo/zudo-front-builder/pull/5005) against `main`; not on `main`. This is a dated
+record of that SHA only. Local runs: owner's Mac, macOS arm64 (Darwin 27.2.0), cargo 1.100.1, heavy-guard,
+`CARGO_BUILD_JOBS=1`. No qualification SHA was selected; nothing here is release evidence.
+
+### Integrated
+
+- #5000: Linux `renderer-memory-observe` clippy lane (`renderer-memory-observe-check.yml`; not in ruleset `18452968`).
+- #5001: macOS b4push JS fixes (`fixed-custody-readiness`, `browser-timing`, `source-timing-controller`, `smoke-clean-room`); no gate added, no timeout raised.
+- #5002: carried-tick preparation policy plus review fix and the `f940468c8` test restatement.
+- #5003: four lint fixes in `renderer_memory`.
+- No `#[ignore]` or nextest group change; ignored-test total unchanged.
+
+### Verified (first results)
+
+| Check | Result |
+| --- | --- |
+| `cargo fmt --check`, `pnpm format:check` @`f61b9132b` | pass |
+| `cargo clippy --workspace --all-targets -- -D warnings` @`f61b9132b` | pass |
+| `cargo nextest run -p zfb-build` @`0f07d9d72` | 1435/1435 (zfb-build source unchanged to `f61b9132b`) |
+| `cargo nextest run -p zfb --lib commands::dev` | first run @`0f07d9d72` FAILED (1 failure, stopped at 80/298: `an_unadopted_discovery_entry_is_registered_by_the_in_lock_refresh`); 298/298 after `f940468c8` |
+| `cargo nextest run -p zfb --test dev_content_on_demand_e2e` @`0f07d9d72` | 11/11; revert-proof fails as expected |
+| `integration_dev_loop` + `watch_add_confirm` @`0f07d9d72` | 27/27 |
+| `pnpm b4push` @`f61b9132b` (not `B4PUSH_FULL`) | exit 0, 1242 s; baseline `e415cb1c9` had 24 failures in 4 files, none now |
+
+CI @`f61b9132b`, all attempt 1, first result success: health [48162937619](https://github.com/Takazudo/zudo-front-builder/actions/runs/48162937619)
+(no FLAKY retries), binary smoke/scaffold 48162937699, PR Checks 48162937474, Docs Checks 48162937575,
+windows-lib-tests 48162937468, renderer-memory-observe-check 48162937753, actionlint 48162937431, direct-v8 48162937410,
+rolldown-probes-linux 48162937441, wind-computed-style 48162937507 / 48162925047.
+
+Earlier red, not passed: health 48155234154 @`cd36b21a3` failed (TRY 1 and TRY 2) on the test above, stopping at
+458/7374; fixed by `f940468c8`. Lane run 48149979323 @`17b3599cf` failed on four lints, fixed by #5003.
+
+### Unverified
+
+- `B4PUSH_FULL` Rust suites were not run locally; the full workspace Rust suite is verified only by CI health on Linux.
+- The macOS Rust suite was not run; only the targeted nextest runs above ran on the Mac.
+- The `renderer-memory-observe` build is compile/clippy-checked only, never executed.
+
 ## Observation — 2026-12-01 UTC / 2026-12-02 JST (post-v8.1.1, before the #4941 release)
 
 Written by batch [#4942](https://github.com/Takazudo/zudo-front-builder/issues/4942). This is a **dated
