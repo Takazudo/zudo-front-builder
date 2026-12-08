@@ -56,7 +56,9 @@
 //! adoption, render and prune, never for a bundle. The bundle and the
 //! candidate host are prepared outside the exclusion, by the discovery hook
 //! for created or removed content and page files (#4985, #4992) and by the
-//! orchestrator's renderer preparer for an edit (#4991), and only adopted
+//! orchestrator's renderer preparer for any other tick that reloads the
+//! renderer — an edit, or a removal outside the content, pages and
+//! collection roots (#4991) — and only adopted
 //! inside it, after the tick's client-script and island passes: the host
 //! swap and the claim-generation bump happen there, so a request rendered
 //! by the previous host either writes before the tick, or fails its #1027
@@ -65,8 +67,7 @@
 //! host and writes at once; the discovery publication state defers its
 //! repair commit. The one in-lock rebundle left is the fallback: a
 //! body-only content edit whose file changes again between the read-only
-//! probe and the admit, and a removal outside the content, pages and
-//! collection roots. The renderer memory observation build still swaps the
+//! probe and the admit. The renderer memory observation build still swaps the
 //! host in the discovery hook, outside the exclusion, and rebundles edits
 //! in-lock. The request path therefore must NEVER hold the renderer mutex
 //! while calling

@@ -4715,6 +4715,14 @@ impl zfb_build::AssetPipeline for DevPipeline {
     fn defer_css(&self, rerun_css: bool, changes: zfb_build::CssChangeSet) {
         zfb_build::AssetPipeline::defer_css(&self.0, rerun_css, changes);
     }
+
+    fn defer_failed_tick(&self, carry: zfb_build::FailedTickCarry) {
+        zfb_build::AssetPipeline::defer_failed_tick(&self.0, carry);
+    }
+
+    fn take_failed_tick_carry(&self) -> zfb_build::FailedTickCarry {
+        zfb_build::AssetPipeline::take_failed_tick_carry(&self.0)
+    }
 }
 
 #[cfg(feature = "direct-v8")]
