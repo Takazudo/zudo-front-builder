@@ -257,6 +257,7 @@ fn make_discovery_hook(
             renderer_reloaded: true,
             vanished_output_paths: vec![],
             prepared: None,
+            refresh_deferred: false,
         })
     })
 }
