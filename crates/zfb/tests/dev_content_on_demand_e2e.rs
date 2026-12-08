@@ -216,13 +216,22 @@ async fn wait_for_new_log(dev: &Dev, phase: &str, needle: &str, before: usize) {
     );
 }
 
-#[tokio::test(flavor = "multi_thread")]
-async fn content_bodies_are_prepared_on_demand_without_rebundling() {
-    let _lock = CrossBinaryE2eLock::acquire();
+/// One `zfb dev --port 0` Cold-boot session over a fresh copy of the
+/// fixture, answered `/` at least once.
+struct Session {
+    dev: Dev,
+    base: String,
+    client: reqwest::Client,
+    /// Canonical, so watcher event paths (`/private/var/...` on macOS)
+    /// compare equal to the paths the tests write.
+    root: PathBuf,
+    _tmp: tempfile::TempDir,
+}
+
+async fn start_session(extra_env: &[(&str, &str)]) -> Session {
     let tmp = tempfile::tempdir().unwrap();
-    let root = tmp.path().join("site");
+    let root = fs::canonicalize(tmp.path()).unwrap().join("site");
     copy_dir(&fixture_dir(), &root);
-    let docs = root.join("content/docs");
 
     let stdout = root.join(".zfb-dev-stdout.log");
     let stderr = root.join(".zfb-dev-stderr.log");
@@ -236,9 +245,13 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
         .env_remove("ZFB_DEV_EAGER")
         .env_remove("ZFB_LAZY_DEV_RENDER")
         .env_remove("ZFB_DEV_DEFER_BUNDLE")
+        .env_remove("ZFB_DEV_TEST_NATIVE_BUNDLE_GATE")
         .stdout(Stdio::from(fs::File::create(&stdout).unwrap()))
         .stderr(Stdio::from(fs::File::create(&stderr).unwrap()))
         .process_group(0);
+    for (key, value) in extra_env {
+        command.env(key, value);
+    }
     let mut dev = Dev {
         child: command.spawn().expect("spawn zfb dev"),
         stdout,
@@ -270,6 +283,60 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
         b.contains("home")
     })
     .await;
+    Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp: tmp,
+    }
+}
+
+/// Rewrites a dedicated entry until its tick is observed and served, so
+/// the watcher is live before a measured change.
+async fn warm_up_watcher(dev: &Dev, client: &reqwest::Client, base: &str, docs: &Path) {
+    let warmup = docs.join("__warmup.md");
+    let start = Instant::now();
+    let mut revision = 0;
+    while !dev
+        .stderr()
+        .lines()
+        .any(|l| l.contains("tick(): kinds=[__warmup.md:"))
+    {
+        assert!(
+            start.elapsed() < BOOT_DEADLINE,
+            "watcher never ticked\n{}",
+            dev.logs()
+        );
+        revision += 1;
+        fs::write(
+            &warmup,
+            format!("---\ntitle: Warmup\n---\n\nWarmup revision {revision}.\n"),
+        )
+        .unwrap();
+        tokio::time::sleep(WARMUP_REWRITE).await;
+    }
+    poll_until(
+        dev,
+        client,
+        &format!("{base}/docs/__warmup"),
+        "warmup served",
+        |b| b.contains(&format!("Warmup revision {revision}.")),
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn content_bodies_are_prepared_on_demand_without_rebundling() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[]).await;
+    let docs = root.join("content/docs");
 
     // 1. A request prepares exactly its own document.
     let a = poll_until(&dev, &client, &format!("{base}/docs/a"), "first A", |b| {
@@ -310,37 +377,8 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
         dev.logs()
     );
 
-    // The watcher must be live before the measured edits: rewrite a
-    // dedicated entry until its tick is observed.
-    let warmup = docs.join("__warmup.md");
-    let start = Instant::now();
-    let mut revision = 0;
-    while !dev
-        .stderr()
-        .lines()
-        .any(|l| l.contains("tick(): kinds=[__warmup.md:"))
-    {
-        assert!(
-            start.elapsed() < BOOT_DEADLINE,
-            "watcher never ticked\n{}",
-            dev.logs()
-        );
-        revision += 1;
-        fs::write(
-            &warmup,
-            format!("---\ntitle: Warmup\n---\n\nWarmup revision {revision}.\n"),
-        )
-        .unwrap();
-        tokio::time::sleep(WARMUP_REWRITE).await;
-    }
-    poll_until(
-        &dev,
-        &client,
-        &format!("{base}/docs/__warmup"),
-        "warmup served",
-        |b| b.contains(&format!("Warmup revision {revision}.")),
-    )
-    .await;
+    // The watcher must be live before the measured edits.
+    warm_up_watcher(&dev, &client, &base, &docs).await;
 
     // 3. A body-only edit is served fresh with zero SSR bundles. A platform
     //    watcher may coalesce an in-place write into a non-Modified kind
@@ -526,4 +564,372 @@ async fn content_bodies_are_prepared_on_demand_without_rebundling() {
         |b| b.contains("ALPHA-BODY-3") && b.contains("TITLE:Alpha"),
     )
     .await;
+}
+
+// ── #4985: a structural tick keeps answering while its SSR bundle is held ──
+
+const HELD: &str = "native bundle waiting for test release";
+const REFRESH_DONE: &str = "[zfb-timing] tick=";
+
+/// Byte offset just past the first `needle` at or after `from`.
+async fn wait_for_line(dev: &Dev, from: usize, needle: &str, phase: &str) -> usize {
+    let start = Instant::now();
+    while start.elapsed() < SCENARIO_DEADLINE {
+        let log = dev.stderr();
+        if let Some(at) = log.get(from..).and_then(|rest| rest.find(needle)) {
+            return from + at + needle.len();
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    panic!("{phase}: expected `{needle}`\n{}", dev.logs());
+}
+
+/// The test seam `ZFB_DEV_TEST_NATIVE_BUNDLE_GATE`: the next watcher intake
+/// consisting of `target` alone arms the gate, and that tick's native SSR
+/// bundle waits until the gate file is removed.
+struct BundleGate {
+    _dir: tempfile::TempDir,
+    path: PathBuf,
+}
+
+impl BundleGate {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("gate outside the watched project");
+        let path = dir.path().join("bundle-gate");
+        Self { _dir: dir, path }
+    }
+
+    fn env(&self) -> (&'static str, &str) {
+        (
+            "ZFB_DEV_TEST_NATIVE_BUNDLE_GATE",
+            self.path.to_str().expect("UTF-8 gate path"),
+        )
+    }
+
+    fn request(&self, target: &Path) {
+        let staged = self.path.with_extension("staged");
+        fs::write(&staged, target.to_str().expect("UTF-8 fixture path")).unwrap();
+        fs::rename(staged, self.path.with_extension("request")).unwrap();
+    }
+
+    fn held(&self) -> bool {
+        self.path.exists()
+    }
+
+    fn release(&self) {
+        fs::remove_file(&self.path).expect("release the held bundle");
+    }
+}
+
+/// Applies `change` with the gate requested for `target`, waits until that
+/// tick's bundle is held, and checks the held tick was for `target` alone.
+/// Returns the stderr offset of the held line.
+async fn hold_bundle_for(
+    dev: &Dev,
+    gate: &BundleGate,
+    target: &Path,
+    change: impl FnOnce(),
+) -> usize {
+    let start = dev.stderr().len();
+    gate.request(target);
+    change();
+    let held = wait_for_line(dev, start, HELD, "hold the tick's SSR bundle").await;
+    let log = dev.stderr();
+    let intake = log[start..held]
+        .lines()
+        .filter_map(|l| l.split_once("intake paths: ").map(|(_, p)| p.to_string()))
+        .last()
+        .unwrap_or_default();
+    assert!(
+        intake.starts_with(&format!("{}:", target.display())) && !intake.contains(", "),
+        "the held tick must be for {} alone; intake: {intake}\n{}",
+        target.display(),
+        dev.logs()
+    );
+    assert!(gate.held(), "{}", dev.logs());
+    held
+}
+
+/// GETs `url` while the bundle is held. The answer must arrive while the
+/// gate file still exists (ordering, not a duration): a request that waits
+/// for the tick cannot answer before the test releases it.
+async fn get_while_held(
+    dev: &Dev,
+    client: &reqwest::Client,
+    gate: &BundleGate,
+    url: &str,
+    phase: &str,
+    accept: impl Fn(&str) -> bool,
+) {
+    let answer = get(client, url).await;
+    assert!(
+        gate.held(),
+        "{phase}: the gate was released before {url} answered\n{}",
+        dev.logs()
+    );
+    let Some((status, body)) = answer else {
+        panic!(
+            "{phase}: {url} got no answer while the tick's bundle was held\n{}",
+            dev.logs()
+        );
+    };
+    assert_eq!(status, 200, "{phase}: {url}: {body}\n{}", dev.logs());
+    assert!(accept(&body), "{phase}: {url}: {body}\n{}", dev.logs());
+}
+
+fn lazy_renders_of(dev: &Dev, url: &str) -> usize {
+    log_count(dev, &format!("lazy-render url={url} "))
+}
+
+/// GETs a page that has not been rendered since the last structural tick,
+/// so it renders on request, and proves it took that path.
+async fn get_render_on_request_while_held(
+    dev: &Dev,
+    client: &reqwest::Client,
+    gate: &BundleGate,
+    base: &str,
+    path: &str,
+    phase: &str,
+    accept: impl Fn(&str) -> bool,
+) {
+    let before = lazy_renders_of(dev, path);
+    get_while_held(dev, client, gate, &format!("{base}{path}"), phase, accept).await;
+    assert!(
+        lazy_renders_of(dev, path) > before,
+        "{phase}: {path} must render on request\n{}",
+        dev.logs()
+    );
+}
+
+async fn poll_until_gone(dev: &Dev, client: &reqwest::Client, url: &str, phase: &str) {
+    let start = Instant::now();
+    let mut last = String::from("(no response)");
+    while start.elapsed() < SCENARIO_DEADLINE {
+        if let Some((status, body)) = get(client, url).await {
+            if status == 404 {
+                return;
+            }
+            last = format!("{status}: {body}");
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    panic!(
+        "{phase}: {url} is still served; last: {last}\n{}",
+        dev.logs()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removal_keeps_answering_unrelated_requests_while_its_bundle_is_held() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    poll_until(&dev, &client, &format!("{base}/docs"), "listing", |b| {
+        b.contains("LIST:Computed")
+    })
+    .await;
+    poll_until(&dev, &client, &format!("{base}/docs/a"), "fresh A", |b| {
+        b.contains("ALPHA-BODY-1")
+    })
+    .await;
+
+    let removed = docs.join("c.mdx");
+    let bundles_before = dev.bundles();
+    let held = hold_bundle_for(&dev, &gate, &removed, || fs::remove_file(&removed).unwrap()).await;
+    // `/docs/b` has never been rendered, so it renders on request; `/docs/a`
+    // was just served and is answered from disk.
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/b",
+        "held removal",
+        |b| b.contains("BETA-BODY-1"),
+    )
+    .await;
+    get_while_held(
+        &dev,
+        &client,
+        &gate,
+        &format!("{base}/docs/a"),
+        "held removal",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+    gate.release();
+
+    wait_for_line(&dev, held, REFRESH_DONE, "removal refresh").await;
+    poll_until_gone(&dev, &client, &format!("{base}/docs/c"), "removed C").await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing without C",
+        |b| b.contains("LIST:Alpha") && !b.contains("LIST:Computed"),
+    )
+    .await;
+    assert_eq!(
+        dev.bundles(),
+        bundles_before + 1,
+        "the removal tick must publish exactly one SSR bundle\n{}",
+        dev.logs()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_creation_keeps_answering_unrelated_requests_while_its_bundle_is_held() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    poll_until(&dev, &client, &format!("{base}/docs/a"), "fresh A", |b| {
+        b.contains("ALPHA-BODY-1")
+    })
+    .await;
+
+    let created = docs.join("e.md");
+    let bundles_before = dev.bundles();
+    let held = hold_bundle_for(&dev, &gate, &created, || {
+        fs::write(&created, "---\ntitle: Echo\n---\n\nECHO-BODY-1 created.\n").unwrap()
+    })
+    .await;
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/b",
+        "held creation",
+        |b| b.contains("BETA-BODY-1"),
+    )
+    .await;
+    get_while_held(
+        &dev,
+        &client,
+        &gate,
+        &format!("{base}/docs/a"),
+        "held creation",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+    gate.release();
+
+    wait_for_line(&dev, held, REFRESH_DONE, "creation refresh").await;
+    poll_until(&dev, &client, &format!("{base}/docs/e"), "created E", |b| {
+        b.contains("ECHO-BODY-1")
+    })
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing with E",
+        |b| b.contains("LIST:Echo"),
+    )
+    .await;
+    assert_eq!(
+        dev.bundles(),
+        bundles_before + 1,
+        "the creation tick must publish exactly one SSR bundle\n{}",
+        dev.logs()
+    );
+}
+
+/// A removal and an addition back to back (the directory-swap report): the
+/// removal's bundle is held while the addition is queued behind it. Pages
+/// present in both revisions must never answer 404 or 5xx.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removal_then_addition_never_fails_a_page_present_in_both_revisions() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    poll_until(&dev, &client, &format!("{base}/docs"), "listing", |b| {
+        b.contains("LIST:Computed")
+    })
+    .await;
+
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let poller = {
+        let stop = std::sync::Arc::clone(&stop);
+        let client = client.clone();
+        let urls = [format!("{base}/docs/a"), format!("{base}/docs")];
+        tokio::spawn(async move {
+            let mut failures = Vec::new();
+            let mut answers = 0usize;
+            while !stop.load(std::sync::atomic::Ordering::SeqCst) {
+                for url in &urls {
+                    if let Some((status, _)) = get(&client, url).await {
+                        answers += 1;
+                        if status == 404 || status >= 500 {
+                            failures.push(format!("{url}: {status}"));
+                        }
+                    }
+                }
+                tokio::time::sleep(Duration::from_millis(20)).await;
+            }
+            (answers, failures)
+        })
+    };
+
+    let removed = docs.join("c.mdx");
+    let added = docs.join("e.md");
+    let held = hold_bundle_for(&dev, &gate, &removed, || fs::remove_file(&removed).unwrap()).await;
+    fs::write(&added, "---\ntitle: Echo\n---\n\nECHO-BODY-1 swapped in.\n").unwrap();
+    get_render_on_request_while_held(&dev, &client, &gate, &base, "/docs/b", "held swap", |b| {
+        b.contains("BETA-BODY-1")
+    })
+    .await;
+    gate.release();
+
+    wait_for_line(&dev, held, REFRESH_DONE, "swap removal refresh").await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/e"),
+        "swapped-in E",
+        |b| b.contains("ECHO-BODY-1"),
+    )
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "swapped listing",
+        |b| b.contains("LIST:Echo") && !b.contains("LIST:Computed"),
+    )
+    .await;
+    poll_until_gone(&dev, &client, &format!("{base}/docs/c"), "swapped-out C").await;
+
+    stop.store(true, std::sync::atomic::Ordering::SeqCst);
+    let (answers, failures) = poller.await.unwrap();
+    assert!(answers > 0, "{}", dev.logs());
+    assert!(
+        failures.is_empty(),
+        "a page present in both revisions failed: {failures:?}\n{}",
+        dev.logs()
+    );
 }
