@@ -1,5 +1,5 @@
 import { getEventListeners } from "node:events";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -314,7 +314,7 @@ describe.each([false, true])("executable identity with browser timing %s", (enab
   });
 
   it("reads fresh bytes twice even when both roles use the same path", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "dbo-executable-"));
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), "dbo-executable-"));
     const path = join(dir, "browser");
     try {
       writeFileSync(path, "selected");

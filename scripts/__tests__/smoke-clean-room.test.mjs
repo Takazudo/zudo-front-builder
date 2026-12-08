@@ -37,7 +37,7 @@ function scenario({
   fixtures.push(dir);
   const bin = join(dir, "bin");
   mkdirSync(bin);
-  const stub = `#!/usr/bin/env bash
+  const stub = `#!/bin/bash
 set -euo pipefail
 name=\${0##*/}
 if [[ "$name" != now ]]; then printf '%s %s\\n' "$name" "$*" >> "$STUB_LOG"; fi
@@ -52,7 +52,7 @@ pick_response() {
 advance_clock() {
   local seconds="$1" current
   if (( seconds > 0 )); then
-    current=$(cat "$STUB_CLOCK")
+    current=$(<"$STUB_CLOCK")
     echo $((current + seconds)) > "$STUB_CLOCK"
   fi
 }
@@ -74,7 +74,7 @@ case "$name" in
     ;;
   npm)
     if [[ "$1" == view && "$3" == version ]]; then
-      count=$(cat "$STUB_COUNT")
+      count=$(<"$STUB_COUNT")
       count=$((count + 1))
       echo "$count" > "$STUB_COUNT"
       response=$(pick_response "$STUB_RESPONSES" "$count" "2.20.3")
@@ -87,7 +87,7 @@ case "$name" in
       esac
     elif [[ "$1" == view && "$3" == dist.tarball ]]; then
       if [[ -n "$STUB_MISSING_PACKAGE" && "$2" == "$STUB_MISSING_PACKAGE@"* ]]; then exit 1; fi
-      count=$(cat "$STUB_METADATA_COUNT")
+      count=$(<"$STUB_METADATA_COUNT")
       count=$((count + 1))
       echo "$count" > "$STUB_METADATA_COUNT"
       response=$(pick_response "$STUB_METADATA_RESPONSES" "$count" "OK")
@@ -101,7 +101,7 @@ case "$name" in
     fi
     ;;
   curl)
-    count=$(cat "$STUB_CURL_COUNT")
+    count=$(<"$STUB_CURL_COUNT")
     count=$((count + 1))
     echo "$count" > "$STUB_CURL_COUNT"
     response=$(pick_response "$STUB_CURL_RESPONSES" "$count" "0:206")
@@ -112,7 +112,7 @@ case "$name" in
     printf 'curl-result %s %s\\n' "$exit_code" "$http_code" >> "$STUB_LOG"
     exit "$exit_code"
     ;;
-  now) cat "$STUB_CLOCK" ;;
+  now) printf '%s\\n' "$(<"$STUB_CLOCK")" ;;
   npx) mkdir -p smoke-site ;;
   pnpm)
     if [[ "$1" == install ]]; then
@@ -130,7 +130,7 @@ case "$name" in
     fi
     ;;
   sleep)
-    current=$(cat "$STUB_CLOCK")
+    current=$(<"$STUB_CLOCK")
     echo $((current + $1)) > "$STUB_CLOCK"
     ;;
 esac
@@ -138,6 +138,8 @@ esac
   for (const name of ["npm", "curl", "now", "npx", "pnpm", "sleep", "gh"]) {
     writeFileSync(join(bin, name), stub, { mode: 0o755 });
   }
+  // Resolve node directly: version-manager shims (nodenv/asdf) re-enter bash and cost seconds per call on macOS.
+  writeFileSync(join(bin, "node"), `#!/bin/sh\nexec "${process.execPath}" "$@"\n`, { mode: 0o755 });
   const log = join(dir, "log");
   const count = join(dir, "count");
   const metadataCount = join(dir, "metadata-count");
