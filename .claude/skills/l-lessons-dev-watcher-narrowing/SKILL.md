@@ -422,3 +422,10 @@ The memory-observe build's in-hook swap is simply not called.
   creation's `discovery: created=` line to its `rebuild tick failed`.
 - `ZFB_DEV_TIMING=1` prints `carry-prepare: outside_lock=…` for each tick with a carried runner
   and `discovery-prepare: deferred` when the hook skips its refresh.
+- **2026-12-09 — a test of the in-lock reload path cannot use the browser-graph policy.** Under
+  `with_browser_graph_refresh()` every change marks islands, so every tick with an islands-only
+  carry prepares outside the lock and the in-lock `reload_renderer` never runs.
+  `an_unadopted_discovery_entry_is_registered_by_the_in_lock_refresh` failed in CI (0 reloads)
+  for that reason. It now uses the default policy: a page edit fails at islands and sets up the
+  carry. The creation tick defers discovery and fails again. After the islands fix, a
+  stylesheet tick refreshes in the lock.
