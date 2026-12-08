@@ -15,7 +15,12 @@ vi.mock("node:fs", async (load) => {
   const fs = await load();
   return {
     ...fs,
-    readlinkSync: (p) => (p === `/proc/${fake.pid}/exe` ? fake.image : fs.readlinkSync(p)),
+    readlinkSync: (p) =>
+      p === `/proc/${fake.pid}/exe`
+        ? fake.image
+        : p === "/proc/self/ns/time"
+          ? "time:[4026531834]"
+          : fs.readlinkSync(p),
   };
 });
 vi.mock("../lib/linux-birth.mjs", async (load) => ({
@@ -91,7 +96,7 @@ function setup({
           ready: true,
           pid: fake.pid,
           session: holder.identity.session,
-          timeNamespace: process.getBuiltinModule("node:fs").readlinkSync("/proc/self/ns/time"),
+          timeNamespace: "time:[4026531834]",
         }) + "\n",
       ),
     );

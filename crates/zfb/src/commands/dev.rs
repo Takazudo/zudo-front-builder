@@ -13560,6 +13560,26 @@ fn make_discovery_hook(
         if relevant.is_empty() {
             return Ok(DiscoveryOutcome::default());
         }
+        // #5002 — a carried island or client-script pass fails this tick
+        // before any adoption, so a bundle and candidate host prepared here
+        // would only be dropped. Prepare nothing and open no publication
+        // (`apply_tick` opens and closes its own); the orchestrator marks the
+        // tick `ssr_reload_needed`, which the failed tick carries until a
+        // tick reaches a reload site. That tick's refresh publishes the
+        // change: its known-content registration, live SSR route set and
+        // vanished outputs.
+        if changes.defer_refresh {
+            if dev_timing_enabled() {
+                eprintln!(
+                    "[zfb-timing] discovery-prepare: deferred (entry-runner carry) paths={}",
+                    relevant.len()
+                );
+            }
+            return Ok(DiscoveryOutcome {
+                refresh_deferred: true,
+                ..DiscoveryOutcome::default()
+            });
+        }
 
         // Discovery owns the publication Begin: it is opened before the
         // bundle, so a request repair that lands while the bundle runs is
@@ -13689,6 +13709,7 @@ fn refresh_for_discovery(
         renderer_reloaded: true,
         vanished_output_paths: vanished_abs,
         prepared: None,
+        refresh_deferred: false,
     })
 }
 
@@ -23195,10 +23216,12 @@ mod tests {
             zfb_build::DiscoveryChanges {
                 created: vec![root.join("styles/new.css")],
                 removed: Vec::new(),
+                defer_refresh: false,
             },
             zfb_build::DiscoveryChanges {
                 created: Vec::new(),
                 removed: vec![root.join("styles/old.css")],
+                defer_refresh: false,
             },
         ] {
             let outcome = discover(&changes).unwrap();
@@ -24528,12 +24551,22 @@ mod tests {
 
         /// #4990 review — a discovery whose tick failed at its island pass
         /// never registered the created entry. The tick that later publishes
-        /// it (the carried entry pass keeps it off the preparer, so this is
-        /// the in-lock reloader) registers it, so the registry holds the
-        /// entries of the last published refresh (#1581).
+        /// it registers it, so the registry holds the entries of the last
+        /// published refresh (#1581).
+        ///
+        /// Since #5002 a tick prepares outside the lock while an island pass
+        /// is carried only if its own changes re-run islands. The default
+        /// policy is used so the publishing tick reaches the in-lock reloader:
+        /// under the browser-graph refresh every change re-runs islands and
+        /// would prepare instead. The sequence: a page edit fails at the
+        /// island pass and carries it; the entry's creation tick then defers
+        /// its discovery refresh (a content creation does not re-run islands)
+        /// and fails at the carried pass again; the stylesheet tick, after the
+        /// island fix (a file the classifier does not see as an entry input),
+        /// prepares nothing outside the lock and refreshes in it.
         #[test]
         fn an_unadopted_discovery_entry_is_registered_by_the_in_lock_refresh() {
-            let rig = rig(zfb_build::GranularityPolicy::default().with_browser_graph_refresh());
+            let rig = rig(zfb_build::GranularityPolicy::default());
             let islands_fail = Arc::new(AtomicBool::new(true));
             let mut ctx = rig.ctx(Some(Arc::new({
                 let islands_fail = Arc::clone(&islands_fail);
@@ -24559,9 +24592,24 @@ mod tests {
                 }
             }));
 
+            // A page edit re-runs islands and fails there: the carry.
+            let page = rig.root.join("pages/index.tsx");
+            std::fs::create_dir_all(page.parent().unwrap()).unwrap();
+            std::fs::write(&page, "export default () => null;\n").unwrap();
             rig.queue_candidate();
-            rig.creation_tick(&ctx).unwrap_err();
+            let error = rig.orch.tick(vec![page], &ctx).unwrap_err();
+            assert!(
+                format!("{error:#}").contains("intentional islands failure"),
+                "{error:#}"
+            );
+
+            let error = rig.creation_tick(&ctx).unwrap_err();
+            assert!(
+                format!("{error:#}").contains("intentional islands failure"),
+                "{error:#}"
+            );
             assert!(!rig.known_content.contains(&created_entry(&rig)));
+            assert_eq!(reloads.load(Ordering::SeqCst), 0);
 
             islands_fail.store(false, Ordering::SeqCst);
             rig.queue_candidate();

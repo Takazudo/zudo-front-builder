@@ -375,3 +375,57 @@ makes the window deterministic with no new seam.
   host `"dev"` source at request time, so a static document is served correctly even when the edit
   tick skips the rebundle. Make the re-created entry executable; only a bundle that carries it can
   render it.
+
+## 2026-12-09 — an entry carry no longer prepares bundles it will drop (issue #5002)
+
+After #4993, a broken island or client script made every tick fail at its entry pass, yet the
+discovery hook (and, before 1b0f68d3b, the edit preparer) still built a bundle and a candidate
+host for each created or removed file, only to drop them. 1b0f68d3b stopped the edit preparer
+while any runner was carried, which also stopped the tick that fixes the entry from preparing.
+
+**What worked:** one rule for both, decided in the orchestrator: with a runner carried, a tick
+prepares outside the lock only if its own changes re-run **every** carried runner
+(`reruns_every_pending_runner`; islands and client scripts separately). The decision travels to
+the hook as `DiscoveryChanges::defer_refresh`; the `zfb dev` hook then returns before
+`begin_discovery_publication` with `DiscoveryOutcome::refresh_deferred`, and the orchestrator
+marks the tick `ssr_reload_needed`, which the pipeline carries until a tick reaches a reload site.
+The memory-observe build's in-hook swap is simply not called.
+
+### Watch for next time
+
+- **Keep the plan fold after the hook.** The issue proposed moving `plan_for_changes` and the
+  removal loop ahead of the hook. Both builds' preparation upserts the new routes' `Module`
+  edges (`populate_module_edges` in `prepare_bundle_and_routes`), so a created page folded
+  before the hook is unknown and selects every page. The decision instead uses a separate fold
+  of the same changes plus the extracted `fold_removed_paths`, run only when a runner is carried.
+- **A deferred discovery upserts no `Module` edges either.** The review found that a created
+  page whose refresh was deferred folded as unknown and carried every page. The fold now gets
+  the deferred created paths (`FoldOptions::deferred_creations`), and a `Page`-class one skips
+  the unknown-path `All` fallback: the recovering refresh reports it as a changed route source
+  (`fold_changed_sources`). A created content entry keeps `All` on purpose. Nothing else
+  selects the aggregate listing, deferred or not (see `KnownContentEntries`' doc).
+- **The decision fold skips the `external_invalidation` hook.** A hook verdict only narrows
+  page selection, so the flags differ only for an out-of-root global path, which then
+  over-prepares. Do not reuse that fold as the tick's plan.
+- **The carry is taken before the hook and merged after it.** Every return in between must hand
+  it back with `defer_failed_tick` (the discovery-error branch does). The pipeline's defer merges,
+  so handing back the carry and the tick's own deferral separately is safe.
+- **The browser-graph refresh marks islands for every change, not client scripts.** An
+  islands-only carry therefore always prepares under `zfb dev`; a client-script failure also
+  carries the islands pass it never reached, so it prepares only on a tick that re-runs client
+  scripts (editing or removing a `.client.ts`).
+- **`ssr_reload_needed` from the plan fold usually covers a deferred discovery.** Only a path the
+  classifier calls Unclassified (a created directory, an out-of-root collection file) depends
+  on `refresh_deferred`; the lib test uses a created directory for that reason.
+- **Assert per tick, not per window.** A broken-script write can produce a second watcher tick
+  that re-runs client scripts and legitimately prepares. The e2e slices the log from the
+  creation's `discovery: created=` line to its `rebuild tick failed`.
+- `ZFB_DEV_TIMING=1` prints `carry-prepare: outside_lock=…` for each tick with a carried runner
+  and `discovery-prepare: deferred` when the hook skips its refresh.
+- **2026-12-09 — a test of the in-lock reload path cannot use the browser-graph policy.** Under
+  `with_browser_graph_refresh()` every change marks islands, so every tick with an islands-only
+  carry prepares outside the lock and the in-lock `reload_renderer` never runs.
+  `an_unadopted_discovery_entry_is_registered_by_the_in_lock_refresh` failed in CI (0 reloads)
+  for that reason. It now uses the default policy: a page edit fails at islands and sets up the
+  carry. The creation tick defers discovery and fails again. After the islands fix, a
+  stylesheet tick refreshes in the lock.

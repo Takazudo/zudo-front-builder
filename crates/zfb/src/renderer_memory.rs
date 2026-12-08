@@ -331,17 +331,16 @@ impl Drain {
             }
             self.startup = None;
         }
-        if buffer.contention.load(Relaxed) != 0
+        if (buffer.contention.load(Relaxed) != 0
             || buffer.overflow.load(Relaxed) != 0
-            || self.output_dropped != 0
+            || self.output_dropped != 0)
+            && !self.reported_loss
         {
-            if !self.reported_loss {
-                let loss = self.watermark(buffer);
-                self.reported_loss = matches!(
-                    self.pipe.try_emit("renderer_lifecycle_loss", loss),
-                    TraceWrite::Written
-                );
-            }
+            let loss = self.watermark(buffer);
+            self.reported_loss = matches!(
+                self.pipe.try_emit("renderer_lifecycle_loss", loss),
+                TraceWrite::Written
+            );
         }
         if self.pending.is_empty() {
             buffer.transfer(&mut self.pending);
@@ -856,7 +855,7 @@ fn record_allocator_for(
     let limit_record = ALLOCATOR_CALL_LIMIT + 1;
     let Ok(previous) = buffer
         .allocator_calls
-        .fetch_update(Relaxed, Relaxed, |count| {
+        .try_update(Relaxed, Relaxed, |count| {
             (count < limit_record).then_some(count + 1)
         })
     else {

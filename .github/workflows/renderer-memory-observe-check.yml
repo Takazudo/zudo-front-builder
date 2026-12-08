@@ -1,0 +1,91 @@
+# pin-update: every `uses: <action>@<sha>` line is pinned to the same SHAs as
+# health.yml; bump them together.
+#
+# Compile check for the `renderer-memory-observe` build. Its Linux-only code
+# (`#[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]`) is
+# compiled by no other lane and cannot be compiled on the owner's Mac, so
+# #4996 edited it blind (#4997). One clippy pass covers the check too. The
+# lane is path-filtered, so it is not a required check; a red result still
+# needs triage like any other check.
+
+name: renderer-memory-observe-check
+
+on:
+  pull_request:
+    branches: [main, "base/**"]
+    paths:
+      - "crates/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain.toml"
+      - ".github/workflows/renderer-memory-observe-check.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renderer-memory-observe-check-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  renderer-memory-observe-check:
+    name: Clippy (renderer-memory-observe, linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      CARGO_TERM_COLOR: never
+    steps:
+      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+
+      # Same fallback as health.yml (issue #687): the feature pulls in direct-v8,
+      # whose first compile peaks near 17 GB.
+      - name: Free disk space for V8 build
+        run: |
+          set -euo pipefail
+          threshold_bytes=$((40 * 1000 * 1000 * 1000))
+          available_bytes="$(df --output=avail -B1 / | awk 'NR == 2 { print $1 }')"
+          if [[ ! "$available_bytes" =~ ^[0-9]+$ ]]; then
+            echo "Unable to determine available disk space (got: $available_bytes)" >&2
+            exit 1
+          fi
+          echo "Disk available: ${available_bytes} bytes; cleanup threshold: ${threshold_bytes} bytes."
+          if (( available_bytes >= threshold_bytes )); then
+            echo "Skipping disk cleanup: available space is at or above the 40 GB threshold."
+            exit 0
+          fi
+          sudo rm -rf /usr/local/lib/android || true
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune --all --force || true
+          sudo apt-get clean || true
+          df --output=avail -B1 / | awk 'NR == 2 { print "Disk available after cleanup: " $1 " bytes" }'
+
+      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+
+      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (2026-03-27)
+        with:
+          components: clippy
+
+      # No rust-cache, as in windows-lib-tests.yml: this feature set is a
+      # one-off target tree that would compete with health's caches for the
+      # repo's Actions cache budget. The cost is a cold V8 compile per run.
+
+      # crates/zfb/build.rs copies Hono out of node_modules/.pnpm, so the
+      # build fails before compiling anything without this.
+      - run: pnpm install --frozen-lockfile
+
+      # Crate-qualified features are unambiguous with several `-p` selections
+      # (each crate declares the feature; zfb forwards to the other three).
+      - name: clippy (renderer-memory-observe)
+        run: >-
+          cargo clippy --locked
+          -p zfb -p zfb-build -p zfb-render -p zfb-js-host
+          --features zfb/renderer-memory-observe,zfb-build/renderer-memory-observe,zfb-render/renderer-memory-observe,zfb-js-host/renderer-memory-observe
+          --all-targets -- -D warnings
