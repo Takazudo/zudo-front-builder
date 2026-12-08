@@ -32,8 +32,8 @@ use std::time::Duration;
 use tempfile::tempdir;
 use zfb_build::pipeline::{GuardedWriteOutcome, RequestWriteOutcome, RequestWriter};
 use zfb_build::{
-    AssetPipeline, BuildContext, DevAssetPipeline, PageSelection, RebuildPlan, RefreshOutcome,
-    RelDistPath, RenderedPage,
+    AssetPipeline, BuildContext, DevAssetPipeline, PageSelection, PreparedRefresh, RebuildPlan,
+    RefreshOutcome, RelDistPath, RenderedPage,
 };
 use zfb_graph::PageId;
 
@@ -376,6 +376,96 @@ fn request_write_never_interleaves_with_a_tick_prune_window() {
     // Serialized strictly after the prune: the prune can no longer
     // delete the fresh artifact (no write-after-prune orphan), and the
     // evicted dedup entry means the write actually ran.
+    assert!(write_out.written);
+    assert_eq!(std::fs::read(&target_abs).unwrap(), b"<p>request</p>");
+}
+
+/// #4991 invariants 1 and 2 — an edit tick's bundle is prepared before the
+/// tick takes the exclusion, so a request write lands while it is being
+/// prepared; the adoption (host swap + claim-generation bump) runs inside the
+/// exclusion, so no request write can land from the adoption until the tick's
+/// render and prune are done.
+#[test]
+fn request_write_lands_during_preparation_and_never_after_the_adoption() {
+    let dir = tempdir().unwrap();
+    let dist = dir.path().to_path_buf();
+    let pipeline = Arc::new(DevAssetPipeline::new());
+    let writer: RequestWriter = pipeline.request_writer();
+    let target_abs = dist.join("racy/index.html");
+
+    // The adoption signals entry, then parks until gated.
+    let (adopting_tx, adopting_rx) = mpsc::channel::<()>();
+    let (gate_tx, gate_rx) = mpsc::channel::<()>();
+    let vanished = vec![target_abs.clone()];
+    let prepared = PreparedRefresh::new(move || {
+        adopting_tx.send(()).unwrap();
+        gate_rx.recv().unwrap();
+        Ok(RefreshOutcome::Refreshed {
+            vanished,
+            changed_sources: vec![],
+        })
+    });
+
+    // "During preparation": the prepared value exists and the tick has not
+    // entered the pipeline. A request write completes at once.
+    let during_prepare = writer
+        .request_write(&dist, Path::new("racy/index.html"), b"<p>old</p>".to_vec())
+        .unwrap();
+    assert!(during_prepare.written);
+
+    let ctx = BuildContext {
+        dist_root: dist.clone(),
+        render_pages: Arc::new(|_, _| Ok(vec![])),
+        run_css: None,
+        run_islands: None,
+        run_client_scripts: None,
+        reload_renderer: Some(Arc::new(|_: &zfb_build::RebuildPlan| {
+            panic!("a tick with a prepared refresh must not reload")
+        })),
+    };
+    let tick_pipeline = pipeline.clone();
+    let tick = std::thread::spawn(move || {
+        tick_pipeline
+            .apply_prepared(&plan_for(&["/p/racy.tsx"]), &ctx, Some(prepared))
+            .unwrap()
+    });
+
+    // The tick is parked inside the adoption.
+    adopting_rx.recv().unwrap();
+
+    let write_done = Arc::new(AtomicBool::new(false));
+    let write_done_w = write_done.clone();
+    let dist_w = dist.clone();
+    // Positive handshake, as in the prune-window test above.
+    let (attempt_tx, attempt_rx) = mpsc::channel::<()>();
+    let writer_thread = std::thread::spawn(move || {
+        attempt_tx.send(()).unwrap();
+        let out = writer
+            .request_write(
+                &dist_w,
+                Path::new("racy/index.html"),
+                b"<p>request</p>".to_vec(),
+            )
+            .unwrap();
+        write_done_w.store(true, Ordering::SeqCst);
+        out
+    });
+    attempt_rx.recv().unwrap();
+
+    // wait-ok: absence-window — same reasoning as the prune-window test: the
+    // exclusion is a std `Mutex` with no observable waiter state.
+    std::thread::sleep(Duration::from_millis(150));
+    assert!(
+        !write_done.load(Ordering::SeqCst),
+        "request_write must block from the adoption until the tick ends (#4991)",
+    );
+
+    gate_tx.send(()).unwrap();
+    let outcome = tick.join().unwrap();
+    let write_out = writer_thread.join().unwrap();
+
+    // The tick pruned the vanished output before the request write ran.
+    assert!(outcome.pages_pruned.contains(&target_abs));
     assert!(write_out.written);
     assert_eq!(std::fs::read(&target_abs).unwrap(), b"<p>request</p>");
 }

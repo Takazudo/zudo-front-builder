@@ -115,9 +115,10 @@ pub use pipeline::{
     validate_companion_file_set, AssetEmitter, AssetEmitterPayload, AssetKind, AssetPipeline,
     BuildContext, BuildMode, BuildOutcome, ClientScriptsRunner, CssPassRequest, CssRunner,
     DevAssetPipeline, DevBuildContext, DynamicInjectedProbe, EmittedAsset, FinalizedAsset,
-    IslandsBundleInfo, IslandsRunner, PageRenderer, ProdAssetEmitterInputs, ProdBuildContext,
-    ProdRenderedFile, ProductionAssetPipeline, ProductionEmitters, RefreshOutcome, RelDistPath,
-    RenderedPage, RendererReloader, SsrPublishProbe, StaleProbe,
+    IslandsBundleInfo, IslandsRunner, PageRenderer, PreparedRefresh, ProdAssetEmitterInputs,
+    ProdBuildContext, ProdRenderedFile, ProductionAssetPipeline, ProductionEmitters,
+    RefreshOutcome, RelDistPath, RenderedPage, RendererPreparer, RendererReloader, SsrPublishProbe,
+    StaleProbe,
 };
 pub use plan::{ContentNarrowing, CssChangeSet, PageSelection, RebuildPlan};
 pub use plugin_bundler::{

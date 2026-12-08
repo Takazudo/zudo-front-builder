@@ -51,13 +51,21 @@
 //!
 //! A tick's [`zfb_build::DevAssetPipeline::apply`] holds the pipeline
 //! exclusion lock for the whole tick and takes the renderer mutex
-//! inside it (render fan-out, host swap). When that tick's renderer reload
-//! rebundles (an edit tick, or a removal outside the content, pages and
-//! collection roots), step 6 waits for the whole tick. The structural
-//! refresh for created or removed content and page files runs earlier, in
-//! the discovery hook, outside the exclusion (#4985): a request during that
-//! bundle renders against the live host and writes at once, and the
-//! discovery publication state defers its repair commit. The request path therefore
+//! inside it (render fan-out, host swap). A tick's SSR bundle is built
+//! before the exclusion is taken, so step 6 waits only for the tick's
+//! adoption, render and prune, never for a bundle. The structural refresh
+//! for created or removed content and page files runs in the discovery hook
+//! (#4985). An edit tick's bundle and candidate host are prepared by the
+//! orchestrator's renderer preparer (#4991) and only adopted inside the
+//! exclusion: the host swap and the claim-generation bump happen there, so
+//! a request rendered by the previous host either writes before the tick,
+//! or fails its #1027 revalidation after it. A request during either bundle
+//! renders against the live host and writes at once; the discovery
+//! publication state defers its repair commit. The one in-lock rebundle
+//! left is the fallback: a body-only content edit whose file changes again
+//! between the read-only probe and the admit, a removal outside the
+//! content, pages and collection roots, and the renderer memory
+//! observation build. The request path therefore
 //! must NEVER hold the renderer mutex while calling
 //! `request_write_guarded` (which takes the exclusion lock) — that
 //! inverted nesting would deadlock against any in-flight tick. The flow

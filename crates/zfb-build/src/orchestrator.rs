@@ -981,6 +981,19 @@ pub struct OrchestratorConfig {
     /// it must stay kind-agnostic. Owned by the `zfb` command layer;
     /// stored opaquely here.
     pub intake_suppression: Option<IntakeSuppressionPredicate>,
+
+    /// Edit-tick renderer preparation hook (issue #4991). `None` (the
+    /// default) leaves the whole refresh to the pipeline's
+    /// [`crate::RendererReloader`], which runs under the pipeline's
+    /// tick/request exclusion.
+    ///
+    /// When set, a tick whose plan makes the pipeline reload the renderer
+    /// calls it after planning and before
+    /// [`AssetPipeline::apply_prepared`], so the bundle is built without the
+    /// exclusion and the pipeline only adopts it. It is not called for a
+    /// tick the discovery hook already refreshed (`renderer_fresh`) or for a
+    /// tick with no renderer work.
+    pub renderer_preparer: Option<crate::RendererPreparer>,
 }
 
 impl std::fmt::Debug for OrchestratorConfig {
@@ -1005,6 +1018,10 @@ impl std::fmt::Debug for OrchestratorConfig {
                 "intake_suppression",
                 &self.intake_suppression.as_ref().map(|_| "<predicate>"),
             )
+            .field(
+                "renderer_preparer",
+                &self.renderer_preparer.as_ref().map(|_| "<hook>"),
+            )
             .finish()
     }
 }
@@ -1025,7 +1042,15 @@ impl OrchestratorConfig {
             external_invalidation: None,
             pre_tick_refresh: None,
             intake_suppression: None,
+            renderer_preparer: None,
         }
+    }
+
+    /// Set the edit-tick renderer preparation hook (chainable, issue #4991).
+    /// See [`Self::renderer_preparer`].
+    pub fn with_renderer_preparer(mut self, preparer: crate::RendererPreparer) -> Self {
+        self.renderer_preparer = Some(preparer);
+        self
     }
 
     /// Override the policy (chainable).
@@ -1766,8 +1791,20 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         {
             return Ok(None);
         }
-        let outcome = self.pipeline.apply(&plan, ctx)?;
+        let outcome = self.apply_plan(&plan, ctx)?;
         Ok(Some(outcome))
+    }
+
+    /// Hand a resolved tick plan to the pipeline. For a plan that makes the
+    /// pipeline reload the renderer, the session's preparation hook bundles
+    /// first, here, before the pipeline takes its tick/request exclusion;
+    /// the pipeline then only adopts the result (issue #4991).
+    fn apply_plan(&self, plan: &RebuildPlan, ctx: &BuildContext) -> Result<BuildOutcome> {
+        let prepared = match &self.config.renderer_preparer {
+            Some(prepare) if plan_reloads_renderer(plan) => prepare(plan),
+            _ => None,
+        };
+        self.pipeline.apply_prepared(plan, ctx, prepared)
     }
 
     /// Kind-aware tick (issue #659 — live watch-ADD discovery).
@@ -2429,7 +2466,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             return Ok(None);
         }
         emit_select(prov_select.take(), Some(&plan.pages), false, select_out);
-        let outcome = self.pipeline.apply(&plan, ctx)?;
+        let outcome = self.apply_plan(&plan, ctx)?;
         Ok(Some(outcome))
     }
 
@@ -2875,6 +2912,14 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
     }
 }
 
+/// Mirrors the two renderer-reload call sites of
+/// [`crate::DevAssetPipeline`]'s tick: the empty-selection SSR reload and the
+/// reload ahead of the render block. Both skip a plan the discovery hook or
+/// the boot bundle already refreshed.
+fn plan_reloads_renderer(plan: &RebuildPlan) -> bool {
+    !plan.renderer_fresh && (plan.ssr_reload_needed || !plan.pages.is_empty())
+}
+
 /// The test requests a barrier for one intake path. Only the matching tick
 /// may arm the native bundle barrier; a preceding article refresh may still
 /// be bundling after its last-good response has become visible.
@@ -3013,6 +3058,154 @@ mod tests {
         .unwrap();
         assert_eq!(orch.pipeline.deferred.lock().unwrap().len(), 1);
         assert_eq!(*orch.pipeline.applies.lock().unwrap(), 1);
+    }
+
+    /// Records, per applied plan, whether a prepared refresh arrived with it.
+    #[derive(Default)]
+    struct PreparedRecordingPipeline {
+        applies: Mutex<Vec<(RebuildPlan, bool)>>,
+    }
+
+    impl AssetPipeline for PreparedRecordingPipeline {
+        fn apply(&self, plan: &RebuildPlan, ctx: &BuildContext) -> Result<BuildOutcome> {
+            self.apply_prepared(plan, ctx, None)
+        }
+
+        fn apply_prepared(
+            &self,
+            plan: &RebuildPlan,
+            _ctx: &BuildContext,
+            prepared: Option<crate::PreparedRefresh>,
+        ) -> Result<BuildOutcome> {
+            self.applies
+                .lock()
+                .unwrap()
+                .push((plan.clone(), prepared.is_some()));
+            Ok(BuildOutcome::default())
+        }
+    }
+
+    /// An orchestrator whose preparer counts its calls.
+    fn preparing_orch() -> (
+        BuildOrchestrator<PreparedRecordingPipeline>,
+        Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls_for_hook = Arc::clone(&calls);
+        let preparer: crate::RendererPreparer = Arc::new(move |_plan| {
+            calls_for_hook.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some(crate::PreparedRefresh::new(|| {
+                Ok(crate::RefreshOutcome::Skipped)
+            }))
+        });
+        let orch = BuildOrchestrator::new(
+            OrchestratorConfig::new(
+                "/proj",
+                vec![PathBuf::from("pages"), PathBuf::from("content")],
+            )
+            .with_renderer_preparer(preparer),
+            make_graph(),
+            PreparedRecordingPipeline::default(),
+        );
+        (orch, calls)
+    }
+
+    /// #4991 — a page edit prepares its refresh exactly once and hands it to
+    /// the pipeline with the plan.
+    #[test]
+    fn an_edit_tick_prepares_its_refresh_and_hands_it_to_the_pipeline() {
+        let (orch, calls) = preparing_orch();
+        let dist = tempfile::tempdir().unwrap();
+        orch.tick(vec!["/proj/pages/a.tsx"], &noop_ctx(dist.path()))
+            .unwrap()
+            .expect("a page edit applies");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let applies = orch.pipeline.applies.lock().unwrap();
+        assert_eq!(applies.len(), 1);
+        assert!(!applies[0].0.pages.is_empty());
+        assert!(applies[0].1, "the prepared refresh reaches the pipeline");
+    }
+
+    /// #4991 — the kind-aware tick prepares too, and a tick with no
+    /// renderer work (a stylesheet edit) prepares nothing.
+    #[test]
+    fn only_a_tick_that_reloads_the_renderer_prepares() {
+        use zfb_watcher::ChangeKind;
+
+        let (orch, calls) = preparing_orch();
+        let dist = tempfile::tempdir().unwrap();
+        orch.tick_with_kinds(
+            vec![(
+                PathBuf::from("/proj/styles/global.css"),
+                ChangeKind::Modified,
+            )],
+            &noop_ctx(dist.path()),
+            None,
+        )
+        .unwrap()
+        .expect("a stylesheet edit applies");
+        {
+            let applies = orch.pipeline.applies.lock().unwrap();
+            assert!(applies[0].0.pages.is_empty() && !applies[0].0.ssr_reload_needed);
+            assert!(!applies[0].1);
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        orch.tick_with_kinds(
+            vec![(PathBuf::from("/proj/content/post.md"), ChangeKind::Modified)],
+            &noop_ctx(dist.path()),
+            None,
+        )
+        .unwrap()
+        .expect("a content edit applies");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(orch.pipeline.applies.lock().unwrap()[1].1);
+    }
+
+    /// #4991 invariant 5 — a tick the discovery hook already refreshed
+    /// bundles once: a created file mixed with an edit takes the discovery
+    /// refresh and prepares nothing for the edit.
+    #[test]
+    fn a_discovery_refreshed_tick_prepares_nothing() {
+        use zfb_watcher::ChangeKind;
+
+        let (orch, calls) = preparing_orch();
+        let dist = tempfile::tempdir().unwrap();
+        let discover: DiscoveryHook = Arc::new(|_| {
+            Ok(DiscoveryOutcome {
+                renderer_reloaded: true,
+                ..DiscoveryOutcome::default()
+            })
+        });
+        orch.tick_with_kinds(
+            vec![
+                (PathBuf::from("/proj/content/new.md"), ChangeKind::Created),
+                (PathBuf::from("/proj/pages/a.tsx"), ChangeKind::Modified),
+            ],
+            &noop_ctx(dist.path()),
+            Some(&discover),
+        )
+        .unwrap()
+        .expect("the mixed tick applies");
+        let applies = orch.pipeline.applies.lock().unwrap();
+        assert_eq!(applies.len(), 1);
+        assert!(applies[0].0.renderer_fresh);
+        assert!(!applies[0].0.pages.is_empty(), "the edit is still rendered");
+        assert!(!applies[0].1);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    #[test]
+    fn plan_reloads_renderer_mirrors_the_pipelines_reload_sites() {
+        let mut plan = RebuildPlan::empty();
+        assert!(!plan_reloads_renderer(&plan), "no renderer work");
+        plan.ssr_reload_needed = true;
+        assert!(plan_reloads_renderer(&plan), "empty-selection SSR reload");
+        plan.ssr_reload_needed = false;
+        plan.pages = PageSelection::Specific([pid("/proj/pages/a.tsx")].into());
+        assert!(plan_reloads_renderer(&plan), "reload ahead of the render");
+        plan.renderer_fresh = true;
+        assert!(!plan_reloads_renderer(&plan), "already refreshed");
     }
 
     fn make_orch<P: AssetPipeline>(pipeline: P) -> BuildOrchestrator<P> {
