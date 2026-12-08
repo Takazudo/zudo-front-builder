@@ -61,7 +61,7 @@ export default function AboutPage() {
       </h1>
       <p class="mt-vsp-stack leading-relaxed">
         This site is the <code class="text-sm">basic-blog</code> template that ships with{" "}
-        <a href="https://zfb.takazudomodular.com" class="text-accent hover:underline">
+        <a href="https://zfb.zudolab.dev" class="text-accent hover:underline">
           zfb
         </a>
         . Pages are server-rendered to static HTML at build time; the only JavaScript that reaches

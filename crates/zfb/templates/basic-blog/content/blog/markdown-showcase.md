@@ -16,7 +16,7 @@ consequence of a key in the `markdown` block.
 ## Tables
 
 GFM tables are on by default — no config needed. See the
-[GFM constructs docs](https://zfb.takazudomodular.com/docs/markdown-features/gfm).
+[GFM constructs docs](https://zfb.zudolab.dev/docs/markdown-features/gfm).
 
 | Feature          | Config key                              | Enabled here |
 | ---------------- | --------------------------------------- | ------------ |
@@ -37,7 +37,7 @@ Like tables, it is on unless you disable it.
 ## Autolink literals
 
 A bare URL becomes a link on its own, no angle brackets needed:
-https://zfb.takazudomodular.com. Also on unless you disable it.
+https://zfb.zudolab.dev. Also on unless you disable it.
 
 ## Task lists
 
@@ -61,7 +61,7 @@ definition links back.
 
 `githubAlerts` rewrites GitHub-style alert blockquotes into components. The
 five types are `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION` — see the
-[GitHub alerts docs](https://zfb.takazudomodular.com/docs/markdown-features/github-alerts).
+[GitHub alerts docs](https://zfb.zudolab.dev/docs/markdown-features/github-alerts).
 
 > [!NOTE]
 > The component behind each type lives in `components/callout.tsx` and is
@@ -76,11 +76,11 @@ five types are `NOTE`, `TIP`, `IMPORTANT`, `WARNING`, and `CAUTION` — see the
 Syntax highlighting and heading anchor links are always on: no config key
 enables them, and every `##` heading above already has an `id` you can link
 to. `codeEnrichment` adds the three annotations below — see the
-[code enrichment docs](https://zfb.takazudomodular.com/docs/markdown-features/code-enrichment).
+[code enrichment docs](https://zfb.zudolab.dev/docs/markdown-features/code-enrichment).
 
 A `title="…"` token in the fence renders a filename bar above the block. That
 one is core behaviour, documented under
-[code block title](https://zfb.takazudomodular.com/docs/markdown-features/code-title).
+[code block title](https://zfb.zudolab.dev/docs/markdown-features/code-title).
 
 ```ts title="lib/greet.ts"
 export function greet(name: string) {
@@ -122,7 +122,7 @@ The list under the `TOC` heading near the top of this page was generated. The
 `headingMarkerToc` feature watches for a heading whose text matches the
 configured anchor — `TOC` by default — and inserts links to the headings that
 follow. See the
-[heading-marker TOC docs](https://zfb.takazudomodular.com/docs/markdown-features/heading-marker-toc).
+[heading-marker TOC docs](https://zfb.zudolab.dev/docs/markdown-features/heading-marker-toc).
 
 ## What is not enabled
 
@@ -130,5 +130,5 @@ zfb ships more opt-in features than this starter uses — code tabs, ruby
 annotations, mermaid diagrams, image dimensions, link validation,
 transclusion, and others. The `README.md` in the project root lists them with
 their config keys, and the
-[markdown features index](https://zfb.takazudomodular.com/docs/markdown-features)
+[markdown features index](https://zfb.zudolab.dev/docs/markdown-features)
 is the complete map.

@@ -8,7 +8,7 @@ export default defineConfig(
     siteName: "zfb",
     siteDescription:
       "One toolchain for pages, content, interactivity and styles. A frontend engine that leaves your application's architecture to you.",
-    siteUrl: "https://zfb.takazudomodular.com",
+    siteUrl: "https://zfb.zudolab.dev",
     // Browser CI also builds this supported setting at a non-root prefix.
     base: "/",
     githubUrl: "https://github.com/Takazudo/zudo-front-builder",

@@ -12,7 +12,7 @@ const ADJACENT_BASELINE = join(
   "__tests__/fixtures/wind-adjacent-built-anchors.v1.json",
 );
 const SAFE_ORIGIN = "https://wind-docs.invalid";
-const SITE_ORIGIN = "https://zfb.takazudomodular.com";
+const SITE_ORIGIN = "https://zfb.zudolab.dev";
 const HTML_PARSER = new Parser(Config.defaultConfig());
 
 function readBaseline(path) {

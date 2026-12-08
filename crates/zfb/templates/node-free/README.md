@@ -29,7 +29,7 @@ explanations; update it and
 The home page and post cards use semantic utilities such as `bg-surface`,
 `px-hsp-card`, `py-vsp-stack`, and `rounded-panel`. zfb compiles them inside
 the binary, with no Node or install step. The browser output stays static.
-Try alternatives in the [Design system playground](https://zfb.takazudomodular.com/docs/playground/design-system/)
+Try alternatives in the [Design system playground](https://zfb.zudolab.dev/docs/playground/design-system/)
 and merge the files manually; the initializer has no design-seed selector.
 
 This starter intentionally emits a Wind stylesheet. The engine itself still

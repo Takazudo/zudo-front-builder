@@ -30,7 +30,7 @@ describe("buildBannerHtml", () => {
     const banner = buildBannerHtml(SHA);
     expect(banner).toContain("npm create zfb@latest my-site");
     expect(banner).toContain(SHA.slice(0, 7));
-    expect(banner).toContain("https://zfb.takazudomodular.com");
+    expect(banner).toContain("https://zfb.zudolab.dev");
     expect(banner).toContain("https://github.com/Takazudo/zudo-front-builder");
     expect(banner).toContain(`https://github.com/Takazudo/zudo-front-builder/commit/${SHA}`);
   });

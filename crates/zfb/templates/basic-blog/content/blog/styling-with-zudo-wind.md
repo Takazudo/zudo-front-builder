@@ -8,7 +8,7 @@ tags:
 ---
 
 This starter begins with the Everyday design from the
-[Design system playground](https://zfb.takazudomodular.com/docs/playground/design-system/).
+[Design system playground](https://zfb.zudolab.dev/docs/playground/design-system/).
 Its values are yours, not engine defaults. `styles/design-system.css` owns the
 colour, type, spacing, reading measure and corner decisions. `design-tokens.json`
 names their semantic roles; `zfb.config.ts` merges them with the existing

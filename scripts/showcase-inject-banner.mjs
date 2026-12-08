@@ -45,7 +45,7 @@ import { readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { extname, join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const DOCS_URL = "https://zfb.takazudomodular.com";
+const DOCS_URL = "https://zfb.zudolab.dev";
 const REPO_URL = "https://github.com/Takazudo/zudo-front-builder";
 
 // Wraps the injected block. injectBannerIntoHtml() checks for this exact

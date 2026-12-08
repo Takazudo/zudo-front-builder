@@ -76,7 +76,7 @@ export default function HomePage({ posts }: Props) {
             Edit <code>styles/design-system.css</code> for owned values and{" "}
             <code>zfb.config.json</code> for utility roles. <code>DESIGN-NOTES.md</code> explains
             the rules. Explore the{" "}
-            <a href="https://zfb.takazudomodular.com/docs/playground/design-system/">
+            <a href="https://zfb.zudolab.dev/docs/playground/design-system/">
               Design system playground
             </a>{" "}
             for alternatives, then merge the chosen values yourself.
