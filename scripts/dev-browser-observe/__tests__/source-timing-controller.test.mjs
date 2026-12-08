@@ -37,15 +37,15 @@ test.each([
 ])(
   "normal source-built controller: %s",
   async (mode) => {
-    // The controller refuses non-Linux hosts (lib/run.mjs); every Linux observation here is faked, so model the host as Linux.
-    const realPlatform = Object.getOwnPropertyDescriptor(process, "platform");
-    Object.defineProperty(process, "platform", { value: "linux", configurable: true });
     vi.stubEnv("NODE_PATH", undefined);
     vi.stubEnv("NODE_OPTIONS", undefined);
     if (mode === "loader-trace") vi.stubEnv("LD_DEBUG", "bindings");
     const dir = mkdtempSync(join(realpathSync(tmpdir()), "source-timing-control-")),
       exe = join(dir, "pinned-image");
+    // The controller refuses non-Linux hosts (lib/run.mjs); every Linux observation here is faked, so model the host as Linux.
+    const realPlatform = Object.getOwnPropertyDescriptor(process, "platform");
     try {
+      Object.defineProperty(process, "platform", { value: "linux", configurable: true });
       const p = JSON.parse(
         readFileSync(
           new URL(
