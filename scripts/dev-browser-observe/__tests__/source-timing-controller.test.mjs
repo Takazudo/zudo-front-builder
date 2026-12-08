@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   cpSync,
   mkdtempSync,
+  realpathSync,
   writeFileSync,
   readFileSync,
   statSync,
@@ -36,10 +37,13 @@ test.each([
 ])(
   "normal source-built controller: %s",
   async (mode) => {
+    // The controller refuses non-Linux hosts (lib/run.mjs); every Linux observation here is faked, so model the host as Linux.
+    const realPlatform = Object.getOwnPropertyDescriptor(process, "platform");
+    Object.defineProperty(process, "platform", { value: "linux", configurable: true });
     vi.stubEnv("NODE_PATH", undefined);
     vi.stubEnv("NODE_OPTIONS", undefined);
     if (mode === "loader-trace") vi.stubEnv("LD_DEBUG", "bindings");
-    const dir = mkdtempSync(join(tmpdir(), "source-timing-control-")),
+    const dir = mkdtempSync(join(realpathSync(tmpdir()), "source-timing-control-")),
       exe = join(dir, "pinned-image");
     try {
       const p = JSON.parse(
@@ -523,6 +527,7 @@ test.each([
         clearImmediate(timer);
       }
     } finally {
+      Object.defineProperty(process, "platform", realPlatform);
       rmSync(dir, { recursive: true, force: true });
     }
   },
