@@ -322,3 +322,33 @@ the adoption's `RefreshOutcome`, like an edit tick's.
   between the host swap and `note_table_swap`; `before_guarded_write_seam` stops a request after its
   render and before its guarded write; `RequestWriter::tick_exclusion_is_held` tells the swap hook
   whether a request write can land. No bundler, no V8, no sleeps.
+
+## 2026-12-08 — a failed tick dropped its page selection and entry work (issue #4993)
+
+`DevAssetPipeline::apply` carried a failed tick's CSS and vanished outputs, but not its pages, and a
+failed discovery carried only CSS. A removal's former consumers leave the graph with the removal, so
+a removal tick that failed at its island or client-script pass left the `/docs` listing fresh with
+the deleted title for good. The failed runner itself was not rerun until something else asked for it.
+
+**What worked:** `FailedTickCarry { pages, rerun_islands, rerun_client_scripts, ssr_reload_needed }`,
+stored by the pipeline (`defer_failed_tick`) and taken by the orchestrator
+(`merge_failed_tick_carry`) right after planning, before the no-op check, the content narrowing and
+the preparer decision. The pipeline records the effective selection (plan pages plus folded
+`changed_sources`) until the write loop completes, each runner until it succeeds, and a refresh
+until one is adopted. The discovery-error branch defers the resolved plan with `ssr_reload_needed`.
+A merged selection or refresh clears `fan_out_safe`, which also turns off the content fast path.
+
+### Watch for next time
+
+- **A bundle failure hides a missing carry.** `settle_refresh` arms the rejected-generation latch,
+  and the next published refresh reselects every route source. An e2e that breaks a page or island
+  (both are in the SSR bundle) passes without any carry. Break something only the browser bundle
+  reads, such as a client script, and assert the latch's "generation recovered" line is absent.
+- **An unknown path selects every page.** A freshly created or never-bundled component is unknown to
+  the graph, so its edit plans `PageSelection::All` and re-renders the listing anyway. The fixing
+  change has to select narrowly (removing the broken client script selects no page).
+- **Carrying runners couples ticks.** While an island or client script stays broken, every tick
+  fails at that pass and renders nothing. This is the intended publication order (no HTML naming an
+  entry that is not written), and the carry clears on the first success.
+- `ZFB_DEV_TIMING=1` prints `failed-tick carry: pages=… islands=… client_scripts=… ssr_reload=…`
+  when a tick merges a carry.

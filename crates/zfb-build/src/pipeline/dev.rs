@@ -25,6 +25,7 @@ use anyhow::{Context, Result};
 use zfb_graph::PageId;
 
 use crate::atomic::{atomic_write, validate_output_path};
+use crate::pipeline::FailedTickCarry;
 
 /// Parse the shared `ZFB_DEV_TIMING` gate used by the dev command and
 /// orchestrator. Keeping this local avoids coupling the build crate to the
@@ -831,6 +832,44 @@ pub struct DevAssetPipeline {
     /// drops its change set, so a coalesced stylesheet edit would otherwise
     /// never reach the CSS runner. Merged into the next applied plan.
     css_carry: Mutex<Option<(bool, CssChangeSet)>>,
+    /// Page selection and entry-runner work of failed ticks (issue #4993),
+    /// taken back by the orchestrator before it plans the next tick.
+    tick_carry: Mutex<FailedTickCarry>,
+}
+
+/// How far a tick got, for [`DevAssetPipeline::apply_prepared`] to carry what
+/// a failed tick left undone.
+#[derive(Debug, Default)]
+struct TickProgress {
+    css_pass_reached: bool,
+    /// Vanished outputs of a refresh this tick published, retried if the
+    /// tick fails after that point.
+    refresh_vanished: Vec<PathBuf>,
+    /// The effective selection: the plan's pages plus the route sources the
+    /// refresh folded in (#4764).
+    selection: Vec<PageId>,
+    /// The selection's render and write loop completed.
+    selection_published: bool,
+    client_scripts_pending: bool,
+    islands_pending: bool,
+    /// A renderer refresh was adopted (or reported `Skipped`), or the tick
+    /// had none to adopt.
+    renderer_settled: bool,
+}
+
+impl TickProgress {
+    fn failed_tick_carry(&self, plan: &RebuildPlan) -> FailedTickCarry {
+        FailedTickCarry {
+            pages: if self.selection_published {
+                BTreeSet::new()
+            } else {
+                self.selection.iter().cloned().collect()
+            },
+            rerun_islands: self.islands_pending,
+            rerun_client_scripts: self.client_scripts_pending,
+            ssr_reload_needed: plan.ssr_reload_needed && !self.renderer_settled,
+        }
+    }
 }
 
 impl std::fmt::Debug for DevAssetPipeline {
@@ -929,6 +968,7 @@ impl DevAssetPipeline {
             discovery_publication_resolved: None,
             live_document_paths_probe: None,
             css_carry: Mutex::default(),
+            tick_carry: Mutex::default(),
         }
     }
 
@@ -1203,18 +1243,19 @@ impl AssetPipeline for DevAssetPipeline {
             }
             None => plan,
         };
-        let mut css_pass_reached = false;
-        let mut refresh_vanished = Vec::new();
-        let result = self.apply_tick(
-            plan,
-            ctx,
-            prepared,
-            &mut css_pass_reached,
-            &mut refresh_vanished,
-        );
-        if result.is_err() && !css_pass_reached && (plan.rerun_css || !plan.css_changes.is_empty())
+        let mut progress = TickProgress::default();
+        let result = self.apply_tick(plan, ctx, prepared, &mut progress);
+        if result.is_err()
+            && !progress.css_pass_reached
+            && (plan.rerun_css || !plan.css_changes.is_empty())
         {
             self.defer_css(plan.rerun_css, plan.css_changes.clone());
+        }
+        // #4993 — the orchestrator drops a failed tick's change set, so keep
+        // the pages it had to render and each entry runner that did not
+        // succeed for the next tick.
+        if result.is_err() {
+            self.defer_failed_tick(progress.failed_tick_carry(plan));
         }
         // A discovery refresh that swapped the renderer before this tick
         // (#4985) left its vanished outputs only in this plan, so a failed
@@ -1225,8 +1266,8 @@ impl AssetPipeline for DevAssetPipeline {
         // Likewise for a refresh this tick published itself (#4992): the
         // route tables have moved, so no later refresh reports these paths
         // again.
-        if result.is_err() && !refresh_vanished.is_empty() {
-            self.shared.queue_prune_retries(&refresh_vanished);
+        if result.is_err() && !progress.refresh_vanished.is_empty() {
+            self.shared.queue_prune_retries(&progress.refresh_vanished);
         }
         result
     }
@@ -1237,6 +1278,20 @@ impl AssetPipeline for DevAssetPipeline {
         *carried_rerun |= rerun_css;
         carried_changes.upserted.extend(changes.upserted);
         carried_changes.removed.extend(changes.removed);
+    }
+
+    fn defer_failed_tick(&self, carry: FailedTickCarry) {
+        if carry.is_empty() {
+            return;
+        }
+        self.tick_carry
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .merge(carry);
+    }
+
+    fn take_failed_tick_carry(&self) -> FailedTickCarry {
+        std::mem::take(&mut *self.tick_carry.lock().unwrap_or_else(|p| p.into_inner()))
     }
 }
 
@@ -1311,10 +1366,7 @@ impl DevAssetPipeline {
         // (an entry pass failed): the candidate is discarded and the live
         // renderer stays as it was.
         mut prepared: Option<PreparedRefresh>,
-        css_pass_reached: &mut bool,
-        // Vanished outputs of a refresh this tick published, for the
-        // caller to retry if the tick fails after that point.
-        refresh_vanished: &mut Vec<PathBuf>,
+        progress: &mut TickProgress,
     ) -> Result<BuildOutcome> {
         let has_selected_documents = match &plan.pages {
             PageSelection::Specific(pages) => !pages.is_empty(),
@@ -1392,6 +1444,10 @@ impl DevAssetPipeline {
             }
             PageSelection::Specific(s) => s.iter().cloned().collect(),
         };
+        progress.selection.clone_from(&pages);
+        progress.client_scripts_pending = plan.rerun_client_scripts;
+        progress.islands_pending = plan.rerun_islands;
+        progress.renderer_settled = plan.renderer_fresh;
 
         // Client scripts publish before the renderer refresh and page writes.
         // This closes the addition side of the publication window: newly
@@ -1404,11 +1460,15 @@ impl DevAssetPipeline {
         // publication boundary rather than merely a bundle-start signal.
         if plan.rerun_client_scripts {
             outcome.client_scripts_rerun = true;
+            if ctx.run_client_scripts.is_none() {
+                progress.client_scripts_pending = false;
+            }
             if let Some(run) = &ctx.run_client_scripts {
                 outcome.client_scripts_changed = match run() {
                     Ok(changed) => {
                         publication
                             .entry_publication_succeeded(EntryPublicationKind::ClientScripts);
+                        progress.client_scripts_pending = false;
                         changed
                     }
                     Err(error) => {
@@ -1433,10 +1493,14 @@ impl DevAssetPipeline {
         // companions until the document transaction commits.
         if plan.rerun_islands {
             outcome.islands_rerun = true;
+            if ctx.run_islands.is_none() {
+                progress.islands_pending = false;
+            }
             if let Some(run) = &ctx.run_islands {
                 let info = match run() {
                     Ok(info) => {
                         publication.entry_publication_succeeded(EntryPublicationKind::Islands);
+                        progress.islands_pending = false;
                         info
                     }
                     Err(error) => {
@@ -1468,7 +1532,9 @@ impl DevAssetPipeline {
         // For mixed projects (some SSG pages) this block is skipped — the pages
         // loop below fires the reload as before, so there is no double-reload.
         if pages.is_empty() && plan.ssr_reload_needed && !plan.renderer_fresh {
-            if let Some(refreshed) = refresh_renderer(&mut prepared, ctx, plan)? {
+            let refreshed = refresh_renderer(&mut prepared, ctx, plan)?;
+            progress.renderer_settled = true;
+            if let Some(refreshed) = refreshed {
                 // Vanished paths from an SSR-only reload are appended to
                 // prune_paths below; the pages loop's prune infrastructure
                 // is bypassed here so we handle them in the plan-prune block.
@@ -1492,8 +1558,9 @@ impl DevAssetPipeline {
                         // its new routes; the block skips a second reload.
                         if fold_changed_sources(&mut pages, changed_sources) {
                             route_structure_moved = true;
+                            progress.selection.clone_from(&pages);
                         }
-                        refresh_vanished.extend(vanished.iter().cloned());
+                        progress.refresh_vanished.extend(vanished.iter().cloned());
                         vanished
                     }
                 };
@@ -1585,7 +1652,9 @@ impl DevAssetPipeline {
             // plan may still carry vanished paths from that same discovery
             // refresh via RebuildPlan::prune_paths (issue #804 P2).
             if !plan.renderer_fresh && !renderer_refreshed {
-                if let Some(refreshed) = refresh_renderer(&mut prepared, ctx, plan)? {
+                let refreshed = refresh_renderer(&mut prepared, ctx, plan)?;
+                progress.renderer_settled = true;
+                if let Some(refreshed) = refreshed {
                     match refreshed {
                         RefreshOutcome::Skipped => renderer_refresh_skipped = true,
                         RefreshOutcome::Refreshed {
@@ -1621,8 +1690,10 @@ impl DevAssetPipeline {
                             // Watch-ADD discovery already folds the same set
                             // into the plan (`DiscoveryOutcome::pages`); do
                             // the same for the edit-tick refresh.
-                            fold_changed_sources(&mut pages, changed_sources);
-                            refresh_vanished.extend(vanished.iter().cloned());
+                            if fold_changed_sources(&mut pages, changed_sources) {
+                                progress.selection.clone_from(&pages);
+                            }
+                            progress.refresh_vanished.extend(vanished.iter().cloned());
                             route_vanished.extend(vanished);
                         }
                     }
@@ -1713,6 +1784,7 @@ impl DevAssetPipeline {
                     );
                 }
             }
+            progress.selection_published = true;
             if dev_timing_enabled() {
                 eprintln!("{}", format_tick_page_write_complete_line());
             }
@@ -1903,7 +1975,7 @@ impl DevAssetPipeline {
         }
 
         // 2. CSS.
-        *css_pass_reached = true;
+        progress.css_pass_reached = true;
         if plan.rerun_css {
             outcome.css_rerun = true;
         }
