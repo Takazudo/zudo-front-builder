@@ -645,8 +645,8 @@ async fn hold_bundle_for(
     let log = dev.stderr();
     let intake = log[start..held]
         .lines()
-        .filter_map(|l| l.split_once("intake paths: ").map(|(_, p)| p.to_string()))
-        .last()
+        .rev()
+        .find_map(|l| l.split_once("intake paths: ").map(|(_, p)| p.to_string()))
         .unwrap_or_default();
     assert!(
         intake.starts_with(&format!("{}:", target.display())) && !intake.contains(", "),
