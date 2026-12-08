@@ -649,10 +649,9 @@ fn parse_rollup(input: &[u8]) -> Result<Rollup, &'static str> {
         return Err("malformed");
     }
     let mut names: [&[u8]; 64] = [&[]; 64];
-    let mut count = 0;
     let mut required = 0u8;
     let mut rollup = Rollup::default();
-    for line in lines {
+    for (count, line) in lines.enumerate() {
         if line.is_empty() {
             return Err("malformed");
         }
@@ -675,7 +674,6 @@ fn parse_rollup(input: &[u8]) -> Result<Rollup, &'static str> {
             return Err("malformed");
         }
         names[count] = name;
-        count += 1;
         let mut fields = line[colon + 1..]
             .split(|byte| byte.is_ascii_whitespace())
             .filter(|field| !field.is_empty());
@@ -1131,7 +1129,7 @@ mod tests {
             };
             let line = prov::format_line("renderer_lifecycle", max, max, None, json!(row));
             assert!(
-                line.len() + 1 <= NonblockingTraceSink::LINE_LIMIT_BYTES,
+                line.len() < NonblockingTraceSink::LINE_LIMIT_BYTES,
                 "{} {line}",
                 line.len() + 1
             );
