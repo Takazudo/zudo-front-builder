@@ -268,6 +268,18 @@ fn dev_timing_enabled() -> bool {
         .unwrap_or(false)
 }
 
+/// Inputs of a plan fold beyond its change set.
+#[derive(Default)]
+struct FoldOptions<'a> {
+    /// Created paths whose discovery refresh was deferred (#5002). A page
+    /// source among them does not take the unknown-path `All` fallback.
+    deferred_creations: &'a [PathBuf],
+    /// Skip the consumer's `external_invalidation` hook. Set by the #5002
+    /// carry decision's separate fold, which reads only runner flags; the
+    /// hook narrows page selection, so the tick's real fold consults it.
+    skip_external_hook: bool,
+}
+
 /// What the plan fold applied for one changed path (provenance trace,
 /// issue #4753). Recorded at the decision site, under the graph lock the
 /// fold used, so it is the verdict the plan was built from, not a re-query.
@@ -1381,17 +1393,20 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         I: IntoIterator<Item = P2>,
         P2: Into<PathBuf>,
     {
-        self.plan_for_changes_traced(changes, None)
+        self.plan_for_changes_traced(changes, None, FoldOptions::default())
     }
 
     /// [`Self::plan_for_changes`] that also records, per path, the verdict
     /// the fold actually applied (under the same graph lock) into `sink`.
     /// `sink` is `Some` only while the provenance trace is enabled; it never
     /// influences the plan.
+    ///
+    /// See [`FoldOptions`] for `options`.
     fn plan_for_changes_traced<I, P2>(
         &self,
         changes: I,
         mut sink: Option<&mut Vec<(PathBuf, PathVerdict)>>,
+        options: FoldOptions<'_>,
     ) -> RebuildPlan
     where
         I: IntoIterator<Item = P2>,
@@ -1426,18 +1441,21 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         // leaves the path absent from the map so the locked fold below
         // applies the unchanged conservative default (`External` → `All`,
         // or the whitelisted-extension class arm's own `All` fallback).
-        let external_overrides: std::collections::HashMap<&PathBuf, PageSelection> =
-            match self.config.external_invalidation.as_ref() {
-                Some(hook) => paths
-                    .iter()
-                    .filter(|p| p.strip_prefix(&self.config.project_root).is_err())
-                    .filter_map(|p| {
-                        hook(p)
-                            .map(|pages| (p, PageSelection::Specific(pages.into_iter().collect())))
-                    })
-                    .collect(),
-                None => std::collections::HashMap::new(),
-            };
+        let external_overrides: std::collections::HashMap<&PathBuf, PageSelection> = match self
+            .config
+            .external_invalidation
+            .as_ref()
+            .filter(|_| !options.skip_external_hook)
+        {
+            Some(hook) => paths
+                .iter()
+                .filter(|p| p.strip_prefix(&self.config.project_root).is_err())
+                .filter_map(|p| {
+                    hook(p).map(|pages| (p, PageSelection::Specific(pages.into_iter().collect())))
+                })
+                .collect(),
+            None => std::collections::HashMap::new(),
+        };
 
         // Recover from poisoning rather than crashing the long-running
         // dev loop: a panicked previous holder leaves the mutex
@@ -1626,7 +1644,18 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                     // `PageSelection::All` is still expanded by `resolve_all` to
                     // the known page list before the pipeline runs.
                     let known = graph.knows(&path);
-                    let effective = if dirty.is_empty() && !known {
+                    // #5002 — a created page source whose discovery refresh
+                    // was deferred has no `Module` edges yet, but it is not
+                    // an unknown dependency: the refresh that publishes it
+                    // reports it as a changed route source, which the
+                    // pipeline folds into that tick's selection
+                    // (`fold_changed_sources`). `ssr_reload_needed` below
+                    // carries the refresh there. Content keeps the
+                    // fallback: it is what selects aggregate listings, as on
+                    // a non-deferred creation.
+                    let deferred_page =
+                        class == PathClass::Page && options.deferred_creations.contains(&path);
+                    let effective = if dirty.is_empty() && !known && !deferred_page {
                         PageSelection::All
                     } else {
                         dirty
@@ -1876,6 +1905,13 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
     /// that is unknown and selects every page. So the flags come from a
     /// separate fold of the same changes, plus the removal side effects.
     /// Only a carry with a pending runner pays for it.
+    ///
+    /// That fold skips the consumer's `external_invalidation` hook, so the
+    /// hook runs once per tick. A hook verdict narrows page selection and
+    /// re-applies the class arm's runner flags, so skipping it changes the
+    /// flags only for an out-of-root global path, which then folds as a full
+    /// rebuild: more runners, never fewer. The worst case is a preparation
+    /// the tick discards, as before #5002.
     fn may_prepare_outside_lock(
         &self,
         carry: &crate::FailedTickCarry,
@@ -1885,7 +1921,14 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         if !carry.rerun_islands && !carry.rerun_client_scripts {
             return true;
         }
-        let mut own = self.plan_for_changes(plan_paths.iter().cloned());
+        let mut own = self.plan_for_changes_traced(
+            plan_paths.iter().cloned(),
+            None,
+            FoldOptions {
+                skip_external_hook: true,
+                ..FoldOptions::default()
+            },
+        );
         self.fold_removed_paths(&mut own, removed, None);
         let allowed = reruns_every_pending_runner(carry, &own);
         if dev_timing_enabled() {
@@ -2232,6 +2275,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         // have produced an empty/no-op plan (a brand-new content file has no
         // reverse edge yet, exactly the #659 symptom).
         let mut discovery_error = None;
+        let mut deferred_creations: Vec<PathBuf> = Vec::new();
         let discovered: DiscoveryOutcome = match discover {
             Some(hook) => {
                 let mut created: Vec<PathBuf> = changes
@@ -2279,7 +2323,12 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                         }
                     }
                     match result {
-                        Ok(outcome) => outcome,
+                        Ok(outcome) => {
+                            if outcome.refresh_deferred {
+                                deferred_creations = request.created;
+                            }
+                            outcome
+                        }
                         Err(error) => {
                             discovery_error = Some(error);
                             DiscoveryOutcome::default()
@@ -2291,7 +2340,14 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         };
 
         let mut prov_plan_verdicts: Option<Vec<(PathBuf, PathVerdict)>> = tracing.then(Vec::new);
-        let mut plan = self.plan_for_changes_traced(plan_paths, prov_plan_verdicts.as_mut());
+        let mut plan = self.plan_for_changes_traced(
+            plan_paths,
+            prov_plan_verdicts.as_mut(),
+            FoldOptions {
+                deferred_creations: &deferred_creations,
+                skip_external_hook: false,
+            },
+        );
 
         // Fold former consumers of removed files into the plan so the tick
         // is non-noop even when deletion is the only change. This lets
@@ -3121,7 +3177,9 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
 ///
 /// Under [`crate::GranularityPolicy::refresh_browser_graph`] (what `zfb dev`
 /// sets) every change marks islands, so an islands-only carry always
-/// prepares there. A client-script failure also carries the islands pass it
+/// prepares there, on every tick: a tick whose islands pass still fails
+/// discards its preparation. That is intended; any of those ticks may be
+/// the fix. A client-script failure also carries the islands pass it
 /// never reached, so it still prepares only on a tick that re-runs client
 /// scripts.
 fn reruns_every_pending_runner(carry: &crate::FailedTickCarry, own: &RebuildPlan) -> bool {
@@ -3728,7 +3786,7 @@ mod tests {
     ) -> (RebuildPlan, Vec<(PathBuf, PathVerdict)>) {
         let untraced = make().plan_for_changes(paths.clone());
         let mut sink = Vec::new();
-        let traced = make().plan_for_changes_traced(paths, Some(&mut sink));
+        let traced = make().plan_for_changes_traced(paths, Some(&mut sink), FoldOptions::default());
         assert_eq!(traced, untraced, "tracing must not change the plan");
         (traced, sink)
     }
@@ -9888,6 +9946,76 @@ mod failed_tick_carry_4993 {
             carry.ssr_reload_needed,
             "the deferred refresh is carried until a tick reaches a reload site"
         );
+    }
+
+    /// #5002 review — a created page whose discovery was deferred is unknown
+    /// to the graph only because no preparation upserted its `Module`
+    /// edges. It must not fall back to `PageSelection::All`, which the
+    /// failed tick would carry as every page. It still carries the refresh,
+    /// and the recovering tick selects the new page from the refresh's
+    /// changed route sources. A created content entry keeps the fallback:
+    /// that is what selects its aggregate listing, deferred or not.
+    #[test]
+    fn a_deferred_creation_carries_no_all_selection_for_a_page() {
+        let prepared = Arc::new(AtomicUsize::new(0));
+        let adopted = Arc::new(AtomicUsize::new(0));
+        let orch = with_preparer(GranularityPolicy::default(), &prepared, &adopted);
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let discover = recording_discovery(&seen, &adopted);
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let mut ctx = rig.ctx(dist.path());
+        let new_page = pid("/proj/pages/new.tsx");
+
+        orch.pipeline.defer_failed_tick(carried(true, true));
+        rig.client_fails.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![created("/proj/pages/new.tsx")], &ctx, Some(&discover))
+            .unwrap_err();
+        assert!(seen.lock().unwrap()[0].defer_refresh);
+        let carry = orch.pipeline.take_failed_tick_carry();
+        assert!(
+            carry.pages.is_empty(),
+            "the deferred page must not select every page: {carry:?}"
+        );
+        assert!(carry.ssr_reload_needed, "{carry:?}");
+        assert!(carry.rerun_client_scripts, "{carry:?}");
+
+        // The recovering tick refreshes in the lock; the refresh reports the
+        // new route source, and only that page is rendered.
+        orch.pipeline.defer_failed_tick(carry);
+        rig.client_fails.store(false, Ordering::SeqCst);
+        ctx.reload_renderer = Some(Arc::new({
+            let rig = Arc::clone(&rig);
+            move |_| {
+                rig.reloads.fetch_add(1, Ordering::SeqCst);
+                Ok(RefreshOutcome::Refreshed {
+                    vanished: Vec::new(),
+                    changed_sources: vec![pid("/proj/pages/new.tsx")],
+                })
+            }
+        }));
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap()
+            .expect("the recovering tick applies");
+        assert_eq!(prepared.load(Ordering::SeqCst), 0);
+        assert_eq!(rig.reloads.load(Ordering::SeqCst), 1);
+        assert_eq!(rig.rendered(), vec![vec![new_page]]);
+
+        // A created content entry still falls back to every page, so the
+        // listing that aggregates its collection is selected.
+        let content = with_preparer(GranularityPolicy::default(), &prepared, &adopted);
+        content.pipeline.defer_failed_tick(carried(true, true));
+        rig.client_fails.store(true, Ordering::SeqCst);
+        content
+            .tick_with_kinds(vec![created("/proj/content/new.md")], &ctx, Some(&discover))
+            .unwrap_err();
+        assert!(seen.lock().unwrap()[1].defer_refresh);
+        let carry = content.pipeline.take_failed_tick_carry();
+        assert!(
+            carry.pages.contains(&pid("/proj/pages/listing.tsx")),
+            "{carry:?}"
+        );
+        assert!(carry.ssr_reload_needed, "{carry:?}");
     }
 
     /// #5002 — a tick whose own changes re-run every carried runner may be
