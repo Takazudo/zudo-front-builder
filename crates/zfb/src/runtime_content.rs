@@ -570,26 +570,35 @@ impl RuntimeContentService {
             pipeline.set_resolve_links_source_file(path.clone());
         }
         self.compiles.fetch_add(1, Ordering::Relaxed);
+        let outcome =
+            zfb_content::compile_mdx_to_jsx_module_cached(&body, &path, None, Some(&mut pipeline))
+                .map_err(|e| failed(e.to_string()))
+                .and_then(
+                    |compiled| match zfb_build::static_document::static_document_from_module(
+                        &compiled.jsx_source,
+                    ) {
+                        Some(prepared) => Ok(json!({
+                            "kind": "static",
+                            "document": prepared.document,
+                            "headings": prepared.headings,
+                        })),
+                        None => non_static_answer(&compiled.jsx_source, self.executable_modules)
+                            .map_err(failed),
+                    },
+                );
         if crate::commands::dev::dev_timing_enabled() {
             eprintln!(
-                "[zfb-timing] content-prepare: source={} entry={collection}/{id} compiles={}",
-                self.source,
-                self.compile_count()
+                "{}",
+                format_content_prepare_timing(
+                    &self.source,
+                    collection,
+                    id,
+                    self.compile_count(),
+                    PreparedRepresentation::of(&outcome),
+                )
             );
         }
-        let compiled =
-            zfb_content::compile_mdx_to_jsx_module_cached(&body, &path, None, Some(&mut pipeline))
-                .map_err(|e| failed(e.to_string()))?;
-        let value =
-            match zfb_build::static_document::static_document_from_module(&compiled.jsx_source) {
-                Some(prepared) => json!({
-                    "kind": "static",
-                    "document": prepared.document,
-                    "headings": prepared.headings,
-                }),
-                None => non_static_answer(&compiled.jsx_source, self.executable_modules)
-                    .map_err(failed)?,
-            };
+        let value = outcome?;
         generation
             .prepared
             .lock()
@@ -613,6 +622,53 @@ impl RuntimeContentService {
         let body = zfb_content::render_metadata::markdown_page_body(&root.join(&entry.path), &raw);
         Ok(json!({ "raw": raw, "body": body }))
     }
+}
+
+/// The representation a compiled document took, as the `content-prepare`
+/// timing line reports it (`PreparedEntry.representation` in route code).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PreparedRepresentation {
+    Static,
+    Executable,
+    Failed,
+}
+
+impl PreparedRepresentation {
+    fn of(outcome: &Result<Value, ContentHostError>) -> Self {
+        match outcome {
+            Ok(value) if value.get("kind").and_then(Value::as_str) == Some("static") => {
+                Self::Static
+            }
+            Ok(_) => Self::Executable,
+            Err(_) => Self::Failed,
+        }
+    }
+
+    fn token(self) -> &'static str {
+        match self {
+            Self::Static => "static",
+            Self::Executable => "executable",
+            Self::Failed => "failed",
+        }
+    }
+}
+
+/// One stderr line per compiled document under `ZFB_DEV_TIMING=1`. The
+/// prefix and field order are a parse contract (this repo's e2e needles and
+/// downstream probes match `content-prepare: source=\S+ entry=(\S+)`), so new
+/// fields are appended at the end.
+fn format_content_prepare_timing(
+    source: &str,
+    collection: &str,
+    id: &str,
+    compiles: u64,
+    representation: PreparedRepresentation,
+) -> String {
+    format!(
+        "[zfb-timing] content-prepare: source={source} entry={collection}/{id} \
+         compiles={compiles} representation={}",
+        representation.token()
+    )
 }
 
 /// The answer for a compiled document that is not canonical static output.
@@ -1195,5 +1251,66 @@ mod tests {
             Ok(json!({ "kind": "module" }))
         );
         assert!(non_static_answer("export const n = 1;\n", false).is_err());
+    }
+
+    #[test]
+    fn the_content_prepare_line_appends_the_representation() {
+        assert_eq!(
+            format_content_prepare_timing(
+                "dev",
+                "docs",
+                "a",
+                3,
+                PreparedRepresentation::Static
+            ),
+            "[zfb-timing] content-prepare: source=dev entry=docs/a compiles=3 representation=static"
+        );
+        let executable = format_content_prepare_timing(
+            "dev",
+            "docs",
+            "c",
+            4,
+            PreparedRepresentation::Executable,
+        );
+        assert!(
+            executable.starts_with("[zfb-timing] content-prepare: source=dev entry=docs/c "),
+            "{executable}"
+        );
+        assert!(
+            executable.ends_with(" representation=executable"),
+            "{executable}"
+        );
+        assert!(format_content_prepare_timing(
+            "runtime",
+            "notes",
+            "x",
+            1,
+            PreparedRepresentation::Failed
+        )
+        .ends_with(" representation=failed"));
+    }
+
+    #[test]
+    fn the_representation_follows_the_prepare_outcome() {
+        let dir = tempfile::tempdir().unwrap();
+        write(
+            &dir.path().join("plain.md"),
+            "---\ntitle: P\n---\n\nPlain.\n",
+        );
+        write(
+            &dir.path().join("calc.mdx"),
+            "export const n = 1 + 1;\n\n{n}\n",
+        );
+        let rep = |s: &RuntimeContentService, id: &str| {
+            let generation = s.open_generation().unwrap();
+            PreparedRepresentation::of(&s.prepare_in(&generation, "notes", id))
+        };
+        let dev = dev_service(dir.path());
+        assert_eq!(rep(&dev, "plain"), PreparedRepresentation::Static);
+        assert_eq!(rep(&dev, "calc"), PreparedRepresentation::Executable);
+        assert_eq!(
+            rep(&service(dir.path()), "calc"),
+            PreparedRepresentation::Failed
+        );
     }
 }
