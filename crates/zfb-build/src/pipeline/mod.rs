@@ -450,6 +450,57 @@ pub type DynamicInjectedProbe = Arc<dyn Fn() -> bool + Send + Sync + 'static>;
 pub type RendererReloader =
     Arc<dyn Fn(&RebuildPlan) -> Result<RefreshOutcome> + Send + Sync + 'static>;
 
+/// A renderer refresh prepared before the tick took the pipeline's
+/// tick/request exclusion (issue #4991): the bundle is built and the
+/// candidate host validated, and nothing live has changed yet.
+///
+/// [`dev::DevAssetPipeline`] calls [`Self::adopt`] under its exclusion at the
+/// point where it would otherwise call the [`RendererReloader`], and consumes
+/// the returned [`RefreshOutcome`] exactly as a reloader result. The adoption
+/// is where the implementation swaps the host and route tables and commits
+/// whatever bookkeeping marks the refresh as published; a preparation error
+/// is carried inside and surfaces from `adopt`.
+///
+/// Dropping the value without adopting it must leave the live renderer and
+/// that bookkeeping untouched. The implementation's captured state owns the
+/// cleanup of its unpublished candidate.
+pub struct PreparedRefresh {
+    adopt: Box<dyn FnOnce() -> Result<RefreshOutcome> + Send + 'static>,
+}
+
+impl PreparedRefresh {
+    pub fn new(adopt: impl FnOnce() -> Result<RefreshOutcome> + Send + 'static) -> Self {
+        Self {
+            adopt: Box::new(adopt),
+        }
+    }
+
+    /// Publish the prepared refresh. The caller holds the pipeline's
+    /// tick/request exclusion.
+    pub fn adopt(self) -> Result<RefreshOutcome> {
+        (self.adopt)()
+    }
+}
+
+impl std::fmt::Debug for PreparedRefresh {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PreparedRefresh(<adopt>)")
+    }
+}
+
+/// Session hook the orchestrator calls before [`AssetPipeline::apply_prepared`]
+/// for a tick whose plan makes the pipeline reload the renderer (issue
+/// #4991). It runs outside the pipeline's tick/request exclusion, so
+/// request-time renders keep answering against the live host while it
+/// bundles.
+///
+/// `None` means nothing was prepared and the pipeline falls back to
+/// [`BuildContext::reload_renderer`] under its exclusion: `zfb dev` returns
+/// it when its read-only probe says the tick is a body-only content edit that
+/// needs no bundle.
+pub type RendererPreparer =
+    Arc<dyn Fn(&RebuildPlan) -> Option<PreparedRefresh> + Send + Sync + 'static>;
+
 /// Per-build-tick context handed to [`AssetPipeline::apply`].
 ///
 /// Holds the absolute `dist_root` (where output HTML and assets land)
@@ -775,7 +826,90 @@ pub trait AssetPipeline: Send + Sync {
     /// expected behaviour.
     fn apply(&self, plan: &RebuildPlan, ctx: &BuildContext) -> Result<BuildOutcome>;
 
+    /// [`Self::apply`] with a refresh the orchestrator prepared before the
+    /// tick (issue #4991). A pipeline that does not adopt prepared refreshes
+    /// drops it, which discards the candidate, and applies as usual.
+    fn apply_prepared(
+        &self,
+        plan: &RebuildPlan,
+        ctx: &BuildContext,
+        prepared: Option<PreparedRefresh>,
+    ) -> Result<BuildOutcome> {
+        drop(prepared);
+        self.apply(plan, ctx)
+    }
+
     /// Keep the CSS work of a tick that failed before reaching [`Self::apply`]
     /// for the next applied tick. Pipelines without a CSS pass ignore it.
     fn defer_css(&self, _rerun_css: bool, _changes: crate::CssChangeSet) {}
+
+    /// Keep the page selection and entry-runner work of a failed tick, from
+    /// the orchestrator (a discovery failure, before [`Self::apply`]) or from
+    /// the pipeline's own failed apply (issue #4993). The orchestrator takes
+    /// it back with [`Self::take_failed_tick_carry`]. Pipelines that do not
+    /// carry failed ticks ignore it.
+    fn defer_failed_tick(&self, _carry: FailedTickCarry) {}
+
+    /// Take the work failed ticks left undone, for the orchestrator to merge
+    /// into the next tick's plan before its no-op check (issue #4993).
+    fn take_failed_tick_carry(&self) -> FailedTickCarry {
+        FailedTickCarry::default()
+    }
+}
+
+/// Work a failed tick left undone, carried to the next tick (issue #4993).
+///
+/// The orchestrator drops a failed tick's change set, and a refresh the tick
+/// published (or the graph edges a removal dropped) is never reported again,
+/// so nothing else would reselect these pages. The rejected-generation latch
+/// only forces a later rebundle: a `Skipped` refresh consumes it without
+/// reselecting anything.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FailedTickCarry {
+    /// The failed tick's effective selection: the plan's pages plus the
+    /// route sources its refresh folded in.
+    pub pages: std::collections::BTreeSet<PageId>,
+    /// The islands runner did not succeed.
+    pub rerun_islands: bool,
+    /// The client-script runner did not succeed.
+    pub rerun_client_scripts: bool,
+    /// The tick needed a renderer refresh and none was adopted.
+    pub ssr_reload_needed: bool,
+}
+
+impl FailedTickCarry {
+    pub fn is_empty(&self) -> bool {
+        self.pages.is_empty()
+            && !self.rerun_islands
+            && !self.rerun_client_scripts
+            && !self.ssr_reload_needed
+    }
+
+    /// Union `other` into `self`.
+    pub fn merge(&mut self, other: FailedTickCarry) {
+        self.pages.extend(other.pages);
+        self.rerun_islands |= other.rerun_islands;
+        self.rerun_client_scripts |= other.rerun_client_scripts;
+        self.ssr_reload_needed |= other.ssr_reload_needed;
+    }
+
+    /// Fold the carry into `plan`. Returns whether it widened the tick's
+    /// page or renderer work, which content-edit narrowing (and the content
+    /// fast path keyed on it) cannot account for.
+    pub fn apply_to(self, plan: &mut RebuildPlan) -> bool {
+        let widens = !self.pages.is_empty() || self.ssr_reload_needed;
+        if !self.pages.is_empty() {
+            plan.mark_pages(crate::PageSelection::Specific(self.pages));
+        }
+        if self.rerun_islands {
+            plan.mark_islands();
+        }
+        if self.rerun_client_scripts {
+            plan.mark_client_scripts();
+        }
+        if self.ssr_reload_needed {
+            plan.mark_ssr_reload_needed();
+        }
+        widens
+    }
 }

@@ -586,26 +586,27 @@ async fn recv_with_stop_deadline(
 /// last successful route scan (failed-discovery recovery), and the
 /// [`ChangeKind::Removed`] paths (#4985). The hook runs before the plan
 /// reaches the asset pipeline, outside its tick/request exclusion, so a
-/// structural rebundle here never holds request-time writes; a removal
-/// refreshed here arrives at the pipeline with `renderer_fresh` set and its
-/// vanished outputs in `prune_paths`. The implementation
-/// (in the `zfb dev` command layer) is responsible for the side-effecting
+/// structural rebundle here never holds request-time writes. The
+/// implementation (in the `zfb dev` command layer) is responsible for the
 /// "the running renderer cannot see a file created after boot" fix:
-/// recompute the content snapshot, re-bundle the SSR worker, reload the
-/// embedded V8 host **in place**, re-enumerate `paths()`, and rebuild the
-/// dev session's source→route table. It returns the source [`PageId`]s
-/// that newly became renderable so the orchestrator can fold them into
-/// the tick's [`RebuildPlan`] and render them through the same
-/// page-render path an edit tick uses.
+/// recompute the content snapshot, re-bundle the SSR worker, start and
+/// validate a candidate host against it, and re-enumerate `paths()`.
 ///
-/// Why a separate hook rather than [`BuildContext::reload_renderer`]:
-/// the discovery hook additionally rediscovers routes and reports the
-/// newly-renderable pages back into the tick's plan — `reload_renderer`
-/// is a fire-and-forget refresh with no way to surface discovered pages.
-/// The two cooperate via [`DiscoveryOutcome::renderer_reloaded`] /
-/// [`crate::RebuildPlan::renderer_fresh`]: when the hook's re-bundle
-/// already refreshed the renderer this tick, the pipeline skips its own
-/// `reload_renderer` call instead of bundling twice.
+/// It hands that work back in one of two shapes:
+///
+/// - [`DiscoveryOutcome::prepared`] (#4992, what `zfb dev` returns): nothing
+///   live has changed yet. The pipeline adopts the refresh under its
+///   exclusion, after the client-script and island passes, exactly like an
+///   edit tick's prepared refresh (#4991). The changed route sources and the
+///   vanished outputs then arrive through the adoption's
+///   [`crate::RefreshOutcome`].
+/// - [`DiscoveryOutcome::renderer_reloaded`]: the hook already swapped the
+///   renderer in place. The plan is marked
+///   [`crate::RebuildPlan::renderer_fresh`] so the pipeline skips its own
+///   reload, and [`DiscoveryOutcome::pages`] /
+///   [`DiscoveryOutcome::vanished_output_paths`] are folded into the plan.
+///
+/// Either way the tick bundles exactly once.
 ///
 /// Returning an empty page set (no created path mapped to a discoverable
 /// page) folds into the tick as a no-op for discovery — the rest of the
@@ -857,7 +858,7 @@ fn retain_unsuppressed_changes(
 }
 
 /// What a [`DiscoveryHook`] invocation did for this tick.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct DiscoveryOutcome {
     /// Source pages whose route set changed (newly renderable). Folded
     /// into the tick's plan so they render this tick.
@@ -884,6 +885,15 @@ pub struct DiscoveryOutcome {
     /// Values are absolute paths (the hook is responsible for joining
     /// the relative output path with the appropriate dist root).
     pub vanished_output_paths: Vec<PathBuf>,
+
+    /// The hook's refresh, prepared and not yet published (#4992). The
+    /// orchestrator forces the tick to apply and hands this to
+    /// [`AssetPipeline::apply_prepared`], which adopts it under the
+    /// tick/request exclusion after the entry passes; no renderer preparer
+    /// runs for the tick. A tick that fails before the adoption drops it,
+    /// and the live renderer stays as it was. Mutually exclusive with
+    /// [`Self::renderer_reloaded`].
+    pub prepared: Option<crate::PreparedRefresh>,
 }
 
 /// Construction-time configuration for [`BuildOrchestrator`].
@@ -981,6 +991,19 @@ pub struct OrchestratorConfig {
     /// it must stay kind-agnostic. Owned by the `zfb` command layer;
     /// stored opaquely here.
     pub intake_suppression: Option<IntakeSuppressionPredicate>,
+
+    /// Edit-tick renderer preparation hook (issue #4991). `None` (the
+    /// default) leaves the whole refresh to the pipeline's
+    /// [`crate::RendererReloader`], which runs under the pipeline's
+    /// tick/request exclusion.
+    ///
+    /// When set, a tick whose plan makes the pipeline reload the renderer
+    /// calls it after planning and before
+    /// [`AssetPipeline::apply_prepared`], so the bundle is built without the
+    /// exclusion and the pipeline only adopts it. It is not called for a
+    /// tick the discovery hook already refreshed (`renderer_fresh`) or for a
+    /// tick with no renderer work.
+    pub renderer_preparer: Option<crate::RendererPreparer>,
 }
 
 impl std::fmt::Debug for OrchestratorConfig {
@@ -1005,6 +1028,10 @@ impl std::fmt::Debug for OrchestratorConfig {
                 "intake_suppression",
                 &self.intake_suppression.as_ref().map(|_| "<predicate>"),
             )
+            .field(
+                "renderer_preparer",
+                &self.renderer_preparer.as_ref().map(|_| "<hook>"),
+            )
             .finish()
     }
 }
@@ -1025,7 +1052,15 @@ impl OrchestratorConfig {
             external_invalidation: None,
             pre_tick_refresh: None,
             intake_suppression: None,
+            renderer_preparer: None,
         }
+    }
+
+    /// Set the edit-tick renderer preparation hook (chainable, issue #4991).
+    /// See [`Self::renderer_preparer`].
+    pub fn with_renderer_preparer(mut self, preparer: crate::RendererPreparer) -> Self {
+        self.renderer_preparer = Some(preparer);
+        self
     }
 
     /// Override the policy (chainable).
@@ -1749,6 +1784,12 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         P2: Into<PathBuf>,
     {
         let mut plan = self.plan_for_changes(changes);
+        let carry = self.merge_failed_tick_carry(&mut plan);
+        if carry.widened {
+            if let Some(narrowing) = plan.content_narrowing.as_mut() {
+                narrowing.fan_out_safe = false;
+            }
+        }
         if plan.is_noop() {
             return Ok(None);
         }
@@ -1766,8 +1807,65 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         {
             return Ok(None);
         }
-        let outcome = self.pipeline.apply(&plan, ctx)?;
+        let outcome = self.apply_plan(&plan, ctx, None, carry.entry_runner_pending)?;
         Ok(Some(outcome))
+    }
+
+    /// Fold the work failed ticks left undone into `plan` (issue #4993).
+    /// Runs before the no-op check, so a tick that would do nothing on its
+    /// own still services the carry, and before the preparer decision, so a
+    /// carried selection bundles outside the pipeline's exclusion.
+    fn merge_failed_tick_carry(&self, plan: &mut RebuildPlan) -> MergedCarry {
+        let carry = self.pipeline.take_failed_tick_carry();
+        if carry.is_empty() {
+            return MergedCarry::default();
+        }
+        let entry_runner_pending = carry.rerun_islands || carry.rerun_client_scripts;
+        if dev_timing_enabled() {
+            eprintln!(
+                "[zfb-timing] failed-tick carry: pages={} islands={} client_scripts={} ssr_reload={}",
+                carry.pages.len(),
+                carry.rerun_islands,
+                carry.rerun_client_scripts,
+                carry.ssr_reload_needed
+            );
+        }
+        MergedCarry {
+            widened: carry.apply_to(plan),
+            entry_runner_pending,
+        }
+    }
+
+    /// Hand a resolved tick plan to the pipeline. For a plan that makes the
+    /// pipeline reload the renderer, the session's preparation hook bundles
+    /// first, here, before the pipeline takes its tick/request exclusion;
+    /// the pipeline then only adopts the result (issue #4991).
+    ///
+    /// `discovered` is a refresh the discovery hook already prepared for
+    /// this tick (issue #4992); it is adopted in place of a second bundle.
+    ///
+    /// `entry_runner_pending`: a failed tick left a client-script or island
+    /// pass to redo. While that entry stays broken, every tick fails at its
+    /// entry pass, before the reload point, and would discard the bundle and
+    /// candidate host prepared for it. Prepare nothing then: a tick that
+    /// still fails builds no bundle, as before #4991, and the tick whose
+    /// entry pass recovers reloads through the in-lock
+    /// [`BuildContext::reload_renderer`] fallback.
+    fn apply_plan(
+        &self,
+        plan: &RebuildPlan,
+        ctx: &BuildContext,
+        discovered: Option<crate::PreparedRefresh>,
+        entry_runner_pending: bool,
+    ) -> Result<BuildOutcome> {
+        let prepared = match (discovered, &self.config.renderer_preparer) {
+            (Some(discovered), _) => Some(discovered),
+            (None, Some(prepare)) if !entry_runner_pending && plan_reloads_renderer(plan) => {
+                prepare(plan)
+            }
+            _ => None,
+        };
+        self.pipeline.apply_prepared(plan, ctx, prepared)
     }
 
     /// Kind-aware tick (issue #659 — live watch-ADD discovery).
@@ -2112,6 +2210,8 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             .collect();
         let mut prov_plan_verdicts: Option<Vec<(PathBuf, PathVerdict)>> = tracing.then(Vec::new);
         let mut plan = self.plan_for_changes_traced(plan_paths, prov_plan_verdicts.as_mut());
+        // #4993 — before the no-op check and the content narrowing below.
+        let carry = self.merge_failed_tick_carry(&mut plan);
 
         // Fold former consumers of removed files into the plan so the tick
         // is non-noop even when deletion is the only change. This lets
@@ -2268,8 +2368,23 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 );
             }
             if plan.rerun_css || !plan.css_changes.is_empty() {
-                self.pipeline.defer_css(plan.rerun_css, plan.css_changes);
+                self.pipeline
+                    .defer_css(plan.rerun_css, plan.css_changes.clone());
             }
+            // #4993 — and its page selection (a removal's former consumers
+            // are gone from the graph), its entry runners, and the refresh
+            // the failed discovery could not publish.
+            self.resolve_all(&mut plan);
+            let pages = match &plan.pages {
+                PageSelection::Specific(pages) => pages.clone(),
+                PageSelection::All => std::collections::BTreeSet::new(),
+            };
+            self.pipeline.defer_failed_tick(crate::FailedTickCarry {
+                pages,
+                rerun_islands: plan.rerun_islands,
+                rerun_client_scripts: plan.rerun_client_scripts,
+                ssr_reload_needed: true,
+            });
             return Err(error);
         }
 
@@ -2277,9 +2392,15 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         // `renderer_fresh` flag. The latter may also be set by ordinary
         // pipeline planning, while a successful discovery refresh must force
         // an apply even when no page/path work was otherwise selected.
-        let discovery_refresh_completed = discovered.renderer_reloaded;
-        if discovery_refresh_completed {
+        let discovery_prepared = discovered.prepared;
+        let discovery_refresh_completed =
+            discovered.renderer_reloaded || discovery_prepared.is_some();
+        if discovered.renderer_reloaded {
             plan.mark_renderer_fresh();
+        } else if discovery_prepared.is_some() {
+            // The pipeline adopts the prepared refresh at one of its two
+            // renderer-reload sites, and both need this flag or a page.
+            plan.mark_ssr_reload_needed();
         }
         let prov_discovered: Option<Vec<PageId>> = tracing.then(|| discovered.pages.clone());
         if !discovered.pages.is_empty() {
@@ -2361,8 +2482,16 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 // `pre_tick_refresh_applies` verbatim (same predicate that
                 // gates the pre-tick loader refresh) so "refresh ran this
                 // tick" and "narrowing off this tick" cannot drift apart.
+                // G6: a tick the discovery hook refreshes has a created or
+                // removed file, so its fan-out is not safe to narrow. The
+                // pipeline clears this for `renderer_fresh`; a refresh it
+                // adopts itself arrives without that flag.
+                // #4993: carried pages and a carried refresh are not the
+                // edited entries' own routes.
                 fan_out_safe: modified_only_content
-                    && !pre_tick_refresh_applies(&self.config.policy, &changes),
+                    && !pre_tick_refresh_applies(&self.config.policy, &changes)
+                    && discovery_prepared.is_none()
+                    && !carry.widened,
             });
         }
 
@@ -2429,7 +2558,8 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             return Ok(None);
         }
         emit_select(prov_select.take(), Some(&plan.pages), false, select_out);
-        let outcome = self.pipeline.apply(&plan, ctx)?;
+        let outcome =
+            self.apply_plan(&plan, ctx, discovery_prepared, carry.entry_runner_pending)?;
         Ok(Some(outcome))
     }
 
@@ -2875,6 +3005,24 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
     }
 }
 
+/// What [`BuildOrchestrator::merge_failed_tick_carry`] folded into a plan.
+#[derive(Debug, Default, Clone, Copy)]
+struct MergedCarry {
+    /// The carry widened the page or renderer work, which content-edit
+    /// narrowing cannot account for.
+    widened: bool,
+    /// A failed tick left a client-script or island pass to redo.
+    entry_runner_pending: bool,
+}
+
+/// Mirrors the two renderer-reload call sites of
+/// [`crate::DevAssetPipeline`]'s tick: the empty-selection SSR reload and the
+/// reload ahead of the render block. Both skip a plan the discovery hook or
+/// the boot bundle already refreshed.
+fn plan_reloads_renderer(plan: &RebuildPlan) -> bool {
+    !plan.renderer_fresh && (plan.ssr_reload_needed || !plan.pages.is_empty())
+}
+
 /// The test requests a barrier for one intake path. Only the matching tick
 /// may arm the native bundle barrier; a preceding article refresh may still
 /// be bundling after its last-good response has become visible.
@@ -3013,6 +3161,200 @@ mod tests {
         .unwrap();
         assert_eq!(orch.pipeline.deferred.lock().unwrap().len(), 1);
         assert_eq!(*orch.pipeline.applies.lock().unwrap(), 1);
+    }
+
+    /// Records, per applied plan, whether a prepared refresh arrived with it.
+    #[derive(Default)]
+    struct PreparedRecordingPipeline {
+        applies: Mutex<Vec<(RebuildPlan, bool)>>,
+    }
+
+    impl AssetPipeline for PreparedRecordingPipeline {
+        fn apply(&self, plan: &RebuildPlan, ctx: &BuildContext) -> Result<BuildOutcome> {
+            self.apply_prepared(plan, ctx, None)
+        }
+
+        fn apply_prepared(
+            &self,
+            plan: &RebuildPlan,
+            _ctx: &BuildContext,
+            prepared: Option<crate::PreparedRefresh>,
+        ) -> Result<BuildOutcome> {
+            self.applies
+                .lock()
+                .unwrap()
+                .push((plan.clone(), prepared.is_some()));
+            Ok(BuildOutcome::default())
+        }
+    }
+
+    /// An orchestrator whose preparer counts its calls.
+    fn preparing_orch() -> (
+        BuildOrchestrator<PreparedRecordingPipeline>,
+        Arc<std::sync::atomic::AtomicUsize>,
+    ) {
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let calls_for_hook = Arc::clone(&calls);
+        let preparer: crate::RendererPreparer = Arc::new(move |_plan| {
+            calls_for_hook.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            Some(crate::PreparedRefresh::new(|| {
+                Ok(crate::RefreshOutcome::Skipped)
+            }))
+        });
+        let orch = BuildOrchestrator::new(
+            OrchestratorConfig::new(
+                "/proj",
+                vec![PathBuf::from("pages"), PathBuf::from("content")],
+            )
+            .with_renderer_preparer(preparer),
+            make_graph(),
+            PreparedRecordingPipeline::default(),
+        );
+        (orch, calls)
+    }
+
+    /// #4991 — a page edit prepares its refresh exactly once and hands it to
+    /// the pipeline with the plan.
+    #[test]
+    fn an_edit_tick_prepares_its_refresh_and_hands_it_to_the_pipeline() {
+        let (orch, calls) = preparing_orch();
+        let dist = tempfile::tempdir().unwrap();
+        orch.tick(vec!["/proj/pages/a.tsx"], &noop_ctx(dist.path()))
+            .unwrap()
+            .expect("a page edit applies");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let applies = orch.pipeline.applies.lock().unwrap();
+        assert_eq!(applies.len(), 1);
+        assert!(!applies[0].0.pages.is_empty());
+        assert!(applies[0].1, "the prepared refresh reaches the pipeline");
+    }
+
+    /// #4991 — the kind-aware tick prepares too, and a tick with no
+    /// renderer work (a stylesheet edit) prepares nothing.
+    #[test]
+    fn only_a_tick_that_reloads_the_renderer_prepares() {
+        use zfb_watcher::ChangeKind;
+
+        let (orch, calls) = preparing_orch();
+        let dist = tempfile::tempdir().unwrap();
+        orch.tick_with_kinds(
+            vec![(
+                PathBuf::from("/proj/styles/global.css"),
+                ChangeKind::Modified,
+            )],
+            &noop_ctx(dist.path()),
+            None,
+        )
+        .unwrap()
+        .expect("a stylesheet edit applies");
+        {
+            let applies = orch.pipeline.applies.lock().unwrap();
+            assert!(applies[0].0.pages.is_empty() && !applies[0].0.ssr_reload_needed);
+            assert!(!applies[0].1);
+        }
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+
+        orch.tick_with_kinds(
+            vec![(PathBuf::from("/proj/content/post.md"), ChangeKind::Modified)],
+            &noop_ctx(dist.path()),
+            None,
+        )
+        .unwrap()
+        .expect("a content edit applies");
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(orch.pipeline.applies.lock().unwrap()[1].1);
+    }
+
+    /// #4991 invariant 5 — a tick the discovery hook already refreshed
+    /// bundles once: a created file mixed with an edit takes the discovery
+    /// refresh and prepares nothing for the edit.
+    #[test]
+    fn a_discovery_refreshed_tick_prepares_nothing() {
+        use zfb_watcher::ChangeKind;
+
+        let (orch, calls) = preparing_orch();
+        let dist = tempfile::tempdir().unwrap();
+        let discover: DiscoveryHook = Arc::new(|_| {
+            Ok(DiscoveryOutcome {
+                renderer_reloaded: true,
+                ..DiscoveryOutcome::default()
+            })
+        });
+        orch.tick_with_kinds(
+            vec![
+                (PathBuf::from("/proj/content/new.md"), ChangeKind::Created),
+                (PathBuf::from("/proj/pages/a.tsx"), ChangeKind::Modified),
+            ],
+            &noop_ctx(dist.path()),
+            Some(&discover),
+        )
+        .unwrap()
+        .expect("the mixed tick applies");
+        let applies = orch.pipeline.applies.lock().unwrap();
+        assert_eq!(applies.len(), 1);
+        assert!(applies[0].0.renderer_fresh);
+        assert!(!applies[0].0.pages.is_empty(), "the edit is still rendered");
+        assert!(!applies[0].1);
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// #4992 — a refresh the discovery hook prepared reaches the pipeline
+    /// as the tick's prepared refresh: the tick applies even with no page to
+    /// render, reaches a reload site, bundles once, and is not narrowed.
+    #[test]
+    fn a_discovery_prepared_refresh_is_handed_to_the_pipeline() {
+        use zfb_watcher::ChangeKind;
+
+        let (orch, calls) = preparing_orch();
+        let dist = tempfile::tempdir().unwrap();
+        let discover: DiscoveryHook = Arc::new(|_| {
+            Ok(DiscoveryOutcome {
+                prepared: Some(crate::PreparedRefresh::new(|| {
+                    Ok(crate::RefreshOutcome::Skipped)
+                })),
+                ..DiscoveryOutcome::default()
+            })
+        });
+        orch.tick_with_kinds(
+            vec![(PathBuf::from("/proj/content/new.md"), ChangeKind::Created)],
+            &noop_ctx(dist.path()),
+            Some(&discover),
+        )
+        .unwrap()
+        .expect("a tick with a prepared discovery refresh applies");
+        let applies = orch.pipeline.applies.lock().unwrap();
+        assert_eq!(applies.len(), 1);
+        let (plan, prepared) = &applies[0];
+        assert!(*prepared, "the discovery refresh is the prepared refresh");
+        assert!(!plan.renderer_fresh, "nothing was published before apply");
+        assert!(
+            plan_reloads_renderer(plan),
+            "the plan reaches a reload site"
+        );
+        assert!(
+            plan.content_narrowing
+                .as_ref()
+                .is_none_or(|narrowing| !narrowing.fan_out_safe),
+            "a created file is never narrowed (G6)"
+        );
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "one bundle per tick: the edit preparer does not run as well"
+        );
+    }
+
+    #[test]
+    fn plan_reloads_renderer_mirrors_the_pipelines_reload_sites() {
+        let mut plan = RebuildPlan::empty();
+        assert!(!plan_reloads_renderer(&plan), "no renderer work");
+        plan.ssr_reload_needed = true;
+        assert!(plan_reloads_renderer(&plan), "empty-selection SSR reload");
+        plan.ssr_reload_needed = false;
+        plan.pages = PageSelection::Specific([pid("/proj/pages/a.tsx")].into());
+        assert!(plan_reloads_renderer(&plan), "reload ahead of the render");
+        plan.renderer_fresh = true;
+        assert!(!plan_reloads_renderer(&plan), "already refreshed");
     }
 
     fn make_orch<P: AssetPipeline>(pipeline: P) -> BuildOrchestrator<P> {
@@ -8899,5 +9241,459 @@ mod tests {
 
         run.abort();
         let _ = run.await;
+    }
+}
+
+/// Issue #4993 — a failed tick's page selection and entry-runner work reach
+/// the next tick through the real orchestrator and [`crate::DevAssetPipeline`].
+#[cfg(test)]
+mod failed_tick_carry_4993 {
+    use super::*;
+    use crate::pipeline::{RefreshOutcome, RelDistPath, RenderedPage};
+    use crate::DevAssetPipeline;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use zfb_graph::{DepKind, PageDeps};
+
+    fn pid(s: &str) -> PageId {
+        PageId::new(PathBuf::from(s))
+    }
+
+    fn orch() -> BuildOrchestrator<DevAssetPipeline> {
+        orch_with(GranularityPolicy::default())
+    }
+
+    fn orch_with(policy: GranularityPolicy) -> BuildOrchestrator<DevAssetPipeline> {
+        orch_from(
+            OrchestratorConfig::new(
+                "/proj",
+                vec![PathBuf::from("pages"), PathBuf::from("content")],
+            )
+            .with_policy(policy),
+        )
+    }
+
+    fn orch_from(config: OrchestratorConfig) -> BuildOrchestrator<DevAssetPipeline> {
+        let mut graph = DependencyGraph::new();
+        graph.upsert(PageDeps::new(
+            pid("/proj/pages/a.tsx"),
+            vec![(
+                PathBuf::from("/proj/components/Header.tsx"),
+                DepKind::Module,
+            )],
+        ));
+        graph.upsert(PageDeps::new(
+            pid("/proj/pages/listing.tsx"),
+            vec![(PathBuf::from("/proj/content/post.md"), DepKind::Content)],
+        ));
+        BuildOrchestrator::new(config, Arc::new(Mutex::new(graph)), DevAssetPipeline::new())
+    }
+
+    /// What the context's callbacks were asked to do, and switches that make
+    /// each of them fail.
+    #[derive(Default)]
+    struct Rig {
+        rendered: Mutex<Vec<Vec<PageId>>>,
+        fan_out_safe: Mutex<Vec<Option<bool>>>,
+        islands_runs: AtomicUsize,
+        client_runs: AtomicUsize,
+        reloads: AtomicUsize,
+        render_fails: AtomicBool,
+        islands_fail: AtomicBool,
+        client_fails: AtomicBool,
+        skip_refresh: AtomicBool,
+    }
+
+    impl Rig {
+        fn ctx(self: &Arc<Self>, dist: &Path) -> BuildContext {
+            let render = Arc::clone(self);
+            let islands = Arc::clone(self);
+            let client = Arc::clone(self);
+            let reload = Arc::clone(self);
+            BuildContext {
+                dist_root: dist.to_path_buf(),
+                render_pages: Arc::new(move |pages: &[PageId], narrowing| {
+                    if render.render_fails.load(Ordering::SeqCst) {
+                        anyhow::bail!("render failed");
+                    }
+                    render.rendered.lock().unwrap().push(pages.to_vec());
+                    render
+                        .fan_out_safe
+                        .lock()
+                        .unwrap()
+                        .push(narrowing.map(|n: &crate::ContentNarrowing| n.fan_out_safe));
+                    Ok(pages
+                        .iter()
+                        .map(|page| {
+                            let name = page.path().file_stem().unwrap().to_str().unwrap();
+                            RenderedPage {
+                                page: page.clone(),
+                                output_path: RelDistPath::new(format!("{name}/index.html"))
+                                    .unwrap(),
+                                html: format!("<p>{name}</p>"),
+                                content_type: None,
+                            }
+                        })
+                        .collect())
+                }),
+                run_css: Some(Arc::new(|_| Ok(false))),
+                run_islands: Some(Arc::new(move || {
+                    islands.islands_runs.fetch_add(1, Ordering::SeqCst);
+                    if islands.islands_fail.load(Ordering::SeqCst) {
+                        anyhow::bail!("islands failed");
+                    }
+                    Ok(None)
+                })),
+                run_client_scripts: Some(Arc::new(move || {
+                    client.client_runs.fetch_add(1, Ordering::SeqCst);
+                    if client.client_fails.load(Ordering::SeqCst) {
+                        anyhow::bail!("client scripts failed");
+                    }
+                    Ok(false)
+                })),
+                reload_renderer: Some(Arc::new(move |_| {
+                    reload.reloads.fetch_add(1, Ordering::SeqCst);
+                    Ok(if reload.skip_refresh.load(Ordering::SeqCst) {
+                        RefreshOutcome::Skipped
+                    } else {
+                        RefreshOutcome::Refreshed {
+                            vanished: Vec::new(),
+                            changed_sources: Vec::new(),
+                        }
+                    })
+                })),
+            }
+        }
+
+        fn rendered(&self) -> Vec<Vec<PageId>> {
+            self.rendered.lock().unwrap().clone()
+        }
+    }
+
+    fn modified(path: &str) -> (PathBuf, ChangeKind) {
+        (PathBuf::from(path), ChangeKind::Modified)
+    }
+
+    const STYLESHEET: &str = "/proj/styles/global.css";
+
+    /// G1 — a page edit whose render fails is rendered by the next tick even
+    /// when that tick alone would be a no-op.
+    #[test]
+    fn a_failed_ticks_selection_is_rendered_by_a_following_noop_tick() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+
+        let unrelated = vec![modified("/proj/some-random-thing")];
+        assert!(
+            orch.tick_with_kinds(unrelated.clone(), &ctx, None)
+                .unwrap()
+                .is_none(),
+            "alone, the unrelated change is a no-op"
+        );
+
+        rig.render_fails.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![modified("/proj/pages/a.tsx")], &ctx, None)
+            .unwrap_err();
+        rig.render_fails.store(false, Ordering::SeqCst);
+
+        orch.tick_with_kinds(unrelated, &ctx, None)
+            .unwrap()
+            .expect("the carried selection makes the tick apply");
+        assert_eq!(rig.rendered(), vec![vec![pid("/proj/pages/a.tsx")]]);
+        assert!(dist.path().join("a/index.html").exists());
+    }
+
+    /// G1 — a removal's former consumers leave the graph with the removal.
+    /// When the tick fails at its islands pass (every change reruns it under
+    /// `zfb dev`'s browser-graph refresh), the next tick (a stylesheet edit
+    /// whose refresh is `Skipped`) still renders the listing.
+    #[test]
+    fn a_failed_removal_tick_renders_its_former_consumers_after_a_skipped_refresh() {
+        let orch = orch_with(GranularityPolicy::default().with_browser_graph_refresh());
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let adopted = Arc::new(AtomicUsize::new(0));
+        let discover: DiscoveryHook = Arc::new({
+            let adopted = Arc::clone(&adopted);
+            move |_| {
+                let adopted = Arc::clone(&adopted);
+                Ok(DiscoveryOutcome {
+                    prepared: Some(crate::PreparedRefresh::new(move || {
+                        adopted.fetch_add(1, Ordering::SeqCst);
+                        Ok(RefreshOutcome::Refreshed {
+                            vanished: Vec::new(),
+                            changed_sources: Vec::new(),
+                        })
+                    })),
+                    ..DiscoveryOutcome::default()
+                })
+            }
+        });
+
+        rig.islands_fail.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(
+            vec![(PathBuf::from("/proj/content/post.md"), ChangeKind::Removed)],
+            &ctx,
+            Some(&discover),
+        )
+        .unwrap_err();
+        assert_eq!(adopted.load(Ordering::SeqCst), 0, "failed before adoption");
+        assert!(rig.rendered().is_empty());
+
+        rig.islands_fail.store(false, Ordering::SeqCst);
+        rig.skip_refresh.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap()
+            .expect("the stylesheet tick applies");
+        assert_eq!(
+            rig.reloads.load(Ordering::SeqCst),
+            1,
+            "the carried tick refreshes the renderer"
+        );
+        assert_eq!(rig.rendered(), vec![vec![pid("/proj/pages/listing.tsx")]]);
+    }
+
+    /// G1 — the carried selection includes the route sources a refresh
+    /// folded in (#4764), and a selection already written is not carried.
+    #[test]
+    fn the_effective_selection_is_carried_until_it_is_written() {
+        let pipeline = DevAssetPipeline::new();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let mut ctx = rig.ctx(dist.path());
+        ctx.reload_renderer = None;
+        let mut plan = RebuildPlan::empty();
+        plan.mark_pages(PageSelection::Specific(
+            [pid("/proj/pages/a.tsx")].into_iter().collect(),
+        ));
+
+        rig.render_fails.store(true, Ordering::SeqCst);
+        let returning = crate::PreparedRefresh::new(|| {
+            Ok(RefreshOutcome::Refreshed {
+                vanished: Vec::new(),
+                changed_sources: vec![pid("/proj/pages/returning.tsx")],
+            })
+        });
+        pipeline
+            .apply_prepared(&plan, &ctx, Some(returning))
+            .unwrap_err();
+        let carry = pipeline.take_failed_tick_carry();
+        assert_eq!(
+            carry.pages,
+            [pid("/proj/pages/a.tsx"), pid("/proj/pages/returning.tsx")]
+                .into_iter()
+                .collect()
+        );
+        assert!(!carry.ssr_reload_needed, "the refresh was adopted");
+
+        // The pages are written, then the CSS pass fails: only CSS carries.
+        rig.render_fails.store(false, Ordering::SeqCst);
+        ctx.run_css = Some(Arc::new(|_| anyhow::bail!("css failed")));
+        plan.mark_css();
+        pipeline.apply(&plan, &ctx).unwrap_err();
+        assert!(pipeline.take_failed_tick_carry().is_empty());
+
+        // A redundant render of an already-fresh page writes nothing.
+        ctx.run_css = Some(Arc::new(|_| Ok(false)));
+        let again = pipeline.apply(&plan, &ctx).unwrap();
+        assert_eq!(again.pages_rendered, 1);
+        assert!(again.pages_written.is_empty(), "byte-dedup absorbs it");
+    }
+
+    /// G2 — a failed discovery carries the tick's islands and client-script
+    /// work to the next tick.
+    #[test]
+    fn a_failed_discovery_carries_the_entry_runners() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let failing: DiscoveryHook = Arc::new(|_| anyhow::bail!("paths() failed"));
+        orch.tick_with_kinds(
+            vec![
+                (PathBuf::from("/proj/pages/new.tsx"), ChangeKind::Created),
+                modified("/proj/pages/widget.client.ts"),
+            ],
+            &ctx,
+            Some(&failing),
+        )
+        .unwrap_err();
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 0);
+        assert_eq!(rig.client_runs.load(Ordering::SeqCst), 0);
+
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap()
+            .expect("the stylesheet tick applies");
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 1);
+        assert_eq!(rig.client_runs.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            rig.reloads.load(Ordering::SeqCst),
+            1,
+            "the refresh the failed discovery could not publish is retried"
+        );
+    }
+
+    /// G2 — each runner reruns until it succeeds: a client-script failure
+    /// also leaves the islands pass (never reached) pending, an islands
+    /// failure leaves only itself pending, and nothing carries after success.
+    #[test]
+    fn each_entry_runner_reruns_until_it_succeeds() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let stylesheet = || vec![modified(STYLESHEET)];
+
+        let mut both = RebuildPlan::empty();
+        both.mark_client_scripts();
+        both.mark_islands();
+        rig.client_fails.store(true, Ordering::SeqCst);
+        orch.pipeline.apply(&both, &ctx).unwrap_err();
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 0);
+
+        rig.client_fails.store(false, Ordering::SeqCst);
+        rig.islands_fail.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(stylesheet(), &ctx, None).unwrap_err();
+        assert_eq!(rig.client_runs.load(Ordering::SeqCst), 2);
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 1);
+
+        rig.islands_fail.store(false, Ordering::SeqCst);
+        orch.tick_with_kinds(stylesheet(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            rig.client_runs.load(Ordering::SeqCst),
+            2,
+            "client scripts succeeded and are not carried"
+        );
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 2);
+
+        orch.tick_with_kinds(stylesheet(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 2);
+        assert!(orch.pipeline.take_failed_tick_carry().is_empty());
+    }
+
+    /// #4990 review — while a carried entry pass keeps failing, every tick
+    /// fails before its reload point. No tick prepares a bundle it would only
+    /// discard; the tick whose entry pass recovers refreshes through the
+    /// in-lock reloader, and preparation resumes once nothing is carried.
+    #[test]
+    fn a_pending_entry_runner_carry_prepares_no_bundle() {
+        let prepared = Arc::new(AtomicUsize::new(0));
+        let adopted = Arc::new(AtomicUsize::new(0));
+        let preparer: crate::RendererPreparer = Arc::new({
+            let prepared = Arc::clone(&prepared);
+            let adopted = Arc::clone(&adopted);
+            move |_| {
+                prepared.fetch_add(1, Ordering::SeqCst);
+                let adopted = Arc::clone(&adopted);
+                Some(crate::PreparedRefresh::new(move || {
+                    adopted.fetch_add(1, Ordering::SeqCst);
+                    Ok(RefreshOutcome::Refreshed {
+                        vanished: Vec::new(),
+                        changed_sources: Vec::new(),
+                    })
+                }))
+            }
+        });
+        let orch = orch_from(
+            OrchestratorConfig::new(
+                "/proj",
+                vec![PathBuf::from("pages"), PathBuf::from("content")],
+            )
+            .with_policy(GranularityPolicy::default().with_browser_graph_refresh())
+            .with_renderer_preparer(preparer),
+        );
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let page_edit = || vec![modified("/proj/pages/a.tsx")];
+
+        // The first failure cannot be foreseen: its preparation is discarded.
+        rig.islands_fail.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(page_edit(), &ctx, None).unwrap_err();
+        assert_eq!(prepared.load(Ordering::SeqCst), 1);
+
+        orch.tick_with_kinds(page_edit(), &ctx, None).unwrap_err();
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap_err();
+        assert_eq!(
+            prepared.load(Ordering::SeqCst),
+            1,
+            "a tick carrying a failed entry pass must not prepare a bundle"
+        );
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 3);
+        assert_eq!(adopted.load(Ordering::SeqCst), 0);
+        assert_eq!(rig.reloads.load(Ordering::SeqCst), 0);
+
+        rig.islands_fail.store(false, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap()
+            .expect("the recovering tick applies");
+        assert_eq!(prepared.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            rig.reloads.load(Ordering::SeqCst),
+            1,
+            "the recovering tick refreshes in the lock"
+        );
+        assert_eq!(rig.rendered(), vec![vec![pid("/proj/pages/a.tsx")]]);
+
+        orch.tick_with_kinds(page_edit(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(prepared.load(Ordering::SeqCst), 2, "preparation resumes");
+        assert_eq!(adopted.load(Ordering::SeqCst), 1);
+        assert_eq!(rig.reloads.load(Ordering::SeqCst), 1);
+    }
+
+    /// A successful tick carries nothing, so a later no-op stays a no-op.
+    #[test]
+    fn nothing_is_carried_after_a_successful_tick() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        orch.tick_with_kinds(vec![modified("/proj/pages/a.tsx")], &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert!(orch
+            .tick_with_kinds(vec![modified("/proj/some-random-thing")], &ctx, None)
+            .unwrap()
+            .is_none());
+        assert_eq!(rig.rendered().len(), 1);
+    }
+
+    /// Carried pages are not the edited entry's own routes, so a following
+    /// content-only edit must not narrow the eager fan-out (nor take the
+    /// content fast path keyed on it).
+    #[test]
+    fn a_carried_selection_turns_off_fan_out_narrowing() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let content_edit = || vec![modified("/proj/content/post.md")];
+
+        orch.tick_with_kinds(content_edit(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rig.fan_out_safe.lock().unwrap().last(), Some(&Some(true)));
+
+        rig.render_fails.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![modified("/proj/pages/a.tsx")], &ctx, None)
+            .unwrap_err();
+        rig.render_fails.store(false, Ordering::SeqCst);
+        orch.tick_with_kinds(content_edit(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rig.fan_out_safe.lock().unwrap().last(), Some(&Some(false)));
+        assert_eq!(
+            rig.rendered().last().unwrap(),
+            &vec![pid("/proj/pages/a.tsx"), pid("/proj/pages/listing.tsx")]
+        );
     }
 }

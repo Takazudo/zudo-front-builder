@@ -2471,6 +2471,14 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     let plugin_names_for_refresh_failures =
         Arc::new(plugin_names_by_specifier(&setup_registries.virtual_modules));
 
+    // Issue #807 — build the live SSR routes handle here, before the
+    // renderer preparer and the reload_renderer closure, so both can hold a
+    // clone of the Arc and update it on each tick. The dispatcher is built
+    // once and shared across all refreshes (the
+    // Arc<Mutex<Option<RendererState>>> it wraps is the same one the refresh
+    // swaps the new host into).
+    let ssr_route_set = build_ssr_route_set(dev_session.as_ref());
+
     let orch_config = OrchestratorConfig::new(&project_root, watch_roots.clone())
         .with_extra_watch_paths(extra_watch_paths)
         // Issue #2174 — `watchPollFallback`/`watchPollIntervalMs` select
@@ -2541,6 +2549,21 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                 }) as zfb_build::PreTickRefreshFuture
             })
         });
+    // #4991 — an edit tick bundles before the pipeline's tick/request
+    // exclusion and only adopts the result inside it. The renderer memory
+    // observation build keeps the whole refresh inside the delegated apply:
+    // its apply/refresh association is recorded per thread around the
+    // in-lock reload.
+    #[cfg(not(all(feature = "renderer-memory-observe", target_os = "linux")))]
+    let orch_config = match dev_session.as_ref() {
+        Some(session) => orch_config.with_renderer_preparer(make_renderer_preparer(
+            session.clone(),
+            dev_html_root.clone(),
+            ssr_route_set.clone(),
+            known_content.clone(),
+        )),
+        None => orch_config,
+    };
     #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
     let pipeline = DevPipeline(pipeline);
     let orchestrator = BuildOrchestrator::new(orch_config, graph, pipeline);
@@ -2975,13 +2998,6 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         }))
     };
 
-    // Issue #807 — build the live SSR routes handle here, before the
-    // reload_renderer closure, so the closure can hold a clone of the
-    // Arc and update it on each tick. The dispatcher is built once and
-    // shared across all refreshes (the Arc<Mutex<Option<RendererState>>>
-    // it wraps is the same one the refresh swaps the new host into).
-    let ssr_route_set = build_ssr_route_set(dev_session.as_ref());
-
     // Per-tick bundle refresh for EDIT ticks. Without this the renderer
     // stays bound to the boot-time bundle: the content snapshot and page
     // modules are baked in at bundle time, so an in-place save
@@ -2992,70 +3008,15 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     // renderer-fresh (boot initial render, watch-ADD discovery
     // re-bundle), so each tick bundles at most once.
     let reload_renderer: Option<RendererReloader> = dev_session.as_ref().map(|session| {
-        let session = session.clone();
-        let html_root = dev_html_root.clone();
-        // Clone the handle so the closure can write a fresh SsrRouteSet
-        // into it after each bundle refresh (issue #807). `None` when
-        // the renderer is disabled (no SSR in this project).
-        let ssr_handle_for_reload = ssr_route_set.clone();
-        Arc::new(move |plan: &zfb_build::RebuildPlan| {
-            // #4902 — the orchestrator's strict gate: the whole tick was
-            // in-place `Modified` edits of content files.
-            let content_only = plan
-                .content_narrowing
-                .as_ref()
-                .filter(|n| n.fan_out_safe)
-                .map(|n| n.changed_content.as_slice());
-            let (changed, vanished_rel) = match session
-                .refresh_for_edit_tick(
-                    content_only,
-                    // DevAssetPipeline::apply_tick holds its write
-                    // exclusion across this callback and the return.
-                    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-                    AllocatorContext::PublicationLocked,
-                )
-                .context("edit-tick bundle refresh failed")?
-            {
-                // Phase-B skip (issue #940): the live host, route tables,
-                // and SSR route set were all left untouched — report
-                // `Skipped` so DevAssetPipeline bypasses the render
-                // fan-out for the tick (issue #956).
-                BundleRefresh::Skipped => return Ok(RefreshOutcome::Skipped),
-                BundleRefresh::Refreshed { changed, vanished } => (changed, vanished),
-            };
-            if !changed.is_empty() {
-                tracing::debug!(
-                    count = changed.len(),
-                    "edit-tick refresh changed route sets"
-                );
-            }
-            // Issue #807 — update the live SSR route set so newly-added or
-            // removed `prerender = false` routes are visible to the request
-            // dispatcher on the next request, without a dev-server restart.
-            if let Some(handle) = &ssr_handle_for_reload {
-                refresh_live_ssr_routes(&session, handle);
-            }
-            // Convert relative vanished output paths to absolute dist paths
-            // so DevAssetPipeline can delete them directly.
-            let vanished_abs: Vec<std::path::PathBuf> = vanished_rel
-                .into_iter()
-                .map(|rel| html_root.join(rel))
-                .collect();
-            if !vanished_abs.is_empty() {
-                tracing::debug!(
-                    count = vanished_abs.len(),
-                    "edit-tick refresh found globally-vanished routes"
-                );
-            }
-            // Issue #958 — propagate the refresh's changed-source set
-            // instead of dropping it: a non-empty set means the route
-            // structure moved this tick, so the dev pipeline must
-            // disable content narrowing (fallback G5).
-            Ok(RefreshOutcome::Refreshed {
-                vanished: vanished_abs,
-                changed_sources: changed,
-            })
-        }) as RendererReloader
+        // Hand the reloader the live SSR routes handle so it can write a
+        // fresh SsrRouteSet into it after each bundle refresh (issue #807).
+        // `None` when the renderer is disabled (no SSR in this project).
+        make_renderer_reloader(
+            session.clone(),
+            dev_html_root.clone(),
+            ssr_route_set.clone(),
+            known_content.clone(),
+        )
     });
 
     let ctx = BuildContext {
@@ -3144,10 +3105,8 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             session.clone(),
             dev_html_root.clone(),
             Arc::clone(&document_publication_hook),
-            // Issue #807 — clone the live handle so the discovery hook can
-            // rewrite it on a watch-ADD tick (the pipeline skips
-            // reload_renderer when the discovery refresh marked the
-            // renderer fresh).
+            // Issue #807 — clone the live handle so the adoption of the
+            // discovery refresh rewrites it on a watch-ADD tick.
             ssr_route_set.clone(),
             known_content.clone(),
         )
@@ -4743,6 +4702,14 @@ impl zfb_build::AssetPipeline for DevPipeline {
     fn defer_css(&self, rerun_css: bool, changes: zfb_build::CssChangeSet) {
         zfb_build::AssetPipeline::defer_css(&self.0, rerun_css, changes);
     }
+
+    fn defer_failed_tick(&self, carry: zfb_build::FailedTickCarry) {
+        zfb_build::AssetPipeline::defer_failed_tick(&self.0, carry);
+    }
+
+    fn take_failed_tick_carry(&self) -> zfb_build::FailedTickCarry {
+        zfb_build::AssetPipeline::take_failed_tick_carry(&self.0)
+    }
 }
 
 #[cfg(feature = "direct-v8")]
@@ -5650,6 +5617,34 @@ impl<'a> RouteRefreshInFlight<'a> {
 impl Drop for RouteRefreshInFlight<'_> {
     fn drop(&mut self) {
         self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// [`RouteRefreshInFlight`] for a refresh split into a preparation and an
+/// adoption (#4991, #4992). Held from before the bundle until the prepared
+/// refresh is adopted or dropped, so the dev 404 diagnosis also reports the
+/// gap between the two halves, while the tick runs its client-script and
+/// island passes.
+#[cfg(feature = "direct-v8")]
+struct PreparedRefreshInFlight(Arc<DevRenderInner>);
+
+#[cfg(feature = "direct-v8")]
+impl PreparedRefreshInFlight {
+    fn enter(session: &DevRenderSession) -> Self {
+        session
+            .inner
+            .route_refreshes_in_flight
+            .fetch_add(1, Ordering::SeqCst);
+        Self(Arc::clone(&session.inner))
+    }
+}
+
+#[cfg(feature = "direct-v8")]
+impl Drop for PreparedRefreshInFlight {
+    fn drop(&mut self) {
+        self.0
+            .route_refreshes_in_flight
+            .fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -6979,8 +6974,10 @@ struct DevRenderInner {
     ssr_routes_published: std::sync::atomic::AtomicBool,
 
     /// Number of [`DevRenderSession::refresh_bundle_and_routes`] calls
-    /// running right now (issue #4783). Read only by the dev 404 diagnosis
-    /// so it can say a route refresh is in progress exactly when one is.
+    /// running right now (issue #4783), plus each prepared refresh not yet
+    /// adopted or dropped ([`PreparedRefreshInFlight`]). Read only by the dev
+    /// 404 diagnosis so it can say a route refresh is in progress exactly
+    /// when one is.
     route_refreshes_in_flight: std::sync::atomic::AtomicUsize,
 
     /// Set once the boot task's boot render returned (issue #4783). Until
@@ -7158,7 +7155,12 @@ impl DevRenderInner {
             .pending
     }
 
-    #[cfg(test)]
+    /// True from a discovery's `begin` until a pipeline terminal (commit or
+    /// Drop fallback) was attempted for it.
+    #[cfg_attr(
+        all(feature = "renderer-memory-observe", target_os = "linux"),
+        allow(dead_code)
+    )]
     fn discovery_publication_is_active(&self) -> bool {
         self.lock_discovery_publication("discovery.active_probe")
             .active
@@ -8395,14 +8397,39 @@ impl DevRenderSession {
         }
     }
 
-    /// Make the renderer see content or page files CREATED (issue #659) or
-    /// REMOVED (#4985) after dev-server boot. The discovery hook calls it
-    /// before the tick's plan reaches the asset pipeline, so the rebundle
-    /// runs outside the pipeline's tick/request exclusion.
+    /// The preparation half of the discovery refresh (#4992): make a
+    /// candidate renderer that sees content or page files CREATED (issue
+    /// #659) or REMOVED (#4985) after dev-server boot. The discovery hook
+    /// calls it before the tick's plan reaches the asset pipeline, so the
+    /// rebundle runs outside the pipeline's tick/request exclusion and
+    /// changes nothing live; [`PreparedDiscoveryRefresh::adopt`] publishes
+    /// the result inside the exclusion.
+    ///
+    /// A failed preparation is rejected here, where the discovery tick
+    /// reports it: nothing will adopt it, so this is the point that arms the
+    /// rejected-generation latch.
+    #[cfg(all(
+        feature = "direct-v8",
+        not(all(feature = "renderer-memory-observe", target_os = "linux"))
+    ))]
+    fn prepare_for_discovery(&self) -> Result<PreparedBundle> {
+        match self.prepare_bundle_and_routes() {
+            Ok(prepared) => Ok(prepared),
+            Err(error) => Err(self
+                .settle_refresh(Err(error))
+                .err()
+                .expect("a rejected refresh stays rejected")),
+        }
+    }
+
+    /// The renderer memory observation build's discovery refresh: the whole
+    /// refresh, host swap included, runs in the discovery hook before the
+    /// tick's plan reaches the asset pipeline. Its allocator records are
+    /// taken around one uninterrupted refresh, so it does not use the
+    /// prepare/adopt split of [`Self::prepare_for_discovery`].
     ///
     /// Thin gate over [`Self::refresh_bundle_and_routes`] — see there for
-    /// what the refresh does. Kept as a named entry point so the
-    /// discovery hook's intent stays explicit at the call site.
+    /// what the refresh does.
     ///
     /// Returns the changed source [`PageId`]s and the relative output paths
     /// that vanished from the global live route set. The caller is
@@ -8414,7 +8441,11 @@ impl DevRenderSession {
     /// still reports `renderer_reloaded = true` so the tick does not reload
     /// twice, but only the `Refreshed` arm below records a completed document
     /// boundary.
-    #[cfg(feature = "direct-v8")]
+    #[cfg(all(
+        feature = "direct-v8",
+        feature = "renderer-memory-observe",
+        target_os = "linux"
+    ))]
     fn discover_changes(
         &self,
         changed_paths: &[PathBuf],
@@ -8436,6 +8467,68 @@ impl DevRenderSession {
         }
     }
 
+    /// The preparation half of an edit tick's refresh (#4991), called by the
+    /// orchestrator's renderer preparer before the asset pipeline takes its
+    /// tick/request exclusion, so request-time renders keep answering
+    /// against the live host while the bundle is built.
+    ///
+    /// `None` means the read-only probe says the tick is a body-only content
+    /// edit: nothing is prepared, and the pipeline's reloader runs the real
+    /// admit under the exclusion ([`Self::refresh_for_edit_tick`]). If that
+    /// admit then refuses because the file changed in between, it rebundles
+    /// under the exclusion, as before.
+    ///
+    /// Otherwise — the probe refused, the tick is not content-only, or a
+    /// rejected generation is pending — the bundle and candidate are prepared
+    /// here and published by [`PreparedEditRefresh::adopt`].
+    #[cfg(feature = "direct-v8")]
+    #[cfg_attr(
+        all(feature = "renderer-memory-observe", target_os = "linux"),
+        allow(dead_code)
+    )]
+    fn prepare_for_edit_tick(
+        &self,
+        content_only: Option<&[PathBuf]>,
+    ) -> Option<PreparedEditRefresh> {
+        if let (Some(paths), Some(dev)) =
+            (content_only, crate::runtime_content::dev_snapshot_source())
+        {
+            let probed = if self.inner.generation_rejected_pending() {
+                Err("a rejected generation is pending recovery".to_string())
+            } else {
+                dev.probe_body_only_edits(paths)
+            };
+            match probed {
+                Ok(_) => return None,
+                Err(reason) => {
+                    if dev_timing_enabled() {
+                        eprintln!(
+                            "[zfb-timing] content-fast-path: rebundle=required reason={reason}"
+                        );
+                    }
+                }
+            }
+        }
+        if dev_timing_enabled() {
+            eprintln!("[zfb-timing] edit-prepare: start");
+        }
+        let in_flight = PreparedRefreshInFlight::enter(self);
+        let bundle = self.prepare_bundle_and_routes();
+        if dev_timing_enabled() {
+            let outcome = match &bundle {
+                Ok(PreparedBundle::Candidate(_)) => "candidate",
+                Ok(PreparedBundle::Skipped { .. }) => "skipped",
+                Err(_) => "failed",
+            };
+            eprintln!("[zfb-timing] edit-prepare: done outcome={outcome}");
+        }
+        Some(PreparedEditRefresh {
+            session: self.clone(),
+            bundle: Some(bundle),
+            _in_flight: in_flight,
+        })
+    }
+
     /// The per-tick reloader's entry point (#4902). A tick consisting only of
     /// in-place edits to static content documents whose metadata is
     /// unchanged needs no SSR rebundle: the host's `"dev"` content source
@@ -8445,6 +8538,12 @@ impl DevRenderSession {
     /// renderer. Anything else — an executable document before or after the
     /// edit, a metadata change, a failed content refresh, a pending rejected
     /// generation — takes [`Self::refresh_bundle_and_routes`].
+    ///
+    /// Since #4991 this is the fallback for a tick with no prepared refresh:
+    /// it runs under the asset pipeline's tick/request exclusion, which is
+    /// where the content baseline may be committed. A tick that needs a
+    /// bundle normally arrives with one from [`Self::prepare_for_edit_tick`]
+    /// and never reaches the rebundle below.
     #[cfg(feature = "direct-v8")]
     fn refresh_for_edit_tick(
         &self,
@@ -8503,8 +8602,10 @@ impl DevRenderSession {
     ///   render, so saves from in-place-writing editors (VS Code et al.)
     ///   never showed up. Rename-replace saves only worked by accident,
     ///   via the Created path above. `DevAssetPipeline::apply_tick` holds
-    ///   its tick/request exclusion across this call, so a render-on-request
-    ///   write waits until such a tick ends.
+    ///   its tick/request exclusion across this call, so it is only the
+    ///   fallback: an edit tick normally runs the two halves separately
+    ///   (#4991), [`Self::prepare_bundle_and_routes`] before the exclusion
+    ///   and [`Self::adopt_prepared_bundle`] inside it.
     ///
     /// Steps:
     /// 1. re-scan the router (cheap; picks up brand-new `pages/` files),
@@ -8559,6 +8660,17 @@ impl DevRenderSession {
                 Err(_) => BoundaryOutcome::Failed,
             });
         }
+        self.settle_refresh(unlatched)
+    }
+
+    /// Settle a refresh attempt once it has published or been rejected:
+    /// arm the rejected-generation latch on a failure, consume it on a
+    /// Phase-B skip, and recover it on a full refresh. A refresh prepared for
+    /// an edit tick (#4991) is settled only when the tick adopts it, so a
+    /// candidate that is never adopted touches neither the latch nor the
+    /// provenance log.
+    #[cfg(feature = "direct-v8")]
+    fn settle_refresh(&self, unlatched: Result<BundleRefresh>) -> Result<BundleRefresh> {
         let result = match unlatched {
             Err(error) => {
                 self.inner.arm_generation_rejected();
@@ -8616,6 +8728,32 @@ impl DevRenderSession {
         #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
         memory_refresh: Option<&mut renderer_memory::Refresh>,
     ) -> Result<BundleRefresh> {
+        let prepared = self.prepare_bundle_and_routes()?;
+        Ok(self.adopt_prepared_bundle(
+            prepared,
+            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
+            memory_refresh,
+        ))
+    }
+
+    /// Steps 1-3 of [`Self::refresh_bundle_and_routes`]: router scan, SSR
+    /// bundle, Phase-B skip-key computation, candidate host start and the
+    /// candidate route tables. Nothing live changes — the renderer slot, the
+    /// route tables, the skip key, the content baseline and the
+    /// rejected-generation latch are all left for
+    /// [`Self::adopt_prepared_bundle`] — so an edit tick (#4991) and the
+    /// discovery hook (#4992) run this before the asset pipeline takes its
+    /// tick/request exclusion.
+    ///
+    /// It does publish what the bundle read (linked-package snapshots,
+    /// content reads, module edges): those describe the source tree, not the
+    /// served renderer.
+    #[cfg(feature = "direct-v8")]
+    fn prepare_bundle_and_routes(&self) -> Result<PreparedBundle> {
+        #[cfg(test)]
+        if let Some(prepared) = refresh_test_seams::take_prepared_bundle() {
+            return prepared;
+        }
         #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
         renderer_memory::record_allocator(AllocatorPhase::Entry, None);
         let _in_flight = RouteRefreshInFlight::enter(&self.inner.route_refreshes_in_flight);
@@ -8795,25 +8933,12 @@ impl DevRenderSession {
                 "bundle skip: byte-identical bundle + unchanged route universe; \
                  skipping V8 host boot and paths() re-expansion"
             );
-            // Early return — the live host and route tables were left
-            // untouched. The skip key is already stored from the last
-            // successful tick; no update needed.
-            // The validated skip key confirms the retained page namespace.
-            // Re-add a byte-identical delete/recreate purged by the watcher.
-            let sources = self
-                .inner
-                .routes
-                .read()
-                .unwrap_or_else(|p| p.into_inner())
-                .page_sources
-                .clone();
-            self.publish_known_page_sources(&sources);
-            commit_content_baseline(content_baseline.as_ref(), &bundler_out);
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            if let Some(refresh) = memory_refresh {
-                refresh.finish(MemoryPhase::RefreshSkipped);
-            }
-            return Ok(BundleRefresh::Skipped);
+            // Early return — no candidate host is started. The skip key is
+            // already stored from the last successful tick; no update needed.
+            return Ok(PreparedBundle::Skipped {
+                content_baseline,
+                bundler_out: Box::new(bundler_out),
+            });
         }
 
         // Keep the skip key over the native bundler's real output. The
@@ -8846,7 +8971,8 @@ impl DevRenderSession {
         .map_err(anyhow::Error::from)
         .context("dev refresh: renderer start failed (previous renderer kept serving)")?;
         let p2_boot_ms = p2_boot_start.map(|t| t.elapsed().as_millis());
-        let candidate_renderer = Arc::new(Mutex::new(Some(started)));
+        let candidate = CandidateHost(Arc::new(Mutex::new(Some(started))));
+        let candidate_renderer = &candidate.0;
 
         // P3 — candidate route-table build (re-expands `paths()` through the
         //      private V8 host) with paths()-expansion sub-timing and this tick's
@@ -8871,7 +8997,7 @@ impl DevRenderSession {
                 &plan,
                 project_root,
                 &prerender_map,
-                &candidate_renderer,
+                candidate_renderer,
                 &mut paths_cache,
             )
         };
@@ -8886,7 +9012,7 @@ impl DevRenderSession {
             Err(error) => {
                 #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
                 renderer_memory::record_refresh(MemoryPhase::ValidationRejected);
-                shutdown_renderer_candidate(&candidate_renderer);
+                shutdown_renderer_candidate(candidate_renderer);
                 return Err(error).context(
                     "dev refresh: route-table rebuild failed (candidate discarded; previous renderer kept serving)",
                 );
@@ -8916,10 +9042,101 @@ impl DevRenderSession {
         renderer_memory::record_refresh(MemoryPhase::ValidationOk);
 
         // The candidate bundle and its entire route namespace are now valid.
+        // No fallible publication work remains after this point.
+        Ok(PreparedBundle::Candidate(Box::new(RefreshCandidate {
+            host: candidate,
+            snapshot_gen: candidate_snapshot_gen,
+            trace_token,
+            routes_by_source: new_routes_by_source,
+            ssr_routes: new_ssr_routes,
+            url_index: new_url_index,
+            page_sources: collect_page_sources(&router),
+            skip_key: new_skip_key,
+            content_baseline,
+            bundler_out,
+            browser_build_token: bundle_result.browser_build_token,
+            timing: tick_start.map(|start| RefreshTiming {
+                prepare_ms: start.elapsed().as_millis(),
+                p0_ms: p0_ms.unwrap_or(0),
+                p1_ms: p1_total_ms.unwrap_or(0),
+                p1_snapshot_ms: p1_snapshot_ms.unwrap_or(0),
+                p1_assemble_ms: p1_assemble_ms.unwrap_or(0),
+                p1_bundle_ms: p1_bundle_ms.unwrap_or(0),
+                p1b_ms: p1b_ms.unwrap_or(0),
+                p2_boot_ms: p2_boot_ms.unwrap_or(0),
+                p3_ms: p3_ms.unwrap_or(0),
+                p3_cache_hits,
+                p3_cache_misses,
+            }),
+        })))
+    }
+
+    /// Step 4 of [`Self::refresh_bundle_and_routes`]: publish a prepared
+    /// bundle. For a candidate: swap it into the live renderer slot, retire
+    /// the old host, swap the route tables, advance the claim generation and
+    /// commit the Phase-B skip key and the content baseline. For a Phase-B
+    /// skip: confirm the retained page namespace and commit the content
+    /// baseline. Infallible.
+    ///
+    /// An edit tick calls this inside the asset pipeline's tick/request
+    /// exclusion, after the client-script and island passes (#4991), so no
+    /// request-time write can land between the host swap and the
+    /// claim-generation bump, and the new host cannot serve before its
+    /// browser entries exist.
+    #[cfg(feature = "direct-v8")]
+    fn adopt_prepared_bundle(
+        &self,
+        prepared: PreparedBundle,
+        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
+        memory_refresh: Option<&mut renderer_memory::Refresh>,
+    ) -> BundleRefresh {
+        let _in_flight = RouteRefreshInFlight::enter(&self.inner.route_refreshes_in_flight);
+        let candidate = match prepared {
+            PreparedBundle::Skipped {
+                content_baseline,
+                bundler_out,
+            } => {
+                // The live host and route tables are left untouched.
+                // The validated skip key confirms the retained page namespace.
+                // Re-add a byte-identical delete/recreate purged by the watcher.
+                let sources = self
+                    .inner
+                    .routes
+                    .read()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .page_sources
+                    .clone();
+                self.publish_known_page_sources(&sources);
+                commit_content_baseline(content_baseline.as_ref(), &bundler_out);
+                #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
+                if let Some(refresh) = memory_refresh {
+                    refresh.finish(MemoryPhase::RefreshSkipped);
+                }
+                return BundleRefresh::Skipped;
+            }
+            PreparedBundle::Candidate(candidate) => *candidate,
+        };
+        let RefreshCandidate {
+            host,
+            snapshot_gen: candidate_snapshot_gen,
+            trace_token,
+            routes_by_source: new_routes_by_source,
+            ssr_routes: new_ssr_routes,
+            url_index: new_url_index,
+            page_sources: published_page_sources,
+            skip_key: new_skip_key,
+            content_baseline,
+            bundler_out,
+            browser_build_token,
+            timing,
+        } = candidate;
+        let adopt_start = timing.as_ref().map(|_| std::time::Instant::now());
+        let tick_start = adopt_start;
+
         // Adopt the host through the long-lived shared slot, then switch trace
-        // ownership and retire the previous worker. No fallible publication
-        // work remains after this point.
-        let started = candidate_renderer
+        // ownership and retire the previous worker.
+        let started = host
+            .0
             .lock()
             .unwrap_or_else(|p| p.into_inner())
             .take()
@@ -8972,6 +9189,10 @@ impl DevRenderSession {
         }
         let p2_shutdown_ms = p2_shutdown_start.map(|t| t.elapsed().as_millis());
 
+        // The new host is live and the claim generation has not moved yet.
+        #[cfg(test)]
+        refresh_test_seams::run_host_swap_gap();
+
         // P4 — diff + RwLock table swap + skip-key commit.
         // 4. Diff against the frozen table — see [`diff_route_tables`]
         //    for the exact semantics (issue #958: the `changed` set is
@@ -8982,7 +9203,6 @@ impl DevRenderSession {
             let old = self.inner.routes.read().unwrap_or_else(|p| p.into_inner());
             diff_route_tables(&old.routes_by_source, &new_routes_by_source)
         };
-        let published_page_sources = collect_page_sources(&router);
         {
             let mut tables = self.inner.routes.write().unwrap_or_else(|p| p.into_inner());
             tables.routes_by_source = new_routes_by_source;
@@ -9008,8 +9228,8 @@ impl DevRenderSession {
                 .browser_build_token
                 .lock()
                 .unwrap_or_else(|p| p.into_inner());
-            let changed = *published != bundle_result.browser_build_token;
-            *published = bundle_result.browser_build_token;
+            let changed = *published != browser_build_token;
+            *published = browser_build_token;
             changed
         };
         if browser_identity_changed {
@@ -9070,18 +9290,23 @@ impl DevRenderSession {
             ));
         }
 
-        // Print one stderr line per tick when ZFB_DEV_TIMING=1.
-        if let Some(tick_elapsed) = tick_start.map(|t| t.elapsed().as_millis()) {
-            let p0 = p0_ms.unwrap_or(0);
-            let p1 = p1_total_ms.unwrap_or(0);
-            let p1_snap = p1_snapshot_ms.unwrap_or(0);
-            let p1_asm = p1_assemble_ms.unwrap_or(0);
-            let p1_bnd = p1_bundle_ms.unwrap_or(0);
-            let p1b = p1b_ms.unwrap_or(0);
-            let p2b = p2_boot_ms.unwrap_or(0);
+        // Print one stderr line per tick when ZFB_DEV_TIMING=1. `tick` is the
+        // refresh's own work: the preparation plus this adoption, without
+        // whatever ran between the two on an edit tick.
+        if let (Some(timing), Some(adopt_start)) = (timing, adopt_start) {
+            let tick_elapsed = timing.prepare_ms + adopt_start.elapsed().as_millis();
+            let p0 = timing.p0_ms;
+            let p1 = timing.p1_ms;
+            let p1_snap = timing.p1_snapshot_ms;
+            let p1_asm = timing.p1_assemble_ms;
+            let p1_bnd = timing.p1_bundle_ms;
+            let p1b = timing.p1b_ms;
+            let p2b = timing.p2_boot_ms;
             let p2s = p2_swap_ms.unwrap_or(0);
             let p2d = p2_shutdown_ms.unwrap_or(0);
-            let p3 = p3_ms.unwrap_or(0);
+            let p3 = timing.p3_ms;
+            let p3_cache_hits = timing.p3_cache_hits;
+            let p3_cache_misses = timing.p3_cache_misses;
             let p4 = p4_ms.unwrap_or(0);
             eprintln!(
                 "[zfb-timing] tick={tick_elapsed}ms \
@@ -9098,10 +9323,10 @@ impl DevRenderSession {
         if let Some(refresh) = memory_refresh {
             refresh.finish(MemoryPhase::RefreshComplete);
         }
-        Ok(BundleRefresh::Refreshed {
+        BundleRefresh::Refreshed {
             changed,
             vanished: vanished_output_paths,
-        })
+        }
     }
 }
 
@@ -9165,6 +9390,153 @@ enum BundleRefresh {
         /// global live route set.
         vanished: Vec<std::path::PathBuf>,
     },
+}
+
+/// What [`DevRenderSession::prepare_bundle_and_routes`] built, waiting for
+/// [`DevRenderSession::adopt_prepared_bundle`]. Dropping it unadopted
+/// publishes nothing: a candidate's host is shut down by [`CandidateHost`],
+/// and the skip key, content baseline and route tables keep their last
+/// published values, so the next refresh bundles and compares against those.
+#[cfg(feature = "direct-v8")]
+enum PreparedBundle {
+    /// Phase-B skip (issue #940): the bundle and route universe match the
+    /// last published refresh, so no candidate host was started.
+    Skipped {
+        content_baseline: Option<std::sync::Arc<crate::runtime_content::Generation>>,
+        bundler_out: Box<BundlerOutput>,
+    },
+    /// A started candidate host whose whole route namespace validated.
+    Candidate(Box<RefreshCandidate>),
+}
+
+/// A validated, unpublished renderer generation.
+#[cfg(feature = "direct-v8")]
+struct RefreshCandidate {
+    host: CandidateHost,
+    snapshot_gen: Option<u64>,
+    trace_token: String,
+    routes_by_source: HashMap<PathBuf, Vec<DevRouteEntry>>,
+    ssr_routes: Vec<RouteUniverseEntry>,
+    url_index: HashMap<String, RouteUniverseEntry>,
+    page_sources: HashSet<PathBuf>,
+    skip_key: Option<[u8; 32]>,
+    content_baseline: Option<std::sync::Arc<crate::runtime_content::Generation>>,
+    bundler_out: BundlerOutput,
+    browser_build_token: Option<String>,
+    /// `Some` under `ZFB_DEV_TIMING=1`.
+    timing: Option<RefreshTiming>,
+}
+
+/// The preparation half's phase timings, carried to the adoption that prints
+/// the `[zfb-timing] tick=` line.
+#[cfg(feature = "direct-v8")]
+struct RefreshTiming {
+    prepare_ms: u128,
+    p0_ms: u128,
+    p1_ms: u128,
+    p1_snapshot_ms: u128,
+    p1_assemble_ms: u128,
+    p1_bundle_ms: u128,
+    p1b_ms: u128,
+    p2_boot_ms: u128,
+    p3_ms: u128,
+    p3_cache_hits: u64,
+    p3_cache_misses: u64,
+}
+
+/// A started host in its private candidate slot. Adoption takes the state
+/// out; dropping the slot with the state still inside shuts the host down.
+#[cfg(feature = "direct-v8")]
+struct CandidateHost(Arc<Mutex<Option<RendererState>>>);
+
+#[cfg(feature = "direct-v8")]
+impl Drop for CandidateHost {
+    fn drop(&mut self) {
+        shutdown_renderer_candidate(&self.0);
+    }
+}
+
+/// An edit tick's refresh between its two halves (#4991): prepared by
+/// [`DevRenderSession::prepare_for_edit_tick`] before the asset pipeline
+/// takes its tick/request exclusion, adopted by [`Self::adopt`] inside it. A
+/// preparation failure is carried here and reported by the adoption, which is
+/// also where it arms the rejected-generation latch — the point in the tick
+/// where the in-lock reload reported it.
+#[cfg(feature = "direct-v8")]
+struct PreparedEditRefresh {
+    session: DevRenderSession,
+    bundle: Option<Result<PreparedBundle>>,
+    _in_flight: PreparedRefreshInFlight,
+}
+
+#[cfg(feature = "direct-v8")]
+impl PreparedEditRefresh {
+    #[cfg_attr(
+        all(feature = "renderer-memory-observe", target_os = "linux"),
+        allow(dead_code)
+    )]
+    fn adopt(mut self) -> Result<BundleRefresh> {
+        let bundle = self
+            .bundle
+            .take()
+            .expect("a prepared edit refresh is adopted at most once");
+        let unlatched = bundle.map(|prepared| {
+            self.session.adopt_prepared_bundle(
+                prepared,
+                #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
+                None,
+            )
+        });
+        self.session.settle_refresh(unlatched)
+    }
+}
+
+#[cfg(feature = "direct-v8")]
+impl Drop for PreparedEditRefresh {
+    fn drop(&mut self) {
+        if self.bundle.is_some() && dev_timing_enabled() {
+            eprintln!("[zfb-timing] edit-prepare: dropped unadopted");
+        }
+    }
+}
+
+/// Test seams for a refresh driven without a bundler or a V8 host. Both are
+/// one-shot and belong to the thread that runs the tick.
+#[cfg(all(test, feature = "direct-v8"))]
+#[cfg_attr(
+    all(feature = "renderer-memory-observe", target_os = "linux"),
+    allow(dead_code)
+)]
+mod refresh_test_seams {
+    use super::PreparedBundle;
+    use anyhow::Result;
+    use std::cell::RefCell;
+
+    thread_local! {
+        static PREPARED: RefCell<Option<Result<PreparedBundle>>> = const { RefCell::new(None) };
+        static HOST_SWAP_GAP: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+    }
+
+    /// The next `prepare_bundle_and_routes` on this thread returns `prepared`.
+    pub(super) fn set_prepared_bundle(prepared: Result<PreparedBundle>) {
+        PREPARED.with(|slot| *slot.borrow_mut() = Some(prepared));
+    }
+
+    pub(super) fn take_prepared_bundle() -> Option<Result<PreparedBundle>> {
+        PREPARED.with(|slot| slot.borrow_mut().take())
+    }
+
+    /// `hook` runs in the next adoption on this thread, after the candidate
+    /// host replaced the live one and before the claim generation moves.
+    pub(super) fn set_host_swap_gap(hook: impl FnOnce() + 'static) {
+        HOST_SWAP_GAP.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
+    }
+
+    pub(super) fn run_host_swap_gap() {
+        if let Some(hook) = HOST_SWAP_GAP.with(|slot| slot.borrow_mut().take()) {
+            hook();
+        }
+    }
 }
 
 /// Tear down a renderer that never became live. Taking it out of the private
@@ -12968,15 +13340,135 @@ fn finish_failed_discovery_publication(
 
     if began_here {
         publication(DocumentPublicationEvent::AbortBeforeDocumentWrite);
+    }
+    release_discovery_publication(session, publication, began_here);
+}
+
+/// Close the session's side of a discovery publication that published
+/// nothing: forget the transaction this discovery opened, or release the
+/// request-deferral gate of an older sticky one it joined, then replay a
+/// request repair that was deferred to its terminal.
+#[cfg(feature = "direct-v8")]
+fn release_discovery_publication(
+    session: &DevRenderSession,
+    publication: &zfb_build::pipeline::dev::DocumentPublicationHook,
+    began_here: bool,
+) {
+    use zfb_build::pipeline::dev::DocumentPublicationEvent;
+
+    if began_here {
         session.inner.abort_discovery_publication();
     } else {
-        // This failed attempt adopted an older sticky recovery transaction.
-        // Keep that proof, but release the active request-deferral gate
-        // because no pipeline terminal will follow this discovery error.
+        // This attempt joined an older sticky recovery transaction. Keep
+        // that proof, but release the active request-deferral gate: no
+        // terminal of this discovery will follow.
         session.inner.finish_discovery_terminal_attempt();
     }
     if session.inner.take_discovery_lazy_repair() {
         publication(DocumentPublicationEvent::CommitLazyRepair);
+    }
+}
+
+/// A discovery refresh between its two halves (#4992): prepared by the
+/// discovery hook before the asset pipeline takes its tick/request exclusion,
+/// adopted by [`Self::adopt`] inside it, after the client-script and island
+/// passes. Until then the live host, the route tables, the claim generation,
+/// the live SSR route set, the known-content registry, the Phase-B skip key
+/// and the rejected-generation latch are all untouched.
+///
+/// Dropped unadopted — the tick failed before its reload point — it shuts
+/// the candidate host down and closes the discovery publication the hook
+/// opened, so the next tick starts from the previous revision.
+#[cfg(all(
+    feature = "direct-v8",
+    not(all(feature = "renderer-memory-observe", target_os = "linux"))
+))]
+struct PreparedDiscoveryRefresh {
+    session: DevRenderSession,
+    html_root: PathBuf,
+    publication: zfb_build::pipeline::dev::DocumentPublicationHook,
+    ssr_routes: Option<SsrRoutesHandle>,
+    known_content: zfb_build::KnownContentEntries,
+    /// The collection membership walked right after the bundle. Registered
+    /// only at adoption, so the registry keeps meaning "entries of the last
+    /// refresh that was published" (#1581).
+    collection_entries: Vec<PathBuf>,
+    began_here: bool,
+    /// `Some` until adopted.
+    bundle: Option<PreparedBundle>,
+    _in_flight: PreparedRefreshInFlight,
+}
+
+#[cfg(all(
+    feature = "direct-v8",
+    not(all(feature = "renderer-memory-observe", target_os = "linux"))
+))]
+impl PreparedDiscoveryRefresh {
+    /// Publish the refresh. The caller holds the tick/request exclusion, so
+    /// no request-time write can land between the host swap and the
+    /// claim-generation bump.
+    fn adopt(mut self) -> Result<RefreshOutcome> {
+        let bundle = self
+            .bundle
+            .take()
+            .expect("a prepared discovery refresh is adopted at most once");
+        let refreshed = self
+            .session
+            .settle_refresh(Ok(self.session.adopt_prepared_bundle(bundle)))
+            .context("discovery bundle refresh failed")?;
+        if matches!(refreshed, BundleRefresh::Refreshed { .. }) {
+            self.session.inner.note_discovery_document_boundary();
+        }
+        // This MUST be the re-walked membership, not the raw event paths.
+        // The watcher can report a created DIRECTORY (its children never
+        // surface as individual events), and the event paths also admit
+        // `pages/` and `content/` files that are not collection members.
+        //
+        // The walk runs after the bundle read its content baseline, snapshot
+        // and metadata index, so it can register a file created in between
+        // that the bundle lacks (#4994). Its `Created` event then normalizes
+        // to an edit, which is harmless: a `Modified` content path always
+        // needs an SSR reload, and the content fast path refuses it against
+        // the committed baseline (opened before the other reads, so it lacks
+        // the file too) with "collection metadata changed" and rebundles.
+        // Pinned by `dev_content_on_demand_e2e`'s
+        // `a_file_recreated_between_the_snapshot_and_the_membership_walk_is_published`.
+        self.known_content
+            .insert_many(std::mem::take(&mut self.collection_entries));
+        // Issue #807 — the live SSR route set moves with the tables, so a
+        // newly-created `prerender = false` page dispatches without a later
+        // edit.
+        Ok(published_refresh_outcome(
+            &self.session,
+            self.ssr_routes.as_ref(),
+            &self.html_root,
+            refreshed,
+        ))
+    }
+}
+
+#[cfg(all(
+    feature = "direct-v8",
+    not(all(feature = "renderer-memory-observe", target_os = "linux"))
+))]
+impl Drop for PreparedDiscoveryRefresh {
+    fn drop(&mut self) {
+        if self.bundle.is_none() {
+            return;
+        }
+        if dev_timing_enabled() {
+            eprintln!("[zfb-timing] discovery-prepare: dropped unadopted");
+        }
+        if self.session.inner.discovery_publication_is_active() {
+            // No pipeline terminal was attempted: the tick ended before the
+            // pipeline opened its transaction, so the `Begin` this discovery
+            // emitted is still unanswered.
+            finish_failed_discovery_publication(&self.session, &self.publication, self.began_here);
+        } else {
+            // The pipeline's Drop fallback already answered the server-side
+            // publication.
+            release_discovery_publication(&self.session, &self.publication, self.began_here);
+        }
     }
 }
 
@@ -12993,22 +13485,30 @@ fn finish_failed_discovery_publication(
 /// content-collection route, so we skip discovery for it and let the normal
 /// tick handle it.
 ///
-/// On a relevant change we delegate to
-/// [`DevRenderSession::discover_changes`] (re-bundle → swap in a fresh
-/// host → rebuild route tables). The hook runs before the orchestrator hands
-/// the plan to the asset pipeline, so this rebundle is outside the pipeline's
-/// tick/request exclusion: request-time renders keep answering against the
-/// live host while it runs, and the discovery publication state defers their
-/// repair commits. The render batch then drains the new worker's actual reads
-/// and reconciles the complete collection membership, giving a new entry both
+/// On a relevant change we prepare the refresh here
+/// ([`DevRenderSession::prepare_for_discovery`]: re-bundle, start and
+/// validate a candidate host, rebuild candidate route tables). The hook runs
+/// before the orchestrator hands the plan to the asset pipeline, so this
+/// rebundle is outside the pipeline's tick/request exclusion: request-time
+/// renders keep answering against the live host while it runs, and the
+/// discovery publication state defers their repair commits.
+///
+/// Nothing live changes here (#4992). The returned
+/// [`DiscoveryOutcome::prepared`] is adopted by the pipeline inside its
+/// exclusion, after the client-script and island passes
+/// ([`PreparedDiscoveryRefresh::adopt`]): host swap, route tables, claim
+/// generation, live SSR route set (#807), known-content registration (#1581),
+/// skip key and latch. So a request rendered by the previous host can no
+/// longer write after the swap, and the new host cannot serve before its
+/// browser entries exist. The changed route sources and the vanished outputs
+/// (issue #804 P2) reach the tick through the adoption's
+/// [`RefreshOutcome`], as they do for an edit tick; the tick bundles exactly
+/// once. The render batch then drains the new worker's actual reads and
+/// reconciles the complete collection membership, giving a new entry both
 /// its direct and aggregate consumer edges.
 ///
-/// The returned [`DiscoveryOutcome`] reports `renderer_reloaded: true`
-/// whenever the refresh ran, so the pipeline's per-tick
-/// `reload_renderer` is skipped and the tick bundles exactly once.
-/// Any routes that vanished during the rebuild (a removed entry's routes
-/// included) are propagated in `vanished_output_paths` so the pipeline can
-/// prune their HTML files (issue #804 P2).
+/// The renderer memory observation build keeps the previous shape instead:
+/// the whole refresh, host swap included, runs in the hook.
 ///
 /// `direct-v8`-gated: discovery needs the embedded V8 host.
 #[cfg(feature = "direct-v8")]
@@ -13016,10 +13516,11 @@ fn make_discovery_hook(
     session: DevRenderSession,
     html_root: PathBuf,
     publication: zfb_build::pipeline::dev::DocumentPublicationHook,
-    // Issue #807 — the live SSR routes handle. The discovery refresh marks
-    // the renderer fresh, so the pipeline skips `reload_renderer`; we must
-    // rewrite the handle HERE or a newly-created `prerender = false` route
-    // 404s until a later edit. `None` when the project has no SSR.
+    // Issue #807 — the live SSR routes handle. The pipeline's
+    // `reload_renderer` does not run for a discovery tick, so the adoption
+    // of the discovery refresh rewrites the handle, or a newly-created
+    // `prerender = false` route 404s until a later edit. `None` when the
+    // project has no SSR.
     ssr_routes: Option<SsrRoutesHandle>,
     // Issue #1581 — the session-live known-content registry. A file that
     // discovery ACCEPTS becomes an already-known entry, so a later in-place
@@ -13060,74 +13561,134 @@ fn make_discovery_hook(
             return Ok(DiscoveryOutcome::default());
         }
 
-        // Discovery mutates the live renderer before the orchestrator has a
-        // plan to hand to the pipeline, so it owns the publication Begin. The
-        // sticky session probe lets the later apply adopt this exact
-        // transaction (and keeps it open across downstream failures).
+        // Discovery owns the publication Begin: it is opened before the
+        // bundle, so a request repair that lands while the bundle runs is
+        // deferred to this tick's terminal. The sticky session probe lets
+        // the later apply join this exact transaction (and keeps it open
+        // across downstream failures once the refresh has been published).
         let began_here = session.inner.begin_discovery_publication();
         if began_here {
             publication(zfb_build::pipeline::dev::DocumentPublicationEvent::Begin);
         }
-        let (changed, vanished_rel) = match session.discover_changes(&relevant) {
-            Ok(result) => result,
-            Err(error) => {
-                // Renderer refresh is candidate-first: every surfaced error
-                // precedes live renderer/route mutation. Only the invocation
-                // that opened this transaction may restore the prior ready
-                // snapshot; an older sticky transaction must remain pending.
-                finish_failed_discovery_publication(&session, &publication, began_here);
-                return Err(error);
-            }
-        };
+        refresh_for_discovery(
+            &session,
+            &html_root,
+            &publication,
+            ssr_routes.as_ref(),
+            &known_content,
+            &relevant,
+            began_here,
+        )
+    })
+}
 
-        // #1581 — discovery succeeded, so re-derive the collection membership
-        // and register it. Registering here (and NOT at the top of the
-        // closure) keeps the registry meaning "entries of the last SUCCESSFUL
-        // collection walk": a `discover_changes` that fails returns early
-        // above and leaves the registry untouched, so the next tick still
-        // treats the file as new.
-        //
-        // This MUST re-walk rather than insert the raw event paths in
-        // `relevant`. The watcher can report a created DIRECTORY (its children
-        // never surface as individual events), in which case `relevant` holds
-        // only the directory — registering that would leave every entry
-        // beneath it unknown, so the next FSEvents-coalesced `Created` for one
-        // of those children would be mistaken for a new file all over again.
-        // `relevant` is also broader than the collection (it admits `pages/`
-        // and `content/` paths that are not collection members at all); the
-        // membership walk is the authoritative set.
-        known_content.insert_many(collect_collection_entries(
-            &session.inner.rebuild_inputs.cfg,
-            &session.inner.collection_roots,
-        ));
-
-        // Issue #807 — the discovery refresh swapped in a fresh V8 host and
-        // rebuilt the route tables, but it reports `renderer_reloaded: true`,
-        // so the pipeline will SKIP `reload_renderer` for this tick. That
-        // closure is the only OTHER place the live SSR route set is rewritten,
-        // so without this call a newly-created `prerender = false` page never
-        // reaches the request dispatcher and 404s until a later edit. Rewrite
-        // the handle here via the same `make_ssr_route_set` path.
-        if let Some(handle) = &ssr_routes {
-            refresh_live_ssr_routes(&session, handle);
+/// The discovery hook's refresh (#4992): bundle and validate a candidate
+/// here, outside the tick/request exclusion, and hand its adoption to the
+/// pipeline. Nothing live changes in this function.
+#[cfg(all(
+    feature = "direct-v8",
+    not(all(feature = "renderer-memory-observe", target_os = "linux"))
+))]
+fn refresh_for_discovery(
+    session: &DevRenderSession,
+    html_root: &Path,
+    publication: &zfb_build::pipeline::dev::DocumentPublicationHook,
+    ssr_routes: Option<&SsrRoutesHandle>,
+    known_content: &zfb_build::KnownContentEntries,
+    // Only the in-hook refresh of the renderer memory observation build
+    // reports per-path results.
+    _relevant: &[PathBuf],
+    began_here: bool,
+) -> Result<DiscoveryOutcome> {
+    let in_flight = PreparedRefreshInFlight::enter(session);
+    let bundle = match session.prepare_for_discovery() {
+        Ok(bundle) => bundle,
+        Err(error) => {
+            // Nothing was prepared, so nothing will reach the pipeline. Only
+            // the invocation that opened this transaction may restore the
+            // prior ready snapshot; an older sticky transaction must remain
+            // pending.
+            finish_failed_discovery_publication(session, publication, began_here);
+            return Err(error);
         }
+    };
+    let prepared = PreparedDiscoveryRefresh {
+        session: session.clone(),
+        html_root: html_root.to_path_buf(),
+        publication: Arc::clone(publication),
+        ssr_routes: ssr_routes.cloned(),
+        known_content: known_content.clone(),
+        collection_entries: collect_session_collection_entries(session),
+        began_here,
+        bundle: Some(bundle),
+        _in_flight: in_flight,
+    };
+    Ok(DiscoveryOutcome {
+        prepared: Some(zfb_build::PreparedRefresh::new(move || prepared.adopt())),
+        ..DiscoveryOutcome::default()
+    })
+}
 
-        // Content edges are reconciled from actual worker reads after this
-        // tick's render batch. Do not infer them from raw watcher paths here:
-        // a create can add a collection member for every aggregate reader,
-        // while an arbitrary `pages/` create may not be content at all.
-        // Map relative vanished output paths to absolute dist paths so the
-        // orchestrator can forward them to the pipeline's prune loop.
-        let vanished_abs: Vec<PathBuf> = vanished_rel
-            .into_iter()
-            .map(|rel| html_root.join(rel))
-            .collect();
+/// The renderer memory observation build's discovery refresh: the whole
+/// refresh runs here, host swap included, and the pipeline receives a
+/// `renderer_fresh` plan. See [`DevRenderSession::discover_changes`].
+#[cfg(all(
+    feature = "direct-v8",
+    feature = "renderer-memory-observe",
+    target_os = "linux"
+))]
+fn refresh_for_discovery(
+    session: &DevRenderSession,
+    html_root: &Path,
+    publication: &zfb_build::pipeline::dev::DocumentPublicationHook,
+    ssr_routes: Option<&SsrRoutesHandle>,
+    known_content: &zfb_build::KnownContentEntries,
+    relevant: &[PathBuf],
+    began_here: bool,
+) -> Result<DiscoveryOutcome> {
+    let (changed, vanished_rel) = match session.discover_changes(relevant) {
+        Ok(result) => result,
+        Err(error) => {
+            // Renderer refresh is candidate-first: every surfaced error
+            // precedes live renderer/route mutation. Only the invocation
+            // that opened this transaction may restore the prior ready
+            // snapshot; an older sticky transaction must remain pending.
+            finish_failed_discovery_publication(session, publication, began_here);
+            return Err(error);
+        }
+    };
 
-        Ok(DiscoveryOutcome {
-            pages: changed,
-            renderer_reloaded: true,
-            vanished_output_paths: vanished_abs,
-        })
+    // #1581 — discovery succeeded, so re-derive the collection membership
+    // and register it. Registering only here keeps the registry meaning
+    // "entries of the last SUCCESSFUL collection walk". This MUST re-walk
+    // rather than insert the raw event paths: the watcher can report a
+    // created DIRECTORY whose children never surface as individual events,
+    // and `relevant` also admits `pages/` and `content/` paths that are not
+    // collection members at all.
+    known_content.insert_many(collect_collection_entries(
+        &session.inner.rebuild_inputs.cfg,
+        &session.inner.collection_roots,
+    ));
+
+    // Issue #807 — this refresh reports `renderer_reloaded: true`, so the
+    // pipeline skips `reload_renderer`, the only other place the live SSR
+    // route set is rewritten.
+    if let Some(handle) = ssr_routes {
+        refresh_live_ssr_routes(session, handle);
+    }
+
+    // Map relative vanished output paths to absolute dist paths so the
+    // orchestrator can forward them to the pipeline's prune loop.
+    let vanished_abs: Vec<PathBuf> = vanished_rel
+        .into_iter()
+        .map(|rel| html_root.join(rel))
+        .collect();
+
+    Ok(DiscoveryOutcome {
+        pages: changed,
+        renderer_reloaded: true,
+        vanished_output_paths: vanished_abs,
+        prepared: None,
     })
 }
 
@@ -13199,19 +13760,167 @@ fn make_ssr_route_set(
     Some(SsrRouteSet::new(records, dispatcher).with_prerendered_outputs(outputs))
 }
 
+/// #4902 — the orchestrator's strict gate: the whole tick was in-place
+/// `Modified` edits of content files. `Some` hands those paths to the
+/// content fast path.
+#[cfg(feature = "direct-v8")]
+fn edit_tick_content_only(plan: &zfb_build::RebuildPlan) -> Option<&[PathBuf]> {
+    plan.content_narrowing
+        .as_ref()
+        .filter(|n| n.fan_out_safe)
+        .map(|n| n.changed_content.as_slice())
+}
+
+/// Turn a refresh published inside a tick into what the dev pipeline
+/// consumes. Shared by the in-lock reloader, the adoption of an edit tick's
+/// prepared refresh (#4991) and the adoption of a discovery refresh (#4992),
+/// so all three report the same outcome for the same refresh.
+#[cfg(feature = "direct-v8")]
+fn published_refresh_outcome(
+    session: &DevRenderSession,
+    ssr_routes: Option<&SsrRoutesHandle>,
+    html_root: &Path,
+    refreshed: BundleRefresh,
+) -> RefreshOutcome {
+    let (changed, vanished_rel) = match refreshed {
+        // Phase-B skip (issue #940): the live host, route tables, and SSR
+        // route set were all left untouched — report `Skipped` so
+        // DevAssetPipeline skips the route-vanished prune (issue #956).
+        BundleRefresh::Skipped => return RefreshOutcome::Skipped,
+        BundleRefresh::Refreshed { changed, vanished } => (changed, vanished),
+    };
+    if !changed.is_empty() {
+        tracing::debug!(count = changed.len(), "tick refresh changed route sets");
+    }
+    // Issue #807 — update the live SSR route set so newly-added or removed
+    // `prerender = false` routes are visible to the request dispatcher on
+    // the next request, without a dev-server restart.
+    if let Some(handle) = ssr_routes {
+        refresh_live_ssr_routes(session, handle);
+    }
+    // Convert relative vanished output paths to absolute dist paths so
+    // DevAssetPipeline can delete them directly.
+    let vanished_abs: Vec<std::path::PathBuf> = vanished_rel
+        .into_iter()
+        .map(|rel| html_root.join(rel))
+        .collect();
+    if !vanished_abs.is_empty() {
+        tracing::debug!(
+            count = vanished_abs.len(),
+            "tick refresh found globally-vanished routes"
+        );
+    }
+    // Issue #958 — propagate the refresh's changed-source set instead of
+    // dropping it: a non-empty set means the route structure moved this
+    // tick, so the dev pipeline must disable content narrowing (fallback
+    // G5).
+    RefreshOutcome::Refreshed {
+        vanished: vanished_abs,
+        changed_sources: changed,
+    }
+}
+
+/// Build the orchestrator's edit-tick renderer preparer (#4991): the bundle
+/// and candidate host are prepared when the orchestrator calls it, before the
+/// asset pipeline's tick/request exclusion, and the returned value's adoption
+/// publishes them inside it.
+#[cfg(all(
+    feature = "direct-v8",
+    not(all(feature = "renderer-memory-observe", target_os = "linux"))
+))]
+fn make_renderer_preparer(
+    session: DevRenderSession,
+    html_root: PathBuf,
+    ssr_routes: Option<SsrRoutesHandle>,
+    known_content: zfb_build::KnownContentEntries,
+) -> zfb_build::RendererPreparer {
+    Arc::new(move |plan: &zfb_build::RebuildPlan| {
+        let prepared = session.prepare_for_edit_tick(edit_tick_content_only(plan))?;
+        // Walked after the bundle, like the discovery refresh's membership,
+        // and registered only if the adoption publishes.
+        let collection_entries = collect_session_collection_entries(&session);
+        let session = session.clone();
+        let html_root = html_root.clone();
+        let ssr_routes = ssr_routes.clone();
+        let known_content = known_content.clone();
+        Some(zfb_build::PreparedRefresh::new(move || {
+            let refreshed = prepared
+                .adopt()
+                .context("edit-tick bundle refresh failed")?;
+            if matches!(refreshed, BundleRefresh::Refreshed { .. }) {
+                known_content.insert_many(collection_entries);
+            }
+            Ok(published_refresh_outcome(
+                &session,
+                ssr_routes.as_ref(),
+                &html_root,
+                refreshed,
+            ))
+        }))
+    })
+}
+
+/// The per-tick `BuildContext::reload_renderer`: the in-lock refresh of an
+/// edit tick that arrives with no prepared refresh. See
+/// [`DevRenderSession::refresh_for_edit_tick`].
+#[cfg(feature = "direct-v8")]
+fn make_renderer_reloader(
+    session: DevRenderSession,
+    html_root: PathBuf,
+    ssr_routes: Option<SsrRoutesHandle>,
+    known_content: zfb_build::KnownContentEntries,
+) -> RendererReloader {
+    Arc::new(move |plan: &zfb_build::RebuildPlan| {
+        let refreshed = session
+            .refresh_for_edit_tick(
+                edit_tick_content_only(plan),
+                // DevAssetPipeline::apply_tick holds its write
+                // exclusion across this callback and the return.
+                #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
+                AllocatorContext::PublicationLocked,
+            )
+            .context("edit-tick bundle refresh failed")?;
+        if matches!(refreshed, BundleRefresh::Refreshed { .. }) {
+            known_content.insert_many(collect_session_collection_entries(&session));
+        }
+        Ok(published_refresh_outcome(
+            &session,
+            ssr_routes.as_ref(),
+            &html_root,
+            refreshed,
+        ))
+    }) as RendererReloader
+}
+
+/// The session's collection membership, for the known-content registry
+/// (#1581) to take when a refresh publishes. Every publishing refresh
+/// registers it, not only discovery's: a discovery tick that fails before
+/// its adoption (#4992) leaves its created entries to the refresh that
+/// later publishes them, which the failed-tick carry (#4993) routes through
+/// the edit refresh. Walked after the bundle, so it can register a file
+/// created in between that the bundle lacks; that is harmless for the
+/// reason given at `PreparedDiscoveryRefresh::adopt` (#4994).
+#[cfg(feature = "direct-v8")]
+fn collect_session_collection_entries(session: &DevRenderSession) -> Vec<PathBuf> {
+    collect_collection_entries(
+        &session.inner.rebuild_inputs.cfg,
+        &session.inner.collection_roots,
+    )
+}
+
 /// Rewrite the live [`SsrRoutesHandle`] from the dev session's CURRENT SSR
 /// patterns (issue #807). Builds a fresh dispatcher over the session's
 /// renderer handle and a fresh [`SsrRouteSet`] via [`make_ssr_route_set`],
 /// then swaps it into the `RwLock`.
 ///
-/// Shared by BOTH refresh seams so they stay in lock-step:
-/// - the per-tick `reload_renderer` (in-place EDIT ticks), and
-/// - the watch-ADD discovery hook (`make_discovery_hook`).
+/// Shared by every refresh seam so they stay in lock-step:
+/// - the per-tick `reload_renderer` and the adoption of an edit tick's
+///   prepared refresh (in-place EDIT ticks), and
+/// - the watch-ADD discovery refresh (`make_discovery_hook`).
 ///
-/// Without the discovery-hook call site, a newly-created `prerender = false`
-/// page 404s until a later edit: the discovery refresh marks the renderer
-/// fresh, so the pipeline skips `reload_renderer` and the live handle is
-/// never updated for that tick.
+/// Without the discovery call site, a newly-created `prerender = false`
+/// page 404s until a later edit: `reload_renderer` does not run for a
+/// discovery tick, so the live handle would never be updated for it.
 #[cfg(feature = "direct-v8")]
 fn refresh_live_ssr_routes(session: &DevRenderSession, handle: &SsrRoutesHandle) {
     let fresh_dispatcher = {
@@ -16633,6 +17342,45 @@ mod tests {
         assert!(
             registry.is_ssr_module_dependency(&in_root),
             "a failed refresh keeps the last good set"
+        );
+    }
+
+    /// #4991 — a bundle that fails while an edit tick prepares it is reported
+    /// by the adoption, and only the adoption arms the rejected-generation
+    /// latch: a prepared refresh the tick never adopts leaves it alone.
+    #[cfg(feature = "direct-v8")]
+    #[test]
+    fn a_failed_edit_preparation_arms_the_latch_only_when_adopted_4991() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let (project, _) = ssr_dep_fixture(&root);
+        std::fs::write(
+            project.join("pages/index.tsx"),
+            "import missing from '@missing/refresh-fixture';\nexport default function Broken() { return missing; }\n",
+        )
+        .unwrap();
+        let session = ssr_dep_session(&project, Vec::new());
+
+        let dropped = session
+            .prepare_for_edit_tick(None)
+            .expect("a tick that is not content-only prepares");
+        assert!(matches!(dropped.bundle, Some(Err(_))));
+        drop(dropped);
+        assert!(
+            !session.inner.generation_rejected_pending(),
+            "an unadopted preparation must not arm the latch"
+        );
+
+        let Err(err) = session.prepare_for_edit_tick(None).unwrap().adopt() else {
+            panic!("the broken page must fail the adoption");
+        };
+        assert!(
+            format!("{err:#}").contains("re-bundle failed"),
+            "the adoption reports the preparation's failure, got: {err:#}"
+        );
+        assert!(
+            session.inner.generation_rejected_pending(),
+            "the adoption arms the latch"
         );
     }
 
@@ -23292,6 +24040,614 @@ mod tests {
             node_modules_staging_stats: Default::default(),
             content_executable_entries: Default::default(),
             module_inputs: Default::default(),
+        }
+    }
+
+    /// #4992 — the host-swap orderings of the discovery refresh, driven
+    /// through the real discovery hook, orchestrator tick and dev pipeline.
+    /// The bundle is a queued candidate over stub hosts, so no bundler or V8
+    /// host is involved.
+    #[cfg(all(
+        feature = "direct-v8",
+        not(all(feature = "renderer-memory-observe", target_os = "linux"))
+    ))]
+    mod discovery_swap_order_4992 {
+        use super::*;
+        use crate::lazy_render_adapter::{
+            before_guarded_write_seam, LazyRenderAdapter, LazyRenderOutcome,
+        };
+        use std::cell::{Cell, RefCell};
+        use std::rc::Rc;
+        use std::sync::atomic::AtomicUsize;
+        use std::sync::mpsc;
+        use zfb_build::pipeline::dev::{DocumentPublicationEvent, EntryPublicationKind};
+        use zfb_build::renderer::{start, Backend, HttpResponseLike, RendererStartInput};
+        use zfb_watcher::ChangeKind;
+
+        const INDEX: &str = "index.html";
+
+        fn stub_host(body: &'static str, hits: &Arc<AtomicUsize>) -> RendererState {
+            let hits = Arc::clone(hits);
+            start(RendererStartInput {
+                // Ignored by `Backend::Stub` (no bundle is loaded).
+                bundle_path: PathBuf::from("stub-bundle.mjs"),
+                sourcemap_path: PathBuf::from("stub-bundle.mjs.map"),
+                backend: Backend::Stub {
+                    handler: Arc::new(move |_url| {
+                        hits.fetch_add(1, Ordering::SeqCst);
+                        HttpResponseLike {
+                            status: 200,
+                            content_type: "text/html; charset=utf-8".into(),
+                            headers: Vec::new(),
+                            body: format!("<html><body>{body}</body></html>").into_bytes(),
+                        }
+                    }),
+                },
+                request_timeout: None,
+            })
+            .expect("stub renderer must start")
+        }
+
+        /// A lazy session serving `/` from the "old-host" stub, the real
+        /// discovery hook over it, and an orchestrator driving a real
+        /// `DevAssetPipeline` that shares its exclusion with `writer`.
+        struct Rig {
+            _tmp: tempfile::TempDir,
+            root: PathBuf,
+            html_root: PathBuf,
+            session: DevRenderSession,
+            writer: zfb_build::pipeline::RequestWriter,
+            orch: BuildOrchestrator<DevAssetPipeline>,
+            discover: zfb_build::DiscoveryHook,
+            /// The registry the discovery hook and the edit preparer
+            /// register the `docs` collection's membership into.
+            known_content: zfb_build::KnownContentEntries,
+            /// Every publication event, from the hook and the pipeline.
+            events: Arc<Mutex<Vec<DocumentPublicationEvent>>>,
+            old_hits: Arc<AtomicUsize>,
+            new_hits: Arc<AtomicUsize>,
+        }
+
+        fn rig(policy: zfb_build::GranularityPolicy) -> Rig {
+            let tmp = tempfile::tempdir().unwrap();
+            let root = tmp.path().canonicalize().unwrap();
+            let html_root = root.join(".zfb-build/dev-pages");
+            std::fs::create_dir_all(&html_root).unwrap();
+            let old_hits = Arc::new(AtomicUsize::new(0));
+            let mut session = stub_session_for_adapter_tests(
+                root.clone(),
+                vec![(
+                    PathBuf::from("pages/index.tsx"),
+                    vec![RouteUniverseEntry {
+                        url_path: "/".into(),
+                        output_path: PathBuf::from(INDEX),
+                        route_key: "/".into(),
+                        static_html: false,
+                        source_path: None,
+                    }],
+                )],
+                Arc::new(Mutex::new(Some(stub_host("old-host", &old_hits)))),
+                true,
+            );
+            {
+                // One `docs` collection under `content/docs`, the directory
+                // the creation tick writes its entry into.
+                let inner = Arc::get_mut(&mut session.inner).expect("not shared yet");
+                inner.rebuild_inputs.cfg.collections = vec![config::CollectionDef {
+                    name: "docs".into(),
+                    path: PathBuf::from("content/docs"),
+                    schema: None,
+                    include: None,
+                    exclude: None,
+                    id_strip_suffix: None,
+                    allow_outside_root: false,
+                    lifetime: Default::default(),
+                }];
+                inner.collection_roots = vec![root.join("content/docs")];
+            }
+            let known_content = zfb_build::KnownContentEntries::default();
+            let events = Arc::new(Mutex::new(Vec::new()));
+            let publication: zfb_build::pipeline::dev::DocumentPublicationHook = Arc::new({
+                let events = Arc::clone(&events);
+                move |event| events.lock().unwrap().push(event)
+            });
+            // The same session probes `zfb dev` wires into its pipeline.
+            let probe = |read: fn(&DevRenderInner) -> bool| {
+                let session = session.clone();
+                Arc::new(move || read(&session.inner)) as Arc<dyn Fn() -> bool + Send + Sync>
+            };
+            let act = |write: fn(&DevRenderInner)| {
+                let session = session.clone();
+                Arc::new(move || write(&session.inner)) as Arc<dyn Fn() + Send + Sync>
+            };
+            let pipeline = DevAssetPipeline::new()
+                .with_discovery_publication_probes(
+                    probe(DevRenderInner::discovery_publication_is_pending),
+                    probe(DevRenderInner::discovery_document_boundary_is_pending),
+                    probe(DevRenderInner::discovery_lazy_repair_is_pending),
+                    act(DevRenderInner::finish_discovery_terminal_attempt),
+                    act(DevRenderInner::resolve_discovery_publication),
+                )
+                .with_document_publication_hook(Arc::clone(&publication));
+            let writer = pipeline.request_writer();
+            let orch = BuildOrchestrator::new(
+                OrchestratorConfig::new(
+                    &root,
+                    vec![PathBuf::from("pages"), PathBuf::from("content")],
+                )
+                .with_policy(policy)
+                .with_renderer_preparer(make_renderer_preparer(
+                    session.clone(),
+                    html_root.clone(),
+                    None,
+                    known_content.clone(),
+                )),
+                Arc::new(Mutex::new(DependencyGraph::new())),
+                pipeline,
+            );
+            let discover = make_discovery_hook(
+                session.clone(),
+                html_root.clone(),
+                publication,
+                None,
+                known_content.clone(),
+            );
+            Rig {
+                _tmp: tmp,
+                root,
+                html_root,
+                session,
+                writer,
+                orch,
+                discover,
+                known_content,
+                events,
+                old_hits,
+                new_hits: Arc::new(AtomicUsize::new(0)),
+            }
+        }
+
+        impl Rig {
+            /// Queue what the tick's refresh prepares on this thread: the
+            /// "new-host" stub over the unchanged route tables, so the
+            /// tick's page selection stays empty.
+            fn queue_candidate(&self) {
+                self.queue_candidate_with(None);
+            }
+
+            /// [`Self::queue_candidate`], optionally with one more route
+            /// source in the candidate's tables: the adoption then reports
+            /// that source as changed and the tick renders it.
+            fn queue_candidate_with(&self, added: Option<(&str, &str)>) {
+                let (mut routes_by_source, mut page_sources) = {
+                    let tables = self.session.inner.routes.read().unwrap();
+                    (tables.routes_by_source.clone(), tables.page_sources.clone())
+                };
+                if let Some((source, url)) = added {
+                    let source = PathBuf::from(source);
+                    routes_by_source.insert(
+                        source.clone(),
+                        vec![DevRouteEntry {
+                            entry: RouteUniverseEntry {
+                                url_path: url.into(),
+                                output_path: PathBuf::from(url.trim_matches('/')).join(INDEX),
+                                route_key: url.into(),
+                                static_html: false,
+                                source_path: None,
+                            },
+                            params: None,
+                        }],
+                    );
+                    page_sources.insert(source);
+                }
+                let url_index = build_url_index(&routes_by_source);
+                refresh_test_seams::set_prepared_bundle(Ok(PreparedBundle::Candidate(Box::new(
+                    RefreshCandidate {
+                        host: CandidateHost(Arc::new(Mutex::new(Some(stub_host(
+                            "new-host",
+                            &self.new_hits,
+                        ))))),
+                        snapshot_gen: None,
+                        trace_token: String::new(),
+                        routes_by_source,
+                        ssr_routes: Vec::new(),
+                        url_index,
+                        page_sources,
+                        skip_key: None,
+                        content_baseline: None,
+                        bundler_out: make_bundler_out(self.root.join("bundle.js")),
+                        browser_build_token: None,
+                        timing: None,
+                    },
+                ))));
+            }
+
+            fn adapter(&self) -> LazyRenderAdapter {
+                LazyRenderAdapter::new(
+                    self.session.clone(),
+                    self.writer.clone(),
+                    self.html_root.clone(),
+                    InjectedRouteSet::default(),
+                )
+            }
+
+            fn ctx(&self, run_islands: Option<zfb_build::IslandsRunner>) -> BuildContext {
+                BuildContext {
+                    dist_root: self.html_root.clone(),
+                    render_pages: Arc::new(|_, _| Ok(Vec::new())),
+                    run_css: None,
+                    run_islands,
+                    run_client_scripts: None,
+                    reload_renderer: None,
+                }
+            }
+
+            /// One watcher tick for a content file created after boot.
+            fn creation_tick(&self, ctx: &BuildContext) -> Result<Option<BuildOutcome>> {
+                let created = self.root.join("content/docs/e.md");
+                std::fs::create_dir_all(created.parent().unwrap()).unwrap();
+                std::fs::write(&created, "---\ntitle: Echo\n---\n").unwrap();
+                self.orch.tick_with_kinds(
+                    vec![(created, ChangeKind::Created)],
+                    ctx,
+                    Some(&self.discover),
+                )
+            }
+
+            fn index_body(&self) -> String {
+                std::fs::read_to_string(self.html_root.join(INDEX)).unwrap_or_default()
+            }
+
+            fn events(&self) -> Vec<DocumentPublicationEvent> {
+                self.events.lock().unwrap().clone()
+            }
+
+            /// `(pending, active, document boundary pending)` of the
+            /// session's discovery publication.
+            fn discovery_state(&self) -> (bool, bool, bool) {
+                let inner = &self.session.inner;
+                (
+                    inner.discovery_publication_is_pending(),
+                    inner.discovery_publication_is_active(),
+                    inner.discovery_document_boundary_is_pending(),
+                )
+            }
+        }
+
+        /// Ordering 1. A cold route the tick does not select is rendered on
+        /// request by the previous host; the tick then replaces the host.
+        /// The request's bytes must not be written and marked fresh after
+        /// that replacement: whenever the route is fresh once the tick is
+        /// done, its bytes come from the new host.
+        #[test]
+        fn a_request_rendered_by_the_previous_host_is_not_kept_fresh_across_the_swap() {
+            let rig = rig(zfb_build::GranularityPolicy::default());
+            rig.session.mark_routes_stale([PathBuf::from(INDEX)]);
+
+            // The request renders on the previous host, releases the
+            // renderer mutex, and stops before its guarded write.
+            let (rendered_tx, rendered_rx) = mpsc::channel::<()>();
+            let (write_tx, write_rx) = mpsc::channel::<()>();
+            let (done_tx, done_rx) = mpsc::channel::<LazyRenderOutcome>();
+            let request = {
+                let adapter = rig.adapter();
+                std::thread::spawn(move || {
+                    before_guarded_write_seam::arm(move || {
+                        rendered_tx.send(()).unwrap();
+                        write_rx.recv().unwrap();
+                    });
+                    done_tx.send(adapter.render_stale_route("/")).unwrap();
+                })
+            };
+            rendered_rx.recv().expect("the request rendered");
+            assert_eq!(rig.old_hits.load(Ordering::SeqCst), 1);
+
+            // Between the host replacement and the claim-generation bump:
+            // let the request write whenever a request write can land there.
+            rig.queue_candidate();
+            let swapped = Rc::new(Cell::new(false));
+            let written_in_gap = Rc::new(RefCell::new(None::<LazyRenderOutcome>));
+            let done_rx = Rc::new(done_rx);
+            refresh_test_seams::set_host_swap_gap({
+                let writer = rig.writer.clone();
+                let swapped = Rc::clone(&swapped);
+                let written_in_gap = Rc::clone(&written_in_gap);
+                let write_tx = write_tx.clone();
+                let done_rx = Rc::clone(&done_rx);
+                move || {
+                    swapped.set(true);
+                    if !writer.tick_exclusion_is_held() {
+                        write_tx.send(()).unwrap();
+                        *written_in_gap.borrow_mut() = Some(done_rx.recv().unwrap());
+                    }
+                }
+            });
+
+            rig.creation_tick(&rig.ctx(None))
+                .unwrap()
+                .expect("the creation tick applies");
+            assert!(swapped.get(), "the tick replaced the host");
+            let gap_outcome = written_in_gap.borrow_mut().take();
+            let request_outcome = match gap_outcome {
+                Some(outcome) => outcome,
+                None => {
+                    write_tx.send(()).unwrap();
+                    done_rx.recv().unwrap()
+                }
+            };
+            request.join().unwrap();
+
+            let still_stale = rig.session.claim_stale(Path::new(INDEX)).is_some();
+            let body = rig.index_body();
+            assert!(
+                still_stale || body.contains("new-host"),
+                "a route the tick did not select is fresh with the previous host's bytes \
+                 after the swap: request outcome {request_outcome:?}, on disk {body:?}"
+            );
+
+            // The next request is rendered by the new host.
+            assert_eq!(
+                rig.adapter().render_stale_route("/"),
+                LazyRenderOutcome::Rendered { written: true }
+            );
+            assert!(rig.index_body().contains("new-host"));
+            assert_eq!(rig.new_hits.load(Ordering::SeqCst), 1);
+            assert_eq!(rig.old_hits.load(Ordering::SeqCst), 1);
+        }
+
+        /// Ordering 2, failure side. A tick whose island pass fails leaves
+        /// the previous host serving: the candidate is never adopted.
+        #[test]
+        fn a_failed_entry_pass_leaves_the_previous_host_live() {
+            let rig = rig(zfb_build::GranularityPolicy::default().with_browser_graph_refresh());
+            rig.queue_candidate();
+            let ctx = rig.ctx(Some(Arc::new(|| {
+                Err(anyhow::anyhow!("intentional islands failure"))
+            })));
+
+            let error = rig.creation_tick(&ctx).unwrap_err();
+            assert!(
+                format!("{error:#}").contains("intentional islands failure"),
+                "{error:#}"
+            );
+
+            rig.session.mark_routes_stale([PathBuf::from(INDEX)]);
+            assert_eq!(
+                rig.adapter().render_stale_route("/"),
+                LazyRenderOutcome::Rendered { written: true }
+            );
+            assert!(
+                rig.index_body().contains("old-host"),
+                "the new host serves although its browser entries failed: {:?}",
+                rig.index_body()
+            );
+            assert_eq!(rig.new_hits.load(Ordering::SeqCst), 0);
+            // Nothing live changed, so the publication the discovery opened
+            // is aborted once and nothing stays open in the session.
+            assert_eq!(
+                rig.events(),
+                vec![
+                    DocumentPublicationEvent::Begin,
+                    DocumentPublicationEvent::EntryPublicationFailed(EntryPublicationKind::Islands),
+                    DocumentPublicationEvent::AbortBeforeDocumentWrite,
+                ]
+            );
+            assert_eq!(rig.discovery_state(), (false, false, false));
+        }
+
+        /// A tick that fails after the adoption has a new renderer and new
+        /// route tables: its publication stays pending and the discovery
+        /// transaction stays open for the next tick, as it did when the hook
+        /// swapped the renderer itself.
+        #[test]
+        fn a_failure_after_the_adoption_leaves_the_publication_pending() {
+            let rig = rig(zfb_build::GranularityPolicy::default());
+            rig.queue_candidate_with(Some(("pages/added.tsx", "/added")));
+            let mut ctx = rig.ctx(None);
+            ctx.render_pages = Arc::new(|_, _| Err(anyhow::anyhow!("intentional render failure")));
+
+            let error = rig.creation_tick(&ctx).unwrap_err();
+            assert!(
+                format!("{error:#}").contains("intentional render failure"),
+                "{error:#}"
+            );
+
+            assert_eq!(
+                rig.events(),
+                vec![
+                    DocumentPublicationEvent::Begin,
+                    DocumentPublicationEvent::LeavePending,
+                ]
+            );
+            assert_eq!(rig.discovery_state(), (true, false, true));
+            rig.session.mark_routes_stale([PathBuf::from(INDEX)]);
+            assert_eq!(
+                rig.adapter().render_stale_route("/"),
+                LazyRenderOutcome::Rendered { written: true }
+            );
+            assert!(rig.index_body().contains("new-host"));
+        }
+
+        /// Ordering 2, success side. The island pass runs while the previous
+        /// host is still live; the candidate is adopted after it.
+        #[test]
+        fn the_entry_pass_runs_before_the_new_host_is_adopted() {
+            let rig = rig(zfb_build::GranularityPolicy::default().with_browser_graph_refresh());
+            rig.queue_candidate();
+            let swapped = Arc::new(AtomicBool::new(false));
+            let swapped_at_entry_pass = Arc::new(Mutex::new(Vec::new()));
+            refresh_test_seams::set_host_swap_gap({
+                let swapped = Arc::clone(&swapped);
+                move || swapped.store(true, Ordering::SeqCst)
+            });
+            let ctx = rig.ctx(Some(Arc::new({
+                let swapped = Arc::clone(&swapped);
+                let seen = Arc::clone(&swapped_at_entry_pass);
+                move || {
+                    seen.lock().unwrap().push(swapped.load(Ordering::SeqCst));
+                    Ok(None)
+                }
+            })));
+
+            rig.creation_tick(&ctx)
+                .unwrap()
+                .expect("the creation tick applies");
+
+            assert_eq!(
+                *swapped_at_entry_pass.lock().unwrap(),
+                vec![false],
+                "the island pass must run once, before the host swap"
+            );
+            assert!(swapped.load(Ordering::SeqCst), "the tick adopted the host");
+            rig.session.mark_routes_stale([PathBuf::from(INDEX)]);
+            assert_eq!(
+                rig.adapter().render_stale_route("/"),
+                LazyRenderOutcome::Rendered { written: true }
+            );
+            assert!(rig.index_body().contains("new-host"));
+            assert_eq!(
+                rig.events(),
+                vec![
+                    DocumentPublicationEvent::Begin,
+                    DocumentPublicationEvent::EntryPublicationSucceeded(
+                        EntryPublicationKind::Islands
+                    ),
+                    DocumentPublicationEvent::CommitReadyOnRequest,
+                ]
+            );
+            assert_eq!(rig.discovery_state(), (false, false, false));
+        }
+
+        fn created_entry(rig: &Rig) -> PathBuf {
+            rig.root.join("content/docs/e.md")
+        }
+
+        fn stylesheet_edit(rig: &Rig) -> Vec<(PathBuf, ChangeKind)> {
+            vec![(rig.root.join("styles/global.css"), ChangeKind::Modified)]
+        }
+
+        /// #4990 review — a discovery whose tick failed at its island pass
+        /// never registered the created entry. The tick that later publishes
+        /// it (the carried entry pass keeps it off the preparer, so this is
+        /// the in-lock reloader) registers it, so the registry holds the
+        /// entries of the last published refresh (#1581).
+        #[test]
+        fn an_unadopted_discovery_entry_is_registered_by_the_in_lock_refresh() {
+            let rig = rig(zfb_build::GranularityPolicy::default().with_browser_graph_refresh());
+            let islands_fail = Arc::new(AtomicBool::new(true));
+            let mut ctx = rig.ctx(Some(Arc::new({
+                let islands_fail = Arc::clone(&islands_fail);
+                move || {
+                    if islands_fail.load(Ordering::SeqCst) {
+                        anyhow::bail!("intentional islands failure");
+                    }
+                    Ok(None)
+                }
+            })));
+            let reloads = Arc::new(AtomicUsize::new(0));
+            let reloader = make_renderer_reloader(
+                rig.session.clone(),
+                rig.html_root.clone(),
+                None,
+                rig.known_content.clone(),
+            );
+            ctx.reload_renderer = Some(Arc::new({
+                let reloads = Arc::clone(&reloads);
+                move |plan: &zfb_build::RebuildPlan| {
+                    reloads.fetch_add(1, Ordering::SeqCst);
+                    reloader(plan)
+                }
+            }));
+
+            rig.queue_candidate();
+            rig.creation_tick(&ctx).unwrap_err();
+            assert!(!rig.known_content.contains(&created_entry(&rig)));
+
+            islands_fail.store(false, Ordering::SeqCst);
+            rig.queue_candidate();
+            rig.orch
+                .tick_with_kinds(stylesheet_edit(&rig), &ctx, Some(&rig.discover))
+                .unwrap()
+                .expect("the carried tick applies");
+            assert_eq!(reloads.load(Ordering::SeqCst), 1, "refreshed in the lock");
+            assert!(
+                rig.known_content.contains(&created_entry(&rig)),
+                "the published entry is registered"
+            );
+        }
+
+        /// #4990 review — the same through the edit preparer: a discovery
+        /// whose preparation failed carries its refresh to the next tick,
+        /// whose prepared refresh publishes the entry and registers it.
+        #[test]
+        fn a_failed_discovery_entry_is_registered_by_the_prepared_refresh() {
+            let rig = rig(zfb_build::GranularityPolicy::default());
+            let ctx = rig.ctx(None);
+
+            refresh_test_seams::set_prepared_bundle(Err(anyhow::anyhow!(
+                "intentional bundle failure"
+            )));
+            rig.creation_tick(&ctx).unwrap_err();
+            assert!(!rig.known_content.contains(&created_entry(&rig)));
+
+            rig.queue_candidate();
+            rig.orch
+                .tick_with_kinds(stylesheet_edit(&rig), &ctx, Some(&rig.discover))
+                .unwrap()
+                .expect("the carried tick applies");
+            assert!(
+                rig.known_content.contains(&created_entry(&rig)),
+                "the published entry is registered"
+            );
+        }
+
+        /// #4990 review — the dev 404 diagnosis reports a refresh in progress
+        /// between its two halves: while the tick runs the island pass after
+        /// the discovery prepared its refresh, and while an edit tick's
+        /// prepared refresh waits for its adoption.
+        #[test]
+        fn a_prepared_refresh_is_in_flight_until_adopted_or_dropped() {
+            use zfb_server::{DevRouteDiagnosis as D, RenderActivity as A};
+            let idle = D::RouteKnownNotRendered { activity: A::Idle };
+            let busy = D::RouteKnownNotRendered {
+                activity: A::RefreshInProgress,
+            };
+            let rig = rig(zfb_build::GranularityPolicy::default().with_browser_graph_refresh());
+            assert_eq!(rig.session.diagnose_route("/"), idle);
+
+            let seen_at_entry_pass = Arc::new(Mutex::new(Vec::new()));
+            let ctx = rig.ctx(Some(Arc::new({
+                let session = rig.session.clone();
+                let seen = Arc::clone(&seen_at_entry_pass);
+                move || {
+                    seen.lock().unwrap().push(session.diagnose_route("/"));
+                    Ok(None)
+                }
+            })));
+            rig.queue_candidate();
+            rig.creation_tick(&ctx)
+                .unwrap()
+                .expect("the creation tick applies");
+            assert_eq!(*seen_at_entry_pass.lock().unwrap(), vec![busy]);
+            assert_eq!(rig.session.diagnose_route("/"), idle);
+
+            rig.queue_candidate();
+            let prepared = rig
+                .session
+                .prepare_for_edit_tick(None)
+                .expect("a bundle is prepared");
+            assert_eq!(rig.session.diagnose_route("/"), busy);
+            drop(prepared);
+            assert_eq!(rig.session.diagnose_route("/"), idle);
+
+            rig.queue_candidate();
+            let prepared = rig
+                .session
+                .prepare_for_edit_tick(None)
+                .expect("a bundle is prepared");
+            assert_eq!(rig.session.diagnose_route("/"), busy);
+            prepared.adopt().unwrap();
+            assert_eq!(rig.session.diagnose_route("/"), idle);
         }
     }
 

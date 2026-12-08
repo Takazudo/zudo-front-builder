@@ -46,6 +46,27 @@
 //! 404/5xx). After the release, the removed route stops being served and
 //! the `/docs` listing follows the change.
 //!
+//! The #4991 tests hold an **edit** tick's bundle the same way: a
+//! frontmatter edit, a page edit, a shared component edit and a page edit
+//! whose bundle fails. The edit tick bundles before it takes the pipeline's
+//! tick/request exclusion, so a render-on-request page must answer, from the
+//! previous revision, while the gate is held. After the release the tick has
+//! published exactly one bundle, the edit is served, and a page rendered
+//! during the hold is rendered again by the new host; after a failed bundle
+//! the previous revision keeps serving and the next good save recovers.
+//!
+//! The #4993 test adds a broken client script so ticks fail at the
+//! client-script pass, deletes a document while it is broken, then removes
+//! the script: the listing must drop the deleted title and the deleted page
+//! must answer 404. The failed removal tick's page selection reaches the
+//! fixing tick only as a carry.
+//!
+//! The #4994 test re-creates a removed document while the removal tick's
+//! bundle is held, so it lands after the bundle's content reads and before
+//! the discovery refresh's membership walk. Its `Created` event becomes an
+//! edit; the content fast path must still refuse it against the committed
+//! baseline and rebundle, so the document's route and the listing serve it.
+//!
 //! Spawns `zfb dev`: flock-adopting, registered in nextest's
 //! `e2e-heavy-locked` group. Not `#[ignore]`d.
 
@@ -940,4 +961,476 @@ async fn a_removal_then_addition_never_fails_a_page_present_in_both_revisions() 
         "a page present in both revisions failed: {failures:?}\n{}",
         dev.logs()
     );
+}
+
+// ── #4991: an edit tick keeps answering while its SSR bundle is held ──
+
+const EDIT_PREPARE_FAILED: &str = "[zfb-timing] edit-prepare: done outcome=failed";
+const HOME_PAGE_V2: &str = r#"export default function HomePage() {
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>dev-content-on-demand fixture</title>
+      </head>
+      <body>HOME-V2</body>
+    </html>
+  );
+}
+"#;
+
+/// After the held tick is released: the edit tick published exactly one SSR
+/// bundle, and `path`, which the edit affects, is rendered again by the new
+/// host and shows the new revision — including when the previous host
+/// rendered it on request during the hold.
+async fn assert_one_bundle_and_a_new_render(
+    dev: &Dev,
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+    bundles_before: usize,
+    accept: impl Fn(&str) -> bool,
+) {
+    let renders_before = lazy_renders_of(dev, path);
+    poll_until(
+        dev,
+        client,
+        &format!("{base}{path}"),
+        "new revision",
+        accept,
+    )
+    .await;
+    assert!(
+        lazy_renders_of(dev, path) > renders_before,
+        "{path} must be rendered again by the new host after the swap\n{}",
+        dev.logs()
+    );
+    assert_eq!(
+        dev.bundles(),
+        bundles_before + 1,
+        "the edit tick must publish exactly one SSR bundle\n{}",
+        dev.logs()
+    );
+}
+
+/// A frontmatter edit is refused by the content fast path and rebundles
+/// (the #4988 probe): the bundle is prepared outside the exclusion.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_frontmatter_edit_keeps_answering_unrelated_requests_while_its_bundle_is_held() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    poll_until(&dev, &client, &format!("{base}/docs/b"), "fresh B", |b| {
+        b.contains("BETA-BODY-1")
+    })
+    .await;
+
+    let edited = docs.join("b.md");
+    let metadata_before = log_count(&dev, METADATA_REASON);
+    let bundles_before = dev.bundles();
+    let held = hold_bundle_for(&dev, &gate, &edited, || {
+        fs::write(
+            &edited,
+            "---\ntitle: Beta Renamed\n---\n\nBETA-BODY-1 untouched body.\n",
+        )
+        .unwrap()
+    })
+    .await;
+    assert!(
+        log_count(&dev, METADATA_REASON) > metadata_before,
+        "{}",
+        dev.logs()
+    );
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/a",
+        "held frontmatter edit",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+    // The edited page itself answers from the previous revision.
+    get_while_held(
+        &dev,
+        &client,
+        &gate,
+        &format!("{base}/docs/b"),
+        "held frontmatter edit",
+        |b| b.contains("TITLE:Beta<") && !b.contains("Beta Renamed"),
+    )
+    .await;
+    gate.release();
+    wait_for_line(&dev, held, REFRESH_DONE, "frontmatter refresh").await;
+
+    poll_until(&dev, &client, &format!("{base}/docs/b"), "renamed B", |b| {
+        b.contains("TITLE:Beta Renamed")
+    })
+    .await;
+    assert_one_bundle_and_a_new_render(&dev, &client, &base, "/docs/a", bundles_before, |b| {
+        b.contains("ALPHA-BODY-1")
+    })
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing follows the rename",
+        |b| b.contains("LIST:Beta Renamed"),
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_edit_keeps_answering_unrelated_requests_while_its_bundle_is_held() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    warm_up_watcher(&dev, &client, &base, &root.join("content/docs")).await;
+
+    let edited = root.join("pages/index.tsx");
+    let bundles_before = dev.bundles();
+    let held = hold_bundle_for(&dev, &gate, &edited, || {
+        fs::write(&edited, HOME_PAGE_V2).unwrap()
+    })
+    .await;
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/a",
+        "held page edit",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+    // The edited page answers from the previous revision.
+    get_while_held(
+        &dev,
+        &client,
+        &gate,
+        &format!("{base}/"),
+        "held page edit",
+        |b| b.contains("home") && !b.contains("HOME-V2"),
+    )
+    .await;
+    gate.release();
+    wait_for_line(&dev, held, REFRESH_DONE, "page refresh").await;
+
+    assert_one_bundle_and_a_new_render(&dev, &client, &base, "/", bundles_before, |b| {
+        b.contains("HOME-V2")
+    })
+    .await;
+    // A page the edit does not reach keeps answering.
+    poll_until(&dev, &client, &format!("{base}/docs/a"), "A", |b| {
+        b.contains("ALPHA-BODY-1")
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shared_component_edit_keeps_answering_unrelated_requests_while_its_bundle_is_held() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    warm_up_watcher(&dev, &client, &base, &root.join("content/docs")).await;
+
+    let edited = root.join("components/Banner.tsx");
+    let bundles_before = dev.bundles();
+    let held = hold_bundle_for(&dev, &gate, &edited, || {
+        fs::write(
+            &edited,
+            "export function Banner() {\n  return <p class=\"banner\">BANNER-V2</p>;\n}\n",
+        )
+        .unwrap()
+    })
+    .await;
+    // A page that uses the edited component renders on request through the
+    // previous host: the previous revision, never a mix.
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/a",
+        "held component edit",
+        |b| b.contains("ALPHA-BODY-1") && b.contains("BANNER-V1"),
+    )
+    .await;
+    gate.release();
+    wait_for_line(&dev, held, REFRESH_DONE, "component refresh").await;
+
+    // The bytes the previous host wrote during the hold are not kept as
+    // fresh: the page is rendered again and shows the new component.
+    assert_one_bundle_and_a_new_render(&dev, &client, &base, "/docs/a", bundles_before, |b| {
+        b.contains("BANNER-V2") && b.contains("ALPHA-BODY-1")
+    })
+    .await;
+    poll_until(&dev, &client, &format!("{base}/docs/b"), "B", |b| {
+        b.contains("BANNER-V2") && b.contains("BETA-BODY-1")
+    })
+    .await;
+}
+
+/// A page edit whose bundle fails: unrelated requests answer while the
+/// bundle is held, the previous revision keeps serving after the failure,
+/// and the next good save recovers.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failing_edit_bundle_keeps_the_previous_revision_and_the_next_save_recovers() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    warm_up_watcher(&dev, &client, &base, &root.join("content/docs")).await;
+
+    let edited = root.join("pages/index.tsx");
+    let held = hold_bundle_for(&dev, &gate, &edited, || {
+        fs::write(
+            &edited,
+            format!("import missing from \"@missing/edit-tick-fixture\";\nvoid missing;\n{HOME_PAGE_V2}"),
+        )
+        .unwrap()
+    })
+    .await;
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/a",
+        "held failing edit",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+    gate.release();
+    wait_for_line(&dev, held, EDIT_PREPARE_FAILED, "failed preparation").await;
+
+    // The last good host keeps serving: the edited page's previous revision
+    // and a page that renders on request.
+    let home = poll_until(&dev, &client, &format!("{base}/"), "last good home", |b| {
+        b.contains("home")
+    })
+    .await;
+    assert!(!home.contains("HOME-V2"), "{home}\n{}", dev.logs());
+    let b_renders = lazy_renders_of(&dev, "/docs/b");
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/b"),
+        "B after failure",
+        |b| b.contains("BETA-BODY-1"),
+    )
+    .await;
+    assert!(
+        lazy_renders_of(&dev, "/docs/b") > b_renders,
+        "{}",
+        dev.logs()
+    );
+
+    // The next good save recovers.
+    fs::write(&edited, HOME_PAGE_V2).unwrap();
+    poll_until(&dev, &client, &format!("{base}/"), "recovered home", |b| {
+        b.contains("HOME-V2")
+    })
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/a"),
+        "A after recovery",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+}
+
+// ── #4993: a failed tick carries its page selection ──────────────────────
+
+const TICK_FAILED: &str = "[zfb] rebuild tick failed";
+const CARRY: &str = "[zfb-timing] failed-tick carry: ";
+/// Unresolvable in the browser bundle only: the SSR bundle never sees a
+/// client script, so no SSR generation is rejected and the
+/// rejected-generation latch never reselects every route.
+const BROKEN_CLIENT_SCRIPT: &str =
+    "import missing from \"@missing/failed-tick-client\";\nconsole.log(missing);\n";
+
+/// A broken client script fails each tick at its client-script pass: the
+/// script's creation, then the removal of `c.mdx` (the failed runner is
+/// carried until it succeeds). Removing the script fixes it. That tick
+/// selects no page of its own and its refresh folds in only the `[slug]`
+/// source whose routes changed, so the listing is rendered again only if
+/// the failed removal tick carried its selection.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removal_during_a_broken_client_script_is_published_once_it_is_fixed() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    // Rendered now, so it stays fresh on disk until a tick selects it.
+    poll_until(&dev, &client, &format!("{base}/docs"), "listing", |b| {
+        b.contains("LIST:Computed")
+    })
+    .await;
+    poll_until(&dev, &client, &format!("{base}/docs/c"), "C", |_| true).await;
+
+    let script = root.join("components/widget.client.ts");
+    let failed = log_count(&dev, TICK_FAILED);
+    fs::write(&script, BROKEN_CLIENT_SCRIPT).unwrap();
+    wait_for_new_log(&dev, "broken client script", TICK_FAILED, failed).await;
+
+    let failed = log_count(&dev, TICK_FAILED);
+    let carries = log_count(&dev, CARRY);
+    fs::remove_file(docs.join("c.mdx")).unwrap();
+    wait_for_new_log(
+        &dev,
+        "removal while the script is broken",
+        TICK_FAILED,
+        failed,
+    )
+    .await;
+    assert!(
+        log_count(&dev, CARRY) > carries,
+        "the removal tick reran the carried client-script pass\n{}",
+        dev.logs()
+    );
+
+    fs::remove_file(&script).unwrap();
+    poll_until_gone(&dev, &client, &format!("{base}/docs/c"), "removed C").await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing without C",
+        |b| b.contains("LIST:Alpha") && !b.contains("LIST:Computed"),
+    )
+    .await;
+    assert!(
+        !dev.logs()
+            .contains("generation recovered after a rejected refresh"),
+        "no SSR generation was rejected, so the latch reselected nothing\n{}",
+        dev.logs()
+    );
+}
+
+// ── #4994: known-content registration vs the bundle's content snapshot ──
+
+/// Executable like the `c.mdx` it replaces, so only a bundle that carries
+/// the re-created entry can render it.
+const RECREATED_C: &str = "---\ntitle: Reborn\n---\n\nREBORN-{40 + 2}-BODY\n";
+
+/// The `tick(): kinds=[...]` entry for `name` in the first tick line at or
+/// after `from` that names it.
+async fn tick_kind_of(dev: &Dev, from: usize, name: &str, phase: &str) -> String {
+    let needle = format!("tick(): kinds=[{name}:");
+    let at = wait_for_line(dev, from, &needle, phase).await;
+    dev.stderr()[at..]
+        .split([',', ']'])
+        .next()
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// A collection file removed and re-created inside the removal tick's
+/// window: after its bundle took the content baseline, snapshot and
+/// metadata index (the gate sits after all three), before the discovery
+/// refresh walks the collection membership it registers as known content.
+/// The re-created file's own `Created` event then arrives for a path that is
+/// already known, so it is normalized to an edit (`Modified`) and never
+/// reaches discovery. The edit tick's content fast path compares the
+/// collection metadata against the baseline the removal bundle committed,
+/// which the file is absent from, so it rebundles: the re-created entry's
+/// route answers with the new body and the listing shows its new title.
+///
+/// The registry is not the only reason the path is known: the removal
+/// tick's render batch re-derives the graph's `Content` edges from a
+/// membership walk of its own, also after the window, so the kind is
+/// `Modified` even without the registration. What makes the outcome
+/// correct is the baseline comparison, not the event kind.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_file_recreated_between_the_snapshot_and_the_membership_walk_is_published() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    // Rendered before the removal, so each must be rendered again from the
+    // re-created file.
+    poll_until(&dev, &client, &format!("{base}/docs"), "listing", |b| {
+        b.contains("LIST:Computed")
+    })
+    .await;
+    poll_until(&dev, &client, &format!("{base}/docs/c"), "C", |b| {
+        b.contains("COMPUTED-42-VALUE")
+    })
+    .await;
+
+    let target = docs.join("c.mdx");
+    let held = hold_bundle_for(&dev, &gate, &target, || fs::remove_file(&target).unwrap()).await;
+    fs::write(&target, RECREATED_C).unwrap();
+    gate.release();
+
+    let removal_done = wait_for_line(&dev, held, REFRESH_DONE, "removal refresh").await;
+    let kind = tick_kind_of(&dev, removal_done, "c.mdx", "re-creation tick").await;
+    assert_eq!(
+        kind,
+        "Modified",
+        "the re-created file is already known after the removal tick, so its \
+         Created event is normalized to an edit\n{}",
+        dev.logs()
+    );
+    wait_for_line(&dev, removal_done, METADATA_REASON, "re-creation tick").await;
+
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/c"),
+        "re-created C",
+        |b| b.contains("REBORN-42-BODY") && b.contains("TITLE:Reborn"),
+    )
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing with the re-created C",
+        |b| b.contains("LIST:Reborn") && !b.contains("LIST:Computed"),
+    )
+    .await;
 }

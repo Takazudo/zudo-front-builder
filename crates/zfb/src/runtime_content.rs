@@ -403,7 +403,33 @@ impl RuntimeContentService {
     /// executable module of the published bundle, and the metadata the
     /// published route tables were computed from is unchanged. The new
     /// generation becomes the baseline. `Err(reason)` means rebundle.
+    ///
+    /// Committing the baseline moves what the published route tables are
+    /// compared against, so the dev tick calls this under the asset
+    /// pipeline's tick/request exclusion.
     pub(crate) fn admit_body_only_edits(&self, paths: &[PathBuf]) -> Result<usize, String> {
+        let (admitted, baseline) = self.evaluate_body_only_edits(paths)?;
+        self.commit_baseline(baseline);
+        Ok(admitted)
+    }
+
+    /// #4991 — the decision of [`Self::admit_body_only_edits`] without its
+    /// commit: the content baseline is left as published, so the dev tick can
+    /// ask before it takes the exclusion whether it has to prepare a bundle.
+    /// Like any `open`, it may advance the source's current generation.
+    ///
+    /// The real admit runs later and re-reads the files, so the two can
+    /// differ when a file changes in between. Probe `Ok` then admit `Err`
+    /// rebundles under the exclusion; probe `Err` prepares a bundle, which is
+    /// a superset of what the admit would have served.
+    pub(crate) fn probe_body_only_edits(&self, paths: &[PathBuf]) -> Result<usize, String> {
+        self.evaluate_body_only_edits(paths)
+            .map(|(admitted, _)| admitted)
+    }
+
+    /// The shared decision: the number of admitted documents and the
+    /// baseline the admit would commit.
+    fn evaluate_body_only_edits(&self, paths: &[PathBuf]) -> Result<(usize, Baseline), String> {
         let baseline = {
             let mut state = self.lock();
             // The stat fingerprint cannot see a same-size edit inside the
@@ -448,11 +474,13 @@ impl RuntimeContentService {
                 Err(e) => return Err(e.message),
             }
         }
-        self.commit_baseline(Baseline {
-            generation: current,
-            ..baseline
-        });
-        Ok(admitted)
+        Ok((
+            admitted,
+            Baseline {
+                generation: current,
+                ..baseline
+            },
+        ))
     }
 
     fn note_body_read(&self) {
@@ -1101,6 +1129,51 @@ mod tests {
         let stray = dir.path().join("notes.txt");
         write(&stray, "x");
         assert!(s.admit_body_only_edits(&[stray]).is_err());
+    }
+
+    /// #4991 — the probe gives the admit's verdict and leaves the published
+    /// baseline alone; the admit that follows commits it.
+    #[test]
+    fn the_probe_decides_like_the_admit_without_committing_the_baseline() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        write(&a, "---\ntitle: A\n---\nalpha one\n");
+        let s = dev_service(dir.path());
+        assert!(s.probe_body_only_edits(std::slice::from_ref(&a)).is_err());
+        commit(&s, BTreeSet::new(), &[]);
+        let published = || s.lock().baseline.as_ref().unwrap().generation.clone();
+        let before = published();
+
+        write(&a, "---\ntitle: A\n---\nalpha two, longer\n");
+        assert_eq!(s.probe_body_only_edits(std::slice::from_ref(&a)), Ok(1));
+        assert!(
+            Arc::ptr_eq(&before, &published()),
+            "a probe must not move the baseline"
+        );
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
+        let admitted = published();
+        assert!(!Arc::ptr_eq(&before, &admitted), "the admit commits");
+
+        // Each refusal the admit gives, the probe gives too, uncommitted.
+        write(&a, "---\ntitle: A changed\n---\nalpha two, longer\n");
+        let reason = s
+            .probe_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
+        assert!(reason.contains("metadata"), "{reason}");
+        assert_eq!(
+            s.admit_body_only_edits(std::slice::from_ref(&a))
+                .unwrap_err(),
+            reason
+        );
+        assert!(Arc::ptr_eq(&admitted, &published()));
+
+        // A file that changes between the probe and the admit: the admit
+        // re-reads, so its refusal stands (the tick then rebundles).
+        write(&a, "---\ntitle: A\n---\nalpha three, longer\n");
+        assert_eq!(s.probe_body_only_edits(std::slice::from_ref(&a)), Ok(1));
+        write(&a, "---\ntitle: A again\n---\nalpha three, longer\n");
+        assert!(s.admit_body_only_edits(std::slice::from_ref(&a)).is_err());
+        assert!(Arc::ptr_eq(&admitted, &published()));
     }
 
     #[test]

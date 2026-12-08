@@ -259,9 +259,119 @@ defers request repair commits exactly as it already did for additions. The known
 - **The gate arms only for an intake of exactly one change.** A swap (remove + add) cannot be held as
   one tick. Hold the removal, queue the addition behind it, and poll a page present in both revisions
   for 404/5xx throughout.
-- **Edit ticks that rebundle are still held** (frontmatter, shared component, page edits): their
-  reload runs inside `apply_tick`. Tracked in #4988. Do not "fix" it by widening the discovery hook
-  to edits without keeping the content fast-path decision first.
+- **Edit ticks that rebundle are split into prepare and adopt (#4991).** The orchestrator's
+  `renderer_preparer` runs `DevRenderSession::prepare_for_edit_tick` before `apply_prepared`, outside
+  the exclusion; `apply_tick` adopts the result where it used to call `reload_renderer`. The skip
+  key, content baseline and rejected-generation latch move only at adoption, so a candidate the
+  tick never adopts is just dropped. Three things still rebundle under the lock, on purpose: a
+  body-only edit whose file changes between the read-only probe and the admit, a removal outside
+  the discovery roots, and the `renderer-memory-observe` build (it installs no preparer).
+- **Only what the tick selects is re-rendered after a held edit.** A page the edit does not reach
+  that rendered on request during the hold stays fresh (a `pages/index.tsx` edit marks one page
+  stale). Assert "rendered again by the new host" on a page the edit affects.
+- **`/__zfb/ready` stays true while an edit tick prepares its bundle.** Publication `Begin` is
+  still emitted inside `apply_tick`; nothing live changes during the preparation.
 - **A test hook that unconditionally returns `renderer_reloaded: true` now also runs on removal
   ticks.** Fake hooks that model created-only behaviour must return the default outcome when
   `created` is empty, or they silently skip the pipeline's reload and prune for a removal.
+
+## 2026-12-08 — the discovery refresh swapped the host outside the exclusion (issue #4992)
+
+#4985 moved the structural rebundle into the discovery hook, and the hook did the whole refresh there,
+host swap included. Two orderings followed, both reproduced by a deterministic in-process test before
+the fix:
+
+- **A request's bytes from the previous host stayed fresh.** `adopt_prepared_bundle` replaces the host
+  and only later calls `note_table_swap`, which bumps the claim generation. Outside the exclusion a
+  request that had rendered on host A could run `request_write_guarded_then` in that gap: its
+  `claim_is_current` check passed, it wrote A's bytes and cleared the claim. A cold route the tick did
+  not select stayed fresh with A's bytes.
+- **The new host served before its browser entries existed.** The hook ran before `apply_tick`'s
+  client-script and island passes, and a failed pass left the new host live.
+
+**What worked:** discovery uses the #4991 split. The hook prepares the bundle and the candidate host
+and returns `DiscoveryOutcome::prepared`; the orchestrator marks the plan `ssr_reload_needed` (so a
+tick with no page still applies and reaches a reload site), clears `fan_out_safe` (G6), and hands the
+value to `apply_prepared` in place of the edit preparer's (one bundle per tick). `apply_tick` adopts it
+under the exclusion after the entry passes. Changed sources and vanished outputs then arrive through
+the adoption's `RefreshOutcome`, like an edit tick's.
+
+### Watch for next time
+
+- **What moved to the adoption:** the host swap, route tables, claim generation, live SSR route set,
+  `known_content.insert_many`, `note_discovery_document_boundary`, the skip key and the latch.
+  `begin_discovery_publication` + `Begin` stay in the hook, before the bundle, so request repairs
+  during the bundle are still deferred. A failed preparation still arms the latch in the hook.
+- **The pipeline reads the discovery boundary probe at `begin`, before the adoption.** A failure after
+  an in-tick adoption would have answered `AbortBeforeDocumentWrite` with a new host live. The reload
+  sites re-read the probe after a `Refreshed` result and switch the fallback to `LeavePending`
+  (`external_document_boundary_reached`).
+- **A candidate the tick never adopts releases the discovery transaction in its `Drop`.** The
+  pipeline's Drop fallback has already answered the server (`active` is false by then), so the `Drop`
+  only clears the session state and replays a deferred lazy repair. If `active` is still set, no
+  pipeline terminal ran, and the `Drop` emits the `Abort` itself.
+- **Vanished outputs of an in-tick adoption exist only in that tick.** The route tables have moved,
+  so `apply_prepared` queues them as prune retries when the tick fails after the adoption (the
+  `renderer_fresh && prune_paths` carry no longer sees them).
+- **A discovery tick that fails before the adoption publishes nothing.** The created file is not in
+  the live host until a later tick bundles again (#4993 owns failed-tick carries).
+- **The `renderer-memory-observe` Linux build keeps the old in-hook swap**, so both orderings remain
+  there. It cannot be compiled on a Mac.
+- **Drive ordering tests through the real hook, orchestrator and pipeline over stub hosts.**
+  `refresh_test_seams` queues a `PreparedBundle` for `prepare_bundle_and_routes` and runs a hook
+  between the host swap and `note_table_swap`; `before_guarded_write_seam` stops a request after its
+  render and before its guarded write; `RequestWriter::tick_exclusion_is_held` tells the swap hook
+  whether a request write can land. No bundler, no V8, no sleeps.
+
+## 2026-12-08 — a failed tick dropped its page selection and entry work (issue #4993)
+
+`DevAssetPipeline::apply` carried a failed tick's CSS and vanished outputs, but not its pages, and a
+failed discovery carried only CSS. A removal's former consumers leave the graph with the removal, so
+a removal tick that failed at its island or client-script pass left the `/docs` listing fresh with
+the deleted title for good. The failed runner itself was not rerun until something else asked for it.
+
+**What worked:** `FailedTickCarry { pages, rerun_islands, rerun_client_scripts, ssr_reload_needed }`,
+stored by the pipeline (`defer_failed_tick`) and taken by the orchestrator
+(`merge_failed_tick_carry`) right after planning, before the no-op check, the content narrowing and
+the preparer decision. The pipeline records the effective selection (plan pages plus folded
+`changed_sources`) until the write loop completes, each runner until it succeeds, and a refresh
+until one is adopted. The discovery-error branch defers the resolved plan with `ssr_reload_needed`.
+A merged selection or refresh clears `fan_out_safe`, which also turns off the content fast path.
+
+### Watch for next time
+
+- **A bundle failure hides a missing carry.** `settle_refresh` arms the rejected-generation latch,
+  and the next published refresh reselects every route source. An e2e that breaks a page or island
+  (both are in the SSR bundle) passes without any carry. Break something only the browser bundle
+  reads, such as a client script, and assert the latch's "generation recovered" line is absent.
+- **An unknown path selects every page.** A freshly created or never-bundled component is unknown to
+  the graph, so its edit plans `PageSelection::All` and re-renders the listing anyway. The fixing
+  change has to select narrowly (removing the broken client script selects no page).
+- **Carrying runners couples ticks.** While an island or client script stays broken, every tick
+  fails at that pass and renders nothing. This is the intended publication order (no HTML naming an
+  entry that is not written), and the carry clears on the first success.
+- `ZFB_DEV_TIMING=1` prints `failed-tick carry: pages=… islands=… client_scripts=… ssr_reload=…`
+  when a tick merges a carry.
+
+## 2026-12-09 — the known-content registry races the bundle's snapshot, harmlessly (issue #4994)
+
+The discovery refresh walks collection membership after the bundle read its content baseline,
+snapshot and metadata index, and registers the walk at adoption. A file re-created in between is
+registered without being in the bundle, so its `Created` event normalizes to `Modified`.
+`ZFB_DEV_TEST_NATIVE_BUNDLE_GATE` holds the bundle after all three reads and before the walk, which
+makes the window deterministic with no new seam.
+
+**Outcome:** harmless, no product change. A `Modified` content path always marks
+`ssr_reload_needed`, so the edit tick reaches the content fast path, and the committed baseline
+(opened first, so it lacks the file) refuses it with "collection metadata changed" and rebundles.
+
+### Watch for next time
+
+- **The registry is not the only source of "known".** With the registration at adoption disabled
+  the re-created file was still `Modified`: the removal tick's render batch re-derives the graph's
+  `Content` edges from its own membership walk. Do not read the event kind as proof that the
+  registry fired.
+- **A static re-creation cannot tell a rebundle from none.** `paths()` and the listing read the
+  host `"dev"` source at request time, so a static document is served correctly even when the edit
+  tick skips the rebundle. Make the re-created entry executable; only a bundle that carries it can
+  render it.
