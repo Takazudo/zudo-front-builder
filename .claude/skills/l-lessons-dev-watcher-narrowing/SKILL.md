@@ -259,9 +259,18 @@ defers request repair commits exactly as it already did for additions. The known
 - **The gate arms only for an intake of exactly one change.** A swap (remove + add) cannot be held as
   one tick. Hold the removal, queue the addition behind it, and poll a page present in both revisions
   for 404/5xx throughout.
-- **Edit ticks that rebundle are still held** (frontmatter, shared component, page edits): their
-  reload runs inside `apply_tick`. Tracked in #4988. Do not "fix" it by widening the discovery hook
-  to edits without keeping the content fast-path decision first.
+- **Edit ticks that rebundle are split into prepare and adopt (#4991).** The orchestrator's
+  `renderer_preparer` runs `DevRenderSession::prepare_for_edit_tick` before `apply_prepared`, outside
+  the exclusion; `apply_tick` adopts the result where it used to call `reload_renderer`. The skip
+  key, content baseline and rejected-generation latch move only at adoption, so a candidate the
+  tick never adopts is just dropped. Three things still rebundle under the lock, on purpose: a
+  body-only edit whose file changes between the read-only probe and the admit, a removal outside
+  the discovery roots, and the `renderer-memory-observe` build (it installs no preparer).
+- **Only what the tick selects is re-rendered after a held edit.** A page the edit does not reach
+  that rendered on request during the hold stays fresh (a `pages/index.tsx` edit marks one page
+  stale). Assert "rendered again by the new host" on a page the edit affects.
+- **`/__zfb/ready` stays true while an edit tick prepares its bundle.** Publication `Begin` is
+  still emitted inside `apply_tick`; nothing live changes during the preparation.
 - **A test hook that unconditionally returns `renderer_reloaded: true` now also runs on removal
   ticks.** Fake hooks that model created-only behaviour must return the default outcome when
   `created` is empty, or they silently skip the pipeline's reload and prune for a removal.

@@ -46,6 +46,15 @@
 //! 404/5xx). After the release, the removed route stops being served and
 //! the `/docs` listing follows the change.
 //!
+//! The #4991 tests hold an **edit** tick's bundle the same way: a
+//! frontmatter edit, a page edit, a shared component edit and a page edit
+//! whose bundle fails. The edit tick bundles before it takes the pipeline's
+//! tick/request exclusion, so a render-on-request page must answer, from the
+//! previous revision, while the gate is held. After the release the tick has
+//! published exactly one bundle, the edit is served, and a page rendered
+//! during the hold is rendered again by the new host; after a failed bundle
+//! the previous revision keeps serving and the next good save recovers.
+//!
 //! Spawns `zfb dev`: flock-adopting, registered in nextest's
 //! `e2e-heavy-locked` group. Not `#[ignore]`d.
 
@@ -940,4 +949,310 @@ async fn a_removal_then_addition_never_fails_a_page_present_in_both_revisions() 
         "a page present in both revisions failed: {failures:?}\n{}",
         dev.logs()
     );
+}
+
+// ── #4991: an edit tick keeps answering while its SSR bundle is held ──
+
+const EDIT_PREPARE_FAILED: &str = "[zfb-timing] edit-prepare: done outcome=failed";
+const HOME_PAGE_V2: &str = r#"export default function HomePage() {
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <title>dev-content-on-demand fixture</title>
+      </head>
+      <body>HOME-V2</body>
+    </html>
+  );
+}
+"#;
+
+/// After the held tick is released: the edit tick published exactly one SSR
+/// bundle, and `path`, which the edit affects, is rendered again by the new
+/// host and shows the new revision — including when the previous host
+/// rendered it on request during the hold.
+async fn assert_one_bundle_and_a_new_render(
+    dev: &Dev,
+    client: &reqwest::Client,
+    base: &str,
+    path: &str,
+    bundles_before: usize,
+    accept: impl Fn(&str) -> bool,
+) {
+    let renders_before = lazy_renders_of(dev, path);
+    poll_until(
+        dev,
+        client,
+        &format!("{base}{path}"),
+        "new revision",
+        accept,
+    )
+    .await;
+    assert!(
+        lazy_renders_of(dev, path) > renders_before,
+        "{path} must be rendered again by the new host after the swap\n{}",
+        dev.logs()
+    );
+    assert_eq!(
+        dev.bundles(),
+        bundles_before + 1,
+        "the edit tick must publish exactly one SSR bundle\n{}",
+        dev.logs()
+    );
+}
+
+/// A frontmatter edit is refused by the content fast path and rebundles
+/// (the #4988 probe): the bundle is prepared outside the exclusion.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_frontmatter_edit_keeps_answering_unrelated_requests_while_its_bundle_is_held() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    poll_until(&dev, &client, &format!("{base}/docs/b"), "fresh B", |b| {
+        b.contains("BETA-BODY-1")
+    })
+    .await;
+
+    let edited = docs.join("b.md");
+    let metadata_before = log_count(&dev, METADATA_REASON);
+    let bundles_before = dev.bundles();
+    let held = hold_bundle_for(&dev, &gate, &edited, || {
+        fs::write(
+            &edited,
+            "---\ntitle: Beta Renamed\n---\n\nBETA-BODY-1 untouched body.\n",
+        )
+        .unwrap()
+    })
+    .await;
+    assert!(
+        log_count(&dev, METADATA_REASON) > metadata_before,
+        "{}",
+        dev.logs()
+    );
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/a",
+        "held frontmatter edit",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+    // The edited page itself answers from the previous revision.
+    get_while_held(
+        &dev,
+        &client,
+        &gate,
+        &format!("{base}/docs/b"),
+        "held frontmatter edit",
+        |b| b.contains("TITLE:Beta<") && !b.contains("Beta Renamed"),
+    )
+    .await;
+    gate.release();
+    wait_for_line(&dev, held, REFRESH_DONE, "frontmatter refresh").await;
+
+    poll_until(&dev, &client, &format!("{base}/docs/b"), "renamed B", |b| {
+        b.contains("TITLE:Beta Renamed")
+    })
+    .await;
+    assert_one_bundle_and_a_new_render(&dev, &client, &base, "/docs/a", bundles_before, |b| {
+        b.contains("ALPHA-BODY-1")
+    })
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing follows the rename",
+        |b| b.contains("LIST:Beta Renamed"),
+    )
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_page_edit_keeps_answering_unrelated_requests_while_its_bundle_is_held() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    warm_up_watcher(&dev, &client, &base, &root.join("content/docs")).await;
+
+    let edited = root.join("pages/index.tsx");
+    let bundles_before = dev.bundles();
+    let held = hold_bundle_for(&dev, &gate, &edited, || {
+        fs::write(&edited, HOME_PAGE_V2).unwrap()
+    })
+    .await;
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/a",
+        "held page edit",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+    // The edited page answers from the previous revision.
+    get_while_held(
+        &dev,
+        &client,
+        &gate,
+        &format!("{base}/"),
+        "held page edit",
+        |b| b.contains("home") && !b.contains("HOME-V2"),
+    )
+    .await;
+    gate.release();
+    wait_for_line(&dev, held, REFRESH_DONE, "page refresh").await;
+
+    assert_one_bundle_and_a_new_render(&dev, &client, &base, "/", bundles_before, |b| {
+        b.contains("HOME-V2")
+    })
+    .await;
+    // A page the edit does not reach keeps answering.
+    poll_until(&dev, &client, &format!("{base}/docs/a"), "A", |b| {
+        b.contains("ALPHA-BODY-1")
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_shared_component_edit_keeps_answering_unrelated_requests_while_its_bundle_is_held() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    warm_up_watcher(&dev, &client, &base, &root.join("content/docs")).await;
+
+    let edited = root.join("components/Banner.tsx");
+    let bundles_before = dev.bundles();
+    let held = hold_bundle_for(&dev, &gate, &edited, || {
+        fs::write(
+            &edited,
+            "export function Banner() {\n  return <p class=\"banner\">BANNER-V2</p>;\n}\n",
+        )
+        .unwrap()
+    })
+    .await;
+    // A page that uses the edited component renders on request through the
+    // previous host: the previous revision, never a mix.
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/a",
+        "held component edit",
+        |b| b.contains("ALPHA-BODY-1") && b.contains("BANNER-V1"),
+    )
+    .await;
+    gate.release();
+    wait_for_line(&dev, held, REFRESH_DONE, "component refresh").await;
+
+    // The bytes the previous host wrote during the hold are not kept as
+    // fresh: the page is rendered again and shows the new component.
+    assert_one_bundle_and_a_new_render(&dev, &client, &base, "/docs/a", bundles_before, |b| {
+        b.contains("BANNER-V2") && b.contains("ALPHA-BODY-1")
+    })
+    .await;
+    poll_until(&dev, &client, &format!("{base}/docs/b"), "B", |b| {
+        b.contains("BANNER-V2") && b.contains("BETA-BODY-1")
+    })
+    .await;
+}
+
+/// A page edit whose bundle fails: unrelated requests answer while the
+/// bundle is held, the previous revision keeps serving after the failure,
+/// and the next good save recovers.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_failing_edit_bundle_keeps_the_previous_revision_and_the_next_save_recovers() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let gate = BundleGate::new();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[gate.env()]).await;
+    warm_up_watcher(&dev, &client, &base, &root.join("content/docs")).await;
+
+    let edited = root.join("pages/index.tsx");
+    let held = hold_bundle_for(&dev, &gate, &edited, || {
+        fs::write(
+            &edited,
+            format!("import missing from \"@missing/edit-tick-fixture\";\nvoid missing;\n{HOME_PAGE_V2}"),
+        )
+        .unwrap()
+    })
+    .await;
+    get_render_on_request_while_held(
+        &dev,
+        &client,
+        &gate,
+        &base,
+        "/docs/a",
+        "held failing edit",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
+    gate.release();
+    wait_for_line(&dev, held, EDIT_PREPARE_FAILED, "failed preparation").await;
+
+    // The last good host keeps serving: the edited page's previous revision
+    // and a page that renders on request.
+    let home = poll_until(&dev, &client, &format!("{base}/"), "last good home", |b| {
+        b.contains("home")
+    })
+    .await;
+    assert!(!home.contains("HOME-V2"), "{home}\n{}", dev.logs());
+    let b_renders = lazy_renders_of(&dev, "/docs/b");
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/b"),
+        "B after failure",
+        |b| b.contains("BETA-BODY-1"),
+    )
+    .await;
+    assert!(
+        lazy_renders_of(&dev, "/docs/b") > b_renders,
+        "{}",
+        dev.logs()
+    );
+
+    // The next good save recovers.
+    fs::write(&edited, HOME_PAGE_V2).unwrap();
+    poll_until(&dev, &client, &format!("{base}/"), "recovered home", |b| {
+        b.contains("HOME-V2")
+    })
+    .await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs/a"),
+        "A after recovery",
+        |b| b.contains("ALPHA-BODY-1"),
+    )
+    .await;
 }

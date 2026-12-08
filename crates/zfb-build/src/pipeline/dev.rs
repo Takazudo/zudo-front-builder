@@ -54,7 +54,7 @@ fn format_tick_client_scripts_published_line() -> &'static str {
 
 use crate::pipeline::{
     AssetPipeline, BuildContext, BuildOutcome, CssPassRequest, DynamicInjectedProbe,
-    RefreshOutcome, SsrPublishProbe, StaleProbe,
+    PreparedRefresh, RefreshOutcome, SsrPublishProbe, StaleProbe,
 };
 use crate::plan::{CssChangeSet, PageSelection, RebuildPlan};
 
@@ -1142,6 +1142,15 @@ impl RequestWriter {
 
 impl AssetPipeline for DevAssetPipeline {
     fn apply(&self, plan: &RebuildPlan, ctx: &BuildContext) -> Result<BuildOutcome> {
+        self.apply_prepared(plan, ctx, None)
+    }
+
+    fn apply_prepared(
+        &self,
+        plan: &RebuildPlan,
+        ctx: &BuildContext,
+        prepared: Option<PreparedRefresh>,
+    ) -> Result<BuildOutcome> {
         let carried = self
             .css_carry
             .lock()
@@ -1160,7 +1169,7 @@ impl AssetPipeline for DevAssetPipeline {
             None => plan,
         };
         let mut css_pass_reached = false;
-        let result = self.apply_tick(plan, ctx, &mut css_pass_reached);
+        let result = self.apply_tick(plan, ctx, prepared, &mut css_pass_reached);
         if result.is_err() && !css_pass_reached && (plan.rerun_css || !plan.css_changes.is_empty())
         {
             self.defer_css(plan.rerun_css, plan.css_changes.clone());
@@ -1228,11 +1237,32 @@ fn emit_render_plan(
     prov::emit("render_plan", serde_json::Value::Object(fields));
 }
 
+/// The tick's renderer refresh, run under the exclusion: adopt the refresh
+/// the orchestrator prepared before the tick (issue #4991), else call the
+/// context's reloader. `None` when the tick has neither.
+fn refresh_renderer(
+    prepared: &mut Option<PreparedRefresh>,
+    ctx: &BuildContext,
+    plan: &RebuildPlan,
+) -> Result<Option<RefreshOutcome>> {
+    if let Some(prepared) = prepared.take() {
+        return prepared.adopt().map(Some);
+    }
+    match &ctx.reload_renderer {
+        Some(reload) => reload(plan).map(Some),
+        None => Ok(None),
+    }
+}
+
 impl DevAssetPipeline {
     fn apply_tick(
         &self,
         plan: &RebuildPlan,
         ctx: &BuildContext,
+        // Dropped unadopted when the tick returns before its reload point
+        // (an entry pass failed): the candidate is discarded and the live
+        // renderer stays as it was.
+        mut prepared: Option<PreparedRefresh>,
         css_pass_reached: &mut bool,
     ) -> Result<BuildOutcome> {
         let has_selected_documents = match &plan.pages {
@@ -1242,10 +1272,12 @@ impl DevAssetPipeline {
         // Tick-vs-request exclusion (#727 / #804 / #1024): hold the
         // pipeline-wide lock for the WHOLE tick so no request-time write
         // can interleave with the render fan-out or the deferred-prune
-        // window. See [`WriteShared`] for the discipline. A reload_renderer
-        // call below rebundles under this lock; the discovery hook's
-        // structural refresh (created and removed files, #4985) already ran
-        // outside it and arrives as `plan.renderer_fresh`.
+        // window. See [`WriteShared`] for the discipline. Bundling runs
+        // outside this lock: the discovery hook's structural refresh (created
+        // and removed files, #4985) arrives as `plan.renderer_fresh`, and an
+        // edit tick's refresh arrives as `prepared` (#4991) and is only
+        // adopted below. A reload_renderer call rebundles under the lock; it
+        // is the fallback when nothing was prepared.
         let _exclusion = self.shared.lock_exclusion("WriteShared.exclusion (apply)");
         let failed_prunes = self.shared.failed_prunes_snapshot();
         let discovery_publication_pending = self
@@ -1385,14 +1417,14 @@ impl DevAssetPipeline {
         // For mixed projects (some SSG pages) this block is skipped — the pages
         // loop below fires the reload as before, so there is no double-reload.
         if pages.is_empty() && plan.ssr_reload_needed && !plan.renderer_fresh {
-            if let Some(reload) = &ctx.reload_renderer {
+            if let Some(refreshed) = refresh_renderer(&mut prepared, ctx, plan)? {
                 // Vanished paths from an SSR-only reload are appended to
                 // prune_paths below; the pages loop's prune infrastructure
                 // is bypassed here so we handle them in the plan-prune block.
                 // A `Skipped` outcome (issue #956) means the live host and
                 // route tables were left untouched — nothing vanished,
                 // nothing to prune.
-                let vanished = match reload(plan)? {
+                let vanished = match refreshed {
                     RefreshOutcome::Skipped => Vec::new(),
                     RefreshOutcome::Refreshed {
                         vanished,
@@ -1498,8 +1530,8 @@ impl DevAssetPipeline {
             // plan may still carry vanished paths from that same discovery
             // refresh via RebuildPlan::prune_paths (issue #804 P2).
             if !plan.renderer_fresh && !renderer_refreshed {
-                if let Some(reload) = &ctx.reload_renderer {
-                    match reload(plan)? {
+                if let Some(refreshed) = refresh_renderer(&mut prepared, ctx, plan)? {
+                    match refreshed {
                         RefreshOutcome::Skipped => renderer_refresh_skipped = true,
                         RefreshOutcome::Refreshed {
                             vanished,
@@ -4247,6 +4279,263 @@ mod tests {
             *seen.lock().unwrap(),
             vec![vec![pid("/p/archive/[page].tsx")]]
         );
+    }
+
+    // ── Prepared edit-tick refresh (issue #4991) ─────────────────────────
+
+    /// A prepared refresh that records its adoption and reports `outcome`.
+    fn prepared(outcome: RefreshOutcome, adopted: Arc<AtomicUsize>) -> Option<PreparedRefresh> {
+        Some(PreparedRefresh::new(move || {
+            adopted.fetch_add(1, Ordering::SeqCst);
+            Ok(outcome)
+        }))
+    }
+
+    /// The tick adopts a prepared refresh where it would have reloaded, the
+    /// reloader does not run, and the adopted outcome is consumed like the
+    /// reloader's: returning sources fold into the selection.
+    #[test]
+    fn prepared_refresh_is_adopted_in_place_of_the_reloader() {
+        let dir = tempdir().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let reloads = Arc::new(AtomicUsize::new(0));
+        let adopted = Arc::new(AtomicUsize::new(0));
+        let ctx = ctx_recording_pages(
+            dir.path().to_path_buf(),
+            RefreshOutcome::Skipped,
+            seen.clone(),
+            reloads.clone(),
+        );
+        DevAssetPipeline::new()
+            .apply_prepared(
+                &single_page_plan(),
+                &ctx,
+                prepared(
+                    RefreshOutcome::Refreshed {
+                        vanished: vec![],
+                        changed_sources: vec![pid("/p/blog/[slug].tsx")],
+                    },
+                    adopted.clone(),
+                ),
+            )
+            .unwrap();
+        assert_eq!(adopted.load(Ordering::SeqCst), 1, "one adoption per tick");
+        assert_eq!(
+            reloads.load(Ordering::SeqCst),
+            0,
+            "no bundle under the lock"
+        );
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![vec![pid("/p/a.tsx"), pid("/p/blog/[slug].tsx")]]
+        );
+    }
+
+    /// The empty-selection SSR reload site adopts too, once.
+    #[test]
+    fn prepared_refresh_is_adopted_by_the_empty_selection_reload() {
+        let dir = tempdir().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let reloads = Arc::new(AtomicUsize::new(0));
+        let adopted = Arc::new(AtomicUsize::new(0));
+        let ctx = ctx_recording_pages(
+            dir.path().to_path_buf(),
+            RefreshOutcome::Skipped,
+            seen.clone(),
+            reloads.clone(),
+        );
+        let mut plan = single_page_plan();
+        plan.pages = PageSelection::none();
+        plan.ssr_reload_needed = true;
+        DevAssetPipeline::new()
+            .apply_prepared(
+                &plan,
+                &ctx,
+                prepared(
+                    RefreshOutcome::Refreshed {
+                        vanished: vec![],
+                        changed_sources: vec![pid("/p/archive/[page].tsx")],
+                    },
+                    adopted.clone(),
+                ),
+            )
+            .unwrap();
+        assert_eq!(adopted.load(Ordering::SeqCst), 1);
+        assert_eq!(reloads.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![vec![pid("/p/archive/[page].tsx")]]
+        );
+    }
+
+    /// An adopted refresh disables content narrowing and prunes its vanished
+    /// outputs exactly as the reloader's does.
+    #[test]
+    fn adopted_refresh_drives_narrowing_and_the_vanished_prune() {
+        let dir = tempdir().unwrap();
+        let gone = dir.path().join("gone/index.html");
+        std::fs::create_dir_all(gone.parent().unwrap()).unwrap();
+        std::fs::write(&gone, "<p>gone</p>").unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let ctx = ctx_recording_narrowing(
+            dir.path().to_path_buf(),
+            RefreshOutcome::Skipped,
+            seen.clone(),
+        );
+        let outcome = DevAssetPipeline::new()
+            .apply_prepared(
+                &narrowed_plan(),
+                &ctx,
+                prepared(
+                    RefreshOutcome::Refreshed {
+                        vanished: vec![gone.clone()],
+                        changed_sources: vec![],
+                    },
+                    Arc::new(AtomicUsize::new(0)),
+                ),
+            )
+            .unwrap();
+        assert_eq!(*seen.lock().unwrap(), vec![hint_with_fan_out_cleared()]);
+        assert!(outcome.pages_pruned.contains(&gone));
+        assert!(!gone.exists());
+    }
+
+    /// An adopted Phase-B skip keeps the narrowing hint and prunes no
+    /// vanished route, like the reloader's skip.
+    #[test]
+    fn adopted_skip_keeps_narrowing_and_prunes_nothing() {
+        let dir = tempdir().unwrap();
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let ctx = ctx_recording_narrowing(
+            dir.path().to_path_buf(),
+            RefreshOutcome::Refreshed {
+                vanished: vec![dir.path().join("x/index.html")],
+                changed_sources: vec![pid("/p/x.tsx")],
+            },
+            seen.clone(),
+        );
+        let outcome = DevAssetPipeline::new()
+            .apply_prepared(
+                &narrowed_plan(),
+                &ctx,
+                prepared(RefreshOutcome::Skipped, Arc::new(AtomicUsize::new(0))),
+            )
+            .unwrap();
+        assert_eq!(
+            *seen.lock().unwrap(),
+            vec![narrowed_plan().content_narrowing]
+        );
+        assert!(outcome.pages_pruned.is_empty());
+    }
+
+    /// Invariant 9 — the browser entries are built before the adoption, and
+    /// an entry-pass failure drops the prepared refresh without adopting it.
+    #[test]
+    fn prepared_refresh_is_adopted_after_the_entry_passes_and_dropped_on_their_failure() {
+        fn run(islands_fail: bool) -> Vec<&'static str> {
+            let dir = tempdir().unwrap();
+            let events = Arc::new(Mutex::new(Vec::<&'static str>::new()));
+            let (clients, islands, adopt, render) = (
+                Arc::clone(&events),
+                Arc::clone(&events),
+                Arc::clone(&events),
+                Arc::clone(&events),
+            );
+            let ctx = BuildContext {
+                dist_root: dir.path().to_path_buf(),
+                render_pages: Arc::new(move |_, _| {
+                    render.lock().unwrap().push("render");
+                    Ok(Vec::new())
+                }),
+                run_css: None,
+                run_islands: Some(Arc::new(move || {
+                    islands.lock().unwrap().push("islands");
+                    if islands_fail {
+                        anyhow::bail!("islands failed");
+                    }
+                    Ok(None)
+                })),
+                run_client_scripts: Some(Arc::new(move || {
+                    clients.lock().unwrap().push("client-scripts");
+                    Ok(true)
+                })),
+                reload_renderer: Some(Arc::new(|_: &crate::RebuildPlan| {
+                    panic!("a tick with a prepared refresh must not reload")
+                })),
+            };
+            let mut plan = single_page_plan();
+            plan.rerun_client_scripts = true;
+            plan.rerun_islands = true;
+            let prepared = Some(PreparedRefresh::new(move || {
+                adopt.lock().unwrap().push("adopt");
+                Ok(RefreshOutcome::Refreshed {
+                    vanished: vec![],
+                    changed_sources: vec![],
+                })
+            }));
+            let result = DevAssetPipeline::new().apply_prepared(&plan, &ctx, prepared);
+            assert_eq!(result.is_err(), islands_fail);
+            let events = events.lock().unwrap().clone();
+            events
+        }
+
+        assert_eq!(
+            run(false),
+            vec!["client-scripts", "islands", "adopt", "render"]
+        );
+        assert_eq!(run(true), vec!["client-scripts", "islands"]);
+    }
+
+    /// A preparation failure surfaces at the adoption and fails the tick
+    /// like a failed reload: nothing renders and the CSS work is carried.
+    #[test]
+    fn a_failed_prepared_refresh_fails_the_tick_at_adoption() {
+        let dir = tempdir().unwrap();
+        let pipeline = DevAssetPipeline::new();
+        let requests = Arc::new(Mutex::new(Vec::new()));
+        let ctx = css_carry_ctx(
+            dir.path(),
+            Arc::new(AtomicBool::new(false)),
+            Arc::new(AtomicBool::new(false)),
+            Arc::clone(&requests),
+        );
+        let failed = PreparedRefresh::new(|| anyhow::bail!("dev generation rejected"));
+        let err = pipeline
+            .apply_prepared(
+                &css_carry_plan(&["/proj/styles/global.css"]),
+                &ctx,
+                Some(failed),
+            )
+            .unwrap_err();
+        assert!(format!("{err:#}").contains("dev generation rejected"));
+        assert!(requests.lock().unwrap().is_empty());
+
+        pipeline.apply(&css_carry_plan(&[]), &ctx).unwrap();
+        assert_eq!(requests.lock().unwrap().len(), 1, "the CSS work is carried");
+    }
+
+    /// A tick that reloads nothing (the discovery hook already refreshed)
+    /// drops a prepared refresh unadopted.
+    #[test]
+    fn a_renderer_fresh_tick_never_adopts() {
+        let dir = tempdir().unwrap();
+        let adopted = Arc::new(AtomicUsize::new(0));
+        let ctx = ctx_recording_pages(
+            dir.path().to_path_buf(),
+            RefreshOutcome::Skipped,
+            Arc::new(Mutex::new(Vec::new())),
+            Arc::new(AtomicUsize::new(0)),
+        );
+        let mut plan = single_page_plan();
+        plan.renderer_fresh = true;
+        DevAssetPipeline::new()
+            .apply_prepared(
+                &plan,
+                &ctx,
+                prepared(RefreshOutcome::Skipped, adopted.clone()),
+            )
+            .unwrap();
+        assert_eq!(adopted.load(Ordering::SeqCst), 0);
     }
 
     /// Control: an empty-selection refresh that reports no changed source

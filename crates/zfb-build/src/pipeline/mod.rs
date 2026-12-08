@@ -450,6 +450,57 @@ pub type DynamicInjectedProbe = Arc<dyn Fn() -> bool + Send + Sync + 'static>;
 pub type RendererReloader =
     Arc<dyn Fn(&RebuildPlan) -> Result<RefreshOutcome> + Send + Sync + 'static>;
 
+/// A renderer refresh prepared before the tick took the pipeline's
+/// tick/request exclusion (issue #4991): the bundle is built and the
+/// candidate host validated, and nothing live has changed yet.
+///
+/// [`dev::DevAssetPipeline`] calls [`Self::adopt`] under its exclusion at the
+/// point where it would otherwise call the [`RendererReloader`], and consumes
+/// the returned [`RefreshOutcome`] exactly as a reloader result. The adoption
+/// is where the implementation swaps the host and route tables and commits
+/// whatever bookkeeping marks the refresh as published; a preparation error
+/// is carried inside and surfaces from `adopt`.
+///
+/// Dropping the value without adopting it must leave the live renderer and
+/// that bookkeeping untouched. The implementation's captured state owns the
+/// cleanup of its unpublished candidate.
+pub struct PreparedRefresh {
+    adopt: Box<dyn FnOnce() -> Result<RefreshOutcome> + Send + 'static>,
+}
+
+impl PreparedRefresh {
+    pub fn new(adopt: impl FnOnce() -> Result<RefreshOutcome> + Send + 'static) -> Self {
+        Self {
+            adopt: Box::new(adopt),
+        }
+    }
+
+    /// Publish the prepared refresh. The caller holds the pipeline's
+    /// tick/request exclusion.
+    pub fn adopt(self) -> Result<RefreshOutcome> {
+        (self.adopt)()
+    }
+}
+
+impl std::fmt::Debug for PreparedRefresh {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PreparedRefresh(<adopt>)")
+    }
+}
+
+/// Session hook the orchestrator calls before [`AssetPipeline::apply_prepared`]
+/// for a tick whose plan makes the pipeline reload the renderer (issue
+/// #4991). It runs outside the pipeline's tick/request exclusion, so
+/// request-time renders keep answering against the live host while it
+/// bundles.
+///
+/// `None` means nothing was prepared and the pipeline falls back to
+/// [`BuildContext::reload_renderer`] under its exclusion: `zfb dev` returns
+/// it when its read-only probe says the tick is a body-only content edit that
+/// needs no bundle.
+pub type RendererPreparer =
+    Arc<dyn Fn(&RebuildPlan) -> Option<PreparedRefresh> + Send + Sync + 'static>;
+
 /// Per-build-tick context handed to [`AssetPipeline::apply`].
 ///
 /// Holds the absolute `dist_root` (where output HTML and assets land)
@@ -774,6 +825,19 @@ pub trait AssetPipeline: Send + Sync {
     /// Apply `plan` against `ctx`. See module-level docs for the
     /// expected behaviour.
     fn apply(&self, plan: &RebuildPlan, ctx: &BuildContext) -> Result<BuildOutcome>;
+
+    /// [`Self::apply`] with a refresh the orchestrator prepared before the
+    /// tick (issue #4991). A pipeline that does not adopt prepared refreshes
+    /// drops it, which discards the candidate, and applies as usual.
+    fn apply_prepared(
+        &self,
+        plan: &RebuildPlan,
+        ctx: &BuildContext,
+        prepared: Option<PreparedRefresh>,
+    ) -> Result<BuildOutcome> {
+        drop(prepared);
+        self.apply(plan, ctx)
+    }
 
     /// Keep the CSS work of a tick that failed before reaching [`Self::apply`]
     /// for the next applied tick. Pipelines without a CSS pass ignore it.
