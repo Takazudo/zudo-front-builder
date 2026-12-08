@@ -38,6 +38,14 @@
 //! and re-open codes themselves are pinned by `runtime_content`'s unit tests,
 //! which a single-request-at-a-time HTTP client cannot reach.
 //!
+//! The #4985 tests each run their own session and hold one tick's native
+//! SSR bundle with `ZFB_DEV_TEST_NATIVE_BUNDLE_GATE`. While it is held, a
+//! page that renders on request and a page already fresh must answer
+//! before the gate is released: a removal, a creation, and a removal with
+//! an addition queued behind it (pages in both revisions never answer
+//! 404/5xx). After the release, the removed route stops being served and
+//! the `/docs` listing follows the change.
+//!
 //! Spawns `zfb dev`: flock-adopting, registered in nextest's
 //! `e2e-heavy-locked` group. Not `#[ignore]`d.
 

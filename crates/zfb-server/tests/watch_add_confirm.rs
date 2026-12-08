@@ -80,8 +80,8 @@ use std::time::Duration;
 use tokio::net::TcpListener;
 use tokio::sync::broadcast;
 use zfb_build::{
-    BuildContext, BuildOrchestrator, DevAssetPipeline, DiscoveryHook, DiscoveryOutcome,
-    OrchestratorConfig, RefreshOutcome, RelDistPath, RenderedPage,
+    BuildContext, BuildOrchestrator, DevAssetPipeline, DiscoveryChanges, DiscoveryHook,
+    DiscoveryOutcome, OrchestratorConfig, RefreshOutcome, RelDistPath, RenderedPage,
 };
 use zfb_graph::{DepKind, DependencyGraph, PageDeps, PageId};
 use zfb_server::livereload::ReloadEvent;
@@ -216,7 +216,12 @@ fn make_discovery_hook(
 ) -> DiscoveryHook {
     let slug_src = project.join("pages/blog/[slug].tsx");
     let content_blog = project.join("content/blog");
-    Arc::new(move |created: &[PathBuf]| {
+    Arc::new(move |changes: &DiscoveryChanges| {
+        // Like a hook that leaves removals to the pipeline's reload.
+        let created = changes.created.as_slice();
+        if created.is_empty() {
+            return Ok(DiscoveryOutcome::default());
+        }
         let _phase = TestPhase::new("discovery-hook");
         invocations.lock().unwrap().push(created.to_vec());
         eprintln!("[watch-add-confirm] discovery paths={created:?}");

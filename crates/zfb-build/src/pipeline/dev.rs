@@ -515,7 +515,12 @@ impl WriteCache {
 ///
 /// - [`DevAssetPipeline::apply`] holds it for the **whole tick** —
 ///   renderer reload, render fan-out, write loop, and the deferred-prune
-///   window included.
+///   window included. A structural refresh for created or removed content
+///   and page files runs earlier, in the orchestrator's discovery hook,
+///   outside this lock (#4985), so it arrives here as `renderer_fresh` and
+///   the in-tick reload is skipped. Only a reload that does run here (edit
+///   ticks, other removals) makes a request-time write wait for the
+///   rebundle.
 /// - A request-time write ([`DevAssetPipeline::request_write`] /
 ///   [`RequestWriter::request_write`]) holds it for one
 ///   validate → dedup → atomic-write → commit sequence.
@@ -1212,7 +1217,10 @@ impl DevAssetPipeline {
         // Tick-vs-request exclusion (#727 / #804 / #1024): hold the
         // pipeline-wide lock for the WHOLE tick so no request-time write
         // can interleave with the render fan-out or the deferred-prune
-        // window. See [`WriteShared`] for the discipline.
+        // window. See [`WriteShared`] for the discipline. A reload_renderer
+        // call below rebundles under this lock; the discovery hook's
+        // structural refresh (created and removed files, #4985) already ran
+        // outside it and arrives as `plan.renderer_fresh`.
         let _exclusion = self.shared.lock_exclusion("WriteShared.exclusion (apply)");
         let failed_prunes = self.shared.failed_prunes_snapshot();
         let discovery_publication_pending = self

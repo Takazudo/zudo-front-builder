@@ -107,7 +107,7 @@ pub use module_worker::{
     ModuleWorkerEdge, ModuleWorkerRawImportEdge, ModuleWorkerRewrite,
 };
 pub use orchestrator::{
-    BuildOrchestrator, DiscoveryHook, DiscoveryOutcome, ExternalInvalidationHook,
+    BuildOrchestrator, DiscoveryChanges, DiscoveryHook, DiscoveryOutcome, ExternalInvalidationHook,
     OrchestratorConfig, PreTickRefreshFuture, PreTickRefreshHook,
 };
 pub use pipeline::{

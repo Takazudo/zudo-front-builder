@@ -230,3 +230,38 @@ post-boot and per tick: those under newly watched directories).
 - **Two overlapping recoveries mask each other's revert proof.** With the reconcile in place,
   reverting #3186's pre-boot registration no longer fails `e2e_3190_edit_before_the_watcher_is_armed_is_served`
   (measured): the reconcile recovers the edit instead. Revert the reconcile to prove the reconcile.
+
+## 2026-12-08 — a removal rebundled under the tick/request exclusion (issue #4985)
+
+A deleted content document held even unrelated page requests until the full SSR rebundle
+published, while an addition kept answering. The cause was where each refresh runs. The created-file
+refresh runs in the orchestrator's discovery hook, before the plan reaches `DevAssetPipeline`, and
+outside `WriteShared.exclusion`. The removal refresh ran inside `apply_tick`: `reload_renderer` →
+`refresh_for_edit_tick` → `refresh_bundle_and_routes`, with the exclusion held. A render-on-request
+page renders against the live host without that lock but then waits for it in
+`request_write_guarded_then`, so it waited for the whole bundle. Fresh pages are served from disk and
+were never held.
+
+**What worked:** removals now go to the same hook. `DiscoveryHook` takes `&DiscoveryChanges { created,
+removed }`. The dev hook refreshes for paths under the content, pages and collection roots. The plan
+then arrives with `renderer_fresh` and the vanished outputs in `prune_paths`, so `apply_tick` skips
+its reload: one bundle per tick, nothing rebundles under the lock, and the discovery publication state
+defers request repair commits exactly as it already did for additions. The known-content purge for
+`Removed` paths still runs first in `tick_with_kinds`.
+
+### Watch for next time
+
+- **Instrument with the bundle gate before theorising.** `ZFB_DEV_TEST_NATIVE_BUNDLE_GATE` (armed
+  per intake path by `arm_requested_bundle_gate`) holds a tick's bundle deterministically. A GET whose
+  answer must arrive while the gate file still exists proves ordering without a duration. Order of
+  `tick(): kinds=…` vs `ssr-bundle: start` tells you which side of the exclusion rebundled: a
+  `discovery:` line first means the hook did it, outside the lock.
+- **The gate arms only for an intake of exactly one change.** A swap (remove + add) cannot be held as
+  one tick. Hold the removal, queue the addition behind it, and poll a page present in both revisions
+  for 404/5xx throughout.
+- **Edit ticks that rebundle are still held** (frontmatter, shared component, page edits): their
+  reload runs inside `apply_tick`. Tracked in #4988. Do not "fix" it by widening the discovery hook
+  to edits without keeping the content fast-path decision first.
+- **A test hook that unconditionally returns `renderer_reloaded: true` now also runs on removal
+  ticks.** Fake hooks that model created-only behaviour must return the default outcome when
+  `created` is empty, or they silently skip the pipeline's reload and prune for a removal.
