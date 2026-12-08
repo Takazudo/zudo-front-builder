@@ -586,26 +586,27 @@ async fn recv_with_stop_deadline(
 /// last successful route scan (failed-discovery recovery), and the
 /// [`ChangeKind::Removed`] paths (#4985). The hook runs before the plan
 /// reaches the asset pipeline, outside its tick/request exclusion, so a
-/// structural rebundle here never holds request-time writes; a removal
-/// refreshed here arrives at the pipeline with `renderer_fresh` set and its
-/// vanished outputs in `prune_paths`. The implementation
-/// (in the `zfb dev` command layer) is responsible for the side-effecting
+/// structural rebundle here never holds request-time writes. The
+/// implementation (in the `zfb dev` command layer) is responsible for the
 /// "the running renderer cannot see a file created after boot" fix:
-/// recompute the content snapshot, re-bundle the SSR worker, reload the
-/// embedded V8 host **in place**, re-enumerate `paths()`, and rebuild the
-/// dev session's source→route table. It returns the source [`PageId`]s
-/// that newly became renderable so the orchestrator can fold them into
-/// the tick's [`RebuildPlan`] and render them through the same
-/// page-render path an edit tick uses.
+/// recompute the content snapshot, re-bundle the SSR worker, start and
+/// validate a candidate host against it, and re-enumerate `paths()`.
 ///
-/// Why a separate hook rather than [`BuildContext::reload_renderer`]:
-/// the discovery hook additionally rediscovers routes and reports the
-/// newly-renderable pages back into the tick's plan — `reload_renderer`
-/// is a fire-and-forget refresh with no way to surface discovered pages.
-/// The two cooperate via [`DiscoveryOutcome::renderer_reloaded`] /
-/// [`crate::RebuildPlan::renderer_fresh`]: when the hook's re-bundle
-/// already refreshed the renderer this tick, the pipeline skips its own
-/// `reload_renderer` call instead of bundling twice.
+/// It hands that work back in one of two shapes:
+///
+/// - [`DiscoveryOutcome::prepared`] (#4992, what `zfb dev` returns): nothing
+///   live has changed yet. The pipeline adopts the refresh under its
+///   exclusion, after the client-script and island passes, exactly like an
+///   edit tick's prepared refresh (#4991). The changed route sources and the
+///   vanished outputs then arrive through the adoption's
+///   [`crate::RefreshOutcome`].
+/// - [`DiscoveryOutcome::renderer_reloaded`]: the hook already swapped the
+///   renderer in place. The plan is marked
+///   [`crate::RebuildPlan::renderer_fresh`] so the pipeline skips its own
+///   reload, and [`DiscoveryOutcome::pages`] /
+///   [`DiscoveryOutcome::vanished_output_paths`] are folded into the plan.
+///
+/// Either way the tick bundles exactly once.
 ///
 /// Returning an empty page set (no created path mapped to a discoverable
 /// page) folds into the tick as a no-op for discovery — the rest of the
@@ -857,7 +858,7 @@ fn retain_unsuppressed_changes(
 }
 
 /// What a [`DiscoveryHook`] invocation did for this tick.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Default)]
 pub struct DiscoveryOutcome {
     /// Source pages whose route set changed (newly renderable). Folded
     /// into the tick's plan so they render this tick.
@@ -884,6 +885,15 @@ pub struct DiscoveryOutcome {
     /// Values are absolute paths (the hook is responsible for joining
     /// the relative output path with the appropriate dist root).
     pub vanished_output_paths: Vec<PathBuf>,
+
+    /// The hook's refresh, prepared and not yet published (#4992). The
+    /// orchestrator forces the tick to apply and hands this to
+    /// [`AssetPipeline::apply_prepared`], which adopts it under the
+    /// tick/request exclusion after the entry passes; no renderer preparer
+    /// runs for the tick. A tick that fails before the adoption drops it,
+    /// and the live renderer stays as it was. Mutually exclusive with
+    /// [`Self::renderer_reloaded`].
+    pub prepared: Option<crate::PreparedRefresh>,
 }
 
 /// Construction-time configuration for [`BuildOrchestrator`].
@@ -1791,7 +1801,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         {
             return Ok(None);
         }
-        let outcome = self.apply_plan(&plan, ctx)?;
+        let outcome = self.apply_plan(&plan, ctx, None)?;
         Ok(Some(outcome))
     }
 
@@ -1799,9 +1809,18 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
     /// pipeline reload the renderer, the session's preparation hook bundles
     /// first, here, before the pipeline takes its tick/request exclusion;
     /// the pipeline then only adopts the result (issue #4991).
-    fn apply_plan(&self, plan: &RebuildPlan, ctx: &BuildContext) -> Result<BuildOutcome> {
-        let prepared = match &self.config.renderer_preparer {
-            Some(prepare) if plan_reloads_renderer(plan) => prepare(plan),
+    ///
+    /// `discovered` is a refresh the discovery hook already prepared for
+    /// this tick (issue #4992); it is adopted in place of a second bundle.
+    fn apply_plan(
+        &self,
+        plan: &RebuildPlan,
+        ctx: &BuildContext,
+        discovered: Option<crate::PreparedRefresh>,
+    ) -> Result<BuildOutcome> {
+        let prepared = match (discovered, &self.config.renderer_preparer) {
+            (Some(discovered), _) => Some(discovered),
+            (None, Some(prepare)) if plan_reloads_renderer(plan) => prepare(plan),
             _ => None,
         };
         self.pipeline.apply_prepared(plan, ctx, prepared)
@@ -2314,9 +2333,15 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         // `renderer_fresh` flag. The latter may also be set by ordinary
         // pipeline planning, while a successful discovery refresh must force
         // an apply even when no page/path work was otherwise selected.
-        let discovery_refresh_completed = discovered.renderer_reloaded;
-        if discovery_refresh_completed {
+        let discovery_prepared = discovered.prepared;
+        let discovery_refresh_completed =
+            discovered.renderer_reloaded || discovery_prepared.is_some();
+        if discovered.renderer_reloaded {
             plan.mark_renderer_fresh();
+        } else if discovery_prepared.is_some() {
+            // The pipeline adopts the prepared refresh at one of its two
+            // renderer-reload sites, and both need this flag or a page.
+            plan.mark_ssr_reload_needed();
         }
         let prov_discovered: Option<Vec<PageId>> = tracing.then(|| discovered.pages.clone());
         if !discovered.pages.is_empty() {
@@ -2398,8 +2423,13 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 // `pre_tick_refresh_applies` verbatim (same predicate that
                 // gates the pre-tick loader refresh) so "refresh ran this
                 // tick" and "narrowing off this tick" cannot drift apart.
+                // G6: a tick the discovery hook refreshes has a created or
+                // removed file, so its fan-out is not safe to narrow. The
+                // pipeline clears this for `renderer_fresh`; a refresh it
+                // adopts itself arrives without that flag.
                 fan_out_safe: modified_only_content
-                    && !pre_tick_refresh_applies(&self.config.policy, &changes),
+                    && !pre_tick_refresh_applies(&self.config.policy, &changes)
+                    && discovery_prepared.is_none(),
             });
         }
 
@@ -2466,7 +2496,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             return Ok(None);
         }
         emit_select(prov_select.take(), Some(&plan.pages), false, select_out);
-        let outcome = self.apply_plan(&plan, ctx)?;
+        let outcome = self.apply_plan(&plan, ctx, discovery_prepared)?;
         Ok(Some(outcome))
     }
 
@@ -3193,6 +3223,52 @@ mod tests {
         assert!(!applies[0].0.pages.is_empty(), "the edit is still rendered");
         assert!(!applies[0].1);
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+    }
+
+    /// #4992 — a refresh the discovery hook prepared reaches the pipeline
+    /// as the tick's prepared refresh: the tick applies even with no page to
+    /// render, reaches a reload site, bundles once, and is not narrowed.
+    #[test]
+    fn a_discovery_prepared_refresh_is_handed_to_the_pipeline() {
+        use zfb_watcher::ChangeKind;
+
+        let (orch, calls) = preparing_orch();
+        let dist = tempfile::tempdir().unwrap();
+        let discover: DiscoveryHook = Arc::new(|_| {
+            Ok(DiscoveryOutcome {
+                prepared: Some(crate::PreparedRefresh::new(|| {
+                    Ok(crate::RefreshOutcome::Skipped)
+                })),
+                ..DiscoveryOutcome::default()
+            })
+        });
+        orch.tick_with_kinds(
+            vec![(PathBuf::from("/proj/content/new.md"), ChangeKind::Created)],
+            &noop_ctx(dist.path()),
+            Some(&discover),
+        )
+        .unwrap()
+        .expect("a tick with a prepared discovery refresh applies");
+        let applies = orch.pipeline.applies.lock().unwrap();
+        assert_eq!(applies.len(), 1);
+        let (plan, prepared) = &applies[0];
+        assert!(*prepared, "the discovery refresh is the prepared refresh");
+        assert!(!plan.renderer_fresh, "nothing was published before apply");
+        assert!(
+            plan_reloads_renderer(plan),
+            "the plan reaches a reload site"
+        );
+        assert!(
+            plan.content_narrowing
+                .as_ref()
+                .is_none_or(|narrowing| !narrowing.fan_out_safe),
+            "a created file is never narrowed (G6)"
+        );
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            0,
+            "one bundle per tick: the edit preparer does not run as well"
+        );
     }
 
     #[test]

@@ -53,20 +53,23 @@
 //! exclusion lock for the whole tick and takes the renderer mutex
 //! inside it (render fan-out, host swap). A tick's SSR bundle is built
 //! before the exclusion is taken, so step 6 waits only for the tick's
-//! adoption, render and prune, never for a bundle. The structural refresh
-//! for created or removed content and page files runs in the discovery hook
-//! (#4985). An edit tick's bundle and candidate host are prepared by the
-//! orchestrator's renderer preparer (#4991) and only adopted inside the
-//! exclusion: the host swap and the claim-generation bump happen there, so
-//! a request rendered by the previous host either writes before the tick,
-//! or fails its #1027 revalidation after it. A request during either bundle
-//! renders against the live host and writes at once; the discovery
-//! publication state defers its repair commit. The one in-lock rebundle
-//! left is the fallback: a body-only content edit whose file changes again
-//! between the read-only probe and the admit, a removal outside the
-//! content, pages and collection roots, and the renderer memory
-//! observation build. The request path therefore
-//! must NEVER hold the renderer mutex while calling
+//! adoption, render and prune, never for a bundle. The bundle and the
+//! candidate host are prepared outside the exclusion, by the discovery hook
+//! for created or removed content and page files (#4985, #4992) and by the
+//! orchestrator's renderer preparer for an edit (#4991), and only adopted
+//! inside it, after the tick's client-script and island passes: the host
+//! swap and the claim-generation bump happen there, so a request rendered
+//! by the previous host either writes before the tick, or fails its #1027
+//! revalidation after it, and the new host never serves before its browser
+//! entries exist. A request during either bundle renders against the live
+//! host and writes at once; the discovery publication state defers its
+//! repair commit. The one in-lock rebundle left is the fallback: a
+//! body-only content edit whose file changes again between the read-only
+//! probe and the admit, and a removal outside the content, pages and
+//! collection roots. The renderer memory observation build still swaps the
+//! host in the discovery hook, outside the exclusion, and rebundles edits
+//! in-lock. The request path therefore must NEVER hold the renderer mutex
+//! while calling
 //! `request_write_guarded` (which takes the exclusion lock) — that
 //! inverted nesting would deadlock against any in-flight tick. The flow
 //! above releases the renderer mutex at the end of step 5, strictly
@@ -128,6 +131,32 @@ use crate::render_pipeline::{
 };
 
 type PublicationResolved = Arc<dyn Fn(&Path) + Send + Sync>;
+
+/// Test seam: a one-shot hook run on the calling thread after the render has
+/// released the renderer mutex and before the guarded write takes the
+/// tick/request exclusion — the gap a watcher tick can complete in.
+#[cfg(test)]
+#[cfg_attr(
+    all(feature = "renderer-memory-observe", target_os = "linux"),
+    allow(dead_code)
+)]
+pub(crate) mod before_guarded_write_seam {
+    use std::cell::RefCell;
+
+    thread_local! {
+        static HOOK: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+    }
+
+    pub(crate) fn arm(hook: impl FnOnce() + 'static) {
+        HOOK.with(|slot| *slot.borrow_mut() = Some(Box::new(hook)));
+    }
+
+    pub(super) fn run() {
+        if let Some(hook) = HOOK.with(|slot| slot.borrow_mut().take()) {
+            hook();
+        }
+    }
+}
 
 /// Build the live [`RenderOnRequestHandle`] installed into
 /// [`zfb_server::ServeOpts`] at dev boot (issue #1026).
@@ -507,6 +536,8 @@ impl LazyRenderAdapter {
         // fresher state silently overwritten by these older bytes.
         let write_started = Instant::now();
         let absolute_output = self.html_root.join(&entry.output_path);
+        #[cfg(test)]
+        before_guarded_write_seam::run();
         match self.writer.request_write_guarded_then(
             &self.html_root,
             &entry.output_path,

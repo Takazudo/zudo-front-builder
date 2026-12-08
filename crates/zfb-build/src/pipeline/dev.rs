@@ -181,6 +181,16 @@ impl<'a> DocumentPublicationTransaction<'a> {
         self.document_mutation_completed
     }
 
+    /// A discovery refresh adopted inside this transaction replaced the
+    /// renderer and the route tables (#4992). From here a failure can no
+    /// longer restore the previous ready snapshot, exactly as when the
+    /// boundary was already pending at `begin`.
+    fn external_document_boundary_reached(&mut self) {
+        if self.fallback.is_some() {
+            self.fallback = Some(DocumentPublicationEvent::LeavePending);
+        }
+    }
+
     /// Record that a framework entry generation has become observable on
     /// disk. From this point onward, restoring the previous ready snapshot on
     /// a later cross-kind failure would be dishonest: stable entry bytes may
@@ -515,12 +525,13 @@ impl WriteCache {
 ///
 /// - [`DevAssetPipeline::apply`] holds it for the **whole tick** —
 ///   renderer reload, render fan-out, write loop, and the deferred-prune
-///   window included. A structural refresh for created or removed content
-///   and page files runs earlier, in the orchestrator's discovery hook,
-///   outside this lock (#4985), so it arrives here as `renderer_fresh` and
-///   the in-tick reload is skipped. Only a reload that does run here (edit
-///   ticks, other removals) makes a request-time write wait for the
-///   rebundle.
+///   window included. A tick's SSR bundle is built earlier, outside this
+///   lock: by the orchestrator's discovery hook for created or removed
+///   content and page files (#4985, #4992), and by its renderer preparer for
+///   an edit (#4991). It arrives here as a prepared refresh and only its
+///   adoption (host swap, route tables) runs under the lock. Only the
+///   fallback `reload_renderer` rebundles here and makes a request-time
+///   write wait for the bundle.
 /// - A request-time write ([`DevAssetPipeline::request_write`] /
 ///   [`RequestWriter::request_write`]) holds it for one
 ///   validate → dedup → atomic-write → commit sequence.
@@ -1121,6 +1132,17 @@ impl RequestWriter {
             .request_write_guarded(dist_root, output_path, bytes, revalidate)
     }
 
+    /// Test support: whether a tick or another request write holds the
+    /// tick/request exclusion right now. A test seam inside a tick uses it to
+    /// tell "a request write can land here" from "requests are held out".
+    #[doc(hidden)]
+    pub fn tick_exclusion_is_held(&self) -> bool {
+        matches!(
+            self.shared.exclusion.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        )
+    }
+
     /// Guarded request write plus an indivisible publication finalizer.
     pub fn request_write_guarded_then(
         &self,
@@ -1137,6 +1159,19 @@ impl RequestWriter {
             revalidate,
             after_write,
         )
+    }
+}
+
+impl DevAssetPipeline {
+    /// Whether the refresh this tick just published was the open discovery
+    /// transaction's own: the discovery adoption records its document
+    /// boundary as it swaps the renderer (#4992).
+    fn discovery_boundary_reached(&self, discovery_publication_pending: bool) -> bool {
+        discovery_publication_pending
+            && self
+                .discovery_document_boundary_probe
+                .as_ref()
+                .is_some_and(|probe| probe())
     }
 }
 
@@ -1169,16 +1204,29 @@ impl AssetPipeline for DevAssetPipeline {
             None => plan,
         };
         let mut css_pass_reached = false;
-        let result = self.apply_tick(plan, ctx, prepared, &mut css_pass_reached);
+        let mut refresh_vanished = Vec::new();
+        let result = self.apply_tick(
+            plan,
+            ctx,
+            prepared,
+            &mut css_pass_reached,
+            &mut refresh_vanished,
+        );
         if result.is_err() && !css_pass_reached && (plan.rerun_css || !plan.css_changes.is_empty())
         {
             self.defer_css(plan.rerun_css, plan.css_changes.clone());
         }
-        // A discovery refresh (created or removed files, #4985) adopted its
-        // route tables before this tick; its vanished outputs exist only in
-        // this plan, so a failed tick must carry them to the next one.
+        // A discovery refresh that swapped the renderer before this tick
+        // (#4985) left its vanished outputs only in this plan, so a failed
+        // tick must carry them to the next one.
         if result.is_err() && plan.renderer_fresh && !plan.prune_paths.is_empty() {
             self.shared.queue_prune_retries(&plan.prune_paths);
+        }
+        // Likewise for a refresh this tick published itself (#4992): the
+        // route tables have moved, so no later refresh reports these paths
+        // again.
+        if result.is_err() && !refresh_vanished.is_empty() {
+            self.shared.queue_prune_retries(&refresh_vanished);
         }
         result
     }
@@ -1264,6 +1312,9 @@ impl DevAssetPipeline {
         // renderer stays as it was.
         mut prepared: Option<PreparedRefresh>,
         css_pass_reached: &mut bool,
+        // Vanished outputs of a refresh this tick published, for the
+        // caller to retry if the tick fails after that point.
+        refresh_vanished: &mut Vec<PathBuf>,
     ) -> Result<BuildOutcome> {
         let has_selected_documents = match &plan.pages {
             PageSelection::Specific(pages) => !pages.is_empty(),
@@ -1273,11 +1324,11 @@ impl DevAssetPipeline {
         // pipeline-wide lock for the WHOLE tick so no request-time write
         // can interleave with the render fan-out or the deferred-prune
         // window. See [`WriteShared`] for the discipline. Bundling runs
-        // outside this lock: the discovery hook's structural refresh (created
-        // and removed files, #4985) arrives as `plan.renderer_fresh`, and an
-        // edit tick's refresh arrives as `prepared` (#4991) and is only
-        // adopted below. A reload_renderer call rebundles under the lock; it
-        // is the fallback when nothing was prepared.
+        // outside this lock: the refresh arrives as `prepared`, from the
+        // discovery hook for created and removed files (#4985, #4992) or from
+        // the renderer preparer for an edit (#4991), and is only adopted
+        // below. A reload_renderer call rebundles under the lock; it is the
+        // fallback when nothing was prepared.
         let _exclusion = self.shared.lock_exclusion("WriteShared.exclusion (apply)");
         let failed_prunes = self.shared.failed_prunes_snapshot();
         let discovery_publication_pending = self
@@ -1431,6 +1482,9 @@ impl DevAssetPipeline {
                         changed_sources,
                     } => {
                         renderer_refreshed = true;
+                        if self.discovery_boundary_reached(discovery_publication_pending) {
+                            publication.external_document_boundary_reached();
+                        }
                         // #4764 — a source whose routes returned (for example
                         // a `paths()` route over a collection that was empty)
                         // has no consumer edge left to select it. Select it
@@ -1439,6 +1493,7 @@ impl DevAssetPipeline {
                         if fold_changed_sources(&mut pages, changed_sources) {
                             route_structure_moved = true;
                         }
+                        refresh_vanished.extend(vanished.iter().cloned());
                         vanished
                     }
                 };
@@ -1538,6 +1593,9 @@ impl DevAssetPipeline {
                             changed_sources,
                         } => {
                             renderer_refreshed = true;
+                            if self.discovery_boundary_reached(discovery_publication_pending) {
+                                publication.external_document_boundary_reached();
+                            }
                             // Fallback G5 (issue #958): the refresh ran
                             // BEFORE the render, so the route table the
                             // narrowing would match against is the
@@ -1564,6 +1622,7 @@ impl DevAssetPipeline {
                             // into the plan (`DiscoveryOutcome::pages`); do
                             // the same for the edit-tick refresh.
                             fold_changed_sources(&mut pages, changed_sources);
+                            refresh_vanished.extend(vanished.iter().cloned());
                             route_vanished.extend(vanished);
                         }
                     }
@@ -4512,6 +4571,53 @@ mod tests {
 
         pipeline.apply(&css_carry_plan(&[]), &ctx).unwrap();
         assert_eq!(requests.lock().unwrap().len(), 1, "the CSS work is carried");
+    }
+
+    /// #4992 — a refresh adopted inside the tick has already moved the route
+    /// tables, so no later refresh reports its vanished outputs again. A
+    /// tick that fails after the adoption carries them to the next tick.
+    #[test]
+    fn vanished_outputs_of_an_adopted_refresh_survive_a_failed_tick() {
+        let dir = tempdir().unwrap();
+        let gone = dir.path().join("gone/index.html");
+        std::fs::create_dir_all(gone.parent().unwrap()).unwrap();
+        std::fs::write(&gone, "stale").unwrap();
+        let fail = Arc::new(AtomicBool::new(true));
+        let ctx = BuildContext {
+            dist_root: dir.path().to_path_buf(),
+            render_pages: Arc::new({
+                let fail = Arc::clone(&fail);
+                move |_: &[PageId], _: Option<&crate::ContentNarrowing>| {
+                    if fail.load(Ordering::SeqCst) {
+                        anyhow::bail!("render failed after the adoption");
+                    }
+                    Ok(vec![])
+                }
+            }),
+            run_css: None,
+            run_islands: None,
+            run_client_scripts: None,
+            reload_renderer: None,
+        };
+        let pipeline = DevAssetPipeline::new();
+        let vanished = gone.clone();
+        let adopted = PreparedRefresh::new(move || {
+            Ok(RefreshOutcome::Refreshed {
+                vanished: vec![vanished],
+                changed_sources: vec![],
+            })
+        });
+        pipeline
+            .apply_prepared(&single_page_plan(), &ctx, Some(adopted))
+            .unwrap_err();
+        assert!(gone.exists(), "the failed tick pruned nothing");
+
+        fail.store(false, Ordering::SeqCst);
+        let mut plan = single_page_plan();
+        plan.renderer_fresh = true;
+        let outcome = pipeline.apply(&plan, &ctx).unwrap();
+        assert!(!gone.exists(), "the next tick prunes the carried output");
+        assert_eq!(outcome.pages_pruned, vec![gone]);
     }
 
     /// A tick that reloads nothing (the discovery hook already refreshed)
