@@ -1784,7 +1784,8 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         P2: Into<PathBuf>,
     {
         let mut plan = self.plan_for_changes(changes);
-        if self.merge_failed_tick_carry(&mut plan) {
+        let carry = self.merge_failed_tick_carry(&mut plan);
+        if carry.widened {
             if let Some(narrowing) = plan.content_narrowing.as_mut() {
                 narrowing.fan_out_safe = false;
             }
@@ -1806,20 +1807,20 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         {
             return Ok(None);
         }
-        let outcome = self.apply_plan(&plan, ctx, None)?;
+        let outcome = self.apply_plan(&plan, ctx, None, carry.entry_runner_pending)?;
         Ok(Some(outcome))
     }
 
     /// Fold the work failed ticks left undone into `plan` (issue #4993).
     /// Runs before the no-op check, so a tick that would do nothing on its
     /// own still services the carry, and before the preparer decision, so a
-    /// carried selection bundles outside the pipeline's exclusion. Returns
-    /// whether the carry widened the page or renderer work.
-    fn merge_failed_tick_carry(&self, plan: &mut RebuildPlan) -> bool {
+    /// carried selection bundles outside the pipeline's exclusion.
+    fn merge_failed_tick_carry(&self, plan: &mut RebuildPlan) -> MergedCarry {
         let carry = self.pipeline.take_failed_tick_carry();
         if carry.is_empty() {
-            return false;
+            return MergedCarry::default();
         }
+        let entry_runner_pending = carry.rerun_islands || carry.rerun_client_scripts;
         if dev_timing_enabled() {
             eprintln!(
                 "[zfb-timing] failed-tick carry: pages={} islands={} client_scripts={} ssr_reload={}",
@@ -1829,7 +1830,10 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 carry.ssr_reload_needed
             );
         }
-        carry.apply_to(plan)
+        MergedCarry {
+            widened: carry.apply_to(plan),
+            entry_runner_pending,
+        }
     }
 
     /// Hand a resolved tick plan to the pipeline. For a plan that makes the
@@ -1839,15 +1843,26 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
     ///
     /// `discovered` is a refresh the discovery hook already prepared for
     /// this tick (issue #4992); it is adopted in place of a second bundle.
+    ///
+    /// `entry_runner_pending`: a failed tick left a client-script or island
+    /// pass to redo. While that entry stays broken, every tick fails at its
+    /// entry pass, before the reload point, and would discard the bundle and
+    /// candidate host prepared for it. Prepare nothing then: a tick that
+    /// still fails builds no bundle, as before #4991, and the tick whose
+    /// entry pass recovers reloads through the in-lock
+    /// [`BuildContext::reload_renderer`] fallback.
     fn apply_plan(
         &self,
         plan: &RebuildPlan,
         ctx: &BuildContext,
         discovered: Option<crate::PreparedRefresh>,
+        entry_runner_pending: bool,
     ) -> Result<BuildOutcome> {
         let prepared = match (discovered, &self.config.renderer_preparer) {
             (Some(discovered), _) => Some(discovered),
-            (None, Some(prepare)) if plan_reloads_renderer(plan) => prepare(plan),
+            (None, Some(prepare)) if !entry_runner_pending && plan_reloads_renderer(plan) => {
+                prepare(plan)
+            }
             _ => None,
         };
         self.pipeline.apply_prepared(plan, ctx, prepared)
@@ -2196,7 +2211,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         let mut prov_plan_verdicts: Option<Vec<(PathBuf, PathVerdict)>> = tracing.then(Vec::new);
         let mut plan = self.plan_for_changes_traced(plan_paths, prov_plan_verdicts.as_mut());
         // #4993 — before the no-op check and the content narrowing below.
-        let carry_widened = self.merge_failed_tick_carry(&mut plan);
+        let carry = self.merge_failed_tick_carry(&mut plan);
 
         // Fold former consumers of removed files into the plan so the tick
         // is non-noop even when deletion is the only change. This lets
@@ -2476,7 +2491,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 fan_out_safe: modified_only_content
                     && !pre_tick_refresh_applies(&self.config.policy, &changes)
                     && discovery_prepared.is_none()
-                    && !carry_widened,
+                    && !carry.widened,
             });
         }
 
@@ -2543,7 +2558,8 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             return Ok(None);
         }
         emit_select(prov_select.take(), Some(&plan.pages), false, select_out);
-        let outcome = self.apply_plan(&plan, ctx, discovery_prepared)?;
+        let outcome =
+            self.apply_plan(&plan, ctx, discovery_prepared, carry.entry_runner_pending)?;
         Ok(Some(outcome))
     }
 
@@ -2987,6 +3003,16 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         drop(watcher);
         Ok(())
     }
+}
+
+/// What [`BuildOrchestrator::merge_failed_tick_carry`] folded into a plan.
+#[derive(Debug, Default, Clone, Copy)]
+struct MergedCarry {
+    /// The carry widened the page or renderer work, which content-edit
+    /// narrowing cannot account for.
+    widened: bool,
+    /// A failed tick left a client-script or island pass to redo.
+    entry_runner_pending: bool,
 }
 
 /// Mirrors the two renderer-reload call sites of
@@ -9237,6 +9263,16 @@ mod failed_tick_carry_4993 {
     }
 
     fn orch_with(policy: GranularityPolicy) -> BuildOrchestrator<DevAssetPipeline> {
+        orch_from(
+            OrchestratorConfig::new(
+                "/proj",
+                vec![PathBuf::from("pages"), PathBuf::from("content")],
+            )
+            .with_policy(policy),
+        )
+    }
+
+    fn orch_from(config: OrchestratorConfig) -> BuildOrchestrator<DevAssetPipeline> {
         let mut graph = DependencyGraph::new();
         graph.upsert(PageDeps::new(
             pid("/proj/pages/a.tsx"),
@@ -9249,15 +9285,7 @@ mod failed_tick_carry_4993 {
             pid("/proj/pages/listing.tsx"),
             vec![(PathBuf::from("/proj/content/post.md"), DepKind::Content)],
         ));
-        BuildOrchestrator::new(
-            OrchestratorConfig::new(
-                "/proj",
-                vec![PathBuf::from("pages"), PathBuf::from("content")],
-            )
-            .with_policy(policy),
-            Arc::new(Mutex::new(graph)),
-            DevAssetPipeline::new(),
-        )
+        BuildOrchestrator::new(config, Arc::new(Mutex::new(graph)), DevAssetPipeline::new())
     }
 
     /// What the context's callbacks were asked to do, and switches that make
@@ -9547,6 +9575,79 @@ mod failed_tick_carry_4993 {
             .unwrap();
         assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 2);
         assert!(orch.pipeline.take_failed_tick_carry().is_empty());
+    }
+
+    /// #4990 review — while a carried entry pass keeps failing, every tick
+    /// fails before its reload point. No tick prepares a bundle it would only
+    /// discard; the tick whose entry pass recovers refreshes through the
+    /// in-lock reloader, and preparation resumes once nothing is carried.
+    #[test]
+    fn a_pending_entry_runner_carry_prepares_no_bundle() {
+        let prepared = Arc::new(AtomicUsize::new(0));
+        let adopted = Arc::new(AtomicUsize::new(0));
+        let preparer: crate::RendererPreparer = Arc::new({
+            let prepared = Arc::clone(&prepared);
+            let adopted = Arc::clone(&adopted);
+            move |_| {
+                prepared.fetch_add(1, Ordering::SeqCst);
+                let adopted = Arc::clone(&adopted);
+                Some(crate::PreparedRefresh::new(move || {
+                    adopted.fetch_add(1, Ordering::SeqCst);
+                    Ok(RefreshOutcome::Refreshed {
+                        vanished: Vec::new(),
+                        changed_sources: Vec::new(),
+                    })
+                }))
+            }
+        });
+        let orch = orch_from(
+            OrchestratorConfig::new(
+                "/proj",
+                vec![PathBuf::from("pages"), PathBuf::from("content")],
+            )
+            .with_policy(GranularityPolicy::default().with_browser_graph_refresh())
+            .with_renderer_preparer(preparer),
+        );
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let page_edit = || vec![modified("/proj/pages/a.tsx")];
+
+        // The first failure cannot be foreseen: its preparation is discarded.
+        rig.islands_fail.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(page_edit(), &ctx, None).unwrap_err();
+        assert_eq!(prepared.load(Ordering::SeqCst), 1);
+
+        orch.tick_with_kinds(page_edit(), &ctx, None).unwrap_err();
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap_err();
+        assert_eq!(
+            prepared.load(Ordering::SeqCst),
+            1,
+            "a tick carrying a failed entry pass must not prepare a bundle"
+        );
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 3);
+        assert_eq!(adopted.load(Ordering::SeqCst), 0);
+        assert_eq!(rig.reloads.load(Ordering::SeqCst), 0);
+
+        rig.islands_fail.store(false, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap()
+            .expect("the recovering tick applies");
+        assert_eq!(prepared.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            rig.reloads.load(Ordering::SeqCst),
+            1,
+            "the recovering tick refreshes in the lock"
+        );
+        assert_eq!(rig.rendered(), vec![vec![pid("/proj/pages/a.tsx")]]);
+
+        orch.tick_with_kinds(page_edit(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(prepared.load(Ordering::SeqCst), 2, "preparation resumes");
+        assert_eq!(adopted.load(Ordering::SeqCst), 1);
+        assert_eq!(rig.reloads.load(Ordering::SeqCst), 1);
     }
 
     /// A successful tick carries nothing, so a later no-op stays a no-op.
