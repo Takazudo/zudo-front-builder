@@ -398,6 +398,15 @@ The memory-observe build's in-hook swap is simply not called.
   edges (`populate_module_edges` in `prepare_bundle_and_routes`), so a created page folded
   before the hook is unknown and selects every page. The decision instead uses a separate fold
   of the same changes plus the extracted `fold_removed_paths`, run only when a runner is carried.
+- **A deferred discovery upserts no `Module` edges either.** The review found that a created
+  page whose refresh was deferred folded as unknown and carried every page. The fold now gets
+  the deferred created paths (`FoldOptions::deferred_creations`), and a `Page`-class one skips
+  the unknown-path `All` fallback: the recovering refresh reports it as a changed route source
+  (`fold_changed_sources`). A created content entry keeps `All` on purpose. Nothing else
+  selects the aggregate listing, deferred or not (see `KnownContentEntries`' doc).
+- **The decision fold skips the `external_invalidation` hook.** A hook verdict only narrows
+  page selection, so the flags differ only for an out-of-root global path, which then
+  over-prepares. Do not reuse that fold as the tick's plan.
 - **The carry is taken before the hook and merged after it.** Every return in between must hand
   it back with `defer_failed_tick` (the discovery-error branch does). The pipeline's defer merges,
   so handing back the carry and the tick's own deferral separately is safe.
