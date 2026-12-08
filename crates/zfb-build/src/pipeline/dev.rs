@@ -515,7 +515,12 @@ impl WriteCache {
 ///
 /// - [`DevAssetPipeline::apply`] holds it for the **whole tick** —
 ///   renderer reload, render fan-out, write loop, and the deferred-prune
-///   window included.
+///   window included. A structural refresh for created or removed content
+///   and page files runs earlier, in the orchestrator's discovery hook,
+///   outside this lock (#4985), so it arrives here as `renderer_fresh` and
+///   the in-tick reload is skipped. Only a reload that does run here (edit
+///   ticks, other removals) makes a request-time write wait for the
+///   rebundle.
 /// - A request-time write ([`DevAssetPipeline::request_write`] /
 ///   [`RequestWriter::request_write`]) holds it for one
 ///   validate → dedup → atomic-write → commit sequence.
@@ -652,6 +657,25 @@ impl WriteShared {
                 p.into_inner()
             })
             .clone()
+    }
+
+    /// Arm exact retries for vanished outputs a failed tick may not have
+    /// removed (#4985). A discovery refresh has already dropped their routes
+    /// from the live tables, so no later refresh reports them vanished again;
+    /// without this a tick failing before its prune leaves them served.
+    /// Retrying an already-removed path is a `NotFound` no-op, and the
+    /// retry skips destinations that are live again.
+    fn queue_prune_retries(&self, paths: &[PathBuf]) {
+        self.failed_prunes
+            .lock()
+            .unwrap_or_else(|p| {
+                tracing::warn!(
+                    site = "WriteShared.failed_prunes (queue)",
+                    "mutex poisoned, recovered"
+                );
+                p.into_inner()
+            })
+            .extend(paths.iter().cloned());
     }
 
     fn cancel_failed_prune(&self, path: &Path) -> bool {
@@ -1141,6 +1165,12 @@ impl AssetPipeline for DevAssetPipeline {
         {
             self.defer_css(plan.rerun_css, plan.css_changes.clone());
         }
+        // A discovery refresh (created or removed files, #4985) adopted its
+        // route tables before this tick; its vanished outputs exist only in
+        // this plan, so a failed tick must carry them to the next one.
+        if result.is_err() && plan.renderer_fresh && !plan.prune_paths.is_empty() {
+            self.shared.queue_prune_retries(&plan.prune_paths);
+        }
         result
     }
 
@@ -1212,7 +1242,10 @@ impl DevAssetPipeline {
         // Tick-vs-request exclusion (#727 / #804 / #1024): hold the
         // pipeline-wide lock for the WHOLE tick so no request-time write
         // can interleave with the render fan-out or the deferred-prune
-        // window. See [`WriteShared`] for the discipline.
+        // window. See [`WriteShared`] for the discipline. A reload_renderer
+        // call below rebundles under this lock; the discovery hook's
+        // structural refresh (created and removed files, #4985) already ran
+        // outside it and arrives as `plan.renderer_fresh`.
         let _exclusion = self.shared.lock_exclusion("WriteShared.exclusion (apply)");
         let failed_prunes = self.shared.failed_prunes_snapshot();
         let discovery_publication_pending = self
@@ -2829,6 +2862,47 @@ mod tests {
             ],
             "a successful exact prune must emit a complete zero-page document boundary",
         );
+    }
+
+    #[test]
+    fn a_failed_tick_after_a_discovery_refresh_retries_its_vanished_outputs() {
+        let dir = tempdir().unwrap();
+        let vanished = dir.path().join("removed/index.html");
+        std::fs::create_dir_all(vanished.parent().unwrap()).unwrap();
+        std::fs::write(&vanished, "removed document").unwrap();
+        let islands_fail = Arc::new(AtomicBool::new(true));
+        let islands_flag = Arc::clone(&islands_fail);
+        let pipeline = DevAssetPipeline::new();
+        let ctx = BuildContext {
+            dist_root: dir.path().to_path_buf(),
+            render_pages: Arc::new(|_, _| Ok(Vec::new())),
+            run_css: None,
+            run_islands: Some(Arc::new(move || {
+                if islands_flag.load(Ordering::SeqCst) {
+                    anyhow::bail!("islands failed")
+                }
+                Ok(None)
+            })),
+            run_client_scripts: None,
+            reload_renderer: None,
+        };
+        let mut plan = RebuildPlan::empty();
+        plan.mark_renderer_fresh();
+        plan.rerun_islands = true;
+        plan.prune_paths = vec![vanished.clone()];
+
+        assert!(pipeline.apply(&plan, &ctx).is_err());
+        assert!(vanished.exists(), "islands failed before the prune");
+
+        islands_fail.store(false, Ordering::SeqCst);
+        let mut unrelated = RebuildPlan::empty();
+        unrelated.rerun_islands = true;
+        let repaired = pipeline.apply(&unrelated, &ctx).unwrap();
+        assert!(
+            !vanished.exists(),
+            "the next tick must prune what the failed discovery tick vanished"
+        );
+        assert_eq!(repaired.pages_pruned, vec![vanished]);
     }
 
     #[test]

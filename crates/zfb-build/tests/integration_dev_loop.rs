@@ -17,9 +17,9 @@ use std::time::Duration;
 
 use tempfile::tempdir;
 use zfb_build::{
-    AssetPipeline, BuildContext, BuildOrchestrator, DevAssetPipeline, DiscoveryHook,
-    DiscoveryOutcome, OrchestratorConfig, PageSelection, RebuildPlan, RefreshOutcome, RelDistPath,
-    RenderedPage,
+    AssetPipeline, BuildContext, BuildOrchestrator, DevAssetPipeline, DiscoveryChanges,
+    DiscoveryHook, DiscoveryOutcome, OrchestratorConfig, PageSelection, RebuildPlan,
+    RefreshOutcome, RelDistPath, RenderedPage,
 };
 use zfb_graph::{DepKind, DependencyGraph, PageDeps, PageId};
 use zfb_watcher::{ChangeKind, Watcher};
@@ -617,7 +617,12 @@ fn fake_blog_discovery_hook(
 ) -> DiscoveryHook {
     let slug_page = project.join("pages/blog/[slug].tsx");
     let content_blog = project.join("content/blog");
-    Arc::new(move |created: &[PathBuf]| {
+    Arc::new(move |changes: &DiscoveryChanges| {
+        // Like a hook that leaves removals to the pipeline's reload.
+        let created = changes.created.as_slice();
+        if created.is_empty() {
+            return Ok(DiscoveryOutcome::default());
+        }
         invocations.lock().unwrap().push(created.to_vec());
         let mut out = Vec::new();
         for c in created {
@@ -1367,7 +1372,7 @@ fn discovery_reload_suppresses_pipeline_reload_in_same_tick() {
     std::fs::write(&new_post, "# new\n").unwrap();
 
     let hook_pages = vec![pid(project.join("pages/post.tsx"))];
-    let hook: DiscoveryHook = Arc::new(move |_created: &[PathBuf]| {
+    let hook: DiscoveryHook = Arc::new(move |_changes: &DiscoveryChanges| {
         Ok(DiscoveryOutcome {
             pages: hook_pages.clone(),
             renderer_reloaded: true,

@@ -8395,7 +8395,10 @@ impl DevRenderSession {
         }
     }
 
-    /// Discover content files CREATED after dev-server boot (issue #659).
+    /// Make the renderer see content or page files CREATED (issue #659) or
+    /// REMOVED (#4985) after dev-server boot. The discovery hook calls it
+    /// before the tick's plan reaches the asset pipeline, so the rebundle
+    /// runs outside the pipeline's tick/request exclusion.
     ///
     /// Thin gate over [`Self::refresh_bundle_and_routes`] — see there for
     /// what the refresh does. Kept as a named entry point so the
@@ -8412,11 +8415,11 @@ impl DevRenderSession {
     /// twice, but only the `Refreshed` arm below records a completed document
     /// boundary.
     #[cfg(feature = "direct-v8")]
-    fn discover_created(
+    fn discover_changes(
         &self,
-        created: &[PathBuf],
+        changed_paths: &[PathBuf],
     ) -> Result<(Vec<PageId>, Vec<std::path::PathBuf>)> {
-        if created.is_empty() {
+        if changed_paths.is_empty() {
             return Ok((Vec::new(), Vec::new()));
         }
         match self.refresh_bundle_and_routes(
@@ -8490,13 +8493,18 @@ impl DevRenderSession {
     ///
     /// - the watch-ADD discovery hook (issue #659) — a content file like
     ///   `content/blog/foo.mdx` CREATED after boot is invisible to the
-    ///   running host (404 until restart) without a refresh;
+    ///   running host (404 until restart) without a refresh, and a REMOVED
+    ///   one keeps being listed (#4985). The hook runs before the asset
+    ///   pipeline, outside its tick/request exclusion, so request-time
+    ///   renders keep answering against the live host during the bundle;
     /// - the per-tick `BuildContext::reload_renderer` — an in-place EDIT
     ///   (`ChangeKind::Modified`) re-renders pages, but against the
     ///   stale bundle the render output is byte-identical to the boot
     ///   render, so saves from in-place-writing editors (VS Code et al.)
     ///   never showed up. Rename-replace saves only worked by accident,
-    ///   via the Created path above.
+    ///   via the Created path above. `DevAssetPipeline::apply_tick` holds
+    ///   its tick/request exclusion across this call, so a render-on-request
+    ///   write waits until such a tick ends.
     ///
     /// Steps:
     /// 1. re-scan the router (cheap; picks up brand-new `pages/` files),
@@ -8643,8 +8651,8 @@ impl DevRenderSession {
         //    configured collection from disk, so created AND edited
         //    entries are in the snapshot).
         //    Sub-phases: snapshot (content walk), assemble (BundlerInput
-        //    construction incl. embedded esbuild extraction), bundle/esbuild
-        //    (subprocess or embedded runner).
+        //    construction), bundle (the native Rolldown bundler inside this
+        //    binary; the timing line keeps its historical `esbuild=` label).
         let p1_snapshot_start = tick_start.map(|_| std::time::Instant::now());
         // Issue #3190 — taken before the bundle reads any source, so an edit
         // this bundle may have missed is never older than it.
@@ -8808,9 +8816,9 @@ impl DevRenderSession {
             return Ok(BundleRefresh::Skipped);
         }
 
-        // Keep the skip key over esbuild's real output. The dev-only wrapper
-        // carries a fresh private trace nonce, so hashing it would turn every
-        // otherwise-identical refresh into a false miss. The bundle file is
+        // Keep the skip key over the native bundler's real output. The
+        // dev-only wrapper carries a fresh private trace nonce, so hashing it
+        // would turn every otherwise-identical refresh into a false miss. The bundle file is
         // left untouched; the wrapper imports it by specifier instead.
         let (trace_token, trace_wrapper_source) =
             wrap_dev_bundle_with_content_trace(&bundler_out, router.routes())
@@ -12950,32 +12958,6 @@ fn make_render_callback(
     })
 }
 
-/// Build the live watch-ADD discovery hook handed to
-/// [`zfb_build::BuildOrchestrator::run`] (issue #659).
-///
-/// The orchestrator invokes it with the `Created` subset of a tick's
-/// changed paths and unregistered `Modified` pages recovering from failed
-/// discovery. We restrict the expensive re-bundle to candidate paths
-/// under `content/`, `pages/`, or any configured collection root (the
-/// roots that feed the SSR bundle and the route table — collections may
-/// live anywhere, e.g. `src/mdx/notes`); a file created elsewhere —
-/// `styles/`, `public/` — can never add a content-collection route, so
-/// we skip discovery for it and let the normal tick handle it.
-///
-/// On a relevant create we delegate to
-/// [`DevRenderSession::discover_created`] (re-bundle → swap in a fresh
-/// host → rebuild route tables). The render batch then drains the new
-/// worker's actual reads and reconciles the complete collection membership,
-/// giving a new entry both its direct and aggregate consumer edges.
-///
-/// The returned [`DiscoveryOutcome`] reports `renderer_reloaded: true`
-/// whenever the refresh ran, so the pipeline's per-tick
-/// `reload_renderer` is skipped and the tick bundles exactly once.
-/// Any routes that vanished during the rebuild are propagated in
-/// `vanished_output_paths` so the pipeline can prune their HTML files
-/// (issue #804 P2).
-///
-/// `direct-v8`-gated: discovery needs the embedded V8 host.
 #[cfg(feature = "direct-v8")]
 fn finish_failed_discovery_publication(
     session: &DevRenderSession,
@@ -12998,6 +12980,37 @@ fn finish_failed_discovery_publication(
     }
 }
 
+/// Build the live watch-ADD discovery hook handed to
+/// [`zfb_build::BuildOrchestrator::run`] (issue #659).
+///
+/// The orchestrator invokes it with a tick's structural changes: the
+/// `Created` paths, unregistered `Modified` pages recovering from failed
+/// discovery, and (#4985) the `Removed` paths. We restrict the expensive
+/// re-bundle to paths under `content/`, `pages/`, or any configured
+/// collection root (the roots that feed the SSR bundle and the route table —
+/// collections may live anywhere, e.g. `src/mdx/notes`); a file created or
+/// removed elsewhere — `styles/`, `public/` — can never add or remove a
+/// content-collection route, so we skip discovery for it and let the normal
+/// tick handle it.
+///
+/// On a relevant change we delegate to
+/// [`DevRenderSession::discover_changes`] (re-bundle → swap in a fresh
+/// host → rebuild route tables). The hook runs before the orchestrator hands
+/// the plan to the asset pipeline, so this rebundle is outside the pipeline's
+/// tick/request exclusion: request-time renders keep answering against the
+/// live host while it runs, and the discovery publication state defers their
+/// repair commits. The render batch then drains the new worker's actual reads
+/// and reconciles the complete collection membership, giving a new entry both
+/// its direct and aggregate consumer edges.
+///
+/// The returned [`DiscoveryOutcome`] reports `renderer_reloaded: true`
+/// whenever the refresh ran, so the pipeline's per-tick
+/// `reload_renderer` is skipped and the tick bundles exactly once.
+/// Any routes that vanished during the rebuild (a removed entry's routes
+/// included) are propagated in `vanished_output_paths` so the pipeline can
+/// prune their HTML files (issue #804 P2).
+///
+/// `direct-v8`-gated: discovery needs the embedded V8 host.
 #[cfg(feature = "direct-v8")]
 fn make_discovery_hook(
     session: DevRenderSession,
@@ -13028,12 +13041,18 @@ fn make_discovery_hook(
             relevant_roots.push(root.clone());
         }
     }
-    Arc::new(move |created: &[PathBuf]| {
-        // Only candidates under content/, pages/, or a collection
-        // root can introduce a new content-collection route; skip the
-        // re-bundle otherwise.
-        let relevant: Vec<PathBuf> = created
+    Arc::new(move |changes: &zfb_build::DiscoveryChanges| {
+        // Only paths under content/, pages/, or a collection root can add or
+        // remove a content-collection route; skip the re-bundle otherwise.
+        // A removal there is refreshed here too (#4985): this hook runs
+        // before the plan reaches the asset pipeline, outside its
+        // tick/request exclusion, so requests keep being answered from the
+        // previous revision while the bundle runs. Any other removal is left
+        // to the pipeline's `reload_renderer`.
+        let relevant: Vec<PathBuf> = changes
+            .created
             .iter()
+            .chain(&changes.removed)
             .filter(|p| relevant_roots.iter().any(|root| p.starts_with(root)))
             .cloned()
             .collect();
@@ -13049,7 +13068,7 @@ fn make_discovery_hook(
         if began_here {
             publication(zfb_build::pipeline::dev::DocumentPublicationEvent::Begin);
         }
-        let (changed, vanished_rel) = match session.discover_created(&relevant) {
+        let (changed, vanished_rel) = match session.discover_changes(&relevant) {
             Ok(result) => result,
             Err(error) => {
                 // Renderer refresh is candidate-first: every surfaced error
@@ -13064,7 +13083,7 @@ fn make_discovery_hook(
         // #1581 — discovery succeeded, so re-derive the collection membership
         // and register it. Registering here (and NOT at the top of the
         // closure) keeps the registry meaning "entries of the last SUCCESSFUL
-        // collection walk": a `discover_created` that fails returns early
+        // collection walk": a `discover_changes` that fails returns early
         // above and leaves the registry untouched, so the next tick still
         // treats the file as new.
         //
@@ -16402,7 +16421,7 @@ mod tests {
 
     /// Build a stub [`DevRenderInner`] for the route-plumbing seam tests
     /// (no live V8 host). The discovery (#659) `rebuild_inputs` are filled
-    /// with defaults — these tests never call `discover_created`.
+    /// with defaults — these tests never call `discover_changes`.
     #[cfg(feature = "direct-v8")]
     fn stub_dev_inner(
         routes_by_source: HashMap<PathBuf, Vec<DevRouteEntry>>,
@@ -22374,7 +22393,7 @@ mod tests {
         );
 
         // Mid-session discovery: a new `prerender = false` page is found and
-        // added to the session's route tables (what `discover_created` does).
+        // added to the session's route tables (what `discover_changes` does).
         {
             let mut tables = session.inner.routes.write().unwrap();
             tables.ssr_routes.push(RouteUniverseEntry {
@@ -22401,7 +22420,7 @@ mod tests {
 
     #[cfg(feature = "direct-v8")]
     #[test]
-    fn css_only_created_path_does_not_begin_discovery_publication() {
+    fn css_only_created_or_removed_path_does_not_begin_discovery_publication() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path().to_path_buf();
         let session = DevRenderSession {
@@ -22424,13 +22443,24 @@ mod tests {
             zfb_build::KnownContentEntries::default(),
         );
 
-        let outcome = discover(&[root.join("styles/new.css")]).unwrap();
+        for changes in [
+            zfb_build::DiscoveryChanges {
+                created: vec![root.join("styles/new.css")],
+                removed: Vec::new(),
+            },
+            zfb_build::DiscoveryChanges {
+                created: Vec::new(),
+                removed: vec![root.join("styles/old.css")],
+            },
+        ] {
+            let outcome = discover(&changes).unwrap();
 
-        assert!(!outcome.renderer_reloaded);
-        assert!(outcome.pages.is_empty());
-        assert!(outcome.vanished_output_paths.is_empty());
-        assert!(events.lock().unwrap().is_empty());
-        assert!(!session.inner.discovery_publication_is_pending());
+            assert!(!outcome.renderer_reloaded, "{changes:?}");
+            assert!(outcome.pages.is_empty());
+            assert!(outcome.vanished_output_paths.is_empty());
+            assert!(events.lock().unwrap().is_empty());
+            assert!(!session.inner.discovery_publication_is_pending());
+        }
     }
 
     // ---------------------------------------------------------------------------

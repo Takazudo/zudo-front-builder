@@ -21,6 +21,8 @@ A dependency lookup returns `DirtySet::Specific` with the recorded consumer page
 
 The admitted edit publishes a new content generation. Subsequent evaluations open a fresh [content view](../api/get-collection.mdx). On a normal refresh, zfb validates the candidate renderer and route tables before adopting them, retaining the live renderer if the candidate fails. Route changes invalidate relevant cache entries and remove outputs whose routes vanished.
 
+When a content or page file is created or removed, zfb rebuilds the server bundle before the tick's page work starts. While that bundle runs, requests keep receiving the previous revision: a fresh page is served from disk, and a stale page renders against the live renderer. An edit tick that rebuilds the bundle (for example a frontmatter or shared component edit) rebuilds it inside the tick, so a request for a stale page waits until that tick ends.
+
 In default lazy mode a content edit can eagerly re-render its own concrete routes and mark other affected pages stale. A request for a stale prerendered page renders it before serving the new output. Eager mode renders affected pages during the tick and skips the write when the HTML bytes match. SSR routes render per request. [Dev mode lifecycle](./dev-mode-lifecycle.mdx) covers boot, live reload and the rendering switches.
 
 Set `ZFB_DEV_TIMING=1` to see `content-fast-path` decisions and `content-prepare` timing. zfb prints one `content-prepare` line each time it compiles a Markdown or MDX document. A prepared-cache hit prints nothing, and neither does a `.tsx` entry, which is always executable. The line ends with `representation=static`, `representation=executable` or `representation=failed` (preparation failed after the compile was attempted):

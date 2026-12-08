@@ -580,10 +580,15 @@ async fn recv_with_stop_deadline(
 /// Live watch-ADD discovery hook (issue #659).
 ///
 /// Invoked from [`BuildOrchestrator::tick_with_kinds`] /
-/// [`BuildOrchestrator::run`] with the subset of a tick's changed paths
-/// whose [`ChangeKind`] is [`ChangeKind::Created`], plus `Modified` page
-/// sources absent from the last successful route scan (failed-discovery
-/// recovery). The implementation
+/// [`BuildOrchestrator::run`] with a tick's structural changes
+/// ([`DiscoveryChanges`]): the paths whose [`ChangeKind`] is
+/// [`ChangeKind::Created`], plus `Modified` page sources absent from the
+/// last successful route scan (failed-discovery recovery), and the
+/// [`ChangeKind::Removed`] paths (#4985). The hook runs before the plan
+/// reaches the asset pipeline, outside its tick/request exclusion, so a
+/// structural rebundle here never holds request-time writes; a removal
+/// refreshed here arrives at the pipeline with `renderer_fresh` set and its
+/// vanished outputs in `prune_paths`. The implementation
 /// (in the `zfb dev` command layer) is responsible for the side-effecting
 /// "the running renderer cannot see a file created after boot" fix:
 /// recompute the content snapshot, re-bundle the SSR worker, reload the
@@ -606,7 +611,27 @@ async fn recv_with_stop_deadline(
 /// page) folds into the tick as a no-op for discovery — the rest of the
 /// tick's changes are still planned normally.
 pub type DiscoveryHook =
-    std::sync::Arc<dyn Fn(&[PathBuf]) -> Result<DiscoveryOutcome> + Send + Sync + 'static>;
+    std::sync::Arc<dyn Fn(&DiscoveryChanges) -> Result<DiscoveryOutcome> + Send + Sync + 'static>;
+
+/// The structural changes of one tick handed to a [`DiscoveryHook`].
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DiscoveryChanges {
+    /// Created paths, plus `Modified` page sources absent from the last
+    /// successful route scan.
+    pub created: Vec<PathBuf>,
+    /// Removed paths (#4985). A hook that refreshes the renderer for them
+    /// takes the rebundle out of the pipeline's exclusion window; one that
+    /// ignores them leaves the pipeline's `reload_renderer` to refresh.
+    pub removed: Vec<PathBuf>,
+}
+
+impl DiscoveryChanges {
+    /// True when the tick has neither created nor removed paths.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.created.is_empty() && self.removed.is_empty()
+    }
+}
 
 /// Opt-in external-change narrowing hook (issue #1038).
 ///
@@ -1921,12 +1946,13 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         // collect the former consumers so they can be added to the plan.
         //
         // Why collect consumers? The deleted file's route must be pruned
-        // from disk. That prune happens in DevAssetPipeline when
-        // reload_renderer fires, which only runs when the plan has pages.
-        // By folding the former consumers into the plan we guarantee a
-        // non-noop tick — even when the deletion is the only change — so
-        // reload_renderer runs, refreshes the route table, and returns the
-        // vanished paths to the prune loop.
+        // from disk, and its former consumers must render or re-stale. The
+        // refresh that finds the vanished paths runs in the discovery hook
+        // when it handles the removal (#4985: outside the pipeline's
+        // exclusion, vanished paths carried in `prune_paths`), otherwise in
+        // the pipeline's reload_renderer, which only runs when the plan has
+        // pages. Folding the former consumers in keeps the tick non-noop
+        // even when the deletion is the only change.
         //
         // Why NOT pass the removed path through plan_for_changes? After
         // remove_node even a formerly known path appears unknown, so that
@@ -2032,13 +2058,26 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                         created.push(path);
                     }
                 }
-                if created.is_empty() {
+                // #4985 — removals go to the same pre-pipeline refresh, so a
+                // removal's rebundle runs outside the pipeline's exclusion.
+                let request = DiscoveryChanges {
+                    created,
+                    removed: removed.clone(),
+                };
+                if request.is_empty() {
                     DiscoveryOutcome::default()
                 } else {
                     if dev_timing_enabled() {
-                        eprintln!("[zfb-timing] discovery: created={created:?}");
+                        if request.removed.is_empty() {
+                            eprintln!("[zfb-timing] discovery: created={:?}", request.created);
+                        } else {
+                            eprintln!(
+                                "[zfb-timing] discovery: created={:?} removed={:?}",
+                                request.created, request.removed
+                            );
+                        }
                     }
-                    let result = hook(&created);
+                    let result = hook(&request);
                     if dev_timing_enabled() {
                         match &result {
                             Ok(_) => eprintln!("[zfb-timing] discovery: ok"),
@@ -4590,7 +4629,8 @@ mod tests {
         let published = registry.clone();
         let page_for_hook = page.clone();
         let discover: DiscoveryHook = Arc::new(move |paths| {
-            assert_eq!(paths, std::slice::from_ref(&page_for_hook));
+            assert_eq!(paths.created, std::slice::from_ref(&page_for_hook));
+            assert!(paths.removed.is_empty());
             if count.fetch_add(1, Ordering::SeqCst) == 0 {
                 anyhow::bail!("candidate route scan failed");
             }
@@ -4827,7 +4867,8 @@ mod tests {
         let created = PathBuf::from("/proj/unclassified/new.bin");
         let created_for_hook = created.clone();
         let discover: DiscoveryHook = Arc::new(move |paths| {
-            assert_eq!(paths, std::slice::from_ref(&created_for_hook));
+            assert_eq!(paths.created, std::slice::from_ref(&created_for_hook));
+            assert!(paths.removed.is_empty());
             discovery_calls_for_hook.fetch_add(1, Ordering::SeqCst);
             Ok(DiscoveryOutcome {
                 renderer_reloaded: true,
