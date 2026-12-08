@@ -114,11 +114,11 @@ pub use pipeline::{
     apply_prod_asset_pipeline, normalize_finalized_assets, synthesize_page_id_from_output,
     validate_companion_file_set, AssetEmitter, AssetEmitterPayload, AssetKind, AssetPipeline,
     BuildContext, BuildMode, BuildOutcome, ClientScriptsRunner, CssPassRequest, CssRunner,
-    DevAssetPipeline, DevBuildContext, DynamicInjectedProbe, EmittedAsset, FinalizedAsset,
-    IslandsBundleInfo, IslandsRunner, PageRenderer, PreparedRefresh, ProdAssetEmitterInputs,
-    ProdBuildContext, ProdRenderedFile, ProductionAssetPipeline, ProductionEmitters,
-    RefreshOutcome, RelDistPath, RenderedPage, RendererPreparer, RendererReloader, SsrPublishProbe,
-    StaleProbe,
+    DevAssetPipeline, DevBuildContext, DynamicInjectedProbe, EmittedAsset, FailedTickCarry,
+    FinalizedAsset, IslandsBundleInfo, IslandsRunner, PageRenderer, PreparedRefresh,
+    ProdAssetEmitterInputs, ProdBuildContext, ProdRenderedFile, ProductionAssetPipeline,
+    ProductionEmitters, RefreshOutcome, RelDistPath, RenderedPage, RendererPreparer,
+    RendererReloader, SsrPublishProbe, StaleProbe,
 };
 pub use plan::{ContentNarrowing, CssChangeSet, PageSelection, RebuildPlan};
 pub use plugin_bundler::{

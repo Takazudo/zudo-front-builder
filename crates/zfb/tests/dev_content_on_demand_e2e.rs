@@ -55,6 +55,12 @@
 //! during the hold is rendered again by the new host; after a failed bundle
 //! the previous revision keeps serving and the next good save recovers.
 //!
+//! The #4993 test adds a broken client script so ticks fail at the
+//! client-script pass, deletes a document while it is broken, then removes
+//! the script: the listing must drop the deleted title and the deleted page
+//! must answer 404. The failed removal tick's page selection reaches the
+//! fixing tick only as a carry.
+//!
 //! Spawns `zfb dev`: flock-adopting, registered in nextest's
 //! `e2e-heavy-locked` group. Not `#[ignore]`d.
 
@@ -1255,4 +1261,78 @@ async fn a_failing_edit_bundle_keeps_the_previous_revision_and_the_next_save_rec
         |b| b.contains("ALPHA-BODY-1"),
     )
     .await;
+}
+
+// ── #4993: a failed tick carries its page selection ──────────────────────
+
+const TICK_FAILED: &str = "[zfb] rebuild tick failed";
+const CARRY: &str = "[zfb-timing] failed-tick carry: ";
+/// Unresolvable in the browser bundle only: the SSR bundle never sees a
+/// client script, so no SSR generation is rejected and the
+/// rejected-generation latch never reselects every route.
+const BROKEN_CLIENT_SCRIPT: &str =
+    "import missing from \"@missing/failed-tick-client\";\nconsole.log(missing);\n";
+
+/// A broken client script fails each tick at its client-script pass: the
+/// script's creation, then the removal of `c.mdx` (the failed runner is
+/// carried until it succeeds). Removing the script fixes it. That tick
+/// selects no page of its own and its refresh folds in only the `[slug]`
+/// source whose routes changed, so the listing is rendered again only if
+/// the failed removal tick carried its selection.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_removal_during_a_broken_client_script_is_published_once_it_is_fixed() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        _tmp,
+    } = start_session(&[]).await;
+    let docs = root.join("content/docs");
+    warm_up_watcher(&dev, &client, &base, &docs).await;
+    // Rendered now, so it stays fresh on disk until a tick selects it.
+    poll_until(&dev, &client, &format!("{base}/docs"), "listing", |b| {
+        b.contains("LIST:Computed")
+    })
+    .await;
+    poll_until(&dev, &client, &format!("{base}/docs/c"), "C", |_| true).await;
+
+    let script = root.join("components/widget.client.ts");
+    let failed = log_count(&dev, TICK_FAILED);
+    fs::write(&script, BROKEN_CLIENT_SCRIPT).unwrap();
+    wait_for_new_log(&dev, "broken client script", TICK_FAILED, failed).await;
+
+    let failed = log_count(&dev, TICK_FAILED);
+    let carries = log_count(&dev, CARRY);
+    fs::remove_file(docs.join("c.mdx")).unwrap();
+    wait_for_new_log(
+        &dev,
+        "removal while the script is broken",
+        TICK_FAILED,
+        failed,
+    )
+    .await;
+    assert!(
+        log_count(&dev, CARRY) > carries,
+        "the removal tick reran the carried client-script pass\n{}",
+        dev.logs()
+    );
+
+    fs::remove_file(&script).unwrap();
+    poll_until_gone(&dev, &client, &format!("{base}/docs/c"), "removed C").await;
+    poll_until(
+        &dev,
+        &client,
+        &format!("{base}/docs"),
+        "listing without C",
+        |b| b.contains("LIST:Alpha") && !b.contains("LIST:Computed"),
+    )
+    .await;
+    assert!(
+        !dev.logs()
+            .contains("generation recovered after a rejected refresh"),
+        "no SSR generation was rejected, so the latch reselected nothing\n{}",
+        dev.logs()
+    );
 }

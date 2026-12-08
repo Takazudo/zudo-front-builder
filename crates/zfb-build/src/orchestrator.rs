@@ -1784,6 +1784,11 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         P2: Into<PathBuf>,
     {
         let mut plan = self.plan_for_changes(changes);
+        if self.merge_failed_tick_carry(&mut plan) {
+            if let Some(narrowing) = plan.content_narrowing.as_mut() {
+                narrowing.fan_out_safe = false;
+            }
+        }
         if plan.is_noop() {
             return Ok(None);
         }
@@ -1803,6 +1808,28 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         }
         let outcome = self.apply_plan(&plan, ctx, None)?;
         Ok(Some(outcome))
+    }
+
+    /// Fold the work failed ticks left undone into `plan` (issue #4993).
+    /// Runs before the no-op check, so a tick that would do nothing on its
+    /// own still services the carry, and before the preparer decision, so a
+    /// carried selection bundles outside the pipeline's exclusion. Returns
+    /// whether the carry widened the page or renderer work.
+    fn merge_failed_tick_carry(&self, plan: &mut RebuildPlan) -> bool {
+        let carry = self.pipeline.take_failed_tick_carry();
+        if carry.is_empty() {
+            return false;
+        }
+        if dev_timing_enabled() {
+            eprintln!(
+                "[zfb-timing] failed-tick carry: pages={} islands={} client_scripts={} ssr_reload={}",
+                carry.pages.len(),
+                carry.rerun_islands,
+                carry.rerun_client_scripts,
+                carry.ssr_reload_needed
+            );
+        }
+        carry.apply_to(plan)
     }
 
     /// Hand a resolved tick plan to the pipeline. For a plan that makes the
@@ -2168,6 +2195,8 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             .collect();
         let mut prov_plan_verdicts: Option<Vec<(PathBuf, PathVerdict)>> = tracing.then(Vec::new);
         let mut plan = self.plan_for_changes_traced(plan_paths, prov_plan_verdicts.as_mut());
+        // #4993 — before the no-op check and the content narrowing below.
+        let carry_widened = self.merge_failed_tick_carry(&mut plan);
 
         // Fold former consumers of removed files into the plan so the tick
         // is non-noop even when deletion is the only change. This lets
@@ -2324,8 +2353,23 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 );
             }
             if plan.rerun_css || !plan.css_changes.is_empty() {
-                self.pipeline.defer_css(plan.rerun_css, plan.css_changes);
+                self.pipeline
+                    .defer_css(plan.rerun_css, plan.css_changes.clone());
             }
+            // #4993 — and its page selection (a removal's former consumers
+            // are gone from the graph), its entry runners, and the refresh
+            // the failed discovery could not publish.
+            self.resolve_all(&mut plan);
+            let pages = match &plan.pages {
+                PageSelection::Specific(pages) => pages.clone(),
+                PageSelection::All => std::collections::BTreeSet::new(),
+            };
+            self.pipeline.defer_failed_tick(crate::FailedTickCarry {
+                pages,
+                rerun_islands: plan.rerun_islands,
+                rerun_client_scripts: plan.rerun_client_scripts,
+                ssr_reload_needed: true,
+            });
             return Err(error);
         }
 
@@ -2427,9 +2471,12 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 // removed file, so its fan-out is not safe to narrow. The
                 // pipeline clears this for `renderer_fresh`; a refresh it
                 // adopts itself arrives without that flag.
+                // #4993: carried pages and a carried refresh are not the
+                // edited entries' own routes.
                 fan_out_safe: modified_only_content
                     && !pre_tick_refresh_applies(&self.config.policy, &changes)
-                    && discovery_prepared.is_none(),
+                    && discovery_prepared.is_none()
+                    && !carry_widened,
             });
         }
 
@@ -9168,5 +9215,384 @@ mod tests {
 
         run.abort();
         let _ = run.await;
+    }
+}
+
+/// Issue #4993 — a failed tick's page selection and entry-runner work reach
+/// the next tick through the real orchestrator and [`crate::DevAssetPipeline`].
+#[cfg(test)]
+mod failed_tick_carry_4993 {
+    use super::*;
+    use crate::pipeline::{RefreshOutcome, RelDistPath, RenderedPage};
+    use crate::DevAssetPipeline;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use zfb_graph::{DepKind, PageDeps};
+
+    fn pid(s: &str) -> PageId {
+        PageId::new(PathBuf::from(s))
+    }
+
+    fn orch() -> BuildOrchestrator<DevAssetPipeline> {
+        orch_with(GranularityPolicy::default())
+    }
+
+    fn orch_with(policy: GranularityPolicy) -> BuildOrchestrator<DevAssetPipeline> {
+        let mut graph = DependencyGraph::new();
+        graph.upsert(PageDeps::new(
+            pid("/proj/pages/a.tsx"),
+            vec![(
+                PathBuf::from("/proj/components/Header.tsx"),
+                DepKind::Module,
+            )],
+        ));
+        graph.upsert(PageDeps::new(
+            pid("/proj/pages/listing.tsx"),
+            vec![(PathBuf::from("/proj/content/post.md"), DepKind::Content)],
+        ));
+        BuildOrchestrator::new(
+            OrchestratorConfig::new(
+                "/proj",
+                vec![PathBuf::from("pages"), PathBuf::from("content")],
+            )
+            .with_policy(policy),
+            Arc::new(Mutex::new(graph)),
+            DevAssetPipeline::new(),
+        )
+    }
+
+    /// What the context's callbacks were asked to do, and switches that make
+    /// each of them fail.
+    #[derive(Default)]
+    struct Rig {
+        rendered: Mutex<Vec<Vec<PageId>>>,
+        fan_out_safe: Mutex<Vec<Option<bool>>>,
+        islands_runs: AtomicUsize,
+        client_runs: AtomicUsize,
+        reloads: AtomicUsize,
+        render_fails: AtomicBool,
+        islands_fail: AtomicBool,
+        client_fails: AtomicBool,
+        skip_refresh: AtomicBool,
+    }
+
+    impl Rig {
+        fn ctx(self: &Arc<Self>, dist: &Path) -> BuildContext {
+            let render = Arc::clone(self);
+            let islands = Arc::clone(self);
+            let client = Arc::clone(self);
+            let reload = Arc::clone(self);
+            BuildContext {
+                dist_root: dist.to_path_buf(),
+                render_pages: Arc::new(move |pages: &[PageId], narrowing| {
+                    if render.render_fails.load(Ordering::SeqCst) {
+                        anyhow::bail!("render failed");
+                    }
+                    render.rendered.lock().unwrap().push(pages.to_vec());
+                    render
+                        .fan_out_safe
+                        .lock()
+                        .unwrap()
+                        .push(narrowing.map(|n: &crate::ContentNarrowing| n.fan_out_safe));
+                    Ok(pages
+                        .iter()
+                        .map(|page| {
+                            let name = page.path().file_stem().unwrap().to_str().unwrap();
+                            RenderedPage {
+                                page: page.clone(),
+                                output_path: RelDistPath::new(format!("{name}/index.html"))
+                                    .unwrap(),
+                                html: format!("<p>{name}</p>"),
+                                content_type: None,
+                            }
+                        })
+                        .collect())
+                }),
+                run_css: Some(Arc::new(|_| Ok(false))),
+                run_islands: Some(Arc::new(move || {
+                    islands.islands_runs.fetch_add(1, Ordering::SeqCst);
+                    if islands.islands_fail.load(Ordering::SeqCst) {
+                        anyhow::bail!("islands failed");
+                    }
+                    Ok(None)
+                })),
+                run_client_scripts: Some(Arc::new(move || {
+                    client.client_runs.fetch_add(1, Ordering::SeqCst);
+                    if client.client_fails.load(Ordering::SeqCst) {
+                        anyhow::bail!("client scripts failed");
+                    }
+                    Ok(false)
+                })),
+                reload_renderer: Some(Arc::new(move |_| {
+                    reload.reloads.fetch_add(1, Ordering::SeqCst);
+                    Ok(if reload.skip_refresh.load(Ordering::SeqCst) {
+                        RefreshOutcome::Skipped
+                    } else {
+                        RefreshOutcome::Refreshed {
+                            vanished: Vec::new(),
+                            changed_sources: Vec::new(),
+                        }
+                    })
+                })),
+            }
+        }
+
+        fn rendered(&self) -> Vec<Vec<PageId>> {
+            self.rendered.lock().unwrap().clone()
+        }
+    }
+
+    fn modified(path: &str) -> (PathBuf, ChangeKind) {
+        (PathBuf::from(path), ChangeKind::Modified)
+    }
+
+    const STYLESHEET: &str = "/proj/styles/global.css";
+
+    /// G1 — a page edit whose render fails is rendered by the next tick even
+    /// when that tick alone would be a no-op.
+    #[test]
+    fn a_failed_ticks_selection_is_rendered_by_a_following_noop_tick() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+
+        let unrelated = vec![modified("/proj/some-random-thing")];
+        assert!(
+            orch.tick_with_kinds(unrelated.clone(), &ctx, None)
+                .unwrap()
+                .is_none(),
+            "alone, the unrelated change is a no-op"
+        );
+
+        rig.render_fails.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![modified("/proj/pages/a.tsx")], &ctx, None)
+            .unwrap_err();
+        rig.render_fails.store(false, Ordering::SeqCst);
+
+        orch.tick_with_kinds(unrelated, &ctx, None)
+            .unwrap()
+            .expect("the carried selection makes the tick apply");
+        assert_eq!(rig.rendered(), vec![vec![pid("/proj/pages/a.tsx")]]);
+        assert!(dist.path().join("a/index.html").exists());
+    }
+
+    /// G1 — a removal's former consumers leave the graph with the removal.
+    /// When the tick fails at its islands pass (every change reruns it under
+    /// `zfb dev`'s browser-graph refresh), the next tick (a stylesheet edit
+    /// whose refresh is `Skipped`) still renders the listing.
+    #[test]
+    fn a_failed_removal_tick_renders_its_former_consumers_after_a_skipped_refresh() {
+        let orch = orch_with(GranularityPolicy::default().with_browser_graph_refresh());
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let adopted = Arc::new(AtomicUsize::new(0));
+        let discover: DiscoveryHook = Arc::new({
+            let adopted = Arc::clone(&adopted);
+            move |_| {
+                let adopted = Arc::clone(&adopted);
+                Ok(DiscoveryOutcome {
+                    prepared: Some(crate::PreparedRefresh::new(move || {
+                        adopted.fetch_add(1, Ordering::SeqCst);
+                        Ok(RefreshOutcome::Refreshed {
+                            vanished: Vec::new(),
+                            changed_sources: Vec::new(),
+                        })
+                    })),
+                    ..DiscoveryOutcome::default()
+                })
+            }
+        });
+
+        rig.islands_fail.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(
+            vec![(PathBuf::from("/proj/content/post.md"), ChangeKind::Removed)],
+            &ctx,
+            Some(&discover),
+        )
+        .unwrap_err();
+        assert_eq!(adopted.load(Ordering::SeqCst), 0, "failed before adoption");
+        assert!(rig.rendered().is_empty());
+
+        rig.islands_fail.store(false, Ordering::SeqCst);
+        rig.skip_refresh.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap()
+            .expect("the stylesheet tick applies");
+        assert_eq!(
+            rig.reloads.load(Ordering::SeqCst),
+            1,
+            "the carried tick refreshes the renderer"
+        );
+        assert_eq!(rig.rendered(), vec![vec![pid("/proj/pages/listing.tsx")]]);
+    }
+
+    /// G1 — the carried selection includes the route sources a refresh
+    /// folded in (#4764), and a selection already written is not carried.
+    #[test]
+    fn the_effective_selection_is_carried_until_it_is_written() {
+        let pipeline = DevAssetPipeline::new();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let mut ctx = rig.ctx(dist.path());
+        ctx.reload_renderer = None;
+        let mut plan = RebuildPlan::empty();
+        plan.mark_pages(PageSelection::Specific(
+            [pid("/proj/pages/a.tsx")].into_iter().collect(),
+        ));
+
+        rig.render_fails.store(true, Ordering::SeqCst);
+        let returning = crate::PreparedRefresh::new(|| {
+            Ok(RefreshOutcome::Refreshed {
+                vanished: Vec::new(),
+                changed_sources: vec![pid("/proj/pages/returning.tsx")],
+            })
+        });
+        pipeline
+            .apply_prepared(&plan, &ctx, Some(returning))
+            .unwrap_err();
+        let carry = pipeline.take_failed_tick_carry();
+        assert_eq!(
+            carry.pages,
+            [pid("/proj/pages/a.tsx"), pid("/proj/pages/returning.tsx")]
+                .into_iter()
+                .collect()
+        );
+        assert!(!carry.ssr_reload_needed, "the refresh was adopted");
+
+        // The pages are written, then the CSS pass fails: only CSS carries.
+        rig.render_fails.store(false, Ordering::SeqCst);
+        ctx.run_css = Some(Arc::new(|_| anyhow::bail!("css failed")));
+        plan.mark_css();
+        pipeline.apply(&plan, &ctx).unwrap_err();
+        assert!(pipeline.take_failed_tick_carry().is_empty());
+
+        // A redundant render of an already-fresh page writes nothing.
+        ctx.run_css = Some(Arc::new(|_| Ok(false)));
+        let again = pipeline.apply(&plan, &ctx).unwrap();
+        assert_eq!(again.pages_rendered, 1);
+        assert!(again.pages_written.is_empty(), "byte-dedup absorbs it");
+    }
+
+    /// G2 — a failed discovery carries the tick's islands and client-script
+    /// work to the next tick.
+    #[test]
+    fn a_failed_discovery_carries_the_entry_runners() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let failing: DiscoveryHook = Arc::new(|_| anyhow::bail!("paths() failed"));
+        orch.tick_with_kinds(
+            vec![
+                (PathBuf::from("/proj/pages/new.tsx"), ChangeKind::Created),
+                modified("/proj/pages/widget.client.ts"),
+            ],
+            &ctx,
+            Some(&failing),
+        )
+        .unwrap_err();
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 0);
+        assert_eq!(rig.client_runs.load(Ordering::SeqCst), 0);
+
+        orch.tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap()
+            .expect("the stylesheet tick applies");
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 1);
+        assert_eq!(rig.client_runs.load(Ordering::SeqCst), 1);
+        assert_eq!(
+            rig.reloads.load(Ordering::SeqCst),
+            1,
+            "the refresh the failed discovery could not publish is retried"
+        );
+    }
+
+    /// G2 — each runner reruns until it succeeds: a client-script failure
+    /// also leaves the islands pass (never reached) pending, an islands
+    /// failure leaves only itself pending, and nothing carries after success.
+    #[test]
+    fn each_entry_runner_reruns_until_it_succeeds() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let stylesheet = || vec![modified(STYLESHEET)];
+
+        let mut both = RebuildPlan::empty();
+        both.mark_client_scripts();
+        both.mark_islands();
+        rig.client_fails.store(true, Ordering::SeqCst);
+        orch.pipeline.apply(&both, &ctx).unwrap_err();
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 0);
+
+        rig.client_fails.store(false, Ordering::SeqCst);
+        rig.islands_fail.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(stylesheet(), &ctx, None).unwrap_err();
+        assert_eq!(rig.client_runs.load(Ordering::SeqCst), 2);
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 1);
+
+        rig.islands_fail.store(false, Ordering::SeqCst);
+        orch.tick_with_kinds(stylesheet(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            rig.client_runs.load(Ordering::SeqCst),
+            2,
+            "client scripts succeeded and are not carried"
+        );
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 2);
+
+        orch.tick_with_kinds(stylesheet(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rig.islands_runs.load(Ordering::SeqCst), 2);
+        assert!(orch.pipeline.take_failed_tick_carry().is_empty());
+    }
+
+    /// A successful tick carries nothing, so a later no-op stays a no-op.
+    #[test]
+    fn nothing_is_carried_after_a_successful_tick() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        orch.tick_with_kinds(vec![modified("/proj/pages/a.tsx")], &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert!(orch
+            .tick_with_kinds(vec![modified("/proj/some-random-thing")], &ctx, None)
+            .unwrap()
+            .is_none());
+        assert_eq!(rig.rendered().len(), 1);
+    }
+
+    /// Carried pages are not the edited entry's own routes, so a following
+    /// content-only edit must not narrow the eager fan-out (nor take the
+    /// content fast path keyed on it).
+    #[test]
+    fn a_carried_selection_turns_off_fan_out_narrowing() {
+        let orch = orch();
+        let rig = Arc::new(Rig::default());
+        let dist = tempfile::tempdir().unwrap();
+        let ctx = rig.ctx(dist.path());
+        let content_edit = || vec![modified("/proj/content/post.md")];
+
+        orch.tick_with_kinds(content_edit(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rig.fan_out_safe.lock().unwrap().last(), Some(&Some(true)));
+
+        rig.render_fails.store(true, Ordering::SeqCst);
+        orch.tick_with_kinds(vec![modified("/proj/pages/a.tsx")], &ctx, None)
+            .unwrap_err();
+        rig.render_fails.store(false, Ordering::SeqCst);
+        orch.tick_with_kinds(content_edit(), &ctx, None)
+            .unwrap()
+            .unwrap();
+        assert_eq!(rig.fan_out_safe.lock().unwrap().last(), Some(&Some(false)));
+        assert_eq!(
+            rig.rendered().last().unwrap(),
+            &vec![pid("/proj/pages/a.tsx"), pid("/proj/pages/listing.tsx")]
+        );
     }
 }
