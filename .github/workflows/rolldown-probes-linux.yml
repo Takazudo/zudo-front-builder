@@ -61,7 +61,7 @@ jobs:
       CARGO_PROFILE_TEST_DEBUG: "0"
       EVIDENCE: target/rolldown-probes-linux-evidence
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
 
@@ -89,7 +89,7 @@ jobs:
           sudo apt-get clean || true
           df --output=avail -B1 / | awk 'NR == 2 { print "Disk available after cleanup: " $1 " bytes" }'
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: "26.13.1"
           package-manager-cache: false
@@ -197,7 +197,7 @@ jobs:
 
       - name: Retain logs and evidence
         if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: rolldown-probes-linux-${{ github.sha }}
           path: |
