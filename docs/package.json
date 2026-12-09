@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "engines": {
-    "node": ">=24 <25 || >=26"
+    "node": ">=26.13.1"
   },
   "scripts": {
     "dev": "run-parallel dev:zfb dev:history",
@@ -27,8 +27,8 @@
     "@takazudo/zfb-runtime": "8.3.0",
     "@takazudo/zfb-md-wasm": "8.3.0",
     "@takazudo/zfb-adapter-cloudflare": "8.3.0",
-    "@takazudo/zudo-doc": "15.0.3",
-    "@takazudo/zudo-doc-history-server": "15.0.3",
+    "@takazudo/zudo-doc": "16.0.1",
+    "@takazudo/zudo-doc-history-server": "16.0.1",
     "zod": "^4.6.6",
     "katex": "^0.19.1",
     "diff": "^8.0.3"
