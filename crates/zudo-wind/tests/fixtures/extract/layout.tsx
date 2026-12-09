@@ -92,7 +92,7 @@ export default function DefaultLayout({
           <footer class="border-t border-neutral-200 py-6 text-sm text-neutral-500 dark:border-neutral-800 dark:text-neutral-500">
             <p>
               Built with{" "}
-              <a href="https://zfb.takazudomodular.com" class="text-accent hover:underline">
+              <a href="https://zfb.zudolab.dev" class="text-accent hover:underline">
                 zfb
               </a>
               . Edit this footer in <code>layouts/default.tsx</code>.

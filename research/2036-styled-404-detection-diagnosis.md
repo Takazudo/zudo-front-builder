@@ -122,7 +122,7 @@ predicate.
 
 ```
 $ curl -s -o /dev/null -w "status=%{http_code} type=%{content_type} size=%{size_download}\n" \
-      https://zfb.takazudomodular.com/docs/nope-does-not-exist
+      https://zfb.zudolab.dev/docs/nope-does-not-exist
 status=404 type=text/plain; charset=UTF-8 size=13
 ```
 
@@ -133,7 +133,7 @@ Byte-for-byte the local signature. And the styled page is demonstrably present i
 hit:
 
 ```
-$ curl -s -D - -o /dev/null https://zfb.takazudomodular.com/
+$ curl -s -D - -o /dev/null https://zfb.zudolab.dev/
 HTTP/2 200
 content-type: text/html
 cf-cache-status: HIT
