@@ -2604,6 +2604,92 @@ export function processingProof(lines, { version, packages }) {
   };
 }
 
+/** npm's tarball URL for a package version, as the state helper requests it. */
+function npmTarballUrl(name, version) {
+  const base = name.startsWith("@") ? name.slice(name.indexOf("/") + 1) : name;
+  return `https://registry.npmjs.org/${name}/-/${base}-${version}.tgz`;
+}
+
+/**
+ * Pure: does a cleaned `publish` job log prove the promotion-lag form? The
+ * provenance step verified every source-policy package with no error, and the
+ * promotion gate then refused only because some packages' tarballs still
+ * answered HTTP 404 (state `uncertain`) for this source commit, moving no tag.
+ * v8.3.0 run 48261405002 is the precedent.
+ */
+export function promotionLagProof(lines, { version, packages, commit }) {
+  const reasons = [];
+  const expected = packages.map((name) => `${name}@${version}`);
+  const all = stepSegments(lines);
+  const provenance = all.filter((segment) =>
+    segment.lines.some((line) =>
+      /^\s*node scripts\/verify-npm-provenance-expectations\.mjs --expectations\b/.test(line),
+    ),
+  );
+  const promote = all.filter((segment) =>
+    segment.header.startsWith("bash scripts/promote-release-channel.sh "),
+  );
+  if (provenance.length !== 1 || promote.length !== 1)
+    return {
+      ok: false,
+      reasons: [
+        `expected one provenance and one promotion step log, found ${provenance.length} and ${promote.length}`,
+      ],
+    };
+  if (!packages.length) reasons.push("the source publication package set is unknown");
+
+  const pBody = provenance[0].lines;
+  for (const line of pBody.filter((l) => l.startsWith("##[error]")))
+    reasons.push(`error in the provenance step: ${line.slice(0, 200)}`);
+  const summaries = pBody.filter((l) => /^Provenance expectations: \d+\/\d+ verified\.$/.test(l));
+  const fullSummary = `Provenance expectations: ${packages.length}/${packages.length} verified.`;
+  if (summaries.length !== 1 || summaries[0] !== fullSummary)
+    reasons.push(`provenance summaries are ${JSON.stringify(summaries)}, not one "${fullSummary}"`);
+  const ticks = pBody
+    .filter((l) => /^\s*✓ /.test(l))
+    .map((l) => /^\s*✓ (\S+): provenance (?:attested|none) as expected\.$/.exec(l)?.[1]);
+  if (
+    ticks.length !== expected.length ||
+    new Set(ticks).size !== ticks.length ||
+    ticks.some((entry) => !expected.includes(entry))
+  )
+    reasons.push("provenance rows do not verify exactly the source-policy packages");
+
+  const gBody = promote[0].lines;
+  const header = `== Channel promotion gate: every package present-verified for ${version} @ ${commit} ==`;
+  if (gBody.filter((l) => l.startsWith("== Channel promotion gate:")).join("\n") !== header)
+    reasons.push(`promotion gate header does not name ${version} @ ${commit}`);
+  const rows = gBody.filter((l) => l.startsWith("  | ")).map((l) => l.slice(4).split("\t"));
+  if (rows.length !== packages.length || rows.some((row, i) => row[0] !== packages[i]))
+    reasons.push("promotion gate rows do not list the source-policy packages in order");
+  const lagging = [];
+  for (const [name, state, reason] of rows) {
+    if (state === "present-verified") continue;
+    if (state === "uncertain" && reason === `GET ${npmTarballUrl(name, version)} answered HTTP 404`)
+      lagging.push(`${name}@${version}`);
+    else reasons.push(`promotion gate row ${name} is ${state} (${reason}), not a tarball 404`);
+  }
+  if (!lagging.length) reasons.push("no promotion gate row is a lagging tarball");
+  const refusal =
+    `##[error]Channel promotion refused: ${packages.length - lagging.length}/${packages.length} ` +
+    `packages present-verified (state helper exit 1, ${packages.length} rows). No dist-tag was moved.`;
+  const errors = gBody.filter((l) => l.startsWith("##[error]"));
+  const wantErrors = [refusal, "##[error]Process completed with exit code 1."];
+  if (JSON.stringify(errors) !== JSON.stringify(wantErrors))
+    reasons.push(`promotion step errors are ${JSON.stringify(errors).slice(0, 400)}`);
+  return {
+    ok: reasons.length === 0,
+    reasons,
+    evidence: {
+      form: "promotion-lag",
+      processing: lagging,
+      verified: packages.length,
+      total: packages.length,
+      summary: summaries[0] ?? null,
+    },
+  };
+}
+
 function stepConclusion(job, name) {
   const step = findStep(job, name);
   return step ? `${step.status}/${step.conclusion}` : "absent";
@@ -2612,8 +2698,9 @@ function stepConclusion(job, name) {
 /**
  * Explicit eligibility for the processing-then-finalize completion path. A
  * green finalizer pardons only a publish job that published every package
- * and stopped on the provenance step's processing exit 3, plus the duties that
- * stop skipped. Returns { eligible, status, reasons, evidence }.
+ * and stopped on npm processing, plus the duties that stop skipped: either the
+ * provenance step's processing exit 3, or a fully verified provenance step
+ * followed by a promotion gate that saw only tarball 404s. Returns { eligible, status, reasons, evidence }.
  */
 async function classifyProcessingFinalization(ctx, workflowChecks) {
   const reasons = [];
@@ -2658,12 +2745,17 @@ async function classifyProcessingFinalization(ctx, workflowChecks) {
       reasons.push(
         `original publish attempt ${job.run_attempt ?? 1} is not run attempt ${attempt} with an executed "${NORMAL_PUBLISH_STEP}" step`,
       );
+    // Two eligible forms: the provenance step stopped on processing (exit 3,
+    // promotion skipped), or it verified everything and the promotion gate
+    // then saw a tarball that npm was still serving as 404.
+    const promotionLag = stepConclusion(job, PROVENANCE_EXPECTATIONS_STEP) === "completed/success";
+    evidence.form = promotionLag ? "promotion-lag" : "provenance-processing";
     const want = {
       "Verify publish context (verified release tag required)": "completed/success",
       [NORMAL_PUBLISH_STEP]: "completed/success",
       "Publish to npm (recovery — no provenance)": "completed/skipped",
-      [PROVENANCE_EXPECTATIONS_STEP]: "completed/failure",
-      [PROMOTE_CHANNEL_STEP]: "completed/skipped",
+      [PROVENANCE_EXPECTATIONS_STEP]: promotionLag ? "completed/success" : "completed/failure",
+      [PROMOTE_CHANNEL_STEP]: promotionLag ? "completed/failure" : "completed/skipped",
     };
     evidence.steps = {};
     for (const [name, outcome] of Object.entries(want)) {
@@ -2701,10 +2793,16 @@ async function classifyProcessingFinalization(ctx, workflowChecks) {
   if (reasons.length || !job) return result(STATUS.FAILED);
 
   try {
-    const proof = processingProof(await readJobLog(ctx, ctx.repo, job), {
+    const proofOptions = {
       version: ctx.version,
       packages: ctx.publicationPackages ?? [],
-    });
+      commit: ctx.commit,
+    };
+    const lines = await readJobLog(ctx, ctx.repo, job);
+    const proof =
+      evidence.form === "promotion-lag"
+        ? promotionLagProof(lines, proofOptions)
+        : processingProof(lines, proofOptions);
     evidence.processingProof = proof.evidence ?? null;
     if (!proof.ok) {
       reasons.push(...proof.reasons);
@@ -2889,7 +2987,11 @@ export async function verifyReleaseDelivery(options, deps = {}) {
       supersededOriginalChecks: superseded,
       rule:
         supersession === "processing-then-finalize"
-          ? "original publish stopped only on npm processing (provenance expectations exit 3 after every package was published); the selected same-source finalizer re-verified all packages, promoted, swept holding tags, finalized the digest asset and ran the clean-room, so only that publish failure, its skipped digest upload and clean-room, and the resulting overall run failure are superseded"
+          ? `original publish stopped only on npm processing (${
+              eligibility?.evidence?.form === "promotion-lag"
+                ? "provenance expectations verified every package, then the promotion gate saw only tarball 404s and moved no tag"
+                : "provenance expectations exit 3 after every package was published"
+            }); the selected same-source finalizer re-verified all packages, promoted, swept holding tags, finalized the digest asset and ran the clean-room, so only that publish failure, its skipped digest upload and clean-room, and the resulting overall run failure are superseded`
           : "only original clean-room failure and its resulting overall run failure",
       ...(eligibility ? { processingEligibility: eligibility } : {}),
     };

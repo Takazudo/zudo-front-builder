@@ -865,15 +865,24 @@ checks. There are two rules:
   - The original run took the normal or tag-dispatch path, and every other original job and
     check (source, CI, admission, builds, packing, assets) meets its normal contract.
   - The effective `publish` job is the run's latest attempt. Its `Publish to npm` step succeeded,
-    the recovery step and `Promote channel dist-tag` were skipped, and no other step failed.
-  - Its `Verify npm provenance expectations` step failed. The retained publish job log shows
-    that step exiting 3: one `PROCESSING_PACKAGES=` line, one "accepted by npm, still
-    processing" verdict per listed package, every other source-policy package verified, and no
-    other error.
+    the recovery step was skipped, and no step other than the two below failed.
+  - The retained publish job log shows one of two processing stops:
+    - **Provenance exit 3:** `Verify npm provenance expectations` failed and `Promote channel
+      dist-tag` was skipped. That step exited 3, with one `PROCESSING_PACKAGES=` line, one
+      "accepted by npm, still processing" verdict per listed package, every other
+      source-policy package verified, and no other error.
+    - **Promotion lag** (#5006): `Verify npm provenance expectations` succeeded with
+      `Provenance expectations: N/N verified` for every source-policy package and no error.
+      `Promote channel dist-tag` then failed. Its gate header names the version and the release
+      source commit, and it lists every source-policy package in order. Each row not
+      `present-verified` is `uncertain` with exactly `GET <that package's npm tarball URL>
+      answered HTTP 404`. Its only errors are the matching `Channel promotion refused: V/N …
+      No dist-tag was moved.` line and exit code 1. v8.3.0 is the precedent: npm served the
+      win32 carrier's tarball about nine minutes after publish.
   - `Upload MD/WASM digest asset` and the `smoke-clean-room` caller were skipped in that same
     attempt, and no other job failed or was skipped.
   - The finalizer log shows the gate cleared and `Provenance expectations: N/N verified` for
-    every source-policy package, including each package that was processing.
+    every source-policy package, including each package that was processing or lagging.
 
   Its finalizer must still pass every check above, including promotion, the tag sweep, digest
   finalization and the clean-room. The downloaded package, provenance, archive, WASM and

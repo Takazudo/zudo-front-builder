@@ -34,6 +34,7 @@ import {
   PROCESSING_FINALIZE_SUPERSEDED,
   parseInstallerRecords,
   processingProof,
+  promotionLagProof,
   resolveGitHubToken,
   summarize,
   verifyReleaseDelivery,
@@ -2721,6 +2722,157 @@ describe("processing-then-finalize completion (#4779)", () => {
     expect(report.exitCode).toBe(EXIT.verified);
     expect(report.aggregateDelivery.supersession).toBe("clean-room");
     expect(report.aggregateDelivery.processingEligibility).toBeUndefined();
+  });
+});
+
+// ── Processing-then-finalize, promotion-lag form (#5006) ────────────────────
+// Trimmed real capture of v8.3.0 release run 48261405002, publish job
+// 148172032469: provenance verified 11/11, then the promotion gate saw the
+// win32 carrier's tarball still answering 404 and moved no dist-tag.
+const V83_SOURCE = "507aa086aba1e30591b22642d82e36bb1ecc7e90";
+const V83_PUBLISH_LOG = readFileSync(
+  new URL("./fixtures/v8.3.0-publish-promotion-lag-step.log", import.meta.url),
+  "utf8",
+);
+const LAG_ENTRY = `@takazudo/zfb-win32-x64-msvc@${VERSION}`;
+const lagSteps = () =>
+  V71_PUBLISH_STEPS.map(([name, conclusion]) => [
+    name,
+    name === "Verify npm provenance expectations"
+      ? "success"
+      : name === "Promote channel dist-tag (all packages verified)"
+        ? "failure"
+        : conclusion,
+  ]);
+
+function withPromotionLagFinalizer(w) {
+  withProcessingFinalizer(w);
+  const publish = w.releaseJobs.find((j) => j.name === "publish");
+  publish.steps = lagSteps().map(([name, conclusion]) => step(name, conclusion));
+  w.logs[publish.id] = V83_PUBLISH_LOG.replaceAll("8.3.0", VERSION).replaceAll(V83_SOURCE, COMMIT);
+}
+
+describe("promotion-lag proof from the publish log (#5006)", () => {
+  const opts = { version: "8.3.0", packages: PUBLISHED_PACKAGES, commit: V83_SOURCE };
+  it("admits the real v8.3.0 provenance and promotion steps", () => {
+    const proof = promotionLagProof(cleaned(V83_PUBLISH_LOG), opts);
+    expect(proof.reasons).toEqual([]);
+    expect(proof.ok).toBe(true);
+    expect(proof.evidence.processing).toEqual(["@takazudo/zfb-win32-x64-msvc@8.3.0"]);
+  });
+
+  const win32Row = "zfb-win32-x64-msvc-8.3.0.tgz answered HTTP 404";
+  for (const [label, transform, o = opts] of [
+    ["another source commit", (t) => t, { ...opts, commit: CONTROL }],
+    [
+      "a non-404 uncertain row",
+      (t) => t.replace(win32Row, "zfb-win32-x64-msvc-8.3.0.tgz answered HTTP 500"),
+    ],
+    ["an absent row", (t) => t.replace("\tuncertain\tGET", "\tabsent\tGET")],
+    [
+      "a 404 for another package's tarball",
+      (t) => t.replace("/-/zfb-win32-x64-msvc-8.3.0.tgz", "/-/zfb-8.3.0.tgz"),
+    ],
+    [
+      "a provenance summary short of every package",
+      (t) =>
+        t.replace(
+          "Provenance expectations: 11/11 verified.",
+          "Provenance expectations: 10/11 verified.",
+        ),
+    ],
+    [
+      "an error inside the provenance step",
+      (t) =>
+        t.replace(
+          "Provenance expectations: 11/11",
+          "##[error]boom\nProvenance expectations: 11/11",
+        ),
+    ],
+    [
+      "a refusal count that disagrees with the rows",
+      (t) => t.replace("refused: 10/11", "refused: 9/11"),
+    ],
+    [
+      "another error in the promotion step",
+      (t) =>
+        t.replace(
+          "##[error]Process completed with exit code 1.",
+          "##[error]npm dist-tag add failed\n##[error]Process completed with exit code 1.",
+        ),
+    ],
+    ["a missing package row", (t) => t.replace(/^.*\| create-zfb\t.*$/m, "")],
+    ["an unknown package set", (t) => t, { ...opts, packages: [] }],
+  ])
+    it(`rejects ${label}`, () => {
+      expect(promotionLagProof(cleaned(transform(V83_PUBLISH_LOG)), o).ok).toBe(false);
+    });
+});
+
+describe("processing-then-finalize completion, promotion-lag form (#5006)", () => {
+  it("admits the v8.3.0 shape and keeps the original failures in the report", async () => {
+    const { report, calls } = await run(withPromotionLagFinalizer, {
+      finalizeRunId: FINALIZER_RUN,
+    });
+    expect(report.aggregateDelivery.processingEligibility?.reasons).toEqual([]);
+    expect(report.exitCode).toBe(EXIT.verified);
+    expect(report.aggregateDelivery.supersession).toBe("processing-then-finalize");
+    expect(report.aggregateDelivery.processingEligibility.evidence.form).toBe("promotion-lag");
+    expect(
+      report.aggregateDelivery.processingEligibility.evidence.processingProof.processing,
+    ).toEqual([LAG_ENTRY]);
+    for (const id of PROCESSING_FINALIZE_SUPERSEDED)
+      expect(check(report, "workflow", id).status).toBe(STATUS.FAILED);
+    expect(calls.every((c) => c.method === "GET")).toBe(true);
+  });
+
+  const publishJob = (w) => w.releaseJobs.find((j) => j.name === "publish");
+  const publishStep = (w, name) => publishJob(w).steps.find((s) => s.name === name);
+  for (const [label, mutate] of [
+    [
+      "a promotion step that did not fail",
+      (w) =>
+        (publishStep(w, "Promote channel dist-tag (all packages verified)").conclusion = "success"),
+    ],
+    [
+      "a skipped provenance step",
+      (w) => (publishStep(w, "Verify npm provenance expectations").conclusion = "skipped"),
+    ],
+    [
+      "a promotion refusal for a non-lag reason",
+      (w) =>
+        (w.logs[publishJob(w).id] = w.logs[publishJob(w).id].replace(
+          "answered HTTP 404",
+          "answered HTTP 403",
+        )),
+    ],
+    [
+      "a finalizer that did not re-verify the lagging package",
+      (w) => (w.logs[FINALIZE_JOB_ID] = w.logs[FINALIZE_JOB_ID].replace(`✓ ${LAG_ENTRY}`, "x")),
+    ],
+    [
+      "an unrelated failed duty",
+      (w) =>
+        (w.releaseJobs.find((j) => j.name === "Upload GitHub Release assets").conclusion =
+          "failure"),
+    ],
+  ])
+    it(`rejects ${label}`, async () => {
+      const { report } = await run(
+        (w) => {
+          withPromotionLagFinalizer(w);
+          mutate(w);
+        },
+        { finalizeRunId: FINALIZER_RUN },
+      );
+      expect(report.exitCode).not.toBe(EXIT.verified);
+      expect(report.aggregateDelivery.supersededOriginalChecks).not.toContain("job:publish");
+    });
+
+  it("does not reconcile without explicit finalizer selection", async () => {
+    const { report } = await run(withPromotionLagFinalizer);
+    expect(report.exitCode).toBe(EXIT.failed);
+    expect(report.aggregateDelivery.supersededOriginalChecks).toEqual([]);
   });
 });
 
