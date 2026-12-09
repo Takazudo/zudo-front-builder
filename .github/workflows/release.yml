@@ -185,7 +185,7 @@ jobs:
       # The control checkout (this workflow's own commit) provides the helper
       # scripts; a recovery tag's tree predates them.
       - name: Checkout release control scripts
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .release-control
@@ -204,7 +204,7 @@ jobs:
           TRIGGER_SHA: ${{ github.sha }}
         run: bash .release-control/scripts/release/resolve-release-context.sh
 
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ steps.resolve.outputs.checkout_ref }}
           path: source
@@ -319,7 +319,7 @@ jobs:
       checks: read # check runs on the source commit
       statuses: read # commit statuses on the source commit
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -365,7 +365,7 @@ jobs:
     outputs:
       cleared: ${{ steps.preflight.outputs.cleared }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -437,14 +437,14 @@ jobs:
         run: echo "No release tag in this context (branch dry run); no Darwin inputs exist to admit."
 
       # Control scripts at the workspace root (recovery tags predate them).
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ needs.release-context.outputs.release_tag != '' }}
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       # The source commit's git objects decide the admitted input digests.
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ needs.release-context.outputs.release_tag != '' }}
         with:
           ref: ${{ needs.release-context.outputs.source_commit }}
@@ -527,7 +527,7 @@ jobs:
     runs-on: ${{ matrix.settings.host }}
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-context.outputs.checkout_sha }}
           persist-credentials: false
@@ -538,7 +538,7 @@ jobs:
       # package.json so the version is single-source-of-truth.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
           cache: "pnpm"
@@ -808,14 +808,14 @@ jobs:
     # install fit here.
     timeout-minutes: 35
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-context.outputs.checkout_sha }}
           persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
           cache: "pnpm"
@@ -979,7 +979,7 @@ jobs:
       contents: write # Release asset upload
     steps:
       # Control scripts (recovery tags predate the reconcile helper).
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -1062,7 +1062,7 @@ jobs:
     permissions:
       contents: read # checkouts only; no id-token here on purpose
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.release-context.outputs.checkout_sha }}
           persist-credentials: false
@@ -1070,7 +1070,7 @@ jobs:
       # Pack/placement helpers come from the control commit (recovery tags
       # predate them), checked out beside the source tree.
       - name: Checkout release control scripts
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           path: .release-control
@@ -1079,11 +1079,11 @@ jobs:
       # pnpm version is read from package.json's "packageManager" field.
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
-          # setup-node v5 otherwise caches the packageManager (pnpm) by default and
-          # fails because this job never installs pnpm.
+          # Automatic packageManager cache stays off. v5 cached it by default and
+          # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
           cache: "pnpm"
 
@@ -1225,7 +1225,7 @@ jobs:
       npm_processing: ${{ steps.verify-provenance.outputs.npm_processing }}
       npm_processing_packages: ${{ steps.verify-provenance.outputs.npm_processing_packages }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
@@ -1235,11 +1235,11 @@ jobs:
       # a placeholder NODE_AUTH_TOKEN — a token slot npm would use instead of
       # failing loudly when the OIDC exchange fails. Node >= 24.15 is required by
       # npm 12.2.1. No cache: nothing is installed here.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
-          # setup-node v5 otherwise caches the packageManager (pnpm) by default and
-          # fails because this job never installs pnpm.
+          # Automatic packageManager cache stays off. v5 cached it by default and
+          # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
 
       # npm 12.2.0 is the first npm whose OIDC exchange also covers
@@ -1462,16 +1462,16 @@ jobs:
     permissions:
       contents: write # Release asset reconcile (never clobber)
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
-          # setup-node v5 otherwise caches the packageManager (pnpm) by default and
-          # fails because this job never installs pnpm.
+          # Automatic packageManager cache stays off. v5 cached it by default and
+          # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
 
       - name: Download npm tarballs
@@ -1521,17 +1521,17 @@ jobs:
     outputs:
       dist_tag: ${{ steps.dist-tag.outputs.dist_tag }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
       # No registry-url (see the publish job): OIDC only, no token slot.
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
-          # setup-node v5 otherwise caches the packageManager (pnpm) by default and
-          # fails because this job never installs pnpm.
+          # Automatic packageManager cache stays off. v5 cached it by default and
+          # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
 
       - name: Install and assert pinned npm
@@ -1628,16 +1628,16 @@ jobs:
     permissions:
       contents: write # Release asset reconcile (never clobber)
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
-          # setup-node v5 otherwise caches the packageManager (pnpm) by default and
-          # fails because this job never installs pnpm.
+          # Automatic packageManager cache stays off. v5 cached it by default and
+          # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
 
       - name: Verify published @takazudo/zfb-md-wasm and upload digest asset
@@ -1715,7 +1715,7 @@ jobs:
       IFTTT_PROD_NOTIFY: ${{ secrets.IFTTT_PROD_NOTIFY }}
     steps:
       # Use the workflow's own immutable source, even if release-context failed.
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.sha }}
           persist-credentials: false

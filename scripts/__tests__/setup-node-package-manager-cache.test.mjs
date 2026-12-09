@@ -1,6 +1,8 @@
-// actions/setup-node v5 caches the root packageManager (pnpm) by default, and
-// fails a job that never installs pnpm. Release run 43375067743 (v6.1.1) lost
-// its OIDC publish job this way, before anything reached npm.
+// Jobs that never install pnpm set package-manager-cache: false.
+// setup-node v5 cached the root packageManager (pnpm) by default and failed
+// those jobs. Release run 43375067743 (v6.1.1) lost its OIDC publish job this
+// way, before anything reached npm. v6+ limits that automatic cache to npm.
+// The opt-out stays so a later default cannot require pnpm again.
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";

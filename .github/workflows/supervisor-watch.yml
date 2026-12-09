@@ -136,17 +136,17 @@ jobs:
     outputs:
       verdict: ${{ steps.watch.outputs.verdict }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
           # No pnpm in this job — the two harvest/summarize scripts are
           # dependency-free ESM over node builtins, so nothing is installed.
-          # setup-node@v5 defaults package-manager-cache to true, reads the
-          # root package.json `packageManager: pnpm@…` field, then fails with
-          # "Unable to locate executable file: pnpm" because pnpm/action-setup
-          # never ran here (issue #2829). Disable it.
+          # setup-node v5 cached packageManager (pnpm) by default and failed
+          # here with "Unable to locate executable file: pnpm" because
+          # pnpm/action-setup never ran (issue #2829). v6+ limits that
+          # automatic cache to npm. The opt-out stays.
           package-manager-cache: false
 
       # rc is captured explicitly (not via continue-on-error) and the step

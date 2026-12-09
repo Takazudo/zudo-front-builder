@@ -57,20 +57,19 @@ jobs:
       rc: ${{ steps.run_detector.outputs.rc }}
     steps:
       - name: Checkout repository
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       # This detector is dependency-free Node ESM over built-ins + fetch, so
       # it intentionally needs no package-manager setup or installation.
       - name: Setup Node.js
-        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
           # No pnpm in this job (only `node scripts/check-yaml-candidate-drift.mjs`).
-          # setup-node@v5 defaults package-manager-cache to true, reads the root
-          # package.json `packageManager: pnpm@…` field, then fails with "Unable
-          # to locate executable file: pnpm" because pnpm/action-setup never ran
-          # here (same failure shape as drift-net's provenance leg, issue #2829).
-          # Disable it — pnpm is not needed for the detector.
+          # setup-node v5 cached packageManager (pnpm) by default and failed
+          # here with "Unable to locate executable file: pnpm" because
+          # pnpm/action-setup never ran (issue #2829, same shape as drift-net).
+          # v6+ limits that automatic cache to npm. The opt-out stays.
           package-manager-cache: false
 
       - name: Check YAML candidate drift
@@ -182,7 +181,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: File or comment on tracking issue (candidate drift)
         if: ${{ needs.detector.outputs.rc == '10' }}
