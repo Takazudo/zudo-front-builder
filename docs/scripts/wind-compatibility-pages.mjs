@@ -242,8 +242,12 @@ function localizedNote(value, locale, field) {
 // wasm-bindgen-futures pair). That family is not reachable from zudo-wind.
 // The exact pin still changes Cargo.lock bytes, so this closure digest moves
 // with it. The 99 non-lock inputs and the support pin stay unchanged.
+// Docs host: tests/fixtures/extract/layout.tsx now links to zfb.zudolab.dev.
+// Compiler sources, the utility catalog, and the reviewed support pin are
+// unchanged. The closure digest moves because it hashes every file under
+// crates/zudo-wind, including that fixture. File count stays 100.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "8c352e9bc777bc4264c3a929c562e0fe74c37656dfcf2e81f9dc6c0db022d15b";
+  "5923c0adf90f4d7e7913ac35e2831daa8ad5cf10d7c18b81101bc2b2fc609b68";
 export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
   if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
   const paths = [];
