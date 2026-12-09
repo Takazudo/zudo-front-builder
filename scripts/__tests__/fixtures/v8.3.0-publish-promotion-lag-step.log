@@ -1,0 +1,105 @@
+2026-12-09T09:04:25.2407784Z ##[group]Run set +e
+2026-12-09T09:04:25.2408119Z [36;1mset +e[0m
+2026-12-09T09:04:25.2408714Z [36;1mnode scripts/verify-npm-provenance-expectations.mjs --expectations "$EXPECTATIONS" | tee "$RUNNER_TEMP/verify-provenance.log"[0m
+2026-12-09T09:04:25.2409356Z [36;1mrc=${PIPESTATUS[0]}[0m
+2026-12-09T09:04:25.2409633Z [36;1mset -e[0m
+2026-12-09T09:04:25.2409863Z [36;1mif [[ "$rc" -eq 3 ]]; then[0m
+2026-12-09T09:04:25.2410358Z [36;1m  packages="$(sed -n 's/^PROCESSING_PACKAGES=//p' "$RUNNER_TEMP/verify-provenance.log" | tail -n1)"[0m
+2026-12-09T09:04:25.2410864Z [36;1m  {[0m
+2026-12-09T09:04:25.2411113Z [36;1m    echo "npm_processing=true"[0m
+2026-12-09T09:04:25.2411461Z [36;1m    echo "npm_processing_packages=${packages}"[0m
+2026-12-09T09:04:25.2411787Z [36;1m  } >> "$GITHUB_OUTPUT"[0m
+2026-12-09T09:04:25.2413107Z [36;1m  next_steps="Wait, then check the status API locally (GET /-/package/{name}/version/{version}/status, authenticated; \"validating\" means still processing). Contact npm support if it is still processing after 24 h. Once the versions are visible, dispatch: gh workflow run release.yml --ref main -f release_tag=${RELEASE_TAG} -f finalize_only=true"[0m
+2026-12-09T09:04:25.2414364Z [36;1m  {[0m
+2026-12-09T09:04:25.2414704Z [36;1m    echo "### :hourglass: npm accepted the publish but is still processing"[0m
+2026-12-09T09:04:25.2415132Z [36;1m    echo[0m
+2026-12-09T09:04:25.2415518Z [36;1m    echo "Packages accepted by npm and not yet visible (not dropped, not republished):"[0m
+2026-12-09T09:04:25.2415977Z [36;1m    echo[0m
+2026-12-09T09:04:25.2416391Z [36;1m    echo '```'[0m
+2026-12-09T09:04:25.2416639Z [36;1m    tr ',' '\n' <<<"$packages"[0m
+2026-12-09T09:04:25.2416912Z [36;1m    echo '```'[0m
+2026-12-09T09:04:25.2417136Z [36;1m    echo[0m
+2026-12-09T09:04:25.2417813Z [36;1m    echo "1. Wait."[0m
+2026-12-09T09:04:25.2418384Z [36;1m    echo "2. Check the status API locally: \`GET /-/package/{name}/version/{version}/status\` (authenticated)."[0m
+2026-12-09T09:04:25.2419006Z [36;1m    echo "3. Contact npm support if still processing after 24 h."[0m
+2026-12-09T09:04:25.2419641Z [36;1m    echo "4. Then run: \`gh workflow run release.yml --ref main -f release_tag=${RELEASE_TAG} -f finalize_only=true\`"[0m
+2026-12-09T09:04:25.2420176Z [36;1m    echo[0m
+2026-12-09T09:04:25.2420464Z [36;1m    echo "This job stays failed: pending is not passed."[0m
+2026-12-09T09:04:25.2420833Z [36;1m  } >> "$GITHUB_STEP_SUMMARY"[0m
+2026-12-09T09:04:25.2421345Z [36;1m  echo "::error title=npm still processing::${packages} accepted by npm but not yet visible. ${next_steps}"[0m
+2026-12-09T09:04:25.2421868Z [36;1mfi[0m
+2026-12-09T09:04:25.2422072Z [36;1mexit "$rc"[0m
+2026-12-09T09:04:25.2454538Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-09T09:04:25.2454914Z env:
+2026-12-09T09:04:25.2455113Z   DIST_TAG: latest
+2026-12-09T09:04:25.2455337Z   ALSO_LATEST: 
+2026-12-09T09:04:25.2455684Z   EXPECTATIONS: /home/runner/work/_temp/npm-provenance-expectations.tsv
+2026-12-09T09:04:25.2456103Z   NPM_PROVENANCE_VERIFY_ATTEMPTS: 9
+2026-12-09T09:04:25.2456369Z   RELEASE_TAG: v8.3.0
+2026-12-09T09:04:25.2459191Z   GH_TOKEN: ***
+2026-12-09T09:04:25.2459543Z   ZFB_RELEASE_SOURCE_COMMIT: 507aa086aba1e30591b22642d82e36bb1ecc7e90
+2026-12-09T09:04:25.2459929Z   ZFB_RELEASE_VERSION: 8.3.0
+2026-12-09T09:04:25.2460184Z ##[endgroup]
+2026-12-09T09:04:26.6208990Z   ✓ @takazudo/zfb-darwin-arm64@8.3.0: provenance none as expected.
+2026-12-09T09:04:26.9487735Z   ✓ @takazudo/zfb-darwin-x64@8.3.0: provenance none as expected.
+2026-12-09T09:04:27.2660368Z   ✓ @takazudo/zfb-linux-arm64-gnu@8.3.0: provenance attested as expected.
+2026-12-09T09:04:27.5816336Z   ✓ @takazudo/zfb-linux-x64-gnu@8.3.0: provenance attested as expected.
+2026-12-09T09:04:27.8898963Z   ✓ @takazudo/zfb-win32-x64-msvc@8.3.0: provenance attested as expected.
+2026-12-09T09:04:28.1994530Z   ✓ @takazudo/zfb-slugify@8.3.0: provenance attested as expected.
+2026-12-09T09:04:28.5261205Z   ✓ @takazudo/zfb@8.3.0: provenance attested as expected.
+2026-12-09T09:04:28.8558765Z   ✓ @takazudo/zfb-runtime@8.3.0: provenance attested as expected.
+2026-12-09T09:04:44.9854264Z   ✓ @takazudo/zfb-adapter-cloudflare@8.3.0: provenance attested as expected.
+2026-12-09T09:04:45.2964817Z   ✓ create-zfb@8.3.0: provenance attested as expected.
+2026-12-09T09:04:45.6847105Z   ✓ @takazudo/zfb-md-wasm@8.3.0: provenance attested as expected.
+2026-12-09T09:04:45.6848290Z Provenance expectations: 11/11 verified.
+2026-12-09T09:04:45.6962247Z ##[group]Run actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+2026-12-09T09:04:45.6962701Z with:
+2026-12-09T09:04:45.6962926Z   name: npm-publish-receipts
+2026-12-09T09:04:45.6963280Z   path: /home/runner/work/_temp/npm-provenance-expectations.tsv
+2026-12-09T09:04:45.6963644Z   retention-days: 30
+2026-12-09T09:04:45.6963881Z   if-no-files-found: ignore
+2026-12-09T09:04:45.6964128Z   compression-level: 6
+2026-12-09T09:04:45.6964357Z   overwrite: false
+2026-12-09T09:04:45.6964582Z   include-hidden-files: false
+2026-12-09T09:04:45.6964840Z   archive: true
+2026-12-09T09:04:45.6965043Z env:
+2026-12-09T09:04:45.6965243Z   DIST_TAG: latest
+2026-12-09T09:04:45.6965454Z   ALSO_LATEST: 
+2026-12-09T09:04:45.6965693Z ##[endgroup]
+2026-12-09T09:04:45.8410601Z With the provided path, there will be 1 file uploaded
+2026-12-09T09:04:45.8415509Z Artifact name is valid!
+2026-12-09T09:04:45.8416255Z Root directory input is valid!
+2026-12-09T09:04:46.0423174Z Uploading artifact: npm-publish-receipts.zip
+2026-12-09T09:04:46.0475503Z Beginning upload of artifact content to blob storage
+2026-12-09T09:04:46.1269270Z Uploaded bytes 375
+2026-12-09T09:04:46.1445234Z Finished uploading artifact content to blob storage!
+2026-12-09T09:04:46.1446781Z SHA256 digest of uploaded artifact is a7f6cb4644c3dfe46d02168bb83226352b22ef13d4692a44f56255ed57476731
+2026-12-09T09:04:46.1448053Z Finalizing artifact upload
+2026-12-09T09:04:46.5078994Z Artifact npm-publish-receipts successfully finalized. Artifact ID 16264814133
+2026-12-09T09:04:46.5080730Z Artifact npm-publish-receipts has been successfully uploaded! Final size is 375 bytes. Artifact ID is 16264814133
+2026-12-09T09:04:46.5083809Z Artifact download URL: https://github.com/Takazudo/zudo-front-builder/actions/runs/48261405002/artifacts/16264814133
+2026-12-09T09:04:46.5222529Z ##[group]Run bash scripts/promote-release-channel.sh "$RELEASE_VERSION"
+2026-12-09T09:04:46.5223112Z [36;1mbash scripts/promote-release-channel.sh "$RELEASE_VERSION"[0m
+2026-12-09T09:04:46.5254752Z shell: /usr/bin/bash --noprofile --norc -e -o pipefail {0}
+2026-12-09T09:04:46.5255114Z env:
+2026-12-09T09:04:46.5255417Z   DIST_TAG: latest
+2026-12-09T09:04:46.5255645Z   ALSO_LATEST: 
+2026-12-09T09:04:46.5255867Z   RELEASE_VERSION: 8.3.0
+2026-12-09T09:04:46.5258866Z   GH_TOKEN: ***
+2026-12-09T09:04:46.5259219Z   ZFB_RELEASE_SOURCE_COMMIT: 507aa086aba1e30591b22642d82e36bb1ecc7e90
+2026-12-09T09:04:46.5259754Z   ZFB_DARWIN_ADMISSION_VERDICT: /home/runner/work/_temp/darwin-admission/verdict.json
+2026-12-09T09:04:46.5260199Z ##[endgroup]
+2026-12-09T09:04:47.3126799Z == Channel promotion gate: every package present-verified for 8.3.0 @ 507aa086aba1e30591b22642d82e36bb1ecc7e90 ==
+2026-12-09T09:05:02.3749691Z   | @takazudo/zfb-darwin-arm64	present-verified	gitHead+darwin-digest	none
+2026-12-09T09:05:02.3750659Z   | @takazudo/zfb-darwin-x64	present-verified	gitHead+darwin-digest	none
+2026-12-09T09:05:02.3751460Z   | @takazudo/zfb-linux-arm64-gnu	present-verified	attestation	attested
+2026-12-09T09:05:02.3752209Z   | @takazudo/zfb-linux-x64-gnu	present-verified	attestation	attested
+2026-12-09T09:05:02.3753285Z   | @takazudo/zfb-win32-x64-msvc	uncertain	GET https://registry.npmjs.org/@takazudo/zfb-win32-x64-msvc/-/zfb-win32-x64-msvc-8.3.0.tgz answered HTTP 404	attested
+2026-12-09T09:05:02.3754262Z   | @takazudo/zfb-slugify	present-verified	attestation	attested
+2026-12-09T09:05:02.3754777Z   | @takazudo/zfb	present-verified	attestation	attested
+2026-12-09T09:05:02.3755279Z   | @takazudo/zfb-runtime	present-verified	attestation	attested
+2026-12-09T09:05:02.3755983Z   | @takazudo/zfb-adapter-cloudflare	present-verified	attestation	attested
+2026-12-09T09:05:02.3756901Z   | create-zfb	present-verified	attestation	attested
+2026-12-09T09:05:02.3758038Z   | @takazudo/zfb-md-wasm	present-verified	attestation	attested
+2026-12-09T09:05:02.3887175Z ##[error]Channel promotion refused: 10/11 packages present-verified (state helper exit 1, 11 rows). No dist-tag was moved.
+2026-12-09T09:05:02.3890648Z ##[error]Process completed with exit code 1.
