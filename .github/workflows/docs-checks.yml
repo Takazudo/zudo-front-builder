@@ -395,6 +395,8 @@ jobs:
       # Some scripts suites shell out to cargo (metadata only); match health.
       - name: Setup Rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile

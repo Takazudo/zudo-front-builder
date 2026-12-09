@@ -71,6 +71,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
         with:
+          toolchain: stable
           components: clippy
 
       # No rust-cache, as in windows-lib-tests.yml: this feature set is a

@@ -75,6 +75,8 @@ jobs:
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
 
       # Exact 0.19.6: that is the version the previous install-action pin
       # resolved for an unversioned `cargo-deny`. 0.22 is a separate major.

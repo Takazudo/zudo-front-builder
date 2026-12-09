@@ -232,8 +232,14 @@ function localizedNote(value, locale, field) {
 // pin-project-lite is unreachable from zudo-wind (every edge kind, all targets).
 // serde_json is reachable via lightningcss -> parcel_sourcemap. The 99 non-lock
 // inputs and reviewed support pin stay unchanged.
+// Compatible dependency refresh: Cargo.toml moves lightningcss 1.0.0-alpha.71 to
+// 1.0.0-alpha.72 and the dev cssparser oracle from 0.33 to 0.37 so it matches
+// that printer. Cargo.lock follows. lightningcss is a direct zudo-wind
+// dependency, so its lock record is in this closure. crates/zudo-wind and the
+// reviewed support pin stay unchanged; this digest is the new Cargo.toml and
+// Cargo.lock bytes.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "a3a6f847ac1bbb2358d821c5d5c341bdf5b1ac410449a1b596a19beb8b47c548";
+  "8c6d206c1eacf694536f0dc5c2df2cd4421d47539b903291b30c61dd1824e3d0";
 export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
   if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
   const paths = [];

@@ -51,6 +51,8 @@ jobs:
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
 
       # No rust-cache, as in direct-v8.yml: a V8-linked Windows target tree
       # would compete with health's caches for the repo's Actions cache budget.
@@ -113,6 +115,8 @@ jobs:
           cache: pnpm
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
 
       - run: pnpm install --frozen-lockfile
 

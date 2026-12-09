@@ -550,6 +550,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
         with:
+          toolchain: stable
           targets: ${{ matrix.settings.target }}
 
       # Install cross-rs for both Linux legs.
@@ -820,6 +821,8 @@ jobs:
           cache: "pnpm"
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
 
       # Exact rustc from the source's crates/zfb-md-wasm/rust-toolchain-pin,
       # the same pin health.yml's wasm-md job selects, plus the job-local
