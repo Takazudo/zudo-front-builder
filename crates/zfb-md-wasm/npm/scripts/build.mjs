@@ -81,7 +81,7 @@ const crateName = "zfb-md-wasm";
 // used for wrangler. Bump procedure: update this
 // constant to match `grep -A1 '^name = "wasm-bindgen"$' Cargo.lock`, then
 // `cargo install wasm-bindgen-cli --version <new> --locked --force`.
-const EXPECTED_WASM_BINDGEN_VERSION = "0.2.130";
+const EXPECTED_WASM_BINDGEN_VERSION = "0.2.121";
 
 // wasm-opt's optimization level. -O1 was chosen empirically over -Oz/-O2/-O3:
 // on this crate's output, more aggressive levels shrink the *raw* .wasm

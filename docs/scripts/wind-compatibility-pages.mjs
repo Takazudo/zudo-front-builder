@@ -238,8 +238,12 @@ function localizedNote(value, locale, field) {
 // dependency, so its lock record is in this closure. crates/zudo-wind and the
 // reviewed support pin stay unchanged; this digest is the new Cargo.toml and
 // Cargo.lock bytes.
+// wasm-bindgen stays =0.2.121 (with its js-sys, web-sys, and
+// wasm-bindgen-futures pair). That family is not reachable from zudo-wind.
+// The exact pin still changes Cargo.lock bytes, so this closure digest moves
+// with it. The 99 non-lock inputs and the support pin stay unchanged.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "8c6d206c1eacf694536f0dc5c2df2cd4421d47539b903291b30c61dd1824e3d0";
+  "8c352e9bc777bc4264c3a929c562e0fe74c37656dfcf2e81f9dc6c0db022d15b";
 export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
   if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
   const paths = [];

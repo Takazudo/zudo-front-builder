@@ -1264,7 +1264,7 @@ jobs:
         if: ${{ matrix.label == 'default' }}
         uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
-          tool: wasm-bindgen@0.2.130
+          tool: wasm-bindgen@0.2.121
 
       # wasm-opt (binaryen) comes from the package's own devDependency via
       # the `pnpm install` above — nothing extra to install for it here.
