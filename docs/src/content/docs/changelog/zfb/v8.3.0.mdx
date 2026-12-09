@@ -1,0 +1,29 @@
+---
+title: v8.3.0
+sidebar_position: 187
+---
+
+# v8.3.0
+
+Released: 2026-12-09
+
+## Features
+
+- Report the prepared representation on the dev server's content-prepare line (197abdeb6)
+
+## Bug Fixes
+
+- Carry a failed dev tick's page selection and entry-runner work into the next tick (4bf4bf0c2)
+- Forward a failed tick's carry through the memory-observe dev pipeline wrapper (636109a36)
+- Prepare no SSR bundle while a failed tick's entry pass is carried (1b0f68d3b)
+- Prepare no discarded bundle while an entry carry is pending (f06051c46)
+- A deferred page creation no longer carries every page (bdff14c16)
+- Register published membership on every refresh and count prepared refreshes in flight (3909a7175)
+- Adopt the discovery refresh inside the tick/request exclusion (47a58e80a)
+- Prepare an edit tick's SSR bundle outside the tick/request exclusion (642ae0faf)
+- Refresh for a removal before the tick, outside the request exclusion (b071c2c5f)
+- Retry a failed discovery tick's vanished outputs on the next tick (56a7f853f)
+
+## Other Changes
+
+- Point the CLI, package README and scaffold template documentation links at zfb.zudolab.dev (ea233cbc4)
