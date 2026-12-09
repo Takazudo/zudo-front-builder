@@ -2604,6 +2604,7 @@ export function processingProof(lines, { version, packages }) {
   };
 }
 
+// Release publication targets only the public npm registry, so a lag row's URL is exact.
 /** npm's tarball URL for a package version, as the state helper requests it. */
 function npmTarballUrl(name, version) {
   const base = name.startsWith("@") ? name.slice(name.indexOf("/") + 1) : name;
@@ -2645,9 +2646,14 @@ export function promotionLagProof(lines, { version, packages, commit }) {
   const fullSummary = `Provenance expectations: ${packages.length}/${packages.length} verified.`;
   if (summaries.length !== 1 || summaries[0] !== fullSummary)
     reasons.push(`provenance summaries are ${JSON.stringify(summaries)}, not one "${fullSummary}"`);
+  const verdicts = new Map();
   const ticks = pBody
     .filter((l) => /^\s*✓ /.test(l))
-    .map((l) => /^\s*✓ (\S+): provenance (?:attested|none) as expected\.$/.exec(l)?.[1]);
+    .map((l) => {
+      const match = /^\s*✓ (\S+): provenance (attested|none) as expected\.$/.exec(l);
+      if (match) verdicts.set(match[1], match[2]);
+      return match?.[1];
+    });
   if (
     ticks.length !== expected.length ||
     new Set(ticks).size !== ticks.length ||
@@ -2663,11 +2669,19 @@ export function promotionLagProof(lines, { version, packages, commit }) {
   if (rows.length !== packages.length || rows.some((row, i) => row[0] !== packages[i]))
     reasons.push("promotion gate rows do not list the source-policy packages in order");
   const lagging = [];
-  for (const [name, state, reason] of rows) {
+  for (const [name, state, reason, observed] of rows) {
     if (state === "present-verified") continue;
-    if (state === "uncertain" && reason === `GET ${npmTarballUrl(name, version)} answered HTTP 404`)
-      lagging.push(`${name}@${version}`);
-    else reasons.push(`promotion gate row ${name} is ${state} (${reason}), not a tarball 404`);
+    const entry = `${name}@${version}`;
+    if (
+      state === "uncertain" &&
+      reason === `GET ${npmTarballUrl(name, version)} answered HTTP 404`
+    ) {
+      lagging.push(entry);
+      if (observed !== verdicts.get(entry))
+        reasons.push(
+          `promotion gate row ${name} shows provenance ${observed}, not ${verdicts.get(entry)}`,
+        );
+    } else reasons.push(`promotion gate row ${name} is ${state} (${reason}), not a tarball 404`);
   }
   if (!lagging.length) reasons.push("no promotion gate row is a lagging tarball");
   const refusal =
@@ -2682,7 +2696,9 @@ export function promotionLagProof(lines, { version, packages, commit }) {
     reasons,
     evidence: {
       form: "promotion-lag",
+      // `processing` keeps the #4779 key the finalizer re-verification reads.
       processing: lagging,
+      promotionVerified: packages.length - lagging.length,
       verified: packages.length,
       total: packages.length,
       summary: summaries[0] ?? null,
@@ -2698,9 +2714,9 @@ function stepConclusion(job, name) {
 /**
  * Explicit eligibility for the processing-then-finalize completion path. A
  * green finalizer pardons only a publish job that published every package
- * and stopped on npm processing, plus the duties that stop skipped: either the
- * provenance step's processing exit 3, or a fully verified provenance step
- * followed by a promotion gate that saw only tarball 404s. Returns { eligible, status, reasons, evidence }.
+ * and stopped on npm processing, plus the duties that stop skipped: either
+ * the provenance step's processing exit 3, or a fully verified provenance
+ * step followed by a promotion gate that saw only tarball 404s. Returns { eligible, status, reasons, evidence }.
  */
 async function classifyProcessingFinalization(ctx, workflowChecks) {
   const reasons = [];

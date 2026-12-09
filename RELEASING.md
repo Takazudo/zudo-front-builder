@@ -877,8 +877,10 @@ checks. There are two rules:
       source commit, and it lists every source-policy package in order. Each row not
       `present-verified` is `uncertain` with exactly `GET <that package's npm tarball URL>
       answered HTTP 404`. Its only errors are the matching `Channel promotion refused: V/N …
-      No dist-tag was moved.` line and exit code 1. v8.3.0 is the precedent: npm served the
-      win32 carrier's tarball about nine minutes after publish.
+      No dist-tag was moved.` line and exit code 1. Each lagging row's provenance column must
+      match the provenance step's verdict. Only that exact public-registry tarball 404
+      qualifies; a gate row in `processing` or any other state is not admitted. v8.3.0 is the
+      precedent: npm served the win32 carrier's tarball about nine minutes after publish.
   - `Upload MD/WASM digest asset` and the `smoke-clean-room` caller were skipped in that same
     attempt, and no other job failed or was skipped.
   - The finalizer log shows the gate cleared and `Provenance expectations: N/N verified` for

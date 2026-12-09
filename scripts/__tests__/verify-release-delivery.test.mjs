@@ -2759,6 +2759,7 @@ describe("promotion-lag proof from the publish log (#5006)", () => {
     expect(proof.reasons).toEqual([]);
     expect(proof.ok).toBe(true);
     expect(proof.evidence.processing).toEqual(["@takazudo/zfb-win32-x64-msvc@8.3.0"]);
+    expect(proof.evidence.promotionVerified).toBe(10);
   });
 
   const win32Row = "zfb-win32-x64-msvc-8.3.0.tgz answered HTTP 404";
@@ -2803,6 +2804,14 @@ describe("promotion-lag proof from the publish log (#5006)", () => {
     ],
     ["a missing package row", (t) => t.replace(/^.*\| create-zfb\t.*$/m, "")],
     ["an unknown package set", (t) => t, { ...opts, packages: [] }],
+    [
+      "a lagging row whose provenance disagrees with the provenance step",
+      (t) => t.replace("answered HTTP 404\tattested", "answered HTTP 404\tnone"),
+    ],
+    [
+      "a gate row still in npm processing",
+      (t) => t.replace("\tuncertain\tGET", "\tprocessing\tGET"),
+    ],
   ])
     it(`rejects ${label}`, () => {
       expect(promotionLagProof(cleaned(transform(V83_PUBLISH_LOG)), o).ok).toBe(false);
