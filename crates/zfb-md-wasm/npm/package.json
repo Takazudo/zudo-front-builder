@@ -102,13 +102,13 @@
   },
   "dependencies": {
     "@types/mdast": "^4.0.0",
-    "mdast-util-directive": "^3.1.0",
+    "mdast-util-directive": "^3.2.1",
     "mdast-util-mdx": "^3.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
     "binaryen": "130.0.0",
-    "mdast-util-to-hast": "^13.2.1",
+    "mdast-util-to-hast": "^13.2.2",
     "miniflare": "4.20260424.0",
     "remark-directive": "^4.0.0",
     "remark-gfm": "^4.0.1",
@@ -119,7 +119,7 @@
     "typescript-5.9": "npm:typescript@5.9.3",
     "typescript-6.0": "npm:typescript@6.0.3",
     "unified": "^11.0.5",
-    "unist-util-visit": "^5.0.0",
+    "unist-util-visit": "^5.2.0",
     "vite-plus": "catalog:"
   }
 }

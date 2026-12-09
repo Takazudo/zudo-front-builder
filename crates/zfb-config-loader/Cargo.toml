@@ -51,7 +51,9 @@ tempfile = { workspace = true }
 tokio = { version = "1", features = ["macros", "fs", "process", "time", "rt"] }
 # Node ESM bare-specifier resolver — replaces createRequire().resolve /
 # import.meta.resolve in config-loader.mjs (issue #416 / epic #414).
-oxc_resolver = "11.19.1"
+# Exact: rolldown rev 24bc2d0 constructs ResolveOptions, and 11.25 added
+# required fields that revision does not set.
+oxc_resolver = "=11.24.3"
 # Plugin path → file:// URL conversion (relative/absolute plugin entries).
 url = "2"
 

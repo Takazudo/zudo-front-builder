@@ -86,4 +86,7 @@ serde_json = { workspace = true }
 # (unist-shaped serialization of the mdast tree). `optional`, gated only by
 # `parse`, so render/highlight singletons never pay for it.
 markdown = { workspace = true, optional = true }
-wasm-bindgen = "0.2"
+# Exact 0.2.121. 0.2.130's web glue still contains import.meta after
+# transformWasmBindgenGlueToFactory, and that transform fail-closes on a
+# glue-shape change. Review the new glue before moving this pin.
+wasm-bindgen = "=0.2.121"

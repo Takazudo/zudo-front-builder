@@ -263,7 +263,7 @@ jobs:
           available_after_gb="$(awk -v bytes="$available_after_bytes" 'BEGIN { printf "%.1f", bytes / 1000000000 }')"
           echo "Disk available after fallback cleanup: ${available_after_bytes} bytes (${available_after_gb} GB); threshold: ${threshold_bytes} bytes (40.0 GB)."
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       # Node 26.13.1: the workspace toolchain line. engines.node admits
       # ^24.11.0 || >=26.0.0; this job runs the current pin.
@@ -289,8 +289,9 @@ jobs:
             sh "$t"
           done
 
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (2026-03-27)
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
         with:
+          toolchain: stable
           components: clippy, rustfmt
 
       # cargo-nextest (issue #1340) — the CI Rust test runner. Pinned via
@@ -300,7 +301,7 @@ jobs:
       # (retries = 1), per-test timeouts, and JUnit output; the profile,
       # e2e test-group serialization, and timeouts live in .config/nextest.toml.
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@50414676f9f5d50a65992c6dd2ed02641263226c # v2.82.10
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: nextest@0.9.140
 
@@ -309,7 +310,7 @@ jobs:
       # prebuilt-tool action as cargo-nextest; the metadata mode honors the
       # build.rs false-positive allowlist in crates/zfb/Cargo.toml.
       - name: Install cargo-machete (pinned)
-        uses: taiki-e/install-action@6c1f7cf125e42770ff087ea443901b487cc5471a # v2.79.5
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cargo-machete@0.9.2
 
@@ -654,7 +655,7 @@ jobs:
 
       - name: Upload default-layout checkpoint timelines (#4012)
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: default-layout-dev-readiness
           path: |
@@ -692,7 +693,7 @@ jobs:
 
       - name: Upload linked-package token probe evidence (#3931)
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: linked-package-token-probe
           path: ${{ runner.temp }}/linked-package-token-probe/
@@ -727,7 +728,7 @@ jobs:
 
       - name: Upload published-preset identity evidence (#3331)
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: published-preset-identity
           path: ${{ runner.temp }}/published-preset-identity/
@@ -787,7 +788,7 @@ jobs:
       # download and inspect a specific run's report after the fact.
       - name: Upload nextest JUnit reports
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nextest-junit-ci
           path: |
@@ -804,7 +805,7 @@ jobs:
       # worth attaching beyond the JUnit trend data already uploaded above.
       - name: Upload nextest diagnostics (on failure)
         if: failure()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: nextest-diagnostics
           path: |
@@ -844,7 +845,7 @@ jobs:
         run: node scripts/pin-health-binary.mjs verify --dir "$RUNNER_TEMP/zfb-pinned" --source target/debug/zfb
 
       - name: Upload native zfb binary for md-wasm browser smoke
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zfb-debug-linux-x64
           path: ${{ runner.temp }}/zfb-pinned/
@@ -966,7 +967,7 @@ jobs:
 
       - name: Retain Wind evidence and exact runner inputs
         if: ${{ always() && steps.wind_route.outputs.relevant == 'true' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wind-required-health-evidence
           path: |
@@ -1059,7 +1060,7 @@ jobs:
       # Omit the packed tarballs and native binary; preserve the consumer layout.
       - name: Upload island-size measurement evidence
         if: ${{ !cancelled() && steps.size_measurements.outcome == 'success' && steps.size_budget.outputs.complete == 'true' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: island-size-linux-x64
           path: |
@@ -1073,7 +1074,7 @@ jobs:
       # evidence, never a pass.
       - name: Upload Playwright provisioning receipts
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-provisioning-health
           path: ${{ runner.temp }}/playwright-provisioning/
@@ -1105,16 +1106,18 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26.13.1
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (2026-03-27)
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
 
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # Separate cache key from the V8-on job — the target/ trees
           # are not interchangeable (different feature set, different
@@ -1208,15 +1211,16 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26.13.1
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (2026-03-27)
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
         with:
+          toolchain: stable
           components: clippy
 
       # Exact rustc from crates/zfb-md-wasm/rust-toolchain-pin, with the
@@ -1226,7 +1230,7 @@ jobs:
       - name: Select pinned md-wasm Rust toolchain
         run: bash scripts/select-md-wasm-rust-toolchain.sh clippy
 
-      - uses: Swatinem/rust-cache@e18b497796c12c097a38f9edb9d0641fb99eee32 # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ matrix.label == 'default' }}
         with:
           # Own prefix: the wasm32 target dir isn't interchangeable with the
@@ -1258,7 +1262,7 @@ jobs:
       # prebuilt download with a platform-specific SHA-256 checksum.
       - name: Install wasm-bindgen-cli (pinned to match Cargo.lock)
         if: ${{ matrix.label == 'default' }}
-        uses: taiki-e/install-action@6c1f7cf125e42770ff087ea443901b487cc5471a # v2.79.5
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: wasm-bindgen@0.2.121
 
@@ -1359,7 +1363,7 @@ jobs:
 
       - name: Upload asserted @takazudo/zfb-md-wasm tarball
         if: ${{ matrix.label == 'default' }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: zfb-md-wasm-packed-tarball
           path: wasm-md-artifact/zfb-md-wasm.tgz
@@ -1383,7 +1387,7 @@ jobs:
     steps:
       - uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
@@ -1400,13 +1404,13 @@ jobs:
         run: node scripts/install-playwright-linux.mjs --label wasm-md-browser --engines chromium --acquire-timeout 180 --install-timeout 180 --browser-timeout 180 --total-timeout 600
 
       - name: Download native zfb binary
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: zfb-debug-linux-x64
           path: wasm-md-browser-artifacts/zfb
 
       - name: Download asserted @takazudo/zfb-md-wasm tarball
-        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: zfb-md-wasm-packed-tarball
           path: wasm-md-artifact
@@ -1454,7 +1458,7 @@ jobs:
 
       - name: Upload md-wasm browser Playwright traces
         if: ${{ failure() }}
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wasm-md-browser-traces
           path: test-results/
@@ -1463,7 +1467,7 @@ jobs:
 
       - name: Upload Playwright provisioning receipt
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: playwright-provisioning-wasm-md-browser
           path: ${{ runner.temp }}/playwright-provisioning/

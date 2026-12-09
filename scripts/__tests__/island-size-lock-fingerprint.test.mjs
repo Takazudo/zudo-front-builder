@@ -55,11 +55,12 @@ const PLATFORM_IMPORTERS = [
 ];
 // The packages' importers resolve vite-plus against typescript@7.0.2 and the
 // excluded root importer against typescript@6.0.3, so each peer variant has
-// snapshots only one side reaches.
+// snapshots only one side reaches. The suffixes follow the current lock
+// (esbuild 0.28.2, tsx 4.23.15, vite-plus-core peer closure, yaml@2.9.0).
 const PACKAGE_MOCKER =
-  "@vitest/mocker@5.0.1(@types/node@22.19.17)(esbuild@0.28.1)(tsx@4.23.1)(typescript@7.0.2)(yaml@2.9.0)";
+  "@vitest/mocker@5.0.1(@voidzero-dev/vite-plus-core@1.0.0(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.15)(typescript@7.0.2)(yaml@2.9.0))";
 const ROOT_VITE_PLUS =
-  "vite-plus@1.0.0(@types/node@22.19.17)(@vitest/ui@5.0.1)(esbuild@0.28.1)(happy-dom@15.11.7)(tsx@4.23.1)(typescript@6.0.3)(yaml@2.9.0)";
+  "vite-plus@1.0.0(@types/node@22.19.17)(@vitest/browser-preview@5.0.1)(@vitest/ui@5.0.1)(@voidzero-dev/vite-plus-core@1.0.0(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.15)(typescript@6.0.3)(yaml@2.9.0))(esbuild@0.28.2)(happy-dom@15.11.7)(tsx@4.23.15)(typescript@6.0.3)(vitest@5.0.1)(yaml@2.9.0)";
 const tempRoots = [];
 
 afterEach(() => {
@@ -210,7 +211,11 @@ describe("invariance: content outside the inclusion set", () => {
 
   it("ignores a mutation of the root-only peer variant of a shared package", () => {
     const mutated = mutate(realLock, (_environment, project) => {
-      project.snapshots[ROOT_VITE_PLUS].transitivePeerDependencies.push("extra-peer");
+      const snapshot = project.snapshots[ROOT_VITE_PLUS];
+      snapshot.transitivePeerDependencies = [
+        ...(snapshot.transitivePeerDependencies ?? []),
+        "extra-peer",
+      ];
     });
     expect(
       computeLockFingerprint({ lockText: realLock, currentVersion: REAL_VERSION }).inventory
@@ -291,7 +296,11 @@ describe("sensitivity: every included input moves the fingerprint", () => {
     expectSensitive(
       realLock,
       mutate(realLock, (_environment, project) => {
-        project.snapshots[PACKAGE_MOCKER].transitivePeerDependencies.push("extra-peer");
+        const snapshot = project.snapshots[PACKAGE_MOCKER];
+        snapshot.transitivePeerDependencies = [
+          ...(snapshot.transitivePeerDependencies ?? []),
+          "extra-peer",
+        ];
       }),
       realHash,
     );

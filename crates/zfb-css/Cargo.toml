@@ -20,7 +20,9 @@ anyhow = { workspace = true }
 thiserror = { workspace = true }
 tempfile = { workspace = true }
 serde_json = { workspace = true }
-oxc_resolver = "11.19.1"
+# Exact: rolldown rev 24bc2d0 constructs ResolveOptions, and 11.25 added
+# required fields that revision does not set.
+oxc_resolver = "=11.24.3"
 
 # CSS parser version is workspace-shared; hashing crates remain direct deps.
 lightningcss = { workspace = true }

@@ -99,14 +99,16 @@ jobs:
         with:
           ref: ${{ env.SOURCE_SHA }}
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26.13.1
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (2026-03-27)
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
 
       # No rust-cache on purpose: a cold build takes about 3 min here, and a
       # V8-linked target tree would compete with health's caches for the repo's
@@ -157,7 +159,7 @@ jobs:
       # the CSS addon (as in node-free-smoke.yml).
       - name: Install cross
         if: ${{ !cancelled() && env.ROW_BINARY != '' }}
-        uses: taiki-e/install-action@6c1f7cf125e42770ff087ea443901b487cc5471a # v2.79.5
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: cross@0.2.5
 
@@ -263,7 +265,7 @@ jobs:
 
       - name: Upload row evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: direct-v8-linux-x64-${{ matrix.row.artifact }}
           path: ${{ env.ROW_DIR }}
@@ -316,14 +318,16 @@ jobs:
         with:
           ref: ${{ env.SOURCE_SHA }}
 
-      - uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5.0.0
         with:
           node-version: 26.13.1
           cache: pnpm
 
-      - uses: dtolnay/rust-toolchain@29eef336d9b2848a0b548edc03f92a220660cdb8 # stable (2026-03-27)
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
 
       - run: pnpm install --frozen-lockfile
 
@@ -480,7 +484,7 @@ jobs:
 
       - name: Upload row evidence
         if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: direct-v8-${{ matrix.host.name }}-${{ matrix.row.artifact }}
           path: ${{ env.ROW_DIR }}
