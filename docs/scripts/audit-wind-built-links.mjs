@@ -2,7 +2,8 @@
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { Config, Parser } from "html-validate";
+import { Parser } from "html-validate";
+import { resolvedDefaultConfig } from "./html-validate-config.mjs";
 import { collectBuiltAnchors } from "./audit-wind-built-anchors.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -13,7 +14,7 @@ const ADJACENT_BASELINE = join(
 );
 const SAFE_ORIGIN = "https://wind-docs.invalid";
 const SITE_ORIGIN = "https://zfb.zudolab.dev";
-const HTML_PARSER = new Parser(Config.defaultConfig());
+const HTML_PARSER = new Parser(resolvedDefaultConfig());
 
 function readBaseline(path) {
   return JSON.parse(readFileSync(path, "utf8"));

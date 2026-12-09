@@ -1,9 +1,10 @@
 #!/usr/bin/env node
 
-import { Config, Parser } from "html-validate";
+import { Parser } from "html-validate";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resolvedDefaultConfig } from "./html-validate-config.mjs";
 import { WIND_REFERENCE_FAMILIES } from "./wind-reference-families.mjs";
 
 // Keep the route/marker contract in one place; both the default locale and
@@ -35,7 +36,7 @@ const ISLAND_ASSET = /^islands(?:-[^/]+)?\.js$/;
  */
 export function collectIslandMarkers(html) {
   const markers = new Set();
-  const root = new Parser(Config.defaultConfig()).parseHtml(html);
+  const root = new Parser(resolvedDefaultConfig()).parseHtml(html);
   for (const element of root.querySelectorAll("[data-zfb-island],[data-zfb-island-skip-ssr]")) {
     const marker =
       element.getAttribute("data-zfb-island")?.value ??

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 
-import { Config, Parser } from "html-validate";
+import { Parser } from "html-validate";
+import { resolvedDefaultConfig } from "./html-validate-config.mjs";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -25,7 +26,7 @@ function attributeValue(element, name) {
 
 /** Read ids from actual emitted HTML, including the ids on heading elements. */
 export function collectBuiltAnchors(html) {
-  const root = new Parser(Config.defaultConfig()).parseHtml(html);
+  const root = new Parser(resolvedDefaultConfig()).parseHtml(html);
   const ids = root
     .querySelectorAll("[id]")
     .map((element) => attributeValue(element, "id"))
