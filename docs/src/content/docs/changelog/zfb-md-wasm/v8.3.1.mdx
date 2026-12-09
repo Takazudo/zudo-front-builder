@@ -1,0 +1,13 @@
+---
+title: v8.3.1
+sidebar_position: 74
+---
+
+# v8.3.1
+
+Released: 2026-12-10
+
+## Other Changes
+
+- Raise the dependency floors to `mdast-util-directive` ^3.2.1, `mdast-util-to-hast` ^13.2.2 and `unist-util-visit` ^5.2.0, and pin `wasm-bindgen` exactly to the 0.2.121 it already used, so the generated web glue keeps its reviewed shape (bdd25aa34)
+- The four `.wasm` artifacts embed the release version, so all four SHA-256 digests change with this release. Read them from the GitHub Release asset `zfb-md-wasm-8.3.1-shipped-artifacts.json` or the package export `@takazudo/zfb-md-wasm/shipped-artifacts.json`
