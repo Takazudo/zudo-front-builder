@@ -76,7 +76,7 @@ describe("showcase workflow tool provenance", () => {
 
       expect(beforeSteps).not.toMatch(/^    env:/m);
       expect(jobText).toContain(
-        "uses: pnpm/action-setup@ea17c68df8912ef543352723c149a84f56e3d413 # v6.1.0",
+        "uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1",
       );
       expect(install).toContain("pnpm install --frozen-lockfile --filter zudo-front-builder");
       expect(validate).toContain("working-directory: create-zfb-showcase");

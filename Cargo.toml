@@ -44,9 +44,10 @@ roxmltree = "0.20"
 # version to the dependency graph.
 serde_path_to_error = "0.1"
 # Dev-only CSS-identifier serializer for CSS Modules test oracles (#3311).
-# Pinned to the 0.33 line lightningcss uses so the oracle escapes exactly
-# like its printer and Cargo.lock gains no third cssparser version.
-cssparser = "0.33"
+# Pinned to the 0.37 line lightningcss 1.0.0-alpha.72 uses so the oracle
+# escapes exactly like its printer. lol_html 2.9 keeps its own cssparser 0.36;
+# this pin must not add a third.
+cssparser = "0.37"
 # Source Map v3 parser (getsentry). Canonical decoder for esbuild's
 # `--sourcemap=linked` output used to re-project renderer frames in zfb-build.
 # Do NOT hand-roll VLQ decoding anywhere — this crate is the one parser.
@@ -54,7 +55,7 @@ sourcemap = "9"
 base64 = "0.22"
 # One resolved version for zfb-css and zudo-wind; deny.toml's advisory
 # exception is justified against this exact locked version.
-lightningcss = "1.0.0-alpha.71"
+lightningcss = "1.0.0-alpha.72"
 
 # SWC umbrella crate. Pinning the major version here is the project's
 # single source of truth — both `zfb-render` (TSX→JS pipeline) and
