@@ -23,10 +23,14 @@
 #   ZFB_DARWIN_ADMISSION_VERDICT optional admission verdict JSON for the
 #                                Darwin carriers' identity check.
 #   ZFB_NPM_PACKAGE_STATE_NODE   node binary for npm-package-state.mjs (tests).
+#   ZFB_PROMOTION_TARBALL_WAIT_MS shared budget (ms) the gate waits for tarballs
+#                                that still answer HTTP 404 (default 1200000).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PRERELEASE_CHANNEL_RE='-(next|beta|rc)\.'
+# Epic #5013: ~3x the one observed tarball-404 recovery window (~7 min), an operational ceiling, not a measured distribution.
+PROMOTION_TARBALL_WAIT_MS="${ZFB_PROMOTION_TARBALL_WAIT_MS:-1200000}"
 
 
 VERSION="${1:-}"
@@ -49,6 +53,11 @@ if [[ ! "${ZFB_RELEASE_SOURCE_COMMIT:-}" =~ ^[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 
+if [[ ! "$PROMOTION_TARBALL_WAIT_MS" =~ ^[0-9]+$ ]]; then
+  echo "::error::promote-release-channel.sh: ZFB_PROMOTION_TARBALL_WAIT_MS must be a non-negative integer of milliseconds (got '${PROMOTION_TARBALL_WAIT_MS}'). No dist-tag was moved."
+  exit 1
+fi
+
 POLICY_NAMES="$(node "${SCRIPT_DIR}/release/source-publication-policy.mjs" "$ZFB_RELEASE_SOURCE_COMMIT")" || exit 1
 EXPECTED_PACKAGE_COUNT="$(printf '%s\n' "$POLICY_NAMES" | grep -c .)"
 
@@ -63,7 +72,7 @@ if [[ -n "${ZFB_DARWIN_ADMISSION_VERDICT:-}" ]]; then
   STATE_ARGS+=(--admission "$ZFB_DARWIN_ADMISSION_VERDICT")
 fi
 STATE_RC=0
-STATES="$("${ZFB_NPM_PACKAGE_STATE_NODE:-node}" "${SCRIPT_DIR}/release/npm-package-state.mjs" "${STATE_ARGS[@]}")" || STATE_RC=$?
+STATES="$(ZFB_NPM_STATE_TARBALL_WAIT_MS="$PROMOTION_TARBALL_WAIT_MS" "${ZFB_NPM_PACKAGE_STATE_NODE:-node}" "${SCRIPT_DIR}/release/npm-package-state.mjs" "${STATE_ARGS[@]}")" || STATE_RC=$?
 printf '%s\n' "$STATES" | sed 's/^/  | /'
 
 ACTUAL_NAMES="$(printf '%s\n' "$STATES" | cut -f1)"
