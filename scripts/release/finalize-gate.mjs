@@ -13,10 +13,19 @@ import { policyForRelease } from "./source-publication-policy.mjs";
 //   node scripts/release/finalize-gate.mjs --tag vX.Y.Z --source-commit SHA
 //        --admission verdict.json --expectations-out FILE [--repo owner/name]
 //
+// Env ZFB_FINALIZE_TARBALL_WAIT_MS (default 0): shared budget (ms) to wait for a
+// registry tarball that still answers HTTP 404 (npm-package-state.mjs, #5013).
+//
 // Exit 0 cleared, 1 blocked, 2 usage or read error.
 import { readFileSync, writeFileSync } from "node:fs";
 import { execGh, isMain, repoFromEnv } from "./gh.mjs";
-import { DEFAULT_REGISTRY, collectStates, expectationShape } from "./npm-package-state.mjs";
+import {
+  DEFAULT_REGISTRY,
+  collectStates,
+  expectationShape,
+  parseWaitMs,
+  tarballWaitLines,
+} from "./npm-package-state.mjs";
 import { loadReceipts, resolveNpmToken } from "./publish-receipts.mjs";
 import { assetInventory } from "./release-assets-contract.mjs";
 
@@ -53,7 +62,10 @@ export function finalizeDecision({ inventory, npm, admission }) {
   return { cleared: reasons.length === 0, reasons };
 }
 
-export async function main(argv, { gh = execGh, env = process.env, request } = {}) {
+export async function main(
+  argv,
+  { gh = execGh, env = process.env, request, err = process.stderr, sleep, now } = {},
+) {
   const opts = {};
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i]?.replace(/^--/, "");
@@ -75,6 +87,13 @@ export async function main(argv, { gh = execGh, env = process.env, request } = {
   ) {
     process.stderr.write(
       "usage: finalize-gate.mjs --tag vX.Y.Z --source-commit <40-hex> --admission FILE --expectations-out FILE [--repo owner/name]\n",
+    );
+    return 2;
+  }
+  const tarballWaitMs = parseWaitMs(env.ZFB_FINALIZE_TARBALL_WAIT_MS);
+  if (tarballWaitMs === null) {
+    err.write(
+      `finalize-gate: ZFB_FINALIZE_TARBALL_WAIT_MS must be a non-negative integer (got '${env.ZFB_FINALIZE_TARBALL_WAIT_MS}')\n`,
     );
     return 2;
   }
@@ -101,7 +120,12 @@ export async function main(argv, { gh = execGh, env = process.env, request } = {
     receiptsLoader: () => loadReceipts({ tag: opts.tag, repo, gh }),
     statusToken:
       (env.ZFB_NPM_REGISTRY ?? DEFAULT_REGISTRY) === DEFAULT_REGISTRY ? resolveNpmToken(env) : null,
+    tarballWaitMs,
+    ...(sleep ? { sleep } : {}),
+    ...(now ? { now } : {}),
+    log: (line) => err.write(line),
   });
+  for (const line of tarballWaitLines(npm)) err.write(line);
   for (const result of npm.packages) {
     process.stdout.write(
       `  ${result.state.padEnd(19)} ${result.name}@${version}  ${result.error ?? result.detail ?? result.method ?? ""}\n`,
