@@ -787,8 +787,8 @@ head branch `v<version>`.
    **`workflow_dispatch` runs** (the Actions route, a coordinator tag dispatch, a finalize run
    from `main`): `workflow_run` does not follow these, so the `installer-smoke-dispatch` job
    (`scripts/release/dispatch-installer-smoke.mjs`) starts or reuses the installer run itself
-   after `smoke-clean-room` succeeds. It reuses an in-flight run, or a completed one whose
-   `Smoke released (install.sh)` job succeeded, for the same tag and release source commit;
+   after `smoke-clean-room` succeeds. It reuses a dispatched run for the same tag and release
+   source commit whose `Smoke released (install.sh)` job is queued, running or succeeded;
    otherwise it dispatches `node-free-smoke.yml` at `refs/tags/v<version>`. Its job summary and
    outputs (`installer_run_id`, `installer_kind`: `reused` or `dispatched`) name the run; record
    that ID. If that job failed or was skipped and no installer run for the tag exists, dispatch
@@ -815,8 +815,9 @@ head branch `v<version>`.
 
    The promotion gate also waits for a lagging tarball (#5013): a row whose public tarball GET
    answers 404 is retried within `ZFB_PROMOTION_TARBALL_WAIT_MS` (script default and
-   `release.yml` value both 1200000, 20 minutes) before the gate refuses. The wait is logged on
-   stderr and in the gate's `tarballWait` JSON field. If the tarball appears in time, the
+   `release.yml` value both 1200000, 20 minutes) before the gate refuses. The wait is logged as
+   `npm-package-state: … tarball wait …` lines on the step's stderr (the gate reads TSV, so no
+   `tarballWait` JSON field appears in the job log). If the tarball appears in time, the
    original run stays green; the `publish` job has `timeout-minutes: 60` to contain it.
 
 ### A14. Verify delivery

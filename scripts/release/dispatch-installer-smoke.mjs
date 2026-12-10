@@ -13,9 +13,14 @@
 //        --version X.Y.Z --sha <40-hex release source> [--repo owner/name] [--json PATH]
 //
 // Reuse rule, keyed by tag + release source SHA (a run is only considered when
-// its headBranch is the tag AND its headSha is the release source commit):
-//   - a run still in flight is reused, unless its `Smoke released (install.sh)`
-//     job already finished unsuccessfully (a gated-off or failed job is no proof);
+// it was dispatched (workflow_dispatch), its headBranch is the tag AND its
+// headSha is the release source commit; a workflow_run installer takes the
+// default branch's ref and SHA, so it can never match and is not considered):
+//   - a run still in flight is reused only once its `Smoke released (install.sh)`
+//     job exists and has not finished unsuccessfully. That job has no `needs`, so
+//     its gate (the dispatch's release_tag input) is decided when the run's jobs
+//     are created; a run with no jobs yet cannot prove the smoke will run (e.g. a
+//     manual dispatch with a mistyped release_tag), so it is not reused;
 //   - a completed run is reused only when that job itself succeeded: a green
 //     workflow does not count, because the job can be skipped;
 //   - anything else (skipped/failed job, other SHA, terminal failure) is never
@@ -97,8 +102,9 @@ function smokeJob(io, runId) {
 /** Pure: can this run (already matched to the tag + source) be reused? */
 export function classifyRun(run, { jobs, job }) {
   if (run.status !== "completed") {
-    // No jobs yet: the run was just created; let it start and judge it later.
-    if (jobs.length === 0) return { reuse: true, reason: "in flight, jobs not created yet" };
+    // No jobs yet: the smoke job's gate is not decided, so it is no proof the
+    // smoke will run. A duplicate dispatch is harmless (see the race note above).
+    if (jobs.length === 0) return { reuse: false, reason: "in flight, jobs not created yet" };
     if (!job) return { reuse: false, reason: "in flight but has no smoke-released job" };
     if (job.status === "completed" && job.conclusion !== "success") {
       return { reuse: false, reason: `in flight, smoke job already ${job.conclusion}` };
@@ -117,10 +123,7 @@ export function classifyRun(run, { jobs, job }) {
 export function findReusableRun(io, tag, sha) {
   const candidates = listRuns(io, tag)
     .filter(
-      (run) =>
-        run.headBranch === tag &&
-        run.headSha === sha &&
-        (run.event === "workflow_run" || run.event === "workflow_dispatch"),
+      (run) => run.headBranch === tag && run.headSha === sha && run.event === "workflow_dispatch",
     )
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
   const decisions = [];

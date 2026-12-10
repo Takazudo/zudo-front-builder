@@ -22,7 +22,7 @@ const run = (over = {}) => ({
   databaseId: 100,
   status: "completed",
   conclusion: "success",
-  event: "workflow_run",
+  event: "workflow_dispatch",
   headBranch: TAG,
   headSha: SHA,
   createdAt: "2026-12-10T09:00:00Z",
@@ -166,8 +166,24 @@ describe("installer smoke reuse rule", () => {
     expect(result.run.databaseId).toBe(2);
   });
 
-  it("classifyRun treats a just-created run with no jobs as in flight", () => {
-    expect(classifyRun(run({ status: "queued" }), { jobs: [], job: undefined }).reuse).toBe(true);
+  it("classifyRun does not reuse an in-flight run whose jobs are not created yet", () => {
+    // Its smoke job's gate is undecided: a mistyped release_tag would skip it.
+    expect(classifyRun(run({ status: "queued" }), { jobs: [], job: undefined }).reuse).toBe(false);
+  });
+
+  it("classifyRun reuses an in-flight run once its smoke job is queued", () => {
+    const jobs = [smoke("queued", null)];
+    expect(classifyRun(run({ status: "in_progress" }), { jobs, job: jobs[0] }).reuse).toBe(true);
+  });
+
+  it("never considers a workflow_run installer (it carries the default branch ref/SHA)", async () => {
+    const { result, io } = await go({
+      runs: [run({ event: "workflow_run" })],
+      jobs: { 100: [smoke("completed", "success")] },
+      created: [created()],
+    });
+    expect(result.kind).toBe("dispatched");
+    expect(dispatches(io)).toHaveLength(1);
   });
 });
 
