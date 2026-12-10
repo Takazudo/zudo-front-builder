@@ -1207,8 +1207,14 @@ jobs:
     needs: [pack, release-context, source-ci, provenance-preflight, admit-darwin, release-assets]
     if: ${{ needs.release-context.outputs.is_finalize != 'true' && inputs.dry_run != true }}
     runs-on: ubuntu-latest
-    # ~3 min of publishing plus the verifier's ~21 min visibility wait below (#4711).
-    timeout-minutes: 40
+    # Epic #5013 (tarball-lag wait). Worst-case successful path, in minutes:
+    #   setup/downloads 1 + Publish to npm 6 (v8.3.1 run 48447031703)
+    #   + provenance verifier 22 (NPM_PROVENANCE_VERIFY_ATTEMPTS=9, delay 5 s doubling:
+    #     5*(2^8-1) = 1275 s = 21.25 min of sleeps, rounded up for npm calls; observed 10.7)
+    #   + promotion gate 24 (ZFB_PROMOTION_TARBALL_WAIT_MS 20 + the first 30 s GET + ~3 npm reads)
+    #   + sweep/upload 1 = 54, plus 6 of slack = 60.
+    # A verifier that exhausts all rows is a failing run anyway; this bound is for success.
+    timeout-minutes: 60
     permissions:
       # Control-script checkout only; the MD/WASM digest asset upload lives in
       # md-wasm-asset, a separate job without id-token.
@@ -1429,6 +1435,9 @@ jobs:
         if: ${{ inputs.dry_run != true }}
         shell: bash
         env:
+          # Shared tarball-404 wait budget, 20 min (epic #5013): ~3x the one observed
+          # tarball-404 recovery window (~7 min). Set explicitly; the job timeout counts it.
+          ZFB_PROMOTION_TARBALL_WAIT_MS: "1200000"
           RELEASE_VERSION: ${{ needs.release-context.outputs.release_version }}
           GH_TOKEN: ${{ github.token }}
           ZFB_RELEASE_SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
@@ -1513,7 +1522,13 @@ jobs:
     needs: [release-context, source-ci, admit-darwin]
     if: ${{ needs.release-context.outputs.is_finalize == 'true' }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # Epic #5013 (tarball-lag wait). Worst-case successful path, in minutes:
+    #   setup (checkout, pinned npm, downloads) 2
+    #   + finalization gate 24 (ZFB_FINALIZE_TARBALL_WAIT_MS 20 + first 30 s GET + ~3 npm/gh reads)
+    #   + provenance verifier 3 (default 6 attempts: 5*(2^5-1) = 155 s of sleeps on an already-visible row)
+    #   + promotion gate 24 (ZFB_PROMOTION_TARBALL_WAIT_MS 20, same shape; its own budget)
+    #   + sweep 1 = 54, plus 6 of slack = 60.
+    timeout-minutes: 60
     permissions:
       contents: read # control checkout + `gh release view` in the gate
       id-token: write # npm OIDC for dist-tag add/rm
@@ -1557,6 +1572,9 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
+          # Same 20 min as promotion (epic #5013): both reads hit the same registry
+          # tarball lag, so the gate must outwait it or finalize_only recovery fails on it.
+          ZFB_FINALIZE_TARBALL_WAIT_MS: "1200000"
           RELEASE_TAG: ${{ needs.release-context.outputs.release_tag }}
           SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
         run: |
@@ -1604,6 +1622,9 @@ jobs:
         if: ${{ inputs.dry_run != true }}
         shell: bash
         env:
+          # Shared tarball-404 wait budget, 20 min (epic #5013): ~3x the one observed
+          # tarball-404 recovery window (~7 min). Set explicitly; the job timeout counts it.
+          ZFB_PROMOTION_TARBALL_WAIT_MS: "1200000"
           RELEASE_VERSION: ${{ needs.release-context.outputs.release_version }}
           GH_TOKEN: ${{ github.token }}
           ZFB_RELEASE_SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
