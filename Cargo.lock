@@ -2558,13 +2558,12 @@ dependencies = [
 
 [[package]]
 name = "noyalib"
-version = "0.0.58"
+version = "0.0.65"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3fad8f1a552070f6ba5f60f25e880f7b6daeda8fe138f589345141d31a21a3bb"
+checksum = "eed30659ad0dfec75af515cee2927caf08038ba330d5a39ca89de64e57453a39"
 dependencies = [
  "hashbrown 0.17.2",
  "indexmap",
- "libm",
  "memchr",
  "rustc-hash",
  "serde_core",
@@ -2573,9 +2572,9 @@ dependencies = [
 
 [[package]]
 name = "noyalib-serde-yaml"
-version = "0.0.58"
+version = "0.0.65"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c7ef9e69591faecd546d11575c1f65c4c5f6725692cd82c6280eae4c1a923696"
+checksum = "382fbe6a50b26d87c0a27d2addacff68e90a280ccab545b8c1906a1ba34cebed"
 dependencies = [
  "noyalib",
 ]
