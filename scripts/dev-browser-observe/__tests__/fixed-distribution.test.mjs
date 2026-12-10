@@ -92,15 +92,18 @@ afterEach(() => {
   while (tmps.length) rmSync(tmps.pop(), { recursive: true, force: true });
 });
 
-// One read-only base (fake source, fixture, three installs) for the tests that never mutate it,
-// so the file creates far fewer files; tests that tamper build their own with setup().
+// Read-only tests share the source fixture and build each framework install on demand.
+// Tests that tamper with the source or install still build their own with setup().
 let sharedBase = null;
 const sharedRoots = [];
 function shared() {
   if (!sharedBase) {
     const s = setup({ keep: sharedRoots });
-    const installs = Object.fromEntries(["zfb", "astro", "next"].map((fw) => [fw, install(s, fw)]));
-    sharedBase = { s, installs };
+    const installs = {};
+    sharedBase = {
+      s,
+      installFor: (framework) => (installs[framework] ??= install(s, framework)),
+    };
   }
   return sharedBase;
 }
@@ -376,10 +379,10 @@ describe("mode-aware profile schema", () => {
 });
 
 describe("install verification against the archive lockfile", () => {
-  it("accepts an npm ci result and records versions, executables and the node_modules tree", () => {
-    const { installs } = shared();
-    for (const fw of ["zfb", "astro", "next"]) {
-      const { receipt } = installs[fw];
+  it.each(Object.keys(FAKE))(
+    "%s accepts an npm ci result and records versions, executables and the node_modules tree",
+    (fw) => {
+      const { receipt } = shared().installFor(fw);
       expect(receipt.ok, fw).toBe(true);
       expect(validateAs("install-receipt", receipt)).toEqual([]);
       expect(receipt.command.slice(1)).toEqual([
@@ -393,8 +396,8 @@ describe("install verification against the archive lockfile", () => {
       ]);
       expect(receipt.verification.facts.nodeModules.symlinks).toBe(1);
       expect(receipt.node.version).toBe(process.version);
-    }
-  });
+    },
+  );
 
   it("rejects a wrong version, a tampered lockfile, an integrity mismatch, extraneous or missing packages and caches", () => {
     const s = setup();
@@ -493,8 +496,8 @@ describe("install verification against the archive lockfile", () => {
 describe("fixed identity before any edit, per framework", () => {
   for (const fw of ["zfb", "astro", "next"])
     it(`${fw}: accepts the declared install, corpus, helper and pins`, () => {
-      const { s, installs } = shared();
-      const { path } = fixedProfile(s, fw, installs[fw].out, {}, `accept-${fw}.json`);
+      const { s, installFor } = shared();
+      const { path } = fixedProfile(s, fw, installFor(fw).out, {}, `accept-${fw}.json`);
       const v = verdictOf(path);
       expect(failed(v)).toEqual([]);
       expect(v.facts.framework).toBe(fw);
@@ -567,8 +570,8 @@ describe("fixed identity before any edit, per framework", () => {
 
 describe("a fixed run end to end with a fake server and browser", () => {
   it("materializes, launches the framework command, records roles, runs the batch and records the receipt", async () => {
-    const { s, installs } = shared();
-    const { path, profile } = fixedProfile(s, "next", installs.next.out, {}, "e2e-next.json");
+    const { s, installFor } = shared();
+    const { path, profile } = fixedProfile(s, "next", installFor("next").out, {}, "e2e-next.json");
     profile.scenarios = [
       {
         id: "body",
@@ -697,8 +700,8 @@ describe("a fixed run end to end with a fake server and browser", () => {
 
 describe("materialization and op mapping", () => {
   it("copies the install's app with node_modules, installs the zfb helper and the imported-CSS variant", () => {
-    const { s, installs } = shared();
-    const { out } = installs.zfb;
+    const { s, installFor } = shared();
+    const { out } = installFor("zfb");
     const m = materializeFixed({
       fixtureDir: s.fixtureDir,
       sourceDir: s.src,
@@ -734,9 +737,9 @@ describe("materialization and op mapping", () => {
 
   for (const fw of ["astro", "next"])
     it(`${fw} keeps its archive helper; a zfb adapter name is refused`, () => {
-      const { s, installs } = shared();
+      const { s, installFor } = shared();
       {
-        const { out, entry } = installs[fw];
+        const { out, entry } = installFor(fw);
         const m = materializeFixed({
           fixtureDir: s.fixtureDir,
           sourceDir: s.src,
@@ -1167,7 +1170,8 @@ describe("aggregate: a declared framework difference (fixed cohorts only)", () =
 });
 
 describe("series: fixed pairwise cohorts", () => {
-  function plan(root, declared, b = "astro", installs = shared().installs) {
+  function plan(root, declared, b = "astro") {
+    const { installFor } = shared();
     const write = (fw, n) => {
       const p = example(
         fw === "zfb"
@@ -1175,7 +1179,7 @@ describe("series: fixed pairwise cohorts", () => {
           : `field-notes-fixed-${fw}-100.example.json`,
       );
       p.outDir = join(root, "out");
-      p.distribution.installDir = installs[fw].out;
+      p.distribution.installDir = installFor(fw).out;
       writeFileSync(join(root, n), JSON.stringify(p));
     };
     write("zfb", "z.json");
@@ -1237,8 +1241,8 @@ describe("node identity", () => {
 
 describe("review fixes (fixed distributions)", () => {
   it("the fixed verdict carries the frozen-copy checks: a broken playwright link in a frozen copy is refused", () => {
-    const { s, installs } = shared();
-    const { path } = fixedProfile(s, "astro", installs.astro.out, {}, "frozen-astro.json");
+    const { s, installFor } = shared();
+    const { path } = fixedProfile(s, "astro", installFor("astro").out, {}, "frozen-astro.json");
     const { profile, resolved } = loadProfile(path);
     const manifest = loadFieldNotesFixture(resolved.fixtureDir);
     const root = tmp();
@@ -1384,8 +1388,8 @@ describe("review fixes (fixed distributions)", () => {
   });
 
   it("a fixed run whose server tree runs PATH's node is refused at readiness, before the browser and any edit", async () => {
-    const { s, installs } = shared();
-    const { path } = fixedProfile(s, "next", installs.next.out, {}, "path-node.json");
+    const { s, installFor } = shared();
+    const { path } = fixedProfile(s, "next", installFor("next").out, {}, "path-node.json");
     let resolveExit;
     const handle = {
       native: { pid: 100, pgid: 100, lstart: "x", comm: "node" },
@@ -1506,8 +1510,8 @@ describe("review fixes (fixed distributions)", () => {
   });
 
   it("a worker born after readiness that runs PATH's node stops the batch before the first edit", async () => {
-    const { s, installs } = shared();
-    const { path, profile } = fixedProfile(s, "next", installs.next.out, {}, "late-node.json");
+    const { s, installFor } = shared();
+    const { path, profile } = fixedProfile(s, "next", installFor("next").out, {}, "late-node.json");
     profile.scenarios = [
       {
         id: "body",
@@ -1649,11 +1653,11 @@ describe("review fixes (fixed distributions)", () => {
       ok: false,
     });
     expect(r.exitCode).toBe(3);
-    const { installs } = shared();
+    const { installFor } = shared();
     const proot = tmp();
     const p = example("field-notes-fixed-zfb-original-memoized-100.example.json");
     p.outDir = join(proot, "out");
-    p.distribution.installDir = installs.zfb.out;
+    p.distribution.installDir = installFor("zfb").out;
     for (const n of ["a.json", "b.json"]) writeFileSync(join(proot, n), JSON.stringify(p));
     writeFileSync(
       join(proot, "plan.json"),
@@ -1764,11 +1768,11 @@ describe("review fixes (fixed distributions)", () => {
 describe("fixed Astro admission budgets and environment (#4886)", () => {
   // A valid linux-fixed-astro-title.v1 profile over the shared fake Astro install.
   function astroTitleProfile(label) {
-    const { s, installs } = shared();
+    const { s, installFor } = shared();
     const { path, profile } = fixedProfile(
       s,
       "astro",
-      installs.astro.out,
+      installFor("astro").out,
       {},
       `astro-title-${label}.json`,
     );
