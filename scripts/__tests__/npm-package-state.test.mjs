@@ -743,15 +743,41 @@ describe("tarball-404 wait (#5014)", () => {
     expect(fake.slept.slice(0, 3)).toEqual([15000, 30000, 60000]);
     expect(Math.max(...fake.slept)).toBeLessThanOrEqual(120000);
     expect(row.tarballWait.elapsedMs).toBeLessThanOrEqual(300000);
-    const firstAt = fake.gets[0].at;
+    // Every retry gets the full normal timeout and still ends inside the budget.
+    const deadline = fake.gets[0].at + 300000;
     for (const get of fake.gets.slice(1)) {
-      expect(get.options.timeoutMs).toBeGreaterThan(0);
-      expect(get.options.timeoutMs).toBeLessThanOrEqual(
-        Math.min(30000, firstAt + 300000 - (get.at - 1000)),
-      );
+      expect(get.options.timeoutMs).toBe(30000);
+      expect(get.at - 1000 + 30000).toBeLessThanOrEqual(deadline);
     }
     // The detail, the TSV and the text renderings carry no attempt counts.
     expect(row.error).not.toMatch(/attempt|GET\(s\)|\d+s\b/);
+  });
+
+  it("a budget that runs out mid-backoff issues no shortened request", async () => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound(), ok(packageTarball)] });
+    // The pause overruns (a slow timer): 20 s more than asked for.
+    const sleep = async (ms) => {
+      fake.slept.push(ms);
+      fake.clock.t += ms + 20000;
+    };
+    const report = await collect({ ...fake, sleep }, { tarballWaitMs: 60000 });
+    expect(fake.slept).toEqual([15000]);
+    // 25 s left after the pause is short of a full 30 s request: no retry.
+    expect(fake.gets).toHaveLength(1);
+    expect(report.packages[0]).toMatchObject({
+      state: "uncertain",
+      error: detail404(),
+      tarballWait: { outcome: "exhausted", attempts: 1, elapsedMs: 35000 },
+    });
+  });
+
+  it("stops before a pause that would leave less than a full request window", async () => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound()] });
+    const report = await collect(fake, { tarballWaitMs: 50000 });
+    // 50 s: one 15 s pause + one full 30 s GET fit; 35 s left cannot fit 15 + 30.
+    expect(fake.slept).toEqual([15000]);
+    expect(fake.gets.map((get) => get.options.timeoutMs)).toEqual([undefined, 30000]);
+    expect(report.packages[0]).toMatchObject({ state: "uncertain", error: detail404() });
   });
 
   it("caps backoff intervals at 120 s on a long budget", async () => {
@@ -929,9 +955,9 @@ describe("tarball-404 wait (#5014)", () => {
     ).toBe(1);
     expect(text).toBe(`create-zfb\tuncertain\t${detail404()}\tnone\n`);
     expect(errText).toContain(
-      `npm-package-state: create-zfb@${REAL.version} tarball wait exhausted: 3 GET(s) over 45s\n`,
+      `npm-package-state: create-zfb@${REAL.version} tarball wait exhausted: 3 GET(s) over 30s\n`,
     );
-    expect(fake.slept).toEqual([15000, 30000]);
+    expect(fake.slept).toEqual([15000, 15000]);
 
     let jsonText = "";
     const fakeJson = lagRegistry({ [tarballUrl]: [notFound(), ok(packageTarball)] });

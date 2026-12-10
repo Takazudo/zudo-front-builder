@@ -103,14 +103,14 @@ function sleep(ms) {
 
 /**
  * Tarball-404 wait shape: 15 s doubling to at most 120 s between GETs. A retry
- * runs only while a pause of at least `backoffMs` still leaves `minRequestMs`
- * of the shared budget, and its request timeout is capped by what remains
- * (never above `requestTimeoutMs`, defaultRequest's own timeout).
+ * starts only while the shared budget still covers its pause plus the full
+ * `requestTimeoutMs` (defaultRequest's own timeout), so the remaining-budget
+ * cap on a retry's timeout never binds: no retry is ever a shortened request,
+ * and a timeout inside that full window is a genuine failure (epic #5013 D5).
  */
 export const TARBALL_WAIT_DEFAULTS = Object.freeze({
   backoffMs: 15000,
   maxBackoffMs: 120000,
-  minRequestMs: 15000,
   requestTimeoutMs: 30000,
 });
 
@@ -315,9 +315,7 @@ async function fetchTarball(name, tarball, ctx, trace) {
   let backoff = wait?.backoffMs;
   for (;;) {
     const options = { maxBytes: NPM_TARBALL_LIMITS.compressed };
-    if (trace.attempts > 0) {
-      options.timeoutMs = Math.min(wait.requestTimeoutMs, wait.deadline - wait.now());
-    }
+    if (trace.attempts > 0) options.timeoutMs = wait.requestTimeoutMs;
     trace.attempts++;
     let response;
     try {
@@ -338,18 +336,20 @@ async function fetchTarball(name, tarball, ctx, trace) {
     trace.firstNotFoundAt ??= now;
     wait.deadline ??= now + wait.budgetMs;
     const remaining = wait.deadline - now;
-    // Stop unless a full first-interval pause and a minimum request window fit.
-    if (remaining - wait.minRequestMs < wait.backoffMs) {
+    // Stop unless a full first-interval pause and a full-length request fit.
+    if (remaining - wait.requestTimeoutMs < wait.backoffMs) {
       trace.outcome = "exhausted";
       throw error;
     }
-    const pause = Math.min(backoff, remaining - wait.minRequestMs);
+    const pause = Math.min(backoff, remaining - wait.requestTimeoutMs);
     ctx.log(
       `npm-package-state: ${name} tarball answered HTTP 404 (GET ${trace.attempts}); retrying in ${Math.round(pause / 1000)}s, ${Math.round(remaining / 1000)}s of the shared wait budget left\n`,
     );
     await wait.sleep(pause);
     backoff = Math.min(backoff * 2, wait.maxBackoffMs);
-    if (wait.deadline - wait.now() <= 0) {
+    // A pause that overran the budget ends the wait on this 404 rather than
+    // issuing a request the budget would have to cut short.
+    if (wait.deadline - wait.now() < wait.requestTimeoutMs) {
       trace.outcome = "exhausted";
       throw error;
     }
