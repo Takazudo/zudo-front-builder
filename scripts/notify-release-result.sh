@@ -5,14 +5,20 @@
 #   finalize-only    skips build, build-wasm-md, release-assets, pack, publish
 #                    and md-wasm-asset;
 #   dry run          additionally skips every write job (publish,
-#                    md-wasm-asset, finalize-assets) and the smoke.
+#                    md-wasm-asset, finalize-assets) and the smoke;
+#   installer-smoke-dispatch (#5015) runs only for a non-dry workflow_dispatch,
+#                    so it is an expected skip for release-event and dry runs.
 set -euo pipefail
 
-jobs=(release-context source-ci provenance-preflight admit-darwin build build-wasm-md release-assets pack publish md-wasm-asset finalize finalize-assets smoke-clean-room)
-results=("$RELEASE_CONTEXT_RESULT" "$SOURCE_CI_RESULT" "$PROVENANCE_PREFLIGHT_RESULT" "$ADMIT_DARWIN_RESULT" "$BUILD_RESULT" "$BUILD_WASM_MD_RESULT" "$RELEASE_ASSETS_RESULT" "$PACK_RESULT" "$PUBLISH_RESULT" "$MD_WASM_ASSET_RESULT" "$FINALIZE_RESULT" "$FINALIZE_ASSETS_RESULT" "$SMOKE_CLEAN_ROOM_RESULT")
+jobs=(release-context source-ci provenance-preflight admit-darwin build build-wasm-md release-assets pack publish md-wasm-asset finalize finalize-assets smoke-clean-room installer-smoke-dispatch)
+results=("$RELEASE_CONTEXT_RESULT" "$SOURCE_CI_RESULT" "$PROVENANCE_PREFLIGHT_RESULT" "$ADMIT_DARWIN_RESULT" "$BUILD_RESULT" "$BUILD_WASM_MD_RESULT" "$RELEASE_ASSETS_RESULT" "$PACK_RESULT" "$PUBLISH_RESULT" "$MD_WASM_ASSET_RESULT" "$FINALIZE_RESULT" "$FINALIZE_ASSETS_RESULT" "$SMOKE_CLEAN_ROOM_RESULT" "$INSTALLER_SMOKE_DISPATCH_RESULT")
 
 expected_skip() {
   local job="$1"
+  if [[ "$job" == installer-smoke-dispatch ]]; then
+    [[ "${DRY_RUN:-}" == true || "${EVENT_NAME:-}" != workflow_dispatch ]]
+    return
+  fi
   if [[ "${DRY_RUN:-}" == true ]]; then
     case "$job" in
       smoke-clean-room | publish | md-wasm-asset | finalize-assets) return 0 ;;
