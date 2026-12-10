@@ -58,8 +58,11 @@ rebaseline the island-size decision. Artifact, packing, and digest checks stay m
   The coordinator never re-runs a failed release; follow Step 0. Moving tag creation to Actions is
   not the whole release in the Cloud: Phase M, the downgrade decision and Homebrew stay with the
   owner and the Mac.
-- After a coordinated `release.yml` run succeeds, check for its `workflow_run` installer smoke. If
-  none appears, dispatch `node-free-smoke.yml` at the tag once (RELEASING.md A13).
+- A coordinated (`workflow_dispatch`) `release.yml` run has no `workflow_run` installer smoke: its
+  `installer-smoke-dispatch` job starts or reuses one and prints the run ID in its summary. Use that
+  ID. Only if that job failed or was skipped, dispatch `node-free-smoke.yml` at the tag once
+  (RELEASING.md A13). The promotion gate waits up to 20 minutes for a lagging npm tarball; a run
+  that recovered within it is verified without `--finalize-run-id` (A14).
 - Keep JSON evidence outside the checkout (the session scratchpad or the repo-scoped cclogs dir)
   and name the paths in the final report.
 - The report uses verdict headings (see `RELEASING.md` "Release report").
