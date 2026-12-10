@@ -3118,6 +3118,38 @@ These are local, not GitHub-runner, bytes; the deltas match the 0.0.62 CI pair a
 
 **Unchanged.** Production stays on `noyalib` / `noyalib-serde-yaml` `=0.0.58`. **Next trigger:** a newer published pair such as 0.0.65, a yank of either 0.0.58 crate, a new release PR, or a new advisory against 0.0.58.
 
+##### `noyalib 0.0.65` / `noyalib-serde-yaml 0.0.65` released differential evaluation (#5020) — KEEP
+
+**KEEP the production pair at `=0.0.58`.** The 0.0.65 scanner gives more precise diagnostics for malformed text in the same parser path ZFB uses. That benefit and stricter rejection of malformed comments do not justify the measured growth of three shipped Wasm variants. The release brings no additional advisory remediation to the production dependency graph. Triggered by [#5020](https://github.com/Takazudo/zudo-front-builder/issues/5020) and its [scheduled watch](https://github.com/Takazudo/zudo-front-builder/actions/runs/48480546687/job/148926763814). The isolated [probe PR #5022](https://github.com/Takazudo/zudo-front-builder/pull/5022) changed the root manifest and the two lock records only, including removal of core's `libm` edge. Its commit `cdc73bb5b043cba493d5bb3326391b28a1b3e261` and tested PR merge `118e22757429747ec16d85144729dc58334c7028` have identical trees.
+
+**Inputs.** Both 0.0.65 crates were published on December 8, 2026, at 07:14:18 UTC (core) and 18:55:03 UTC (alias). Crates.io API, the sparse index, downloaded archives and upstream release checksums agree on `eed30659ad0dfec75af515cee2927caf08038ba330d5a39ca89de64e57453a39` for core and `382fbe6a50b26d87c0a27d2addacff68e90a280ccab545b8c1906a1ba34cebed` for the alias. Both are non-yanked, MIT OR Apache-2.0 and Rust 1.89.0 minimum. The alias pins core `=0.0.65` with `std` and `compat-serde-yaml`, disabling default features. [Core release](https://github.com/sebastienrousseau/noyalib/releases/tag/v0.0.65) · [Alias release](https://github.com/sebastienrousseau/noyalib-serde-yaml/releases/tag/v0.0.65)
+
+**Changes and advisories.** Comparing 0.0.64 and 0.0.65 archives shows that the implementation change is in core's scalar and comment scanner diagnostics. The alias runtime code is identical. Core's `jsonschema` 0.63 update and its `serde_json` floor apply to optional schema features outside ZFB's resolved graph. The alias raises its development-only `serde_json` floor. Production already resolves `serde_json` 1.0.157, the patched floor for RUSTSEC-2026-0649 and RUSTSEC-2026-0650. At advisory-db `b6bd079d7ce4e1ea314929f0f34728f9a4bef488`, the only noyalib entry remains RUSTSEC-2026-0333, patched in 0.0.53, with zero entries for the alias. [RUSTSEC-2026-0333](https://rustsec.org/advisories/RUSTSEC-2026-0333.html) · [RUSTSEC-2026-0649](https://rustsec.org/advisories/RUSTSEC-2026-0649.html) · [RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html)
+
+**Behavior.** The Ubuntu jobs on the 0.0.58 control and 0.0.65 probe both passed `cargo nextest run --workspace --profile ci` on their first workflow attempts. This runs the committed YAML differential harness against the same 18-observation baseline, frontmatter resource budgets, protected error messages and affected `zfb-content` suites. The candidate also passed the Windows library lane, including 708 `zfb-content` unit tests, and all seven `wasm-md` build, feature test and graph jobs. The default Wasm job passed npm, export, resource set and packing checks. [Ubuntu control](https://github.com/Takazudo/zudo-front-builder/actions/runs/48480831241/job/148927806396) · [Ubuntu probe](https://github.com/Takazudo/zudo-front-builder/actions/runs/48605326886/job/149362669605) · [Windows probe](https://github.com/Takazudo/zudo-front-builder/actions/runs/48605327042/job/149362535969)
+
+A separate local Apple Silicon Rust 1.99.1 probe shared the workspace's resolved dependencies and used both aliases' `from_str::<serde_json::Value>` on the same inputs. In YAML-local line:column coordinates, a raw U+0001 moved from 2:1 to 1:9 in a plain scalar, 1:13 to 1:10 in a single-quoted scalar, 3:1 to 2:4 in a block scalar and 1:10 to 1:13 in a comment. The representative valid document, double-quoted raw-control error and malformed-flow error agreed. The first local probe exited on an acceptance-equality assertion because 0.0.58 accepted a document with U+008F in a comment and 0.0.65 rejected it. A reporting-only rerun captured all eight inputs. Adding 0.0.64 confirmed that it already rejects this comment and points to the start of the comment, while 0.0.65 points to the character.
+
+**Packed-release size.** Both Ubuntu `wasm-md (default, default)` jobs used pinned Rust 1.100.0 (`0ef1bc386`), Node 26.13.1 and the same release-build and packing steps. Byte deltas use the measured 0.0.58 control. [Control at `a9bfe8b28`](https://github.com/Takazudo/zudo-front-builder/actions/runs/48480831241/job/148927806468) · [0.0.65 probe](https://github.com/Takazudo/zudo-front-builder/actions/runs/48605326886/job/149362669817)
+
+| Artifact | Raw bytes Δ | Gzip-9 bytes Δ | Candidate gzip-9 bytes |
+| --- | ---: | ---: | ---: |
+| default | +16,839 | +8,634 | 1,542,547 |
+| highlight-only | 0 | 0 | 812,752 |
+| render-only | +18,090 | +6,034 | 1,112,591 |
+| parse-only | +17,147 | +6,295 | 297,887 |
+| Packed tarball | +23,388 | n/a | n/a |
+
+The 3,855,149-byte packed tarball and all four Wasm variants fit their historical ceilings. Independently downloading Actions artifacts 16371030264 and 16432852494 reproduced all eight raw and gzip-9 lengths and both tarball lengths. These measurements are informational since #4729.
+
+**Wind.** The probe's first `Check workspace wind preview assets` job failed at the hash check for reviewed support commit `478bbf83e137fbdbe2f386df834839c08e884b9e`. The 100-path source hash moved from `5923c0adf90f4d7e7913ac35e2831daa8ad5cf10d7c18b81101bc2b2fc609b68` to `1ba9e9369511340524a4bc76ae86ec2ec62821707b7ac39a58ed0180a01a9a2c` solely through the two Cargo files. An adoption would need separately verified Wind evidence and a reviewed hash refresh. The probe health job also reported a failed JS workspace test step. Its full log was pending when the native nextest result became available. [Probe Wind job](https://github.com/Takazudo/zudo-front-builder/actions/runs/48605327081/job/149363001846)
+
+##### YAML candidate watch baseline refresh after the 0.0.65 KEEP (#5020)
+
+**Triage.** The authenticated live detector on macOS exited 10 with `CANDIDATE_DRIFT` and `errors: []`. The 0.0.65 version, tag and release for both adopted crates account for all six triage deltas and match the scheduled watch. There were zero yanks, unyanks, archive transitions, record touches or pending release-PR changes. Informational changes included branch churn in the adopted pair, `saphyr` and `serde-saphyr`, plus `serde-saphyr` 3.0.0-rc.2 and 3.0.0 publications, tags and releases.
+
+**Snapshot.** The documented `--snapshot` write-then-copy procedure produced the 2026-12-10T17:32:33.993Z snapshot. All seven records passed `validateCandidateRecord`, comparing the snapshot to itself returned `no-drift`, and using the live detector's independently proven branch ancestry showed that every delta in the snapshot matched the live observation. The formatted baseline equals the emitted JSON. A live check against the temporary snapshot on macOS returned rc=0, `no-drift`, with empty errors. #5020 remains open until the post-merge watch on `main` returns rc=0. The 0.0.58 pin, lockfile, differential corpus, checked-in size reference and detector policy remain at their production values.
+
 ##### `serde-saphyr 1.2.0` differential evaluation (#2788) — KEEP
 
 This evaluation deliberately used **serde-saphyr 1.2.0**, superseding the
