@@ -773,7 +773,8 @@ head branch `v<version>`.
    name is exactly `Release v<version>`. Jobs: `release-context`, `source-ci`,
    `provenance-preflight`, `admit-darwin`, `build` (Linux, Windows), `build-wasm-md`,
    `release-assets`, `pack` (`Pack npm tarballs`), `publish`, `md-wasm-asset`
-   (`Upload MD/WASM digest asset`), `smoke-clean-room`, `notify`.
+   (`Upload MD/WASM digest asset`), `smoke-clean-room`, `installer-smoke-dispatch`
+   (`Dispatch released-installer smoke`, `workflow_dispatch` runs only), `notify`.
 3. **Stable:** a successful Release run triggers `node-free-smoke.yml` by `workflow_run`. Record
    the run whose `Smoke released (install.sh)` job installed the exact tag. After a rerun, use the
    run the final attempt triggered.
@@ -783,9 +784,15 @@ head branch `v<version>`.
    `zfb-installer-bytes/v1 source=<sha> path=install.sh sha256=<digest>` line, then runs that
    same file. Record the line with the run ID.
 
-   **Actions route:** it is not established whether `workflow_run` follows a `release.yml` run that
-   `GITHUB_TOKEN` dispatched. If no `workflow_run` installer for the tag appears a few minutes
-   after the Release run succeeds, dispatch it at the tag, once:
+   **`workflow_dispatch` runs** (the Actions route, a coordinator tag dispatch, a finalize run
+   from `main`): `workflow_run` does not follow these, so the `installer-smoke-dispatch` job
+   (`scripts/release/dispatch-installer-smoke.mjs`) starts or reuses the installer run itself
+   after `smoke-clean-room` succeeds. It reuses an in-flight run, or a completed one whose
+   `Smoke released (install.sh)` job succeeded, for the same tag and release source commit;
+   otherwise it dispatches `node-free-smoke.yml` at `refs/tags/v<version>`. Its job summary and
+   outputs (`installer_run_id`, `installer_kind`: `reused` or `dispatched`) name the run; record
+   that ID. If that job failed or was skipped and no installer run for the tag exists, dispatch
+   it by hand at the tag, once:
 
    ```sh
    gh workflow run node-free-smoke.yml --ref refs/tags/v<version> -f release_tag=v<version>
@@ -806,9 +813,18 @@ head branch `v<version>`.
    no channel tag moves on any package. Go to
    [npm is still processing a package](#npm-is-still-processing-a-package).
 
+   The promotion gate also waits for a lagging tarball (#5013): a row whose public tarball GET
+   answers 404 is retried within `ZFB_PROMOTION_TARBALL_WAIT_MS` (script default and
+   `release.yml` value both 1200000, 20 minutes) before the gate refuses. The wait is logged on
+   stderr and in the gate's `tarballWait` JSON field. If the tarball appears in time, the
+   original run stays green; the `publish` job has `timeout-minutes: 60` to contain it.
+
 ### A14. Verify delivery
 
-For a stable release, from this session (never as a `release.yml` step):
+For a stable release, from this session (never as a `release.yml` step). The normal path applies
+when the original `release.yml` run succeeded, including a run whose lagging tarball recovered
+within the promotion wait budget: pass that run as `--release-run-id` and the installer run from
+A13 as `--installer-run-id`, with **no** `--finalize-run-id`:
 
 ```sh
 node scripts/verify-release-delivery.mjs --version <version> \
@@ -836,7 +852,8 @@ runs cannot be the original publisher. Runs from before #4687 (`legacy-hosted-da
 `legacy-fast-mac`) remain unsupported.
 
 When original publication completed every mandatory delivery duty except clean-room consumption,
-or stopped only because npm was still processing a package (see below), select the later
+or stopped only because npm was still processing a package or the promotion wait budget ran out
+(see below), select the later
 successful finalization-only run explicitly:
 
 ```sh
@@ -871,7 +888,8 @@ checks. There are two rules:
       dist-tag` was skipped. That step exited 3, with one `PROCESSING_PACKAGES=` line, one
       "accepted by npm, still processing" verdict per listed package, every other
       source-policy package verified, and no other error.
-    - **Promotion lag** (#5006): `Verify npm provenance expectations` succeeded with
+    - **Promotion lag** (#5006), after the 20-minute promotion wait budget ran out (#5013; a lag
+      that recovered within it never reaches this rule): `Verify npm provenance expectations` succeeded with
       `Provenance expectations: N/N verified` for every source-policy package and no error.
       `Promote channel dist-tag` then failed. Its gate header names the version and the release
       source commit, and it lists every source-policy package in order. Each row not
@@ -1016,7 +1034,11 @@ useful as a check, never as finalization. With `dry_run=false`, no build, no pub
 verifies the per-package provenance expectations (observed state of each present package); the
 separate `finalize-assets` job (`contents: write`, no `id-token`) uploads the md-wasm digest asset if
 missing; then the smoke and notify run. The run is named `Release v<version> (finalize only)`. It is
-idempotent. After it completes, use A14 with the original publisher ID and explicit
+idempotent. The finalization gate tolerates the same tarball lag as promotion: it waits up to
+`ZFB_FINALIZE_TARBALL_WAIT_MS` (1200000, set in `release.yml`; the script default is 0) before
+refusing, and `finalize` has `timeout-minutes: 60`. After a successful finalize, the
+`installer-smoke-dispatch` job starts or reuses the installer smoke for the tag; its run ID is in
+that job's summary. After it completes, use A14 with the original publisher ID and explicit
 `--finalize-run-id`; never replace the publisher ID with this control run. If build assets are
 missing it stops `blocked`; use recovery instead.
 
@@ -1136,7 +1158,7 @@ For an abandoned release (draft created, never published) or an orphan found in 
 | Coordinator `RECOVERY_STARTED` | a recovery/finalize run already exists; Step 0 decides, not the coordinator |
 | Coordinator `RUN_APPEARED` or `DISPATCH_READBACK_PENDING` | `gh run list --workflow release.yml --branch v<version>` first; a re-send reuses a listed run, never dispatches a second |
 | Coordinator `RUNS_TRUNCATED` (exit 3) | the run history could not be read completely; do not treat it as "never ran" |
-| No installer run after a coordinated release | dispatch `node-free-smoke.yml` at the tag (A13) |
+| No installer run after a coordinated release | `installer-smoke-dispatch` failed or was skipped: dispatch `node-free-smoke.yml` at the tag (A13) |
 
 ## Release report
 
