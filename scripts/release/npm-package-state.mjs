@@ -7,6 +7,14 @@
 //        [--require-all-verified] [--expectations-out FILE] [--registry URL]
 //        [--tag vX.Y.Z (or env ZFB_RELEASE_TAG)] [--repo owner/name]
 //
+// Env ZFB_NPM_STATE_TARBALL_WAIT_MS (default 0) opts into a bounded wait for a
+// registry tarball that answers HTTP 404 (npm's CDN can serve the metadata
+// minutes before a large carrier tarball, epic #5013). One budget is shared by
+// every package of the invocation; only a tarball 404 is retried, and an
+// exhausted budget keeps the row `uncertain` with the unchanged
+// `GET <tarball> answered HTTP 404` detail. Attempts and elapsed time go to
+// stderr and the JSON `tarballWait` field, never into that detail.
+//
 // States:
 //   absent              every bounded re-read answered a definitive 404
 //                       (E404/ETARGET); nothing else is ever called absent.
@@ -91,6 +99,25 @@ function registryPath(name) {
 
 function sleep(ms) {
   return ms > 0 ? new Promise((resolve) => setTimeout(resolve, ms)) : Promise.resolve();
+}
+
+/**
+ * Tarball-404 wait shape: 15 s doubling to at most 120 s between GETs. A retry
+ * runs only while a pause of at least `backoffMs` still leaves `minRequestMs`
+ * of the shared budget, and its request timeout is capped by what remains
+ * (never above `requestTimeoutMs`, defaultRequest's own timeout).
+ */
+export const TARBALL_WAIT_DEFAULTS = Object.freeze({
+  backoffMs: 15000,
+  maxBackoffMs: 120000,
+  minRequestMs: 15000,
+  requestTimeoutMs: 30000,
+});
+
+/** Strict non-negative integer milliseconds; unset or empty is 0, anything else null. */
+export function parseWaitMs(value) {
+  if (value === undefined || value === null || value === "") return 0;
+  return /^\d+$/.test(String(value)) ? Number(value) : null;
 }
 
 /** Default HTTP reader for registry metadata and tarball bytes. */
@@ -269,6 +296,66 @@ async function absentOrProcessing(name, read, ctx) {
   return { name, state: "absent", detail: read.detail };
 }
 
+function waitReport(trace, ctx) {
+  return {
+    outcome: trace.outcome ?? "recovered",
+    attempts: trace.attempts,
+    elapsedMs: ctx.tarballWait.now() - trace.firstNotFoundAt,
+  };
+}
+
+/**
+ * GET the registry tarball. Without ctx.tarballWait this is one GET. With it,
+ * only an HTTP 404 is retried, against the invocation's shared deadline (set by
+ * the first tarball 404 of the run); every other failure, and a 404 once the
+ * budget cannot fit another request, ends the read with its own error.
+ */
+async function fetchTarball(name, tarball, ctx, trace) {
+  const wait = ctx.tarballWait;
+  let backoff = wait?.backoffMs;
+  for (;;) {
+    const options = { maxBytes: NPM_TARBALL_LIMITS.compressed };
+    if (trace.attempts > 0) {
+      options.timeoutMs = Math.min(wait.requestTimeoutMs, wait.deadline - wait.now());
+    }
+    trace.attempts++;
+    let response;
+    try {
+      response = await ctx.request(tarball, options);
+    } catch (error) {
+      if (trace.firstNotFoundAt !== null) trace.outcome = "failed";
+      throw error;
+    }
+    if (response.status === 200) return response.body;
+    const error = new ReadError(`GET ${tarball} answered HTTP ${response.status}`, {
+      status: response.status,
+    });
+    if (response.status !== 404 || !wait) {
+      if (trace.firstNotFoundAt !== null) trace.outcome = "failed";
+      throw error;
+    }
+    const now = wait.now();
+    trace.firstNotFoundAt ??= now;
+    wait.deadline ??= now + wait.budgetMs;
+    const remaining = wait.deadline - now;
+    // Stop unless a full first-interval pause and a minimum request window fit.
+    if (remaining - wait.minRequestMs < wait.backoffMs) {
+      trace.outcome = "exhausted";
+      throw error;
+    }
+    const pause = Math.min(backoff, remaining - wait.minRequestMs);
+    ctx.log(
+      `npm-package-state: ${name} tarball answered HTTP 404 (GET ${trace.attempts}); retrying in ${Math.round(pause / 1000)}s, ${Math.round(remaining / 1000)}s of the shared wait budget left\n`,
+    );
+    await wait.sleep(pause);
+    backoff = Math.min(backoff * 2, wait.maxBackoffMs);
+    if (wait.deadline - wait.now() <= 0) {
+      trace.outcome = "exhausted";
+      throw error;
+    }
+  }
+}
+
 export async function packageState(name, ctx) {
   const { version, sourceCommit, verdict, registry, request } = ctx;
   let read;
@@ -362,18 +449,17 @@ export async function packageState(name, ctx) {
     };
   }
   let bytes;
+  const trace = { attempts: 0, firstNotFoundAt: null, outcome: null };
   try {
-    const response = await request(tarball, { maxBytes: NPM_TARBALL_LIMITS.compressed });
-    if (response.status !== 200) {
-      throw new ReadError(`GET ${tarball} answered HTTP ${response.status}`);
-    }
-    bytes = response.body;
+    bytes = await fetchTarball(name, tarball, ctx, trace);
   } catch (error) {
+    if (trace.firstNotFoundAt !== null) base.tarballWait = waitReport(trace, ctx);
     if (error instanceof ResponseSizeError) {
       return { ...base, state: "present-unverified", detail: `tarball size: ${error.message}` };
     }
     return { ...base, state: "uncertain", error: error.message };
   }
+  if (trace.firstNotFoundAt !== null) base.tarballWait = waitReport(trace, ctx);
   if (createHash("sha512").update(bytes).digest("hex") !== expectedDigest) {
     return {
       ...base,
@@ -427,6 +513,10 @@ export async function collectStates({
   tarballIntegrity = null,
   receiptsLoader = null,
   statusToken = null,
+  tarballWaitMs = 0,
+  sleep: waitSleep = sleep,
+  now = Date.now,
+  log = () => {},
 }) {
   let receiptsPromise;
   const ctx = {
@@ -442,6 +532,19 @@ export async function collectStates({
     absentReads,
     delayMs,
     tarballIntegrity,
+    // One deadline for the whole invocation: the collector is serial, so a
+    // per-package budget would multiply the gate's worst-case duration.
+    tarballWait:
+      tarballWaitMs > 0
+        ? {
+            ...TARBALL_WAIT_DEFAULTS,
+            budgetMs: tarballWaitMs,
+            deadline: null,
+            sleep: waitSleep,
+            now,
+          }
+        : null,
+    log,
   };
   const results = [];
   for (const name of packages) results.push(await packageState(name, ctx));
@@ -497,13 +600,31 @@ export function parseArgs(argv) {
   return opts;
 }
 
+/** Stderr lines reporting each package's tarball wait (never part of the TSV detail). */
+export function tarballWaitLines(report) {
+  return report.packages
+    .filter((result) => result.tarballWait)
+    .map(
+      ({ name, tarballWait: wait }) =>
+        `npm-package-state: ${name}@${report.version} tarball wait ${wait.outcome}: ${wait.attempts} GET(s) over ${Math.round(wait.elapsedMs / 1000)}s\n`,
+    );
+}
+
 export async function main(
   argv,
-  { env = process.env, out = process.stdout, request, gh = execGh } = {},
+  {
+    env = process.env,
+    out = process.stdout,
+    err = process.stderr,
+    request,
+    gh = execGh,
+    sleep: waitSleep,
+    now,
+  } = {},
 ) {
   const opts = parseArgs(argv);
   if (!opts) {
-    process.stderr.write(
+    err.write(
       "usage: npm-package-state.mjs --version V --source-commit <40-hex> [--admission FILE] [--package NAME ...] [--tarball-integrity sha512-… (one --package)] [--json|--tsv] [--require-all-verified] [--expectations-out FILE] [--registry URL] [--tag vX.Y.Z] [--repo owner/name]\n",
     );
     return 2;
@@ -513,14 +634,19 @@ export async function main(
     try {
       verdict = JSON.parse(readFileSync(opts.admission, "utf8"));
     } catch (error) {
-      process.stderr.write(`npm-package-state: cannot read --admission: ${error.message}\n`);
+      err.write(`npm-package-state: cannot read --admission: ${error.message}\n`);
       return 2;
     }
   }
   const tag = opts.tag ?? env.ZFB_RELEASE_TAG ?? null;
   if (tag && tag !== `v${opts.version}`) {
-    process.stderr.write(
-      `npm-package-state: --tag ${tag} does not match --version ${opts.version}\n`,
+    err.write(`npm-package-state: --tag ${tag} does not match --version ${opts.version}\n`);
+    return 2;
+  }
+  const tarballWaitMs = parseWaitMs(env.ZFB_NPM_STATE_TARBALL_WAIT_MS);
+  if (tarballWaitMs === null) {
+    err.write(
+      `npm-package-state: ZFB_NPM_STATE_TARBALL_WAIT_MS must be a non-negative integer (got '${env.ZFB_NPM_STATE_TARBALL_WAIT_MS}')\n`,
     );
     return 2;
   }
@@ -540,7 +666,12 @@ export async function main(
     absentReads: Number(env.ZFB_NPM_STATE_ABSENT_READS ?? 3),
     delayMs: Number(env.ZFB_NPM_STATE_DELAY_MS ?? 2000),
     tarballIntegrity: opts.tarballIntegrity ?? null,
+    tarballWaitMs,
+    ...(waitSleep ? { sleep: waitSleep } : {}),
+    ...(now ? { now } : {}),
+    log: (line) => err.write(line),
   });
+  for (const line of tarballWaitLines(report)) err.write(line);
   if (opts.expectationsOut) {
     const processingNames = new Map(report.packages.map((result) => [result.name, result]));
     const lines = expectationShape(report.packages).map(({ name, expected }) => {

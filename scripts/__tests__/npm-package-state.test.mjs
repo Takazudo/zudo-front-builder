@@ -2,11 +2,14 @@
 // the release source commit (#4690). In-process with an injected HTTP reader;
 // the attestation fixture is a trimmed real registry capture.
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { gzipSync } from "node:zlib";
 import { describe, expect, it, vi } from "vite-plus/test";
-import { finalizeDecision } from "../release/finalize-gate.mjs";
+import { finalizeDecision, main as finalizeMain } from "../release/finalize-gate.mjs";
+import * as npmPackageState from "../release/npm-package-state.mjs";
+import { ResponseSizeError } from "../release/bounded-response.mjs";
 import * as npmTarball from "../release/npm-tarball-members.mjs";
 import {
   collectStates,
@@ -17,7 +20,9 @@ import {
   packageState,
   parseArgs,
   provenanceIdentity,
+  parseWaitMs,
   SLSA_PROVENANCE_V1,
+  TARBALL_WAIT_DEFAULTS,
 } from "../release/npm-package-state.mjs";
 import {
   loadReceipts,
@@ -627,6 +632,413 @@ describe("collectStates / expectations / CLI", () => {
     expect(text).toMatch(/^create-zfb\tabsent\tE404 on 3 read\(s\)[^\t]*\tnone\n/);
     expect(await main([...args, "--require-all-verified"], { env, out, request })).toBe(1);
     expect(await main(["--version", REAL.version], { env, out, request })).toBe(2);
+  });
+});
+
+describe("tarball-404 wait (#5014)", () => {
+  const gitHeadRecord = (name, tarball = tarballUrl) => ({
+    name,
+    version: REAL.version,
+    gitHead: REAL.commit,
+    dist: { integrity: packageIntegrity, tarball },
+  });
+  /**
+   * Fake clock + registry. `tarballs` maps a tarball URL to a list of
+   * responses served in order (a function entry runs; the last one repeats).
+   * Each request may advance the clock by `requestMs`.
+   */
+  function lagRegistry(tarballs, { names = ["create-zfb"], requestMs = 0 } = {}) {
+    const clock = { t: 0 };
+    const slept = [];
+    const gets = [];
+    const served = new Map();
+    const records = Object.fromEntries(
+      names.map((name, i) => [
+        versionUrl(name, REAL.version),
+        gitHeadRecord(name, Object.keys(tarballs)[i] ?? tarballUrl),
+      ]),
+    );
+    const request = async (url, options = {}) => {
+      clock.t += requestMs;
+      if (records[url]) return ok(records[url]);
+      const plan = tarballs[url];
+      if (!plan) return notFound();
+      gets.push({ url, options, at: clock.t });
+      const index = served.get(url) ?? 0;
+      served.set(url, index + 1);
+      const entry = plan[Math.min(index, plan.length - 1)];
+      return typeof entry === "function" ? entry() : entry;
+    };
+    const sleep = async (ms) => {
+      slept.push(ms);
+      clock.t += ms;
+    };
+    return { request, sleep, now: () => clock.t, slept, gets, clock };
+  }
+  const collect = (fake, extra = {}) =>
+    collectStates({
+      version: REAL.version,
+      sourceCommit: REAL.commit,
+      packages: ["create-zfb"],
+      registry: REG,
+      request: fake.request,
+      delayMs: 0,
+      sleep: fake.sleep,
+      now: fake.now,
+      ...extra,
+    });
+  const detail404 = (url = tarballUrl) => `GET ${url} answered HTTP 404`;
+
+  it("parses the wait budget strictly", () => {
+    expect(parseWaitMs(undefined)).toBe(0);
+    expect(parseWaitMs("")).toBe(0);
+    expect(parseWaitMs("1200000")).toBe(1200000);
+    for (const bad of ["-1", "1e3", "20m", " 5", "1.5"]) expect(parseWaitMs(bad)).toBeNull();
+    expect(TARBALL_WAIT_DEFAULTS).toMatchObject({ backoffMs: 15000, maxBackoffMs: 120000 });
+  });
+
+  it("default budget 0 keeps exactly one tarball GET and no wait report", async () => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound(), ok(packageTarball)] });
+    const report = await collect(fake);
+    expect(fake.gets).toHaveLength(1);
+    expect(fake.slept).toEqual([]);
+    expect(report.packages[0]).toMatchObject({ state: "uncertain", error: detail404() });
+    expect(report.packages[0]).not.toHaveProperty("tarballWait");
+  });
+
+  it("a 404 then a 200 is present-verified after one backoff", async () => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound(), ok(packageTarball)] });
+    const lines = [];
+    const report = await collect(fake, {
+      tarballWaitMs: 1200000,
+      log: (line) => lines.push(line),
+    });
+    expect(report.packages[0]).toMatchObject({
+      state: "present-verified",
+      method: "gitHead",
+      tarballWait: { outcome: "recovered", attempts: 2, elapsedMs: 15000 },
+    });
+    expect(fake.slept).toEqual([15000]);
+    expect(fake.gets[0].options).not.toHaveProperty("timeoutMs");
+    expect(fake.gets[1].options).toMatchObject({
+      timeoutMs: 30000,
+      maxBytes: npmTarball.NPM_TARBALL_LIMITS.compressed,
+    });
+    expect(lines).toEqual([
+      "npm-package-state: create-zfb tarball answered HTTP 404 (GET 1); retrying in 15s, 1200s of the shared wait budget left\n",
+    ]);
+  });
+
+  it("an exhausted budget stays uncertain with the byte-identical 404 detail", async () => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound()] }, { requestMs: 1000 });
+    const report = await collect(fake, { tarballWaitMs: 300000 });
+    const row = report.packages[0];
+    expect(row.state).toBe("uncertain");
+    expect(row.error).toBe(detail404());
+    expect(row.tarballWait.outcome).toBe("exhausted");
+    expect(row.tarballWait.attempts).toBe(fake.gets.length);
+    expect(fake.gets.length).toBeGreaterThan(3);
+    // Backoff doubles from 15 s and never exceeds 120 s; time is counted from
+    // the first 404 and never runs past the budget.
+    expect(fake.slept.slice(0, 3)).toEqual([15000, 30000, 60000]);
+    expect(Math.max(...fake.slept)).toBeLessThanOrEqual(120000);
+    expect(row.tarballWait.elapsedMs).toBeLessThanOrEqual(300000);
+    const firstAt = fake.gets[0].at;
+    for (const get of fake.gets.slice(1)) {
+      expect(get.options.timeoutMs).toBeGreaterThan(0);
+      expect(get.options.timeoutMs).toBeLessThanOrEqual(
+        Math.min(30000, firstAt + 300000 - (get.at - 1000)),
+      );
+    }
+    // The detail, the TSV and the text renderings carry no attempt counts.
+    expect(row.error).not.toMatch(/attempt|GET\(s\)|\d+s\b/);
+  });
+
+  it("caps backoff intervals at 120 s on a long budget", async () => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound()] });
+    await collect(fake, { tarballWaitMs: 1200000 });
+    expect(fake.slept.slice(0, 5)).toEqual([15000, 30000, 60000, 120000, 120000]);
+    expect(Math.max(...fake.slept)).toBe(120000);
+    expect(fake.slept.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(1200000);
+  });
+
+  it("two lagging packages share one budget", async () => {
+    const urlA = `${REG}/a.tgz`;
+    const urlB = `${REG}/b.tgz`;
+    const fake = lagRegistry(
+      { [urlA]: [notFound()], [urlB]: [notFound()] },
+      { names: ["create-zfb", "@takazudo/zfb-runtime"] },
+    );
+    const report = await collect(fake, {
+      packages: ["create-zfb", "@takazudo/zfb-runtime"],
+      tarballWaitMs: 300000,
+    });
+    expect(report.packages.map((row) => [row.state, row.error])).toEqual([
+      ["uncertain", detail404(urlA)],
+      ["uncertain", detail404(urlB)],
+    ]);
+    expect(fake.slept.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(300000);
+    // The second package finds the shared budget spent: one GET, no pause.
+    expect(fake.gets.filter((get) => get.url === urlB)).toHaveLength(1);
+    expect(report.packages[1].tarballWait).toMatchObject({ outcome: "exhausted", attempts: 1 });
+  });
+
+  it("a later package waits only for what the first left of the shared budget", async () => {
+    const urlA = `${REG}/a.tgz`;
+    const urlB = `${REG}/b.tgz`;
+    const fake = lagRegistry(
+      { [urlA]: [notFound(), notFound(), ok(packageTarball)], [urlB]: [notFound()] },
+      { names: ["create-zfb", "@takazudo/zfb-runtime"] },
+    );
+    const report = await collect(fake, {
+      packages: ["create-zfb", "@takazudo/zfb-runtime"],
+      tarballWaitMs: 120000,
+    });
+    expect(report.packages.map((row) => row.state)).toEqual(["present-verified", "uncertain"]);
+    expect(report.packages[1].error).toBe(detail404(urlB));
+    expect(fake.slept.reduce((a, b) => a + b, 0)).toBeLessThanOrEqual(120000);
+  });
+
+  it("a 404 then a 500 stops at once and reports the 500", async () => {
+    const fake = lagRegistry({
+      [tarballUrl]: [notFound(), { status: 500, body: Buffer.from("boom") }, ok(packageTarball)],
+    });
+    const report = await collect(fake, { tarballWaitMs: 1200000 });
+    expect(fake.gets).toHaveLength(2);
+    expect(report.packages[0]).toMatchObject({
+      state: "uncertain",
+      error: `GET ${tarballUrl} answered HTTP 500`,
+      tarballWait: { outcome: "failed", attempts: 2 },
+    });
+  });
+
+  it("a 404 then a network error reports the network error", async () => {
+    const fake = lagRegistry({
+      [tarballUrl]: [
+        notFound(),
+        () => {
+          throw new Error(`GET ${tarballUrl} failed: ECONNRESET`);
+        },
+      ],
+    });
+    const report = await collect(fake, { tarballWaitMs: 1200000 });
+    expect(fake.gets).toHaveLength(2);
+    expect(report.packages[0]).toMatchObject({
+      state: "uncertain",
+      error: `GET ${tarballUrl} failed: ECONNRESET`,
+      tarballWait: { outcome: "failed" },
+    });
+  });
+
+  it.each([
+    ["a non-404 status", () => ({ status: 503, body: Buffer.from("x") }), "uncertain", /HTTP 503/],
+    [
+      "a network error",
+      () => {
+        throw new Error("GET x failed: ETIMEDOUT");
+      },
+      "uncertain",
+      /ETIMEDOUT/,
+    ],
+    [
+      "a size refusal",
+      () => {
+        throw new ResponseSizeError("9 bytes exceeds the 4-byte bound");
+      },
+      "present-unverified",
+      /^tarball size: /,
+    ],
+    [
+      "an integrity mismatch",
+      () => ok(tarGz({ "readme.txt": "other bytes" })),
+      "present-unverified",
+      /^tarball bytes differ from dist\.integrity$/,
+    ],
+  ])("%s gets no retry even with a budget", async (_label, first, state, message) => {
+    const fake = lagRegistry({ [tarballUrl]: [first, ok(packageTarball)] });
+    const row = (await collect(fake, { tarballWaitMs: 1200000 })).packages[0];
+    expect(fake.gets).toHaveLength(1);
+    expect(fake.slept).toEqual([]);
+    expect(row.state).toBe(state);
+    expect(row.error ?? row.detail).toMatch(message);
+    expect(row).not.toHaveProperty("tarballWait");
+  });
+
+  it.each([
+    [
+      "a size refusal",
+      () => {
+        throw new ResponseSizeError("9 bytes exceeds the 4-byte bound");
+      },
+      /^tarball size: /,
+    ],
+    [
+      "an integrity mismatch",
+      () => ok(tarGz({ "readme.txt": "other bytes" })),
+      /^tarball bytes differ from dist\.integrity$/,
+    ],
+  ])("a 404 then %s stops at once and reports it", async (_label, second, message) => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound(), second, ok(packageTarball)] });
+    const row = (await collect(fake, { tarballWaitMs: 1200000 })).packages[0];
+    expect(fake.gets).toHaveLength(2);
+    expect(row.state).toBe("present-unverified");
+    expect(row.detail).toMatch(message);
+  });
+
+  it("a content problem after a recovered 404 is not retried", async () => {
+    const inspect = vi.spyOn(npmTarball, "readNpmPayload").mockImplementation(() => {
+      throw new Error("npm tarball duplicate file destination: package/readme.txt");
+    });
+    try {
+      const fake = lagRegistry({ [tarballUrl]: [notFound(), ok(packageTarball)] });
+      const row = (await collect(fake, { tarballWaitMs: 1200000 })).packages[0];
+      expect(fake.gets).toHaveLength(2);
+      expect(row).toMatchObject({
+        state: "present-unverified",
+        detail: "tarball contents: npm tarball duplicate file destination: package/readme.txt",
+        tarballWait: { outcome: "recovered", attempts: 2 },
+      });
+    } finally {
+      inspect.mockRestore();
+    }
+  });
+
+  it("CLI: env budget, unchanged TSV detail, attempts and elapsed on stderr only", async () => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound()] });
+    let text = "";
+    let errText = "";
+    const out = { write: (chunk) => (text += chunk) };
+    const err = { write: (chunk) => (errText += chunk) };
+    const args = [
+      "--version",
+      REAL.version,
+      "--source-commit",
+      REAL.commit,
+      "--package",
+      "create-zfb",
+      "--tsv",
+      "--require-all-verified",
+    ];
+    const env = {
+      ZFB_NPM_REGISTRY: REG,
+      ZFB_NPM_STATE_DELAY_MS: "0",
+      ZFB_NPM_STATE_TARBALL_WAIT_MS: "60000",
+    };
+    expect(
+      await main(args, { env, out, err, request: fake.request, sleep: fake.sleep, now: fake.now }),
+    ).toBe(1);
+    expect(text).toBe(`create-zfb\tuncertain\t${detail404()}\tnone\n`);
+    expect(errText).toContain(
+      `npm-package-state: create-zfb@${REAL.version} tarball wait exhausted: 3 GET(s) over 45s\n`,
+    );
+    expect(fake.slept).toEqual([15000, 30000]);
+
+    let jsonText = "";
+    const fakeJson = lagRegistry({ [tarballUrl]: [notFound(), ok(packageTarball)] });
+    expect(
+      await main([...args.slice(0, 6), "--json"], {
+        env,
+        out: { write: (chunk) => (jsonText += chunk) },
+        err: { write: () => {} },
+        request: fakeJson.request,
+        sleep: fakeJson.sleep,
+        now: fakeJson.now,
+      }),
+    ).toBe(0);
+    expect(JSON.parse(jsonText).packages[0].tarballWait).toEqual({
+      outcome: "recovered",
+      attempts: 2,
+      elapsedMs: 15000,
+    });
+
+    errText = "";
+    expect(
+      await main(args, {
+        env: { ...env, ZFB_NPM_STATE_TARBALL_WAIT_MS: "20m" },
+        out,
+        err,
+        request: fake.request,
+      }),
+    ).toBe(2);
+    expect(errText).toMatch(/ZFB_NPM_STATE_TARBALL_WAIT_MS must be a non-negative integer/);
+  });
+
+  it("CLI default (no env) performs one tarball GET", async () => {
+    const fake = lagRegistry({ [tarballUrl]: [notFound(), ok(packageTarball)] });
+    const args = [
+      "--version",
+      REAL.version,
+      "--source-commit",
+      REAL.commit,
+      "--package",
+      "create-zfb",
+      "--tsv",
+    ];
+    let errText = "";
+    await main(args, {
+      env: { ZFB_NPM_REGISTRY: REG, ZFB_NPM_STATE_DELAY_MS: "0" },
+      out: { write: () => {} },
+      err: { write: (chunk) => (errText += chunk) },
+      request: fake.request,
+      sleep: fake.sleep,
+      now: fake.now,
+    });
+    expect(fake.gets).toHaveLength(1);
+    expect(errText).toBe("");
+  });
+});
+
+describe("finalize-gate opts into the tarball wait (#5014)", () => {
+  async function finalizeWith(env) {
+    const dir = mkdtempSync(join(tmpdir(), "finalize-wait-"));
+    const admission = join(dir, "admission.json");
+    writeFileSync(admission, JSON.stringify({ admitted: true }));
+    const collect = vi.spyOn(npmPackageState, "collectStates").mockResolvedValue({
+      packages: [],
+      summary: Object.fromEntries(
+        ["absent", "present-verified", "present-unverified", "processing", "uncertain"].map(
+          (state) => [state, []],
+        ),
+      ),
+    });
+    const gh = (args) =>
+      args[0] === "release"
+        ? JSON.stringify({ assets: [] })
+        : JSON.stringify({ tree: [{ path: "packages/zfb-slugify/package.json", type: "blob" }] });
+    let errText = "";
+    try {
+      const rc = await finalizeMain(
+        [
+          "--tag",
+          `v${REAL.version}`,
+          "--source-commit",
+          REAL.commit,
+          "--admission",
+          admission,
+          "--expectations-out",
+          join(dir, "expectations.tsv"),
+        ],
+        { gh, env, err: { write: (chunk) => (errText += chunk) } },
+      );
+      return { rc, calls: collect.mock.calls, errText };
+    } finally {
+      collect.mockRestore();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("defaults to no wait and passes ZFB_FINALIZE_TARBALL_WAIT_MS through", async () => {
+    expect((await finalizeWith({})).calls[0][0].tarballWaitMs).toBe(0);
+    expect(
+      (await finalizeWith({ ZFB_FINALIZE_TARBALL_WAIT_MS: "1200000" })).calls[0][0].tarballWaitMs,
+    ).toBe(1200000);
+  });
+
+  it("refuses a malformed budget before reading the registry", async () => {
+    const result = await finalizeWith({ ZFB_FINALIZE_TARBALL_WAIT_MS: "20m" });
+    expect(result.rc).toBe(2);
+    expect(result.calls).toHaveLength(0);
+    expect(result.errText).toMatch(/ZFB_FINALIZE_TARBALL_WAIT_MS must be a non-negative integer/);
   });
 });
 
