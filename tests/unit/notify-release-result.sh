@@ -19,6 +19,7 @@ export SERVER_URL=https://github.com REPO=owner/repo RUN_ID=123 DRY_RUN=false
 export RELEASE_CONTEXT_RESULT=success SOURCE_CI_RESULT=success PROVENANCE_PREFLIGHT_RESULT=success ADMIT_DARWIN_RESULT=success
 export BUILD_RESULT=success BUILD_WASM_MD_RESULT=success RELEASE_ASSETS_RESULT=success PUBLISH_RESULT=success SMOKE_CLEAN_ROOM_RESULT=success
 export FINALIZE_RESULT=skipped FINALIZE_ONLY=false PACK_RESULT=success MD_WASM_ASSET_RESULT=success FINALIZE_ASSETS_RESULT=skipped
+export EVENT_NAME=release INSTALLER_SMOKE_DISPATCH_RESULT=skipped
 
 run_case() {
   rm -f "$SINK"
@@ -30,7 +31,8 @@ for pair in \
   RELEASE_CONTEXT_RESULT:release-context SOURCE_CI_RESULT:source-ci \
   PROVENANCE_PREFLIGHT_RESULT:provenance-preflight ADMIT_DARWIN_RESULT:admit-darwin \
   BUILD_RESULT:build BUILD_WASM_MD_RESULT:build-wasm-md PACK_RESULT:pack MD_WASM_ASSET_RESULT:md-wasm-asset \
-  RELEASE_ASSETS_RESULT:release-assets PUBLISH_RESULT:publish SMOKE_CLEAN_ROOM_RESULT:smoke-clean-room; do
+  RELEASE_ASSETS_RESULT:release-assets PUBLISH_RESULT:publish SMOKE_CLEAN_ROOM_RESULT:smoke-clean-room \
+  INSTALLER_SMOKE_DISPATCH_RESULT:installer-smoke-dispatch; do
   variable=${pair%%:*}
   job=${pair#*:}
   for result in failure cancelled; do
@@ -99,4 +101,20 @@ PUBLISH_RESULT=failure NPM_PROCESSING=false run_case
 grep -Fq 'publish failure' "$SINK"
 PUBLISH_RESULT=failure run_case
 grep -Fq 'publish failure' "$SINK"
+# installer-smoke-dispatch (#5015) only runs for a non-dry workflow_dispatch: its skip is expected
+# for release-event and dry runs, and a required-stage skip (or a failure) otherwise.
+EVENT_NAME=release INSTALLER_SMOKE_DISPATCH_RESULT=skipped run_case
+[[ ! -e "$SINK" ]] || { echo 'release-event run notified for skipped installer dispatch' >&2; exit 1; }
+DRY_RUN=true EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=skipped SMOKE_CLEAN_ROOM_RESULT=skipped \
+  PUBLISH_RESULT=skipped MD_WASM_ASSET_RESULT=skipped run_case
+[[ ! -e "$SINK" ]] || { echo 'dry run notified for skipped installer dispatch' >&2; exit 1; }
+EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=success run_case
+[[ ! -e "$SINK" ]] || { echo 'dispatched installer smoke notified' >&2; exit 1; }
+EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=skipped run_case
+[[ -e "$SINK" ]]
+grep -Fq 'skipped: installer-smoke-dispatch' "$SINK"
+EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=failure run_case
+grep -Fq 'installer-smoke-dispatch failure' "$SINK"
+FINALIZE_RESULT=success FINALIZE_ASSETS_RESULT=success EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=success finalize_case
+[[ ! -e "$SINK" ]] || { echo 'successful finalize with installer dispatch notified' >&2; exit 1; }
 echo 'release notification cases passed'

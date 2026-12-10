@@ -1681,6 +1681,56 @@ jobs:
       expected_source: ${{ needs.release-context.outputs.source_commit }}
       runner: ubuntu-latest
 
+  installer-smoke-dispatch:
+    name: Dispatch released-installer smoke
+    # node-free-smoke.yml's smoke-released job only fires from a workflow_run
+    # whose head_branch is a tag, so a workflow_dispatch release (a finalize
+    # run from main, or the coordinator's tag dispatch) never gets one
+    # automatically (#5015). This job makes sure one usable installer run for
+    # the tag exists: scripts/release/dispatch-installer-smoke.mjs reuses an
+    # in-flight run or one whose `Smoke released (install.sh)` job succeeded
+    # (same tag + release source SHA), otherwise dispatches node-free-smoke.yml
+    # at refs/tags/<tag>. A `release`-event run keeps the workflow_run path and
+    # skips this job. Residual race: a workflow_run installer starting
+    # concurrently is a harmless duplicate bound to the same tag commit.
+    # It only starts a read-only smoke: no OIDC and no write to the Release.
+    needs: [release-context, publish, md-wasm-asset, finalize, finalize-assets, smoke-clean-room]
+    if: >-
+      ${{ always() && github.event_name == 'workflow_dispatch' && inputs.dry_run != true &&
+      needs.release-context.result == 'success' && needs.smoke-clean-room.result == 'success' &&
+      ((needs.finalize.result == 'success' && needs.finalize-assets.result == 'success') ||
+      (needs.publish.result == 'success' && needs.md-wasm-asset.result == 'success')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read # checkout of the control scripts
+      actions: write # gh workflow run node-free-smoke.yml
+    outputs:
+      installer_run_id: ${{ steps.dispatch.outputs.installer_run_id }}
+      installer_kind: ${{ steps.dispatch.outputs.installer_kind }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          package-manager-cache: false
+
+      - name: Reuse or dispatch the released-installer smoke
+        id: dispatch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_VERSION: ${{ needs.release-context.outputs.release_version }}
+          SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
+        run: |
+          node scripts/release/dispatch-installer-smoke.mjs \
+            --version "$RELEASE_VERSION" --sha "$SOURCE_COMMIT"
+
   notify:
     # Alerting guard: a red build/release-assets/publish/smoke-clean-room leg
     # otherwise sits unseen in the Actions tab once the release skill's watch
@@ -1705,6 +1755,7 @@ jobs:
         finalize,
         finalize-assets,
         smoke-clean-room,
+        installer-smoke-dispatch,
       ]
     if: always()
     runs-on: ubuntu-latest
@@ -1738,6 +1789,8 @@ jobs:
           FINALIZE_RESULT: ${{ needs.finalize.result }}
           FINALIZE_ASSETS_RESULT: ${{ needs.finalize-assets.result }}
           SMOKE_CLEAN_ROOM_RESULT: ${{ needs.smoke-clean-room.result }}
+          INSTALLER_SMOKE_DISPATCH_RESULT: ${{ needs.installer-smoke-dispatch.result }}
+          EVENT_NAME: ${{ github.event_name }}
           DRY_RUN: ${{ inputs.dry_run }}
           FINALIZE_ONLY: ${{ needs.release-context.outputs.is_finalize || inputs.finalize_only }}
           RAW_TAG: ${{ needs.release-context.outputs.release_tag || github.event.release.tag_name || inputs.release_tag }}

@@ -32,6 +32,7 @@ const EXPECTED_PERMISSIONS = {
   finalize: { contents: "read", "id-token": "write", actions: "read" },
   "finalize-assets": { contents: "write" },
   "smoke-clean-room": { contents: "read" },
+  "installer-smoke-dispatch": { contents: "read", actions: "write" },
   notify: { contents: "read" },
 };
 
@@ -336,5 +337,56 @@ describe("release.yml structure", () => {
         "is_finalize",
       ]),
     );
+  });
+});
+
+describe("installer-smoke-dispatch job (#5015)", () => {
+  const job = jobs["installer-smoke-dispatch"];
+  const condition = String(job.if).replace(/\s+/g, " ");
+
+  it("runs only for a non-dry workflow_dispatch, after the publication duties succeeded", () => {
+    expect(condition).toContain("github.event_name == 'workflow_dispatch'");
+    expect(condition).toContain("inputs.dry_run != true");
+    expect(condition).toContain("needs.smoke-clean-room.result == 'success'");
+    expect(condition).toContain(
+      "(needs.finalize.result == 'success' && needs.finalize-assets.result == 'success')",
+    );
+    expect(condition).toContain(
+      "(needs.publish.result == 'success' && needs.md-wasm-asset.result == 'success')",
+    );
+    expect(condition).not.toMatch(/event_name == 'release'/);
+  });
+
+  it("needs every publication duty and the clean-room smoke", () => {
+    expect([...job.needs].sort()).toEqual(
+      [
+        "finalize",
+        "finalize-assets",
+        "md-wasm-asset",
+        "publish",
+        "release-context",
+        "smoke-clean-room",
+      ].sort(),
+    );
+  });
+
+  it("can dispatch workflows but gets no OIDC token and no Release write", () => {
+    expect(job.permissions).toEqual({ contents: "read", actions: "write" });
+    expect(job.permissions["id-token"]).toBeUndefined();
+  });
+
+  it("calls the helper with the release version and source commit, and exports the run", () => {
+    const run = job.steps.find((s) => s.id === "dispatch");
+    expect(run.run).toContain("scripts/release/dispatch-installer-smoke.mjs");
+    expect(run.env.RELEASE_VERSION).toContain("release_version");
+    expect(run.env.SOURCE_COMMIT).toContain("source_commit");
+    expect(Object.keys(job.outputs)).toEqual(["installer_run_id", "installer_kind"]);
+  });
+
+  it("is reported by notify with its event and dry-run context", () => {
+    expect(jobs.notify.needs).toContain("installer-smoke-dispatch");
+    const env = jobs.notify.steps.find((s) => s.name === "Report incomplete delivery").env;
+    expect(env.INSTALLER_SMOKE_DISPATCH_RESULT).toContain("needs.installer-smoke-dispatch.result");
+    expect(env.EVENT_NAME).toContain("github.event_name");
   });
 });
