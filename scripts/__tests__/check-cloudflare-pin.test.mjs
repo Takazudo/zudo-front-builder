@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
@@ -40,6 +40,17 @@ afterEach(() => {
 describe("check-cloudflare-pin", () => {
   it("accepts matching exact root/docs manifest and lockfile pins", () => {
     expect(checkCloudflarePins(writeFixture())).toEqual([]);
+  });
+
+  it("accepts the exact cf version in a peer-resolved lock entry", () => {
+    const fixture = writeFixture();
+    const path = join(fixture, "pnpm-lock.yaml");
+    const lock = readFileSync(path, "utf8").replaceAll(
+      `version: ${EXPECTED_CF_VERSION}`,
+      `version: ${EXPECTED_CF_VERSION}(@types/node@22.19.17)`,
+    );
+    writeFileSync(path, lock);
+    expect(checkCloudflarePins(fixture)).toEqual([]);
   });
 
   it("reports manifest and lock importer drift independently", () => {

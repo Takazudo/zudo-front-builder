@@ -26,6 +26,9 @@ minimumReleaseAge: 0
 
 overrides:
   devalue: "^5.8.1"
+  # The Cloudflare preview toolchain makes the PostCSS dependency reachable
+  # in production installs. Keep its source-map reader above GHSA-68fv-2mgg-jv7q.
+  "source-map-js@>=1.0.0 <1.2.2": "1.2.2"
   # Defensive floor for GHSA-88fw-hqm2-52qc (hono CORS advisory, vulnerable
   # <4.12.25), kept so `pnpm audit --prod --audit-level=high` stays green.
   #

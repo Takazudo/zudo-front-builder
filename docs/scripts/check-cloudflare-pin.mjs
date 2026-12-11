@@ -89,7 +89,9 @@ export function checkCloudflarePins(rootDir) {
   for (const importer of [".", "docs"]) {
     const actual = readLockImporterDependency(lockText, importer, "cf");
     for (const field of ["specifier", "version"]) {
-      if (actual?.[field] !== EXPECTED_CF_VERSION) {
+      // pnpm appends the resolved peer context to a package version.
+      const pinnedValue = field === "version" ? actual?.version?.split("(")[0] : actual?.specifier;
+      if (pinnedValue !== EXPECTED_CF_VERSION) {
         errors.push(
           `pnpm-lock.yaml importer ${importer} cf ${field} is \"${actual?.[field]}\", ` +
             `expected \"${EXPECTED_CF_VERSION}\"`,

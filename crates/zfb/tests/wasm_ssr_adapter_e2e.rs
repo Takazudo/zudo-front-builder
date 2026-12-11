@@ -296,8 +296,8 @@ fn assert_wasm_two_pass_contract(root: &Path) -> String {
     let runtime_asset_rule = format!("/{runtime_asset}");
     assert_eq!(
         ignored,
-        ["/_worker.js", "/_zfb_inner.mjs", runtime_asset_rule.as_str()],
-        ".assetsignore must contain only the root-anchored Worker files and runtime Wasm asset, once each"
+        ["/_worker.js", "/_zfb_inner.mjs", "/.zfb-cloudflare-modules.json", runtime_asset_rule.as_str()],
+        ".assetsignore must contain only the root-anchored Worker files, manifest and runtime Wasm asset, once each"
     );
 
     assert!(
@@ -445,7 +445,8 @@ fn subpath_build_keeps_public_assetsignore_at_root_with_generated_exclusions_las
     let runtime_assets = wasm_assets_in(&dist);
     let runtime_asset = named_wasm_asset(&runtime_assets, "ssr-only-");
     let policy = read_text(&dist.join(".assetsignore"));
-    let generated_block = format!("/_worker.js\n/_zfb_inner.mjs\n/{runtime_asset}\n");
+    let generated_block =
+        format!("/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n/{runtime_asset}\n");
     assert_eq!(
         policy,
         format!("{user_policy}{generated_block}"),

@@ -1339,7 +1339,7 @@ mod tests {
                 command.as_std().get_args().collect::<Vec<_>>(),
                 [
                     "exec",
-                    "vite",
+                    "zfb-adapter-cloudflare",
                     "preview",
                     "--host",
                     ip,
