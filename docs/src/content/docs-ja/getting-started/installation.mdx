@@ -120,6 +120,14 @@ Debian/Ubuntu）を使ってください。
 
 </Tabs>
 
+<Note title="macOS で pnpm の trustPolicy: no-downgrade を使う構成はサポート対象外です">
+
+macOS 向けの `@takazudo/zfb-darwin-arm64` と `@takazudo/zfb-darwin-x64` は macOS 上でローカルにビルドされ、npm provenance なしで公開されています。ほかのプラットフォーム向けパッケージには provenance が付いています。pnpm の `trustPolicy: no-downgrade` はこれを信頼の格下げとみなし、これらの optional dependency を省きます。インストール自体は成功しても、macOS では `platform binary not installed` となり `zfb` を起動できません。
+
+現行の配布方式では、macOS でのこの組み合わせはサポート対象外です。信頼設定は変更せず、[スタンドアロンバイナリ](#node-なしでインストール)を使ってください。
+
+</Note>
+
 ## インストールの確認
 
 スタンドアロンでインストールした場合は `zfb --version` と `zfb --help` で確認できます。以下は npm / pnpm の場合です。
