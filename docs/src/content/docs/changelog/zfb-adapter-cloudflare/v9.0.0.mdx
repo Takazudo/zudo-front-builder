@@ -1,0 +1,17 @@
+---
+title: v9.0.0
+sidebar_position: 75
+---
+
+# v9.0.0
+
+Released: 2026-12-11
+
+## Breaking Changes
+
+- `zfb preview` no longer runs `wrangler dev` for adapter projects. Projects configure the Worker in `cloudflare.config.ts` (convert an old `wrangler.toml` with `pnpm exec cf migrate`), package the build with `zfb-adapter-cloudflare package --mode preview`, and preview it with Workerd (f7091c542)
+
+## Features
+
+- Add the `package` subcommand, which turns a completed `zfb build` into Cloudflare Build Output under `.cloudflare/output/v1/` for `cf deploy --prebuilt`, with `--outdir`, `--mode` and `--assets-only` (f7091c542, 94ded39a9)
+- Add the `preview` subcommand, a Workerd preview of the packaged output with `--host` and `--port`. The package now has runtime dependencies (`@cloudflare/build-output-utils`, `@cloudflare/config`, `@cloudflare/vite-plugin`, `ignore`, `vite`), loaded only by these subcommands (f7091c542)

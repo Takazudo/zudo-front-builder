@@ -1,0 +1,17 @@
+---
+title: v9.0.0
+sidebar_position: 189
+---
+
+# v9.0.0
+
+Released: 2026-12-11
+
+## Breaking Changes
+
+- `zfb preview` with the Cloudflare adapter no longer hands off to `wrangler dev`. It serves the packaged Cloudflare Build Output in `.cloudflare/output/v1/` through the adapter's Workerd preview, so run `zfb build` and `pnpm exec zfb-adapter-cloudflare package --mode preview` first. A project needs `cloudflare.config.ts`; one that still has only `wrangler.toml` stops with guidance to convert it with `pnpm exec cf migrate`. The Wrangler minimum-version check and `ZFB_SKIP_WRANGLER_VERSION_CHECK` are removed. See [SSR and Cloudflare bindings](../../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) (f7091c542, 1066db722, d8c67594f, 1ba3f56d2)
+
+## Features
+
+- `zfb build` with the Cloudflare adapter stages its output and publishes it atomically for packaging as typed Cloudflare Build Output (f7091c542)
+- `zfb new --template cloudflare` scaffolds a Cloudflare Worker project with `cloudflare.config.ts` and a request-time route (f7091c542)
