@@ -154,6 +154,7 @@ impl DynamicWatchRegistrar for NoopDynamicWatchRegistrar {
 /// that want the signal without depending on the `ZFB_DEV_TIMING` env gate.
 fn register_dynamic_dependency_watches<R: DynamicWatchRegistrar>(
     watcher: &mut R,
+    project_root: &Path,
     policy: &GranularityPolicy,
     css_mirror_skip_dir_names: &[String],
 ) -> Vec<PathBuf> {
@@ -172,7 +173,14 @@ fn register_dynamic_dependency_watches<R: DynamicWatchRegistrar>(
     // offer one file per parent rather than paying the watcher's per-path
     // `exists` + `canonicalize` for every sibling on every tick.
     let mut one_per_parent: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
+    let mut exact = BTreeSet::new();
     for path in watch_paths {
+        // A broad dependency watch here would defeat the root config/map
+        // filter and admit every sibling, including generated files.
+        if path.parent() == Some(project_root) && policy.is_ssr_module_dependency(&path) {
+            exact.insert(path);
+            continue;
+        }
         let parent = path.parent().map(Path::to_path_buf).unwrap_or_default();
         one_per_parent.entry(parent).or_insert(path);
     }
@@ -189,7 +197,8 @@ fn register_dynamic_dependency_watches<R: DynamicWatchRegistrar>(
     // root is re-armed by the next call.
     let plugin_roots = policy.plugin_watch_directory_roots();
     watcher.set_recursive_dir_unfiltered_roots(plugin_roots.clone());
-    newly_watched.extend(watcher.watch_exact_files(plugin_roots.clone()));
+    exact.extend(plugin_roots.iter().cloned());
+    newly_watched.extend(watcher.watch_exact_files(exact));
     let mut recursive_roots = policy.css_mirror_root_paths();
     recursive_roots.extend(package_roots);
     recursive_roots.extend(plugin_roots);
@@ -2898,6 +2907,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         // retired #1284 D4 extras used to cover it).
         register_dynamic_dependency_watches(
             &mut watcher,
+            &self.config.project_root,
             &self.config.policy,
             &self.config.css_mirror_skip_dir_names,
         );
@@ -2922,6 +2932,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         // rebuild never drops recovery watches.
         let newly_watched = register_dynamic_dependency_watches(
             &mut watcher,
+            &self.config.project_root,
             &self.config.policy,
             &self.config.css_mirror_skip_dir_names,
         );
@@ -3152,6 +3163,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             // existing/covered paths.
             let newly_watched = register_dynamic_dependency_watches(
                 &mut watcher,
+                &this.config.project_root,
                 &this.config.policy,
                 &this.config.css_mirror_skip_dir_names,
             );
@@ -3627,7 +3639,7 @@ mod tests {
         )
         .unwrap();
         assert_eq!(
-            register_dynamic_dependency_watches(&mut watcher, &policy, &[]),
+            register_dynamic_dependency_watches(&mut watcher, &project, &policy, &[]),
             vec![manifest.parent().unwrap().to_path_buf()]
         );
         settle_watch_with_sentinels(&mut rx, manifest.parent().unwrap(), "wind-manifest").await;
@@ -6316,7 +6328,12 @@ mod tests {
             }
         }
         let mut recorder = Recorder(Vec::new(), BTreeSet::new());
-        register_dynamic_dependency_watches(&mut recorder, &policy, &css_mirror_skip_dir_names());
+        register_dynamic_dependency_watches(
+            &mut recorder,
+            &project,
+            &policy,
+            &css_mirror_skip_dir_names(),
+        );
         assert_eq!(
             recorder.0[0].0,
             BTreeSet::from([mirror_root.clone(), package_root.clone()])
@@ -6371,7 +6388,7 @@ mod tests {
     fn plugin_watch_directory_roots_join_recursive_set_without_dropping_css_roots() {
         let tmp = tempfile::tempdir().unwrap();
         let ws = tmp.path().canonicalize().unwrap();
-        let (_project, mirror_root, _) = css_mirror_root_fixture(&ws);
+        let (project, mirror_root, _) = css_mirror_root_fixture(&ws);
         let plugin_root = ws.join("plugin-data");
         std::fs::create_dir_all(&plugin_root).unwrap();
         let package_root = ws.join("packages/ui");
@@ -6411,7 +6428,12 @@ mod tests {
             }
         }
         let mut recorder = Recorder::default();
-        register_dynamic_dependency_watches(&mut recorder, &policy, &css_mirror_skip_dir_names());
+        register_dynamic_dependency_watches(
+            &mut recorder,
+            &project,
+            &policy,
+            &css_mirror_skip_dir_names(),
+        );
         assert_eq!(
             recorder.synced[0],
             BTreeSet::from([mirror_root, package_root, plugin_root.clone()])
@@ -7105,7 +7127,7 @@ mod tests {
             Duration::from_millis(50),
         )
         .unwrap();
-        register_dynamic_dependency_watches(&mut watcher, &policy, &[]);
+        register_dynamic_dependency_watches(&mut watcher, &root, &policy, &[]);
 
         // `lib/` is deliberately absent from the recursive boot roots. The
         // client worker registry must add its parent as a dynamic watch.
@@ -7142,12 +7164,17 @@ mod tests {
         #[derive(Default)]
         struct Recorder {
             files: BTreeSet<PathBuf>,
+            exact: BTreeSet<PathBuf>,
             dirs: BTreeSet<PathBuf>,
             skips: Vec<String>,
         }
         impl DynamicWatchRegistrar for Recorder {
             fn watch_additional_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
                 self.files.extend(paths);
+                Vec::new()
+            }
+            fn watch_exact_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                self.exact.extend(paths);
                 Vec::new()
             }
             fn sync_recursive_dir_watches(
@@ -7165,13 +7192,18 @@ mod tests {
         let dist_dep = sibling.join("dist/index.js");
         let invalidation = crate::policy::RawImportInvalidation::default();
         invalidation.replace_css_mirror_roots([sibling.clone()]);
-        invalidation.replace_ssr_module_deps([dist_dep.clone()]);
+        let project = Path::new("/ws/site");
+        let map = project.join("mdx-components.tsx");
+        let helper = project.join("Label.ts");
+        invalidation.replace_ssr_module_deps([dist_dep.clone(), map.clone(), helper.clone()]);
         let policy =
             crate::policy::GranularityPolicy::default().with_raw_import_invalidation(invalidation);
         let skips = vec!["node_modules".to_string(), "dist".to_string()];
 
         let mut recorder = Recorder::default();
-        register_dynamic_dependency_watches(&mut recorder, &policy, &skips);
+        register_dynamic_dependency_watches(&mut recorder, project, &policy, &skips);
+        assert_eq!(recorder.exact, BTreeSet::from([map, helper]));
+        assert!(!recorder.files.iter().any(|p| p.parent() == Some(project)));
 
         assert!(recorder.dirs.contains(&sibling));
         assert!(
@@ -7217,7 +7249,7 @@ mod tests {
             Duration::from_millis(50),
         )
         .unwrap();
-        let newly_watched = register_dynamic_dependency_watches(&mut watcher, &policy, &[]);
+        let newly_watched = register_dynamic_dependency_watches(&mut watcher, &root, &policy, &[]);
         assert!(
             newly_watched.contains(&root.join("packages/data")),
             "the SSR dependency's parent must be newly watched, got {newly_watched:?}"
@@ -7929,7 +7961,7 @@ mod tests {
             Duration::from_millis(50),
         )
         .unwrap();
-        register_dynamic_dependency_watches(&mut watcher, &policy, &[]);
+        register_dynamic_dependency_watches(&mut watcher, &root, &policy, &[]);
 
         // `lib/` is deliberately absent from the recursive boot roots. The
         // client raw snapshot must register its parent dynamically and keep
@@ -7998,7 +8030,7 @@ mod tests {
         // `sibling/` is deliberately absent from the recursive boot roots
         // (only `pages/` is watched at boot). The first reconciliation must
         // report it as newly watched.
-        let first = register_dynamic_dependency_watches(&mut watcher, &policy, &[]);
+        let first = register_dynamic_dependency_watches(&mut watcher, &root, &policy, &[]);
         assert!(
             first.contains(&sibling),
             "the first reconciliation must report the mirror root as newly watched: {first:?}"
@@ -8031,7 +8063,7 @@ mod tests {
 
         // A second reconciliation against the SAME unchanged policy must not
         // re-report the root — it is already known/watched.
-        let second = register_dynamic_dependency_watches(&mut watcher, &policy, &[]);
+        let second = register_dynamic_dependency_watches(&mut watcher, &root, &policy, &[]);
         assert!(
             second.is_empty(),
             "reconciling an unchanged mirror-root set must not re-emit the \
@@ -9153,7 +9185,7 @@ mod tests {
         assert!(registry.linked_package_ignored_and_undeclared(&ignored, false));
 
         let mut recorder = Recorder::default();
-        register_dynamic_dependency_watches(&mut recorder, &policy, &[]);
+        register_dynamic_dependency_watches(&mut recorder, &project, &policy, &[]);
         assert!(
             recorder.files.contains(&ancestor_rule),
             "the workspace ancestor rule must have a parent watch: {:?}",

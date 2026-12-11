@@ -7525,14 +7525,9 @@ impl DevRenderSession {
         read_since: Option<std::time::SystemTime>,
     ) {
         let set: Option<std::collections::BTreeSet<PathBuf>> = (!deps.is_empty()).then(|| {
-            let mut paths: std::collections::BTreeSet<_> = deps
-                .iter()
+            deps.iter()
                 .flat_map(|route| route.module_deps.iter().cloned())
-                .collect();
-            // The boot exact-file watch owns this path. Registering it as a
-            // dynamic parent would admit unrelated project-root siblings.
-            paths.remove(&self.inner.project_root.join("mdx-components.tsx"));
-            paths
+                .collect()
         });
         let mut publication = self
             .inner
@@ -17288,23 +17283,6 @@ mod tests {
             source_path: PathBuf::from("pages/index.tsx"),
             module_deps: deps.iter().cloned().collect(),
         }]
-    }
-
-    #[cfg(feature = "direct-v8")]
-    #[test]
-    fn mdx_map_selects_pages_without_widening_the_exact_root_watch() {
-        let tmp = tempfile::tempdir().unwrap();
-        let project = tmp.path().canonicalize().unwrap();
-        let map = project.join("mdx-components.tsx");
-        std::fs::write(&map, "export default {};").unwrap();
-        let session = ssr_dep_session(&project, route_deps(std::slice::from_ref(&map)));
-        let graph = Arc::new(Mutex::new(DependencyGraph::new()));
-        session.set_dep_graph(Arc::clone(&graph));
-        session.seed_boot_module_edges();
-        let registry = zfb_build::RawImportInvalidation::default();
-        session.set_ssr_module_dep_registry(registry.clone());
-        assert!(graph_module_deps(&graph, &project.join("pages/index.tsx")).contains(&map));
-        assert!(!registry.ssr_module_dep_paths().contains(&map));
     }
 
     /// `populate_module_edges` publishes both an in-root dependency under a
