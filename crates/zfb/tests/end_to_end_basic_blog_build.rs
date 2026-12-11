@@ -371,13 +371,13 @@ fn scaffolded_posts_inherit_project_components() {
         let root = tmp.path().join("site");
         let map = root.join("mdx-components.tsx");
         if map.exists() {
-            fs::rename(&map, root.join("alerts.tsx")).unwrap();
+            fs::rename(&map, root.join("components/alerts.tsx")).unwrap();
         } else {
-            fs::write(root.join("alerts.tsx"), "export default {};").unwrap();
+            fs::write(root.join("components/alerts.tsx"), "export default {};").unwrap();
         }
         fs::write(
             map,
-            r#"import alerts from "./alerts";
+            r#"import alerts from "./components/alerts";
 export default {
   ...alerts,
   h2: (props) => <h2 {...props} data-global="h2" />,
