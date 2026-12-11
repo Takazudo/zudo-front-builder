@@ -37,11 +37,9 @@
 //!
 //! ## Adapter mode (`adapter: "@takazudo/zfb-adapter-cloudflare"`)
 //!
-//! Defers to `pnpm exec wrangler dev --port <port>` so the Worker
-//! bundle (`dist/_worker.js`) executes locally against the project's
-//! own wrangler config. Wrangler is the canonical Workers local-dev
-//! tool, and matching its semantics by deferring is more honest than
-//! reimplementing them.
+//! Runs the built Worker locally using the project's Cloudflare config.
+//! Legacy Wrangler config files select `pnpm exec wrangler dev`.
+//! The generated TypeScript config pair selects `pnpm exec cf dev`.
 //!
 //! ## Config wiring
 //!
@@ -130,8 +128,7 @@ pub async fn run(args: &PreviewArgs) -> Result<()> {
         anyhow::bail!("{} does not exist — run zfb build first", outdir.display());
     }
 
-    // Held through both the static and wrangler modes. zfb itself writes
-    // nothing here; wrangler mode needs no layout.
+    // Hold the scratch directory for the lifetime of either preview mode.
     let scratch = crate::commands::scratch_dir::resolve_from_env(
         &project_root,
         &cfg,
@@ -150,35 +147,20 @@ pub async fn run(args: &PreviewArgs) -> Result<()> {
             run_static(&project_root, &cfg, &outdir, scratch.layout(), &host, port).await
         }
         AdapterChoice::Package(pkg) if pkg == CLOUDFLARE_ADAPTER => {
-            // `wrangler dev` serves whatever the project's wrangler config
-            // names (`main` + `[assets].directory`) — unlike the old
-            // `wrangler pages dev <outdir>`, zfb's selected outdir cannot
-            // override it. Parsing the wrangler config to verify agreement
-            // would need a TOML/JSONC parser we don't ship, so for a
-            // non-default selected outdir we warn loudly instead of silently
-            // previewing the wrong build.
+            let launcher = CloudflareLauncher::discover(&project_root)?;
+            let command = launcher.command_name();
             if adapter_outdir_diverges_from_default(&selected_outdir) {
                 output::warn(format!(
-                    "preview: adapter mode is driven by your wrangler config (`main` + `[assets].directory`) — zfb's selected output directory `{}` only pre-checks that the directory exists and does NOT change what wrangler dev serves. Make sure your wrangler config points at the same directory.",
+                    "preview: {command} serves the output directory from your Cloudflare config. ZFB checks that `{}` exists. Point your Cloudflare config at the same directory.",
                     selected_outdir.display()
                 ));
             }
-            // Issue #1545: wrangler serves everything in adapter mode — zfb
-            // never boots its own router (or the plugin host) here, and
-            // `_redirects` is honoured natively by wrangler/Workers Static
-            // Assets. `devMiddleware`/`previewMiddleware` are zfb-server
-            // concepts with no wrangler equivalent, so a configured plugin
-            // just silently doesn't get a preview-middleware surface unless
-            // we say so. One generic notice, no host spawn — booting the
-            // plugin host just to check for a `previewMiddleware` export
-            // would cost a Node subprocess for a fact we already know from
-            // the config alone.
             if !cfg.plugins.is_empty() {
-                output::warn(
-                    "preview: adapter mode hands off entirely to `wrangler dev` — plugin middleware (devMiddleware/previewMiddleware) does not run under wrangler-backed preview. `_redirects` is still honoured natively by wrangler.",
-                );
+                output::warn(format!(
+                    "preview: adapter mode hands off to `{command}`. Plugin middleware (devMiddleware/previewMiddleware) is disabled, and Workers Static Assets handles `_redirects`."
+                ));
             }
-            run_via_wrangler(&project_root, &host, port).await
+            run_cloudflare_preview(launcher, &project_root, &host, port).await
         }
         AdapterChoice::Package(pkg) => anyhow::bail!(
             "preview: adapter {pkg:?} is not supported (only {CLOUDFLARE_ADAPTER:?} today)"
@@ -729,78 +711,119 @@ fn content_type_for_path(path: &Path) -> String {
 }
 
 // ---------------------------------------------------------------------------
-// Adapter mode (Cloudflare via wrangler)
+// Adapter mode (Cloudflare)
 // ---------------------------------------------------------------------------
 
-/// Wrangler config file names accepted at the project root, checked by
-/// [`ensure_wrangler_config_exists`]. Order matches wrangler's own
-/// preference (TOML, then JSONC, then plain JSON).
 const WRANGLER_CONFIG_FILENAMES: [&str; 3] = ["wrangler.toml", "wrangler.jsonc", "wrangler.json"];
+const CLOUDFLARE_TYPED_CONFIG: &str = "cloudflare.config.ts";
+const WRANGLER_TYPED_CONFIG: &str = "wrangler.config.ts";
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CloudflareLauncher {
+    Wrangler,
+    Cf,
+}
+
+impl CloudflareLauncher {
+    fn discover(project_root: &Path) -> Result<Self> {
+        if WRANGLER_CONFIG_FILENAMES
+            .iter()
+            .any(|name| project_root.join(name).is_file())
+        {
+            return Ok(Self::Wrangler);
+        }
+
+        let has_cloudflare = project_root.join(CLOUDFLARE_TYPED_CONFIG).is_file();
+        let has_wrangler = project_root.join(WRANGLER_TYPED_CONFIG).is_file();
+        let (present, missing) = match (has_cloudflare, has_wrangler) {
+            (true, true) => return Ok(Self::Cf),
+            (false, false) => return Err(missing_cloudflare_config(project_root)),
+            (true, false) => (CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG),
+            (false, true) => (WRANGLER_TYPED_CONFIG, CLOUDFLARE_TYPED_CONFIG),
+        };
+        anyhow::bail!(
+            "preview: found {present} in {}, but missing its companion {missing}. \
+             Restore the generated pair or supply a legacy Wrangler config.",
+            project_root.display()
+        );
+    }
+
+    fn command_name(self) -> &'static str {
+        match self {
+            Self::Wrangler => "wrangler dev",
+            Self::Cf => "cf dev",
+        }
+    }
+
+    fn tooling_hint(self) -> &'static str {
+        match self {
+            Self::Wrangler => "Make sure pnpm and Wrangler are installed (pnpm add -D wrangler).",
+            Self::Cf => "Install pnpm and the Cloudflare CLI in this project (pnpm add -D cf), and use a Node.js version and Wrangler delegate supported by cf.",
+        }
+    }
+}
 
 /// True when CLI/config precedence selected an adapter-mode preview directory
-/// other than the built-in default `dist`. `wrangler dev` cannot honor that
-/// selection (the wrangler config decides what is served), so the caller
-/// warns. An explicit `--outdir dist` can override a custom config value and
-/// stays silent — in practice the wrangler config points at `dist` there.
+/// other than the built-in default `dist`. The Cloudflare configuration
+/// controls the served directory, so the caller warns on divergence.
 fn adapter_outdir_diverges_from_default(outdir: &Path) -> bool {
     outdir != Path::new("dist")
 }
 
-/// Spawn `pnpm exec wrangler dev …` and wait for it. We do not pipe
-/// output — wrangler prints its own ready banner and we want the user
-/// to see it directly. Returns non-zero when wrangler exits non-zero so
-/// the parent shell sees the failure.
-///
-/// Before handing off, runs two pre-flight checks in order:
-///
-/// 1. [`ensure_wrangler_config_exists`] — `wrangler dev` has no
-///    positional outdir arg and discovers everything from its own
-///    config, so a missing config would otherwise surface as a
-///    confusing wrangler-side error rather than a zfb one.
-/// 2. [`ensure_wrangler_version`] — a pre-flight `pnpm exec wrangler
-///    --version` gate treating [`EXPECTED_WRANGLER_VERSION`] as the
-///    minimum supported version (zfb's tested baseline). Below the
-///    baseline aborts with a consumer-actionable error; a newer
-///    wrangler proceeds with an info/warning line (issue 2379). Can be
-///    bypassed by setting the [`SKIP_WRANGLER_VERSION_CHECK_ENV`] env
-///    var to `1`.
-async fn run_via_wrangler(project_root: &Path, host: &str, port: u16) -> Result<()> {
-    ensure_wrangler_config_exists(project_root)?;
-    ensure_wrangler_version(project_root).await?;
+async fn run_cloudflare_preview(
+    launcher: CloudflareLauncher,
+    project_root: &Path,
+    host: &str,
+    port: u16,
+) -> Result<()> {
+    if launcher == CloudflareLauncher::Wrangler {
+        ensure_wrangler_version(project_root).await?;
+    }
 
+    let command = launcher.command_name();
     output::info(format!(
-        "preview: adapter mode — handing off to wrangler dev (host {host}, port {port})"
+        "preview: adapter mode — handing off to {command} (host {host}, port {port})"
     ));
 
     let outcome = supervise(
-        build_wrangler_command(project_root, host, port),
+        build_cloudflare_command(launcher, project_root, host, port),
         SuperviseOptions::default(),
     )
     .await
     .map_err(|error| {
         if error.to_string() == "spawn supervised process" {
-            error.context("failed to spawn wrangler — make sure it is installed in this project (pnpm add -D wrangler)")
+            error.context(format!(
+                "failed to spawn `pnpm exec {command}`. {}",
+                launcher.tooling_hint()
+            ))
         } else {
             error
         }
     })?;
-    wrangler_result(outcome)
+    cloudflare_result(launcher, outcome)
 }
 
-fn wrangler_result(outcome: SupervisedOutcome) -> Result<()> {
+fn cloudflare_result(launcher: CloudflareLauncher, outcome: SupervisedOutcome) -> Result<()> {
     if let Some(signal) = outcome.forwarded {
         return Err(crate::SilentExit(128 + signal).into());
     }
+    let command = launcher.command_name();
     match outcome.exit {
         ExitKind::Exited(0) => Ok(()),
+        ExitKind::Exited(code) if launcher == CloudflareLauncher::Cf => {
+            anyhow::bail!(
+                "{command} exited with status {code}. {}",
+                launcher.tooling_hint()
+            )
+        }
         ExitKind::Exited(code) => {
-            anyhow::bail!("wrangler dev exited with status exit status: {code}")
+            anyhow::bail!("{command} exited with status exit status: {code}")
         }
         ExitKind::Signaled(signal) if is_shutdown_signal(signal) => {
             Err(crate::SilentExit(128 + signal).into())
         }
         ExitKind::Signaled(signal) => {
-            anyhow::bail!("wrangler dev exited with status signal: {signal}")
+            anyhow::bail!("{command} exited with status signal: {signal}")
         }
     }
 }
@@ -815,23 +838,11 @@ fn is_shutdown_signal(_signal: i32) -> bool {
     false
 }
 
-/// Verify a wrangler config file exists at `project_root` before handing
-/// off to `wrangler dev`. Unlike `wrangler pages dev <outdir>`, `wrangler
-/// dev` takes no positional outdir and discovers the Worker + assets
-/// binding entirely from its own config file, so a missing config needs
-/// its own clear error here rather than falling through to whatever
-/// wrangler prints for "no config found".
-fn ensure_wrangler_config_exists(project_root: &Path) -> Result<()> {
-    if WRANGLER_CONFIG_FILENAMES
-        .iter()
-        .any(|name| project_root.join(name).is_file())
-    {
-        return Ok(());
-    }
-
-    anyhow::bail!(
-        "preview: adapter mode requires a wrangler config at the project root \
-         ({names}), but none was found in {root}.\n\
+fn missing_cloudflare_config(project_root: &Path) -> anyhow::Error {
+    anyhow::anyhow!(
+        "preview: adapter mode requires a Cloudflare config at the project root \
+         ({names}, or both {CLOUDFLARE_TYPED_CONFIG} and {WRANGLER_TYPED_CONFIG}), \
+         but none was found in {root}.\n\
          \n\
          Minimal example (wrangler.toml):\n\
          \n\
@@ -1129,27 +1140,31 @@ where
     }
 }
 
-/// Build the `tokio::process::Command` we'd spawn for wrangler. Pulled
-/// out so unit tests can introspect program name and args without
-/// actually spawning a subprocess.
-///
-/// No positional outdir: `wrangler dev` (unlike `wrangler pages dev
-/// <outdir>`) discovers the Worker + assets directory from the
-/// project's own wrangler config, resolved relative to `cwd`
-/// (`project_root`, set below).
-fn build_wrangler_command(project_root: &Path, host: &str, port: u16) -> tokio::process::Command {
+fn build_cloudflare_command(
+    launcher: CloudflareLauncher,
+    project_root: &Path,
+    host: &str,
+    port: u16,
+) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(PNPM_PROGRAM);
-    cmd.arg("exec")
-        .arg("wrangler")
-        .arg("dev")
-        .arg("--port")
-        .arg(port.to_string());
-    // Only thread `--ip` when the user asked for a non-default host. wrangler
-    // binds loopback by default; passing `--ip 0.0.0.0` exposes it to the LAN,
-    // matching static-mode `--host`. Omitting it for the default keeps the
-    // wrangler invocation unchanged for the common case.
-    if host != DEFAULT_PREVIEW_HOST {
-        cmd.arg("--ip").arg(host);
+    cmd.arg("exec");
+    match launcher {
+        CloudflareLauncher::Wrangler => {
+            cmd.args(["wrangler", "dev", "--port"])
+                .arg(port.to_string());
+            if host != DEFAULT_PREVIEW_HOST {
+                cmd.args(["--ip", host]);
+            }
+        }
+        CloudflareLauncher::Cf => {
+            let ip = if host == DEFAULT_PREVIEW_HOST {
+                "127.0.0.1"
+            } else {
+                host
+            };
+            cmd.args(["cf", "dev", "--", "--local", "--ip", ip, "--port"])
+                .arg(port.to_string());
+        }
     }
     cmd.current_dir(project_root);
     cmd
@@ -1172,8 +1187,16 @@ mod tests {
     #[test]
     fn wrangler_outcome_maps_exits_and_signals() {
         let outcome = |exit, forwarded| SupervisedOutcome { exit, forwarded };
-        assert!(wrangler_result(outcome(ExitKind::Exited(0), None)).is_ok());
-        let error = wrangler_result(outcome(ExitKind::Exited(7), None)).unwrap_err();
+        assert!(cloudflare_result(
+            CloudflareLauncher::Wrangler,
+            outcome(ExitKind::Exited(0), None)
+        )
+        .is_ok());
+        let error = cloudflare_result(
+            CloudflareLauncher::Wrangler,
+            outcome(ExitKind::Exited(7), None),
+        )
+        .unwrap_err();
         assert!(error
             .to_string()
             .contains("wrangler dev exited with status"));
@@ -1185,20 +1208,30 @@ mod tests {
                 ExitKind::Exited(7),
                 ExitKind::Signaled(signal),
             ] {
-                let error = wrangler_result(outcome(exit, Some(signal))).unwrap_err();
+                let error =
+                    cloudflare_result(CloudflareLauncher::Wrangler, outcome(exit, Some(signal)))
+                        .unwrap_err();
                 assert_eq!(
                     error.downcast_ref::<crate::SilentExit>().unwrap().0,
                     128 + signal
                 );
             }
-            let error = wrangler_result(outcome(ExitKind::Signaled(signal), None)).unwrap_err();
+            let error = cloudflare_result(
+                CloudflareLauncher::Wrangler,
+                outcome(ExitKind::Signaled(signal), None),
+            )
+            .unwrap_err();
             assert_eq!(
                 error.downcast_ref::<crate::SilentExit>().unwrap().0,
                 128 + signal
             );
         }
         for signal in [libc::SIGKILL, libc::SIGSEGV] {
-            let error = wrangler_result(outcome(ExitKind::Signaled(signal), None)).unwrap_err();
+            let error = cloudflare_result(
+                CloudflareLauncher::Wrangler,
+                outcome(ExitKind::Signaled(signal), None),
+            )
+            .unwrap_err();
             assert!(error
                 .to_string()
                 .contains("wrangler dev exited with status"));
@@ -1695,7 +1728,12 @@ mod tests {
     fn wrangler_command_uses_pnpm_exec_with_port() {
         let project_root = Path::new("/tmp/proj");
         // Default host: no `--ip` is threaded, so the invocation is unchanged.
-        let cmd = build_wrangler_command(project_root, DEFAULT_PREVIEW_HOST, 8788);
+        let cmd = build_cloudflare_command(
+            CloudflareLauncher::Wrangler,
+            project_root,
+            DEFAULT_PREVIEW_HOST,
+            8788,
+        );
 
         let std_cmd = cmd.as_std();
         let expected_program = if cfg!(windows) { "pnpm.cmd" } else { "pnpm" };
@@ -1725,7 +1763,12 @@ mod tests {
     fn wrangler_command_threads_user_supplied_port() {
         // `--port` must reflect whatever resolve_port produced — so
         // overriding from the CLI propagates all the way through.
-        let cmd = build_wrangler_command(Path::new("/x"), DEFAULT_PREVIEW_HOST, 9000);
+        let cmd = build_cloudflare_command(
+            CloudflareLauncher::Wrangler,
+            Path::new("/x"),
+            DEFAULT_PREVIEW_HOST,
+            9000,
+        );
         let args: Vec<String> = cmd
             .as_std()
             .get_args()
@@ -1742,7 +1785,12 @@ mod tests {
     fn wrangler_command_threads_ip_for_non_default_host() {
         // A non-default host (e.g. 0.0.0.0) must thread `--ip <host>` so the
         // adapter preview is reachable on the LAN, matching static-mode --host.
-        let cmd = build_wrangler_command(Path::new("/x"), "0.0.0.0", 9000);
+        let cmd = build_cloudflare_command(
+            CloudflareLauncher::Wrangler,
+            Path::new("/x"),
+            "0.0.0.0",
+            9000,
+        );
         let args: Vec<String> = cmd
             .as_std()
             .get_args()
@@ -1782,50 +1830,87 @@ mod tests {
         assert!(!adapter_outdir_diverges_from_default(&selected));
     }
 
-    // ---- wrangler config preflight ------------------------------------
-
     #[test]
-    fn ensure_wrangler_config_exists_accepts_toml() {
-        let dir = TempDir::new().unwrap();
-        fs::write(
-            dir.path().join("wrangler.toml"),
-            "compatibility_date = \"2024-12-01\"\n",
-        )
-        .unwrap();
-        assert!(ensure_wrangler_config_exists(dir.path()).is_ok());
+    fn typed_command_forwards_local_runtime_flags() {
+        let project_root = Path::new("/tmp/proj");
+        for (host, ip) in [(DEFAULT_PREVIEW_HOST, "127.0.0.1"), ("0.0.0.0", "0.0.0.0")] {
+            let cmd = build_cloudflare_command(CloudflareLauncher::Cf, project_root, host, 8788);
+            let cmd = cmd.as_std();
+            assert_eq!(cmd.get_program(), PNPM_PROGRAM);
+            assert_eq!(cmd.get_current_dir(), Some(project_root));
+            assert_eq!(
+                cmd.get_args().collect::<Vec<_>>(),
+                ["exec", "cf", "dev", "--", "--local", "--ip", ip, "--port", "8788"]
+            );
+        }
     }
 
     #[test]
-    fn ensure_wrangler_config_exists_accepts_jsonc_and_json() {
-        let dir = TempDir::new().unwrap();
-        fs::write(dir.path().join("wrangler.jsonc"), "{}").unwrap();
-        assert!(ensure_wrangler_config_exists(dir.path()).is_ok());
-
-        let dir2 = TempDir::new().unwrap();
-        fs::write(dir2.path().join("wrangler.json"), "{}").unwrap();
-        assert!(ensure_wrangler_config_exists(dir2.path()).is_ok());
+    fn all_legacy_names_take_precedence_over_the_typed_pair() {
+        for name in WRANGLER_CONFIG_FILENAMES {
+            let dir = TempDir::new().unwrap();
+            fs::write(dir.path().join(name), "").unwrap();
+            assert_eq!(
+                CloudflareLauncher::discover(dir.path()).unwrap(),
+                CloudflareLauncher::Wrangler
+            );
+            for typed in [CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG] {
+                fs::write(dir.path().join(typed), "").unwrap();
+            }
+            assert_eq!(
+                CloudflareLauncher::discover(dir.path()).unwrap(),
+                CloudflareLauncher::Wrangler
+            );
+        }
     }
 
     #[test]
-    fn ensure_wrangler_config_exists_bails_with_helpful_error_when_missing() {
+    fn typed_pair_selects_cf() {
         let dir = TempDir::new().unwrap();
-        let err = ensure_wrangler_config_exists(dir.path())
-            .expect_err("must bail when no wrangler config is present");
-        let message = err.to_string();
-        assert!(
-            message.contains("wrangler.toml")
-                && message.contains("wrangler.jsonc")
-                && message.contains("wrangler.json"),
-            "error must name all three accepted config file names, got: {message}"
+        for typed in [CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG] {
+            fs::write(dir.path().join(typed), "").unwrap();
+        }
+        assert_eq!(
+            CloudflareLauncher::discover(dir.path()).unwrap(),
+            CloudflareLauncher::Cf
         );
+    }
+
+    #[test]
+    fn incomplete_typed_config_names_the_missing_companion() {
+        for (present, missing) in [
+            (CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG),
+            (WRANGLER_TYPED_CONFIG, CLOUDFLARE_TYPED_CONFIG),
+        ] {
+            let dir = TempDir::new().unwrap();
+            fs::write(dir.path().join(present), "").unwrap();
+            let error = CloudflareLauncher::discover(dir.path())
+                .unwrap_err()
+                .to_string();
+            assert!(
+                error.contains(&format!("missing its companion {missing}")),
+                "{error}"
+            );
+        }
+    }
+
+    #[test]
+    fn missing_config_explains_both_layouts() {
+        let dir = TempDir::new().unwrap();
+        let message = CloudflareLauncher::discover(dir.path())
+            .unwrap_err()
+            .to_string();
+        for name in WRANGLER_CONFIG_FILENAMES
+            .into_iter()
+            .chain([CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG])
+        {
+            assert!(message.contains(name), "{message}");
+        }
         assert!(
             message.contains("[assets]") && message.contains("directory = \"./dist\""),
-            "error must include a minimal config snippet, got: {message}"
+            "{message}"
         );
-        assert!(
-            message.contains("ssr-and-cloudflare-bindings"),
-            "error must point at the SSR & Cloudflare bindings guide, got: {message}"
-        );
+        assert!(message.contains("ssr-and-cloudflare-bindings"), "{message}");
     }
 
     // ---- wrangler version-gate parser --------------------------------

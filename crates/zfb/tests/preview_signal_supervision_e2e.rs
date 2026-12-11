@@ -93,7 +93,7 @@ struct Preview {
 }
 
 impl Preview {
-    fn start(mode: &str) -> Self {
+    fn start(launcher: &str, mode: &str) -> Self {
         let fixture = tempfile::tempdir().unwrap();
         fs::create_dir(fixture.path().join("dist")).unwrap();
         fs::write(
@@ -101,22 +101,28 @@ impl Preview {
             r#"{"adapter":"@takazudo/zfb-adapter-cloudflare"}"#,
         )
         .unwrap();
-        fs::write(
-            fixture.path().join("wrangler.toml"),
-            "name = 'preview-test'\nmain = 'dist/_worker.js'\n",
-        )
-        .unwrap();
+        if launcher == "cf" {
+            for name in ["cloudflare.config.ts", "wrangler.config.ts"] {
+                fs::write(fixture.path().join(name), "").unwrap();
+            }
+        } else {
+            fs::write(
+                fixture.path().join("wrangler.toml"),
+                "name = 'preview-test'\nmain = 'dist/_worker.js'\n",
+            )
+            .unwrap();
+        }
         let bin_dir = fixture.path().join("bin");
         fs::create_dir(&bin_dir).unwrap();
         let pnpm = bin_dir.join("pnpm");
         fs::write(
             &pnpm,
             r#"#!/bin/sh
-if [ "$1" = exec ] && [ "$2" = wrangler ] && [ "$3" = --version ]; then
+if [ "$PREVIEW_LAUNCHER" = wrangler ] && [ "$1" = exec ] && [ "$2" = wrangler ] && [ "$3" = --version ]; then
   echo "$PREVIEW_EXPECTED_VERSION"
   exit 0
 fi
-if [ "$1" = exec ] && [ "$2" = wrangler ] && [ "$3" = dev ]; then
+if [ "$1" = exec ] && [ "$2" = "$PREVIEW_LAUNCHER" ] && [ "$3" = dev ]; then
   echo $$ > "$PREVIEW_PNPM_PID_FILE"
   case "$PREVIEW_MODE" in
     exit0) exit 0 ;;
@@ -142,6 +148,7 @@ exit 86
             .current_dir(fixture.path())
             .env("PATH", path)
             .env("PREVIEW_MODE", mode)
+            .env("PREVIEW_LAUNCHER", launcher)
             .env("PREVIEW_HELPER_EXE", std::env::current_exe().unwrap())
             .env("PREVIEW_GRANDCHILD", "1")
             .env("PREVIEW_PORT", port.to_string())
@@ -164,9 +171,9 @@ exit 86
         }
     }
 
-    fn listening() -> Self {
+    fn listening(launcher: &str) -> Self {
         for attempt in 0..=1 {
-            let mut preview = Self::start("listen");
+            let mut preview = Self::start(launcher, "listen");
             let deadline = Instant::now() + DEADLINE;
             loop {
                 if preview.pid_file.exists() && connected(preview.port) {
@@ -258,27 +265,37 @@ fn assert_stopped(preview: &mut Preview, signal: i32) {
 
 #[test]
 fn signal_stops_tree_and_frees_port() {
-    for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
-        let mut preview = Preview::listening();
-        assert_stopped(&mut preview, signal);
+    for launcher in ["wrangler", "cf"] {
+        for signal in [libc::SIGTERM, libc::SIGINT, libc::SIGHUP] {
+            let mut preview = Preview::listening(launcher);
+            assert_stopped(&mut preview, signal);
+        }
     }
 }
 
 #[test]
 fn child_exit_status_is_preserved() {
-    let mut ok = Preview::start("exit0");
-    assert_eq!(ok.exit().code(), Some(0));
-    let mut failed = Preview::start("exit7");
-    assert_eq!(failed.exit().code(), Some(1));
-    assert!(fs::read_to_string(&failed.stderr)
-        .unwrap()
-        .contains("wrangler dev exited with status"));
+    for launcher in ["wrangler", "cf"] {
+        let mut ok = Preview::start(launcher, "exit0");
+        assert_eq!(ok.exit().code(), Some(0));
+        let mut failed = Preview::start(launcher, "exit7");
+        assert_eq!(failed.exit().code(), Some(1));
+        let stderr = fs::read_to_string(&failed.stderr).unwrap();
+        assert!(
+            stderr.contains(&format!("{launcher} dev exited with status")),
+            "{stderr}"
+        );
+        assert!(stderr.contains('7'), "{stderr}");
+        if launcher == "cf" {
+            assert!(stderr.contains("pnpm add -D cf"), "{stderr}");
+        }
+    }
 }
 
 #[test]
 fn concurrent_previews_are_isolated() {
-    let mut first = Preview::listening();
-    let mut second = Preview::listening();
+    let mut first = Preview::listening("wrangler");
+    let mut second = Preview::listening("cf");
     let _first_pid = first.ready();
     let second_pid = second.ready();
     assert_stopped(&mut first, libc::SIGTERM);
