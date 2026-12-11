@@ -206,6 +206,8 @@ helpers from `@takazudo/zfb/zudo-react` and `Island` from
 alias for the same package. With that alias, set `jsxImportSource` to
 `zfb/zudo-react`; the later migration example uses the public specifiers.
 
+For bare imports, include the [TypeScript declarations](../../api/define-config.mdx#typing-bare-zfb-imports) from the starter’s `components/zfb-shim.d.ts` in your `tsconfig.json`. Build aliases do not configure TypeScript.
+
 ```tsx
 // components/counter.tsx
 "use client";
@@ -276,12 +278,14 @@ Import the map into a reachable page and pass it to the entry renderer. The
 map module must be reachable from a page for the scanner to find its fixed
 target:
 
+Automatic registration of the root `mdx-components.tsx` map handles server rendering. Island discovery also needs a static import path from a page. See [Enlargeable Images](../../recipes/enlargeable-images.mdx) for a way to keep the Island host `div` outside Markdown paragraphs. The following is a page excerpt.
+
 ```tsx
 // pages/blog/[slug].tsx — prepared = await ctx.content.prepare(post.ref) in getStaticProps
-import defaultComponents from "../../mdx-components";
+import rootComponents from "../../mdx-components";
 import { components as pageComponents } from "../_mdx-components";
 
-<prepared.Content components={{ ...defaultComponents, ...pageComponents }} />
+<prepared.Content components={{ ...rootComponents, ...pageComponents }} />
 ```
 
 These map values are server-only. The component map is not serialized; only

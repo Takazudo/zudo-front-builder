@@ -19,10 +19,14 @@ zfb is the **engine** — it provides the [Directives registry](../markdown-feat
 
 ## 1. Register the directives
 
+These files target zfb 9.0.0 with matching `@takazudo/zfb` and `@takazudo/zfb-runtime`. Start with a [content collection](../build-with-zfb/content-data/content-collections.mdx) and a page that renders `<prepared.Content />`. Use `jsx: "react-jsx"` and `jsxImportSource: "@takazudo/zfb/zudo-react"` in TypeScript. The example files are complete. In an existing site, merge the directive entries and component names into your current files. Keep other registrations, including `Important` for GitHub alerts.
+
 ```ts title="zfb.config.ts"
-import { defineConfig } from "zfb/config";
+import { defineConfig } from "@takazudo/zfb/config";
 
 export default defineConfig({
+  wind: false,
+  collections: [{ name: "blog", path: "content/blog" }],
   markdown: {
     features: {
       directives: {
@@ -112,7 +116,7 @@ type DetailsProps = {
 export function Details({ title, children }: DetailsProps) {
   return (
     <details class="directive-details">
-      {title && <summary>{title}</summary>}
+      <summary>{title || "Details"}</summary>
       <div class="directive-details-body">{children}</div>
     </details>
   );
@@ -124,12 +128,10 @@ export function Details({ title, children }: DetailsProps) {
 Add the components to your [MDX components map](../build-with-zfb/components-interactivity/mdx-components.mdx) so they are in scope at every page render.
 
 ```tsx title="mdx-components.tsx"
-import { defaultComponents } from "zfb";
 import { Note, Tip, Info, Warning, Danger, Caution } from "./components/admonitions";
 import { Details } from "./components/details";
 
 export default {
-  ...defaultComponents,
   Note,
   Tip,
   Info,
@@ -144,7 +146,9 @@ export default {
 
 The `data-kind` attribute on each admonition wrapper gives you a single CSS hook for all variants without a separate class per kind.
 
-```css
+Load this stylesheet with `<link rel="stylesheet" href="/admonitions.css" />` in the page head. For untitled details, localize the fallback “Details” in the component.
+
+```css title="public/admonitions.css"
 .admonition {
   border-left: 4px solid var(--admonition-color, #888);
   padding: 0.75rem 1rem;
