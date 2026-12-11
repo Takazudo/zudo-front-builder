@@ -176,6 +176,10 @@ Island のビルドサイズはプラットフォームごとのフィクスチ�
 
 到達可能な `<Island>` 境界の具体的なターゲットだけが公開マーカーを持ちます。クライアントモジュールから関数を export すること、大文字で始まる名前を付けること、JSX を返すことだけでは登録されません。未使用のヘルパーは、複数のモジュールで同じ名前のままにできます。名前を変更する必要はありません。
 
+ルートの `mdx-components.tsx` の自動登録はサーバーでの描画に適用されます。Island の検出にはページからの静的な import 経路も必要です。Island の `div` が段落内に入らないようにする例は[画像の拡大](../../recipes/enlargeable-images.mdx)を参照してください。
+
+bare alias を使う場合は、[TypeScript の宣言ファイル](../../api/define-config.mdx)（標準の `components/zfb-shim.d.ts`）を `tsconfig.json` の対象に含めてください。ビルド時の alias は TypeScript に自動では反映されません。
+
 スキャナーは named/default import、ローカル alias、namespace member、明示的 re-export と star re-export、インストール済みパッケージをたどります。JSX の子と `children` 属性、`Island({ children: h(Counter, props) })` のような直接呼び出し、SDK の `h`・`jsx`・`jsxs`・`jsxDEV` factory と alias 付きの packed 出力を認識します。固定ターゲットまたは子をそのまま転送する wrapper は、動作を静的に解決できれば利用できます。コンポーネント map では Fragment で囲んだ固定ターゲットの形を使います。bare return wrapper を opaque map に保存すると拒否されます。読み取り専用のパラメーターを持つファクトリでは、直接呼び出しが閉じた集合をなし、同一 module の const object literal からの安全な 1 段 spread を含む object literal を各呼び出しで渡し、すべてが同じ関数定義を選ぶと証明できれば、パラメーターのプロパティをターゲットにできます。wrapper 自身の名前は登録されません。registry に入るのは境界ターゲットだけです。実際に使われるターゲットの helper と import は bundle に残り、未使用 helper に一意な名前を付ける必要はありません。
 
 スキャナーは plugin の `setup` が登録した edge も解決します。対象は完全一致する `addAlias` の書き換えと `addVirtualModule` の specifier です。同じ specifier に一致する `tsconfig.json` の `compilerOptions.paths` が解決できれば、その設定が優先されます。`paths` の候補がどれも解決できない場合は、完全一致の plugin alias、登録済み virtual module、続いて `baseUrl` と package の検索へ進みます。

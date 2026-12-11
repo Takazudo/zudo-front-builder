@@ -5,279 +5,205 @@ sidebar_position: 2
 category: Recipes
 ---
 
-<Info title="このページで扱うこと">
+`img` の上書きで `.md` と `.mdx` の Markdown 画像に拡大ボタンを付けます。**A** は共通のスクリプトで本文内の画像を拡大します。**B** はページごとに 1 つの [Island](../build-with-zfb/components-interactivity/islands.mdx) を使い、ダイアログで画像を表示します。どちらも JavaScript が必要です。以前の `imageEnlarge` 相当の処理をアプリケーション側に実装します。
 
-削除された組み込み機能 `imageEnlarge` を、ユーザーランドの `EnlargeableImg` コンポーネントを [MDX オーバーライド API](../build-with-zfb/components-interactivity/mdx-components.mdx) 経由で接続することで置き換える方法です。サーバーで描画するバリアント（共有レイアウトの JavaScript を使い、Island ランタイムや画像ごとのバンドルは不要）と、Island バリアント（`<Island>` によるクライアントサイドのインタラクティブ性）の両方を示します。
+## 記事を準備する
 
-</Info>
+この例は zfb 9.0.0 と同じ version の `@takazudo/zfb`、`@takazudo/zfb-runtime` を対象にしています。TypeScript では strict モードで `jsx: "react-jsx"` と `jsxImportSource: "@takazudo/zfb/zudo-react"` を指定します。[Admonitions](./admonitions.mdx) と同様に `content/blog` を `blog` コレクションに登録してください。このルートでは ID にスラッシュを含めません。以下のファイル名付きの例はファイル全体です。`components/zoom-controls.tsx` はどちらか一方を選びます。
 
-## 背景
-
-v0.1.0-next.12 までは、zfb にブロックレベルの画像をズームボタン付きの `<figure class="zd-enlargeable">` でラップする組み込みの Markdown 機能 `imageEnlarge` が含まれていました。この機能は v0.1.0-next.17 で削除されました。ユーザーランドのコードからは利用できないパイプライン内部に依存しており、きれいな設定面を持たなかったためです。
-
-同じ挙動は、`components` マップの `img` キーを使って、完全にユーザーランドで実現できるようになりました。このレシピでその方法を示します。
-
-## オーバーライドが画像の props を受け取る仕組み
-
-MDX が Markdown の画像をコンパイルすると、
+画像を `public/images/` に置き、記事に次の抜粋を追加します。
 
 ```md
 ![A sunset over the ocean](/images/sunset.jpg "A warm evening")
-```
 
-次の props を付けて `<img>` をレンダリングします。これらは HTML 要素が受け付けるのと同じ属性です。
-
-- `src` — 画像のソース URL
-- `alt` — 代替テキスト
-- `title` — title 属性（URL の後ろに引用符付きの文字列がある場合、そこから取得）
-
-あなたの `img` オーバーライドはこれらすべてを props として受け取ります。これが `no-enlarge` オプトアウトが依拠する重要なポイントです。
-
-## `no-enlarge` オプトアウト
-
-かつてのパイプラインは、特定の画像のラップをスキップするためにビルド時のセンチネルを使っていました。ユーザーランドでの等価物は、**コンポーネントが読み取る prop** です。Markdown のソースで `title="no-enlarge"` を設定し、コンポーネント側でそれをチェックします。
-
-執筆者はこう書きます。
-
-```md
 ![A diagram](/images/diagram.png "no-enlarge")
 ```
 
-コンポーネントはこう読み取ります。
+## 共通の画像マークアップ
 
-```tsx
-if (props.title === "no-enlarge") {
-  // render a plain <img> without the enlargeable wrapper
-}
-```
-
-## バリアント A — サーバーサイドのみ（Island を含まない）
-
-これはよりシンプルなバリアントです。`EnlargeableImg` はサーバーコンポーネントで、ディスクロージャー風のズームボタンを持つ `<figure>` をレンダリングし、すべてのインタラクティブ性はレイアウト内の小さなグローバルクリックスクリプトに委ねます。JavaScript は必要で、共有レイアウトがドキュメントごとに一度クリックスクリプトを含めます。この版には Island ランタイムや画像ごとの個別バンドルはありません。
-
-### コンポーネント
+Markdown では画像だけの行も段落に入ることがあります。段落内で使える `span` とボタンを使います。`figure` や Island が生成する `div` を入れると段落が途切れます。`img` の上書きでは文中と単独の画像を区別できません。拡大しない画像のタイトルには `no-enlarge` と指定します。この目印はツールチップには表示されません。リンクの中にボタンが入らないよう、リンク付き画像にも指定してください。
 
 ```tsx title="components/enlargeable-img.tsx"
-type Props = {
-  src?: string;
-  alt?: string;
-  title?: string;
-  [key: string]: unknown;
-};
+type Props = { src?: string; alt?: string; title?: string };
 
-export default function EnlargeableImg({ src, alt, title, ...rest }: Props) {
-  // opt-out: title="no-enlarge" → plain <img>, no wrapper
+export default function EnlargeableImg({ src, alt = "", title, ...rest }: Props) {
   if (title === "no-enlarge") {
     return <img src={src} alt={alt} {...rest} />;
   }
-
   return (
-    <figure class="zd-enlargeable" data-enlarged="false">
+    <span class="zd-enlargeable" data-enlarged="false">
       <img src={src} alt={alt} title={title} {...rest} />
       <button
         type="button"
         class="zd-enlarge-btn"
-        aria-label="Enlarge image"
+        aria-label={alt ? `Enlarge image: ${alt}` : "Enlarge image"}
       >
-        {/* zoom-in SVG icon */}
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <circle cx="11" cy="11" r="8" />
-          <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          <line x1="11" y1="8" x2="11" y2="14" />
-          <line x1="8" y1="11" x2="14" y2="11" />
-        </svg>
+        Zoom
       </button>
-    </figure>
+    </span>
   );
 }
 ```
 
-### グローバルクリックスクリプト
+```css title="public/zoom.css"
+article img {
+  max-width: 100%;
+  height: auto;
+}
 
-これをレイアウトに一度だけ追加します。イベント委譲を使っているため、ページ上に画像がいくつあっても、ページ全体に対してリスナーは 1 つだけです。
-
-```tsx title="layouts/default.tsx (excerpt)"
-// Inside your <head> or at the end of <body>:
-<script rawHtml={`
-      document.addEventListener("click", (e) => {
-        const btn = e.target.closest(".zd-enlarge-btn");
-        if (!btn) return;
-        const fig = btn.closest(".zd-enlargeable");
-        if (!fig) return;
-        const enlarged = fig.dataset.enlarged === "true";
-        fig.dataset.enlarged = enlarged ? "false" : "true";
-      });
-    `} />
-```
-
-### CSS（最小限）
-
-```css
 .zd-enlargeable {
-  position: relative;
   display: inline-block;
-  margin: 0;
+  position: relative;
+  width: min(16rem, 65%);
+}
+
+.zd-enlargeable[data-enlarged="true"] {
+  width: 100%;
 }
 
 .zd-enlargeable img {
   display: block;
-  transition: transform 0.2s ease;
-}
-
-.zd-enlargeable[data-enlarged="true"] img {
-  transform: scale(1.5);
-  z-index: 10;
-  position: relative;
+  width: 100%;
 }
 
 .zd-enlarge-btn {
   position: absolute;
   bottom: 0.5rem;
   right: 0.5rem;
-  background: rgba(0, 0, 0, 0.5);
+  background: rgb(0 0 0 / 75%);
   color: white;
   border: none;
   border-radius: 4px;
-  padding: 0.25rem;
+  padding: 0.5rem;
   cursor: pointer;
-  line-height: 0;
+}
+
+.zd-lightbox img {
+  display: block;
+  max-width: min(85vw, 100%);
+  max-height: 75vh;
+  margin-top: 0.5rem;
 }
 ```
 
-### オーバーライドのマウント
+## A. 本文内で拡大を切り替える
 
-ルートごとのマウント。
+ドキュメントごとに 1 回、クリックをまとめて処理するスクリプトを読み込みます。押したボタンに対応する画像だけが切り替わります。標準のボタンなので Enter と Space でも操作できます。この方法では Island は不要です。
 
-```tsx title="pages/blog/[slug].tsx"
-import { defaultComponents } from "zfb";
-import EnlargeableImg from "../../components/enlargeable-img";
-
-// `prepared` は getStaticProps の `await ctx.content.prepare(post.ref)` で得たもの。
-export default function PostPage({ prepared }) {
-  return (
-    <article>
-      <prepared.Content
-        components={{ ...defaultComponents, img: EnlargeableImg }}
-      />
-    </article>
-  );
+```tsx title="components/zoom-controls.tsx (A)"
+export default function ZoomControls() {
+  return <script src="/zoom.js" defer />;
 }
 ```
 
-`mdx-components.tsx` によるグローバルマウント（zfb v0.1.0-next.16 以降）。
+```js title="public/zoom.js"
+for (const button of document.querySelectorAll(".zd-enlarge-btn")) {
+  button.setAttribute("aria-pressed", "false");
+}
 
-```tsx title="mdx-components.tsx"
-import { defaultComponents } from "zfb";
-import EnlargeableImg from "./components/enlargeable-img";
-
-// Default export: merged with defaultComponents before every Content render.
-export default {
-  ...defaultComponents,
-  img: EnlargeableImg,
-};
+document.addEventListener("click", (event) => {
+  const button = event.target.closest(".zd-enlarge-btn");
+  const box = button?.closest(".zd-enlargeable");
+  if (!box) return;
+  const next = box.dataset.enlarged !== "true";
+  box.dataset.enlarged = String(next);
+  button.setAttribute("aria-pressed", String(next));
+});
 ```
 
-プロジェクトルートに `mdx-components.tsx` が存在すると、zfb はビルド時にそれを自動的に `globalThis.__zfb.mdxComponents` へインストールします。準備済みエントリーの `Content`（`prepared.Content`）のレンダリングはすべて、`defaultComponents` → ルートのグローバルマップ → 呼び出しごとの `components` prop の順にマージし、後のマップが優先されるため、すべてのルートで `img: EnlargeableImg` を渡す必要はありません。
+## B. 共通のダイアログで開く
 
-## バリアント B — インタラクティブな Island
+A の代わりにこちらを使います。サーバー側の wrapper では Fragment 内に固定の Island target を置きます。境界を越える props はラベルの文字列だけです。hydration 後にブラウザがページから選択した画像を読み取り、標準のダイアログを開きます。ボタンまたは Escape で閉じられます。Island のアンマウント時に scope がドキュメントのイベントリスナーを解除します。
 
-より豊かなクライアントサイドの挙動が必要なとき、たとえばフォーカスをトラップし、キーボードナビゲーションをサポートし、オーバーレイをレンダリングする本物のライトボックスが必要なときは、このバリアントを使います。コンポーネントは `<Island>` をラップし、その子の Island は `src` と `alt` をシリアライズ可能な props として受け取ります。
+```tsx title="components/zoom-controls.tsx (B)"
+import { Island } from "@takazudo/zfb";
+import ImageLightbox from "./image-lightbox";
 
-<Info title="ラッパーが必要な理由">
-
-`components` マップはサーバーレンダリング時に適用されます。もし `"use client"` を `EnlargeableImg` に直接付けて `components={{ img: EnlargeableImg }}` でマウントしようとすると、zfb は SSR 中にそれを呼び出してしまいます。関数は `data-props` に JSON シリアライズできないため、ハイドレーション境界を `components` マップだけで越えることはできません。解決策は、JSON セーフな props だけを持つ子（`ImageLightbox`）を内包する `<Island>` をレンダリングする **サーバーラッパー**（`EnlargeableImg`）です。
-
-</Info>
-
-### Island（クライアントコンポーネント）
-
-```tsx title="components/image-lightbox.tsx"
-"use client";
-
-import { Show, signal } from "@takazudo/zfb/zudo-react";
-
-type Props = {
-  src: string;
-  alt: string;
-};
-
-export default function ImageLightbox({ src, alt }: Props) {
-  const open = signal(false);
-
+export default function ZoomControls() {
   return (
     <>
-      <figure class="zd-enlargeable">
-        <img src={src} alt={alt} on:click={() => { open.value = true; }} style="cursor:zoom-in" />
-        <button
-          type="button"
-          class="zd-enlarge-btn"
-          aria-label="Enlarge image"
-          on:click={() => { open.value = true; }}
-        >
-          {/* zoom-in icon — same SVG as Variant A */}
-          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-            <circle cx="11" cy="11" r="8" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            <line x1="11" y1="8" x2="11" y2="14" />
-            <line x1="8" y1="11" x2="14" y2="11" />
-          </svg>
-        </button>
-      </figure>
-      <Show when={open}>
-        {() => (
-          <dialog
-            open
-            class="zd-lightbox"
-            on:click={() => { open.value = false; }}
-            aria-modal="true"
-            aria-label={alt}
-          >
-            <img src={src} alt={alt} />
-          </dialog>
-        )}
-      </Show>
+      <Island when="load">
+        <ImageLightbox label="Enlarged image" />
+      </Island>
     </>
   );
 }
 ```
 
-### サーバーラッパー
+```tsx title="components/image-lightbox.tsx"
+"use client";
 
-```tsx title="components/enlargeable-img.tsx (island variant)"
-import { Island } from "zfb";
-import ImageLightbox from "./image-lightbox";
+import { getScope, type Ref } from "@takazudo/zfb/zudo-react";
 
-type Props = {
-  src?: string;
-  alt?: string;
-  title?: string;
-  [key: string]: unknown;
-};
+export default function ImageLightbox({ label }: { label: string }) {
+  const dialog: Ref<HTMLDialogElement> = { current: null };
+  const holder: Ref<HTMLDivElement> = { current: null };
+  const scope = getScope();
 
-export default function EnlargeableImg({ src, alt, title }: Props) {
-  // opt-out: title="no-enlarge" → plain <img>, no island overhead
-  if (title === "no-enlarge") {
-    return <img src={src} alt={alt} title={title} />;
-  }
+  scope.onActivate(() => {
+    document.addEventListener("click", (event) => {
+      if (!(event.target instanceof Element)) return;
+      const button = event.target.closest(".zd-enlarge-btn");
+      const source = button?.closest(".zd-enlargeable")?.querySelector("img");
+      if (!source || !holder.current || !dialog.current) return;
+      const image = new Image();
+      image.src = source.currentSrc || source.src;
+      image.alt = source.alt;
+      if (source.hasAttribute("title")) image.title = source.title;
+      holder.current.replaceChildren(image);
+      dialog.current.showModal();
+    }, { signal: scope.abortSignal });
+  });
 
-  // Island serializes the child's own non-children props as data-props.
-  // `src` and `alt` are plain strings — they survive JSON serialization
-  // and arrive at the hydrated ImageLightbox intact.
   return (
-    <Island when="load">
-      <ImageLightbox src={src ?? ""} alt={alt ?? ""} />
-    </Island>
+    <dialog ref={dialog} class="zd-lightbox" aria-label={label}>
+      <form method="dialog"><button type="submit">Close</button></form>
+      <div ref={holder} />
+    </dialog>
   );
 }
 ```
 
-バリアント A とまったく同じようにマウントします。ルートごと、または `mdx-components.tsx` 経由のどちらでもかまいません。
+## 記事を描画する
 
-## 1 つの暗黙的な制約
+スキャナーが B の Island target に到達できるよう、ページから直接コントロールを import します。[MDX コンポーネントの map](../build-with-zfb/components-interactivity/mdx-components.mdx) はサーバー側に置きます。グローバル登録だけではスキャナーがたどれる経路になりません。本文の**後ろ**で、Markdown の段落の外にコントロールを 1 回だけ描画します。
 
-かつての組み込みは Markdown の AST 上で動作し、**ブロックレベルの画像**（`<img>` だけを含む独立した段落）と、インライン画像（文中の画像）を区別できました。`img` オーバーライドは、ブロックかインラインかにかかわらず、**すべて** の画像で発火します。MDX がコンポーネントを呼び出す時点で、その区別は失われているためです。インライン画像をスキップしたい場合は、それらの画像で執筆者が `title="no-enlarge"` を使ってください。`no-enlarge` オプトアウトがサポートされる仕組みであり、ブロックレベルの検出はユーザーランドから再現できません。
+```tsx title="pages/blog/[slug].tsx"
+import type {
+  EntryMeta, PathsContext, PreparedEntry, StaticPropsContext,
+} from "@takazudo/zfb/content";
+import EnlargeableImg from "../../components/enlargeable-img";
+import ZoomControls from "../../components/zoom-controls";
 
-## 関連項目
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("blog");
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
 
-- [MDX コンポーネント](../build-with-zfb/components-interactivity/mdx-components.mdx) — `components` prop、`defaultComponents`、そして `mdx-components.tsx` のグローバル規約です。
-- [Islands](../build-with-zfb/components-interactivity/islands.mdx) — `<Island>` ラッパー、ハイドレーション戦略、そして `"use client"` ディレクティブです。
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta };
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
+
+export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
+  return (
+    <html lang="en">
+      <head>
+        <meta charset="utf-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1" />
+        <title>{prepared.meta.id}</title>
+        <link rel="stylesheet" href="/zoom.css" />
+      </head>
+      <body>
+        <article>
+          <h1>{prepared.meta.id}</h1>
+          <prepared.Content components={{ img: EnlargeableImg }} />
+        </article>
+        <ZoomControls />
+      </body>
+    </html>
+  );
+}
+```
+
+全ページに適用するには、ルートの `mdx-components.tsx` で `"./components/enlargeable-img"` からコンポーネントを import し、default export に `img: EnlargeableImg` を追加します。`<prepared.Content />` を使い、ページから import する共通レイアウトにコントロールとスタイルシートを置きます。`zfb check`、`zfb build`、`zfb dev` を実行し、`content/blog/sunset.md` なら `/blog/sunset/` を開いてキーボードでボタンを操作してください。

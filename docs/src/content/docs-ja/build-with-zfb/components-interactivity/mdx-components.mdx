@@ -208,6 +208,8 @@ bare alias `zfb` を使います。この alias を使う場合は
 `jsxImportSource` を `zfb/zudo-react` に設定します。後続の移行例は
 公開 specifier を使います。
 
+bare alias を使う場合は、[TypeScript の宣言ファイル](../../api/define-config.mdx)（標準の `components/zfb-shim.d.ts`）を `tsconfig.json` の対象に含めてください。ビルド時の alias は TypeScript に自動では反映されません。
+
 ```tsx
 // components/counter.tsx
 "use client";
@@ -277,12 +279,14 @@ export const components = { NamedCounter: WrappedNamedCounter };
 スキャナーから固定ターゲットへ到達できるよう、map を到達可能な
 ページから import して entry renderer に渡します。
 
+ルートの `mdx-components.tsx` の自動登録はサーバーでの描画に適用されます。Island の検出にはページからの静的な import 経路も必要です。Island の `div` が段落内に入らないようにする例は[画像の拡大](../../recipes/enlargeable-images.mdx)を参照してください。 以下はページの抜粋です。
+
 ```tsx
 // pages/blog/[slug].tsx — getStaticProps で prepared = await ctx.content.prepare(post.ref)
-import defaultComponents from "../../mdx-components";
+import rootComponents from "../../mdx-components";
 import { components as pageComponents } from "../_mdx-components";
 
-<prepared.Content components={{ ...defaultComponents, ...pageComponents }} />
+<prepared.Content components={{ ...rootComponents, ...pageComponents }} />
 ```
 
 map の値は server-only です。map 自体はシリアライズせず、JSON 対応の
