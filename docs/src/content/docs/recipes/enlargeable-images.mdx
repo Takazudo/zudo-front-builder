@@ -78,6 +78,20 @@ article img {
   cursor: pointer;
 }
 
+.zd-lightbox {
+  margin: auto;
+  padding: 1rem;
+  border: none;
+  border-radius: 4px;
+}
+
+.zd-lightbox button {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid currentColor;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
 .zd-lightbox img {
   display: block;
   max-width: min(85vw, 100%);
@@ -102,6 +116,7 @@ for (const button of document.querySelectorAll(".zd-enlarge-btn")) {
 }
 
 document.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) return;
   const button = event.target.closest(".zd-enlarge-btn");
   const box = button?.closest(".zd-enlargeable");
   if (!box) return;
