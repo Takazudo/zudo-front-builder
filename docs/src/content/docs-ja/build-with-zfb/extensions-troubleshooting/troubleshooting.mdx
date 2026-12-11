@@ -145,6 +145,8 @@ error: could not resolve the latest prerelease tag from GitHub API (no prereleas
 
 現在の `@takazudo/zfb-darwin-arm64` と `@takazudo/zfb-darwin-x64` はオーナーの Mac でビルドしています。GitHub OIDC は npm への公開操作を認証しますが、npm provenance は成果物のビルドを証明するものです。そのため、ローカルでビルドした Darwin パッケージは provenance を付けずに正直に公開します。ZFB 側のローカル成果物の受け入れ判定とオーナーの承認は公開を許可しますが、利用者の pnpm ポリシーは変更しません。次の通常の Mac ローカルリリースでも Darwin の provenance は復活しません。パッケージが未公開なのではなく、pnpm がポリシーで `optionalDependency` を除外してもインストール自体は成功することがあります。optional dependencies の無効化・省略や不完全なインストールも原因になり得るため、ログを確認してください。
 
+現行の配布方式では、macOS 向け npm パッケージで `trustPolicy: no-downgrade` を使う構成はサポート対象外です。サポートしている方法は[スタンドアロンバイナリ](../../getting-started/installation.mdx#node-なしでインストール)です。ZFB は信頼設定を緩めることを求めません。以下の除外設定は利用者自身のポリシー判断です。
+
 [`trustPolicy: no-downgrade`](https://pnpm.io/settings/dependency-resolution#trustpolicy) は、選ばれたバージョンの証拠を以前に公開されたバージョンと比較します。継続する Mac ローカルビルドを明示的に受け入れる場合、`pnpm-workspace.yaml` の既存の `trustPolicyExclude` に Darwin の 2 名だけを**追加**し、ポリシーを維持してください。
 
 ```yaml

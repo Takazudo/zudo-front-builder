@@ -3,6 +3,23 @@
 This ledger applies the [canonical policy](../CLAUDE.md#moving-development-and-frozen-qualification).
 It is not release approval, a scheduler, or a replacement for source-bound receipts.
 
+## Observation — 2026-12-11 (remaining-issue cleanup)
+
+Starting `main`: `fa8ff595a2161cd49cbab0e3ad6862851a5d48aa`, merge of #5025. At the start there were 8 open issues and
+0 open PRs. This is a dated observation. Live status is in the sticky index
+[#1492](https://github.com/Takazudo/zudo-front-builder/issues/1492) and in each issue. Every section below is a
+dated historical record; its "held", "open" and "remaining" wording describes its own date.
+
+| Issue | Disposition on 2026-12-11 | Basis |
+| --- | --- | --- |
+| [#3357](https://github.com/Takazudo/zudo-front-builder/issues/3357) Cloudflare `cf` | Closed **completed**. | #5025 merged at `fa8ff595a`; #5024, #5026 and #5027 closed completed; the automatic docs (run 48733262702) and showcase (run 48733262782) production deploys succeeded. |
+| [#4490](https://github.com/Takazudo/zudo-front-builder/issues/4490) Rolldown external provenance | Closed **not planned**. | No supported use case reproduces the collision. **The metadata limitation is not fixed**; reopen on a real reproduction. |
+| [#4663](https://github.com/Takazudo/zudo-front-builder/issues/4663) translated nextest LEAK | Closed **not planned**. | Owner decision to stop investigating; no new experiment ran, and the historical LEAK lines remain unattributed. |
+| [#4687](https://github.com/Takazudo/zudo-front-builder/issues/4687) → [#4691](https://github.com/Takazudo/zudo-front-builder/issues/4691) tokenless releases | Closed after this batch merges. | Owner decision: the shared legacy npm token is left to expire naturally and is not tracked here. It is **not** recorded as revoked, and no account, secret or token operation ran. Codex Cloud initiation is no longer a completion criterion. The macOS + pnpm `trustPolicy: no-downgrade` restriction is documented on the installation pages (EN/JA) as unsupported, pointing to the standalone binary; the troubleshooting section states the same support position. |
+| [#4620](https://github.com/Takazudo/zudo-front-builder/issues/4620) WebKit form target | **Open.** | A native Mac run at `fa8ff595a` with WebKit 26.5 and Chromium 149.0.7827.55 under Playwright 1.61.0 still shows native WebKit navigating the iframe for GET and POST, while the router and Chromium go to the top level ([receipt](https://github.com/Takazudo/zudo-front-builder/issues/4620#issuecomment-7616527161)). |
+| [#4962](https://github.com/Takazudo/zudo-front-builder/issues/4962) Supervisor watch | **Open.** | The latest completed watch is still run 47613992573 (2026-12-06), whose red verdict is the triaged zudo-doc identity drift. No green watch has completed yet. |
+| [#1492](https://github.com/Takazudo/zudo-front-builder/issues/1492) | Open, permanent index. | — |
+
 ## Checkpoint — 2026-12-09 (dev-carry-followups epic #4999, integrated, CI observed)
 
 Development head: `base/dev-carry-followups` at `f61b9132b3254fe5ca88b616533c31960f7c7b83`, draft PR

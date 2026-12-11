@@ -120,6 +120,25 @@ Install `@takazudo/zfb` as a dev dependency in your project:
 
 </Tabs>
 
+<Note title="macOS with pnpm trustPolicy: no-downgrade is not supported">
+
+The macOS packages `@takazudo/zfb-darwin-arm64` and `@takazudo/zfb-darwin-x64`
+are built locally on macOS and published without npm provenance. Earlier
+versions of the same packages were published with provenance, so pnpm's
+`trustPolicy: no-downgrade` treats the current versions as a trust downgrade
+and can skip those optional dependencies. The install can still finish
+successfully, but `zfb` then fails to start on macOS with
+`platform binary not installed`. Depending on the pnpm version, the policy
+can instead stop the install with `ERR_PNPM_TRUST_DOWNGRADE`; see
+[Troubleshooting](../build-with-zfb/extensions-troubleshooting/troubleshooting.mdx#missing-darwin-binary-with-pnpm-trust-policy)
+for diagnosis.
+
+The current distribution does not support this combination on macOS. Keep
+your trust settings as they are and use the
+[standalone binary](#install-without-node) instead.
+
+</Note>
+
 ## Verify the install
 
 For a standalone installation, run `zfb --version` and `zfb --help`. For npm / pnpm, use the following command.

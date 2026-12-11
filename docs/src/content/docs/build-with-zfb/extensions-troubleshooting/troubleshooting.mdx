@@ -148,6 +148,8 @@ error: could not resolve the latest prerelease tag from GitHub API (no prereleas
 
 Current releases build `@takazudo/zfb-darwin-arm64` and `@takazudo/zfb-darwin-x64` on the owner's Mac. GitHub OIDC authenticates the npm publication, but npm provenance would attest the build of the artifact, so these locally built packages are published honestly **without** provenance. ZFB's local-artifact admission and owner acknowledgement permit the producer's release; neither changes a consumer's pnpm policy. A normal next owner-Mac release has the same evidence model. The Darwin packages are published; pnpm can instead omit an `optionalDependency` after a policy rejection and still return a successful install status. A missing package can also result from omitted or disabled optional dependencies or an incomplete installation, so check the install evidence before assigning a cause.
 
+The current distribution does not support `trustPolicy: no-downgrade` for the macOS npm packages; the supported route is the [standalone binary](../../getting-started/installation.mdx#install-without-node). ZFB does not ask you to relax your trust settings. The exclusion below is your own policy decision.
+
 With [`trustPolicy: no-downgrade`](https://pnpm.io/settings/dependency-resolution#trustpolicy), pnpm compares a selected version's evidence with earlier published versions. If you explicitly accept the ongoing local-Darwin model, retain that policy and add only the two carrier names to your **existing** `trustPolicyExclude` list in `pnpm-workspace.yaml`:
 
 ```yaml
