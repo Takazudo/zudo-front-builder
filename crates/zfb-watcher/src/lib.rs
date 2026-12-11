@@ -1005,6 +1005,8 @@ impl Watcher {
     /// Add exact-file watches using the existing deduplicated parent channel.
     /// Files may be absent; their parents must exist. Other recursive and broad
     /// dependency claims retain their delivery, including through retirement.
+    /// Returns newly watched parents and newly admitted paths under an
+    /// existing exact parent, for reconciliation after a dependency read.
     pub fn watch_exact_files<I, P>(&mut self, paths: I) -> Vec<PathBuf>
     where
         I: IntoIterator<Item = P>,
@@ -1044,6 +1046,14 @@ impl Watcher {
             {
                 let mut filter = lock_ignoring_poison(&self.recursive_dir_filter);
                 if exact {
+                    // An already-armed parent suppressed this file until now.
+                    // Reconcile just the new name, not the whole project.
+                    if filter.exact_file_parents.contains(parent)
+                        && !filter.exact_files.contains(path)
+                        && filter.suppresses(path, &self.watched_dependency_dirs)
+                    {
+                        newly_watched.push(path.to_path_buf());
+                    }
                     let already_broad = aliases.iter().any(|alias| {
                         self.watched_dependency_dirs.contains(alias)
                             && !filter.exact_file_parents.contains(alias)

@@ -250,7 +250,7 @@ fn unobserved_dependency_edits(
         .collect()
 }
 
-/// [`unobserved_dependency_edits`] limited to the directories a registration
+/// [`unobserved_dependency_edits`] limited to the directories or files a registration
 /// call just started watching: every other dependency was already covered,
 /// so its edits arrived as ordinary events.
 fn unobserved_edits_under(policy: &GranularityPolicy, newly_watched: &[PathBuf]) -> Vec<Change> {
@@ -7216,6 +7216,41 @@ mod tests {
             "the imported dist file must be offered to the parent-watch channel: {:?}",
             recorder.files
         );
+    }
+
+    #[tokio::test]
+    async fn newly_admitted_root_helper_reconciles_an_edit_before_registration() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let config = OrchestratorConfig::new(&root, vec![]);
+        let (mut watcher, _rx) = Watcher::start_with_options(
+            &root,
+            std::iter::empty::<&str>(),
+            std::iter::empty::<&Path>(),
+            watch_options_for(&config),
+        )
+        .unwrap();
+        let helper = root.join("Label.ts");
+        let since = std::time::SystemTime::now() - Duration::from_secs(60);
+        std::fs::write(&helper, "export const label = 'edited';").unwrap();
+        config
+            .policy
+            .raw_import_invalidation
+            .replace_ssr_module_deps_read_since(
+                [root.join("mdx-components.tsx"), helper.clone()],
+                since,
+            );
+        let registered =
+            register_dynamic_dependency_watches(&mut watcher, &root, &config.policy, &[]);
+        assert_eq!(registered, vec![helper.clone()]);
+        let changes = unobserved_edits_under(&config.policy, &registered);
+        assert_eq!(changes.len(), 1);
+        assert_eq!(changes[0].path, helper);
+        assert!(
+            register_dynamic_dependency_watches(&mut watcher, &root, &config.policy, &[])
+                .is_empty()
+        );
+        watcher.shutdown().await;
     }
 
     /// Issue #3162 — an SSR module dependency under an in-root directory that
