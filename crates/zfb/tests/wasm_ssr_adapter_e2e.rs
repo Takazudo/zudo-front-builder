@@ -18,7 +18,7 @@ use std::process::Command;
 
 use zfb_test_utils::zfb_binary;
 
-const EXPECTED_WRANGLER_VERSION: &str = "4.85.0";
+use zfb_toolchain_pins::EXPECTED_WRANGLER_VERSION;
 const SSG_WASM_VALUE: u8 = 17;
 const SSR_WASM_VALUE: u8 = 29;
 
