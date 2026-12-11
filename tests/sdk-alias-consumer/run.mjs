@@ -22,6 +22,7 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
+import { writeRecipes, verifyRecipes } from "./recipes.mjs";
 import { poll } from "./poll.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -337,11 +338,15 @@ export default function HomePage({ prepared }: { prepared: PreparedEntry | null 
   );
 }
 
-async function runFreshConsumer(consumer, zfbBinary, origin, probeEvidence) {
+async function checkAndBuild(consumer, zfbBinary) {
   const compiler = join(consumer, "node_modules/typescript/bin/tsc");
   await run(process.execPath, [compiler, "--noEmit"], { cwd: consumer, label: "consumer tsc" });
   await run(zfbBinary, ["check"], { cwd: consumer, label: "consumer zfb check" });
   await run(zfbBinary, ["build"], { cwd: consumer, label: "consumer zfb build" });
+}
+
+async function runFreshConsumer(consumer, zfbBinary, origin, probeEvidence) {
+  await checkAndBuild(consumer, zfbBinary);
   const port = Number(new URL(origin).port);
   const server = startDev(consumer, zfbBinary, port);
   try {
@@ -561,6 +566,32 @@ async function main() {
     });
     const origin = `http://127.0.0.1:${await freeLoopbackPort()}`;
     await runFreshConsumer(consumer, zfbBinary, origin, probeEvidence);
+    const recipes = join(tempRoot, "recipes");
+    await writeRecipes(REPO_ROOT, consumer, recipes, parseFencedBlocks);
+    await checkAndBuild(recipes, zfbBinary);
+    const port = await freeLoopbackPort();
+    const recipeOrigin = "http://127.0.0.1:" + port;
+    const server = startDev(recipes, zfbBinary, port);
+    try {
+      await pollWithEvidence(probeEvidence, "recipe dev readiness", async () => {
+        if (server.spawnError() || server.child.exitCode !== null) {
+          throw Object.assign(new Error(server.logs()), { fatal: true });
+        }
+        const { response, text } = await fetchText(recipeOrigin + "/blog/probe-md/");
+        return {
+          ok: response.ok && text.includes("zd-enlargeable"),
+          status: String(response.status),
+        };
+      });
+      const browser = await chromium.launch();
+      try {
+        await verifyRecipes(browser, recipeOrigin, recipes);
+      } finally {
+        await browser.close();
+      }
+    } finally {
+      await server.stop();
+    }
     outcome = "passed";
   } finally {
     try {

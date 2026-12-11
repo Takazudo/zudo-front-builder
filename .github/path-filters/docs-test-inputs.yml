@@ -2,6 +2,10 @@
 # still reads (#4372). Any change here keeps the full lane. Read from the PR's
 # base commit with paths-filter's default (`some`) quantifier.
 inputs:
-  # tests/sdk-alias-consumer/run.mjs (health.yml) builds this page's fenced
+  # tests/sdk-alias-consumer/run.mjs (health.yml) builds these fenced
   # tsx recipes in a packed consumer.
   - "docs/src/content/docs/build-with-zfb/components-interactivity/mdx-components.mdx"
+  - "docs/src/content/docs/recipes/admonitions.mdx"
+  - "docs/src/content/docs/recipes/enlargeable-images.mdx"
+  - "docs/src/content/docs-ja/recipes/admonitions.mdx"
+  - "docs/src/content/docs-ja/recipes/enlargeable-images.mdx"
