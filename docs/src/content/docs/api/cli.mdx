@@ -365,21 +365,11 @@ Static preview serves whatever `zfb build` emitted under the selected output dir
 
 </Note>
 
-When `zfb.config.json`'s `adapter` field names a supported adapter (e.g. `@takazudo/zfb-adapter-cloudflare`), `zfb preview` hands off to `wrangler dev` instead of zfb's own static server — the output directory selected from `--outdir` or config `outDir` then only pre-checks that the directory exists, since wrangler's own config controls what it actually serves. See [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
-
-Adapter preview runs a pre-flight `pnpm exec wrangler --version` check before handing off, treating zfb's tested baseline as the **minimum supported version**: an older wrangler aborts with upgrade guidance, while an equal or newer one proceeds (newer versions print an info line, or a warning on an untested major). Set `ZFB_SKIP_WRANGLER_VERSION_CHECK=1` only as a temporary escape hatch (e.g. if wrangler's version output format changes).
-
-<Caution title="Adapter mode: zfb serves nothing">
-
-Under adapter mode, `wrangler dev` serves the whole site — zfb never boots its own router, and no plugin host is spawned to check for `previewMiddleware` at all. `_redirects` still works there, but it's `wrangler`/Workers Static Assets honouring the file natively, not zfb's `_redirects` engine. A `previewMiddleware` registration has no wrangler equivalent and simply does not run under adapter-mode preview — if your project has plugins configured, `zfb preview` prints a one-time warning to that effect before handing off.
-
-</Caution>
+With the Cloudflare adapter, package the completed ZFB build with `pnpm exec zfb-adapter-cloudflare package --mode preview` before running `zfb preview`. It starts the Cloudflare adapter’s Workerd preview of `.cloudflare/output/v1/`, the same artifact layout consumed by `cf deploy --prebuilt`. Cloudflare owns `_redirects` in this mode. ZFB plugin preview middleware applies to static preview. See [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 
 ### Stopping an adapter-mode preview
 
-In an interactive terminal, zfb hands the terminal to `wrangler dev`, so Wrangler's hotkeys and Ctrl+C work as usual. When zfb receives SIGINT, SIGTERM, or SIGHUP, it forwards that signal to the entire `wrangler dev` process tree it started (pnpm → node → wrangler → workerd), which runs in its own process group. zfb waits up to 5 seconds for the tree to stop, then force-kills anything still running. This frees the preview `--port`.
-
-After a signal, zfb exits without an error banner using `128 + signal`: 130 for SIGINT, 143 for SIGTERM, or 129 for SIGHUP. If `wrangler dev` fails on its own, zfb instead reports `wrangler dev exited with status …` and exits with status 1.
+ZFB forwards SIGINT, SIGTERM and SIGHUP to the adapter’s preview process group and waits up to five seconds before killing processes that are still running.
 
 SIGKILL sent to zfb cannot be intercepted, so zfb cannot clean up the process tree in that case. A signal sent only to an outer wrapper that does not forward it, such as the PID of `pnpm exec zfb preview …`, never reaches zfb; scripts should stop the zfb process itself. Process-tree cleanup is not yet implemented on Windows.
 
@@ -598,7 +588,6 @@ The following environment variables affect `zfb` globally (not specific to one s
 | `ZFB_PLUGIN_HOOK_TIMEOUT` | `120` (seconds) | Maximum time (in seconds) any single plugin hook reply is awaited before the plugin host is force-killed and the build fails. Precedence: `pluginHookTimeoutSecs` in config > this env var > 120s built-in default. |
 | `ZFB_BUNDLER`, `ZFB_ROLLDOWN_PROTOTYPE` | unset | Removed. zfb always bundles natively with Rolldown and no longer ships or runs esbuild. Setting either variable, to any value, fails before a subcommand runs; unset it. `--help` and `--version` still print. `ZFB_ESBUILD_BIN` no longer exists and is ignored. |
 | `ZFB_DEBUG_SNAPSHOT` | unset | Set to `1` or `true` to log the content snapshot's entry count and serialized byte size to stderr during `zfb build`, for monitoring V8 memory pressure on large sites. See [Incremental Rebuild](../architecture/incremental-rebuild.mdx). |
-| `ZFB_SKIP_WRANGLER_VERSION_CHECK` | unset | Set to `1`, `true`, or `yes` to bypass the `zfb preview` adapter-mode wrangler minimum-version gate. Intended for temporary release-engineering use. |
 | `ZFB_SCRATCH_DIR` | unset | Scratch dir for `zfb dev`, `zfb build`, `zfb check`, and `zfb preview` when `--scratch-dir` is not passed. An empty or whitespace-only value counts as unset. See [Scratch dirs](#scratch-dirs). |
 
 <Note>

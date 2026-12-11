@@ -1,0 +1,20 @@
+{
+  "name": "zfb-cloudflare",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "zfb dev",
+    "build": "zfb build",
+    "package:cloudflare": "zfb-adapter-cloudflare package",
+    "preview": "zfb preview"
+  },
+  "dependencies": {
+    "@takazudo/zfb": "workspace:*",
+    "@takazudo/zfb-runtime": "workspace:*",
+    "@takazudo/zfb-adapter-cloudflare": "workspace:*"
+  },
+  "devDependencies": {
+    "cf": "1.1.0"
+  }
+}

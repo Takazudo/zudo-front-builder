@@ -7,7 +7,7 @@ sidebar_position: 7
 ## Choose a destination
 
 - **Static hosting** — upload the output of `zfb build` (default `dist/`) to a static host. Inspect the built output with `zfb preview`. For a subpath, configure `base`, rebuild, and verify links and assets at that prefix. The steps are on this page.
-- **Cloudflare Workers** — use the Cloudflare adapter and `prerender = false` for request-time routes. Node.js and Wrangler are required. With the adapter configured, preview delegates to Wrangler. See [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx).
+- **Cloudflare Workers** — use the Cloudflare adapter and `prerender = false` for request-time routes. Build the Cloudflare package and preview it locally with Workerd. Deploy the validated output with `cf`. See [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx).
 - **Local server** — see [Desktop deployment](./desktop-deployment.mdx) for an application that spawns the CLI.
 - **Library embedding** — see [Embed as library](./embed-as-library.mdx) for the host-controlled integration boundary and its limits.
 
@@ -42,9 +42,7 @@ Static `zfb preview` serves the output directory as written and does not strip `
 
 ## Request-time routes
 
-A page that must run on each request exports `prerender = false`. Set `adapter` to `"@takazudo/zfb-adapter-cloudflare"`. That build needs Node.js and Wrangler. When the adapter is configured, `zfb preview` hands off to `wrangler dev` instead of zfb's static server. The output directory is only checked to exist; Wrangler decides what it serves.
-
-Bindings, `wrangler.toml`, and the local edit loop are in [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx).
+Set `adapter` to `"@takazudo/zfb-adapter-cloudflare"` and export `prerender = false` on pages that run on each request. Build and package the Worker, then run `zfb preview` against that artifact. See [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx) for typed configuration and deployment.
 
 ## Desktop and Rust embedding
 

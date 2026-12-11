@@ -160,7 +160,7 @@ export default function Home() {
 - ページが返す通常の JSX と、`htmlPage()` の結果 (本文が JSX でも文字列でも) の両方に適用されます。
 - 省かれるのは追加される `<link rel="stylesheet">` と islands の `<script type="module">` だけです。ページ自身が書いた安定 URL (`/assets/styles.css`、`/assets/islands.js`、`clientScript("name")`) は引き続きハッシュ付き URL に書き換えられ、自分で書いたタグも残ります。
 - ページが islands を描画する場合は、islands のエントリーを自分で読み込む必要があります。例: `<script type="module" src="/assets/islands.js" />` (`base` を設定している場合はその前に付けます)。読み込まないと islands はハイドレートされません。
-- 本番のリクエスト時だけの設定です。プリレンダリング (SSG) されるページと `zfb dev` は独自のアセット処理を続け、この設定を無視します。そのため `zfb dev` ではこのページにもスタイルシートと islands のエントリーが付きます。無効にしたページは本番ビルド (`zfb build` の後に `zfb preview`) で確認してください。
+- 本番のリクエスト時だけの設定です。プリレンダリング (SSG) されるページと `zfb dev` は独自のアセット処理を続け、この設定を無視します。そのため `zfb dev` ではこのページにもスタイルシートと islands のエントリーが付きます。無効にしたページは本番ビルド （ビルド、パッケージ化、`zfb preview` の順） で確認してください。
 
 ### 変更されないもの
 
@@ -213,99 +213,51 @@ export const prerender = computeFlag();
 
 ## Cloudflare アダプターの設定
 
-アダプターをインストールし、`zfb.config.json` で名前を指定します:
+`zfb new my-site --template cloudflare` で始めるか、既存プロジェクトに Cloudflare アダプターと CLI を追加します。
 
 ```sh
-pnpm add -D @takazudo/zfb-adapter-cloudflare
+pnpm add -D @takazudo/zfb-adapter-cloudflare cf
 ```
 
-```jsonc
-{
-  "adapter": "@takazudo/zfb-adapter-cloudflare"
-}
+ZFB の設定に `"adapter": "@takazudo/zfb-adapter-cloudflare"` を指定し、ルートに `cloudflare.config.ts` を置きます。
+
+```ts
+import { bindings, defineConfig } from "cf/config";
+import * as entrypoint from "./dist/_worker.js" with { type: "cf-worker" };
+
+export default defineConfig({
+  worker: {
+    name: "my-site",
+    entrypoint,
+    compatibilityDate: "2024-12-01",
+    compatibilityFlags: ["nodejs_compat"],
+    env: { ASSETS: bindings.assets() },
+    assets: { notFoundHandling: "404-page", runWorkerFirst: false },
+  },
+});
 ```
 
-すると `zfb build` は `dist/` の下に次を生成します:
+`nodejs_compat` は Worker 内のリクエストコンテキストに必要です。`ASSETS` は静的ファイルを配信するバインディングです。`notFoundHandling` に `404-page` を指定すると、静的ファイルに一致しないリクエストが SSR に届きます。
 
-- すべての SSG ページの静的 HTML、
-- `_worker.js` + `_zfb_inner.mjs` — `prerender = false` のルートを配信する Worker エントリ（薄いラッパーと、バンドルされた SSR ルート）、そして
-- SSR バンドルがインポートする Wasm モジュールごとの `<name>-<hash>.wasm` ファイル（例: `index_bg-a1b2c3d4.wasm` — これはバンドラーの `[name]-[hash]` というアセット名の命名規則であり、zfb 固有の仕様ではありません）と `.assetsignore`。この ignore ファイルは `_worker.js`、`_zfb_inner.mjs`、生成された Wasm の basename をすべて列挙し、アセットのアップロードからそれらを除外します。これらは公開の静的ファイルではなく Worker のモジュールとしてデプロイされます（これがないと `/_worker.js` へのリクエストがそれをプレーンテキストとしてダウンロードさせてしまいます）。これはデプロイ用のパッケージングであってアクセス制御ではありません。シークレットはページモジュールではなく Worker のバインディングに置いてください。
+### Wrangler から移行する
 
-この `dist/` は **Static Assets を備えた Cloudflare Worker** として `wrangler deploy` でデプロイします。デプロイはプロジェクトルートの `wrangler.toml` が駆動し、`main` を `dist/_worker.js` に向け、`dist/` の残りを組み込みのアセットサーバーに委ねます。Worker が動的ルートを処理し、アセットサーバーがそれ以外のすべて — プロジェクトにあれば `public/_redirects` ファイルも含めて — を処理します。ルール構文については [静的アセット — `_redirects`](../styles-assets/static-assets.mdx#_redirects-—-リダイレクト／リライトルール) を参照してください。
+`pnpm exec cf migrate` でルートやバインディングを変換し、Worker のエントリを ZFB が生成する `dist/_worker.js` に向けます。旧 `wrangler.toml`、`wrangler.jsonc`、`wrangler.json` や生成された `wrangler.config.ts` は削除します。不要になった Wrangler のスクリプトと依存も取り除き、mode ごとのバインディングとドメインを確認してください。
 
-<Warning title="Cloudflare Pages のアドバンストモードは未検証">
-
-このアダプターは **Workers Static Assets** 上で検証されています。生成されるルート直下の `_worker.js` は Pages のアドバンストモードの慣習に従いますが、このアダプターについて Cloudflare Pages のアドバンストモードは検証されていません。専用のスモークテストが追加されるまで、サポートされたデプロイターゲットとして扱わないでください。
-
-</Warning>
-
-### `wrangler.toml`
-
-デプロイ設定はプロジェクトルートの `wrangler.toml` に置きます:
-
-```toml
-# wrangler.toml
-name = "my-site"
-main = "./dist/_worker.js"
-compatibility_date = "2024-12-01"
-compatibility_flags = ["nodejs_compat"]
-
-[assets]
-directory = "./dist"
-binding = "ASSETS" # Worker 自身がアセットを探れるようにする — 下記参照
-not_found_handling = "404-page"
-```
-
-- `main` は wrangler を、生成された Worker エントリに向けます。
-- `compatibility_date` は Workers ランタイムの挙動を固定します。
-- `compatibility_flags = ["nodejs_compat"]` は**必須**です。下の警告を参照してください。
-- `[assets] directory = "./dist"` は静的な出力を組み込みのアセットサーバーに委ねます。
-- `[assets] binding = "ASSETS"` は**推奨**です。これにより生成された `_worker.js` に `env.ASSETS` が公開され、SSR ルートへフォールスルーする前に GET/HEAD リクエストを自ら探ります（`worker-wrapper.mjs` の `canDelegateToAssets()` は、このバインディングが無いとプローブを no-op にします）。デフォルトの `run_worker_first = false` の下でもプラットフォーム自身のアセットルーターがほとんどのヒットをすでに配信しているのに、なぜこのプローブが重要なのかについては [Worker 上の SSR — 内側の `env.ASSETS` プローブはデッドコードではない](../../architecture/ssr-on-a-worker.mdx#ディスパッチフロー-内側の-env-assets-プローブはデッドコードではない) を参照してください。
-- `not_found_handling = "404-page"` は**推奨**です。マッチしなかったアセットパスは Worker にフォールスルーし、Worker が `pages/404.tsx` と、あらゆる動的な `prerender = false` ルートを配信します。
-
-<Warning title="`not_found_handling = 'single-page-application'` を設定しないこと">
-
-`single-page-application` は、あらゆる未解決のパスに対して、**Worker がリクエストを見る前に**アセットサーバーが `index.html` を返すようにします。これは `pages/api/*.tsx` のような動的ルートを黙って壊します。未解決のパスが Worker に届くよう `404-page` を使ってください。
-
-</Warning>
+`zfb build` の出力をアダプターで `.cloudflare/output/v1` にパッケージ化します。Worker の非公開モジュールは `bundle/`、公開ファイルは `assets/` に入ります。CI のジョブ間では v1 ディレクトリ全体を渡します。
 
 ### スタイル付き 404 と、ルート自身が返す 404
 
-`not_found_handling = "404-page"` と `[assets] binding = "ASSETS"` を両方設定していると、マッチしなかったパスはクライアントに届く前に 2 種類の異なる 404 レスポンスを生み出しえます — アセット層のスタイル付き `dist/404.html`（`pages/404.tsx` からビルドされたもの）と、内側の Worker が同じミスに対して返すものです。`_worker.js` は次の固定された優先順位でどちらかを選びます:
+`notFoundHandling: "404-page"` と `env.ASSETS` を両方設定していると、マッチしなかったパスはクライアントに届く前に 2 種類の異なる 404 レスポンスを生み出しえます — アセット層のスタイル付き `dist/404.html`（`pages/404.tsx` からビルドされたもの）と、内側の Worker が同じミスに対して返すものです。`_worker.js` は次の固定された優先順位でどちらかを選びます:
 
 1. 内側の Worker が**非 404** を返す — 本当に動的なルートがマッチした — 場合、そのレスポンスが無条件で勝ちます。
 2. 内側の Worker**も**、フレームワークの汎用的な not-found ボディ（Hono のデフォルトの `text/plain` "404 Not Found"、または content-type のない素の 404）だけで 404 を返す場合 — **スタイル付きの `dist/404.html` が勝ち**、訪問者はプレーンテキストの代わりにデザインされたページを見ます。
 3. 内側の Worker が**それ以外の `content-type`** で 404 を返す場合 — そのレスポンスは意図的なものとみなされ、そのまま返されます。`text/html` の 404 は自分自身の not-found ページをレンダリングする `prerender = false` ルートであり、`application/json` の 404 は意図的な機械可読の API エラーです。
 
-自分で書いた `prerender = false` ルート（API エンドポイントなど）が独自の 404 を返す場合は、`content-type: application/json` を設定してください。素の `text/plain` の 404 はフレームワークのデフォルトと区別がつかず、スタイル付きページに道を譲ってしまいます。`not_found_handling = "none"` の下では、アセットの 404 はスタイル付きボディを持たないため、内側の Worker の 404 が常に表示されます。
+自分で書いた `prerender = false` ルート（API エンドポイントなど）が独自の 404 を返す場合は、`content-type: application/json` を設定してください。素の `text/plain` の 404 はフレームワークのデフォルトと区別がつかず、スタイル付きページに道を譲ってしまいます。`notFoundHandling: "none"` の下では、アセットの 404 はスタイル付きボディを持たないため、内側の Worker の 404 が常に表示されます。
 
 ### アセットより先に Worker を実行する（`run_worker_first`）
 
-このページのすべての例は、zfb のデフォルトである `run_worker_first = false` を前提にしています — プラットフォームのエッジアセットルーターが、`_worker.js` が実行される前にマッチする静的ファイルを配信します（全体のメンタルモデルは [Worker 上の SSR — ディスパッチフロー](../../architecture/ssr-on-a-worker.mdx#ディスパッチフロー) を参照してください）。`run_worker_first = true` を設定するとこれが反転し、プリレンダリング済みの静的ページへのヒットを含む**すべての**リクエストが最初に Worker に到達します:
-
-```toml
-[assets]
-directory = "./dist"
-binding = "ASSETS"
-run_worker_first = true
-```
-
-静的ファイルへのヒットも含め、すべてのリクエストで Worker の呼び出しコストが発生します。ただし、この設定だけでは**内側の SSR ルートを認証ゲートにはできません**。生成されたアダプターのラッパーは GET/HEAD で `env.ASSETS` を先に呼び、404 以外なら内側のルートアプリケーションを呼ぶ前に返します。そのため、既存の静的ページは SSR のクッキーチェックを通らずに配信されます。
-
-静的コンテンツを保護するには、Wrangler の `main` を**外側のカスタム Worker**に向け、アセットや生成された zfb Worker へ委譲する前にセッションを検証します。プラットフォームが先にそのゲートへ到達するよう `run_worker_first = true` を使い、ログインページや公開パスの例外はゲートで明示します。この構成は [password-gate レシピ](../../recipes/password-gate.mdx)を参照してください。SSR ハンドラーは自身の動的ルートを認証できますが、ラッパーが先に返した静的レスポンスは保護できません。
-
-<Warning title="compatibility_flags = ['nodejs_compat'] は必須">
-
-アダプターはリクエスト単位の `(env, ctx, request)` コンテキストを `AsyncLocalStorage`（`node:async_hooks` 由来）を通して引き回し、`getCloudflareContext()` がそこから読み取ります。Workerd はデフォルトでは `node:async_hooks` を公開しません。`wrangler.toml` でオプトインする必要があります:
-
-```toml
-# wrangler.toml
-compatibility_flags = ["nodejs_compat"]
-```
-
-このフラグがないと、Worker は `node:async_hooks` を欠落モジュールとして示すエラーとともに起動に失敗します。より深い仕組みについては [Worker 上の SSR（アダプターモード）](../../architecture/ssr-on-a-worker.mdx#getcloudflarecontext-のトリック) を参照してください。
-
-</Warning>
+型付き設定の `worker.assets.runWorkerFirst` を `true` にすると、静的ファイルへのアクセスにも Worker が実行されます。ラッパーは一致する `env.ASSETS` のレスポンスをルートハンドラーより先に返すことがあります。静的ファイルの認証を外側の Worker が担当する場合は、公式 Cloudflare Vite プラグインなどでその Worker を別途ビルドしてください。
 
 ## SSR ルートで Wasm をインポートする
 
@@ -352,39 +304,9 @@ import "@takazudo/zfb";
 
 ### 生成される Wasm レイアウト
 
-アダプターは bundle-relative な Wasm アセットを Worker エントリの隣へコピーし、`.assetsignore` に記録します。Resvg をインポートするビルドは次のようになります:
+アダプターは Wasm を成果物のマニフェストに記録し、`.cloudflare/output/v1/workers/default/bundle/` に配置します。Worker の相対 import からロードでき、公開アセットの URL では 404 になります。
 
-```text
-dist/
-  _worker.js
-  _zfb_inner.mjs
-  index_bg-a1b2c3d4.wasm
-  .assetsignore
-```
-
-```text
-/_worker.js
-/_zfb_inner.mjs
-/index_bg-a1b2c3d4.wasm
-```
-
-最後のブロックは `dist/.assetsignore` の該当部分です。Wasm ファイルは Worker モジュールであり、公開静的アセットではありません。各エントリは `/` で始まるため、`dist/` 直下のファイルだけに一致します。アダプターは既存の ignore ファイルの行をそのまま残し、その後ろにこれらのエントリを追加するので、先にあるルールより優先されます。
-
-### Wrangler のルールとサイズ制限
-
-zfb がテスト済みの Wrangler のベースラインは **`4.85.0`** で、`zfb preview` はこれを **最小サポートバージョン** として強制します。それより古い Wrangler はアップグレード案内とともに中断しますが、同じかそれより新しいものは続行します（新しいバージョンでは情報行を、未テストのメジャーバージョンでは警告を出力します）。プロジェクトの lockfile にあるバージョン（たとえば `pnpm exec wrangler` 経由）を使ってください。
-
-標準の経路にはカスタムの `[[rules]]` ブロックは不要です。Wrangler のデフォルトモジュールルールは、`main` をバンドルする間にインポートした `.wasm` ファイルを `CompiledWasm` として分類します。カスタムルールはデフォルトをグローバルに置き換えません。重要な例外は、同じ型で fallthrough しない `CompiledWasm` ルールです。そのルールはデフォルトの Wasm ルールを抑制するため、マッチング動作が意図的なときだけ追加してください。
-
-コンパイル済み Wasm は圧縮後の Worker パッケージ制限に含まれます。**Workers Free は 3 MiB、Workers Paid は 10 MiB** です。gzip サイズは `wrangler deploy --dry-run` で確認してください。画像レンダラーなどの Wasm 依存がそのパッケージを超える場合は、zfb Worker をこれ以上大きくするのではなく、別の Worker に移し、service binding を通して呼び出します:
-
-```toml
-[[services]]
-binding = "OG_IMAGE"
-service = "og-image"
-```
-
-その後 SSR ハンドラーは `env.OG_IMAGE.fetch(...)` を呼び出せます。重い Wasm モジュールは専用 Worker に置かれます。
+本番 mode でパッケージ化し、`pnpm exec cf deploy --prebuilt --mode production --dry-run` で圧縮後のサイズを確認できます。
 
 ## SSR ハンドラから Worker の `env` を読む
 
@@ -437,7 +359,7 @@ async function purgeProducts() {
 
 <Warning title="SSR リクエストの内部でのみ呼び出すこと">
 
-`getCloudflareContext()` は Worker のリクエストスコープの外で呼ばれると例外を投げます。たとえばビルド時 SSG 中、そして **`zfb dev` 下**です。`zfb dev` は SSR のレンダリングコードそのものは実行しますが、Cloudflare のリクエストスコープを確立することはないため、この呼び出しはそこでも例外になります。実際に機能するリクエストスコープが得られるループについては、後述の [ローカル開発](#ローカル開発) を参照してください。これは設計どおりです。バインディングを必要とするルートは**必ず** `prerender = false` をエクスポートし、そのバインディングに実際に到達するには `wrangler dev` / `zfb preview` の下で動かす必要があります。ルートを両方のモードで動かしたい場合は、エラーをキャッチして分岐してください。
+`getCloudflareContext()` は Worker のリクエストスコープの外で呼ばれると例外を投げます。たとえばビルド時 SSG 中、そして **`zfb dev` 下**です。`zfb dev` は SSR のレンダリングコードそのものは実行しますが、Cloudflare のリクエストスコープを確立することはないため、この呼び出しはそこでも例外になります。実際に機能するリクエストスコープが得られるループについては、後述の [ローカル開発](#ローカル開発) を参照してください。これは設計どおりです。バインディングを必要とするルートは**必ず** `prerender = false` をエクスポートし、そのバインディングに実際に到達するには `zfb preview` の下で動かす必要があります。ルートを両方のモードで動かしたい場合は、エラーをキャッチして分岐してください。
 
 </Warning>
 
@@ -494,42 +416,7 @@ await env.DB
 
 ## D1 バインディングの配線
 
-D1 は同じ `wrangler.toml` を通して Worker にバインドされます。バインディングの**名前**（下記の `DB`）が、`env` で読むプロパティになります:
-
-```toml
-# wrangler.toml — add alongside the [assets] block above
-[[d1_databases]]
-binding = "DB"               # → env.DB inside the Worker
-database_name = "webshop"
-database_id = "<uuid>"       # printed by `wrangler d1 create`
-```
-
-エンドツーエンドのライフサイクル:
-
-1. **データベースを作成する** — `wrangler d1 create webshop`。これが `database_id` を出力します。`wrangler.toml` に貼り付けてください。
-2. **マイグレーションを書く** — `.sql` ファイルを `migrations/`（wrangler のデフォルト）の下に置きます。各マイグレーションは素の SQL（`CREATE TABLE` など）です。
-3. **マイグレーションを適用する** — `wrangler d1 migrations apply webshop`（ローカルの開発用データベースには `--local`、デプロイ済みのものには `--remote` を追加）。
-4. **デプロイする** — `zfb build` を実行し、`wrangler deploy` で `dist/` を Static Assets を備えた Worker として出荷します。
-
-**プレビューと本番**を分ける場合は、名前付き環境の下にバインディングを宣言し、それぞれが独自のデータベースを持つようにします:
-
-```toml
-[[d1_databases]]
-binding = "DB"
-database_name = "webshop"
-database_id = "<production-uuid>"
-
-[[env.preview.d1_databases]]
-binding = "DB"
-database_name = "webshop-preview"
-database_id = "<preview-uuid>"
-```
-
-<Note title="名前付き環境は別々の Worker">
-
-Workers では、`[env.preview]` のような名前付き環境は**別個の Worker** としてデプロイされます。`wrangler deploy --env preview` は、独自のバインディングと独自の URL を持つ `my-site-preview` Worker を出荷します。これはブランチ上の Cloudflare Pages のプレビュー*デプロイ*とは異なります。セマンティクスが異なり、より詳しい話はここでは対象外です。
-
-</Note>
+`cloudflare.config.ts` の `worker.env.DB` に `bindings.d1({ id: "<database-id>" })` を指定します。関数形式の設定で `mode` を参照すると、preview と本番に別のデータベースを割り当てられます。作成とマイグレーションは [Cloudflare D1](https://developers.cloudflare.com/d1/) を参照してください。
 
 ## KV ネームスペース（`env.MY_KV`）を読む
 
@@ -563,182 +450,23 @@ await env.MY_KV.put("greeting", "hello from KV");
 
 ## KV バインディングの配線
 
-D1 と同様、KV ネームスペースも `wrangler.toml` を通してバインドされます。バインディングの**名前**（下記の `MY_KV`）が、`env` で読むプロパティになります:
-
-```toml
-# wrangler.toml — add alongside the [assets] block above
-[[kv_namespaces]]
-binding = "MY_KV"   # → env.MY_KV inside the Worker
-id = "<namespace-id>" # printed by `wrangler kv namespace create`
-```
-
-1. **ネームスペースを作成する** — `wrangler kv namespace create MY_KV`。これが `id` を出力します。`wrangler.toml` に貼り付けてください。
-2. **読み書きする** — 上記のように `env.MY_KV.get(...)` / `.put(...)` を使います。
-3. **デプロイする** — `zfb build` を実行し、`wrangler deploy` します。
-
-R2 バケット、Workers AI、Durable Objects、service binding など、宣言するバインディングも同じ方法で扱います。`wrangler.toml` で宣言し、`Env` に型を追加し、`getCloudflareContext().env` から読み取ります。
-
-**Cache API はランタイムのグローバル**であり、Wrangler で宣言する `Env` バインディングではありません。
-Worker 内で、デフォルトのキャッシュには `caches.default`、名前付きのキャッシュには
-`await caches.open("name")` を使います。Cloudflare の [Cache API リファレンス](https://developers.cloudflare.com/workers/runtime-apis/cache/)
-と [Workers Cache レシピ](../../recipes/workers-cache.mdx)を参照してください。
-[サンプル](../../recipes/examples.mdx)には KV・Workers AI・リバースプロキシのレシピもあります。
+`worker.env.MY_KV` に `bindings.kv({ id: "<namespace-id>" })` を指定します。他のリソースも `cf/config` の対応する型付きヘルパーで宣言します。[Workers Cache のレシピ](../../recipes/workers-cache.mdx)では Cache API を説明しています。
 
 ## ローカル開発
 
-<Tip title="動作するエンドツーエンドの実例">
-
-[`zfb-example-webshop`](https://github.com/Takazudo/zfb-example-webshop)
-のデモは、まさにこのレシピを配線して動かしたものです。その `dev:cf` の
-package.json スクリプトと README の「ローカル開発」セクションは、以下で説明する
-2 プロセスのループそのものです。スニペットを断片的にコピーするより全体が組み上がった
-状態を見たい場合は、これをクローンしてください。（このデモはクライアント JS を一切
-出力しませんが、それはショップ自身の設計上の選択であって zfb の制限ではありません。
-ブラウザ JS が必要な場合、zfb は `clientScript()` 経由の `.client.*` クライアント
-スクリプトをサポートしています。）
-
-</Tip>
-
-アプリをローカルで動かす方法は 2 つあり、それぞれ異なる問いに答えます:
-
-- **`zfb dev`** — 高速なページ作成ループ。`prerender = false` のルートの SSR
-  **レンダリングコード**を埋め込みの V8 アイソレートを通して動かします（上記の
-  [`prerender = false` の dev と本番の同等性](#prerender-false-の-dev-と本番の同等性)
-  を参照）。ただし **Worker バインディングは一切公開しません**。`zfb dev` 下の SSR
-  ルートで `getCloudflareContext<Env>()` を呼び出すと、Cloudflare request scope がないため
-  例外を投げます。そのため `env.DB`（または他のバインディング）を読むルートはここでは動作しません。
-  バインディングに**触れない**ルートのレイアウト、スタイリング、ルーティングの反復作業に
-  使ってください。
-- **`wrangler dev`** — バインディングをリアルに再現するループ。ビルドされた
-  `_worker.js` を**ローカル**の D1 データベース（`.wrangler/` 下の SQLite ファイル）に
-  対して動かし、実際の `compatibility_flags` を反映し、本物のバインディングのバグを
-  表面化します。Worker エントリとアセットディレクトリは `wrangler.toml`（`main` +
-  `[assets]`）から発見するため、位置引数の `dist/` はありません。`env` を読む SSR
-  ルートの作業をするときはこちらを使ってください。（`zfb preview` はこの同じ受け渡しを
-  ラップします。いくつかの事前チェックを実行してから `wrangler dev` を exec します。）
-
-このセクションの残りはバインディングをリアルに再現するループについて説明します。
-
-### 初回セットアップ
-
-ローカルの SQLite データベースに D1 マイグレーションを適用します（冪等 — 再実行しても
-安全です）:
+ページやアセットの編集には `zfb dev` を使います。実際の Worker バインディングと配備物を確認するには、ビルドしてパッケージ化し、`zfb preview` で Workerd を起動します。
 
 ```sh
-wrangler d1 migrations apply webshop --local
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview --host 127.0.0.1 --port 4321
 ```
 
-`webshop` 引数は `wrangler.toml` の `database_name` と対応しています。存在しない場合は
-`.wrangler/state/v3/d1/...` が作成されます。
-
-### 編集→反映のループ
-
-2 つのプロセスを並べて動かします: `wrangler dev`（`main` エントリまたは `dist/` 下の
-アセットが変更されると自動リロード）と、ソースファイルを編集するたびに `zfb build` を
-再実行するウォッチャーです。最もきれいな方法は `devDependencies` の `concurrently` +
-`chokidar-cli` を使うことです:
+パッケージ化時に指定 mode の設定が評価されます。この工程ではアップロードも Worker の再コンパイルも行いません。編集後はビルドとパッケージ化をやり直して preview を再起動します。本番用の成果物は production mode で分けます。
 
 ```sh
-pnpm add -D concurrently chokidar-cli
+pnpm exec zfb-adapter-cloudflare package --mode production
+pnpm exec cf deploy --prebuilt --mode production --dry-run
 ```
 
-次に `dev:cf` スクリプトを `package.json` に追加します（ウォッチのグロブはプロジェクトの
-レイアウトに合わせて調整してください）:
-
-```json
-{
-  "scripts": {
-    "dev:cf:setup": "wrangler d1 migrations apply webshop --local && pnpm build",
-    "dev:cf": "pnpm dev:cf:setup && concurrently --names 'wrangler,watch' --kill-others 'wrangler dev --port 8788' \"chokidar 'pages/**/*.tsx' 'components/**/*.tsx' 'layouts/**/*.tsx' 'lib/**/*.ts' 'styles/**/*.css' --command 'pnpm build' --initial false --debounce 200\""
-  }
-}
-```
-
-次を実行します:
-
-```sh
-pnpm dev:cf
-```
-
-TSX または CSS ソースファイルを編集すると、おおよそ 1〜2 秒でブラウザに変更が反映されます。
-ウォッチャーが 200 ms デバウンスし、`pnpm build` が `dist/` を再出力し、
-`wrangler dev` が `_zfb_inner.mjs` の内容の変更に気づいて Worker を自動リロード
-します。Ctrl-C で両プロセスがきれいに終了します。
-
-<Warning title="`pnpm dev` と `pnpm dev:cf` を同時に実行しないこと">
-
-`zfb dev` の `predev` ステップ（`rm -rf dist .zfb .zfb-build`）は、`wrangler dev`
-が現在配信中の `dist/` ディレクトリを消去します。wrangler プロセスは、その後のリビルドが
-リロードをトリガーしなくなる劣化状態に入る可能性があります。一度に一つのループを選んで
-ください。誤って両方を実行してしまった場合は、すべてを停止し、`pnpm build` を再実行して
-から `pnpm dev:cf` を再起動してください。
-
-</Warning>
-
-### トラブルシューティング
-
-**ポート 8788 で `Address already in use`。** 別の `wrangler dev` がまだ動いて
-います。`lsof -ti TCP:8788 -sTCP:LISTEN | xargs kill` で終了させるか、wrangler の
-呼び出しに `--port 8789` を渡してください。`-sTCP:LISTEN` フィルタが重要です。素の
-`lsof -ti TCP:8788` は接続中のブラウザ／クライアントの PID も返すため、これがないと
-`xargs kill` が無関係なアプリを巻き添えにする可能性があります。
-
-**`zfb preview` が "adapter mode requires a wrangler config" で中断する。**
-アダプターモードでは `zfb preview` は `wrangler dev` に処理を引き渡し、`wrangler dev`
-は Worker エントリとアセットディレクトリをすべて自身の設定から発見します。そのため zfb
-は設定ファイルの存在を事前チェックし、見つからないときは明確なエラーで中断します:
-
-```
-preview: adapter mode requires a wrangler config at the project root
-(wrangler.toml | wrangler.jsonc | wrangler.json), but none was found in <dir>.
-
-Minimal example (wrangler.toml):
-
-main = "./dist/_worker.js"
-compatibility_date = "2024-12-01"
-compatibility_flags = ["nodejs_compat"]
-
-[assets]
-directory = "./dist"
-```
-
-[`wrangler.toml`](#cloudflare-アダプターの設定-wrangler-toml) で示した `wrangler.toml` を作成して再実行してください。
-
-**Worker が `node:async_hooks` を名指しするエラーで起動に失敗する。** `wrangler.toml`
-に `compatibility_flags = ["nodejs_compat"]` がありません。アダプターは
-`node:async_hooks` をトップレベルでインポートするため、このフラグがないと Worker は
-そもそも起動しません。バインディングが欠けた状態でページを配信するのではなく、起動
-自体に失敗します。このページの前にある **"compatibility_flags = ['nodejs_compat'] は
-必須"** の警告を参照してください。このフラグはアダプターが `env` を SSR ルートに
-引き渡すための必須条件であり、任意のオプトインではありません。
-
-**ページは表示されるが `env.DB` が undefined。** Worker は起動しています（つまり
-`nodejs_compat` は設定済みです）が、D1 バインディングがそこに届いていません。
-`wrangler dev` は Worker エントリとそのバインディングの両方を `wrangler.toml`（`main`、
-`[assets]`、`[[d1_databases]]`）から解決するため、そこのバインディング名
-（`binding = "DB"`）が `env` で読むプロパティと一致していること、そしてそのバインディングを
-宣言する `wrangler.toml` のあるプロジェクトルートから `wrangler dev` を起動したことを
-確認してください。
-
-**編集後もブラウザに古いコンテンツが表示される。** 通常、直前の `pnpm build` が失敗して
-います。`concurrently` の出力内の `[watch]` ストリームでビルドエラーを確認してください。
-wrangler のリロードは `dist/` が実際に更新されたときにのみ発火します。
-
-**カート / D1 データが消えた。** ローカルの SQLite DB は `.wrangler/state/v3/d1/...` 下に
-存在し、**リビルドをまたいで永続します**。`.wrangler/` を削除した場合、別の作業
-ディレクトリに切り替えた場合、または `wrangler.toml` の `database_name` を変更した場合に
-リセットされます。それらの後に `wrangler d1 migrations apply webshop --local` を再実行
-して新鮮なスキーマを取得してください。
-
-<Tip title="なぜ 1 つではなく 2 つのプロセスなのか">
-
-`zfb build` は（小さなプロジェクトではサブ秒で）十分に高速なため、ユーザーランドの
-ウォッチャーを通じて保存のたびに実行することは、組み込みの `--watch` モードと区別が
-つきません。2 プロセスのレシピは、wrangler の Worker リロードの動作を、再実装不要な
-ブラックボックスとして保持します。
-
-</Tip>
-
-[als]: https://nodejs.org/api/async_context.html
-[d1]: https://developers.cloudflare.com/d1/
-[kv]: https://developers.cloudflare.com/kv/
+確認後、同じ成果物を `pnpm exec cf deploy --prebuilt --mode production` でデプロイできます。CI で別途検証した preview mode の成果物は、`cf workers versions create --prebuilt --mode preview --preview-alias <alias>` で公開できます。

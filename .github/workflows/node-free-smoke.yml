@@ -664,9 +664,53 @@ jobs:
   # this is an ALERTING GUARD,
   # not a gate: it runs post-merge, so it can only detect a bad deploy, never
   # prevent one.
+  showcase-package:
+    name: Package and validate showcase Build Output
+    needs: scaffold-e2e
+    if: ${{ needs.scaffold-e2e.result == 'success' && (github.event_name == 'pull_request' || github.ref == 'refs/heads/main') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - name: Install showcase tools
+        run: pnpm install --frozen-lockfile --filter zudo-front-builder...
+      - name: Download showcase dist
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: create-zfb-showcase-dist
+          path: create-zfb-showcase/dist/
+      - name: Validate emitted HTML (html-validate)
+        working-directory: create-zfb-showcase
+        run: ../node_modules/.bin/html-validate "dist/**/*.html"
+      - name: Assert the scaffold emitted a 404 page
+        run: test -f create-zfb-showcase/dist/404.html
+      - name: Inject the showcase banner
+        env:
+          SHOWCASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/showcase-inject-banner.mjs create-zfb-showcase/dist "$SHOWCASE_SHA"
+      - name: Package and dry-run without credentials
+        working-directory: create-zfb-showcase
+        env:
+          CLOUD_MODE: ${{ github.event_name == 'pull_request' && 'preview' || 'production' }}
+        run: |
+          ../node_modules/.bin/zfb-adapter-cloudflare package --assets-only --mode "$CLOUD_MODE"
+          ../node_modules/.bin/cf deploy --prebuilt --mode "$CLOUD_MODE" --dry-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: create-zfb-showcase-build-output
+          path: create-zfb-showcase/.cloudflare/output/v1/
+          retention-days: 1
+          include-hidden-files: true
+          if-no-files-found: error
+
   showcase-deploy:
     name: Showcase deploy (create-zfb, production)
-    needs: scaffold-e2e
+    needs: showcase-package
     # The explicit ref test is load-bearing: this workflow's `push:` also
     # fires on `base/**`, so a bare "is this a push?" condition would deploy
     # every epic base branch to production.
@@ -711,49 +755,18 @@ jobs:
             exit 1
           fi
 
-      - name: Download showcase dist
+      - name: Download validated showcase Build Output
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: create-zfb-showcase-dist
-          path: create-zfb-showcase/dist/
+          name: create-zfb-showcase-build-output
+          path: create-zfb-showcase/.cloudflare/output/v1/
 
-      # Validate BEFORE injecting the banner, never after: this is the L3
-      # build-output signal and it must judge zfb's own emitted HTML, not the
-      # markup CI splices in. Reversed, a banner bug would read as a template
-      # regression and vice versa.
-      #
-      # The root package owns an exact html-validate pin and the frozen install
-      # above supplies this binary. Keep the actual process cwd at the
-      # generated showcase so its glob is evaluated against that site.
-      - name: Validate emitted HTML (html-validate)
-        working-directory: create-zfb-showcase
-        run: ../node_modules/.bin/html-validate "dist/**/*.html"
-
-      # not_found_handling = "404-page" in wrangler.toml silently degrades to
-      # a plain 404 if the template ever loses pages/404.tsx. Fail loudly here
-      # instead of shipping a subtly worse site.
-      - name: Assert the scaffold emitted a 404 page
-        run: |
-          if [ ! -f create-zfb-showcase/dist/404.html ]; then
-            echo "::error::create-zfb-showcase/dist/404.html is missing — not_found_handling=\"404-page\" would silently degrade. Did basic-blog lose pages/404.tsx?"
-            exit 1
-          fi
-
-      - name: Inject the showcase banner
-        run: node scripts/showcase-inject-banner.mjs create-zfb-showcase/dist "${{ github.sha }}"
-
-      # Run the root lockfile-installed binary directly. Do not construct an
-      # executable package specifier from PR-editable data beside secrets.
-      # docs/scripts/check-wrangler-pin.mjs keeps a literal trusted version
-      # expectation and checks the root/docs manifests and lock importers.
-      # The working directory is load-bearing: Wrangler must discover this
-      # generated site's config and assets, not the workspace root.
       - name: Deploy worker
         working-directory: create-zfb-showcase
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: ../node_modules/.bin/wrangler deploy
+        run: ../node_modules/.bin/cf deploy --prebuilt --mode production
 
       - name: Enable workers.dev subdomain (idempotent)
         continue-on-error: true
@@ -854,7 +867,7 @@ jobs:
   # uploaded as a preview version rather than deployed. NOT a required check.
   showcase-preview:
     name: Showcase preview (create-zfb, PR)
-    needs: scaffold-e2e
+    needs: showcase-package
     # Fork PRs carry neither secrets nor a writable token, so skip cleanly
     # rather than reddening an external contributor's PR. The dependabot
     # clause is separate and not redundant: a dependabot PR is branch-based
@@ -900,24 +913,16 @@ jobs:
       - name: Install showcase tools
         run: pnpm install --frozen-lockfile --filter zudo-front-builder
 
-      - name: Download showcase dist
+      - name: Download validated showcase Build Output
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: create-zfb-showcase-dist
-          path: create-zfb-showcase/dist/
-
-      # Validate before injecting — same reasoning as the production job.
-      - name: Validate emitted HTML (html-validate)
-        working-directory: create-zfb-showcase
-        run: ../node_modules/.bin/html-validate "dist/**/*.html"
-
-      - name: Inject the showcase banner
-        run: node scripts/showcase-inject-banner.mjs create-zfb-showcase/dist "${{ github.event.pull_request.head.sha }}"
+          name: create-zfb-showcase-build-output
+          path: create-zfb-showcase/.cloudflare/output/v1/
 
       - name: Upload preview version
         id: preview
         working-directory: create-zfb-showcase
-        # Tolerant by design: `versions upload --preview-alias` requires the
+        # Tolerant by design: `cf workers versions create --preview-alias` requires the
         # `zfb-showcase` worker to already exist (created by the first
         # production deploy on merge to main) and the workers.dev subdomain to
         # be enabled. Before that, the upload legitimately fails — a cold
@@ -936,12 +941,12 @@ jobs:
           fi
           PREVIEW_ALIAS="pr-${PR_NUMBER}"
           set +e
-          UPLOAD_OUTPUT=$(../node_modules/.bin/wrangler versions upload \
+          UPLOAD_OUTPUT=$(../node_modules/.bin/cf workers versions create --prebuilt --mode preview \
             --preview-alias "$PREVIEW_ALIAS" 2>&1)
           STATUS=$?
           set -e
           echo "$UPLOAD_OUTPUT"
-          PREVIEW_URL=$(echo "$UPLOAD_OUTPUT" | grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev[^ ]*' | head -1)
+          PREVIEW_URL=$(echo "$UPLOAD_OUTPUT" | grep -oE 'https://[a-zA-Z0-9._-]+\.workers\.dev[^ ]*' | head -1 || true)
           if [ "$STATUS" -eq 0 ] && [ -n "$PREVIEW_URL" ]; then
             echo "preview_url=${PREVIEW_URL}" >> "$GITHUB_OUTPUT"
             echo "ok=true" >> "$GITHUB_OUTPUT"

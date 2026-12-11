@@ -44,7 +44,7 @@ export const prerender = false; // opt out of build-time SSG
 
 interface Env {
   ANTHROPIC_API_KEY: string;
-  DB: D1Database; // a `wrangler.toml` D1 binding named "DB"
+  DB: D1Database; // a `cloudflare.config.ts` D1 binding named "DB"
 }
 
 export default async function Products() {
@@ -58,15 +58,7 @@ export default async function Products() {
 }
 ```
 
-See the [SSR and Cloudflare Bindings guide][ssr-guide] for the full D1
-lifecycle (`wrangler d1 create`, migrations, preview-vs-prod).
-
-`getCloudflareContext()` only works when a real Cloudflare request scope
-exists. `pnpm dev` (`zfb dev`) does not provide one — it runs the SSR
-render code but exposes no bindings, so the call above throws there. Use
-`wrangler dev` (or `zfb preview`, which wraps it) instead; see
-[Local development][ssr-guide-local-dev] in the same guide for the
-two-loop setup.
+The [SSR and Cloudflare Bindings guide][ssr-guide] covers the typed D1 binding and separate preview and production modes. Use `zfb dev` for page editing and `zfb preview` after building and packaging when you need Worker bindings.
 
 [ssr-guide]: https://zfb.zudolab.dev/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings/
 [ssr-guide-local-dev]: https://zfb.zudolab.dev/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings/#local-development
@@ -82,63 +74,24 @@ two-loop setup.
    zfb-specific scheme), and `dist/.assetsignore` (see below) — ready
    for Workers Static Assets.
 
-## `wrangler.toml`
+## Package, preview and deploy
 
-```toml
-name = "my-site"
-main = "./dist/_worker.js"
-compatibility_date = "2024-09-23"
-compatibility_flags = ["nodejs_compat"]
-
-[assets]
-directory = "./dist"
-binding = "ASSETS" # optional — lets the Worker probe assets itself
-not_found_handling = "404-page"
-```
-
-- `compatibility_flags = ["nodejs_compat"]` is **required**. The wrapper
-  imports `node:async_hooks` to thread `(env, ctx)` into your route
-  handlers; without this flag the Worker fails at runtime with
-  `No such module "node:async_hooks"`.
-- `not_found_handling = "404-page"` is recommended. With it, an
-  unmatched path makes the asset layer serve your styled `dist/404.html`
-  (built from `pages/404.tsx`) with a `404` status. The `_worker.js`
-  wrapper still probes the inner Worker for genuinely dynamic
-  `prerender = false` routes, but its **404 precedence** is:
-  - inner returns a non-404 (a real dynamic route) → the inner response
-    wins;
-  - inner also 404s with only the framework default body (Hono's default
-    `text/plain` "404 Not Found", or a bare 404 with no content-type) →
-    the **styled `404.html` wins**, so visitors see your designed 404 page
-    instead of plain text;
-  - inner 404s with any other content-type → that **deliberate response is
-    preserved** and the styled page does not stomp it: a `text/html` 404 is
-    a rendered custom not-found page (e.g. a `prerender = false` route
-    SSRing its own 404), and an `application/json` 404 is an intentional
-    API error.
-
-  A bare `text/plain` API 404 is indistinguishable from the framework
-  default and yields to the styled page — use `application/json` for API
-  errors you want preserved.
-
-  Under `not_found_handling = "none"` the asset 404 has no styled body, so
-  the inner Worker's plain 404 is always shown. Avoid
-  `single-page-application`: it returns `index.html` for every unresolved
-  path _before_ the Worker ever sees the request, which breaks dynamic
-  routes like `pages/api/*.tsx`.
-
-- `[assets] binding = "ASSETS"` is optional but recommended — it lets
-  the `_worker.js` wrapper probe `env.ASSETS.fetch()` directly for
-  GET/HEAD requests, matching the SSG-vs-SSR precedence described
-  below.
-
-## `wrangler dev` / `wrangler deploy`
+Create `cloudflare.config.ts` with the generated `./dist/_worker.js` entrypoint, `nodejs_compat`, and the `ASSETS` binding. Follow the [setup and migration guide][ssr-guide] for a complete configuration.
 
 ```sh
 zfb build
-wrangler dev     # local Worker + assets simulation
-wrangler deploy  # ship it
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview
 ```
+
+Packaging writes `.cloudflare/output/v1/`. The adapter places Worker JavaScript and Wasm under `bundle/` and public files under `assets/`. Workerd serves that package through local preview.
+
+```sh
+pnpm exec zfb-adapter-cloudflare package --mode production
+pnpm exec cf deploy --prebuilt --mode production --dry-run
+```
+
+Deploy the validated package with `cf deploy --prebuilt --mode production`.
 
 ## `.assetsignore`
 

@@ -79,24 +79,19 @@ jobs:
           path: ${{ runner.temp }}/doc-history.tar
           retention-days: 1
 
-  deploy:
-    name: Deploy to Cloudflare Workers
+  package:
+    name: Package and validate production Build Output
     needs: [build, build-history]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
-          # This job runs only node and npx wrangler. setup-node v5 cached
-          # packageManager (pnpm) by default and failed with "Unable to locate
-          # pnpm" because pnpm/action-setup never ran (issue #2829). v6+ limits
-          # that automatic cache to npm. The opt-out stays.
-          package-manager-cache: false
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter docs...
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: docs-dist
@@ -105,17 +100,49 @@ jobs:
         with:
           name: doc-history
           path: ${{ runner.temp }}
-      - name: Extract doc history output
-        run: mkdir -p doc-history-out && tar -xf "$RUNNER_TEMP/doc-history.tar" -C doc-history-out
-      - name: Prepare deploy directory
+      - name: Extract doc history into the public assets
         run: |
-          if [ -d doc-history-out ] && [ "$(ls -A doc-history-out 2>/dev/null)" ]; then mkdir -p docs/dist/doc-history && cp -r doc-history-out/. docs/dist/doc-history/; fi
+          mkdir -p docs/dist/doc-history
+          tar -xf "$RUNNER_TEMP/doc-history.tar" -C docs/dist/doc-history
+      - name: Package and dry-run without credentials
+        run: |
+          pnpm --filter docs package:cloudflare --mode production
+          pnpm --filter docs exec cf deploy --prebuilt --mode production --dry-run
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-production-build-output
+          path: docs/.cloudflare/output/v1/
+          retention-days: 1
+          include-hidden-files: true
+          if-no-files-found: error
+
+  deploy:
+    name: Deploy to Cloudflare Workers
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile --filter docs...
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-production-build-output
+          path: docs/.cloudflare/output/v1/
       - name: Deploy worker
-        run: |
-          WRANGLER_VERSION=$(node -p "require('./docs/package.json').devDependencies.wrangler")
-          cd docs && npx wrangler@"$WRANGLER_VERSION" deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: pnpm --filter docs exec cf deploy --prebuilt --mode production
       - name: Enable workers.dev subdomain (idempotent)
         continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           RESPONSE=$(curl -sS -X POST \
             "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/scripts/zfb-docs/subdomain" \
@@ -131,6 +158,9 @@ jobs:
           fi
       - name: Attach custom domain (idempotent)
         continue-on-error: true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           RESPONSE=$(curl -sS -X PUT \
             "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/workers/domains" \

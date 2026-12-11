@@ -16,7 +16,7 @@
 // The CLI is intentionally tiny and dependency-free. It imports the
 // wrapper string from the canonical `src/worker-wrapper.mjs` (plain JS,
 // no TypeScript loader required) so there is a single source of truth.
-// invariant: no runtime npm deps — see SECURITY-DEPS.md
+// The packaging subcommand loads the Cloudflare utilities only when requested.
 
 import { realpathSync } from "node:fs";
 import { resolve } from "node:path";
@@ -56,6 +56,8 @@ function fail(message) {
 function printUsage() {
   process.stdout.write(`Usage:
   zfb-adapter-cloudflare bundle <input> --outdir <dir> [--asset <path>]...
+  zfb-adapter-cloudflare package [--outdir <dir>] [--mode <mode>] [--assets-only]
+  zfb-adapter-cloudflare preview [--host <host>] [--port <port>]
 
 Wrap an ESM bundle (the output of zfb-build's bundler) into a
 Cloudflare Workers Static Assets \`_worker.js\` placed under <dir>
@@ -151,6 +153,47 @@ async function main() {
   }
   if (entryReal !== selfReal) return;
 
+  if (process.argv[2] === "preview") {
+    const { parseArgs: parseOptions } = await import("node:util");
+    const { values } = parseOptions({
+      args: process.argv.slice(3),
+      options: {
+        host: { type: "string", default: "127.0.0.1" },
+        port: { type: "string", default: "4321" },
+      },
+    });
+    if (!/^\d+$/.test(values.port) || Number(values.port) > 65535) {
+      fail("--port must be an integer between 0 and 65535");
+    }
+    const { cloudflare } = await import("@cloudflare/vite-plugin");
+    const { preview } = await import("vite");
+    const server = await preview({
+      configFile: false,
+      plugins: [cloudflare({ inspectorPort: false })],
+      preview: { host: values.host, port: Number(values.port), strictPort: true },
+    });
+    server.printUrls();
+    return;
+  }
+  if (process.argv[2] === "package") {
+    const { parseArgs: parseOptions } = await import("node:util");
+    const { values } = parseOptions({
+      args: process.argv.slice(3),
+      options: {
+        outdir: { type: "string" },
+        mode: { type: "string" },
+        "assets-only": { type: "boolean" },
+      },
+    });
+    const { packageBuildOutput } = await import("../src/build-output.mjs");
+    const output = await packageBuildOutput({
+      outdir: values.outdir,
+      mode: values.mode,
+      assetsOnly: values["assets-only"],
+    });
+    process.stdout.write(`wrote ${output}\n`);
+    return;
+  }
   const parsed = parseArgs(process.argv);
   if (parsed.command === "help") {
     printUsage();

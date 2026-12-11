@@ -3380,7 +3380,7 @@ workspace package importers.
 | `packages/create-zfb/package.json` | Publishable scaffold with `@takazudo/zfb` dependency and a Vite+ (bundled Vitest) dev dependency. | Clean: the CLI resolves and spawns the zfb package; tests consume Vitest. |
 | `packages/zfb/package.json` | Publishable SDK with five optional platform packages and build/test type tooling. | Clean: optional carriers and dev fixtures are part of the package contract; the owned runtime has no external framework peer. |
 | `packages/zfb-runtime/package.json` | Publishable runtime with `hono` dependency, the `@takazudo/zfb` peer, and dev fixtures. | Clean: Hono is the router dependency; the zfb peer keeps shared content-snapshot state single-instanced. |
-| `packages/zfb-adapter-cloudflare/package.json` | Publishable adapter with no runtime `dependencies`; Node types, TypeScript, and Vite+ (bundled Vitest) are dev-only. | Clean: shipped CLI uses Node built-ins and the project-local worker wrapper. |
+| `packages/zfb-adapter-cloudflare/package.json` | Publishable adapter uses Cloudflare’s configuration and Build Output packages for packaging, and Cloudflare’s Vite plugin for local artifact preview. | See SECURITY-DEPS.md for the adapter’s runtime dependency boundary. |
 | `packages/zfb-darwin-arm64/package.json` | Publishable native carrier; no dependencies. | Clean: package ships the platform binary and metadata only. |
 | `packages/zfb-darwin-x64/package.json` | Publishable native carrier; no dependencies. | Clean: package ships the platform binary and metadata only. |
 | `packages/zfb-linux-arm64-gnu/package.json` | Publishable native carrier; no dependencies. | Clean: package ships the platform binary and metadata only. |

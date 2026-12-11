@@ -32,14 +32,13 @@
 //! `301`; real Workers Static Assets issues a `307` for the same
 //! trailing-slash case. The status code differs, but the redirect
 //! *target* and *when-to-redirect* rule match, which is what this mode
-//! is for. Adapter mode (below) runs the real Worker via wrangler, so
+//! is for. Adapter mode (below) runs the packaged Worker, so
 //! it gets the real `307` there.
 //!
 //! ## Adapter mode (`adapter: "@takazudo/zfb-adapter-cloudflare"`)
 //!
-//! Runs the built Worker locally using the project's Cloudflare config.
-//! Legacy Wrangler config files select `pnpm exec wrangler dev`.
-//! The generated TypeScript config pair selects `pnpm exec cf dev`.
+//! Runs the packaged Cloudflare Build Output v1 with the official Vite
+//! plugin's local artifact preview server.
 //!
 //! ## Config wiring
 //!
@@ -72,10 +71,6 @@ use crate::config;
 use crate::output;
 use crate::process_supervisor::{supervise, ExitKind, SuperviseOptions, SupervisedOutcome};
 
-// Re-export from the canonical source so callers that already reference
-// `zfb::commands::preview::EXPECTED_WRANGLER_VERSION` keep compiling.
-pub use zfb_toolchain_pins::{EXPECTED_WORKERD_VERSION, EXPECTED_WRANGLER_VERSION};
-
 /// Built-in default port for `zfb preview` when neither the CLI nor the
 /// project config supplies one. 4321 keeps `dev` (3000) and `preview`
 /// running side-by-side, and matches what npm-side scaffolds expect.
@@ -91,12 +86,6 @@ const DEFAULT_PREVIEW_HOST: &str = "localhost";
 /// exists today; if a project configures something else, we error out
 /// rather than silently falling through to static-only.
 const CLOUDFLARE_ADAPTER: &str = "@takazudo/zfb-adapter-cloudflare";
-
-/// Set this env var to `1` to skip the pre-flight wrangler version
-/// gate. Intended as an emergency escape hatch (e.g. while a
-/// release-engineering bump is mid-flight); not meant for steady-state
-/// use.
-const SKIP_WRANGLER_VERSION_CHECK_ENV: &str = "ZFB_SKIP_WRANGLER_VERSION_CHECK";
 
 pub async fn run(args: &PreviewArgs) -> Result<()> {
     // 1. Resolve the project root and load configuration. A missing
@@ -122,12 +111,6 @@ pub async fn run(args: &PreviewArgs) -> Result<()> {
         DEFAULT_PREVIEW_HOST,
     );
 
-    // Verify the output directory exists *before* binding the port so
-    // missing-build errors don't leave a half-started server behind.
-    if !outdir.exists() {
-        anyhow::bail!("{} does not exist — run zfb build first", outdir.display());
-    }
-
     // Hold the scratch directory for the lifetime of either preview mode.
     let scratch = crate::commands::scratch_dir::resolve_from_env(
         &project_root,
@@ -138,29 +121,22 @@ pub async fn run(args: &PreviewArgs) -> Result<()> {
 
     // 3. Branch on adapter. `AdapterChoice::from_config` validates the
     //    package-name shape, so a typo in `zfb.config.json` surfaces
-    //    here rather than as a confusing wrangler-spawn failure later.
+    //    before starting the Cloudflare preview process.
     let adapter = AdapterChoice::from_config(cfg.adapter.as_deref())
         .context("invalid adapter in zfb.config.json")?;
 
     match adapter {
         AdapterChoice::None => {
+            if !outdir.exists() {
+                anyhow::bail!("{} does not exist — run zfb build first", outdir.display());
+            }
             run_static(&project_root, &cfg, &outdir, scratch.layout(), &host, port).await
         }
         AdapterChoice::Package(pkg) if pkg == CLOUDFLARE_ADAPTER => {
-            let launcher = CloudflareLauncher::discover(&project_root)?;
-            let command = launcher.command_name();
-            if adapter_outdir_diverges_from_default(&selected_outdir) {
-                output::warn(format!(
-                    "preview: {command} serves the output directory from your Cloudflare config. ZFB checks that `{}` exists. Point your Cloudflare config at the same directory.",
-                    selected_outdir.display()
-                ));
-            }
             if !cfg.plugins.is_empty() {
-                output::warn(format!(
-                    "preview: adapter mode hands off to `{command}`. Plugin middleware (devMiddleware/previewMiddleware) is disabled, and Workers Static Assets handles `_redirects`."
-                ));
+                output::warn("preview: Cloudflare executes the packaged Worker. ZFB plugin preview middleware is disabled.");
             }
-            run_cloudflare_preview(launcher, &project_root, &host, port).await
+            run_cloudflare_preview(&project_root, &host, port).await
         }
         AdapterChoice::Package(pkg) => anyhow::bail!(
             "preview: adapter {pkg:?} is not supported (only {CLOUDFLARE_ADAPTER:?} today)"
@@ -714,116 +690,55 @@ fn content_type_for_path(path: &Path) -> String {
 // Adapter mode (Cloudflare)
 // ---------------------------------------------------------------------------
 
-const WRANGLER_CONFIG_FILENAMES: [&str; 3] = ["wrangler.toml", "wrangler.jsonc", "wrangler.json"];
-const CLOUDFLARE_TYPED_CONFIG: &str = "cloudflare.config.ts";
-const WRANGLER_TYPED_CONFIG: &str = "wrangler.config.ts";
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum CloudflareLauncher {
-    Wrangler,
-    Cf,
-}
-
-impl CloudflareLauncher {
-    fn discover(project_root: &Path) -> Result<Self> {
-        if WRANGLER_CONFIG_FILENAMES
-            .iter()
-            .any(|name| project_root.join(name).is_file())
-        {
-            return Ok(Self::Wrangler);
-        }
-
-        let has_cloudflare = project_root.join(CLOUDFLARE_TYPED_CONFIG).is_file();
-        let has_wrangler = project_root.join(WRANGLER_TYPED_CONFIG).is_file();
-        let (present, missing) = match (has_cloudflare, has_wrangler) {
-            (true, true) => return Ok(Self::Cf),
-            (false, false) => return Err(missing_cloudflare_config(project_root)),
-            (true, false) => (CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG),
-            (false, true) => (WRANGLER_TYPED_CONFIG, CLOUDFLARE_TYPED_CONFIG),
-        };
+fn ensure_cloudflare_output(project_root: &Path) -> Result<()> {
+    if !project_root.join("cloudflare.config.ts").is_file() {
         anyhow::bail!(
-            "preview: found {present} in {}, but missing its companion {missing}. \
-             Restore the generated pair or supply a legacy Wrangler config.",
-            project_root.display()
+            "preview: Cloudflare projects require cloudflare.config.ts. \
+             Convert the old Wrangler configuration with `pnpm exec cf migrate` and follow the ZFB Cloudflare guide."
         );
     }
-
-    fn command_name(self) -> &'static str {
-        match self {
-            Self::Wrangler => "wrangler dev",
-            Self::Cf => "cf dev",
-        }
+    if !project_root
+        .join(".cloudflare/output/v1/config.json")
+        .is_file()
+    {
+        anyhow::bail!(
+            "preview: Cloudflare Build Output is missing. Run `zfb build` and \
+             `pnpm exec zfb-adapter-cloudflare package --mode preview` first."
+        );
     }
-
-    fn tooling_hint(self) -> &'static str {
-        match self {
-            Self::Wrangler => "Make sure pnpm and Wrangler are installed (pnpm add -D wrangler).",
-            Self::Cf => "Install pnpm and the Cloudflare CLI in this project (pnpm add -D cf), and use a Node.js version and Wrangler delegate supported by cf.",
-        }
-    }
+    Ok(())
 }
 
-/// True when CLI/config precedence selected an adapter-mode preview directory
-/// other than the built-in default `dist`. The Cloudflare configuration
-/// controls the served directory, so the caller warns on divergence.
-fn adapter_outdir_diverges_from_default(outdir: &Path) -> bool {
-    outdir != Path::new("dist")
-}
-
-async fn run_cloudflare_preview(
-    launcher: CloudflareLauncher,
-    project_root: &Path,
-    host: &str,
-    port: u16,
-) -> Result<()> {
-    if launcher == CloudflareLauncher::Wrangler {
-        ensure_wrangler_version(project_root).await?;
-    }
-
-    let command = launcher.command_name();
+async fn run_cloudflare_preview(project_root: &Path, host: &str, port: u16) -> Result<()> {
+    ensure_cloudflare_output(project_root)?;
     output::info(format!(
-        "preview: adapter mode — handing off to {command} (host {host}, port {port})"
+        "preview: handing off packaged Cloudflare output to zfb-adapter-cloudflare preview (host {host}, port {port})"
     ));
-
     let outcome = supervise(
-        build_cloudflare_command(launcher, project_root, host, port),
+        build_cloudflare_command(project_root, host, port),
         SuperviseOptions::default(),
     )
     .await
-    .map_err(|error| {
-        if error.to_string() == "spawn supervised process" {
-            error.context(format!(
-                "failed to spawn `pnpm exec {command}`. {}",
-                launcher.tooling_hint()
-            ))
-        } else {
-            error
-        }
-    })?;
-    cloudflare_result(launcher, outcome)
+    .context(
+        "running `pnpm exec zfb-adapter-cloudflare preview`; install pnpm and the local Cloudflare adapter",
+    )?;
+    cloudflare_result(outcome)
 }
 
-fn cloudflare_result(launcher: CloudflareLauncher, outcome: SupervisedOutcome) -> Result<()> {
+fn cloudflare_result(outcome: SupervisedOutcome) -> Result<()> {
     if let Some(signal) = outcome.forwarded {
         return Err(crate::SilentExit(128 + signal).into());
     }
-    let command = launcher.command_name();
     match outcome.exit {
         ExitKind::Exited(0) => Ok(()),
-        ExitKind::Exited(code) if launcher == CloudflareLauncher::Cf => {
-            anyhow::bail!(
-                "{command} exited with status {code}. {}",
-                launcher.tooling_hint()
-            )
-        }
         ExitKind::Exited(code) => {
-            anyhow::bail!("{command} exited with status exit status: {code}")
+            anyhow::bail!("zfb-adapter-cloudflare preview exited with status {code}. Check that the local adapter is installed and the Cloudflare Build Output is valid.")
         }
         ExitKind::Signaled(signal) if is_shutdown_signal(signal) => {
             Err(crate::SilentExit(128 + signal).into())
         }
         ExitKind::Signaled(signal) => {
-            anyhow::bail!("{command} exited with status signal: {signal}")
+            anyhow::bail!("zfb-adapter-cloudflare preview exited with signal {signal}")
         }
     }
 }
@@ -838,335 +753,23 @@ fn is_shutdown_signal(_signal: i32) -> bool {
     false
 }
 
-fn missing_cloudflare_config(project_root: &Path) -> anyhow::Error {
-    anyhow::anyhow!(
-        "preview: adapter mode requires a Cloudflare config at the project root \
-         ({names}, or both {CLOUDFLARE_TYPED_CONFIG} and {WRANGLER_TYPED_CONFIG}), \
-         but none was found in {root}.\n\
-         \n\
-         Minimal example (wrangler.toml):\n\
-         \n\
-         main = \"./dist/_worker.js\"\n\
-         compatibility_date = \"2024-12-01\"\n\
-         compatibility_flags = [\"nodejs_compat\"]\n\
-         \n\
-         [assets]\n\
-         directory = \"./dist\"\n\
-         \n\
-         See https://github.com/Takazudo/zudo-front-builder/blob/main/docs/src/content/docs/guides/ssr-and-cloudflare-bindings.mdx \
-         for the full SSR & Cloudflare bindings guide.",
-        names = WRANGLER_CONFIG_FILENAMES.join(" | "),
-        root = project_root.display(),
-    )
-}
-
-/// Run `pnpm exec wrangler --version` and gate on
-/// [`EXPECTED_WRANGLER_VERSION`] as the **minimum supported version**
-/// (issue 2379 relaxed this from an exact-equality pin, which broke
-/// every consumer on a routine wrangler bump):
-///
-/// - equal to the baseline → silent pass;
-/// - newer, same major → info line, proceed;
-/// - newer major → warning (untested), proceed;
-/// - below the baseline → hard error with consumer-actionable guidance;
-/// - unparseable version → warning, proceed (fail open — only a
-///   positively known below-minimum version fails closed).
-///
-/// The mapping lives in the pure [`action_for_wrangler_version`] seam;
-/// this wrapper only owns the subprocess. Skipped entirely when
-/// [`SKIP_WRANGLER_VERSION_CHECK_ENV`] is set to a truthy value.
-async fn ensure_wrangler_version(project_root: &Path) -> Result<()> {
-    if env_truthy(SKIP_WRANGLER_VERSION_CHECK_ENV, |name| {
-        std::env::var(name).ok()
-    }) {
-        return Ok(());
-    }
-
-    let output = tokio::process::Command::new(PNPM_PROGRAM)
-        .arg("exec")
-        .arg("wrangler")
-        .arg("--version")
-        .current_dir(project_root)
-        .output()
-        .await
-        .context(
-            "failed to spawn `pnpm exec wrangler --version` for the wrangler version gate \
-             — make sure pnpm and wrangler are installed in this project",
-        )?;
-
-    if !output.status.success() {
-        let stderr = String::from_utf8_lossy(&output.stderr);
-        anyhow::bail!(
-            "`pnpm exec wrangler --version` exited with status {}: {}",
-            output.status,
-            stderr.trim()
-        );
-    }
-
-    let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-    match action_for_wrangler_version(&stdout, EXPECTED_WRANGLER_VERSION) {
-        WranglerVersionAction::ContinueSilent => Ok(()),
-        WranglerVersionAction::ContinueInfo(msg) => {
-            output::info(msg);
-            Ok(())
-        }
-        WranglerVersionAction::ContinueWarn(msg) => {
-            output::warn(msg);
-            Ok(())
-        }
-        WranglerVersionAction::Fail(msg) => Err(anyhow::anyhow!(msg)),
-    }
-}
-
-/// How the reported wrangler version relates to zfb's tested baseline
-/// ([`EXPECTED_WRANGLER_VERSION`]). Produced by
-/// [`classify_wrangler_version`]; consumed by
-/// [`action_for_wrangler_version`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum WranglerVersionVerdict {
-    /// Same version as the baseline (build metadata ignored).
-    Match,
-    /// Newer than the baseline within the same major.
-    NewerSameMajor,
-    /// A major version beyond the baseline's.
-    NewerMajor,
-    /// Older than the baseline — the only fail-closed verdict.
-    BelowMinimum,
-    /// Not a `MAJOR.MINOR.PATCH[-pre][+build]` shape we can order.
-    Unparseable,
-}
-
-/// What the preview pre-flight should do about a version verdict.
-/// A dedicated enum (rather than acting inline) so tests can prove
-/// that newer/unparseable versions actually *continue* and that the
-/// right severity and message are selected — not just that
-/// classification is correct.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum WranglerVersionAction {
-    ContinueSilent,
-    ContinueInfo(String),
-    ContinueWarn(String),
-    Fail(String),
-}
-
-/// Parse `MAJOR.MINOR.PATCH[-prerelease][+build]` into its numeric core
-/// triple plus a has-prerelease flag. Build metadata (`+…`) is ordering
-/// noise per semver and is stripped; an empty prerelease (`4.85.0-`) or
-/// a fourth core segment (`4.85.0.1`) is malformed and returns `None`.
-/// Deliberately hand-rolled — a 3-tuple compare does not justify a
-/// `semver` crate dependency (the workspace carries none).
-fn parse_semver_lite(version: &str) -> Option<(u64, u64, u64, bool)> {
-    let without_build = version.split_once('+').map_or(version, |(v, _)| v);
-    let (core, prerelease) = match without_build.split_once('-') {
-        Some((_, "")) => return None,
-        Some((core, _)) => (core, true),
-        None => (without_build, false),
-    };
-    let mut parts = core.split('.');
-    let (maj, min, patch) = (parts.next()?, parts.next()?, parts.next()?);
-    if parts.next().is_some() {
-        return None;
-    }
-    let number = |s: &str| -> Option<u64> {
-        if s.is_empty() || !s.chars().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        s.parse().ok()
-    };
-    Some((number(maj)?, number(min)?, number(patch)?, prerelease))
-}
-
-/// Order `reported` against the `baseline` (minimum supported version).
-/// A prerelease sorts below its own bare triple (semver spec item 11),
-/// so `4.85.0-rc.1` is [`WranglerVersionVerdict::BelowMinimum`] against
-/// baseline `4.85.0` while `5.0.0-rc.1` is still
-/// [`WranglerVersionVerdict::NewerMajor`] — the core triple wins first.
-fn classify_wrangler_version(reported: &str, baseline: &str) -> WranglerVersionVerdict {
-    let Some((r_maj, r_min, r_patch, r_pre)) = parse_semver_lite(reported) else {
-        return WranglerVersionVerdict::Unparseable;
-    };
-    let Some((b_maj, b_min, b_patch, b_pre)) = parse_semver_lite(baseline) else {
-        // The baseline is a compile-time constant; failing to parse it
-        // is a zfb bug, not a consumer state — fail open like any other
-        // unorderable input rather than punishing the consumer.
-        return WranglerVersionVerdict::Unparseable;
-    };
-    // Key = (core triple, is_release) so that a bare release outranks a
-    // prerelease of the same triple.
-    let reported_key = ((r_maj, r_min, r_patch), !r_pre);
-    let baseline_key = ((b_maj, b_min, b_patch), !b_pre);
-    match reported_key.cmp(&baseline_key) {
-        std::cmp::Ordering::Equal => WranglerVersionVerdict::Match,
-        std::cmp::Ordering::Less => WranglerVersionVerdict::BelowMinimum,
-        std::cmp::Ordering::Greater if r_maj > b_maj => WranglerVersionVerdict::NewerMajor,
-        std::cmp::Ordering::Greater => WranglerVersionVerdict::NewerSameMajor,
-    }
-}
-
-/// The pure parse → classify → act seam behind
-/// [`ensure_wrangler_version`]: take the raw `pnpm exec wrangler
-/// --version` stdout and decide what the pre-flight does. Only
-/// [`WranglerVersionVerdict::BelowMinimum`] fails closed; every other
-/// non-match continues with a message, because the baseline is a tested
-/// minimum, not a real known incompatibility (issue 2379) — failing
-/// closed on newer or unparseable output is exactly the dead end that
-/// issue reports. The failure message must stay actionable *for a
-/// consumer project*: it names their own `package.json`, never a file
-/// inside the zfb repository.
-fn action_for_wrangler_version(stdout: &str, baseline: &str) -> WranglerVersionAction {
-    let Some(reported) = parse_wrangler_version(stdout) else {
-        return WranglerVersionAction::ContinueWarn(format!(
-            "preview: could not parse a wrangler version from `pnpm exec wrangler --version` \
-             output: {raw:?} — proceeding anyway (zfb's tested baseline is `{baseline}`). \
-             Set {env}=1 to silence this gate if wrangler's output format has changed.",
-            raw = stdout.trim(),
-            env = SKIP_WRANGLER_VERSION_CHECK_ENV,
-        ));
-    };
-    match classify_wrangler_version(&reported, baseline) {
-        WranglerVersionVerdict::Match => WranglerVersionAction::ContinueSilent,
-        WranglerVersionVerdict::NewerSameMajor => WranglerVersionAction::ContinueInfo(format!(
-            "preview: wrangler `{reported}` is newer than zfb's tested baseline `{baseline}` — \
-             proceeding."
-        )),
-        WranglerVersionVerdict::NewerMajor => WranglerVersionAction::ContinueWarn(format!(
-            "preview: wrangler `{reported}` is a major version beyond zfb's tested baseline \
-             `{baseline}` — untested, preview may break. Pin `wrangler` to `{baseline}` in this \
-             project's package.json if it does."
-        )),
-        WranglerVersionVerdict::BelowMinimum => WranglerVersionAction::Fail(format!(
-            "wrangler `{reported}` is below zfb's minimum supported version `{baseline}`. \
-             Update the `wrangler` entry in this project's package.json to at least `{baseline}` \
-             (e.g. `pnpm add -D wrangler@^{baseline}`), then run `pnpm install`. To bypass this \
-             gate temporarily, set {env}=1 (not recommended for steady-state use).",
-            env = SKIP_WRANGLER_VERSION_CHECK_ENV,
-        )),
-        WranglerVersionVerdict::Unparseable => WranglerVersionAction::ContinueWarn(format!(
-            "preview: could not interpret wrangler version `{reported}` (zfb's tested baseline \
-             is `{baseline}`) — proceeding anyway. Set {env}=1 to silence this gate if \
-             wrangler's version format has changed.",
-            env = SKIP_WRANGLER_VERSION_CHECK_ENV,
-        )),
-    }
-}
-
-/// Extract a semver-shaped version string from `wrangler --version`'s
-/// banner. The current banner is roughly ` ⛅️ wrangler 4.85.0` — we
-/// look for a version-shaped token *immediately following* a literal
-/// `wrangler` token. A leading `v` (e.g. `v4.85.0`) is stripped,
-/// since other CLIs in the ecosystem emit that prefix even though
-/// wrangler does not today — keeping the parser tolerant future-proofs
-/// against an upstream banner reshuffle.
-///
-/// Fallback: when the output contains no `wrangler` literal but
-/// consists of **exactly one token** that is version-shaped (e.g. a
-/// bare-version CI shim that prints just `4.85.0`), that token is
-/// accepted. The fallback is intentionally narrow — a broad "first
-/// version-shaped token in any output" rule can match an unrelated
-/// version string (e.g. a copyright year `2024.10.0`) in multi-token
-/// output that lacks a `wrangler` label, feeding the version gate a
-/// number wrangler never reported.
-///
-/// Returns `None` if no token matches, which the caller treats as an
-/// unparseable banner (warn + continue — see
-/// [`action_for_wrangler_version`]).
-fn parse_wrangler_version(stdout: &str) -> Option<String> {
-    let tokens: Vec<&str> = stdout.split_whitespace().collect();
-
-    // First pass: prefer a version-shaped token that immediately
-    // follows a literal `wrangler` token. This anchors the match to
-    // the banner's actual wrangler-version field.
-    for window in tokens.windows(2) {
-        if let [prev, candidate] = window {
-            if prev
-                .trim_matches(|c: char| !c.is_ascii_alphanumeric())
-                .eq_ignore_ascii_case("wrangler")
-            {
-                if let Some(v) = version_shape(candidate) {
-                    return Some(v);
-                }
-            }
-        }
-    }
-
-    // Narrow fallback: accept a bare-version shim that prints a single
-    // version-shaped token and nothing else. Refusing to scan multi-token
-    // output avoids false positives (e.g. copyright years, pre-release
-    // annotations) that would feed the version gate a number wrangler
-    // never reported.
-    if tokens.len() == 1 {
-        if let Some(v) = version_shape(tokens[0]) {
-            return Some(v);
-        }
-    }
-
-    None
-}
-
-/// Return `Some(version_string)` if `raw_token`'s body matches
-/// `MAJOR.MINOR.PATCH...`. Strips a leading `v` and surrounding
-/// non-alphanumerics. Returns the body without the `v` prefix.
-fn version_shape(raw_token: &str) -> Option<String> {
-    let token = raw_token.trim_matches(|c: char| !c.is_ascii_alphanumeric());
-    let body = token.strip_prefix('v').unwrap_or(token);
-    let mut parts = body.splitn(3, '.');
-    let (Some(maj), Some(min), Some(patch)) = (parts.next(), parts.next(), parts.next()) else {
-        return None;
-    };
-    if maj.chars().all(|c| c.is_ascii_digit())
-        && min.chars().all(|c| c.is_ascii_digit())
-        && !maj.is_empty()
-        && !min.is_empty()
-        && !patch.is_empty()
-        && patch.chars().next().is_some_and(|c| c.is_ascii_digit())
-    {
-        Some(body.to_string())
-    } else {
-        None
-    }
-}
-
-/// Treat `1`, `true`, `yes` (case-insensitive) as truthy. Anything else
-/// — including unset / missing — is falsy. The lookup is delegated to
-/// `getter` so tests can drive the function without touching process
-/// environment (which is `unsafe` under Rust 2024).
-fn env_truthy<F>(name: &str, getter: F) -> bool
-where
-    F: Fn(&str) -> Option<String>,
-{
-    match getter(name) {
-        Some(v) => matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes"),
-        None => false,
-    }
-}
-
-fn build_cloudflare_command(
-    launcher: CloudflareLauncher,
-    project_root: &Path,
-    host: &str,
-    port: u16,
-) -> tokio::process::Command {
+fn build_cloudflare_command(project_root: &Path, host: &str, port: u16) -> tokio::process::Command {
     let mut cmd = tokio::process::Command::new(PNPM_PROGRAM);
-    cmd.arg("exec");
-    match launcher {
-        CloudflareLauncher::Wrangler => {
-            cmd.args(["wrangler", "dev", "--port"])
-                .arg(port.to_string());
-            if host != DEFAULT_PREVIEW_HOST {
-                cmd.args(["--ip", host]);
-            }
-        }
-        CloudflareLauncher::Cf => {
-            let ip = if host == DEFAULT_PREVIEW_HOST {
-                "127.0.0.1"
-            } else {
-                host
-            };
-            cmd.args(["cf", "dev", "--", "--local", "--ip", ip, "--port"])
-                .arg(port.to_string());
-        }
-    }
-    cmd.current_dir(project_root);
+    let host = if host == DEFAULT_PREVIEW_HOST {
+        "127.0.0.1"
+    } else {
+        host
+    };
+    cmd.args([
+        "exec",
+        "zfb-adapter-cloudflare",
+        "preview",
+        "--host",
+        host,
+        "--port",
+    ])
+    .arg(port.to_string())
+    .current_dir(project_root);
     cmd
 }
 
@@ -1185,21 +788,13 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn wrangler_outcome_maps_exits_and_signals() {
+    fn cloudflare_outcome_maps_exits_and_signals() {
         let outcome = |exit, forwarded| SupervisedOutcome { exit, forwarded };
-        assert!(cloudflare_result(
-            CloudflareLauncher::Wrangler,
-            outcome(ExitKind::Exited(0), None)
-        )
-        .is_ok());
-        let error = cloudflare_result(
-            CloudflareLauncher::Wrangler,
-            outcome(ExitKind::Exited(7), None),
-        )
-        .unwrap_err();
+        assert!(cloudflare_result(outcome(ExitKind::Exited(0), None)).is_ok());
+        let error = cloudflare_result(outcome(ExitKind::Exited(7), None)).unwrap_err();
         assert!(error
             .to_string()
-            .contains("wrangler dev exited with status"));
+            .contains("zfb-adapter-cloudflare preview exited"));
         assert!(error.downcast_ref::<crate::SilentExit>().is_none());
 
         for signal in [libc::SIGINT, libc::SIGTERM, libc::SIGHUP] {
@@ -1208,33 +803,23 @@ mod tests {
                 ExitKind::Exited(7),
                 ExitKind::Signaled(signal),
             ] {
-                let error =
-                    cloudflare_result(CloudflareLauncher::Wrangler, outcome(exit, Some(signal)))
-                        .unwrap_err();
+                let error = cloudflare_result(outcome(exit, Some(signal))).unwrap_err();
                 assert_eq!(
                     error.downcast_ref::<crate::SilentExit>().unwrap().0,
                     128 + signal
                 );
             }
-            let error = cloudflare_result(
-                CloudflareLauncher::Wrangler,
-                outcome(ExitKind::Signaled(signal), None),
-            )
-            .unwrap_err();
+            let error = cloudflare_result(outcome(ExitKind::Signaled(signal), None)).unwrap_err();
             assert_eq!(
                 error.downcast_ref::<crate::SilentExit>().unwrap().0,
                 128 + signal
             );
         }
         for signal in [libc::SIGKILL, libc::SIGSEGV] {
-            let error = cloudflare_result(
-                CloudflareLauncher::Wrangler,
-                outcome(ExitKind::Signaled(signal), None),
-            )
-            .unwrap_err();
+            let error = cloudflare_result(outcome(ExitKind::Signaled(signal), None)).unwrap_err();
             assert!(error
                 .to_string()
-                .contains("wrangler dev exited with status"));
+                .contains("zfb-adapter-cloudflare preview exited"));
             assert!(error.downcast_ref::<crate::SilentExit>().is_none());
         }
     }
@@ -1722,461 +1307,48 @@ mod tests {
         assert_eq!(body_bytes(resp).await, bytes);
     }
 
-    // ---- adapter-mode wiring (no actual spawn) -----------------------
-
     #[test]
-    fn wrangler_command_uses_pnpm_exec_with_port() {
-        let project_root = Path::new("/tmp/proj");
-        // Default host: no `--ip` is threaded, so the invocation is unchanged.
-        let cmd = build_cloudflare_command(
-            CloudflareLauncher::Wrangler,
-            project_root,
-            DEFAULT_PREVIEW_HOST,
-            8788,
-        );
-
-        let std_cmd = cmd.as_std();
-        let expected_program = if cfg!(windows) { "pnpm.cmd" } else { "pnpm" };
-        assert_eq!(std_cmd.get_program(), expected_program);
-
-        let args: Vec<&std::ffi::OsStr> = std_cmd.get_args().collect();
-        // Expect: exec wrangler dev --port <port> — no positional outdir;
-        // wrangler discovers the config from cwd (project_root).
-        assert_eq!(args[0], "exec");
-        assert_eq!(args[1], "wrangler");
-        assert_eq!(args[2], "dev");
-        assert_eq!(args[3], "--port");
-        assert_eq!(args[4], "8788");
-        assert!(
-            !args.iter().any(|a| *a == "--ip"),
-            "default host must not thread --ip"
-        );
-        assert!(
-            !args.iter().any(|a| *a == "pages"),
-            "must use the Workers `wrangler dev` shape, not `wrangler pages dev`"
-        );
-
-        assert_eq!(std_cmd.get_current_dir(), Some(project_root));
-    }
-
-    #[test]
-    fn wrangler_command_threads_user_supplied_port() {
-        // `--port` must reflect whatever resolve_port produced — so
-        // overriding from the CLI propagates all the way through.
-        let cmd = build_cloudflare_command(
-            CloudflareLauncher::Wrangler,
-            Path::new("/x"),
-            DEFAULT_PREVIEW_HOST,
-            9000,
-        );
-        let args: Vec<String> = cmd
-            .as_std()
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        let port_idx = args
-            .iter()
-            .position(|a| a == "--port")
-            .expect("--port must be present");
-        assert_eq!(args[port_idx + 1], "9000");
-    }
-
-    #[test]
-    fn wrangler_command_threads_ip_for_non_default_host() {
-        // A non-default host (e.g. 0.0.0.0) must thread `--ip <host>` so the
-        // adapter preview is reachable on the LAN, matching static-mode --host.
-        let cmd = build_cloudflare_command(
-            CloudflareLauncher::Wrangler,
-            Path::new("/x"),
-            "0.0.0.0",
-            9000,
-        );
-        let args: Vec<String> = cmd
-            .as_std()
-            .get_args()
-            .map(|a| a.to_string_lossy().into_owned())
-            .collect();
-        let ip_idx = args
-            .iter()
-            .position(|a| a == "--ip")
-            .expect("--ip must be present for a non-default host");
-        assert_eq!(args[ip_idx + 1], "0.0.0.0");
-    }
-
-    // ---- adapter-mode outdir divergence warning ------------------------
-
-    #[test]
-    fn adapter_outdir_default_dist_stays_silent() {
-        let selected = resolve_outdir_arg(None, Path::new("dist"));
-        assert!(!adapter_outdir_diverges_from_default(&selected));
-    }
-
-    #[test]
-    fn adapter_outdir_custom_config_triggers_warning() {
-        let selected = resolve_outdir_arg(None, Path::new("configured-out"));
-        assert!(adapter_outdir_diverges_from_default(&selected));
-    }
-
-    #[test]
-    fn adapter_outdir_custom_cli_triggers_warning() {
-        let selected =
-            resolve_outdir_arg(Some(PathBuf::from("cli-out")), Path::new("configured-out"));
-        assert!(adapter_outdir_diverges_from_default(&selected));
-    }
-
-    #[test]
-    fn adapter_outdir_explicit_cli_dist_over_custom_config_stays_silent() {
-        let selected = resolve_outdir_arg(Some(PathBuf::from("dist")), Path::new("configured-out"));
-        assert!(!adapter_outdir_diverges_from_default(&selected));
-    }
-
-    #[test]
-    fn typed_command_forwards_local_runtime_flags() {
-        let project_root = Path::new("/tmp/proj");
-        for (host, ip) in [(DEFAULT_PREVIEW_HOST, "127.0.0.1"), ("0.0.0.0", "0.0.0.0")] {
-            let cmd = build_cloudflare_command(CloudflareLauncher::Cf, project_root, host, 8788);
-            let cmd = cmd.as_std();
-            assert_eq!(cmd.get_program(), PNPM_PROGRAM);
-            assert_eq!(cmd.get_current_dir(), Some(project_root));
-            assert_eq!(
-                cmd.get_args().collect::<Vec<_>>(),
-                ["exec", "cf", "dev", "--", "--local", "--ip", ip, "--port", "8788"]
-            );
-        }
-    }
-
-    #[test]
-    fn all_legacy_names_take_precedence_over_the_typed_pair() {
-        for name in WRANGLER_CONFIG_FILENAMES {
-            let dir = TempDir::new().unwrap();
-            fs::write(dir.path().join(name), "").unwrap();
-            assert_eq!(
-                CloudflareLauncher::discover(dir.path()).unwrap(),
-                CloudflareLauncher::Wrangler
-            );
-            for typed in [CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG] {
-                fs::write(dir.path().join(typed), "").unwrap();
-            }
-            assert_eq!(
-                CloudflareLauncher::discover(dir.path()).unwrap(),
-                CloudflareLauncher::Wrangler
-            );
-        }
-    }
-
-    #[test]
-    fn typed_pair_selects_cf() {
-        let dir = TempDir::new().unwrap();
-        for typed in [CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG] {
-            fs::write(dir.path().join(typed), "").unwrap();
-        }
-        assert_eq!(
-            CloudflareLauncher::discover(dir.path()).unwrap(),
-            CloudflareLauncher::Cf
-        );
-    }
-
-    #[test]
-    fn incomplete_typed_config_names_the_missing_companion() {
-        for (present, missing) in [
-            (CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG),
-            (WRANGLER_TYPED_CONFIG, CLOUDFLARE_TYPED_CONFIG),
-        ] {
-            let dir = TempDir::new().unwrap();
-            fs::write(dir.path().join(present), "").unwrap();
-            let error = CloudflareLauncher::discover(dir.path())
-                .unwrap_err()
-                .to_string();
-            assert!(
-                error.contains(&format!("missing its companion {missing}")),
-                "{error}"
-            );
-        }
-    }
-
-    #[test]
-    fn missing_config_explains_both_layouts() {
-        let dir = TempDir::new().unwrap();
-        let message = CloudflareLauncher::discover(dir.path())
+    fn cloudflare_preview_accepts_typed_config_with_or_without_legacy_files() {
+        let fixture = TempDir::new().unwrap();
+        let root = fixture.path();
+        fs::write(root.join("wrangler.toml"), "").unwrap();
+        assert!(ensure_cloudflare_output(root)
             .unwrap_err()
-            .to_string();
-        for name in WRANGLER_CONFIG_FILENAMES
-            .into_iter()
-            .chain([CLOUDFLARE_TYPED_CONFIG, WRANGLER_TYPED_CONFIG])
-        {
-            assert!(message.contains(name), "{message}");
-        }
-        assert!(
-            message.contains("[assets]") && message.contains("directory = \"./dist\""),
-            "{message}"
-        );
-        assert!(message.contains("ssr-and-cloudflare-bindings"), "{message}");
-    }
-
-    // ---- wrangler version-gate parser --------------------------------
-
-    #[test]
-    fn parse_wrangler_version_extracts_pinned_format() {
-        // The exact banner shape `wrangler --version` prints today.
-        let stdout = " ⛅️ wrangler 4.85.0\n";
-        assert_eq!(
-            parse_wrangler_version(stdout).as_deref(),
-            Some("4.85.0"),
-            "must extract `4.85.0` from the canonical banner",
-        );
+            .to_string()
+            .contains("cf migrate"));
+        fs::write(root.join("cloudflare.config.ts"), "").unwrap();
+        assert!(ensure_cloudflare_output(root)
+            .unwrap_err()
+            .to_string()
+            .contains("Build Output is missing"));
+        fs::create_dir_all(root.join(".cloudflare/output/v1")).unwrap();
+        fs::write(root.join(".cloudflare/output/v1/config.json"), "{}").unwrap();
+        ensure_cloudflare_output(root).unwrap();
+        fs::remove_file(root.join("wrangler.toml")).unwrap();
+        ensure_cloudflare_output(root).unwrap();
     }
 
     #[test]
-    fn parse_wrangler_version_handles_bare_version_line() {
-        // Some CI environments / shims may print just the bare version.
-        assert_eq!(
-            parse_wrangler_version("4.85.0\n").as_deref(),
-            Some("4.85.0"),
-        );
-    }
-
-    #[test]
-    fn parse_wrangler_version_strips_leading_v_prefix() {
-        // Wrangler doesn't emit a leading `v` today, but other CLIs in
-        // the ecosystem do — strip it so the version gate downstream
-        // still sees `4.85.0` even if upstream changes its banner.
-        assert_eq!(
-            parse_wrangler_version("⛅ wrangler v4.85.0").as_deref(),
-            Some("4.85.0"),
-        );
-    }
-
-    #[test]
-    fn parse_wrangler_version_handles_prerelease_suffix() {
-        // We accept any token whose head matches `MAJOR.MINOR.PATCH…`,
-        // which lets prereleases round-trip through the parser. The
-        // classification downstream (`classify_wrangler_version`) is
-        // what orders them — the parser's job is only extraction.
-        assert_eq!(
-            parse_wrangler_version("⛅ wrangler 5.0.0-rc.1").as_deref(),
-            Some("5.0.0-rc.1"),
-        );
-    }
-
-    #[test]
-    fn parse_wrangler_version_returns_none_on_unrecognised_output() {
-        assert_eq!(parse_wrangler_version("hello world\n"), None);
-        assert_eq!(parse_wrangler_version(""), None);
-        // Two-segment "version" (e.g. `4.85`) is not a valid semver
-        // shape — we require all three of MAJOR.MINOR.PATCH.
-        assert_eq!(parse_wrangler_version("wrangler 4.85"), None);
-    }
-
-    #[test]
-    fn parse_wrangler_version_prefers_token_after_wrangler_literal() {
-        // Defensive: if a banner mentions a version-shaped string
-        // before `wrangler 4.85.0` (a copyright date, a prerelease
-        // remark, etc.), the version after the literal `wrangler`
-        // token must win — not the first version-shaped token.
-        let stdout = "Copyright 2024.10.0 Cloudflare. ⛅️ wrangler 4.85.0";
-        assert_eq!(
-            parse_wrangler_version(stdout).as_deref(),
-            Some("4.85.0"),
-            "must anchor on the token immediately after `wrangler`",
-        );
-    }
-
-    #[test]
-    fn parse_wrangler_version_falls_back_when_no_wrangler_literal() {
-        // No `wrangler` token in the banner — narrow fallback accepts a
-        // single-token output (bare-version shim) and nothing else.
-        assert_eq!(
-            parse_wrangler_version("4.85.0\n").as_deref(),
-            Some("4.85.0"),
-        );
-    }
-
-    #[test]
-    fn parse_wrangler_version_returns_none_for_multi_token_no_wrangler_label() {
-        // A multi-token output with version-shaped strings but no `wrangler`
-        // label must return None rather than matching an unrelated token (e.g.
-        // a copyright year). Previously the broad fallback would have returned
-        // "2024.10.0" here, feeding the version gate a number wrangler never
-        // reported.
-        let stdout = "Copyright 2024.10.0 Cloudflare.";
-        assert_eq!(
-            parse_wrangler_version(stdout),
-            None,
-            "must not match a version-shaped token in multi-token output without a wrangler label",
-        );
-    }
-
-    // ---- wrangler version-gate classification (issue 2379) -----------
-
-    #[test]
-    fn classify_matches_equal_version_and_ignores_build_metadata() {
-        use WranglerVersionVerdict::*;
-        assert_eq!(classify_wrangler_version("4.85.0", "4.85.0"), Match);
-        // Build metadata is ordering noise per semver — `+build.1` still
-        // matches the bare baseline.
-        assert_eq!(classify_wrangler_version("4.85.0+build.1", "4.85.0"), Match);
-    }
-
-    #[test]
-    fn classify_newer_same_major_covers_patch_and_minor_drift() {
-        use WranglerVersionVerdict::*;
-        assert_eq!(
-            classify_wrangler_version("4.85.1", "4.85.0"),
-            NewerSameMajor
-        );
-        // The observed real-world case from issue 2379: 36 releases of
-        // routine drift past the baseline.
-        assert_eq!(
-            classify_wrangler_version("4.121.0", "4.85.0"),
-            NewerSameMajor
-        );
-    }
-
-    #[test]
-    fn classify_newer_major_including_its_prereleases() {
-        use WranglerVersionVerdict::*;
-        assert_eq!(classify_wrangler_version("5.0.0", "4.85.0"), NewerMajor);
-        // A prerelease of a NEWER core is still newer than the baseline —
-        // the core triple wins before the prerelease flag is considered.
-        assert_eq!(
-            classify_wrangler_version("5.0.0-rc.1", "4.85.0"),
-            NewerMajor
-        );
-    }
-
-    #[test]
-    fn classify_below_minimum_covers_patch_minor_and_major() {
-        use WranglerVersionVerdict::*;
-        assert_eq!(classify_wrangler_version("1.2.2", "1.2.3"), BelowMinimum);
-        assert_eq!(classify_wrangler_version("4.84.9", "4.85.0"), BelowMinimum);
-        assert_eq!(classify_wrangler_version("3.99.9", "4.85.0"), BelowMinimum);
-    }
-
-    #[test]
-    fn classify_same_triple_prerelease_is_below_minimum() {
-        // Semver spec item 11: a prerelease orders below its own bare
-        // triple, so `4.85.0-rc.1` is older than the `4.85.0` baseline.
-        assert_eq!(
-            classify_wrangler_version("4.85.0-rc.1", "4.85.0"),
-            WranglerVersionVerdict::BelowMinimum
-        );
-    }
-
-    #[test]
-    fn classify_malformed_versions_are_unparseable() {
-        use WranglerVersionVerdict::*;
-        assert_eq!(
-            classify_wrangler_version("4.85.0foo", "4.85.0"),
-            Unparseable
-        );
-        // A fourth core segment is not a semver shape we can order.
-        assert_eq!(classify_wrangler_version("4.85.0.1", "4.85.0"), Unparseable);
-        // Empty prerelease is malformed.
-        assert_eq!(classify_wrangler_version("4.85.0-", "4.85.0"), Unparseable);
-    }
-
-    // ---- wrangler version-gate verdict → action mapping --------------
-
-    #[test]
-    fn action_match_continues_silently() {
-        assert_eq!(
-            action_for_wrangler_version("⛅️ wrangler 4.85.0", "4.85.0"),
-            WranglerVersionAction::ContinueSilent
-        );
-    }
-
-    #[test]
-    fn action_observed_newer_banner_continues_with_info() {
-        // The exact real-world banner from issue 2379 — the case the old
-        // exact-equality gate wrongly hard-failed. Must CONTINUE (info),
-        // proving the end-to-end parse → classify → act path.
-        let action = action_for_wrangler_version("⛅️ wrangler 4.121.0", "4.85.0");
-        let WranglerVersionAction::ContinueInfo(msg) = action else {
-            panic!("wrangler 4.121.0 must continue with info, got {action:?}");
-        };
-        assert!(
-            msg.contains("4.121.0") && msg.contains("4.85.0"),
-            "info line must name both versions, got: {msg}"
-        );
-    }
-
-    #[test]
-    fn action_newer_major_continues_with_warning() {
-        let action = action_for_wrangler_version("⛅️ wrangler 5.2.0", "4.85.0");
-        let WranglerVersionAction::ContinueWarn(msg) = action else {
-            panic!("a newer major must continue with a warning, got {action:?}");
-        };
-        assert!(
-            msg.contains("5.2.0") && msg.contains("4.85.0"),
-            "warning must name both versions, got: {msg}"
-        );
-    }
-
-    #[test]
-    fn action_unparseable_banner_continues_with_warning() {
-        // No version token at all — fail open with a warning rather than
-        // recreating the issue-2379 dead end on a banner reshuffle.
-        let action = action_for_wrangler_version("hello world\n", "4.85.0");
-        assert!(
-            matches!(action, WranglerVersionAction::ContinueWarn(_)),
-            "unparseable output must continue with a warning, got {action:?}"
-        );
-    }
-
-    #[test]
-    fn action_below_minimum_fails_with_consumer_actionable_message() {
-        let action = action_for_wrangler_version("⛅️ wrangler 4.84.0", "4.85.0");
-        let WranglerVersionAction::Fail(msg) = action else {
-            panic!("below-minimum must fail closed, got {action:?}");
-        };
-        // The message must be actionable for a CONSUMER project: their
-        // own package.json and the escape hatch…
-        assert!(
-            msg.contains("package.json"),
-            "failure must point at the consumer's package.json, got: {msg}"
-        );
-        assert!(
-            msg.contains("pnpm add -D wrangler@^4.85.0"),
-            "failure must give a concrete upgrade command, got: {msg}"
-        );
-        assert!(
-            msg.contains(SKIP_WRANGLER_VERSION_CHECK_ENV),
-            "failure must mention the skip env escape hatch, got: {msg}"
-        );
-        // …and must NOT send them into the zfb repository — the exact
-        // dead end issue 2379 reports.
-        assert!(
-            !msg.contains("zfb-toolchain-pins") && !msg.contains("CONTRIBUTING.md"),
-            "failure must not reference zfb-internal files, got: {msg}"
-        );
-    }
-
-    #[test]
-    fn env_truthy_recognises_common_truthy_values() {
-        let key = "ZFB_TEST_ENV_TRUTHY_KEY";
-        for (value, expected) in [
-            ("1", true),
-            ("true", true),
-            ("TRUE", true),
-            ("yes", true),
-            ("0", false),
-            ("false", false),
-            ("", false),
-            ("nope", false),
-        ] {
-            // Drive `env_truthy` via an injected getter rather than
-            // mutating the real process environment. `set_var` is
-            // `unsafe` under Rust 2024 because it races other threads
-            // reading the env table.
-            let v = value.to_string();
+    fn cloudflare_preview_forwards_port_and_bind_address() {
+        let root = Path::new("/project");
+        for (host, ip) in [(DEFAULT_PREVIEW_HOST, "127.0.0.1"), ("0.0.0.0", "0.0.0.0")] {
+            let command = build_cloudflare_command(root, host, 8788);
+            assert_eq!(command.as_std().get_program(), PNPM_PROGRAM);
+            assert_eq!(command.as_std().get_current_dir(), Some(root));
             assert_eq!(
-                env_truthy(key, |_| Some(v.clone())),
-                expected,
-                "value = {value:?}",
+                command.as_std().get_args().collect::<Vec<_>>(),
+                [
+                    "exec",
+                    "vite",
+                    "preview",
+                    "--host",
+                    ip,
+                    "--port",
+                    "8788",
+                    "--strictPort"
+                ]
             );
         }
-        // Unset = no value returned by the getter.
-        assert!(!env_truthy(key, |_| None), "unset env var must be falsy",);
     }
 
     // -------------------------------------------------------------------

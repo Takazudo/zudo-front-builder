@@ -367,21 +367,11 @@ zfb preview [--port <port>] [--host [<host>]] [--outdir <dir>]
 
 </Note>
 
-`zfb.config.json` の `adapter` フィールドがサポート対象のアダプタ（例: `@takazudo/zfb-adapter-cloudflare`）を指定している場合、`zfb preview` は zfb 自身の静的サーバーではなく `wrangler dev` に処理を引き渡します。この場合、`--outdir` または config の `outDir` から選ばれた出力ディレクトリは、存在するかを事前確認するだけになります。実際に何を配信するかは wrangler 自身の設定が制御するためです。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
-
-アダプタの preview は、処理を引き渡す前に `pnpm exec wrangler --version` の事前チェックを実行し、zfb がテスト済みのベースラインを **最小サポートバージョン** として扱います。それより古い wrangler はアップグレード案内とともに中断しますが、同じかそれより新しいものは続行します（新しいバージョンでは情報行を、未テストのメジャーバージョンでは警告を出力します）。`ZFB_SKIP_WRANGLER_VERSION_CHECK=1` は、一時的な escape hatch としてのみ設定してください（例: wrangler のバージョン出力形式が変わった場合）。
-
-<Caution title="アダプタモード: zfb は何も配信しない">
-
-アダプタモードでは `wrangler dev` がサイト全体を配信します — zfb は自身のルーターを一切起動せず、`previewMiddleware` の有無を確認するためのプラグインホストも起動しません。`_redirects` はそこでも機能しますが、それは zfb の `_redirects` エンジンではなく `wrangler`/Workers Static Assets がネイティブにファイルを尊重しているだけです。`previewMiddleware` の登録には wrangler 側に対応する仕組みがなく、アダプタモードの preview では単に実行されません — プロジェクトにプラグインが設定されている場合、`zfb preview` は処理を引き渡す前にその旨を一度だけ警告として出力します。
-
-</Caution>
+`pnpm exec zfb-adapter-cloudflare package --mode preview` でビルド済み成果物をパッケージ化してから `zfb preview` を実行します。Workerd が `.cloudflare/output/v1/` を読み込みます。この形式は `cf deploy --prebuilt` と共通です。Cloudflare が `_redirects` を処理し、ZFB の preview ミドルウェアは静的 preview で動きます。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
 
 ### アダプタモードの preview を停止する
 
-対話型ターミナルでは、zfb がターミナルの制御を `wrangler dev` に渡すため、Wrangler のホットキーや Ctrl+C は通常どおり使えます。zfb が SIGINT、SIGTERM、または SIGHUP を受け取ると、起動した `wrangler dev` のプロセスツリー全体（pnpm → node → wrangler → workerd）へそのシグナルを転送します。このツリーは独立したプロセスグループで動作します。zfb は停止を最大 5 秒待ち、まだ動いているプロセスを強制終了します。これにより preview の `--port` が解放されます。
-
-シグナルを受けた zfb はエラーバナーを出さずに `128 + シグナル番号` で終了します。SIGINT なら 130、SIGTERM なら 143、SIGHUP なら 129 です。一方、`wrangler dev` が自ら失敗した場合は `wrangler dev exited with status …` と報告し、終了ステータス 1 で終了します。
+ZFB は SIGINT、SIGTERM、SIGHUP をアダプターの preview プロセスグループへ転送し、最大 5 秒待ってから残っているプロセスを終了します。
 
 zfb に送られた SIGKILL は捕捉できないため、その場合 zfb はプロセスツリーを後片付けできません。また、シグナルを転送しない外側のラッパー（例: `pnpm exec zfb preview …` の PID）だけを停止しても、シグナルは zfb に届きません。スクリプトからは zfb のプロセス自体を停止してください。Windows ではプロセスツリーの後片付けはまだ実装されていません。
 
@@ -600,7 +590,6 @@ dev サーバーで直近の `zfb build` と異なる `--define` を使うとき
 | `ZFB_PLUGIN_HOOK_TIMEOUT` | `120`（秒） | 単一のプラグインフックの応答を待つ最大時間（秒）。これを超えるとプラグインホストが強制終了され、ビルドが失敗します。優先順位: 設定の `pluginHookTimeoutSecs` > この環境変数 > 組み込みのデフォルト 120 秒。 |
 | `ZFB_BUNDLER`、`ZFB_ROLLDOWN_PROTOTYPE` | 未設定 | 削除済み。zfb は常に Rolldown でネイティブにバンドルし、esbuild はもう同梱も実行もしません。どちらかの変数を（値にかかわらず）設定すると、サブコマンドの実行前に失敗します。変数を外してください。`--help` と `--version` は引き続き出力されます。`ZFB_ESBUILD_BIN` はもう存在せず、無視されます。 |
 | `ZFB_DEBUG_SNAPSHOT` | 未設定 | `1` または `true` を設定すると、`zfb build` 実行時にコンテンツスナップショットのエントリ数とシリアライズ後のバイト数を stderr に出力します。大規模サイトでの V8 メモリ負荷の監視に使えます。[インクリメンタルリビルド](../architecture/incremental-rebuild.mdx) を参照してください。 |
-| `ZFB_SKIP_WRANGLER_VERSION_CHECK` | 未設定 | `1`、`true`、または `yes` を設定すると、`zfb preview` のアダプタモードにおける wrangler 最小バージョンゲートを迂回します。一時的なリリースエンジニアリング用途を意図しています。 |
 | `ZFB_SCRATCH_DIR` | 未設定 | `--scratch-dir` を渡さなかったときに `zfb dev`、`zfb build`、`zfb check`、`zfb preview` が使うスクラッチディレクトリ。空文字列や空白だけの値は未設定として扱われます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
 
 <Note>
