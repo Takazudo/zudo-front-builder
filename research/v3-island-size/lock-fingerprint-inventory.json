@@ -2,7 +2,7 @@
   "policyVersion": 1,
   "parser": "yaml@2.9.0",
   "helperSha256": "c1cec11ab7e7d0ea5d5a9548a871dfb886bc05ebbb2ff513d13332429632d787",
-  "sha256": "428c6057a85d178aaf8918ec6bcb48051890202be6e8f4a0336c150a6ea5e38d",
+  "sha256": "0c50c29d770fa9b8fd701c89c51555b2302d287a7d1bd7db56eb4984cbc2e947",
   "inventory": {
     "importers": [
       "packages/zfb",
@@ -216,7 +216,7 @@
       "react-is@17.0.2",
       "siginfo@2.0.0",
       "sirv@3.0.2",
-      "source-map-js@1.2.1",
+      "source-map-js@1.2.2",
       "stackback@0.0.2",
       "std-env@4.3.0",
       "tinybench@6.1.4",
@@ -443,7 +443,7 @@
       "react-is@17.0.2",
       "siginfo@2.0.0",
       "sirv@3.0.2",
-      "source-map-js@1.2.1",
+      "source-map-js@1.2.2",
       "stackback@0.0.2",
       "std-env@4.3.0",
       "tinybench@6.1.4",
@@ -492,11 +492,11 @@
       },
       "snapshots": {
         "reached": 225,
-        "total": 578
+        "total": 624
       },
       "packages": {
         "reached": 225,
-        "total": 568
+        "total": 614
       }
     }
   }
