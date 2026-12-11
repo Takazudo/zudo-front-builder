@@ -243,7 +243,7 @@ export default defineConfig({
 
 `pnpm exec cf migrate` でルートやバインディングを変換し、Worker のエントリを ZFB が生成する `dist/_worker.js` に向けます。旧 `wrangler.toml`、`wrangler.jsonc`、`wrangler.json` や生成された `wrangler.config.ts` は削除します。不要になった Wrangler のスクリプトと依存も取り除き、mode ごとのバインディングとドメインを確認してください。
 
-`zfb build` の出力をアダプターで `.cloudflare/output/v1` にパッケージ化します。Worker の非公開モジュールは `bundle/`、公開ファイルは `assets/` に入ります。CI のジョブ間では v1 ディレクトリ全体を渡します。
+`zfb build` の出力をアダプターで `.cloudflare/output/v1` にパッケージ化します。Worker の非公開モジュールは `workers/default/bundle/`、公開ファイルは `workers/default/assets/` に入ります。CI のジョブ間では v1 ディレクトリ全体を渡します。
 
 ### スタイル付き 404 と、ルート自身が返す 404
 
@@ -255,7 +255,7 @@ export default defineConfig({
 
 自分で書いた `prerender = false` ルート（API エンドポイントなど）が独自の 404 を返す場合は、`content-type: application/json` を設定してください。素の `text/plain` の 404 はフレームワークのデフォルトと区別がつかず、スタイル付きページに道を譲ってしまいます。`notFoundHandling: "none"` の下では、アセットの 404 はスタイル付きボディを持たないため、内側の Worker の 404 が常に表示されます。
 
-### アセットより先に Worker を実行する（`run_worker_first`）
+### アセットより先に Worker を実行する（`runWorkerFirst`）
 
 型付き設定の `worker.assets.runWorkerFirst` を `true` にすると、静的ファイルへのアクセスにも Worker が実行されます。ラッパーは一致する `env.ASSETS` のレスポンスをルートハンドラーより先に返すことがあります。静的ファイルの認証を外側の Worker が担当する場合は、公式 Cloudflare Vite プラグインなどでその Worker を別途ビルドしてください。
 
@@ -306,7 +306,7 @@ import "@takazudo/zfb";
 
 アダプターは Wasm を成果物のマニフェストに記録し、`.cloudflare/output/v1/workers/default/bundle/` に配置します。Worker の相対 import からロードでき、公開アセットの URL では 404 になります。
 
-本番 mode でパッケージ化し、`pnpm exec cf deploy --prebuilt --mode production --dry-run` で圧縮後のサイズを確認できます。
+本番 mode でパッケージ化し、`pnpm exec cf deploy --prebuilt --mode production --dry-run` で圧縮後のサイズを確認できます。サイズ制限を超える場合は、サービスバインディング経由で呼び出せる処理を別の Worker に移す方法があります。
 
 ## SSR ハンドラから Worker の `env` を読む
 

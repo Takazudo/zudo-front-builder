@@ -215,11 +215,15 @@ dev サーバーの `serve_page` フォールバックも、ビルド時の `cop
 - ルールは **ファイルに書かれた順に** 試され、最初に一致した `source` が勝ちます。`200` のリライトは一度だけ解決されます — そのターゲットがルールセットに対して再度マッチングされることはありません（チェーンなし）。
 - 評価されるのは `GET`/`HEAD` リクエストだけです。これは実際の Workers Static Assets がアセット層（したがって `_redirects`）をこの2つのメソッドに対してしかプローブしない挙動を反映しています。それ以外のメソッドは `_redirects` を完全にバイパスします。
 - リクエストのクエリ文字列はリダイレクトでは保持（付加）されますが、リライトでは破棄されます。リライトではクライアントに見える URL が変わらないためです。
-- 不正な行（不正なステータス、トークンの欠落、外部 URL をターゲットにした `200` ルールなど）は警告付きでスキップされます — 壊れた `_redirects` ファイルが `zfb dev` や `zfb preview` の起動をブロックすることは決してありません。
+- 不正な行（不正なステータス、トークンの欠落、外部 URL をターゲットにした `200` ルールなど）は警告付きでスキップされます — 壊れた `_redirects` ファイルが `zfb dev` や静的モードの `zfb preview` の起動をブロックすることは決してありません。
 
-**どこで動くか:** `zfb dev` は起動時にこれをロードし、`public/_redirects` への編集のたびにライブリロードします（フルリビルドなし）。`zfb preview`（静的モード）は出力ルートから起動時に一度だけロードします — 静的 preview は再ビルドも監視も行わないため、ルールを変更したら新しく `zfb build` してから再起動する必要があります。アダプタモードの preview（`wrangler dev`）と実際にデプロイされた Worker は、zfb のエンジンを経由せず Workers Static Assets を通じて **ネイティブに** `_redirects` を尊重します — そこでは zfb はファイルを一切パースしません。どのモードでも、あるURL に対するプラグインの `devMiddleware`/`previewMiddleware` の登録は、その同じ URL に対する `_redirects` ルールより常に優先されます。静的 preview 固有の `base` プレフィックスに関する注意点は [CLI リファレンス — `zfb preview`](../../api/cli.mdx#zfb-preview) を参照してください。
+**ルールを処理する場所**
 
-**出力ルートでの成果物:** `zfb build` は `public/_redirects` をそのまま `<outdir>/_redirects` （出力の**ルート** — `copyPublicWithBase` が有効なときでも `base` の下にネストされません。これは Cloudflare のプラットフォームがルートに見つけることを期待する config であり、配信対象のアセットではないためです）へコピーします。通常の `copy_public_dir` パスからは除外されるため、これが素の静的ファイルとして二重に扱われることはなく、`/_redirects` を直接リクエストすると（`zfb dev` でも `zfb preview` でも）常に 404 になります。
+- `zfb dev` は `public/_redirects` の編集時にルールを再読み込みします。一致する `devMiddleware` のハンドラーが優先されます。
+- 静的モードの `zfb preview` は出力ルートの `_redirects` を起動時に一度だけ読み込みます。一致する `previewMiddleware` のハンドラーが優先されます。編集後は再ビルドしてから再起動してください。`base` 配下のパスの照合については [CLI リファレンス](../../api/cli.mdx#zfb-preview) を参照してください。
+- Cloudflare のプレビューと本番では、Workers Static Assets がアセットへのリクエストに対して `_redirects` を処理します。zfb のミドルウェアとリダイレクト処理は動作しません。Worker のプレビューを再起動する前に、再ビルドとパッケージ化を行ってください。
+
+**出力ルートでの成果物:** `zfb build` は `public/_redirects` をそのまま `<outdir>/_redirects` （出力の**ルート** — `copyPublicWithBase` が有効なときでも `base` の下にネストされません。これは Cloudflare のプラットフォームがルートに見つけることを期待する config であり、配信対象のアセットではないためです）へコピーします。通常の `copy_public_dir` パスからは除外されるため、これが素の静的ファイルとして二重に扱われることはなく、`/_redirects` を直接リクエストすると（`zfb dev` でも静的モードの `zfb preview` でも）常に 404 になります。
 
 ## 設定
 

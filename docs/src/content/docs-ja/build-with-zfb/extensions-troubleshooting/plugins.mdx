@@ -9,7 +9,7 @@ zfb プラグインは、デフォルトエクスポートが `ZfbPlugin` オブ
 
 このページはプラグイン作成者向けのコントラクトを説明します。対応する API リファレンスは [`defineConfig.plugins`](../../api/define-config.mdx) にあります。
 
-プラグインホストが起動するのは、実際にプラグインコードを実行しうるコマンド — `zfb build`、`zfb dev`、`zfb preview` — だけです。`zfb check` はプラグインホストを決して起動しません。`zfb check` は純粋な lint コマンド（`tsc --noEmit` とコンテンツコレクションのスキーマ検証）であり、`zfb check` の実行中はプラグインの `setup`／`preBuild` などが走ることはありません。
+プラグインホストが起動するのは、実際にプラグインコードを実行しうるコマンド — `zfb build`、`zfb dev`、静的モードの `zfb preview` — だけです。`zfb check` はプラグインホストを決して起動しません。`zfb check` は純粋な lint コマンド（`tsc --noEmit` とコンテンツコレクションのスキーマ検証）であり、`zfb check` の実行中はプラグインの `setup`／`preBuild` などが走ることはありません。
 
 ## プラグインが本当に必要になるとき
 
@@ -21,7 +21,7 @@ zfb プラグインは、デフォルトエクスポートが `ZfbPlugin` オブ
 
 ## プラグインからのログ出力
 
-`ctx.logger`（すべてのフックコンテキストで利用可能）とグローバルな `console` オブジェクトは、いずれも `zfb dev` / `zfb build` / `zfb preview` のターミナルに、それを出力したプラグインの名前が付いた形でレンダリングされます。
+`ctx.logger`（すべてのフックコンテキストで利用可能）とグローバルな `console` オブジェクトは、いずれも `zfb dev` / `zfb build` / 静的モードの `zfb preview` のターミナルに、それを出力したプラグインの名前が付いた形でレンダリングされます。
 
 ```text
 zfb <level>: ZB010 plugin:<name>: <message>
@@ -67,7 +67,7 @@ zfb <level>: ZB010 plugin:<name>: <message>
 
 ## プラグインの entry ファイル — `.ts`、`.tsx`、`.mts`、`.cts` のサポート
 
-拡張子が `.ts`、`.tsx`、`.mts`、`.cts` のいずれかであるプラグインの `name` entry は、`zfb build`、`zfb dev`、`zfb preview` のいずれでも、ロードされる前に zfb のネイティブコンパイラワーカーでコンパイルされます。コンパイラは Node 22 向けの ESM ファイルを 1 つ出力し、インラインソースマップと `createRequire` バナーを付けます。そのため、`.cts` や CommonJS 形式の entry の `require(...)` も引き続き動作します。これにより、`.ts` プラグイン entry では次のことが可能です。
+拡張子が `.ts`、`.tsx`、`.mts`、`.cts` のいずれかであるプラグインの `name` entry は、`zfb build`、`zfb dev`、静的モードの `zfb preview` のいずれでも、ロードされる前に zfb のネイティブコンパイラワーカーでコンパイルされます。コンパイラは Node 22 向けの ESM ファイルを 1 つ出力し、インラインソースマップと `createRequire` バナーを付けます。そのため、`.cts` や CommonJS 形式の entry の `require(...)` も引き続き動作します。これにより、`.ts` プラグイン entry では次のことが可能です。
 
 - **複数ファイルに分割できる。** `./helper.js` という specifier が、兄弟の `helper.ts` ソースファイルに解決される場合も含みます。
 - **TypeScript の完全な構文を使える。** `enum`、`namespace`、コンストラクタのパラメータプロパティは、いずれも正しくバンドル・変換されます。
@@ -111,7 +111,7 @@ TypeScript プラグインのバンドル出力は `node22` をターゲット�
 
 凍結されるのは登録であって、登録が生み出すものすべてではありません。`watchFiles` を宣言した仮想モジュールは、`zfb dev` 中にそのファイルのいずれかが変更されると **loader が再実行されます**。ただし、それが属するレジストリのエントリ自体は `setup` が作ったままです。後述の `addVirtualModule` を参照してください。
 
-`zfb preview` では、`setup` は最小限の非 V8 経路で実行されます — preview は再ビルドを行わないため `preBuild` はそこでは決して実行されません。また `addAlias`/`addVirtualModule`/`injectRoute`/`addClientEntry` の呼び出しは形の一貫性のために受け付けられますが、**無効（inert）** です。preview はすでにビルド済みの `dist/` をそのまま配信するだけで、これらのレジストリが供給する scan → bundle → render パイプラインに再突入することは決してありません。`"preview"` の下で意味を持つのは、フック自身の副作用（例えば `previewMiddleware` 用の設定を計算するためにファイルを読むなど）と `previewMiddleware` の登録そのものだけです。
+静的モードの `zfb preview` では、`setup` は最小限の非 V8 経路で実行されます — preview は再ビルドを行わないため `preBuild` はそこでは決して実行されません。また `addAlias`/`addVirtualModule`/`injectRoute`/`addClientEntry` の呼び出しは形の一貫性のために受け付けられますが、**無効（inert）** です。preview はすでにビルド済みの `dist/` をそのまま配信するだけで、これらのレジストリが供給する scan → bundle → render パイプラインに再突入することは決してありません。`"preview"` の下で意味を持つのは、フック自身の副作用（例えば `previewMiddleware` 用の設定を計算するためにファイルを読むなど）と `previewMiddleware` の登録そのものだけです。
 
 ```ts
 setup({
@@ -167,7 +167,7 @@ addVirtualModule("virtual:metadata-db", () =>
 );
 ```
 
-`loader` は **完全な ESM ソーステキスト** を文字列として返します。バンドラ／組み込み V8 ホストは、返された文字列をそのモジュールのソースとしてそのまま使います。loader は **遅延実行ではなく、即時に実行されます** — `zfb build` の実行ごとに 1 回、`zfb dev` のホスト起動ごとに 1 回、すべてのプラグインの `setup` フックが返り終えた直後の setup フェーズで実行されます。登録された specifier がどのページ／モジュールからも import されなくても実行されます。生成されたソースはメモ化され、以降その specifier を import するたびに再利用されます。（`zfb preview` の下では、この登録は形の一貫性のために受け付けられますが無効です — 前述の `setup` セクションを参照してください — そのため loader はそこでは決して実行されません。）
+`loader` は **完全な ESM ソーステキスト** を文字列として返します。バンドラ／組み込み V8 ホストは、返された文字列をそのモジュールのソースとしてそのまま使います。loader は **遅延実行ではなく、即時に実行されます** — `zfb build` の実行ごとに 1 回、`zfb dev` のホスト起動ごとに 1 回、すべてのプラグインの `setup` フックが返り終えた直後の setup フェーズで実行されます。登録された specifier がどのページ／モジュールからも import されなくても実行されます。生成されたソースはメモ化され、以降その specifier を import するたびに再利用されます。（静的モードの `zfb preview` の下では、この登録は形の一貫性のために受け付けられますが無効です — 前述の `setup` セクションを参照してください — そのため loader はそこでは決して実行されません。）
 
 islands scanner は `addVirtualModule` の edge を通じて実ファイルもたどります。virtual source から static import／re-export した実ファイルに `"use client"` の module を置けます。その module は別の実ファイルで定義された関数を re-export しても構いません。export した関数は到達可能な `<Island>` 境界の具体的な target である必要があります。virtual source 内に直接書いた `"use client"` ディレクティブや `import.meta.glob` は警告が出てスキップされます。virtual source 内の bare import がインストール済み package、workspace package、または別の virtual module に解決される場合もスキップされます。スキャナーの解決順序と制限は [境界ターゲットの検出と移行](../components-interactivity/islands.mdx#境界ターゲットの検出と移行)を参照してください。
 
@@ -462,8 +462,8 @@ export default definePlugin({
 
 `devMiddleware` との違いは 2 点です。
 
-- **`preBuild` がない。** `setup` は `"preview"` の下でも実行されます（前述）が、preview は再ビルドを行わないため、それに先行すべき `preBuild`/`postBuild` のステップがありません。
-- **静的モード専用。** `previewMiddleware` は、`zfb preview` がプロジェクト自身の静的ルーター（`adapter: "none"`／省略）を配信するときに実行されます。アダプタモードでは `wrangler dev` がサイト全体を直接配信します — zfb はそこでは自身のルーターを一切起動しないため、`previewMiddleware` の登録は単に実行されません。プロジェクトにプラグインが設定されていてアダプタモードが有効な場合、`zfb preview` は起動時に一度だけ警告します。
+- **ビルドフック。** 静的プレビューでは `command: "preview"` で `setup` を実行します。ビルド済みのファイルを配信するので、`preBuild` も `postBuild` も実行しません。
+- **静的モード専用。** アダプターを省略するか `"none"` を指定すると、zfb は自身のルーターで `previewMiddleware` を実行します。Cloudflare アダプターを使うと、`zfb preview` は Cloudflare Vite プラグインを通じてパッケージ化済みの Worker を起動します。静的ルーターと zfb プラグインの `setup` は動作せず、プラグインが設定されている場合は警告が出ます。アセットのリダイレクトは Cloudflare が処理します。
 
 `previewMiddleware` は、`devMiddleware` が `zfb dev` で `public/_redirects` より優先されるのとまったく同じように、同じ URL に対して `public/_redirects` より優先されます — [Static Assets — `_redirects`](../styles-assets/static-assets.mdx#_redirects-—-リダイレクト／リライトルール) を参照してください。
 

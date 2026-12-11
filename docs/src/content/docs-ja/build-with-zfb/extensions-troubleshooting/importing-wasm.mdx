@@ -9,8 +9,8 @@ description: zfb のページやルートでコンパイル済みの WebAssembly
 `.wasm` インポートのビルドプリミティブ: コンパイル済みの `WebAssembly.Module` を
 zfb のページやルートへデフォルトインポートし、それをインスタンス化する方法と、同じ
 インポートが `zfb dev`、静的（SSG）ビルド、SSR ビルドでどう異なる挙動をするか。この
-ページはデプロイターゲットに依存しません。Cloudflare 固有のデプロイの仕組み（Wrangler
-ルール、パッケージサイズの制限、完全な Satori/Resvg の例）については、[SSR と Cloudflare
+ページはデプロイターゲットに依存しません。Cloudflare 固有のデプロイの仕組み（Worker モジュールの
+パッケージ化、パッケージサイズの制限、完全な Satori/Resvg の例）については、[SSR と Cloudflare
 バインディング](../deployment/ssr-and-cloudflare-bindings.mdx#ssr-ルートで-wasm-をインポートする) を
 参照してください。
 
@@ -140,7 +140,7 @@ in zfb.config.json (e.g. "@takazudo/zfb-adapter-cloudflare") or remove
 モジュールを出力します — インポートされたモジュールごとに `<name>-<hash>.wasm` ファイル
 （モジュールのベース名にコンテンツハッシュを付けたもの、例: `index_bg-a1b2c3d4.wasm`）
 — さらに、公開の静的ファイルとして配信されないよう `.assetsignore` エントリも出力
-します。Cloudflare アダプターでの正確な `dist/` の形と `.assetsignore` の内容に
+します。Cloudflare Build Output での非公開 Wasm モジュールの配置に
 ついては、[生成される Wasm レイアウト](../deployment/ssr-and-cloudflare-bindings.mdx#ssr-ルートで-wasm-をインポートする-生成される-wasm-レイアウト)
 を参照してください。
 
@@ -208,9 +208,8 @@ JS グルーと並んで `islands-resource-<name>-<hash>.wasm` ファイルと�
 ## 関連項目
 
 - [SSR と Cloudflare バインディング — SSR ルートで Wasm をインポートする](../deployment/ssr-and-cloudflare-bindings.mdx#ssr-ルートで-wasm-をインポートする) —
-  Cloudflare 固有のデプロイの仕組み: 完全な Satori/Resvg の例、Wrangler の
-  `CompiledWasm` モジュールルール、3 MiB（Free）/ 10 MiB（Paid）の圧縮パッケージ制限、
-  そしてその制限を超えるモジュールのためのサービスバインディングのエスケープハッチ。
+  Cloudflare 固有のデプロイの仕組み: 完全な Satori/Resvg の例、コンパイル済み Wasm の
+  パッケージ化、圧縮サイズの確認、サイズ制限を超えた場合のサービスバインディングの使い方。
 - [Worker 上の SSR（アダプターモード）](../../architecture/ssr-on-a-worker.mdx) — アダプターが
   実際に何を出力し、本番で `prerender = false` のリクエストがどのようにディスパッチ
   されるかのメンタルモデル。

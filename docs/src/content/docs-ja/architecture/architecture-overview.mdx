@@ -76,9 +76,9 @@ Rust の CLI とその組み込み V8 エンジンはビルドマシンにとど
   `public/` のファイルです。
 - **Worker モジュール**。Cloudflare アダプターを設定したときだけ書き出されます。
   `_worker.js`、`_zfb_inner.mjs`、およびそれらがインポートするコンパイル済みの
-  `.wasm` ファイルです。アダプターはこれらを `dist/.assetsignore` に列挙するので
-  アセットのアップロードからは除外され、`wrangler deploy` が Worker のコードとして
-  デプロイします。
+  `.wasm` ファイルです。アダプターはこれらを `dist/.assetsignore` に列挙します。
+  パッケージ化すると、非公開の Worker モジュールは `.cloudflare/output/v1/workers/default/bundle/`、
+  公開ファイルは `.cloudflare/output/v1/workers/default/assets/` に分かれます。
 
 ブラウザ用 JavaScript は互いに独立した 2 つの仕組みから生まれます。プロジェクトは
 どちらか、両方、あるいはどちらも使わないことができます。
