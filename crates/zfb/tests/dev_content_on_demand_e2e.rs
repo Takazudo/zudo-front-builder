@@ -263,9 +263,17 @@ struct Session {
 }
 
 async fn start_session(extra_env: &[(&str, &str)]) -> Session {
+    start_configured_session(extra_env, |_| {}).await
+}
+
+async fn start_configured_session(
+    extra_env: &[(&str, &str)],
+    configure: impl FnOnce(&Path),
+) -> Session {
     let tmp = tempfile::tempdir().unwrap();
     let root = fs::canonicalize(tmp.path()).unwrap().join("site");
     copy_dir(&fixture_dir(), &root);
+    configure(&root);
 
     let stdout = root.join(".zfb-dev-stdout.log");
     let stderr = root.join(".zfb-dev-stderr.log");
@@ -1543,4 +1551,112 @@ async fn a_file_recreated_between_the_snapshot_and_the_membership_walk_is_publis
         |b| b.contains("LIST:Reborn") && !b.contains("LIST:Computed"),
     )
     .await;
+}
+
+// PollWatcher compares whole-second mtimes. Keep each write distinct without
+// sleeping between edits or moving timestamps into the watch-arm reconcile window.
+fn write_revision(path: &Path, source: &str, revision: u64) {
+    fs::write(path, source).unwrap();
+    fs::File::open(path)
+        .unwrap()
+        .set_modified(std::time::SystemTime::now() - Duration::from_secs(100 - revision))
+        .unwrap();
+}
+
+async fn exercise_mdx_map(poll: bool) {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let session = start_configured_session(&[], |root| {
+        if poll {
+            let config = root.join("zfb.config.json");
+            let mut cfg: serde_json::Value =
+                serde_json::from_slice(&fs::read(&config).unwrap()).unwrap();
+            cfg["watchPollFallback"] = true.into();
+            cfg["watchPollIntervalMs"] = 250.into();
+            fs::write(config, cfg.to_string()).unwrap();
+        }
+        fs::write(
+            root.join("content/docs/a.md"),
+            "---\ntitle: Alpha\n---\n\n*probe*\n",
+        )
+        .unwrap();
+        let page = root.join("pages/docs/[slug].tsx");
+        let code = fs::read_to_string(&page).unwrap().replace(
+            "<prepared.Content />",
+            r#"<prepared.Content />
+            <prepared.Content components={{ em: ({ children }) => <em>local-{children}</em> }} />"#,
+        );
+        fs::write(page, code).unwrap();
+
+        // The home page already imports this module, so an unknown-file
+        // fallback cannot accidentally select the docs page for its edits.
+        write_revision(
+            &root.join("components/Label.ts"),
+            "export const label = 'first';",
+            0,
+        );
+        fs::write(
+            root.join("pages/index.tsx"),
+            r#"import { label } from "../components/Label";
+export default function Home() { return <html><body>home {label}</body></html>; }"#,
+        )
+        .unwrap();
+    })
+    .await;
+    let Session {
+        dev,
+        base,
+        client,
+        root,
+        ..
+    } = &session;
+    warm_up_watcher(dev, client, base, &root.join("content/docs")).await;
+    let url = format!("{base}/docs/a");
+    let expect = async |marker: &str| {
+        poll_until(dev, client, &url, marker, |body| {
+            body.contains(&format!("<em>{marker}probe</em>"))
+                && body.contains("<em>local-probe</em>")
+        })
+        .await;
+    };
+    let map = root.join("mdx-components.tsx");
+    let source = |name: &str| {
+        format!(
+            r#"import {{ label }} from "./components/Label";
+export default {{ em: ({{children}}) => <em>{name}-{{label}}-{{children}}</em> }};"#
+        )
+    };
+    expect("").await;
+    write_revision(&map, &source("created"), 1);
+    expect("created-first-").await;
+    write_revision(&map, &source("edited"), 2);
+    expect("edited-first-").await;
+    let swap = root.join(".map.tmp");
+    write_revision(&swap, &source("replaced"), 3);
+    fs::rename(swap, &map).unwrap();
+    expect("replaced-first-").await;
+    write_revision(
+        &root.join("components/Label.ts"),
+        "export const label = 'second';",
+        4,
+    );
+    expect("replaced-second-").await;
+    fs::remove_file(&map).unwrap();
+    expect("").await;
+    write_revision(&map, &source("recreated"), 5);
+    expect("recreated-second-").await;
+    let failures = log_count(dev, TICK_FAILED);
+    write_revision(&map, "export default { em: ", 6);
+    wait_for_new_log(dev, "invalid MDX map", TICK_FAILED, failures).await;
+    write_revision(&map, &source("recovered"), 7);
+    expect("recovered-second-").await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn root_mdx_map_changes_reach_served_content_native() {
+    exercise_mdx_map(false).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn root_mdx_map_changes_reach_served_content_poll() {
+    exercise_mdx_map(true).await;
 }

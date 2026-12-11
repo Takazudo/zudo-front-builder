@@ -236,6 +236,36 @@ fn assert_showcase_feature_markup(dist: &Path) {
     );
 }
 
+fn build_site(root: &Path) -> bool {
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(root)
+        .output()
+        .expect("spawn zfb binary");
+
+    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    let combined = format!("{stdout}{stderr}");
+
+    if !output.status.success() {
+        if is_known_skip(&combined) {
+            eprintln!(
+                "[end_to_end_basic_blog_build] zfb build exited non-zero with \
+                 a known-skip indicator (V8/esbuild unavailable); \
+                 skipping test.\nstdout: {stdout}\nstderr: {stderr}"
+            );
+            return false;
+        }
+        panic!(
+            "zfb build failed unexpectedly in {root:?}.\n\
+             status: {:?}\nstdout: {stdout}\nstderr: {stderr}",
+            output.status,
+        );
+    }
+
+    true
+}
+
 /// Runs a full `zfb build` on a fresh copy of `templates/basic-blog/` and
 /// asserts the home/about/404 static pages and the 3 post pages are all
 /// emitted with a non-empty `<main>`, and that the markdown-showcase post
@@ -267,30 +297,8 @@ fn end_to_end_basic_blog_build() {
     )
     .expect("write token-leak-demo fixture post");
 
-    let output = Command::new(zfb_binary!())
-        .arg("build")
-        .current_dir(root)
-        .output()
-        .expect("spawn zfb binary");
-
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let stderr = String::from_utf8_lossy(&output.stderr);
-    let combined = format!("{stdout}{stderr}");
-
-    if !output.status.success() {
-        if is_known_skip(&combined) {
-            eprintln!(
-                "[end_to_end_basic_blog_build] zfb build exited non-zero with \
-                 a known-skip indicator (V8/esbuild unavailable); \
-                 skipping test.\nstdout: {stdout}\nstderr: {stderr}"
-            );
-            return;
-        }
-        panic!(
-            "zfb build failed unexpectedly for templates/basic-blog.\n\
-             status: {:?}\nstdout: {stdout}\nstderr: {stderr}",
-            output.status,
-        );
+    if !build_site(root) {
+        return;
     }
 
     let dist = root.join("dist");
@@ -343,4 +351,102 @@ fn end_to_end_basic_blog_build() {
         "zfb#1729: the recovered `\\d` code bytes must survive to the rendered HTML.\n\
          --- html ---\n{leak_html}"
     );
+}
+
+/// Level 4: exercise the embedded templates through the public scaffold and
+/// build commands. A per-call spread of the built-ins masks every marker
+/// except `em`, which has no built-in component.
+#[test]
+fn scaffolded_posts_inherit_project_components() {
+    for (template, collection) in [("basic-blog", "blog"), ("node-free", "posts")] {
+        let tmp = tempfile::tempdir().unwrap();
+        let scaffold = Command::new(zfb_binary!())
+            .args(["new", "site", "--template", template])
+            .current_dir(tmp.path())
+            // Keep the generated basic-blog offline, like the template build above.
+            .env("PATH", tmp.path())
+            .output()
+            .unwrap();
+        assert!(scaffold.status.success(), "{template}: {scaffold:?}");
+        let root = tmp.path().join("site");
+        let map = root.join("mdx-components.tsx");
+        if map.exists() {
+            fs::rename(&map, root.join("components/alerts.tsx")).unwrap();
+        } else {
+            fs::write(root.join("components/alerts.tsx"), "export default {};").unwrap();
+        }
+        fs::write(
+            map,
+            r#"import alerts from "./components/alerts";
+export default {
+  ...alerts,
+  h2: (props) => <h2 {...props} data-global="h2" />,
+  p: (props) => <p {...props} data-global="p" />,
+  strong: (props) => <strong {...props} data-global="strong" />,
+  em: (props) => <em {...props} data-global="em" />,
+};"#,
+        )
+        .unwrap();
+        for ext in ["md", "mdx"] {
+            fs::write(
+                root.join(format!("content/{collection}/probe-{ext}.{ext}")),
+                "---\ntitle: Probe\ndate: 2026-01-02\n---\n\n## Section\n\n**Bold** and *italic*.\n",
+            )
+            .unwrap();
+        }
+        fs::write(
+            root.join("pages/local.tsx"),
+            r#"export async function getStaticProps({ content }) {
+  const post = await content.get("COLLECTION", "probe-md");
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
+function LocalStrong(props) {
+  return <strong {...props} data-local="strong" />;
+}
+export default function Page({ prepared }) {
+  return <html><body><prepared.Content components={{ strong: LocalStrong }} /></body></html>;
+}"#
+            .replace("COLLECTION", collection),
+        )
+        .unwrap();
+
+        if !build_site(&root) {
+            return;
+        }
+        let dist = root.join("dist");
+        for route in [
+            format!("{collection}/probe-md"),
+            format!("{collection}/probe-mdx"),
+            "local".to_string(),
+        ] {
+            let html = fs::read_to_string(dist.join(&route).join("index.html")).unwrap();
+            for marker in [
+                r#"data-global="h2""#,
+                r#"data-global="p""#,
+                r#"data-global="em""#,
+                r#"id="section""#,
+                "href=\"#section\"",
+                "Bold",
+                "italic",
+            ] {
+                assert!(
+                    html.contains(marker),
+                    "{template}/{route} missing {marker}: {html}"
+                );
+            }
+            assert_eq!(
+                html.contains(r#"data-global="strong""#),
+                route != "local",
+                "{template}/{route}: {html}"
+            );
+            assert_eq!(
+                html.contains(r#"data-local="strong""#),
+                route == "local",
+                "{template}/{route}: {html}"
+            );
+        }
+        if template == "basic-blog" {
+            assert_showcase_feature_markup(&dist);
+        }
+    }
 }

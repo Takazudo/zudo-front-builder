@@ -326,7 +326,7 @@ The `nodejs_compat` flag enables the adapter’s request-local `node:async_hooks
 
 Use `pnpm exec cf migrate` to help translate existing routes and bindings, then point the typed Worker entrypoint at the adapter’s generated `dist/_worker.js`. Remove the legacy `wrangler.toml`, `wrangler.jsonc` or `wrangler.json`, the generated `wrangler.config.ts` delegate settings, and the old Wrangler scripts and dependency when they are only used by this project. Review the resulting bindings and domains for each mode before packaging.
 
-`zfb build` prepares the compiled Worker and public assets. The adapter packages the completed build into `.cloudflare/output/v1`, with private Worker modules in `bundle/` and public sites in `assets/`. Preview and deploy consume that same layout. Keep the complete v1 directory when transferring between CI jobs.
+`zfb build` prepares the compiled Worker and public assets. The adapter packages the completed build into `.cloudflare/output/v1`, with private Worker modules in `workers/default/bundle/` and public files in `workers/default/assets/`. Preview and deploy consume that same layout. Keep the complete v1 directory when transferring between CI jobs.
 
 ### Styled 404 vs a route's own 404
 
@@ -354,7 +354,7 @@ bare `text/plain` 404 is indistinguishable from the framework default and
 yields to the styled page. Under `notFoundHandling: "none"` the asset
 404 carries no styled body, so the inner Worker's 404 is always shown.
 
-### Running the Worker before assets (`run_worker_first`)
+### Running the Worker before assets (`runWorkerFirst`)
 
 Set `worker.assets.runWorkerFirst` to `true` to invoke the Worker even for static hits. The generated wrapper can still return a matching `env.ASSETS` response before it calls a route handler. A route’s authentication check therefore protects that route. A custom outer Worker that authenticates static requests needs its own Cloudflare build, such as the official Cloudflare Vite plugin.
 
@@ -365,8 +365,7 @@ see [Importing WebAssembly](../extensions-troubleshooting/importing-wasm.mdx) fo
 mechanism (the default import resolves to a `WebAssembly.Module`, the
 ambient typing that makes that work, and the `src/zfb-wasm.d.ts` bridge for
 Wasm-only helpers outside the `@takazudo/zfb` import graph). This section
-covers the Cloudflare-specific half: what the adapter emits and how Wrangler
-treats it.
+explains how the adapter packages Wasm as a private Worker module.
 
 zfb copies the module through the SSR bundle and exposes it to the Worker as
 a compiled Wasm module. A practical use case is OG-image generation with
@@ -476,8 +475,8 @@ dev` runs the SSR render code, but it never establishes a Cloudflare
 request scope, so this call throws there too. See
 [Local development](#local-development) below for the loop that does
 give you a working request scope. That is by design: a route that needs
-bindings **must** export `prerender = false` and run under `wrangler
-dev` / `zfb preview` to actually reach them. If you want a route to work
+bindings **must** export `prerender = false` and run in the Worker.
+Use `zfb preview` to access those bindings locally. If you want a route to work
 in both modes, catch the error and branch on it.
 
 </Warning>

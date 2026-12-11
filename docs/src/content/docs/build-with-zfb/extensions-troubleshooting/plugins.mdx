@@ -9,7 +9,7 @@ zfb plugins are plain ES modules whose default export is a `ZfbPlugin` object. T
 
 This page documents the contract for plugin authors. The companion API reference is on [`defineConfig.plugins`](../../api/define-config.mdx).
 
-The plugin host boots for every command that can actually run plugin code — `zfb build`, `zfb dev`, and `zfb preview`. `zfb check` never boots it: it is a pure lint command (`tsc --noEmit` plus content-collection schema validation), so a plugin's `setup`/`preBuild`/etc. never runs during `zfb check`.
+The plugin host boots for every command that can actually run plugin code — `zfb build`, `zfb dev`, and static `zfb preview`. `zfb check` never boots it: it is a pure lint command (`tsc --noEmit` plus content-collection schema validation), so a plugin's `setup`/`preBuild`/etc. never runs during `zfb check`.
 
 ## When you actually need a plugin
 
@@ -21,7 +21,7 @@ See [definePlugin](../../api/define-plugin.mdx) for hook signatures and timing. 
 
 ## Logging from a plugin
 
-Both `ctx.logger` (available on every hook context) and the global `console` object render on the `zfb dev` / `zfb build` / `zfb preview` terminal, attributed to the plugin that produced them:
+Both `ctx.logger` (available on every hook context) and the global `console` object render on the `zfb dev` / `zfb build` / static `zfb preview` terminal, attributed to the plugin that produced them:
 
 ```text
 zfb <level>: ZB010 plugin:<name>: <message>
@@ -67,7 +67,7 @@ Every hook context — `setup`, `preBuild`/`postBuild`, `devMiddleware`, and `pr
 
 ## Plugin entry files — `.ts`, `.tsx`, `.mts`, `.cts` support
 
-A plugin `name` entry with extension `.ts`, `.tsx`, `.mts`, or `.cts` is compiled by zfb's native compiler worker before it is loaded, in `zfb build`, `zfb dev`, and `zfb preview` alike. The compiler emits one ESM file for Node 22 with an inline source map and a `createRequire` banner, so `require(...)` in a `.cts` or CommonJS-shaped entry keeps working. This means a `.ts` plugin entry can:
+A plugin `name` entry with extension `.ts`, `.tsx`, `.mts`, or `.cts` is compiled by zfb's native compiler worker before it is loaded, in `zfb build`, `zfb dev`, and static `zfb preview` alike. The compiler emits one ESM file for Node 22 with an inline source map and a `createRequire` banner, so `require(...)` in a `.cts` or CommonJS-shaped entry keeps working. This means a `.ts` plugin entry can:
 
 - **Split across files**, including a `./helper.js` specifier resolving to a sibling `helper.ts` source file.
 - **Use full TypeScript syntax** — `enum`, `namespace`, and constructor parameter properties all bundle and transform correctly.
@@ -111,7 +111,7 @@ Runs **once** per `zfb build` host boot, once per `zfb dev` host boot, and once 
 
 Freezing covers the registrations, not everything they produce. A virtual module whose registration declared `watchFiles` has its **loader re-invoked** when one of those files changes during `zfb dev`; the registry entry it belongs to is still the one `setup` created. See `addVirtualModule` below.
 
-Under `zfb preview`, `setup` fires through a minimal, non-V8 path — `preBuild` never runs there (preview does no rebuild), and `addAlias`/`addVirtualModule`/`injectRoute`/`addClientEntry` calls are accepted for shape-consistency but are **inert**: preview serves an already-built `dist/` verbatim and never re-enters the scan → bundle → render pipeline those registries feed. Only a hook's own side effects (e.g. reading a file to compute config for `previewMiddleware`) and a `previewMiddleware` registration itself do anything meaningful under `"preview"`.
+Under static `zfb preview`, `setup` fires through a minimal, non-V8 path — `preBuild` never runs there (preview does no rebuild), and `addAlias`/`addVirtualModule`/`injectRoute`/`addClientEntry` calls are accepted for shape-consistency but are **inert**: preview serves an already-built `dist/` verbatim and never re-enters the scan → bundle → render pipeline those registries feed. Only a hook's own side effects (e.g. reading a file to compute config for `previewMiddleware`) and a `previewMiddleware` registration itself do anything meaningful under `"preview"`.
 
 ```ts
 setup({
@@ -167,7 +167,7 @@ addVirtualModule("virtual:metadata-db", () =>
 );
 ```
 
-`loader` returns the **complete ESM source text** as a string. The bundler / embedded V8 host feeds the returned string in as the module's source verbatim. The loader runs **eagerly, not lazily on import**: exactly once per `zfb build` run and once per `zfb dev` host boot, during the setup phase right after every plugin's `setup` hook has returned — even if the registered specifier is never imported by any page or module. The resulting source is memoised; every subsequent import of that specifier reuses it. (Under `zfb preview`, the registration is accepted for shape-consistency but is inert — see the `setup` section above — so the loader never runs there.)
+`loader` returns the **complete ESM source text** as a string. The bundler / embedded V8 host feeds the returned string in as the module's source verbatim. The loader runs **eagerly, not lazily on import**: exactly once per `zfb build` run and once per `zfb dev` host boot, during the setup phase right after every plugin's `setup` hook has returned — even if the registered specifier is never imported by any page or module. The resulting source is memoised; every subsequent import of that specifier reuses it. (Under static `zfb preview`, the registration is accepted for shape-consistency but is inert — see the `setup` section above — so the loader never runs there.)
 
 The islands scanner follows an `addVirtualModule` edge into real files: a virtual source can statically import or re-export a real `"use client"` module, which may itself re-export a function defined in another real file. That exported function must still be a concrete target of a reachable `<Island>` boundary. A `"use client"` directive or `import.meta.glob` directly inside the virtual source is warned about and skipped; bare imports from a virtual source that resolve to installed or workspace packages, or another virtual module, are skipped too. See [Boundary discovery and migration](../components-interactivity/islands.mdx#boundary-discovery-and-migration) for the scanner's resolution precedence and limits.
 
@@ -462,8 +462,8 @@ export default definePlugin({
 
 Two differences from `devMiddleware` worth knowing:
 
-- **No `preBuild`.** `setup` fires under `"preview"` (see above), but preview does no rebuild, so there is no `preBuild`/`postBuild` step for it to precede.
-- **Static-mode only.** `previewMiddleware` runs when `zfb preview` serves the project's own static router (`adapter: "none"`/omitted). In adapter mode, `wrangler dev` serves the whole site directly — zfb never boots its own router there, so `previewMiddleware` registrations simply do not run. `zfb preview` warns once at startup if the project has plugins configured and adapter mode is active.
+- **No build hooks.** Static preview runs `setup` with `command: "preview"`. It serves an existing build, so neither `preBuild` nor `postBuild` runs.
+- **Static mode only.** With the adapter omitted or set to `"none"`, zfb runs `previewMiddleware` on its own router. With the Cloudflare adapter, `zfb preview` starts the packaged Worker through the Cloudflare Vite plugin. It skips the static router and ZFB plugin setup, warns if plugins are configured and leaves asset redirects to Cloudflare.
 
 `previewMiddleware` takes priority over `public/_redirects` for the same URL, exactly like `devMiddleware` takes priority over it in `zfb dev` — see [Static Assets — `_redirects`](../styles-assets/static-assets.mdx#_redirects-—-redirect-rewrite-rules).
 

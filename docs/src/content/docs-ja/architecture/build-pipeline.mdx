@@ -13,7 +13,7 @@ zfb は、それぞれが 1 つの役割を担う小さな Rust クレート群�
 
 1. **CLI** — `crates/zfb`。コマンドライン引数をパースし、`zfb.config.{ts,json}` をロードし、`dev`・`build`・`preview` のいずれかのコマンドにディスパッチします。
 2. **Router** — `crates/zfb-router`。`pages/` をスキャンしてルートテーブルを生成します。[ルーティング](../build-with-zfb/pages-routes/routing.mdx) を参照してください。
-3. **Watcher** — `crates/zfb-watcher`。dev モード専用。デフォルトでは `pages/`・`content/`・`components/`・`layouts/`・`styles/`・`data/`・`src/`、そして設定ファイルを監視し、加えて設定された各コレクションの path がデフォルトのルートの外にある場合と、絶対パスの `extraWatchPaths` がある場合はそれも監視します。`public/` は意図的に監視 **しません** — 静的アセットはリクエスト時にディスクからライブで配信されるため、リビルドを必要とせず、ウォッチャーにもブートにも流れ込みません（[静的アセット](../build-with-zfb/styles-assets/static-assets.mdx#dev-prod-の一致) を参照）。変更イベントのストリームを発行します。
+3. **Watcher** — `crates/zfb-watcher`。dev モード専用。デフォルトでは `pages/`・`content/`・`components/`・`layouts/`・`styles/`・`data/`・`src/`、設定ファイル、プロジェクトルートの `mdx-components.tsx` を監視し、加えて設定された各コレクションの path がデフォルトのルートの外にある場合と、絶対パスの `extraWatchPaths` がある場合はそれも監視します。`public/` は意図的に監視 **しません** — 静的アセットはリクエスト時にディスクからライブで配信されるため、リビルドを必要とせず、ウォッチャーにもブートにも流れ込みません（[静的アセット](../build-with-zfb/styles-assets/static-assets.mdx#dev-prod-の一致) を参照）。変更イベントのストリームを発行します。
 4. **Dependency graph** — `crates/zfb-graph`。ページとソースの依存関係を追跡します。ウォッチャーが変更を報告すると、グラフは「どのページをリビルドする必要があるか」という 1 つの問いに答えます。
 5. **Build orchestrator** — `crates/zfb-build`。ページ単位の作業を調整し、個々の生成テキストファイルに `atomic_write_string` を使います。出力ツリー全体をトランザクションとして置き換える仕組みではありません。
 6. **バンドルとレンダリング** — `crates/zfb-build` がページとコンパイル済み MDX をステージし、ネイティブ Rolldown（`crates/zfb-bundler`）で TSX/JSX の変換とバンドルを行います。生成された `createPageRouter` アプリケーションは `default { fetch }` を公開し、組み込み V8 ホストがそれを実行して zudo-react がページを HTML にレンダリングします。生成されるエントリーはメタデータのみのコレクションインデックスを埋め込み、コンパイル済みの各コンテンツモジュールを遅延登録し、スナップショットプロバイダーをインストールします。ページは `ctx.content` で読み取り、`ctx.content.prepare(ref)` の後に `prepared.Content` をレンダリングします（[MDX コンポーネント](../build-with-zfb/components-interactivity/mdx-components.mdx)を参照）。`crates/zfb-render` には引き続きホストのインターフェースとライブラリ向けの SWC 変換 API があり、SWC はソース解析にも使われますが、`RenderHost::call_default` が CLI ビルド共通の実行経路というわけではありません。
@@ -48,13 +48,17 @@ CLI → Router → Watcher → Build orchestrator → Renderer → CSS pipeline 
 
 ## プレビュー: `zfb preview`
 
-`zfb preview` には 2 つのモードがあります。デフォルト（adapter 未設定、または `adapter: "none"`）
-では、既存の `dist/` ディレクトリを `:4321` で静的ファイルとして配信します。レンダリングも
-ウォッチングもリビルドもありません。デプロイ前に本番ビルドをローカルで確認できるように
-存在しています。プロジェクトが Cloudflare アダプタ（`adapter: "@takazudo/zfb-adapter-cloudflare"`）
-を設定している場合は、代わりに `wrangler dev` に処理を委譲します。これにより出力された
-`dist/_worker.js` がローカルで実行され、`prerender = false` のルートは静的ファイルとしてではなく、
-実際の Worker ランタイムを通してレンダリングされます。
+アダプター未設定または `adapter: "none"` の場合、`zfb preview` はビルド済みのファイルを配信します（デフォルトは `dist/`、ポートは 4321）。静的プレビューではプラグインの `previewMiddleware`、`_redirects` の順に処理してからファイルを配信します。レンダリング、ファイル監視、再ビルドは行いません。
+
+`adapter: "@takazudo/zfb-adapter-cloudflare"` の場合はプロジェクト直下の [`cloudflare.config.ts`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) で Worker を設定し、次の順に実行します。
+
+```sh
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview
+```
+
+アダプターがビルド結果を `.cloudflare/output/v1/` にパッケージ化します。プレビューでは Cloudflare Vite プラグインを通じて、`prerender = false` のルートを含むこのパッケージをローカルの workerd で実行します。アセットのリダイレクトは Cloudflare が処理し、zfb の静的ルーターとプラグインのミドルウェアは動作しません。編集後は 3 つの手順を繰り返してください。
 
 ## なぜ分割するのか
 

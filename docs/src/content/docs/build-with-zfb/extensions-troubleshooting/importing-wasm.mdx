@@ -10,7 +10,7 @@ The `.wasm`-import build primitive: default-importing a compiled
 `WebAssembly.Module` into a zfb page or route, instantiating it, and how the
 same import behaves differently across `zfb dev`, static (SSG) builds, and SSR
 builds. This page is deploy-target-agnostic; for Cloudflare-specific deploy
-mechanics (Wrangler rules, package-size limits, a full Satori/Resvg example),
+mechanics (Worker module packaging, package-size limits, a full Satori/Resvg example),
 see [SSR and Cloudflare Bindings](../deployment/ssr-and-cloudflare-bindings.mdx#importing-wasm-in-an-ssr-route).
 
 </Info>
@@ -143,8 +143,7 @@ Worker entry — a `<name>-<hash>.wasm` file per imported module (the module's
 basename plus a content hash, e.g. `index_bg-a1b2c3d4.wasm`) — plus an
 `.assetsignore` entry so it is never served as a public static file. See
 [Emitted Wasm layout](../deployment/ssr-and-cloudflare-bindings.mdx#importing-wasm-in-an-ssr-route-emitted-wasm-layout)
-for the exact `dist/` shape and `.assetsignore` contents on the Cloudflare
-adapter.
+for the location of private Wasm modules in Cloudflare Build Output.
 
 <Warning title="prerender = false must be a literal export">
 
@@ -214,9 +213,8 @@ example of a browser-targeted Wasm package.
 
 - [SSR and Cloudflare Bindings — Importing Wasm in an SSR route](../deployment/ssr-and-cloudflare-bindings.mdx#importing-wasm-in-an-ssr-route) —
   the Cloudflare-specific deploy mechanics: a full Satori/Resvg example, the
-  Wrangler `CompiledWasm` module rule, the 3 MiB (Free) / 10 MiB (Paid)
-  compressed package limits, and the service-binding escape hatch for a
-  module that outgrows those limits.
+  packaging of compiled Wasm, compressed size checks and the option to use
+  a service binding for an oversized module.
 - [SSR on a Worker (adapter mode)](../../architecture/ssr-on-a-worker.mdx) — the
   mental model for what the adapter actually emits and how a `prerender =
   false` request is dispatched in production.

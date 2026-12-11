@@ -8,11 +8,8 @@
 #   1. Assert node is NOT on PATH (defensive; CI uses a hermetic node-free container).
 #   2. Scaffold a new site with the node-free template (gives us zfb.config.json).
 #   3. Replace zfb.config.json with a zfb.config.ts (no plugins).
-#      Remove zfb.config.json so the TS loader path is exercised — TS wins over
-#      JSON when both are present (crates/zfb/src/config.rs:1099), so leaving
-#      the JSON file would silently bypass Sub 3's in-process V8 evaluator.
 #   4. Build the site and assert dist/index.html exists with expected content,
-#      AND that the `posts` content collection produced dist/posts/<slug>/index.html.
+#      including rendered pages from both the posts and snippets collections.
 #   5. Start zfb dev in the background on the default port (3000).
 #   6. Poll until the dev server is ready (no fixed sleeps).
 #   7. Assert HTTP 200 + expected content from the dev server.
@@ -68,8 +65,8 @@ zfb new "$SITE_NAME" --template node-free
 pass "scaffold"
 
 # ── Step 3: Replace zfb.config.json with zfb.config.ts ──────────────────────
-# JSON wins over TS when both exist (config.rs:1099), so remove the JSON file
-# to force the in-process V8 evaluator path (Sub 3 #417).
+# load_from_dir_with_options in config.rs prefers TS over JSON. Remove JSON
+# so the scaffold cannot provide a fallback if that precedence regresses.
 # The TS config adds a second collection (`snippets`) that the JSON variant
 # lacks — this is the discriminator proving the TS loader actually ran.
 
@@ -112,10 +109,14 @@ printf '%s\n' \
     'title: First Snippet' \
     '---' \
     '' \
-    'Hello from the snippets collection.' \
+    'Hello from the **snippets collection**.' \
     > content/snippets/first.md
 
-pass "discriminator snippet written"
+# Reuse the scaffold's dynamic route to list and prepare the second collection.
+mkdir -p pages/snippets
+sed 's/"posts"/"snippets"/g' 'pages/posts/[slug].tsx' > 'pages/snippets/[slug].tsx'
+
+pass "discriminator snippet and route written"
 
 # ── Step 4: Build ────────────────────────────────────────────────────────────
 
@@ -158,24 +159,10 @@ fi
 pass "dist/posts/hello/index.html contains rendered body markup"
 
 # ── Step 4b: Discriminator — verify snippets collection was evaluated ─────────
-# If the TS evaluator didn't run, the snippets collection would not exist and
-# the build would not produce snippet pages. Assert that the first snippet
-# compiled — this proves the TS config (not defaults) was loaded.
-#
-# Note: the node-free template has no page template for snippets, so there is
-# no per-snippet route page. Instead we just confirm that `zfb build` completed
-# successfully above without erroring on the unknown collection path. The true
-# discriminator is that the build itself succeeded with a config that references
-# content/snippets/ — if the TS loader had silently fallen back to defaults, the
-# build would have used zero collections, but the posts assertion above would
-# catch that. The snippets collection here additionally guards against the posts
-# collection alone being special-cased.
-#
-# A more targeted assertion: the snippets dir exists and first.md is readable.
-if [ ! -f content/snippets/first.md ]; then
-    fail "content/snippets/first.md missing — discriminator setup failed"
+if ! grep -qF '<strong>snippets collection</strong>' dist/snippets/first/index.html; then
+    fail "rendered snippet body not found in dist/snippets/first/index.html"
 fi
-pass "snippets discriminator collection is present"
+pass "snippets collection rendered the first snippet"
 
 # ── Step 5: Start dev server in the background ───────────────────────────────
 

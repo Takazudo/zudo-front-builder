@@ -6,7 +6,6 @@
  * into one concrete route per entry; `getStaticProps` then prepares only
  * this route's post body.
  */
-import { defaultComponents } from "@takazudo/zfb";
 import type {
   EntryMeta,
   PathsContext,
@@ -55,13 +54,7 @@ export default function PostPage({ post, prepared }: Props) {
               </time>
             </p>
           ) : null}
-          {/*
-            Body rendering. `prepared.Content` is a synchronous component;
-            `components={{ ...defaultComponents }}` applies the
-            htmlOverrides convention (passthroughs for `<p>`, `<a>`,
-            headings, lists, strong / em, etc.).
-          */}
-          <prepared.Content components={{ ...defaultComponents }} />
+          <prepared.Content />
         </article>
       </body>
     </html>

@@ -11,7 +11,7 @@ zfb is built as a set of small Rust crates that each own one job. This page is a
 
 1. **CLI** — `crates/zfb`. Parses command-line args, loads `zfb.config.{ts,json}`, and dispatches to the `dev`, `build`, or `preview` command.
 2. **Router** — `crates/zfb-router`. Scans `pages/` and produces the route table. See [Routing](../build-with-zfb/pages-routes/routing.mdx).
-3. **Watcher** — `crates/zfb-watcher`. Dev mode only. Observes `pages/`, `content/`, `components/`, `layouts/`, `styles/`, `data/`, `src/`, and the config files by default, plus each configured collection's path when it falls outside the default roots and any absolute `extraWatchPaths`. `public/` is deliberately **not** watched — static assets are served live from disk on request, so they need no rebuild and feed neither the watcher nor boot (see [Static Assets](../build-with-zfb/styles-assets/static-assets.mdx#dev-prod-parity)). Emits a stream of change events.
+3. **Watcher** — `crates/zfb-watcher`. Dev mode only. Observes `pages/`, `content/`, `components/`, `layouts/`, `styles/`, `data/`, `src/`, the config files, and the project-root `mdx-components.tsx` by default, plus each configured collection's path when it falls outside the default roots and any absolute `extraWatchPaths`. `public/` is deliberately **not** watched — static assets are served live from disk on request, so they need no rebuild and feed neither the watcher nor boot (see [Static Assets](../build-with-zfb/styles-assets/static-assets.mdx#dev-prod-parity)). Emits a stream of change events.
 4. **Dependency graph** — `crates/zfb-graph`. Tracks page-to-source dependencies. When the watcher reports a change, the graph answers a single question: which pages need to be rebuilt?
 5. **Build orchestrator** — `crates/zfb-build`. Coordinates per-page work and uses `atomic_write_string` for individual generated text files. This is not a transactional replacement of the whole output tree.
 6. **Bundling and rendering** — `crates/zfb-build` stages pages and compiled MDX, then uses native Rolldown (`crates/zfb-bundler`) for TSX/JSX transformation and bundling. The generated `createPageRouter` application exposes `default { fetch }`; the embedded V8 host executes it and zudo-react renders page components to HTML. The generated entry embeds a metadata-only collection index, registers each compiled content module lazily, and installs a snapshot provider; pages read it through `ctx.content` and render `prepared.Content` after `ctx.content.prepare(ref)` (see [MDX Components](../build-with-zfb/components-interactivity/mdx-components.mdx)). `crates/zfb-render` still provides host interfaces and an SWC transform API for library consumers; SWC also performs source analysis, but `RenderHost::call_default` is not the universal CLI build path.
@@ -37,7 +37,17 @@ When the watcher reports a change, the dependency graph picks the affected pages
 
 ## Preview: `zfb preview`
 
-`zfb preview` has two modes. By default (no adapter, or `adapter: "none"`) it serves the existing `dist/` directory as static files on `:4321` — no rendering, no watching, no rebuilding, just a sanity check of a production build before deploying it. When the project configures the Cloudflare adapter (`adapter: "@takazudo/zfb-adapter-cloudflare"`), it instead hands off to `wrangler dev`, which runs the emitted `dist/_worker.js` locally so `prerender = false` routes actually render through the real Worker runtime rather than being served as static files.
+With no adapter or `adapter: "none"`, `zfb preview` serves the existing output (by default `dist/` on port 4321). Static preview runs plugin `previewMiddleware`, then checks `_redirects` before serving files. It does no rendering, watching or rebuilding.
+
+With `adapter: "@takazudo/zfb-adapter-cloudflare"`, configure the Worker in [`cloudflare.config.ts`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) at the project root. Run these commands in order:
+
+```sh
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview
+```
+
+The adapter packages the build into `.cloudflare/output/v1/`. Preview uses the Cloudflare Vite plugin to run that package locally in workerd, including `prerender = false` routes. Cloudflare handles asset redirects. ZFB’s static router and plugin middleware stay off. Repeat all three steps after edits.
 
 ## Why the split
 

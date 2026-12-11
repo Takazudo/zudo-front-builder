@@ -160,6 +160,7 @@ const DEFAULT_WATCH_ROOTS: &[&str] = &[
     // `src/**` edits fire no FS event and no tick at all, so a consuming route
     // never re-renders (#1284 symptom-A, watch half).
     "src",
+    "mdx-components.tsx",
     "zfb.config.json",
     "zfb.config.ts",
 ];
@@ -18073,7 +18074,8 @@ mod tests {
     }
 
     #[test]
-    fn default_watch_roots_includes_zfb_config_json() {
+    fn default_watch_roots_include_configs_and_mdx_map() {
+        assert!(DEFAULT_WATCH_ROOTS.contains(&"mdx-components.tsx"));
         assert!(DEFAULT_WATCH_ROOTS.contains(&"zfb.config.json"));
         assert!(DEFAULT_WATCH_ROOTS.contains(&"zfb.config.ts"));
     }

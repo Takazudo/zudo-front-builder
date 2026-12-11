@@ -56,6 +56,13 @@ describe("docs-only path filter", () => {
       expect(pattern).not.toContain("tests");
       expect(pattern).not.toContain("fixtures");
     }
+    for (const locale of ["docs", "docs-ja"]) {
+      for (const recipe of ["admonitions", "enlargeable-images"]) {
+        expect(testInputs.inputs).toContain(
+          "docs/src/content/" + locale + "/recipes/" + recipe + ".mdx",
+        );
+      }
+    }
     expect(testInputs.inputs).toContain(
       "docs/src/content/docs/build-with-zfb/components-interactivity/mdx-components.mdx",
     );

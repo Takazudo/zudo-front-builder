@@ -40,7 +40,6 @@ List metadata in `paths()`, prepare exactly one body in `getStaticProps()`, and 
 
 ```tsx
 // pages/blog/[slug].tsx
-import { defaultComponents } from "@takazudo/zfb";
 import type {
   EntryMeta,
   PathsContext,
@@ -70,7 +69,7 @@ export default function Page({
   return (
     <article>
       <h1>{post.data.title}</h1>
-      <prepared.Content components={{ ...defaultComponents }} />
+      <prepared.Content />
     </article>
   );
 }
