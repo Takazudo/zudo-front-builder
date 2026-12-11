@@ -1345,7 +1345,6 @@ mod tests {
                     ip,
                     "--port",
                     "8788",
-                    "--strictPort"
                 ]
             );
         }
