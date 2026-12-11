@@ -857,7 +857,7 @@ fn missing_cloudflare_config(project_root: &Path) -> anyhow::Error {
          for the full SSR & Cloudflare bindings guide.",
         names = WRANGLER_CONFIG_FILENAMES.join(" | "),
         root = project_root.display(),
-    );
+    )
 }
 
 /// Run `pnpm exec wrangler --version` and gate on
