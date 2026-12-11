@@ -50,18 +50,17 @@ The prepared entry carries `meta` (the same `EntryMeta`, with `data` and `id`), 
 
 Preparation either succeeds or throws a `ContentError` with code `prepare-failed` (cause attached); there is no silent fallback rendering. When a production build cannot parse an entry's compiled `.md`/`.mdx` module, the bundler warns and leaves that entry without a prepared representation, so preparing it fails. Set [`strictContentBridge`](../../api/define-config.mdx) to `true` or pass `--strict-content-bridge` to fail the build on affected entries instead; the gate is build-only. See [Content view](../../api/get-collection.mdx) for the full API.
 
-## Spreading `defaultComponents`
+## Built-in `defaultComponents`
 
-zfb ships a `defaultComponents` map from its root export — a set of element-level overrides (the **htmlOverrides** convention) that wrap the bare HTML tags MDX emits with sensible component implementations. The recipe is to spread it first, then layer your own overrides on top:
+`<prepared.Content />` automatically applies the `defaultComponents` map exported by `@takazudo/zfb`, then merges the project-root `mdx-components.tsx`. Pass only the components you want to change for this page.
 
 ```tsx
-import { defaultComponents } from "@takazudo/zfb";
 import { Note } from "../../components/callout";
 
-<prepared.Content components={{ ...defaultComponents, ...mine, Note }} />;
+<prepared.Content components={{ Note }} />;
 ```
 
-Spread order matters: keys to the right win. Putting `defaultComponents` first means your individual overrides take precedence on collisions, while everything you don't override still picks up the default behavior.
+Spreading `...defaultComponents` into the prop applies the built-ins again at the highest priority. That hides project-wide overrides for tags such as `h2` and `p`.
 
 The current `defaultComponents` set covers:
 
@@ -355,17 +354,15 @@ validate every post's frontmatter against the collection schema.
 </Tip>
 ```
 
-Nothing in the per-post route wires `<Tip>` up. The route passes `defaultComponents` and nothing else:
+The post route inherits `<Tip>` from the project-wide map. Here is an excerpt:
 
 ```tsx
 // pages/blog/[slug].tsx
-import { defaultComponents } from "@takazudo/zfb";
-
 export default function BlogPostPage({ post, prepared }: Props) {
   return (
     <article>
       <h1>{post.data.title}</h1>
-      <prepared.Content components={{ ...defaultComponents }} />
+      <prepared.Content />
     </article>
   );
 }

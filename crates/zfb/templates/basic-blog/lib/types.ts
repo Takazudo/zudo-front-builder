@@ -20,17 +20,8 @@ export type BlogFrontmatter = {
 export type BlogEntry = EntryMeta<BlogFrontmatter>;
 
 /**
- * One prepared post. `Content` renders the body synchronously; pass
- * `components` to override specific tags (or to provide custom JSX
- * components used inside MDX, e.g. `<Note>`):
- *
- * ```tsx
- * import { defaultComponents } from "@takazudo/zfb";
- *
- * <prepared.Content components={{ ...defaultComponents }} />
- * ```
- *
- * Overrides that should apply to every entry belong in the project-root
- * `mdx-components.tsx` instead of every call site.
+ * Render the prepared body with `<prepared.Content />`. It picks up the
+ * project-root `mdx-components.tsx`, including the alert components.
+ * Pass only page-specific overrides, e.g. `components={{ h2: PostHeading }}`.
  */
 export type PreparedPost = PreparedEntry<BlogFrontmatter>;

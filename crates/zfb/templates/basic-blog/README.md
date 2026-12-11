@@ -117,10 +117,10 @@ Add any of these to `zfb.config.ts` to turn it on or configure it.
   per page: [paginate reference](https://zfb.zudolab.dev/docs/api/paginate).
 - **Add tag pages** — posts already carry `tags` in their frontmatter; a
   `pages/tags/[tag].tsx` route can group them:
-  [routing](https://zfb.zudolab.dev/docs/concepts/routing).
+  [routing](https://zfb.zudolab.dev/docs/build-with-zfb/pages-routes/routing/).
 - **Add another island** — mark a component `"use client"` and wrap it in
-  `<Island>`: [islands](https://zfb.zudolab.dev/docs/concepts/islands).
+  `<Island>`: [islands](https://zfb.zudolab.dev/docs/build-with-zfb/components-interactivity/islands/).
 - **Override markdown elements globally** — extend `mdx-components.tsx`:
-  [mdx components](https://zfb.zudolab.dev/docs/concepts/mdx-components).
+  [mdx components](https://zfb.zudolab.dev/docs/build-with-zfb/components-interactivity/mdx-components/).
 - **Deploy** — `dist/` is a plain folder of static files, so any static host
-  will serve it: [guides](https://zfb.zudolab.dev/docs/guides).
+  will serve it: [deployment](https://zfb.zudolab.dev/docs/build-with-zfb/deployment/).

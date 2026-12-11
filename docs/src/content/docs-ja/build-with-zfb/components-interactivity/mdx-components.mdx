@@ -50,18 +50,17 @@ export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
 
 準備は成功するか、コード `prepare-failed`（原因を添付）の `ContentError` を投げるかのどちらかで、暗黙のフォールバックレンダリングはありません。プロダクションビルドでエントリのコンパイル済み `.md` / `.mdx` モジュールをパースできない場合、バンドラは警告を出し、そのエントリを準備済みの表現なしのまま残すため、準備は失敗します。代わりに該当エントリがある場合にビルドを失敗させるには、[`strictContentBridge`](../../api/define-config.mdx) を `true` にするか `--strict-content-bridge` を渡してください。このゲートは build 専用です。API 全体は[コンテンツビュー](../../api/get-collection.mdx)を参照してください。
 
-## `defaultComponents` をスプレッドする
+## 組み込みの `defaultComponents`
 
-zfb はルートエクスポートから `defaultComponents` マップを提供しています。これは MDX が出力する素の HTML タグを、適切なコンポーネント実装でラップする要素レベルのオーバーライド群（**htmlOverrides** 規約）です。使い方の定石は、まずこれをスプレッドし、その上に自前のオーバーライドを重ねることです。
+`<prepared.Content />` は、`@takazudo/zfb` が公開する `defaultComponents` を自動的に適用し、次にプロジェクトルートの `mdx-components.tsx` をマージします。このページだけで変更するコンポーネントを `components` に渡します。
 
 ```tsx
-import { defaultComponents } from "@takazudo/zfb";
 import { Note } from "../../components/callout";
 
-<prepared.Content components={{ ...defaultComponents, ...mine, Note }} />;
+<prepared.Content components={{ Note }} />;
 ```
 
-スプレッドの順序が重要です。右側のキーが勝ちます。`defaultComponents` を最初に置くことで、衝突時には個々のオーバーライドが優先され、オーバーライドしていないものはすべてデフォルトの挙動を引き継ぎます。
+`components` に `...defaultComponents` を含めると、組み込みのコンポーネントが最後に適用され、プロジェクト全体で設定した `h2` や `p` などが上書きされます。
 
 現在の `defaultComponents` セットがカバーするのは次のとおりです。
 
@@ -357,17 +356,15 @@ validate every post's frontmatter against the collection schema.
 </Tip>
 ```
 
-記事ごとのルートは `<Tip>` を登録していません。ルートが渡すのは `defaultComponents` だけです。
+記事のルートでは、プロジェクト全体のマップから `<Tip>` を受け取ります。以下はルートの抜粋です。
 
 ```tsx
 // pages/blog/[slug].tsx
-import { defaultComponents } from "@takazudo/zfb";
-
 export default function BlogPostPage({ post, prepared }: Props) {
   return (
     <article>
       <h1>{post.data.title}</h1>
-      <prepared.Content components={{ ...defaultComponents }} />
+      <prepared.Content />
     </article>
   );
 }

@@ -93,7 +93,6 @@ entrypoint を並行して用意する必要はありません。ファイルシ
 
 ```tsx
 // pages/blog/[slug].tsx
-import { defaultComponents } from "@takazudo/zfb";
 import type {
   EntryMeta,
   PathsContext,
@@ -123,7 +122,7 @@ export default function BlogPost({
   return (
     <article>
       <h2>{post.data.title}</h2>
-      <prepared.Content components={{ ...defaultComponents }} />
+      <prepared.Content />
     </article>
   );
 }
