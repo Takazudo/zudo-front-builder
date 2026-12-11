@@ -236,12 +236,6 @@ fn assert_showcase_feature_markup(dist: &Path) {
     );
 }
 
-/// Runs a full `zfb build` on a fresh copy of `templates/basic-blog/` and
-/// asserts the home/about/404 static pages and the 3 post pages are all
-/// emitted with a non-empty `<main>`, and that the markdown-showcase post
-/// carries the emitted markup for every enabled markdown feature it
-/// demonstrates.
-///
 fn build_site(root: &Path) -> bool {
     let output = Command::new(zfb_binary!())
         .arg("build")
@@ -272,6 +266,12 @@ fn build_site(root: &Path) -> bool {
     true
 }
 
+/// Runs a full `zfb build` on a fresh copy of `templates/basic-blog/` and
+/// asserts the home/about/404 static pages and the 3 post pages are all
+/// emitted with a non-empty `<main>`, and that the markdown-showcase post
+/// carries the emitted markup for every enabled markdown feature it
+/// demonstrates.
+///
 /// Level 4 (real `zfb build` process e2e), tier T1 — serialized via the
 /// `e2e-heavy` nextest test-group alongside the other build-command
 /// binaries (`.config/nextest.toml`).
