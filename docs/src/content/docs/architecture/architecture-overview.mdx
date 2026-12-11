@@ -76,8 +76,9 @@ After `zfb build`, `dist/` holds two kinds of files:
   `public/` files.
 - **Worker modules**, written only when the Cloudflare adapter is configured:
   `_worker.js`, `_zfb_inner.mjs` and any compiled `.wasm` files they import.
-  The adapter lists them in `dist/.assetsignore` so the asset upload skips
-  them, and `wrangler deploy` deploys them as the Worker's code.
+  The adapter lists them in `dist/.assetsignore`. During packaging it separates
+  private Worker modules in `.cloudflare/output/v1/workers/default/bundle/` from public files
+  in `.cloudflare/output/v1/workers/default/assets/`.
 
 The browser JavaScript comes from two independent mechanisms, and a project can
 use either, both, or neither:

@@ -48,13 +48,17 @@ CLI → Router → Watcher → Build orchestrator → Renderer → CSS pipeline 
 
 ## プレビュー: `zfb preview`
 
-`zfb preview` には 2 つのモードがあります。デフォルト（adapter 未設定、または `adapter: "none"`）
-では、既存の `dist/` ディレクトリを `:4321` で静的ファイルとして配信します。レンダリングも
-ウォッチングもリビルドもありません。デプロイ前に本番ビルドをローカルで確認できるように
-存在しています。プロジェクトが Cloudflare アダプタ（`adapter: "@takazudo/zfb-adapter-cloudflare"`）
-を設定している場合は、代わりに `wrangler dev` に処理を委譲します。これにより出力された
-`dist/_worker.js` がローカルで実行され、`prerender = false` のルートは静的ファイルとしてではなく、
-実際の Worker ランタイムを通してレンダリングされます。
+アダプター未設定または `adapter: "none"` の場合、`zfb preview` はビルド済みのファイルを配信します（デフォルトは `dist/`、ポートは 4321）。静的プレビューではプラグインの `previewMiddleware`、`_redirects` の順に処理してからファイルを配信します。レンダリング、ファイル監視、再ビルドは行いません。
+
+`adapter: "@takazudo/zfb-adapter-cloudflare"` の場合はプロジェクト直下の [`cloudflare.config.ts`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) で Worker を設定し、次の順に実行します。
+
+```sh
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview
+```
+
+アダプターがビルド結果を `.cloudflare/output/v1/` にパッケージ化します。プレビューでは Cloudflare Vite プラグインを通じて、`prerender = false` のルートを含むこのパッケージをローカルの workerd で実行します。アセットのリダイレクトは Cloudflare が処理し、zfb の静的ルーターとプラグインのミドルウェアは動作しません。編集後は 3 つの手順を繰り返してください。
 
 ## なぜ分割するのか
 

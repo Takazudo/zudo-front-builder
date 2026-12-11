@@ -37,7 +37,17 @@ When the watcher reports a change, the dependency graph picks the affected pages
 
 ## Preview: `zfb preview`
 
-`zfb preview` has two modes. By default (no adapter, or `adapter: "none"`) it serves the existing `dist/` directory as static files on `:4321` — no rendering, no watching, no rebuilding, just a sanity check of a production build before deploying it. When the project configures the Cloudflare adapter (`adapter: "@takazudo/zfb-adapter-cloudflare"`), it instead hands off to `wrangler dev`, which runs the emitted `dist/_worker.js` locally so `prerender = false` routes actually render through the real Worker runtime rather than being served as static files.
+With no adapter or `adapter: "none"`, `zfb preview` serves the existing output (by default `dist/` on port 4321). Static preview runs plugin `previewMiddleware`, then checks `_redirects` before serving files. It does no rendering, watching or rebuilding.
+
+With `adapter: "@takazudo/zfb-adapter-cloudflare"`, configure the Worker in [`cloudflare.config.ts`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) at the project root. Run these commands in order:
+
+```sh
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview
+```
+
+The adapter packages the build into `.cloudflare/output/v1/`. Preview uses the Cloudflare Vite plugin to run that package locally in workerd, including `prerender = false` routes. Cloudflare handles asset redirects. ZFB’s static router and plugin middleware stay off. Repeat all three steps after edits.
 
 ## Why the split
 

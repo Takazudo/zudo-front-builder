@@ -356,7 +356,7 @@ The following features require Node in `PATH`:
 | --- | --- |
 | JavaScript / TypeScript plugins | Plugin hooks execute in a Node process. The native compiler worker compiles TypeScript entries, but does not replace their Node runtime. |
 | `zfb check` without `--skip-tsc` | TypeScript type-checking delegates to `tsc`, which is a Node package. Pass `--skip-tsc` to run the non-TS checks only. |
-| Cloudflare adapter (`@takazudo/zfb-adapter-cloudflare`) | The adapter depends on Wrangler, which is a Node CLI. SSR deployments to Cloudflare Workers always need Node in the deploy environment. |
+| Cloudflare adapter (`@takazudo/zfb-adapter-cloudflare`) | The adapter runs on Node.js during the Worker build, packaging and local preview. Install pnpm and the project’s adapter and `cf` dependencies. See [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx). |
 
 Without plugins or adapters that require Node, building, the dev server,
 islands, zudo-wind, MDX, content collections, and `zfb.config.ts` evaluation

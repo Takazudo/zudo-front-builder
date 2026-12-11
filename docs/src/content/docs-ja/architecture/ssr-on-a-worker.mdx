@@ -9,7 +9,7 @@ category: Concepts
 
 `prerender = false` の zfb ページがプロダクションで実際に何を動かすのかというメンタルモデル。2 層のワーカー出力、リクエストが正しいハンドラへどうディスパッチされるか、そして `getCloudflareContext()` が prop-drilling なしに任意のページコンポーネントへ Cloudflare のバインディングを届ける方法を扱います。
 
-このページはメンタルモデルです。実際のセットアップ（アダプターのインストール、`wrangler.toml` の配線、D1 へのクエリ、`compatibility_flags` の設定）については [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を読んでください。
+このページはメンタルモデルです。実際のセットアップ（アダプターのインストール、`cloudflare.config.ts` の配線、D1 へのクエリ、`worker.compatibilityFlags` の設定）については [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を読んでください。
 また、このページは zfb が出力する `dist/_worker.js` に特化したものであり、wrangler で別途デプロイする外部の Worker についてではありません。
 
 このモデルは **Workers Static Assets** 上で検証されています。Cloudflare Pages のアドバンストモードはこのアダプターについて未検証であるため、以下の Pages との比較はデプロイサポートを主張するものではありません。
@@ -62,7 +62,7 @@ export default async function AccountPage() {
 
 `@takazudo/zfb-adapter-cloudflare` を設定した状態で `zfb build` を実行すると、`dist/` 配下に 2 つの生成された JavaScript ファイルと、SSR グラフ内の `.wasm` インポートごとのコンパイル済み Wasm モジュールが生成されます。
 
-**`dist/_worker.js`** — アダプターが書き出す小さな自動生成のスタブ。これは Workers Static Assets において wrangler 設定の `main` が指し示す Worker のエントリです。ルート直下の形は Cloudflare Pages のアドバンストモードの慣習に従いますが、そのターゲットは未検証です。その役割は、`(env, ctx, request)` のための `AsyncLocalStorage` スコープをセットアップし、実際に受け取ったリクエストを（`env.ASSETS` 経由の静的アセットサーバーか内側のバンドルのいずれかへ）ディスパッチすることです。あなたのアプリケーションコードは含みません。
+**`dist/_worker.js`** — アダプターが書き出す小さな自動生成のスタブ。これは `cloudflare.config.ts` で `worker.entrypoint` に指定するモジュールです。ルート直下の形は Cloudflare Pages のアドバンストモードの慣習に従いますが、そのターゲットは未検証です。その役割は、`(env, ctx, request)` のための `AsyncLocalStorage` スコープをセットアップし、実際に受け取ったリクエストを（`env.ASSETS` 経由の静的アセットサーバーか内側のバンドルのいずれかへ）ディスパッチすることです。あなたのアプリケーションコードは含みません。
 
 **`dist/_zfb_inner.mjs`** — リクエスト時のアプリケーションバンドル。`prerender = false` のルートと、それらが import するレイアウト、コンポーネント、lib ヘルパーを単一の ESM モジュールにコンパイルしたものです。その `fetch` ハンドラは zfb のページルーター（[Hono](https://hono.dev/) ベースのルーター。ルーターは 1 つで、それを駆動するホストごとに薄いエントリアダプターがあります）です。これがそれらのページをリクエストごとに実際にレンダリングします。
 
@@ -70,7 +70,7 @@ export default async function AccountPage() {
 
 ### コンパイル済み Wasm モジュール
 
-SSR ルートが Wasm をインポートすると、zfb はこれら 2 つの JavaScript ファイルの隣に `<name>-<hash>.wasm` ファイル（例: `index_bg-a1b2c3d4.wasm` — これはバンドラーの `[name]-[hash]` というアセット名の命名規則であり、zfb 固有の仕様ではありません）を出力します。`_zfb_inner.mjs` はこれをコンパイル済みの `WebAssembly.Module` としてインポートし、`.assetsignore` はそれが公開アセットにならないようにします。Satori/Resvg の設定、Wrangler のルール、パッケージサイズの詳細は [SSR と Cloudflare バインディングのガイド](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#ssr-ルートで-wasm-をインポートする) にあります。
+SSR ルートが Wasm をインポートすると、zfb はこれら 2 つの JavaScript ファイルの隣に `<name>-<hash>.wasm` ファイル（例: `index_bg-a1b2c3d4.wasm` — これはバンドラーの `[name]-[hash]` というアセット名の命名規則であり、zfb 固有の仕様ではありません）を出力します。`_zfb_inner.mjs` はこれをコンパイル済みの `WebAssembly.Module` としてインポートし、`.assetsignore` はそれが公開アセットにならないようにします。Satori/Resvg の設定、Wasm のパッケージ化、パッケージサイズの詳細は [SSR と Cloudflare バインディングのガイド](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#ssr-ルートで-wasm-をインポートする) にあります。
 
 アダプター自身はバンドルし直しません。絞り込まれたバンドルを `_zfb_inner.mjs` にコピーし、その隣にラッパーを書き出すだけです。Workerd のモジュールローダーは、デプロイされたワーカーディレクトリ内の相対 ESM インポートを解決するため、`_worker.js` は単純に `import inner from "./_zfb_inner.mjs"` でき、両ファイルは独立したままです。
 
@@ -78,15 +78,19 @@ SSR ルートが Wasm をインポートすると、zfb はこれら 2 つの Ja
 
 ### ファイルの置き場所とデプロイのされ方
 
-これらのファイルはすべて、プリレンダリングされた HTML と同じ `dist/` に書き出されます。アダプターは `dist/.assetsignore` も書き出し、そこに `_worker.js`、`_zfb_inner.mjs`、コピーしたすべての Wasm ファイルを列挙します。このリストによって Workers Static Assets のアップローダーはそれらのファイルをスキップするため、公開の静的アセットとしてはアップロードされません。代わりに `wrangler deploy` が、`_worker.js` を `main` とする Worker のモジュールとしてデプロイします。アダプターは既存の `.assetsignore` を上書きせずに自分のエントリをマージし、コピーする Wasm ファイルが `dist/` の既存ファイルを上書きしそうな場合はビルドを失敗させます。
+アダプターはプリレンダリングされた HTML と同じ `dist/` に Worker モジュールを書き出します。モジュールをマニフェストに記録し、ファイル名を既存の `dist/.assetsignore` に追記します。Wasm ファイルが既存のファイルを上書きする場合はビルドに失敗します。
+
+`zfb build` の後に `pnpm exec zfb-adapter-cloudflare package --mode preview` を実行します。アダプターは型付き設定とマニフェストを読み、非公開モジュールと公開ファイルを分けて一時ディレクトリで検証してから、`.cloudflare/output/v1/` を置き換えます。`zfb preview` でこのパッケージをローカルで確認できます。
+
+本番用には `pnpm exec zfb-adapter-cloudflare package --mode production` を実行し、プレビュー用パッケージを置き換えます。新しい成果物を `pnpm exec cf deploy --prebuilt --mode production --dry-run` で確認し、同じ成果物を `pnpm exec cf deploy --prebuilt --mode production` でデプロイします。
 
 これはデプロイ用のパッケージングであって、アクセス制御ではありません。ファイル名や `.assetsignore` で隠れると考えてページモジュールにシークレットを置かないでください。シークレットは Worker のバインディングに置き、`getCloudflareContext()` で読み取ります。
 
 ## ディスパッチフロー
 
-Workers Static Assets（zfb のデフォルトのデプロイターゲット）では、プラットフォームのアセットルーターがあなたの Worker の _前に_ 実行されます。`run_worker_first = false`（zfb のデフォルト）では、Cloudflare は到着した各リクエストをまずビルド済みの静的アセットに照合します。リクエストがプリレンダリング済みのファイルにマッチすれば、エッジがそれを直接配信し、`_worker.js` は一切実行されません。あなたの Worker にフォールスルーするのは、マッチするアセットがないリクエスト — つまりミスだけです。「すべてのリクエストがまず `_worker.js` に到達する」という旧来のモデルは反転しています。プラットフォームが先にアセットを配信し、Worker は動的な末端だけを見ます。
+Workers Static Assets（zfb のデフォルトのデプロイターゲット）では、プラットフォームのアセットルーターがあなたの Worker の _前に_ 実行されます。`runWorkerFirst: false`（zfb のデフォルト）では、Cloudflare は到着した各リクエストをまずビルド済みの静的アセットに照合します。リクエストがプリレンダリング済みのファイルにマッチすれば、エッジがそれを直接配信し、`_worker.js` は一切実行されません。あなたの Worker にフォールスルーするのは、マッチするアセットがないリクエスト — つまりミスだけです。「すべてのリクエストがまず `_worker.js` に到達する」という旧来のモデルは反転しています。プラットフォームが先にアセットを配信し、Worker は動的な末端だけを見ます。
 
-アセット層は URL の正規化も担います。`html_handling = "auto-trailing-slash"` の場合、プリレンダリング済みルートへのリクエストは、ファイルが配信される前に正規の末尾スラッシュ付きの形へリダイレクトされます。
+アセット層は URL の正規化も担います。`htmlHandling: "auto-trailing-slash"` の場合、プリレンダリング済みルートへのリクエストは、ファイルが配信される前に正規の末尾スラッシュ付きの形へリダイレクトされます。
 
 `/docs/account` → **307** リダイレクト → `/docs/account/` → `dist/docs/account/index.html`
 
@@ -94,7 +98,7 @@ Workers Static Assets（zfb のデフォルトのデプロイターゲット）�
 
 ### 内側の `env.ASSETS` プローブはデッドコードではない
 
-`_worker.js` は _それ自身も_ アセットプローブを持っています。内側のバンドルへ委譲する前に、自ら `env.ASSETS.fetch(request)` を呼ぶことができます。`run_worker_first = false` では、このプローブはアセットヒットに対しては通常バイパスされます（プラットフォームがすでに配信済みだからです）。すると当然の疑問が湧きます。なぜそれを残すのか？ それは、同じ出力ラッパーが、プラットフォームではなく Worker がリクエストの最初の受け口になる状況にも対応しなければならないからです。`worker-wrapper.mjs` はこれを次のように明記しています。
+`_worker.js` は _それ自身も_ アセットプローブを持っています。内側のバンドルへ委譲する前に、自ら `env.ASSETS.fetch(request)` を呼ぶことができます。`runWorkerFirst: false` では、このプローブはアセットヒットに対しては通常バイパスされます（プラットフォームがすでに配信済みだからです）。すると当然の疑問が湧きます。なぜそれを残すのか？ それは、同じ出力ラッパーが、プラットフォームではなく Worker がリクエストの最初の受け口になる状況にも対応しなければならないからです。`worker-wrapper.mjs` はこれを次のように明記しています。
 
 ```js
 // Dispatch order is deliberately "ASSETS first, inner on 404" — this
@@ -114,9 +118,9 @@ Workers Static Assets（zfb のデフォルトのデプロイターゲット）�
 
 つまりプローブは、次の 3 つのケースで存在意義を持ちます。
 
-1. **Cloudflare Pages（アドバンスドモード）。** Pages には `run_worker_first` の概念がなく、すべてのリクエストがまず `_worker.js` に到達します。したがって内側のプローブ _こそが_ アセット配信の経路です。同一の出力ファイルが dual-compat である理由がこれです。
-2. **`run_worker_first = true`。** アセットルーターより先に Worker を実行するようプラットフォームに指示しているため、すべてのリクエストがプローブに到達します。
-3. **`run_worker_first = false` での、Worker が処理するミス。** プラットフォームのアセットルーターが解決しなかったリクエストは、それでも Worker に到達します。プローブが実行され、`env.ASSETS` に対して解決できることもあれば、404 を返して内側のバンドルへフォールスルーすることもあります。
+1. **Cloudflare Pages（アドバンスドモード）。** Pages には `runWorkerFirst` の概念がなく、すべてのリクエストがまず `_worker.js` に到達します。したがって内側のプローブ _こそが_ アセット配信の経路です。同一の出力ファイルが dual-compat である理由がこれです。
+2. **`runWorkerFirst: true`。** アセットルーターより先に Worker を実行するようプラットフォームに指示しているため、すべてのリクエストがプローブに到達します。
+3. **`runWorkerFirst: false` での、Worker が処理するミス。** プラットフォームのアセットルーターが解決しなかったリクエストは、それでも Worker に到達します。プローブが実行され、`env.ASSETS` に対して解決できることもあれば、404 を返して内側のバンドルへフォールスルーすることもあります。
 
 プローブが実際に発火するのは、`ASSETS` バインディングが実際に設定されているときだけです。ラッパーはそれをガードしています。
 
@@ -157,14 +161,7 @@ als.run({ env, ctx, request }, () => inner.fetch(request));
 
 **ステップ 2 — ユーザーコードがコンテキストを読む。** `getCloudflareContext<Env>()` は、同じ `AsyncLocalStorage` インスタンスに対して `als.getStore()` を呼びます。アダプターモジュールがそのストレージインスタンスを安定したキーで `globalThis` に登録するため、ラッパーファイル（`_worker.js`）とユーザーバンドル（`_zfb_inner.mjs`）は、別々の ESM モジュールであっても同じインスタンスを共有します。`getStore()` は、ラッパーがこのリクエストのために保存した `{ env, ctx, request }` オブジェクトを返します。他の並行リクエストのものではありません。
 
-**なぜこれが `compatibility_flags = ["nodejs_compat"]` を必須にするのか。** `AsyncLocalStorage` は `node:async_hooks` にあります。Workerd はデフォルトでこれを公開しません。次のように opt-in する必要があります。
-
-```toml
-# wrangler.toml
-compatibility_flags = ["nodejs_compat"]
-```
-
-このフラグがないと、Worker は起動に失敗します。エラーメッセージは欠けているモジュールとして `node:async_hooks` を名指しします。完全な `wrangler.toml` 設定については [SSR と Cloudflare バインディングのガイド](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
+**アダプターが `nodejs_compat` を使う理由。** ラッパーは `node:async_hooks` から `AsyncLocalStorage` をインポートします。workerd がこのモジュールを読み込めるよう、`cloudflare.config.ts` の `worker.compatibilityFlags` に `["nodejs_compat"]` を指定します。[型付き設定の全体例](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)を参照してください。
 
 **なぜ prop-drilling ではなく AsyncLocalStorage なのか。** ページハンドラは共有のレイアウトや lib ヘルパーを自由に組み合わせます。`env` を明示的なパラメータとして引き回すと、すべてのコンポーネントとヘルパーがそれを受け取ることを強いられます。Cloudflare 固有のインフラと汎用的な UI コードの間の漏れのある結合です。ALS はフレームワークの境界をきれいに保ちます。アダプターがストレージを所有し、ユーザーコードはそれが必要な場所でだけ読みます。
 
@@ -194,12 +191,12 @@ Island のある本番ビルドは、Island のルート要素を持たないペ
 
 この分離が当てはまるのは *ブラウザ用* のバンドルだけです。Island のコンポーネントにはサーバーレンダリング用のコードもあります。SSR ルートが `<Island>` をレンダリングする場合、Worker がその初期 HTML を描画するため、そのコンポーネントと import 先はサーバー側のグラフに含まれます。そのコードが `_zfb_inner.mjs` に存在しないとは考えないでください。
 
-**プリレンダリングされたページ** — `prerender = true` をエクスポートする（またはエクスポートを省略する。デフォルトは true）任意のページは、ビルド時に静的 HTML へレンダリングされます。リクエスト時には、アセット層が `.html` ファイルを直接配信します — Workers Static Assets（`run_worker_first = false`）ではプラットフォームのエッジアセットルーターが、Cloudflare Pages では内側の `env.ASSETS` プローブが配信します — そのため、それらのルートに対して内側の Worker の `fetch` ハンドラは **呼ばれません**。
+**プリレンダリングされたページ** — `prerender = true` をエクスポートする（またはエクスポートを省略する。デフォルトは true）任意のページは、ビルド時に静的 HTML へレンダリングされます。リクエスト時には、アセット層が `.html` ファイルを直接配信します — Workers Static Assets（`runWorkerFirst: false`）ではプラットフォームのエッジアセットルーターが、Cloudflare Pages では内側の `env.ASSETS` プローブが配信します — そのため、それらのルートに対して内側の Worker の `fetch` ハンドラは **呼ばれません**。
 
-内側のバンドルがそもそも _ロードされる_ かどうかは、Worker が起動するかどうかに依存します。`_worker.js` が静的な `import inner from "./_zfb_inner.mjs"` を行うため、いったん Worker が起動すれば、どのルートがその起動を引き起こしたかに関係なく、workerd は内側のモジュールグラフ全体をメモリに引き込みます。静的ヒットは `inner.fetch()` をスキップしますが、workerd が内側のバンドルのロードをスキップするわけではありません。Cloudflare Pages（および `run_worker_first = true`）では、Worker は最初のリクエストで起動するため、これは常に当てはまります。一方、Workers Static Assets の `run_worker_first = false` では、Worker が起動するのはリクエストが初めてアセットルーターをミスしたときだけです。トラフィックがプリレンダリング済みのアセットにしか当たらないデプロイでは、Worker がまったく起動せず — したがって内側のバンドルもロードされない — ということもあり得ます。
+内側のバンドルがそもそも _ロードされる_ かどうかは、Worker が起動するかどうかに依存します。`_worker.js` が静的な `import inner from "./_zfb_inner.mjs"` を行うため、いったん Worker が起動すれば、どのルートがその起動を引き起こしたかに関係なく、workerd は内側のモジュールグラフ全体をメモリに引き込みます。静的ヒットは `inner.fetch()` をスキップしますが、workerd が内側のバンドルのロードをスキップするわけではありません。Cloudflare Pages（および `runWorkerFirst: true`）では、Worker は最初のリクエストで起動するため、これは常に当てはまります。一方、Workers Static Assets の `runWorkerFirst: false` では、Worker が起動するのはリクエストが初めてアセットルーターをミスしたときだけです。トラフィックがプリレンダリング済みのアセットにしか当たらないデプロイでは、Worker がまったく起動せず — したがって内側のバンドルもロードされない — ということもあり得ます。
 
 ## 関連
 
 - [フロントエンド開発者のための zfb 全体像](./architecture-overview.mdx) — 3 つの実行場所と、共通の `fetch` ハンドラの形がビルド時とプロダクションをどうつなぐか。
 - [Islands](../build-with-zfb/components-interactivity/islands.mdx) — `"use client"` がコンポーネントを Worker の外に存在するブラウザ配信バンドルへどう opt-in させるか。
-- [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — 実際のセットアップ向け: `wrangler.toml`、D1 クエリ、シークレット、`wrangler dev` でのローカル開発。
+- [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — `cloudflare.config.ts` の設定、D1 クエリ、シークレット、`zfb preview` での Worker のローカルプレビュー。

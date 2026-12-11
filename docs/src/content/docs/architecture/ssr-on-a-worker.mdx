@@ -13,7 +13,7 @@ and how `getCloudflareContext()` delivers Cloudflare bindings to any page compon
 without prop-drilling.
 
 This page is the mental model. For hands-on setup — installing the adapter,
-wiring up `wrangler.toml`, querying D1, and configuring `compatibility_flags` —
+wiring up `cloudflare.config.ts`, querying D1, and configuring `worker.compatibilityFlags` —
 read [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 This page is also specifically about zfb's emitted `dist/_worker.js`, not
 external Workers you deploy separately with wrangler.
@@ -90,8 +90,7 @@ two generated JavaScript files under `dist/`, plus a compiled Wasm module for
 each `.wasm` import in the SSR graph:
 
 **`dist/_worker.js`** — a small auto-generated stub written by the adapter. This
-is the Worker entry referenced by your wrangler config's `main` field under
-Workers Static Assets. Its root-level shape follows the Cloudflare Pages
+is the module imported as `worker.entrypoint` in `cloudflare.config.ts`. Its root-level shape follows the Cloudflare Pages
 advanced-mode convention, but that target is unverified. Its job is to set up
 an `AsyncLocalStorage` scope for
 `(env, ctx, request)` and then, for the requests it actually receives, dispatch
@@ -131,7 +130,7 @@ convention, not a zfb-specific scheme) beside these two JavaScript files.
 adapter-agnostic build primitive — the default import, ambient typing, and
 dev/SSG/SSR behavior — and the
 [SSR and Cloudflare Bindings guide](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#importing-wasm-in-an-ssr-route)
-for the Satori/Resvg setup, Wrangler rule, and package-size details.
+for the Satori/Resvg setup, Wasm packaging, and package-size details.
 
 The adapter itself does not bundle again: it copies the narrowed bundle to
 `_zfb_inner.mjs` and writes the wrapper next to it. Workerd's module loader
@@ -144,14 +143,19 @@ read [How zfb works](./architecture-overview.mdx).
 
 ### Where the files live and how they deploy
 
-All of these files are written into `dist/`, next to your prerendered HTML.
-The adapter also writes `dist/.assetsignore`, listing `_worker.js`,
-`_zfb_inner.mjs` and every copied Wasm file. That list tells the Workers Static
-Assets uploader to skip those files, so they are not uploaded as public static
-assets; `wrangler deploy` instead deploys them as the Worker's modules, with
-`_worker.js` as `main`. The adapter merges its entries into an existing
-`.assetsignore` instead of overwriting it, and fails the build rather than let a
-copied Wasm file overwrite an existing file in `dist/`.
+The adapter writes the Worker modules alongside prerendered HTML in `dist/`.
+It records the modules in a manifest, merges their names into `dist/.assetsignore`
+and rejects Wasm files that would overwrite an existing file.
+
+After `zfb build`, run `pnpm exec zfb-adapter-cloudflare package --mode preview`.
+The adapter reads the typed configuration and manifest, separates private
+modules from public assets and validates the result in staging before replacing
+`.cloudflare/output/v1/`. Run `zfb preview` to test that package locally.
+
+For production, run `pnpm exec zfb-adapter-cloudflare package --mode production`.
+This replaces the preview package. Check the new artifact with
+`pnpm exec cf deploy --prebuilt --mode production --dry-run` before deploying
+it with `pnpm exec cf deploy --prebuilt --mode production`.
 
 Treat this as deployment packaging, not as access control. Do not put secrets
 in page modules on the assumption that a filename or `.assetsignore` hides
@@ -161,7 +165,7 @@ them; keep secrets in Worker bindings and read them through
 ## The dispatch flow
 
 Under Workers Static Assets — zfb's default deploy target — the platform's asset
-router runs _before_ your Worker. With `run_worker_first = false` (the zfb
+router runs _before_ your Worker. With `runWorkerFirst: false` (the zfb
 default), Cloudflare matches each incoming request against the built static
 assets first. If a request matches a prerendered file, the edge serves it
 directly and `_worker.js` never runs. Only the misses — requests with no matching
@@ -170,7 +174,7 @@ first" model is inverted: the platform serves assets first, and the Worker sees
 only the dynamic tail.
 
 The asset layer also owns URL canonicalisation. With
-`html_handling = "auto-trailing-slash"`, a request for a prerendered route is
+`htmlHandling: "auto-trailing-slash"`, a request for a prerendered route is
 redirected to its canonical trailing-slash form before the file is served:
 
 `/docs/account` → **307** redirect → `/docs/account/` → `dist/docs/account/index.html`
@@ -185,7 +189,7 @@ asset router did not resolve.
 
 `_worker.js` _also_ contains an asset probe: before delegating to the inner
 bundle it can call `env.ASSETS.fetch(request)` itself. Under
-`run_worker_first = false` that probe is normally bypassed for asset hits — the
+`runWorkerFirst: false` that probe is normally bypassed for asset hits — the
 platform already served them — which raises a fair question: why keep it at all?
 Because the same emitted wrapper has to work across the situations where the
 Worker, not the platform, is the first thing a request touches. `worker-wrapper.mjs`
@@ -209,13 +213,13 @@ spells this out:
 
 So the probe earns its place in exactly three cases:
 
-1. **Cloudflare Pages (advanced mode).** Pages has no `run_worker_first`
+1. **Cloudflare Pages (advanced mode).** Pages has no `runWorkerFirst`
    concept — every request hits `_worker.js` first, so the in-Worker probe _is_
    the asset-serving path. This is what makes the same emitted file
    dual-compatible.
-2. **`run_worker_first = true`.** You have told the platform to run the Worker
+2. **`runWorkerFirst: true`.** You have told the platform to run the Worker
    ahead of its asset router, so every request reaches the probe.
-3. **Worker-handled misses under `run_worker_first = false`.** A request the
+3. **Worker-handled misses under `runWorkerFirst: false`.** A request the
    platform's asset router did not resolve still arrives at the Worker; the probe
    runs and may resolve it against `env.ASSETS`, or return 404 and fall through
    to the inner bundle.
@@ -295,19 +299,10 @@ same instance even though they are separate ESM modules. `getStore()` returns
 the `{ env, ctx, request }` object the wrapper stored for this request, not for
 any other concurrent request.
 
-**Why this means `compatibility_flags = ["nodejs_compat"]` is mandatory.**
-`AsyncLocalStorage` lives in `node:async_hooks`. Workerd does not expose it
-by default — you must opt in with:
-
-```toml
-# wrangler.toml
-compatibility_flags = ["nodejs_compat"]
-```
-
-Without this flag, the Worker fails to boot. The error message names
-`node:async_hooks` as the missing module. See the
-[SSR and Cloudflare Bindings guide](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
-for the full `wrangler.toml` configuration.
+**Why the adapter uses `nodejs_compat`.** The wrapper imports `AsyncLocalStorage`
+from `node:async_hooks`. In `cloudflare.config.ts`, set the Worker’s
+`compatibilityFlags` to `["nodejs_compat"]` so workerd can load that module.
+See the [complete typed configuration](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 
 **Why AsyncLocalStorage instead of prop-drilling.** Page handlers compose shared
 layouts and lib helpers freely. Threading `env` as an explicit parameter would
@@ -362,7 +357,7 @@ renders its initial HTML. Do not assume that code is absent from
 **Prerendered pages** — any page that exports `prerender = true` (or omits the
 export, which defaults to true) is rendered to static HTML at build time. At
 request time the asset layer serves the `.html` file directly — the platform's
-edge asset router under Workers Static Assets (with `run_worker_first = false`),
+edge asset router under Workers Static Assets (with `runWorkerFirst: false`),
 or the in-Worker `env.ASSETS` probe on Cloudflare Pages — so the inner Worker's
 `fetch` handler is **not invoked** for those routes.
 
@@ -371,9 +366,9 @@ all. `_worker.js` does a static `import inner from "./_zfb_inner.mjs"`, so once
 the Worker boots, workerd pulls the whole inner module graph into memory
 regardless of which route triggered that boot — a static hit skips
 `inner.fetch()`, but it does not make workerd skip loading the inner bundle. On
-Cloudflare Pages (and under `run_worker_first = true`) the Worker boots on the
+Cloudflare Pages (and under `runWorkerFirst: true`) the Worker boots on the
 first request, so this always applies. Under Workers Static Assets with
-`run_worker_first = false`, though, the Worker boots only when a request first
+`runWorkerFirst: false`, though, the Worker boots only when a request first
 misses the asset router: a deploy whose traffic only ever hits prerendered
 assets may never boot the Worker — and so never load the inner bundle — at all.
 
@@ -385,5 +380,4 @@ assets may never boot the Worker — and so never load the inner bundle — at a
 - [Islands](../build-with-zfb/components-interactivity/islands.mdx) — how `"use client"` opts a component into the
   browser-shipped bundle that lives outside the Worker.
 - [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — for
-  hands-on setup: `wrangler.toml`, D1 queries, secrets, and local development
-  with `wrangler dev`.
+  hands-on setup with `cloudflare.config.ts`, D1 queries, secrets and local Worker preview with `zfb preview`.
