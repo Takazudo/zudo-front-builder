@@ -116,6 +116,13 @@ describe("showcase workflow tool provenance", () => {
     expect(production).toContain("needs: showcase-package");
   });
 
+  it("alerts on production packaging or deploy failure", () => {
+    const notify = job("showcase-notify");
+    expect(notify).toContain("needs: [showcase-package, showcase-deploy]");
+    expect(notify).toContain("needs.showcase-package.result == 'failure'");
+    expect(notify).toContain("needs.showcase-deploy.result == 'failure'");
+  });
+
   it("skips draft PRs in the preview job only", () => {
     const preview = job("showcase-preview");
     const condition = preview.slice(

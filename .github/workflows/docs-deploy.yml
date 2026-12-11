@@ -177,7 +177,7 @@ jobs:
 
   health-check:
     # Post-deploy alerting guard: confirms the live site is actually serving
-    # the newly-deployed worker, not just that `wrangler deploy` exited 0.
+    # the newly-deployed worker, not just that `cf deploy` exited 0.
     # Runs only when deploy succeeded (default needs-gating); its result feeds
     # the notify job below so a non-200 or missing marker flips the alert.
     name: Post-deploy health check

@@ -126,7 +126,7 @@ permissions:
 # concurrency only governs queuing between jobs in its own group, and
 # membership in one group confers nothing in another (the only per-job
 # survival mechanism GitHub documents for cancellation is `if: always()`).
-# Two quick main pushes would therefore kill run #1 mid-`wrangler deploy`,
+# Two quick main pushes would therefore kill run #1 mid-`cf deploy`,
 # skipping the custom-domain attach, the health check, and the notify — i.e.
 # exactly the alerting guard the deploy exists to be.
 #
@@ -807,7 +807,7 @@ jobs:
           fi
 
       # Post-deploy alerting guard: confirms the live site is actually serving
-      # the scaffold, not just that `wrangler deploy` exited 0. "Hello, zfb" is
+      # the scaffold, not just that `cf deploy` exited 0. "Hello, zfb" is
       # the seed post title from basic-blog's content/blog/hello-zfb.mdx — the
       # same marker scripts/smoke-packed-clean-room.sh already asserts on, so
       # it can only be present if the real content pipeline ran.
@@ -836,8 +836,8 @@ jobs:
   # ── create-zfb showcase: notify on production-deploy failure ───────────────
   showcase-notify:
     name: Notify on showcase deploy failure
-    needs: showcase-deploy
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.showcase-deploy.result == 'failure' }}
+    needs: [showcase-package, showcase-deploy]
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.showcase-package.result == 'failure' || needs.showcase-deploy.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
