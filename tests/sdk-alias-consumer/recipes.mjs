@@ -39,16 +39,17 @@ export async function writeRecipes(root, alias, consumer, parseFencedBlocks) {
     "public/admonitions.css",
     "public/zoom.css",
     "public/zoom.js",
-    "pages/blog/[slug].tsx",
   ])
     await put(path, example(path));
+  const page = example("pages/blog/[slug].tsx").replace(
+    "</head>",
+    '<link rel="stylesheet" href="/admonitions.css" /></head>',
+  );
+  await put("pages/blog/[slug].tsx", page);
   // Mount both documented alternatives in one build, changing only the local module path.
   await put("components/zoom-controls.tsx", example("components/zoom-controls.tsx (A)"));
   await put("components/island-controls.tsx", example("components/zoom-controls.tsx (B)"));
-  await put(
-    "pages/island/[slug].tsx",
-    example("pages/blog/[slug].tsx").replace("/zoom-controls", "/island-controls"),
-  );
+  await put("pages/island/[slug].tsx", page.replace("/zoom-controls", "/island-controls"));
   await put(
     "public/test.svg",
     '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320"><rect width="640" height="320" fill="teal"/></svg>',
@@ -88,6 +89,9 @@ export async function verifyRecipes(browser, origin, consumer) {
     const html = await readFile(join(consumer, "dist", route, "index.html"), "utf8");
     assert.match(html, /<p><span class="zd-enlargeable"/);
     assert.equal((await page.goto(origin + "/" + route + "/"))?.status(), 200);
+    assert(
+      await page.locator('link[href="/admonitions.css"]').evaluate((link) => Boolean(link.sheet)),
+    );
     for (const kind of kinds) {
       const pair = page.locator('[data-kind="' + kind + '"]');
       assert.deepEqual(await pair.locator(".admonition-title").allTextContents(), ["Title"]);

@@ -573,16 +573,23 @@ async function main() {
     const recipeOrigin = "http://127.0.0.1:" + port;
     const server = startDev(recipes, zfbBinary, port);
     try {
-      await pollWithEvidence(probeEvidence, "recipe dev readiness", async () => {
-        if (server.spawnError() || server.child.exitCode !== null) {
-          throw Object.assign(new Error(server.logs()), { fatal: true });
-        }
-        const { response, text } = await fetchText(recipeOrigin + "/blog/probe-md/");
-        return {
-          ok: response.ok && text.includes("zd-enlargeable"),
-          status: String(response.status),
-        };
-      });
+      await pollWithEvidence(
+        probeEvidence,
+        "recipe dev readiness",
+        async () => {
+          if (server.spawnError() || server.child.exitCode !== null) {
+            throw Object.assign(new Error(server.logs()), { fatal: true });
+          }
+          const { response, text } = await fetchText(recipeOrigin + "/blog/probe-md/");
+          return {
+            ok: response.ok && text.includes("zd-enlargeable"),
+            status: String(response.status),
+            markers: text.includes("zd-enlargeable") ? ["zd-enlargeable"] : [],
+            note: response.ok ? "checking image markup" : text.slice(0, 300),
+          };
+        },
+        { isFatal: (error) => error?.fatal === true },
+      );
       const browser = await chromium.launch();
       try {
         await verifyRecipes(browser, recipeOrigin, recipes);
