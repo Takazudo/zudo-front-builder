@@ -1,4 +1,3 @@
-import { defaultComponents } from "@takazudo/zfb";
 import type { PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
 
 import DefaultLayout from "~/layouts/default";
@@ -52,20 +51,8 @@ export default function BlogPostPage({ post, prepared }: Props) {
             ))}
           </div>
         </header>
-        {/*
-          Body rendering. `prepared.Content` is a synchronous component.
-          Rendering it as `<prepared.Content components={...} />` passes
-          element overrides down into the compiled markdown:
-
-          - `defaultComponents` from `zfb` is the htmlOverrides convention
-            (passthroughs for `<p>`, `<a>`, headings, lists, …).
-          - The five alert components (`Note`, `Tip`, …) are NOT passed here.
-            They come from the project-root `mdx-components.tsx`, which zfb
-            merges in for every entry — so any post can use `> [!NOTE]`
-            without each route wiring it up.
-        */}
         <div class="prose mt-vsp-stack">
-          <prepared.Content components={{ ...defaultComponents }} />
+          <prepared.Content />
         </div>
       </article>
       <p class="mt-vsp-section text-sm">

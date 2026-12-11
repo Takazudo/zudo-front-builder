@@ -14,11 +14,8 @@ function mintElement(type: string, props: Record<string, unknown>): Description 
 // ---------------------------------------------------------------------------
 // `defaultComponents` — htmlOverrides convention
 //
-// Ported from zudo-doc's `src/components/content/component-map.ts`. Users opt
-// in by spreading the map into their own `components` prop:
-//
-//   import { defaultComponents } from "zfb";
-//   <prepared.Content components={{ ...defaultComponents, h2: MyH2 }} />
+// Ported from zudo-doc's `src/components/content/component-map.ts`.
+// Prepared entries apply this map before project-wide and per-call overrides.
 //
 // Each component is a thin passthrough mirroring its zudo-doc counterpart
 // (e.g. `ContentParagraph` → `<p {...rest}>{children}</p>`). v0 ships the
@@ -129,12 +126,11 @@ export function ContentCode(props: ContentComponentProps): ContentComponentEleme
  * `h1` is intentionally absent: page titles render from frontmatter, per
  * the zudo-doc convention.
  *
- * Spread into a `components` prop to compose with custom overrides:
+ * Prepared entries already include these defaults. Pass only the tags
+ * you want to override on this page:
  *
  * ```tsx
- * import { defaultComponents } from "zfb";
- *
- * <entry.Content components={{ ...defaultComponents, h2: MyFancyH2 }} />
+ * <entry.Content components={{ h2: MyFancyH2 }} />
  * ```
  */
 export const defaultComponents = {
