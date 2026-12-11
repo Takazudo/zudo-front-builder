@@ -232,7 +232,7 @@ describe("docs-checks preview wiring", () => {
     expect(docsChecks.permissions.contents).toBe("read");
 
     const snapshot = build.steps.find(
-      (step) => step.name === "Snapshot validated root docs output",
+      (step) => step.name === "Package validated root docs for preview",
     );
     const upload = build.steps.find((step) => step.name === "Upload validated root docs output");
     const download = preview.steps.find(
@@ -245,12 +245,12 @@ describe("docs-checks preview wiring", () => {
       names.indexOf(snapshot.name),
     );
     expect(names.indexOf(upload.name)).toBeGreaterThan(names.indexOf("Build genuine subpath docs"));
-    expect(snapshot.run).toContain("cp -a docs/dist");
-    expect(upload.with.name).toBe("docs-root-dist");
-    expect(upload.with.path).toContain("docs-root-dist");
+    expect(snapshot.run).toContain("cf deploy --prebuilt --mode preview --dry-run");
+    expect(upload.with.name).toBe("docs-preview-build-output");
+    expect(upload.with.path).toContain("docs/.cloudflare/output/v1");
     expect(upload.with["include-hidden-files"]).toBe(true);
     expect(upload.with.path).not.toContain("docs/dist");
-    expect(download.with.name).toBe("docs-root-dist");
+    expect(download.with.name).toBe("docs-preview-build-output");
     expect(preview.steps.map((step) => step.run).join("\n")).not.toContain(
       "pnpm --filter docs build",
     );

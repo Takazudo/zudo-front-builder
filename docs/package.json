@@ -14,10 +14,11 @@
     "dev:history": "doc-history-server --port 4322 --content-dir src/content/docs --locale ja:src/content/docs-ja",
     "build": "zfb build --strict-broken",
     "preview": "zfb preview",
+    "package:cloudflare": "zfb-adapter-cloudflare package",
     "check": "zfb check",
     "check:html": "html-validate \"dist/**/*.html\"",
     "check:islands": "node scripts/assert-island-markers.mjs",
-    "check:wrangler-pin": "node scripts/check-wrangler-pin.mjs",
+    "check:cloudflare-pin": "node scripts/check-cloudflare-pin.mjs",
     "test": "vp test run",
     "setup:doc-skill": "bash scripts/setup-doc-skill.sh",
     "b4push": "pnpm check && pnpm build"
@@ -26,7 +27,7 @@
     "@takazudo/zfb": "8.3.0",
     "@takazudo/zfb-runtime": "8.3.0",
     "@takazudo/zfb-md-wasm": "8.3.0",
-    "@takazudo/zfb-adapter-cloudflare": "8.3.0",
+    "@takazudo/zfb-adapter-cloudflare": "workspace:*",
     "@takazudo/zudo-doc": "16.0.1",
     "@takazudo/zudo-doc-history-server": "16.0.1",
     "zod": "^4.6.6",
@@ -37,7 +38,7 @@
     "typescript": "7.0.2",
     "@types/node": "^22.0.0",
     "html-validate": "^11.27.0",
-    "wrangler": "4.85.0",
+    "cf": "1.1.0",
     "vite-plus": "catalog:"
   }
 }

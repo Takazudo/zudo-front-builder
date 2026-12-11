@@ -241,8 +241,8 @@ jobs:
       - name: Assert emitted island markers
         run: pnpm --filter docs check:islands
 
-      - name: Check wrangler pin
-        run: pnpm --filter docs check:wrangler-pin
+      - name: Check Cloudflare CLI pin
+        run: pnpm --filter docs check:cloudflare-pin
 
       - name: Test built docs verification contracts
         run: node --test docs/scripts/__tests__/audit-wind-built-anchors.test.mjs docs/scripts/__tests__/build-wind-docs-base.test.mjs docs/scripts/__tests__/assert-island-markers.test.mjs docs/scripts/__tests__/wind-pilot-assets.test.mjs docs/scripts/__tests__/generate-wind-guide-previews.test.mjs docs/scripts/__tests__/audit-wind-built-links.test.mjs
@@ -261,13 +261,10 @@ jobs:
           WIND_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/wind-docs-screenshots/root
         run: pnpm exec playwright test --config tests/docs-wind-preview/playwright.config.mjs
 
-      # Root validation is done. Subpath rebuild overwrites docs/dist, so keep
-      # this copy — hidden files included — for the preview job.
-      - name: Snapshot validated root docs output
+      - name: Package validated root docs for preview
         run: |
-          set -euo pipefail
-          rm -rf "${RUNNER_TEMP}/docs-root-dist"
-          cp -a docs/dist "${RUNNER_TEMP}/docs-root-dist"
+          pnpm --filter docs package:cloudflare --mode preview
+          pnpm --filter docs exec cf deploy --prebuilt --mode preview --dry-run
 
       - name: Build genuine subpath docs
         run: node docs/scripts/build-wind-docs-base.mjs /wind-docs-preview/
@@ -288,8 +285,8 @@ jobs:
         if: ${{ success() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: docs-root-dist
-          path: ${{ runner.temp }}/docs-root-dist/
+          name: docs-preview-build-output
+          path: docs/.cloudflare/output/v1/
           retention-days: 1
           include-hidden-files: true
           if-no-files-found: error
@@ -523,16 +520,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - name: Setup Node.js
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.13.1
-          package-manager-cache: false
+          cache: pnpm
+      - name: Install exact CLI from the lockfile
+        run: pnpm install --frozen-lockfile --filter docs...
       - name: Download validated root docs output
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: docs-root-dist
-          path: docs/dist/
+          name: docs-preview-build-output
+          path: docs/.cloudflare/output/v1/
       - name: Confirm the PR still points at this head
         id: current
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
@@ -566,10 +566,9 @@ jobs:
             echo "reason=missing-secret" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          WRANGLER_VERSION=$(node -p "require('./docs/package.json').devDependencies.wrangler")
           PREVIEW_ALIAS="pr-${PR_NUMBER}"
           set +e
-          UPLOAD_OUTPUT=$(cd docs && npx wrangler@"$WRANGLER_VERSION" versions upload \
+          UPLOAD_OUTPUT=$(pnpm --filter docs exec cf workers versions create --prebuilt --mode preview \
             --preview-alias "$PREVIEW_ALIAS" 2>&1)
           STATUS=$?
           set -e

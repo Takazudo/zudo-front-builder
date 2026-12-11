@@ -57,13 +57,7 @@ fields are intentionally separate from third-party production `dependencies`.
 
 ### `@takazudo/zfb-adapter-cloudflare`
 
-**Runtime deps:** none.
-
-`@takazudo/zfb-adapter-cloudflare` has no `dependencies` field. The shipped CLI
-(`bin/cli.mjs`) uses only Node built-ins (`node:fs/promises`, `node:fs`, `node:path`,
-`node:url`) and one project-internal import (`../src/worker-wrapper.mjs`). No external npm
-package is imported at runtime. The file carries an explicit `// invariant: no runtime npm
-deps — see SECURITY-DEPS.md` comment to make this contractual.
+**Runtime deps for the adapter CLI:** The `bundle` subcommand uses Node built-ins. The `package` subcommand uses the exact-pinned `@cloudflare/config` loader, `@cloudflare/build-output-utils` writer and reader, and `ignore` for the asset exclusion policy. The `preview` subcommand uses Vite and the official Cloudflare Vite plugin to run Build Output in Workerd. These dependencies stay in the adapter CLI and outside the generated Worker and standalone ZFB binary.
 
 ### `@takazudo/zfb-md-wasm`
 

@@ -98,7 +98,7 @@ use tokio::net::TcpListener;
 
 use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
 
-const EXPECTED_WRANGLER_VERSION: &str = "4.85.0";
+use zfb_toolchain_pins::EXPECTED_WRANGLER_VERSION;
 const BOOT_DEADLINE: Duration = Duration::from_secs(90);
 const RESPONSE_DEADLINE: Duration = Duration::from_secs(60);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);

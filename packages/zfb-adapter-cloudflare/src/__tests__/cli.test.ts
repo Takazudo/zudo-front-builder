@@ -155,7 +155,7 @@ describe("CLI / emitWorker", () => {
     expect(innerBody).toContain("hello");
     // Byte-exact: excludes the wrapper and inner bundle from the asset
     // upload so only the Worker's module graph can reach them.
-    expect(assetsIgnoreBody).toBe("/_worker.js\n/_zfb_inner.mjs\n");
+    expect(assetsIgnoreBody).toBe("/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n");
   });
 
   it("never leaves a sourceMappingURL reference to a map that is not emitted", async () => {
@@ -212,7 +212,7 @@ describe("CLI / emitWorker", () => {
     expect(await readFile(join(outdir, "alpha-a1b2c3d4.wasm"), "utf8")).toBe("alpha-wasm");
     expect(await readFile(join(outdir, "beta-e5f6a7b8.wasm"), "utf8")).toBe("beta-wasm");
     expect(await readFile(out.assetsIgnorePath, "utf8")).toBe(
-      "custom-public-entry\n/_worker.js\n/_zfb_inner.mjs\n/alpha-a1b2c3d4.wasm\n/beta-e5f6a7b8.wasm\n",
+      "custom-public-entry\n/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n/alpha-a1b2c3d4.wasm\n/beta-e5f6a7b8.wasm\n",
     );
   });
 
@@ -1011,7 +1011,7 @@ export default {
 
     const assetsIgnoreBody = await readFile(join(outdir, ".assetsignore"), "utf8");
     expect(assetsIgnoreBody).toBe(
-      "/_worker.js\n/_zfb_inner.mjs\n/alpha-a1b2c3d4.wasm\n/beta-e5f6a7b8.wasm\n",
+      "/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n/alpha-a1b2c3d4.wasm\n/beta-e5f6a7b8.wasm\n",
     );
     expect(await readFile(join(outdir, "alpha-a1b2c3d4.wasm"), "utf8")).toBe("alpha-wasm");
     expect(await readFile(join(outdir, "beta-e5f6a7b8.wasm"), "utf8")).toBe("beta-wasm");
@@ -1061,7 +1061,9 @@ describe.skipIf(process.platform === "win32")("emitWorker .assetsignore policy s
     const out = await emitWorker({ inputBundlePath: inputPath, outdir, assets: ["engine.wasm"] });
     const policy = await readFile(out.assetsIgnorePath, "utf8");
 
-    expect(policy).toBe(userPolicy + "/_worker.js\n/_zfb_inner.mjs\n/engine.wasm\n");
+    expect(policy).toBe(
+      userPolicy + "/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n/engine.wasm\n",
+    );
     expect(
       gitIgnoredPaths(policy, ["_worker.js", "_zfb_inner.mjs", "engine.wasm", "index.html"]),
     ).toEqual(["_worker.js", "_zfb_inner.mjs", "engine.wasm"]);
@@ -1089,7 +1091,7 @@ describe.skipIf(process.platform === "win32")("emitWorker .assetsignore policy s
     const policy = await readFile(out.assetsIgnorePath, "utf8");
 
     expect(policy).toBe(
-      "/_worker.js\n/_zfb_inner.mjs\n/engine\\[1\\].wasm\n/#engine.wasm\n/!engine.wasm\n" +
+      "/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n/engine\\[1\\].wasm\n/#engine.wasm\n/!engine.wasm\n" +
         "/a\\*b.wasm\n/back\\\\slash.wasm\n/space name.wasm\n/inner\ttab.wasm\n" +
         "/trailing.wasm\\ \n/trailing-tab.wasm[\t]\n",
     );
@@ -1122,7 +1124,9 @@ describe.skipIf(process.platform === "win32")("emitWorker .assetsignore policy s
     const out = await emitWorker({ inputBundlePath: inputPath, outdir });
     const policy = await readFile(out.assetsIgnorePath, "utf8");
 
-    expect(policy).toBe(userPolicy + "\n/_worker.js\n/_zfb_inner.mjs\n");
+    expect(policy).toBe(
+      userPolicy + "\n/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n",
+    );
     expect(
       gitIgnoredPaths(policy, [
         "a.secret",
@@ -1153,7 +1157,10 @@ describe.skipIf(process.platform === "win32")("emitWorker .assetsignore policy s
     expect(await readFile(out.assetsIgnorePath)).toEqual(
       Buffer.concat([
         userPolicy,
-        Buffer.from("\n/_worker.js\n/_zfb_inner.mjs\n/caf\u00e9.wasm\n", "utf8"),
+        Buffer.from(
+          "\n/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n/caf\u00e9.wasm\n",
+          "utf8",
+        ),
       ]),
     );
   });
@@ -1170,7 +1177,9 @@ describe.skipIf(process.platform === "win32")("emitWorker .assetsignore policy s
     await emitWorker({ inputBundlePath: inputPath, outdir });
     const second = await readFile(join(outdir, ".assetsignore"), "utf8");
 
-    expect(first).toBe("private.txt\n/_worker.js\n/_zfb_inner.mjs\n");
+    expect(first).toBe(
+      "private.txt\n/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n",
+    );
     expect(second).toBe(first);
   });
 
@@ -1180,13 +1189,15 @@ describe.skipIf(process.platform === "win32")("emitWorker .assetsignore policy s
     const outdir = join(dir, "dist");
     await mkdir(outdir, { recursive: true });
     // Ends with the generated block's text, but not on a line boundary.
-    const userPolicy = "nested/_worker.js\n/_zfb_inner.mjs\n";
+    const userPolicy = "nested/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n";
     await writeFile(join(outdir, ".assetsignore"), userPolicy, "utf8");
 
     const out = await emitWorker({ inputBundlePath: inputPath, outdir });
     const policy = await readFile(out.assetsIgnorePath, "utf8");
 
-    expect(policy).toBe(userPolicy + "/_worker.js\n/_zfb_inner.mjs\n");
+    expect(policy).toBe(
+      userPolicy + "/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n",
+    );
     expect(gitIgnoredPaths(policy, ["_worker.js"])).toEqual(["_worker.js"]);
   });
 
@@ -1205,7 +1216,7 @@ describe.skipIf(process.platform === "win32")("emitWorker .assetsignore policy s
     const policy = await readFile(join(outdir, ".assetsignore"), "utf8");
 
     expect(policy).toBe(
-      "/_worker.js\n/_zfb_inner.mjs\n/alpha.wasm\n!alpha.wasm\n/_worker.js\n/_zfb_inner.mjs\n",
+      "/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n/alpha.wasm\n!alpha.wasm\n/_worker.js\n/_zfb_inner.mjs\n/.zfb-cloudflare-modules.json\n",
     );
     expect(gitIgnoredPaths(policy, ["_worker.js", "_zfb_inner.mjs"])).toEqual([
       "_worker.js",

@@ -39,7 +39,6 @@ renderer-memory-observe = ["direct-v8", "zfb-build/renderer-memory-observe", "zf
 
 [dependencies]
 zfb-diagnostics = { path = "../zfb-diagnostics" }
-zfb-toolchain-pins = { path = "../zfb-toolchain-pins" }
 # `zfb --version` reports the native bundler backend identity.
 zfb-bundler = { path = "../zfb-bundler", features = ["native"] }
 # TS-config evaluator, hoisted out of this crate (issue #1037) into a leaf
@@ -137,6 +136,7 @@ local-ip-address = "0.6"
 libc = "0.2"
 
 [dev-dependencies]
+zfb-toolchain-pins = { path = "../zfb-toolchain-pins" }
 tempfile = { workspace = true }
 cssparser = { workspace = true }
 tower = { version = "0.5", features = ["util"] }

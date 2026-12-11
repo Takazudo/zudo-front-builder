@@ -7,7 +7,7 @@ sidebar_position: 7
 ## 配信先を選ぶ
 
 - **静的ホスティング** — `zfb build` の出力（標準は `dist/`）を静的ホストに配置します。`zfb preview` でビルド済み出力を確認します。サブパスでは `base` を設定して再ビルドし、リンクとアセットを確認してください。手順はこのページにあります。
-- **Cloudflare Workers** — リクエスト時の処理には Cloudflare アダプターと `prerender = false` を使います。Node.js と Wrangler が必要です。アダプター設定時の preview は Wrangler に委譲します。詳細は [SSR と Cloudflare バインディング](./ssr-and-cloudflare-bindings.mdx) です。
+- **Cloudflare Workers** — リクエスト時の処理には Cloudflare アダプターと `prerender = false` を使います。Cloudflare 用にパッケージ化し、Workerd で確認します。検証した成果物は `cf` でデプロイします。詳細は [SSR と Cloudflare バインディング](./ssr-and-cloudflare-bindings.mdx) です。
 - **ローカルサーバー** — アプリから CLI を起動する構成は [デスクトップ展開](./desktop-deployment.mdx) を参照してください。
 - **ライブラリとして組み込む** — ホストが処理を制御する場合は [ライブラリとして組み込む](./embed-as-library.mdx) の境界と制約を確認してください。
 
@@ -42,9 +42,7 @@ zfb preview
 
 ## リクエスト時のルート
 
-リクエストのたびに実行するページは `prerender = false` をエクスポートします。`adapter` を `"@takazudo/zfb-adapter-cloudflare"` にします。このビルドには Node.js と Wrangler が必要です。アダプターを設定すると、`zfb preview` は zfb の静的サーバーではなく `wrangler dev` に委譲します。出力ディレクトリは存在確認だけに使い、何を配信するかは Wrangler が決めます。
-
-バインディング、`wrangler.toml`、ローカルの編集ループは [SSR と Cloudflare バインディング](./ssr-and-cloudflare-bindings.mdx) にあります。
+`adapter` を `"@takazudo/zfb-adapter-cloudflare"` にし、リクエストごとに処理するページでは `prerender = false` をエクスポートします。Worker のビルドとパッケージ化を行い、`zfb preview` で成果物を確認します。型付き設定とデプロイの手順は [SSR と Cloudflare バインディング](./ssr-and-cloudflare-bindings.mdx) を参照してください。
 
 ## デスクトップと Rust への組み込み
 

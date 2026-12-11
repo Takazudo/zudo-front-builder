@@ -108,3 +108,6 @@ supervisor-watch-out/
 # Native CSS addon artifacts staged for npm carriers
 /packages/zfb-*/zfb-css.node
 /tests/smoke/node-free/zfb-css.node
+
+# Cloudflare Build Output and local state
+.cloudflare/

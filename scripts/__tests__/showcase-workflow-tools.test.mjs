@@ -72,20 +72,17 @@ describe("showcase workflow tool provenance", () => {
       const jobText = job(jobName);
       const beforeSteps = jobText.slice(0, jobText.indexOf("    steps:\n"));
       const install = step(jobText, "Install showcase tools");
-      const validate = step(jobText, "Validate emitted HTML (html-validate)");
 
       expect(beforeSteps).not.toMatch(/^    env:/m);
       expect(jobText).toContain(
         "uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1",
       );
       expect(install).toContain("pnpm install --frozen-lockfile --filter zudo-front-builder");
-      expect(validate).toContain("working-directory: create-zfb-showcase");
-      expect(validate).toContain('../node_modules/.bin/html-validate "dist/**/*.html"');
       expect(jobText).not.toMatch(/\bnpx\b/);
     });
   }
 
-  it("keeps preview credentials on the Wrangler upload step only", () => {
+  it("keeps preview credentials on the Cloudflare upload step only", () => {
     const preview = job("showcase-preview");
     const upload = step(preview, "Upload preview version");
 
@@ -95,22 +92,35 @@ describe("showcase workflow tool provenance", () => {
     expect(upload).toContain("working-directory: create-zfb-showcase");
     expect(upload).toContain("CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}");
     expect(upload).toContain("CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}");
-    expect(upload).toContain("../node_modules/.bin/wrangler versions upload");
+    expect(upload).toContain(
+      "../node_modules/.bin/cf workers versions create --prebuilt --mode preview",
+    );
   });
 
   it("keeps production validation before banner injection and deploys from the showcase cwd", () => {
     const production = job("showcase-deploy");
-    const validate = step(production, "Validate emitted HTML (html-validate)");
-    const banner = step(production, "Inject the showcase banner");
+    const packaging = job("showcase-package");
+    const validate = step(packaging, "Validate emitted HTML (html-validate)");
+    const banner = step(packaging, "Inject the showcase banner");
     const deploy = step(production, "Deploy worker");
 
-    expect(production.indexOf("Validate emitted HTML")).toBeLessThan(
-      production.indexOf("Inject the showcase banner"),
+    expect(packaging.indexOf("Validate emitted HTML")).toBeLessThan(
+      packaging.indexOf("Inject the showcase banner"),
     );
     expect(validate).not.toContain("CLOUDFLARE_");
     expect(banner).not.toContain("CLOUDFLARE_");
     expect(deploy).toContain("working-directory: create-zfb-showcase");
-    expect(deploy).toContain("../node_modules/.bin/wrangler deploy");
+    expect(deploy).toContain("../node_modules/.bin/cf deploy --prebuilt --mode production");
+    expect(packaging).toContain('cf deploy --prebuilt --mode "$CLOUD_MODE" --dry-run');
+    expect(packaging).not.toContain("CLOUDFLARE_API_TOKEN");
+    expect(production).toContain("needs: showcase-package");
+  });
+
+  it("alerts on production packaging or deploy failure", () => {
+    const notify = job("showcase-notify");
+    expect(notify).toContain("needs: [showcase-package, showcase-deploy]");
+    expect(notify).toContain("needs.showcase-package.result == 'failure'");
+    expect(notify).toContain("needs.showcase-deploy.result == 'failure'");
   });
 
   it("skips draft PRs in the preview job only", () => {

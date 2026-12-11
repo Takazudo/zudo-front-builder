@@ -133,6 +133,88 @@ pub async fn run(args: &BuildArgs) -> Result<()> {
 }
 
 #[cfg(feature = "direct-v8")]
+struct CloudflareBuildStage {
+    directory: Option<tempfile::TempDir>,
+    destination: PathBuf,
+    lock: PathBuf,
+}
+
+#[cfg(feature = "direct-v8")]
+impl CloudflareBuildStage {
+    fn new(root: &Path, destination: PathBuf) -> Result<Self> {
+        validate_outdir_safety(root, &destination)?;
+        if std::fs::symlink_metadata(&destination).is_ok_and(|meta| meta.is_symlink()) {
+            anyhow::bail!(
+                "Cloudflare build output directory must not be a symlink: {}",
+                destination.display()
+            );
+        }
+        if destination.starts_with(root.join(".cloudflare")) {
+            anyhow::bail!("Cloudflare build output directory must be outside the reserved .cloudflare directory");
+        }
+        let parent = destination
+            .parent()
+            .context("Cloudflare build output has no parent")?;
+        std::fs::create_dir_all(parent)?;
+        let directory = tempfile::Builder::new()
+            .prefix(".zfb-cloudflare-stage-")
+            .tempdir_in(parent)?;
+        let lock = root.join(".cloudflare/output/.zfb-packaging");
+        std::fs::create_dir_all(lock.parent().expect("lock parent"))?;
+        std::fs::create_dir(&lock).context("acquiring Cloudflare build/package lock")?;
+        Ok(Self {
+            directory: Some(directory),
+            destination,
+            lock,
+        })
+    }
+
+    fn outdir(&self) -> PathBuf {
+        self.directory
+            .as_ref()
+            .expect("staging directory")
+            .path()
+            .join("next")
+    }
+
+    fn publish(mut self) -> Result<()> {
+        let backup = self
+            .directory
+            .as_ref()
+            .expect("staging directory")
+            .path()
+            .join("previous");
+        let has_backup = match std::fs::rename(&self.destination, &backup) {
+            Ok(()) => true,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => false,
+            Err(error) => return Err(error).context("moving previous Cloudflare build aside"),
+        };
+        if let Err(error) = std::fs::rename(self.outdir(), &self.destination) {
+            if has_backup {
+                if let Err(restore) = std::fs::rename(&backup, &self.destination) {
+                    // Preserve the only complete copy for recovery.
+                    let preserved = self.directory.take().expect("staging directory").keep();
+                    anyhow::bail!("publishing Cloudflare build: {error}; restoring previous build: {restore}; copy preserved in {}", preserved.display());
+                }
+            }
+            return Err(error).context("publishing Cloudflare build");
+        }
+        output::info(format!(
+            "published Cloudflare build to {}",
+            self.destination.display()
+        ));
+        Ok(())
+    }
+}
+
+#[cfg(feature = "direct-v8")]
+impl Drop for CloudflareBuildStage {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir(&self.lock);
+    }
+}
+
+#[cfg(feature = "direct-v8")]
 async fn run_inner(
     args: &BuildArgs,
     sink: &zfb_types::build_diagnostic_sink::BuildDiagnosticSink,
@@ -215,6 +297,13 @@ async fn run_inner(
 
     let selected_outdir = resolve_outdir_arg(args.outdir.clone(), &config.out_dir);
     let outdir = resolve_outdir(&project_root, &selected_outdir);
+    let stage = if config.adapter.as_deref() == Some("@takazudo/zfb-adapter-cloudflare")
+        && project_root.join("cloudflare.config.ts").is_file()
+    {
+        Some(CloudflareBuildStage::new(&project_root, outdir.clone())?)
+    } else {
+        None
+    };
 
     // Held until `run` returns: an explicit scratch dir stays locked for the
     // whole build.
@@ -224,6 +313,8 @@ async fn run_inner(
         &outdir,
         args.scratch.scratch_dir.as_deref(),
     )?;
+
+    let outdir = stage.as_ref().map_or(outdir, CloudflareBuildStage::outdir);
 
     // Sub 3 / #108 — plugin lifecycle. Spawn the host before any heavy
     // work so `preBuild` can prepare files the bundler will see (e.g.
@@ -416,6 +507,9 @@ async fn run_inner(
                 .await
                 .map_err(zfb_build::annotate_with_plugin_error)
                 .context("postBuild lifecycle hook")?;
+        }
+        if let Some(stage) = stage {
+            stage.publish()?;
         }
         Ok(pages_built)
     }

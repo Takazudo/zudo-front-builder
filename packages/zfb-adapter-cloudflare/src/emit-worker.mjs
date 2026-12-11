@@ -7,7 +7,7 @@
 // Do NOT duplicate this logic elsewhere. The two consumers always stay in
 // sync by importing from here.
 //
-// invariant: no runtime npm deps — see SECURITY-DEPS.md
+// Worker wrapping itself uses only Node built-ins.
 
 import { Buffer } from "node:buffer";
 import { copyFile, lstat, mkdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
@@ -24,7 +24,12 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 // root-anchored literal rules, after every user rule, so a user negation such
 // as `!_worker.js` cannot re-include a generated file.
 const ASSETS_IGNORE_BASE_ENTRIES = ["_worker.js", "_zfb_inner.mjs"];
-const RESERVED_OUTPUT_NAMES = new Set([...ASSETS_IGNORE_BASE_ENTRIES, ".assetsignore"]);
+export const MODULE_MANIFEST = ".zfb-cloudflare-modules.json";
+const RESERVED_OUTPUT_NAMES = new Set([
+  ...ASSETS_IGNORE_BASE_ENTRIES,
+  ".assetsignore",
+  MODULE_MANIFEST,
+]);
 
 function isPathWithin(parent, candidate) {
   const pathFromParent = relative(parent, candidate);
@@ -223,9 +228,19 @@ export async function emitWorker({ inputBundlePath, outdir, assets = [], workerW
   }
   const assetsIgnore = mergeAssetsIgnore(existingAssetsIgnore, [
     ...ASSETS_IGNORE_BASE_ENTRIES,
+    MODULE_MANIFEST,
     ...resolvedAssets.map((asset) => asset.outputName),
   ]);
   await writeFile(assetsIgnorePath, assetsIgnore, "latin1");
 
+  const modules = Object.fromEntries([
+    ...ASSETS_IGNORE_BASE_ENTRIES.map((name) => [name, { type: "esm" }]),
+    ...resolvedAssets.map(({ outputName }) => [outputName, { type: "wasm" }]),
+  ]);
+  await writeFile(
+    join(outdirAbs, MODULE_MANIFEST),
+    JSON.stringify({ mainModule: "_worker.js", modules }) + "\n",
+    "utf8",
+  );
   return { workerPath, innerBundlePath, assetsIgnorePath };
 }

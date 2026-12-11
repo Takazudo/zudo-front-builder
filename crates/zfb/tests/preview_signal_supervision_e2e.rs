@@ -16,7 +16,6 @@ use std::process::{Child, Command, ExitStatus, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 use tempfile::TempDir;
-use zfb::commands::preview::EXPECTED_WRANGLER_VERSION;
 
 const DEADLINE: Duration = Duration::from_secs(30);
 const OVERALL_DEADLINE: Duration = Duration::from_secs(120);
@@ -101,9 +100,11 @@ impl Preview {
             r#"{"adapter":"@takazudo/zfb-adapter-cloudflare"}"#,
         )
         .unwrap();
+        fs::write(fixture.path().join("cloudflare.config.ts"), "").unwrap();
+        fs::create_dir_all(fixture.path().join(".cloudflare/output/v1")).unwrap();
         fs::write(
-            fixture.path().join("wrangler.toml"),
-            "name = 'preview-test'\nmain = 'dist/_worker.js'\n",
+            fixture.path().join(".cloudflare/output/v1/config.json"),
+            "{}",
         )
         .unwrap();
         let bin_dir = fixture.path().join("bin");
@@ -112,11 +113,7 @@ impl Preview {
         fs::write(
             &pnpm,
             r#"#!/bin/sh
-if [ "$1" = exec ] && [ "$2" = wrangler ] && [ "$3" = --version ]; then
-  echo "$PREVIEW_EXPECTED_VERSION"
-  exit 0
-fi
-if [ "$1" = exec ] && [ "$2" = wrangler ] && [ "$3" = dev ]; then
+if [ "$1" = exec ] && [ "$2" = zfb-adapter-cloudflare ] && [ "$3" = preview ]; then
   echo $$ > "$PREVIEW_PNPM_PID_FILE"
   case "$PREVIEW_MODE" in
     exit0) exit 0 ;;
@@ -147,7 +144,6 @@ exit 86
             .env("PREVIEW_PORT", port.to_string())
             .env("PREVIEW_PID_FILE", &pid_file)
             .env("PREVIEW_PNPM_PID_FILE", &pnpm_pid_file)
-            .env("PREVIEW_EXPECTED_VERSION", EXPECTED_WRANGLER_VERSION)
             .process_group(0)
             .stdin(Stdio::null())
             .stdout(Stdio::from(File::create(stdout).unwrap()))
@@ -270,9 +266,11 @@ fn child_exit_status_is_preserved() {
     assert_eq!(ok.exit().code(), Some(0));
     let mut failed = Preview::start("exit7");
     assert_eq!(failed.exit().code(), Some(1));
-    assert!(fs::read_to_string(&failed.stderr)
-        .unwrap()
-        .contains("wrangler dev exited with status"));
+    let stderr = fs::read_to_string(&failed.stderr).unwrap();
+    assert!(
+        stderr.contains("zfb-adapter-cloudflare preview exited with status 7"),
+        "{stderr}"
+    );
 }
 
 #[test]
