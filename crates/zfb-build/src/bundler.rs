@@ -1192,7 +1192,7 @@ fn staging_walk_materialises_file(staging_root: &Path, relative: &Path) -> bool 
 /// Filename of the project-root global override map (sub-issue #616). Both
 /// the on-disk source convention and the materialised shadow copy use this
 /// exact name; it is the public file-convention contract relied on by #618.
-const MDX_COMPONENTS_FILENAME: &str = "mdx-components.tsx";
+pub(crate) const MDX_COMPONENTS_FILENAME: &str = "mdx-components.tsx";
 
 /// Esbuild `--loader:` flags for the Worker bundle.
 ///

@@ -121,12 +121,21 @@ pub(crate) fn route_module_deps_with_staged_copies(
     // included) once per bundle rather than once per route.
     let mut mapped: HashMap<String, Option<PathBuf>> = HashMap::new();
 
+    // The synthetic SSR entry installs this map for every script route.
+    // Walking page imports alone misses both the map and its helper modules.
+    let mdx_key = crate::bundler::MDX_COMPONENTS_FILENAME;
+    let shared = if meta.inputs.contains_key(mdx_key) {
+        transitive_inputs(&meta, mdx_key)
+    } else {
+        HashSet::new()
+    };
+
     routes
         .iter()
         .map(|route| {
             let reachable = transitive_inputs(&meta, &route.metafile_key);
             let mut module_deps: BTreeSet<PathBuf> = BTreeSet::new();
-            for key in reachable {
+            for key in reachable.into_iter().chain(shared.iter().cloned()) {
                 // Exclude the route's own entry (graph adds a self-edge).
                 if key == route.metafile_key {
                     continue;
@@ -2424,6 +2433,40 @@ mod tests {
             "the route's own entry and the synthetic entry.mjs must not be deps; got {:?}",
             deps[0].module_deps
         );
+    }
+
+    #[test]
+    fn global_mdx_map_and_its_imports_reach_each_script_route() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        for file in [
+            "mdx-components.tsx",
+            "ui/Em.tsx",
+            "ui/label.ts",
+            "ui/other.ts",
+        ] {
+            write(&root, file, "x");
+        }
+        let meta = br#"{"inputs":{
+            "entry.mjs":{"imports":[{"path":"mdx-components.tsx"}]},
+            "mdx-components.tsx":{"imports":[{"path":"ui/Em.tsx"}]},
+            "ui/Em.tsx":{"imports":[{"path":"ui/label.ts"}]},
+            "pages/home.tsx":{"imports":[{"path":"ui/other.ts"}]},
+            "pages/doc.tsx":{}
+        }}"#;
+        let routes = ["pages/home.tsx", "pages/doc.tsx"].map(|key| RouteEntryRef {
+            source_path: key.into(),
+            metafile_key: key.into(),
+        });
+        let deps = route_module_deps(meta, &routes, &root, &root);
+        let mut shared = BTreeSet::from([
+            root.join("mdx-components.tsx"),
+            root.join("ui/Em.tsx"),
+            root.join("ui/label.ts"),
+        ]);
+        assert_eq!(deps[1].module_deps, shared);
+        shared.insert(root.join("ui/other.ts"));
+        assert_eq!(deps[0].module_deps, shared);
     }
 
     #[test]

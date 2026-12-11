@@ -160,6 +160,7 @@ const DEFAULT_WATCH_ROOTS: &[&str] = &[
     // `src/**` edits fire no FS event and no tick at all, so a consuming route
     // never re-renders (#1284 symptom-A, watch half).
     "src",
+    "mdx-components.tsx",
     "zfb.config.json",
     "zfb.config.ts",
 ];
@@ -7524,9 +7525,14 @@ impl DevRenderSession {
         read_since: Option<std::time::SystemTime>,
     ) {
         let set: Option<std::collections::BTreeSet<PathBuf>> = (!deps.is_empty()).then(|| {
-            deps.iter()
+            let mut paths: std::collections::BTreeSet<_> = deps
+                .iter()
                 .flat_map(|route| route.module_deps.iter().cloned())
-                .collect()
+                .collect();
+            // The boot exact-file watch owns this path. Registering it as a
+            // dynamic parent would admit unrelated project-root siblings.
+            paths.remove(&self.inner.project_root.join("mdx-components.tsx"));
+            paths
         });
         let mut publication = self
             .inner
@@ -17284,6 +17290,23 @@ mod tests {
         }]
     }
 
+    #[cfg(feature = "direct-v8")]
+    #[test]
+    fn mdx_map_selects_pages_without_widening_the_exact_root_watch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().canonicalize().unwrap();
+        let map = project.join("mdx-components.tsx");
+        std::fs::write(&map, "export default {};").unwrap();
+        let session = ssr_dep_session(&project, route_deps(std::slice::from_ref(&map)));
+        let graph = Arc::new(Mutex::new(DependencyGraph::new()));
+        session.set_dep_graph(Arc::clone(&graph));
+        session.seed_boot_module_edges();
+        let registry = zfb_build::RawImportInvalidation::default();
+        session.set_ssr_module_dep_registry(registry.clone());
+        assert!(graph_module_deps(&graph, &project.join("pages/index.tsx")).contains(&map));
+        assert!(!registry.ssr_module_dep_paths().contains(&map));
+    }
+
     /// `populate_module_edges` publishes both an in-root dependency under a
     /// non-default root and an out-of-root one, never a `node_modules` file,
     /// and a successful refresh with zero dependencies replaces the set.
@@ -18073,7 +18096,8 @@ mod tests {
     }
 
     #[test]
-    fn default_watch_roots_includes_zfb_config_json() {
+    fn default_watch_roots_include_configs_and_mdx_map() {
+        assert!(DEFAULT_WATCH_ROOTS.contains(&"mdx-components.tsx"));
         assert!(DEFAULT_WATCH_ROOTS.contains(&"zfb.config.json"));
         assert!(DEFAULT_WATCH_ROOTS.contains(&"zfb.config.ts"));
     }

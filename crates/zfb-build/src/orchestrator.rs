@@ -1189,7 +1189,12 @@ fn watch_options_for(config: &OrchestratorConfig) -> WatchOptions {
         .with_debounce(debounce)
         .with_backend(config.backend)
         .with_exact_files(
-            ["zfb.config.json", "zfb.config.ts"].map(|name| config.project_root.join(name)),
+            [
+                "zfb.config.json",
+                "zfb.config.ts",
+                crate::bundler::MDX_COMPONENTS_FILENAME,
+            ]
+            .map(|name| config.project_root.join(name)),
         )
 }
 
@@ -3649,7 +3654,7 @@ mod tests {
     // -----------------------------------------------------------------
 
     #[test]
-    fn watch_options_include_both_config_paths_even_when_absent() {
+    fn watch_options_include_configs_and_mdx_map_even_when_absent() {
         let temp = tempfile::tempdir().unwrap();
         let config = OrchestratorConfig::new(temp.path(), vec![]);
         assert_eq!(
@@ -3657,6 +3662,7 @@ mod tests {
             vec![
                 temp.path().join("zfb.config.json"),
                 temp.path().join("zfb.config.ts"),
+                temp.path().join("mdx-components.tsx"),
             ]
         );
     }
