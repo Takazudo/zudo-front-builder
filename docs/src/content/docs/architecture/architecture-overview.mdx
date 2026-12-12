@@ -205,12 +205,14 @@ What changes:
   compiled `HomePage` function, which runs the layout and any helpers it
   imports, awaits the KV read, and renders the returned JSX to HTML. Nothing
   about the page was turned into a template string at build time.
-- The page still receives **page props**, not the `Request`. The request,
-  `env` and `ctx` come from `getCloudflareContext()`, which works only inside
-  a Worker request; it throws during build-time rendering and under `zfb dev`.
-  The guestbook example wraps the call in `try`/`catch` and answers `503` when
-  no request context is available. See
-  [The default export receives props, not the Request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#the-default-export-receives-props-not-the-request).
+- The page is still called as `default(props, ctx)`: page props first, then
+  a page context whose `request` is the incoming `Request` under `zfb dev` and
+  in the Worker alike. The Worker-only `env` bindings and execution context
+  come from `getCloudflareContext()`, which works only inside a Worker
+  request; it throws during build-time rendering and under `zfb dev`. The
+  guestbook example wraps the call in `try`/`catch` and answers `503` when
+  no Worker context is available. See
+  [Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
 - The automatic `<link>`/`<script>` insertion from step 1 is a build-time
   post-process on generated HTML files, so it does not touch request-time
   responses. The [Webshop recipe](../recipes/webshop.mdx) shows how a layout

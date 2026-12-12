@@ -133,26 +133,30 @@ A few Astro features have direct zfb equivalents under a different name:
 
 SSR routes can return a `Response`, including non-HTML and non-GET endpoints.
 The convention is a default page export with `export const prerender = false`,
-not Astro's named `GET` / `POST` endpoint exports. Default page exports receive
-**props**, not a `Request`. With the Cloudflare adapter, read the current
-`request`, bindings, and execution context from `getCloudflareContext()`:
+not Astro's named `GET` / `POST` endpoint exports. A default page export is
+called as `default(props, ctx)`: the first argument is **props**, and the
+current `Request` is `ctx.request`, much like Astro's `Astro.request`:
 
 ```ts title="pages/api/method.ts"
-import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+import type { PageContext } from "@takazudo/zfb/content";
 
 export const prerender = false;
 
-export default function MethodEndpoint() {
-  const { request } = getCloudflareContext();
-  return new Response(JSON.stringify({ method: request.method }), {
-    headers: { "Content-Type": "application/json" },
-  });
+export default function MethodEndpoint(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
+  return Response.json({ method: request.method });
 }
 ```
 
 Handle method dispatch, request bodies, and response headers explicitly inside
-the default export. See [SSR and Cloudflare bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
-for deployment and request-scope rules. An integrations marketplace and Astro DB
+the default export. This works under `zfb dev` as well as in the deployed Worker.
+Read Cloudflare bindings and the execution context from
+`getCloudflareContext()`. See
+[Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request)
+for a complete example and [SSR and Cloudflare bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
+for deployment and binding rules. An integrations marketplace and Astro DB
 have no direct equivalent; evaluate plugins or adapters for those needs.
 
 ### Site configuration and integrations

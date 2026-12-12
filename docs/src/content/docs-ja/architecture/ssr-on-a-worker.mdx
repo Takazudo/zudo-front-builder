@@ -18,10 +18,11 @@ category: Concepts
 
 ## あなたのページはただの関数
 
-フレームワークの語彙を取り去れば、`prerender = false` の zfb ページは、プリレンダリングされるページと同じ種類のデフォルトエクスポートです。ページの **props** を受け取って JSX を返す関数（多くは `async`）です。以下のスニペットでは、`getUser`・`updateProfile`・`AccountLayout` はアプリ側のコードを表すプレースホルダーの識別子です。zfb や `@takazudo/zfb-adapter-cloudflare` のエクスポートではありません。この例で使われている唯一のフレームワーク提供のシンボルは `getCloudflareContext` です。
+フレームワークの語彙を取り去れば、`prerender = false` の zfb ページは、プリレンダリングされるページと同じ種類のデフォルトエクスポートです。ページの **props** と **ページコンテキスト** を受け取って JSX を返す関数（多くは `async`）です。以下のスニペットでは、`getUser`・`updateProfile`・`AccountLayout` はアプリ側のコードを表すプレースホルダーの識別子です。zfb や `@takazudo/zfb-adapter-cloudflare` のエクスポートではありません。この例で使われているフレームワーク提供のシンボルは `PageContext` と `getCloudflareContext` だけです。
 
 ```tsx
 // pages/account.tsx
+import type { PageContext } from "@takazudo/zfb/content";
 import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
 import AccountLayout from "../layouts/account-layout";
 
@@ -32,9 +33,11 @@ interface Env {
   SESSION_SECRET: string;
 }
 
-// 静的なルートは props として `{}` を受け取るので、このページは引数を宣言しない。
-export default async function AccountPage() {
-  const { env, request } = getCloudflareContext<Env>();
+export default async function AccountPage(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
+  const { env } = getCloudflareContext<Env>();
 
   if (request.method === "POST") {
     const form = await request.formData();
@@ -47,7 +50,7 @@ export default async function AccountPage() {
 }
 ```
 
-デフォルトエクスポートはページ props 付きで呼ばれ、`Request` を受け取ることはありません。[デフォルトエクスポートが受け取るのは props であり Request ではない](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#デフォルトエクスポートが受け取るのは-props-であり-request-ではない) を参照してください。Cloudflare の `(request, env, ctx)` のタプルは、コールツリーのどこでも（レイアウト、ヘルパー、lib モジュール）`getCloudflareContext()` 経由で利用できます。同じページ上の `<form method="post">` からの `POST` は同じハンドラに到達します。`request.method` での分岐がミューテーションの経路です。
+デフォルトエクスポートは `default(props, ctx)` として呼ばれ、受信した `Request` は `ctx.request` です。[受信したリクエストを読む](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#受信したリクエストを読む) を参照してください。Worker にしかないもの、つまり `env` のバインディングと Cloudflare の実行コンテキストは `getCloudflareContext()` から得ます。これは Worker のリクエスト中であれば、コールツリーのどこでも（レイアウト、ヘルパー、lib モジュール）`{ env, ctx, request }` を返します。同じページ上の `<form method="post">` からの `POST` は同じハンドラに到達します。`request.method` での分岐がミューテーションの経路です。
 
 戻り値がどう扱われるかは、リクエストのたびにデフォルトエクスポートを await するサーバー側ページルーター（`@takazudo/zfb-runtime/server` の `createPageRouter`）が決めます。
 

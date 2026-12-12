@@ -346,7 +346,7 @@ export default async function Handler(request: Request) {
 }
 ```
 
-zfb がページのデフォルトエクスポートを呼ぶときに渡すのは、`Request` ではなくそのページの **props オブジェクト**です。コントラクトの全体は [デフォルトエクスポートが受け取るのは props であり Request ではない](../deployment/ssr-and-cloudflare-bindings.mdx#デフォルトエクスポートが受け取るのは-props-であり-request-ではない) を参照してください。つまり上の `request` の実体は `{}`（あるいは `{ params }`、あるいはそのルートの `paths()` / `getStaticProps()` の props）であり、`request.method` は `undefined` を読み、`undefined !== "POST"` が成り立つため、ハンドラは無条件に 405 を返します。何も例外を投げず、しかも `Request` は props を受け取る仮引数に対しても妥当な TypeScript の型注釈なので `tsc --noEmit` も通ります。コンパイルはきれいに通り、実行時に静かに壊れるということです。
+zfb はページのデフォルトエクスポートを `default(props, ctx)` として呼びます。第 1 引数はそのページの **props オブジェクト**で、`Request` は第 2 引数の `ctx.request` です。コントラクトの全体は [受信したリクエストを読む](../deployment/ssr-and-cloudflare-bindings.mdx#受信したリクエストを読む) を参照してください。つまり上の `request` の実体は `{}`（あるいは `{ params }`、あるいはそのルートの `paths()` / `getStaticProps()` の props）であり、`request.method` は `undefined` を読み、`undefined !== "POST"` が成り立つため、ハンドラは無条件に 405 を返します。何も例外を投げず、しかも `Request` は props を受け取る仮引数に対しても妥当な TypeScript の型注釈なので `tsc --noEmit` も通ります。コンパイルはきれいに通り、実行時に静かに壊れるということです。
 
 次のコマンドで直接検出できます。
 
@@ -354,19 +354,26 @@ zfb がページのデフォルトエクスポートを呼ぶときに渡すの�
 grep -rn 'export default \(async \)\?function \w\+(\s*request\s*:' pages/
 ```
 
-**対処:** 仮引数を外す（あるいは実際に必要な props だけを分割代入する — `{ params }` など）。そのうえで、本物の `Request` は `getCloudflareContext()` から読んでください。
+**対処:** 第 1 引数は props のままにして、本物の `Request` は第 2 引数のページコンテキストから読んでください。デプロイした Worker だけでなく `zfb dev` でも動きます。
 
 ```tsx
-import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+import type { PageContext } from "@takazudo/zfb/content";
 
-export default async function Handler() {
-  const { request } = getCloudflareContext();
+export default async function Handler(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
   if (request.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405 });
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { Allow: "POST" },
+    });
   }
   // ...
 }
 ```
+
+`zfb dev` とパッケージ化した Worker に送る `curl` リクエストを含む完全なルートは、[エコーエンドポイントの例](../deployment/ssr-and-cloudflare-bindings.mdx#受信したリクエストを読む-例-エコーエンドポイント) を参照してください。
 
 `zfb check` はこの形を検出して非ゼロで終了します。`zfb dev` と `zfb build` はビルドを失敗させずに警告します。実際の 405 を踏んだのではなくそれらの警告からここへたどり着いた場合も、原因と対処は上と同じです。
 

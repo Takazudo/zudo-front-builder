@@ -58,9 +58,12 @@ export default async function Products() {
 }
 ```
 
+`getCloudflareContext()` works only inside a Worker request: it throws during build-time rendering and under `zfb dev`. Use it for what only the Worker has — `env` bindings, `ctx.waitUntil()` and other Worker-specific APIs. To read the incoming request, use the page context instead: a page's default export is called as `default(props, ctx)`, and `ctx.request` is the `Request` under `zfb dev` and in the packaged Worker alike. See [Reading the incoming request][ssr-guide-request].
+
 The [SSR and Cloudflare Bindings guide][ssr-guide] covers the typed D1 binding and separate preview and production modes. Use `zfb dev` for page editing and `zfb preview` after building and packaging when you need Worker bindings.
 
 [ssr-guide]: https://zfb.zudolab.dev/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings/
+[ssr-guide-request]: https://zfb.zudolab.dev/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings/#reading-the-incoming-request
 [ssr-guide-local-dev]: https://zfb.zudolab.dev/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings/#local-development
 
 `zfb build` will:
