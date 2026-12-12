@@ -83,12 +83,16 @@ static SERIAL: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::
 
 /// The exact Strong-tier substring `render_ssr_request_param_finding`
 /// emits (`crates/zfb/src/render_pipeline.rs`) for an annotated-`Request`
-/// first parameter. Asserted verbatim so a future wording change fails
-/// this test loudly instead of the assertion silently passing on
-/// unrelated stderr noise.
+/// first parameter: the verdict plus the head of the fix, whose primary
+/// correction is the second `PageContext` argument's `ctx.request`
+/// (#5039). Asserted verbatim so a future wording change fails this test
+/// loudly instead of the assertion silently passing on unrelated stderr
+/// noise.
 const STRONG_TIER_SUBSTRING: &str = "the default export's first parameter is annotated \
      `Request`, but zfb calls a page's default export with the page's props object, never the \
-     incoming Request";
+     incoming Request. Fix: keep the first parameter as the page props (or rename it `_props`) \
+     and read `ctx.request` from the second argument (`PageContext` from \
+     `@takazudo/zfb/content`)";
 
 fn positive_fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
