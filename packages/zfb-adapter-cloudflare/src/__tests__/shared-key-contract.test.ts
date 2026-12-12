@@ -220,11 +220,13 @@ export default {
 
   // ---------------------------------------------------------------------------
   // (3) getCloudflareContext (index.ts reader) sees env provided by
-  //     runWithCloudflareContext (which uses getStorage() internally).
+  //     runWithCloudflareContext.
   //
-  // This verifies the user-facing read side against the same getStorage()
-  // that the wrapper calls — both are in index.ts so they share the same
-  // module instance and thus the same ALS instance.
+  // index.ts splits the registry access: the write path
+  // (runWithCloudflareContext) uses getOrCreateStorage(), which creates the
+  // globalThis registry on first use; the read path (getCloudflareContext)
+  // uses getExistingStorage(), which never creates it. Both resolve the same
+  // STORAGE_KEY slot, so the reader sees the ALS instance the writer created.
   // ---------------------------------------------------------------------------
 
   it("getCloudflareContext reads env written by runWithCloudflareContext (same module, same ALS)", async () => {
