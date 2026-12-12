@@ -1,0 +1,18 @@
+---
+title: v9.0.1
+sidebar_position: 190
+---
+
+# v9.0.1
+
+Released: 2026-12-12
+
+## Bug Fixes
+
+- `zfb dev` refreshes rendered pages when the root `mdx-components.tsx` map or a module it imports changes (5f2e30291, e3a67b290)
+- `zfb dev` picks up files newly created under exactly watched parent directories (25a9429e8)
+- The `basic-blog` and `node-free` starters render prepared post bodies with the project-wide `mdx-components.tsx` overrides instead of replacing them with `defaultComponents` (ce5982d65)
+
+## Other Changes
+
+- v9.0.0 was not fully published to npm because the transparency log failed during publication, so v9.0.1 is the first npm release that includes the [v9.0.0 changes](./v9.0.0.mdx).
