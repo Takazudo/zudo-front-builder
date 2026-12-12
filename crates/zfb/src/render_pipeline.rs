@@ -1150,7 +1150,7 @@ pub struct SsrRequestParamFinding {
 /// the second `PageContext` argument (works under `zfb dev` and in the
 /// packaged Worker), with `getCloudflareContext()` named only as the
 /// Worker-only option for bindings / `waitUntil` (see
-/// `docs/src/content/docs/guides/ssr-and-cloudflare-bindings.mdx`).
+/// `docs/src/content/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx`).
 /// The fix is phrased so it reads correctly for `.js` / `.jsx` routes,
 /// which reach this message through behavioural evidence and cannot carry
 /// a type annotation.
