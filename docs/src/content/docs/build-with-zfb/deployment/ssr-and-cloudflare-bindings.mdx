@@ -122,29 +122,30 @@ same code runs under `zfb dev` and in the packaged Cloudflare Worker.
 
 ### Try it under `zfb dev`
 
-Start the dev server (port 4321 unless you configured another one), then
-send requests from a second terminal:
+Start the dev server on the loopback interface. It listens on port 3000
+unless you set another one with `--port` or `port` in your zfb config.
+Then send requests from a second terminal:
 
 ```sh
-zfb dev
+zfb dev --host 127.0.0.1
 ```
 
 ```sh
 # Query string: Japanese text (percent-encoded) and an encoded plus sign
-curl 'http://127.0.0.1:4321/api/echo?name=%E5%A4%AA%E9%83%8E&q=1%2B1'
+curl 'http://127.0.0.1:3000/api/echo?name=%E5%A4%AA%E9%83%8E&q=1%2B1'
 # {"method":"GET","name":"太郎","q":"1+1","tag":null}
 
 # A custom request header
-curl -H 'x-echo-tag: demo' 'http://127.0.0.1:4321/api/echo?name=zfb'
+curl -H 'x-echo-tag: demo' 'http://127.0.0.1:3000/api/echo?name=zfb'
 # {"method":"GET","name":"zfb","q":null,"tag":"demo"}
 
 # A POST with a UTF-8 body
 curl -X POST -H 'content-type: text/plain; charset=utf-8' \
-  --data-binary 'こんにちは' 'http://127.0.0.1:4321/api/echo'
+  --data-binary 'こんにちは' 'http://127.0.0.1:3000/api/echo'
 # {"method":"POST","tag":null,"body":"こんにちは"}
 
 # Any other method: 405 with an Allow header
-curl -i -X PUT 'http://127.0.0.1:4321/api/echo'
+curl -i -X PUT 'http://127.0.0.1:3000/api/echo'
 # HTTP/1.1 405 ...
 # allow: GET, POST
 ```
@@ -163,7 +164,8 @@ pnpm exec zfb-adapter-cloudflare package --mode preview
 zfb preview --host 127.0.0.1 --port 4321
 ```
 
-Then repeat the same `curl` commands. The method, query values, header,
+Then repeat the same `curl` commands against port 4321, the port this
+`zfb preview` command listens on (and its default), instead of 3000. The method, query values, header,
 body and status should match what `zfb dev` returned. See
 [Local development](#local-development) for the rebuild loop.
 
