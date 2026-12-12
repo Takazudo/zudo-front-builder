@@ -82,12 +82,14 @@ interface RegistryGlobal {
 
 /**
  * Acquire (or lazily create) the singleton AsyncLocalStorage instance.
+ * Write path only: constructing storage needs a working
+ * `node:async_hooks`, which `zfb dev` and build-time SSG stub out.
  *
  * Stored on `globalThis` under a stable key so the wrapper at
  * `_worker.js` and the user bundle share state even if the adapter
  * module ends up duplicated in the final module graph.
  */
-function getStorage(): AsyncLocalStorage<CloudflareContext> {
+function getOrCreateStorage(): AsyncLocalStorage<CloudflareContext> {
   const g = globalThis as unknown as RegistryGlobal;
   let als = g[STORAGE_KEY];
   if (!als) {
@@ -97,6 +99,21 @@ function getStorage(): AsyncLocalStorage<CloudflareContext> {
   return als;
 }
 
+/** Read path: the registry only exists once a request scope was established. */
+function getExistingStorage(): AsyncLocalStorage<CloudflareContext> | undefined {
+  return (globalThis as unknown as RegistryGlobal)[STORAGE_KEY];
+}
+
+const OUTSIDE_REQUEST_SCOPE_MESSAGE =
+  "[zfb-adapter-cloudflare] getCloudflareContext() was called outside a Cloudflare Worker request scope. " +
+  "This happens under `zfb dev`, during build-time SSG rendering, or when called outside a request. " +
+  "For ordinary HTTP data (method, URL, headers, body), read the request from the page's second argument " +
+  "instead — `export default async function Page(_props, { request }: PageContext)` (`ctx.request`) — " +
+  "which works both in `zfb dev` and in the Worker. " +
+  "For env bindings or `waitUntil`, run the packaged Worker (`zfb build`, then " +
+  "`zfb-adapter-cloudflare package --mode preview`, then `zfb preview`) and keep " +
+  "`export const prerender = false;` on the page.";
+
 /**
  * Establish a Cloudflare context for the duration of `fn`. Used by the
  * `_worker.js` wrapper; not normally called by user code.
@@ -105,14 +122,15 @@ export function runWithCloudflareContext<T, C extends CloudflareContext = Cloudf
   context: C,
   fn: () => T,
 ): T {
-  return getStorage().run(context, fn);
+  return getOrCreateStorage().run(context, fn);
 }
 
 /**
  * Read the current Cloudflare context. Throws if called outside a
- * Cloudflare request scope (e.g. from a build-time SSG render). Catch
- * the error and gate on `prerender = false` if you need a route to work
- * in both modes.
+ * Cloudflare Worker request scope (`zfb dev`, a build-time SSG render, or
+ * outside a request). Never creates the storage registry, so it does not
+ * touch `node:async_hooks` where that module is stubbed. For plain request
+ * data, prefer the page's `PageContext.request`, which works everywhere.
  *
  * `Env` describes the bindings available to the caller, while `Ctx` can
  * describe a compatible richer execution context. These generic arguments
@@ -123,13 +141,9 @@ export function getCloudflareContext<
   Env = unknown,
   Ctx extends CloudflareExecutionContext = CloudflareExecutionContext,
 >(): CloudflareContext<Env, Ctx> {
-  const c = getStorage().getStore();
+  const c = getExistingStorage()?.getStore();
   if (!c) {
-    throw new Error(
-      "[zfb-adapter-cloudflare] getCloudflareContext() called outside a Cloudflare request scope. " +
-        "This usually means the route was rendered at build time (SSG) instead of dispatched by " +
-        "the Worker. Add `export const prerender = false;` to the page if it needs Cloudflare bindings.",
-    );
+    throw new Error(OUTSIDE_REQUEST_SCOPE_MESSAGE);
   }
   return c as CloudflareContext<Env, Ctx>;
 }

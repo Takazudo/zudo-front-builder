@@ -1146,10 +1146,14 @@ pub struct SsrRequestParamFinding {
 ///
 /// Names the route, the file and `line:column`, states that the default
 /// export receives the page's props rather than the `Request`, and gives
-/// the fix: drop the parameter and read the request via
-/// `getCloudflareContext()` under an adapter — noting that call is
-/// unavailable under `zfb dev` (see
-/// `docs/src/content/docs/guides/ssr-and-cloudflare-bindings.mdx`).
+/// the fix: keep the first parameter as props and read `ctx.request` from
+/// the second `PageContext` argument (works under `zfb dev` and in the
+/// packaged Worker), with `getCloudflareContext()` named only as the
+/// Worker-only option for bindings / `waitUntil` (see
+/// `docs/src/content/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx`).
+/// The fix is phrased so it reads correctly for `.js` / `.jsx` routes,
+/// which reach this message through behavioural evidence and cannot carry
+/// a type annotation.
 /// Heuristic-tier findings are worded as "likely incorrect" (a props
 /// object can legitimately be named `request`/`req`); strong-tier
 /// findings state the problem directly.
@@ -1182,8 +1186,13 @@ pub fn render_ssr_request_param_finding(finding: &SsrRequestParamFinding) -> Str
         }
     };
     format!(
-        "route {route}: {file}:{line}:{col}: {verdict}. Fix: drop the parameter and read the \
-         request via `getCloudflareContext()` under an adapter (unavailable under `zfb dev`).",
+        "route {route}: {file}:{line}:{col}: {verdict}. Fix: drop any `Request` annotation from \
+         the first parameter and keep it for the page props, then read `ctx.request` from the \
+         second argument (`PageContext` from `@takazudo/zfb/content`): in TypeScript \
+         `(_props: Record<string, unknown>, {{ request }}: PageContext)`, in JavaScript \
+         `(_props, {{ request }})`; this works under `zfb dev` and in the Worker. For Worker bindings or `waitUntil`, use \
+         `getCloudflareContext()` from `@takazudo/zfb-adapter-cloudflare` (Cloudflare Worker \
+         only, not under `zfb dev`).",
         route = finding.route,
         file = zfb_types::path_to_posix_string(&finding.file),
         line = finding.line,
@@ -1917,8 +1926,7 @@ mod tests {
         assert!(msg.contains("/proj/pages/api/submit.tsx:5:24"), "{msg}");
         assert!(msg.contains("props"), "{msg}");
         assert!(msg.contains("Request"), "{msg}");
-        assert!(msg.contains("getCloudflareContext()"), "{msg}");
-        assert!(msg.contains("zfb dev"), "{msg}");
+        assert_primary_fix_is_ctx_request(&msg);
         assert!(
             !msg.contains("likely incorrect"),
             "strong tier must state the problem directly: {msg}"
@@ -1957,7 +1965,7 @@ mod tests {
         // The shared tail is unchanged.
         assert!(msg.contains("/api/broken"), "{msg}");
         assert!(msg.contains("/proj/pages/api/broken.js:3:40"), "{msg}");
-        assert!(msg.contains("getCloudflareContext()"), "{msg}");
+        assert_primary_fix_is_ctx_request(&msg);
 
         // And the annotated path keeps its byte-stable wording, which
         // `ssr_contract_dev_warning_e2e` asserts verbatim.
@@ -1986,8 +1994,214 @@ mod tests {
             msg.contains("likely incorrect"),
             "heuristic tier must hedge: {msg}"
         );
-        assert!(msg.contains("getCloudflareContext()"), "{msg}");
-        assert!(msg.contains("zfb dev"), "{msg}");
+        assert_primary_fix_is_ctx_request(&msg);
+    }
+
+    /// #5039: the shared fix tail. The primary correction is the second
+    /// `PageContext` argument's `ctx.request`, which works under `zfb dev`
+    /// and in the packaged Worker; `getCloudflareContext()` is mentioned
+    /// only afterwards, scoped to Worker bindings / `waitUntil` and marked
+    /// unavailable under `zfb dev`. The old advice ("drop the parameter
+    /// and read the request via `getCloudflareContext()`") steered
+    /// ordinary HTTP handlers onto a Worker-only API.
+    fn assert_primary_fix_is_ctx_request(msg: &str) {
+        let fix = msg
+            .split_once("Fix: ")
+            .map(|(_, fix)| fix)
+            .unwrap_or_else(|| panic!("message has no `Fix:` tail: {msg}"));
+        assert!(
+            fix.starts_with(
+                "drop any `Request` annotation from the first parameter and keep it for the \
+                 page props"
+            ),
+            "fix must strip the `Request` annotation and keep the first parameter as props: {msg}"
+        );
+        assert!(
+            fix.contains("read `ctx.request` from the second argument"),
+            "{msg}"
+        );
+        assert!(
+            fix.contains("(`PageContext` from `@takazudo/zfb/content`)"),
+            "{msg}"
+        );
+        // A strict `.tsx` project's tsc rejects untyped parameters
+        // (TS7006/TS7031) under `zfb check`, so the TypeScript example must be
+        // typed; the untyped form is offered only for JavaScript.
+        assert!(
+            fix.contains(
+                "in TypeScript `(_props: Record<string, unknown>, { request }: PageContext)`"
+            ),
+            "{msg}"
+        );
+        assert!(
+            fix.contains("in JavaScript `(_props, { request })`"),
+            "{msg}"
+        );
+        assert!(
+            fix.contains("works under `zfb dev` and in the Worker"),
+            "{msg}"
+        );
+        assert!(
+            fix.contains(
+                "For Worker bindings or `waitUntil`, use `getCloudflareContext()` from \
+                 `@takazudo/zfb-adapter-cloudflare` (Cloudflare Worker only, not under `zfb dev`)."
+            ),
+            "{msg}"
+        );
+        let ctx_at = fix.find("ctx.request").unwrap();
+        let cf_at = fix.find("getCloudflareContext()").unwrap();
+        assert!(
+            ctx_at < cf_at,
+            "`ctx.request` must be the primary fix, ahead of `getCloudflareContext()`: {msg}"
+        );
+        assert!(
+            !fix.contains("drop the parameter"),
+            "the retired advice must not reappear: {msg}"
+        );
+        // Renaming alone keeps an annotated parameter typed `Request`, so the
+        // finding would still fire.
+        assert!(
+            !fix.contains("rename it `_props`"),
+            "the rename-only advice must not reappear: {msg}"
+        );
+        // A one-line terminal diagnostic.
+        assert!(!msg.contains('\n'), "{msg}");
+    }
+
+    /// #5039: end to end from source — annotated, behavioural (`.js`), and
+    /// heuristic handlers each yield a finding whose rendered text carries
+    /// the `ctx.request` primary fix, with the tier/annotation split that
+    /// selects each verdict variant.
+    #[test]
+    fn build_prerender_map_findings_render_the_ctx_request_fix_for_every_tier() {
+        let dir = tempdir().unwrap();
+        let pages = dir.path().join("pages");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::write(
+            pages.join("annotated.tsx"),
+            "export const prerender = false;\n\
+             export default async function Handler(request: Request) {\n\
+             \x20\x20return new Response('ok');\n\
+             }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            pages.join("behavioural.js"),
+            "export const prerender = false;\n\
+             export default async function Handler(request) {\n\
+             \x20\x20return request.json();\n\
+             }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            pages.join("heuristic.tsx"),
+            "export const prerender = false;\n\
+             export default async function Handler(req) {\n\
+             \x20\x20return new Response('ok');\n\
+             }\n",
+        )
+        .unwrap();
+
+        let routes = vec![
+            static_route(vec!["annotated"], "pages/annotated.tsx"),
+            static_route(vec!["behavioural"], "pages/behavioural.js"),
+            static_route(vec!["heuristic"], "pages/heuristic.tsx"),
+        ];
+        let (_map, findings) = build_prerender_map(&routes, dir.path(), |msg| {
+            panic!("unexpected warning: {msg}")
+        });
+        assert_eq!(findings.len(), 3, "findings: {findings:?}");
+        let by_route = |route: &str| {
+            findings
+                .iter()
+                .find(|f| f.route == route)
+                .unwrap_or_else(|| panic!("no finding for {route}: {findings:?}"))
+        };
+
+        let annotated = by_route("/annotated");
+        assert_eq!(annotated.tier, RequestParamTier::Strong);
+        assert!(annotated.annotation_is_request);
+        let msg = render_ssr_request_param_finding(annotated);
+        assert!(msg.contains("is annotated `Request`"), "{msg}");
+        assert_primary_fix_is_ctx_request(&msg);
+
+        let behavioural = by_route("/behavioural");
+        assert_eq!(behavioural.tier, RequestParamTier::Strong);
+        assert!(!behavioural.annotation_is_request);
+        let msg = render_ssr_request_param_finding(behavioural);
+        assert!(msg.contains("reads Request-only members"), "{msg}");
+        assert_primary_fix_is_ctx_request(&msg);
+
+        let heuristic = by_route("/heuristic");
+        assert_eq!(heuristic.tier, RequestParamTier::Heuristic);
+        let msg = render_ssr_request_param_finding(heuristic);
+        assert!(msg.contains("likely incorrect"), "{msg}");
+        assert_primary_fix_is_ctx_request(&msg);
+    }
+
+    /// #5039: the shapes the new fix recommends must never fire the gate
+    /// themselves — a legitimate props parameter, a zero-argument handler,
+    /// and the correct two-argument `(props, ctx)` forms (including the
+    /// exact `(_props, { request }: PageContext)` spelling the message
+    /// suggests, and a JS route reading `ctx.request`).
+    #[test]
+    fn build_prerender_map_reports_no_finding_for_props_zero_arg_and_ctx_handlers() {
+        let dir = tempdir().unwrap();
+        let pages = dir.path().join("pages");
+        std::fs::create_dir_all(&pages).unwrap();
+        let sources: &[(&str, &str)] = &[
+            (
+                "props.tsx",
+                "export const prerender = false;\n\
+                 export default function Page(props: { title: string }) { return null; }\n",
+            ),
+            (
+                "zero.tsx",
+                "export const prerender = false;\n\
+                 export default async function Handler() { return new Response('ok'); }\n",
+            ),
+            (
+                "ctx.tsx",
+                "import type { PageContext } from \"@takazudo/zfb/content\";\n\
+                 export const prerender = false;\n\
+                 export default async function Handler(_props: unknown, ctx: PageContext) {\n\
+                 \x20\x20return new Response(ctx.request.method);\n\
+                 }\n",
+            ),
+            (
+                "destructured-ctx.tsx",
+                "import type { PageContext } from \"@takazudo/zfb/content\";\n\
+                 export const prerender = false;\n\
+                 export default async function Handler(_props, { request }: PageContext) {\n\
+                 \x20\x20return new Response(request.method);\n\
+                 }\n",
+            ),
+            (
+                "ctx-js.js",
+                "export const prerender = false;\n\
+                 export default async function Handler(props, ctx) {\n\
+                 \x20\x20return new Response(ctx.request.method);\n\
+                 }\n",
+            ),
+        ];
+        let mut routes = Vec::new();
+        for (file, src) in sources {
+            std::fs::write(pages.join(file), src).unwrap();
+            let stem = file.rsplit_once('.').unwrap().0;
+            routes.push(static_route(vec![stem], &format!("pages/{file}")));
+        }
+        let (map, findings) = build_prerender_map(&routes, dir.path(), |msg| {
+            panic!("unexpected warning: {msg}")
+        });
+        for (file, _) in sources {
+            let stem = file.rsplit_once('.').unwrap().0;
+            assert_eq!(
+                map.get(&format!("/{stem}")),
+                Some(&false),
+                "{file} must be an SSR route so the gate is actually exercised"
+            );
+        }
+        assert!(findings.is_empty(), "findings: {findings:?}");
     }
 
     /// Embedded vendor short-circuits resolution: when the `cargo install`-ed

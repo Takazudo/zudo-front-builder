@@ -380,7 +380,7 @@ export default async function Handler(request: Request) {
 }
 ```
 
-zfb calls a page's default export with the page's **props object**, not the `Request` — see [The default export receives props, not the Request](../deployment/ssr-and-cloudflare-bindings.mdx#the-default-export-receives-props-not-the-request) for the full contract. So `request` above is actually `{}` (or `{ params }`, or the route's `paths()`/`getStaticProps()` props), `request.method` reads `undefined`, `undefined !== "POST"` holds, and the handler 405s unconditionally. Nothing throws, and `Request` is a valid TypeScript annotation for a parameter that receives props, so `tsc --noEmit` passes — this compiles cleanly and fails silently at runtime.
+zfb calls a page's default export as `default(props, ctx)`: the first argument is the page's **props object**, and the `Request` is `ctx.request` on the second — see [Reading the incoming request](../deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request) for the full contract. So `request` above is actually `{}` (or `{ params }`, or the route's `paths()`/`getStaticProps()` props), `request.method` reads `undefined`, `undefined !== "POST"` holds, and the handler 405s unconditionally. Nothing throws, and `Request` is a valid TypeScript annotation for a parameter that receives props, so `tsc --noEmit` passes — this compiles cleanly and fails silently at runtime.
 
 Detect it directly with:
 
@@ -388,19 +388,26 @@ Detect it directly with:
 grep -rn 'export default \(async \)\?function \w\+(\s*request\s*:' pages/
 ```
 
-**Fix:** drop the parameter (or destructure the props you actually need — `{ params }`, etc.) and read the real `Request` through `getCloudflareContext()` instead:
+**Fix:** keep the props as the first parameter and read the real `Request` from the page context, the second parameter. This works under `zfb dev` as well as in the deployed Worker:
 
 ```tsx
-import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+import type { PageContext } from "@takazudo/zfb/content";
 
-export default async function Handler() {
-  const { request } = getCloudflareContext();
+export default async function Handler(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
   if (request.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405 });
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { Allow: "POST" },
+    });
   }
   // ...
 }
 ```
+
+The [echo endpoint example](../deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request-example-an-echo-endpoint) shows a complete route with `curl` requests for `zfb dev` and the packaged Worker.
 
 `zfb check` flags this shape with a non-zero exit; `zfb dev` and `zfb build` warn about it without failing the build. If you landed here from one of those warnings rather than a live 405, the cause and fix above are the same explanation from the other side.
 

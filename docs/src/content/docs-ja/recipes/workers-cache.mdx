@@ -228,7 +228,7 @@ pnpm preview    # zfb preview → wrangler dev against the built Worker
 pnpm typecheck  # zfb check
 ```
 
-`zfb dev` は `prerender = false` のレンダリングコードを組み込みの V8 アイソレート上で実行しますが、Cloudflare のリクエストスコープは提供しません。このリポジトリではその境界がきれいに分かれています。`/` と `/products` は `pnpm dev` で問題なく表示されますが、`/catalog` と `/api/purge` は `getCloudflareContext()` を呼ぶため、そこではまったく動きません。レイアウトや文言の調整には `pnpm dev` を、コンテキストに依存する 2 ルートに触った時点で `pnpm preview` を使ってください。
+`zfb dev` は `prerender = false` のレンダリングコードを組み込みの V8 アイソレート上で実行しますが、Cloudflare のリクエストスコープは提供しません。このリポジトリではその境界がきれいに分かれています。`/` と `/products` は `pnpm dev` で問題なく表示されますが、`/catalog` と `/api/purge` は `getCloudflareContext()` を呼ぶため、そこではまったく動きません。レイアウトや文言の調整には `pnpm dev` を、コンテキストに依存する 2 ルートに触った時点で `pnpm preview` を使ってください。`/catalog` はリクエストヘッダーを読むだけなので、zfb 8 以降ならリクエストをページコンテキストから受け取るように変えれば `zfb dev` でも表示できます。`/api/purge` はどちらにしても Worker の実行コンテキストを必要とします。[受信したリクエストを読む](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings#受信したリクエストを読む) を参照してください。
 
 そしてこのページ冒頭の注意は `pnpm preview` にもそのまま当てはまります。`pnpm preview` が保証するのは Worker が起動することとヘッダが正しいことであって、キャッシュが効くことではありません。`HIT` を見せられるのはデプロイ済みの Worker だけです。リポジトリの `scripts/smoke.mjs` はこの区別を前提に作られており、**キャッシュ契約**（各ルートの `Cache-Control` と `/catalog` の `Vary`）を検証する一方、`Cf-Cache-Status` の並びは観測して報告するだけに留めています。`HIT` は要求して再現できるものではなく、デプロイ直後は必ずミスしますし、CI のリクエストに応答するのは実行環境から最も近いエッジロケーションだからです。
 

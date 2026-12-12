@@ -133,11 +133,14 @@ build's point of view nothing went wrong. The full support matrix is in
 rule applies to the `frontmatter` export.
 
 The handler also takes **no parameters**. That is deliberate, and it is the second half of the
-contract: zfb calls a page's default export with the page's props object, not the incoming
-`Request` — so a handler that declares `request: Request` compiles cleanly and then reads
-`undefined` off it at runtime. `getCloudflareContext<Env>()` is the supported way in, returning
-`{ env, request, ctx }` from the `AsyncLocalStorage` scope the emitted `_worker.js` opened for
-this request.
+contract: the first argument of a page's default export is the page's props object, not the
+incoming `Request` — so a handler that declares `request: Request` there compiles cleanly and
+then reads `undefined` off it at runtime. The demo reads the request from
+`getCloudflareContext<Env>()`, which returns `{ env, request, ctx }` from the
+`AsyncLocalStorage` scope the emitted `_worker.js` opened for this request. On zfb 8 and later,
+a route that only needs the request can instead take it from the page context, the default
+export's second argument, which also works under `zfb dev`; see
+[Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
 
 `interface Env {}` being empty is worth a beat too. This demo has no bindings, so there is
 nothing to declare — but the generic is still passed, so the day a KV namespace or a D1
@@ -278,6 +281,8 @@ relevant. These handlers read `request` from that context, which is enough to re
 Worker loop. Use `pnpm dev` for the static shell and island iteration; use `pnpm preview` for
 anything that has to answer with JSON. See
 [dev-prod parity for `prerender = false`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#dev-prod-parity-for-prerender-false).
+A handler that reads `request` from its page context instead does not depend on that scope and
+answers under `zfb dev` as well.
 
 </Warning>
 
@@ -298,7 +303,7 @@ search request twice against the same process to watch `indexBuiltAt` hold stead
 - [SSR on a Worker](../architecture/ssr-on-a-worker.mdx) — the two-layer worker output, the dispatch
   order, and how `getCloudflareContext()` gets `{ env, request, ctx }` to your handler.
 - [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — the literal-export
-  rule, the props-not-`Request` contract, `wrangler.toml` setup, and the styled-404 precedence
+  rule, the `default(props, ctx)` contract and reading the request, `wrangler.toml` setup, and the styled-404 precedence
   rules this repo is configured around.
 - [Islands](../build-with-zfb/components-interactivity/islands.mdx) — how the `"use client"` item browser becomes a
   browser-shipped bundle that lives outside the Worker.

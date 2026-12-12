@@ -23,6 +23,14 @@ import { dirname, isAbsolute, join, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import { writeRecipes, verifyRecipes } from "./recipes.mjs";
+import {
+  assertBrokenEchoFinding,
+  echoIsReady,
+  readEchoRecipe,
+  verifyEchoRecipe,
+  writeBrokenEchoRoute,
+  writeEchoRoute,
+} from "./request-recipe.mjs";
 import { poll } from "./poll.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
@@ -338,6 +346,58 @@ export default function HomePage({ prepared }: { prepared: PreparedEntry | null 
   );
 }
 
+function runExpectingFailure(command, args, { cwd, label }) {
+  process.stdout.write(`\n==> ${label} (expected to fail)\n`);
+  try {
+    execFileSync(command, args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (error) {
+    const output = `${error.stdout ?? ""}${error.stderr ?? ""}`;
+    process.stdout.write(output);
+    assert.notEqual(error.status, 0, `${label} must exit non-zero`);
+    return output;
+  }
+  assert.fail(`${label} unexpectedly succeeded`);
+}
+
+// The SSR guide's request-only recipe, run unchanged under real `zfb dev`. It joins
+// the recipes consumer after that consumer's build, because `zfb build` refuses a
+// `prerender = false` route without an adapter; `zfb check` and `zfb dev` do not.
+async function verifyRequestRecipe(consumer, zfbBinary, probeEvidence) {
+  await writeBrokenEchoRoute(consumer);
+  assertBrokenEchoFinding(
+    runExpectingFailure(zfbBinary, ["check", "--skip-tsc"], {
+      cwd: consumer,
+      label: "zfb check rejects a Request first parameter",
+    }),
+  );
+  await writeEchoRoute(consumer, await readEchoRecipe(REPO_ROOT, parseFencedBlocks));
+  const compiler = join(consumer, "node_modules/typescript/bin/tsc");
+  await run(process.execPath, [compiler, "--noEmit"], {
+    cwd: consumer,
+    label: "request recipe tsc",
+  });
+  await run(zfbBinary, ["check"], { cwd: consumer, label: "request recipe zfb check" });
+  const port = await freeLoopbackPort();
+  const origin = "http://127.0.0.1:" + port;
+  const server = startDev(consumer, zfbBinary, port);
+  try {
+    await pollWithEvidence(
+      probeEvidence,
+      "request recipe dev readiness",
+      async () => {
+        if (server.spawnError() || server.child.exitCode !== null) {
+          throw Object.assign(new Error(server.logs()), { fatal: true });
+        }
+        return echoIsReady(origin);
+      },
+      { isFatal: (error) => error?.fatal === true },
+    );
+    await verifyEchoRecipe(origin);
+  } finally {
+    await server.stop();
+  }
+}
+
 async function checkAndBuild(consumer, zfbBinary) {
   const compiler = join(consumer, "node_modules/typescript/bin/tsc");
   await run(process.execPath, [compiler, "--noEmit"], { cwd: consumer, label: "consumer tsc" });
@@ -599,6 +659,7 @@ async function main() {
     } finally {
       await server.stop();
     }
+    await verifyRequestRecipe(recipes, zfbBinary, probeEvidence);
     outcome = "passed";
   } finally {
     try {
