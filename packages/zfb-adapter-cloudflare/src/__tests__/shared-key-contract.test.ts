@@ -17,7 +17,7 @@
 // is its own file; the user bundle is compiled separately). The only way
 // they share state is via `globalThis[STORAGE_KEY]`. If the two strings
 // diverge, every call to `getCloudflareContext` throws "called outside a
-// Cloudflare request scope" even when the wrapper called `getStorage().run`.
+// Cloudflare Worker request scope" even when the wrapper called `getStorage().run`.
 //
 // ## Why dynamic-import the emitted _worker.js
 //

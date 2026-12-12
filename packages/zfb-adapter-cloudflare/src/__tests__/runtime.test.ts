@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it } from "vite-plus/test";
 
 import {
   getCloudflareContext,
@@ -17,9 +17,21 @@ function stubCtx(): CloudflareExecutionContext {
   };
 }
 
+const STORAGE_KEY = "__zfb_cf_adapter_als__";
+
+function deleteRegistry(): void {
+  delete (globalThis as Record<string, unknown>)[STORAGE_KEY];
+}
+
+const OUTSIDE_SCOPE = /outside a Cloudflare Worker request scope/;
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+afterEach(() => {
+  deleteRegistry();
+});
 
 describe("runWithCloudflareContext / getCloudflareContext", () => {
   it("exposes env and ctx synchronously inside the run scope", () => {
@@ -52,7 +64,40 @@ describe("runWithCloudflareContext / getCloudflareContext", () => {
   });
 
   it("throws a clear error when called outside a run scope", () => {
-    expect(() => getCloudflareContext()).toThrow(/Cloudflare request scope/);
+    expect(() => getCloudflareContext()).toThrow(OUTSIDE_SCOPE);
+  });
+
+  it("does not create the registry when read before any request scope exists", () => {
+    deleteRegistry();
+
+    let message = "";
+    try {
+      getCloudflareContext();
+    } catch (err) {
+      message = (err as Error).message;
+    }
+
+    expect(message).toMatch(/^\[zfb-adapter-cloudflare\] /);
+    expect(message).toMatch(OUTSIDE_SCOPE);
+    expect(message).toContain("zfb dev");
+    expect(message).toContain("ctx.request");
+    expect(message).toContain("PageContext");
+    expect(message).toContain("--mode preview");
+    expect(message).toContain("zfb preview");
+    expect(message).toContain("export const prerender = false;");
+    expect(Object.hasOwn(globalThis, STORAGE_KEY)).toBe(false);
+  });
+
+  it("throws the same error outside a request once the registry exists", () => {
+    deleteRegistry();
+    runWithCloudflareContext(
+      { env: {}, ctx: stubCtx(), request: new Request("https://example.test/") },
+      () => undefined,
+    );
+    expect(Object.hasOwn(globalThis, STORAGE_KEY)).toBe(true);
+
+    expect(() => getCloudflareContext()).toThrow(OUTSIDE_SCOPE);
+    expect(() => getCloudflareContext()).toThrow(/ctx\.request/);
   });
 
   it("isolates concurrent requests via AsyncLocalStorage", async () => {
