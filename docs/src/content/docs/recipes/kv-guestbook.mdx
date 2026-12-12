@@ -251,7 +251,7 @@ underneath it.
 pnpm install
 pnpm dev        # zfb dev — authoring loop; binding routes answer 503 here
 pnpm build
-pnpm preview    # zfb preview; in adapter mode this hands off to wrangler dev
+pnpm preview    # zfb preview; before zfb 9.0.0, adapter mode hands off to wrangler dev
 pnpm typecheck  # zfb check
 pnpm smoke      # read-only check against the live domain
 ```
@@ -260,6 +260,19 @@ The repo states the limit directly: `pnpm dev` is useful for normal zfb authorin
 Cloudflare bindings are not available there, and binding-backed routes return a
 controlled `503` instead of crashing. Use `pnpm build` followed by `pnpm preview` for the
 local Worker and KV simulation.
+
+<Note title="zfb 9.0.0 changed what pnpm preview runs">
+
+This example pins a zfb release older than 9.0.0, so its `pnpm preview` (`zfb preview` in
+adapter mode) hands off to `wrangler dev`. From zfb 9.0.0, `zfb preview` serves the packaged
+Cloudflare Build Output in `.cloudflare/output/v1/` through Workerd instead. That needs a
+`cloudflare.config.ts` (convert `wrangler.toml` with `pnpm exec cf migrate`) and a
+`pnpm exec zfb-adapter-cloudflare package --mode preview` step after `zfb build`, and the
+Wrangler minimum-version check and `ZFB_SKIP_WRANGLER_VERSION_CHECK` no longer exist. Commands
+on this page that call Wrangler directly are unaffected. See
+[Local development](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#local-development).
+
+</Note>
 
 Two local details that will bite otherwise:
 

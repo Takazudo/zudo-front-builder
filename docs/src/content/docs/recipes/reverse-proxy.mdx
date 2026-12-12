@@ -106,7 +106,8 @@ per-request `(env, ctx, request)` context through an `AsyncLocalStorage` from
 refuses to boot. See [SSR on a Worker (adapter mode)](../architecture/ssr-on-a-worker.mdx).
 
 **Works locally with no Cloudflare account:** `pnpm install`, `pnpm build`, `pnpm typecheck`.
-`zfb preview` execs `wrangler dev`, which runs the built Worker locally without deploying
+On the zfb release this example pins, `zfb preview` execs `wrangler dev` (zfb 9.0.0 moved it to
+Workerd; see [Run it locally](#run-it-locally)), which runs the built Worker locally without deploying
 anything — so you can exercise the full proxy path offline, subject only to reaching the
 public upstream.
 
@@ -313,9 +314,22 @@ return generatedWorker.fetch(request, envWithoutAssets, ctx);
 pnpm install
 pnpm dev        # zfb dev
 pnpm build      # zfb build
-pnpm preview    # zfb preview (execs wrangler dev against the built worker)
+pnpm preview    # zfb preview (before zfb 9.0.0, execs wrangler dev against the built worker)
 pnpm typecheck  # zfb check
 ```
+
+<Note title="zfb 9.0.0 changed what pnpm preview runs">
+
+This example pins a zfb release older than 9.0.0, so its `pnpm preview` (`zfb preview` in
+adapter mode) hands off to `wrangler dev`. From zfb 9.0.0, `zfb preview` serves the packaged
+Cloudflare Build Output in `.cloudflare/output/v1/` through Workerd instead. That needs a
+`cloudflare.config.ts` (convert `wrangler.toml` with `pnpm exec cf migrate`) and a
+`pnpm exec zfb-adapter-cloudflare package --mode preview` step after `zfb build`, and the
+Wrangler minimum-version check and `ZFB_SKIP_WRANGLER_VERSION_CHECK` no longer exist. Commands
+on this page that call Wrangler directly are unaffected. See
+[Local development](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#local-development).
+
+</Note>
 
 **The caveat, in the repo's own words:** `pnpm dev` is useful for the static index page;
 because the proxy reads Cloudflare `env.PROXY_ORIGIN`, use `pnpm preview` or direct

@@ -19,7 +19,7 @@ Cloudflare 系サンプルの中でも最小構成で、KV 名前空間も D1 �
 
 <Warning title="このサンプルが示すキャッシュ動作はローカルでは観測できない">
 
-`pnpm preview` はビルド済みの Worker を Wrangler 経由で起動します。Worker が実際に立ち上がるか、各ルートが宣言どおりのヘッダを返すかを確認するにはこれが正しいループです。しかし現在のローカル Wrangler dev は **Workers Cache を再現しません**。同じ URL を何度リクエストしてもその都度再レンダリングされ、レンダリング時刻は毎回変わり、`Cf-Cache-Status` はレスポンスに一切現れません。
+このサンプルが固定している zfb では、`pnpm preview` はビルド済みの Worker を Wrangler 経由で起動します（zfb 9.0.0 で `zfb preview` は Workerd に移りました）。Worker が実際に立ち上がるか、各ルートが宣言どおりのヘッダを返すかを確認するにはこれが正しいループです。しかし現在のローカル Wrangler dev は **Workers Cache を再現しません**。同じ URL を何度リクエストしてもその都度再レンダリングされ、レンダリング時刻は毎回変わり、`Cf-Cache-Status` はレスポンスに一切現れません。
 
 これを見ても壊れているわけではありません。`MISS` から `HIT` への遷移はデプロイ済みの Worker 上にしか存在しません。同じ制約は `POST /api/purge` にも及びます。ローカルでは `ctx.cache` が undefined なので、このルートはパージしたふりをせず `501` と `cache_context_unavailable` を返します。
 
@@ -224,9 +224,22 @@ enabled = true
 pnpm install
 pnpm dev        # zfb dev — page-authoring loop
 pnpm build      # zfb build
-pnpm preview    # zfb preview → wrangler dev against the built Worker
+pnpm preview    # zfb preview → wrangler dev against the built Worker (before zfb 9.0.0)
 pnpm typecheck  # zfb check
 ```
+
+<Note title="zfb 9.0.0 で pnpm preview の中身が変わった">
+
+このサンプルは zfb 9.0.0 より前のリリースを固定しているため、`pnpm preview`（アダプターモードの
+`zfb preview`）は `wrangler dev` に処理を渡します。zfb 9.0.0 以降の `zfb preview` は、代わりに
+`.cloudflare/output/v1/` にパッケージした Cloudflare Build Output を Workerd で配信します。
+そのためには `cloudflare.config.ts`（`wrangler.toml` は `pnpm exec cf migrate` で変換できます）と、
+`zfb build` のあとの `pnpm exec zfb-adapter-cloudflare package --mode preview` が必要です。Wrangler の
+最小バージョンチェックと `ZFB_SKIP_WRANGLER_VERSION_CHECK` はなくなりました。このページで Wrangler を
+直接呼ぶコマンドには影響しません。
+[ローカル開発](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings#ローカル開発) を参照してください。
+
+</Note>
 
 `zfb dev` は `prerender = false` のレンダリングコードを組み込みの V8 アイソレート上で実行しますが、Cloudflare のリクエストスコープは提供しません。このリポジトリではその境界がきれいに分かれています。`/` と `/products` は `pnpm dev` で問題なく表示されますが、`/catalog` と `/api/purge` は `getCloudflareContext()` を呼ぶため、そこではまったく動きません。レイアウトや文言の調整には `pnpm dev` を、コンテキストに依存する 2 ルートに触った時点で `pnpm preview` を使ってください。`/catalog` はリクエストヘッダーを読むだけなので、zfb 8 以降ならリクエストをページコンテキストから受け取るように変えれば `zfb dev` でも表示できます。`/api/purge` はどちらにしても Worker の実行コンテキストを必要とします。[受信したリクエストを読む](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings#受信したリクエストを読む) を参照してください。
 
@@ -235,6 +248,6 @@ pnpm typecheck  # zfb check
 ## 関連ドキュメント
 
 - [Worker 上での SSR](/ja/docs/architecture/ssr-on-a-worker) — `prerender = false` が本番で実際に何を実行しているかのメンタルモデル。
-- [SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) — アダプターの設定、`getCloudflareContext()`、そしてこのサンプルがぶつかる `zfb dev` と `wrangler dev` の使い分け。
+- [SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) — アダプターの設定、`getCloudflareContext()`、そしてこのサンプルがぶつかる `zfb dev` とプレビューの使い分け。
 - [静的アセット](/ja/docs/build-with-zfb/styles-assets/static-assets) — `[assets]` レイヤーがリクエストを Worker に渡すかどうかをどう判断するか。
 - [サンプル集](/ja/docs/recipes/examples) — 他のスタンドアロンサンプルリポジトリ一覧。

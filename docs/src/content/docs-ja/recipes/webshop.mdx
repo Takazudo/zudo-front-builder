@@ -272,7 +272,9 @@ pnpm dev:cf
 配信中の `dist/` を消してしまい、再ビルドしてもリロードが走らない状態に陥ります。どちらか一方だけを
 使ってください。両方走らせてしまったら、すべて停止して `pnpm build` を実行し、`pnpm dev:cf` を
 再起動します（`pnpm preview` はビルド結果を確認する 3 つめの方法です。Cloudflare アダプターを設定して
-いれば `zfb preview` は `wrangler dev` に処理を委ね、本物の Worker を配信します。ただし再ビルドは
+いれば、このサンプルが固定している zfb の `zfb preview` は `wrangler dev` に処理を委ね、本物の Worker を
+配信します。zfb 9.0.0 以降は `zfb-adapter-cloudflare package --mode preview` のあと、パッケージした
+Build Output を Workerd で配信します。ただし再ビルドは
 しないので、編集に追従する開発ループではなく、完成した `dist/` の確認手段です）。
 
 </Warning>
