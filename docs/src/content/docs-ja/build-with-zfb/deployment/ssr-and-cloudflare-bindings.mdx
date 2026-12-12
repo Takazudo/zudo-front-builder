@@ -99,28 +99,28 @@ export default async function Echo(
 
 ### `zfb dev` で試す
 
-開発サーバーを起動し（ポートは別に設定していなければ 4321）、別のターミナルからリクエストを送ります。
+開発サーバーをループバックインターフェイスで起動します。`--port` か zfb の設定の `port` で別のポートを指定しない限り、ポート 3000 で待ち受けます。そのうえで、別のターミナルからリクエストを送ります。
 
 ```sh
-zfb dev
+zfb dev --host 127.0.0.1
 ```
 
 ```sh
 # Query string: Japanese text (percent-encoded) and an encoded plus sign
-curl 'http://127.0.0.1:4321/api/echo?name=%E5%A4%AA%E9%83%8E&q=1%2B1'
+curl 'http://127.0.0.1:3000/api/echo?name=%E5%A4%AA%E9%83%8E&q=1%2B1'
 # {"method":"GET","name":"太郎","q":"1+1","tag":null}
 
 # A custom request header
-curl -H 'x-echo-tag: demo' 'http://127.0.0.1:4321/api/echo?name=zfb'
+curl -H 'x-echo-tag: demo' 'http://127.0.0.1:3000/api/echo?name=zfb'
 # {"method":"GET","name":"zfb","q":null,"tag":"demo"}
 
 # A POST with a UTF-8 body
 curl -X POST -H 'content-type: text/plain; charset=utf-8' \
-  --data-binary 'こんにちは' 'http://127.0.0.1:4321/api/echo'
+  --data-binary 'こんにちは' 'http://127.0.0.1:3000/api/echo'
 # {"method":"POST","tag":null,"body":"こんにちは"}
 
 # Any other method: 405 with an Allow header
-curl -i -X PUT 'http://127.0.0.1:4321/api/echo'
+curl -i -X PUT 'http://127.0.0.1:3000/api/echo'
 # HTTP/1.1 405 ...
 # allow: GET, POST
 ```
@@ -137,7 +137,7 @@ pnpm exec zfb-adapter-cloudflare package --mode preview
 zfb preview --host 127.0.0.1 --port 4321
 ```
 
-そのうえで同じ `curl` コマンドを繰り返します。メソッド、クエリの値、ヘッダー、本文、ステータスは `zfb dev` が返したものと一致するはずです。再ビルドのループは [ローカル開発](#ローカル開発) を参照してください。
+そのうえで同じ `curl` コマンドを、3000 ではなくポート 4321 に対して繰り返します。4321 はこの `zfb preview` コマンドが待ち受けるポート（既定値でもあります）です。メソッド、クエリの値、ヘッダー、本文、ステータスは `zfb dev` が返したものと一致するはずです。再ビルドのループは [ローカル開発](#ローカル開発) を参照してください。
 
 ### ページコンテキストと Cloudflare の実行コンテキスト
 
