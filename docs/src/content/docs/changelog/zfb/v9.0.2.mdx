@@ -1,0 +1,12 @@
+---
+title: v9.0.2
+sidebar_position: 191
+---
+
+# v9.0.2
+
+Released: 2026-12-13
+
+## Bug Fixes
+
+- The SSR diagnostic for a page whose first parameter is annotated as `Request` now points to `ctx.request` from the page context (`default(props, ctx)`, typed as `PageContext`), which works under `zfb dev` and in the Worker, and names `getCloudflareContext()` only for Worker bindings and `waitUntil` (e884441b1, ea20ddba2)

@@ -1,0 +1,16 @@
+---
+title: v9.0.2
+sidebar_position: 77
+---
+
+# v9.0.2
+
+Released: 2026-12-13
+
+## Bug Fixes
+
+- `getCloudflareContext()` reads the request registry without creating it and, outside a Worker request (build-time rendering, `zfb dev`), throws an actionable error that points to `ctx.request` (4db48a0f1)
+
+## Other Changes
+
+- The package README explains that `getCloudflareContext()` works only inside a Worker request and that `ctx.request` reads the incoming request under `zfb dev` and in the Worker (8b20b0de4)
