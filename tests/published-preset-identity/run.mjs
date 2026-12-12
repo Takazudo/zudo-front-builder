@@ -470,7 +470,7 @@ async function browserOracle(installRoot, browser) {
   const probe = page.locator("[data-preset-probe]");
   const summary = probe.locator("summary");
   const host = probe.locator("[data-probe-host]");
-  const toggle = probe.locator('[data-probe-package-toggle] button[aria-haspopup="menu"]');
+  const toggle = probe.locator('[data-probe-package-toggle] button[aria-haspopup="dialog"]');
   const ledger = () => page.evaluate(() => window.__presetProbe ?? null);
   const step = async (name, action) => {
     try {
@@ -515,7 +515,7 @@ async function browserOracle(installRoot, browser) {
       await page.waitForFunction(
         () => {
           const button = document.querySelector(
-            '[data-preset-probe] [data-probe-package-toggle] button[aria-haspopup="menu"]',
+            '[data-preset-probe] [data-probe-package-toggle] button[aria-haspopup="dialog"]',
           );
           return button && !button.hasAttribute("data-zd-pending");
         },
@@ -530,13 +530,18 @@ async function browserOracle(installRoot, browser) {
       await expectBoth(/^active:1:(light|dark)$/);
     });
     await step("package signals drive the package component and reach the host", async () => {
+      // zudo-doc 17: the choices are radios inside a modal Appearance dialog
+      // that stays open after a choice; close it before reading the result.
       await toggle.click();
-      await page.getByRole("menuitemradio", { name: "Light", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "Appearance", exact: true });
+      await dialog.getByRole("radio", { name: "Light", exact: true }).click();
+      await page.keyboard.press("Escape");
+      await dialog.waitFor({ state: "hidden", timeout: 10_000 });
       await page.waitForFunction(
         () =>
           document
             .querySelector(
-              '[data-preset-probe] [data-probe-package-toggle] button[aria-haspopup="menu"]',
+              '[data-preset-probe] [data-probe-package-toggle] button[aria-haspopup="dialog"]',
             )
             ?.getAttribute("aria-label") === "Appearance: Light",
         null,

@@ -86,7 +86,7 @@ evidence and with browser behavior.
 The server HTML shows `server:0:unset` in both the package-rendered `<summary>`
 and the host `<output>`. After hydration both show `active:0:<theme>` and the
 `ThemeToggle` drops `data-zd-pending`. Clicking the host button updates both
-portions. Choosing **Light** in the package menu updates the package button's
+portions. Choosing **Light** in the package Appearance dialog updates the package button's
 label and, through the package's preference event, the host portion. A
 client-router navigation to another package-routed page disposes the Island
 (cleanup ledger `1/1`, same document). Going back remounts a live Island
@@ -161,6 +161,6 @@ A liveness timeout or unrelated build error does not count.
    `npx zudo-sg gen-token-manifest`, and copy any changed
    `src/styleguide/*.ts` back.
 4. Run the harness. If a preset changed its public surface (component names,
-   route paths, the `data-zd-pending` contract or menu labels), update the probe
+   route paths, the `data-zd-pending` contract or Appearance dialog labels), update the probe
    and the oracle together, and keep both negative controls failing for the
    reason stated above.

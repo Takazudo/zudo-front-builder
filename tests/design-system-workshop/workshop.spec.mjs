@@ -8,6 +8,18 @@ import {
 } from "../../docs/src/components/playground/design-workshop/model.js";
 
 const root = (page) => page.locator("#design-workshop");
+// zudo-doc 17 renders the scheme choices as radios inside a modal Appearance
+// dialog that stays open after a choice, so close it before the next click.
+async function chooseScheme(page, trigger, name) {
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  const option = dialog.getByRole("radio", { name, exact: true });
+  await option.click();
+  await expect(option).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+}
+
 async function open(page, locale = "") {
   await page.goto(`${locale}/docs/playground/design-system/`);
   await expect(root(page).locator('[data-preset="everyday"]')).toBeVisible();
@@ -136,8 +148,7 @@ test("desktop and narrow host layout keep seed appearance separate from docs the
   await edit(page);
   await root(page).locator("#editor-preset").selectOption("editorial");
   const controlColor = await root(page).evaluate((el) => getComputedStyle(el).color);
-  await page.locator("[data-zd-theme-menu]:visible > button").first().click();
-  await page.getByRole("menuitemradio", { name: "Dark", exact: true }).click();
+  await chooseScheme(page, page.locator("[data-zd-theme-menu]:visible > button").first(), "Dark");
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
   await expect
     .poll(() => root(page).evaluate((el) => getComputedStyle(el).color))
@@ -150,8 +161,7 @@ test("desktop and narrow host layout keep seed appearance separate from docs the
     fullPage: true,
     animations: "disabled",
   });
-  await page.locator("[data-zd-theme-menu]:visible > button").first().click();
-  await page.getByRole("menuitemradio", { name: "Light", exact: true }).click();
+  await chooseScheme(page, page.locator("[data-zd-theme-menu]:visible > button").first(), "Light");
   for (const width of [1440, 768, 390]) {
     await page.setViewportSize({ width, height: 1000 });
     if (width === 1440)

@@ -44,6 +44,9 @@ for (const width of [1440, 390]) {
         sidebar.locator(`a[href="${route("architecture/fundamentals", ja)}"]`),
       ).toHaveCount(0);
       if (width < 1024) {
+        // zudo-doc 17 puts the drawer's languages behind the same Language dialog
+        // as the header, so open it before picking the link.
+        await sidebar.locator("[data-language-toggle]").click();
         await sidebar.locator(`a[lang="${ja ? "en" : "ja"}"]`).click();
       } else {
         const lang = page.locator("header [data-language-switcher]:visible").first();

@@ -110,6 +110,9 @@ for (const width of [1440, 390]) {
 
       if (width < 1024) {
         const drawer = await sidebarOf(page, width);
+        // zudo-doc 17 puts the drawer's languages behind the same Language dialog
+        // as the header, so open it before picking the link.
+        await drawer.locator("[data-language-toggle]").click();
         await drawer.locator(`a[lang="${ja ? "en" : "ja"}"]`).click();
       } else {
         const lang = page.locator("header [data-language-switcher]:visible").first();

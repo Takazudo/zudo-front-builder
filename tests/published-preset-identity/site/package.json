@@ -4,12 +4,12 @@
   "private": true,
   "type": "module",
   "dependencies": {
-    "@takazudo/zdtp": "0.10.5",
-    "@takazudo/zfb": "8.3.0",
-    "@takazudo/zfb-md-wasm": "8.3.0",
-    "@takazudo/zfb-runtime": "8.3.0",
-    "@takazudo/zudo-doc": "16.0.1",
-    "@takazudo/zudo-sg": "0.14.1",
+    "@takazudo/zdtp": "0.11.0",
+    "@takazudo/zfb": "9.0.1",
+    "@takazudo/zfb-md-wasm": "9.0.1",
+    "@takazudo/zfb-runtime": "9.0.1",
+    "@takazudo/zudo-doc": "17.0.0",
+    "@takazudo/zudo-sg": "0.15.0",
     "diff": "8.0.4",
     "katex": "0.19.0",
     "zod": "4.3.6"
