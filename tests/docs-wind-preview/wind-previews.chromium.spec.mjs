@@ -197,6 +197,18 @@ const GUIDE_CASES = Object.entries(LOCALES).flatMap(([locale, labels]) =>
 );
 const CASES = [...UTILITY_CASES, ...GUIDE_CASES];
 
+// zudo-doc 17 renders the scheme choices as radios inside a modal Appearance
+// dialog that stays open after a choice, so close it before the next click.
+async function chooseScheme(page, trigger, name) {
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  const option = dialog.getByRole("radio", { name, exact: true });
+  await option.click();
+  await expect(option).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+}
+
 function collectPageErrors(page) {
   const errors = [];
   page.on("console", (message) => {
@@ -641,8 +653,7 @@ async function checkThemeContrast(page, previewFrame, labels) {
   );
   const toggle = page.locator("[data-zd-theme-menu]:visible > button").first();
   await expect(toggle).toBeVisible();
-  await toggle.click();
-  await page.getByRole("menuitemradio", { name: labels.dark, exact: true }).click();
+  await chooseScheme(page, toggle, labels.dark);
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 
   const after = await readResolvedThemeColors(page);

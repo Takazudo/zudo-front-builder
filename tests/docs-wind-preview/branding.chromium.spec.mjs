@@ -67,6 +67,18 @@ async function themeButton(scope) {
   return button;
 }
 
+// zudo-doc 17 renders the scheme choices as radios inside a modal Appearance
+// dialog that stays open after a choice, so close it before the next click.
+async function chooseScheme(page, trigger, name) {
+  await trigger.click();
+  const dialog = page.getByRole("dialog");
+  const option = dialog.getByRole("radio", { name, exact: true });
+  await option.click();
+  await expect(option).toHaveAttribute("aria-checked", "true");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+}
+
 async function openDrawer(page) {
   const toggle = page.getByRole("button", { name: /Open sidebar|サイドバーを開く/ });
   await expect(async () => {
@@ -214,8 +226,7 @@ for (const [locale, labels] of Object.entries(LOCALES)) {
 
     // Explicit choices override the emulated system scheme in both directions.
     const toggle = await themeButton(page.locator("header[data-header]"));
-    await toggle.click();
-    await page.getByRole("menuitemradio", { name: labels.dark, exact: true }).click();
+    await chooseScheme(page, toggle, labels.dark);
     await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
     const dark = await readBrand(page);
     expect(dark.color).toBe(system.color);
@@ -223,8 +234,7 @@ for (const [locale, labels] of Object.entries(LOCALES)) {
     await capture(page, `home-${locale}-dark`);
 
     await page.emulateMedia({ colorScheme: "dark" });
-    await toggle.click();
-    await page.getByRole("menuitemradio", { name: labels.light, exact: true }).click();
+    await chooseScheme(page, toggle, labels.light);
     await expect(page.locator("html")).not.toHaveAttribute("data-theme", "dark");
     const chosenLight = await readBrand(page);
     expect(chosenLight.color).toBe(light.color);
@@ -313,7 +323,7 @@ for (const { name, width, scale = 1, enlarged = false } of LAYOUTS)
           const scope = page.locator(mobile ? "[data-zd-mobile-sidebar]" : "header[data-header]");
           for (const control of [
             await themeButton(scope),
-            scope.locator(mobile ? "a[lang]:visible" : "[data-language-toggle]:visible").first(),
+            scope.locator("[data-language-toggle]:visible").first(),
           ]) {
             await expect(control).toBeVisible();
             await control.scrollIntoViewIfNeeded();

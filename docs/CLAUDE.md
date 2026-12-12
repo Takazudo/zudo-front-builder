@@ -1,6 +1,6 @@
 # Docs
 
-The docs site uses the released zudo-doc preset and zfb toolchain pinned in `docs/package.json`. Use Node 26.13.1 or later (the CI pin, `.node-version`, and this member's engines `>=26.13.1`, required by zudo-doc 16) and the workspace's pinned pnpm. Check installed versions from this member (`pnpm --dir docs exec zfb --version` and `pnpm --dir docs why <package>`).
+The docs site uses the released zudo-doc preset and zfb toolchain pinned in `docs/package.json`. Use Node 26.13.1 or later (the CI pin, `.node-version`, and this member's engines `>=26.13.1`, required by zudo-doc 17) and the workspace's pinned pnpm. Check installed versions from this member (`pnpm --dir docs exec zfb --version` and `pnpm --dir docs why <package>`).
 
 ## Commands
 

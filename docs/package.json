@@ -13,7 +13,7 @@
     "dev:network": "run-parallel dev:zfb:network dev:history",
     "dev:history": "doc-history-server --port 4322 --content-dir src/content/docs --locale ja:src/content/docs-ja",
     "build": "zfb build --strict-broken",
-    "preview": "zfb preview",
+    "preview": "zfb-adapter-cloudflare package --mode preview && zfb preview",
     "package:cloudflare": "zfb-adapter-cloudflare package",
     "check": "zfb check",
     "check:html": "html-validate \"dist/**/*.html\"",
@@ -24,12 +24,12 @@
     "b4push": "pnpm check && pnpm build"
   },
   "dependencies": {
-    "@takazudo/zfb": "8.3.0",
-    "@takazudo/zfb-runtime": "8.3.0",
-    "@takazudo/zfb-md-wasm": "8.3.0",
+    "@takazudo/zfb": "9.0.1",
+    "@takazudo/zfb-runtime": "9.0.1",
+    "@takazudo/zfb-md-wasm": "9.0.1",
     "@takazudo/zfb-adapter-cloudflare": "workspace:*",
-    "@takazudo/zudo-doc": "16.0.1",
-    "@takazudo/zudo-doc-history-server": "16.0.1",
+    "@takazudo/zudo-doc": "17.0.0",
+    "@takazudo/zudo-doc-history-server": "17.0.0",
     "zod": "^4.6.6",
     "katex": "^0.19.1",
     "diff": "^8.0.3"
