@@ -14,7 +14,7 @@ This page describes the **server page router**. zfb scans `pages/` into a route 
 The router's contract with a page file has three parts, each covered below:
 
 - **File → route.** The file's path under `pages/` decides its URL pattern; see [File-to-route mapping](#file-to-route-mapping).
-- **Page props.** The page's default export is called with a props object, never with the incoming `Request`: `params` for a dynamic route, plus the props that `paths()` or `getStaticProps()` returned. See [The default export receives props, not the Request](../deployment/ssr-and-cloudflare-bindings.mdx#the-default-export-receives-props-not-the-request).
+- **Page props and context.** The page's default export is called as `default(props, ctx)`. The props object holds `params` for a dynamic route, plus the props that `paths()` or `getStaticProps()` returned. The page context `ctx` carries the incoming `request`, the matched `params` and the content view. See [Reading the incoming request](../deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
 - **`paths()`.** A dynamic or catchall route that renders at build time lists its concrete URLs; see [The `paths()` export](#the-paths-export).
 
 Two browser-side mechanisms are easy to confuse with it:

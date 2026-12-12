@@ -299,7 +299,10 @@ pnpm typecheck  # zfb check
 exposes no Cloudflare request scope. In this repo that splits the routes cleanly: `/` and
 `/products` render fine under `pnpm dev`, while `/catalog` and `/api/purge` call
 `getCloudflareContext()` and cannot work there at all. Use `pnpm dev` for layout and copy;
-use `pnpm preview` the moment you touch the two context-bound routes.
+use `pnpm preview` the moment you touch the two context-bound routes. `/catalog` only reads a
+request header, so on zfb 8 and later it could take the request from its page context instead
+and render under `zfb dev` too; `/api/purge` needs the Worker execution context either way. See
+[Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
 
 And the caveat from the top of this page still applies to `pnpm preview`: it proves the
 Worker boots and the headers are right, not that caching works. Only a deployed Worker can

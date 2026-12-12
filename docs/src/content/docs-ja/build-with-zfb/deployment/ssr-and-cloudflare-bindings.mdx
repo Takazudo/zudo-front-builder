@@ -6,7 +6,7 @@ sidebar_position: 1
 
 <Info title="このページの内容">
 
-ルートをビルド時の静的レンダリングから除外し、`@takazudo/zfb-adapter-cloudflare` を使って **Static Assets を備えた Cloudflare Worker** としてデプロイし、ルートの SSR ハンドラ内から Cloudflare Worker バインディング（シークレット、環境変数、**D1 データベース**）を読み取る方法。
+ルートをビルド時の静的レンダリングから除外し、`@takazudo/zfb-adapter-cloudflare` を使って **Static Assets を備えた Cloudflare Worker** としてデプロイし、受信したリクエストをページコンテキストから読み取り、ルートの SSR ハンドラ内から Cloudflare Worker バインディング（シークレット、環境変数、**D1 データベース**）を読み取る方法。
 
 </Info>
 
@@ -39,15 +39,142 @@ export const prerender = false;
 
 ルートが `prerender = false` をエクスポートしているのにアダプターが設定されていない場合、ビルドは問題のルート名を示すエラーとともに即座に失敗します。zfb はデプロイできないルートを黙って取りこぼすことはありません。
 
-## デフォルトエクスポートが受け取るのは props であり Request ではない
+## 受信したリクエストを読む
 
-ページのデフォルトエクスポートは、SSG でも SSR でも、そのページの **props オブジェクト**で呼び出されます。受信した `Request` が渡されることはありません。`prerender = false` が変えるのはページを**いつ**レンダリングするか（ビルド時に一度ではなく、リクエストごとに）だけであって、デフォルトエクスポートが**何を**渡されるかは変わりません:
+ページのデフォルトエクスポートは、SSG でも SSR でも `default(props, ctx)` として呼び出されます。第 1 引数はそのページの **props オブジェクト**、第 2 引数は **ページコンテキスト**で、型は `@takazudo/zfb/content` の `PageContext` です。
+
+- `ctx.request` — 受信した `Request`。
+- `ctx.params` — マッチした URL パラメータ。
+- `ctx.content` — このレンダリングで使うコンテンツビュー。
+
+props オブジェクトは次のいずれかの形になります。
 
 - `{}` — `getStaticProps()` をエクスポートしていない静的ルート。
-- `{ params }` — `paths()` をエクスポートしていない動的ルート（スラグを事前に列挙できない、リクエストごとのページ）。
+- `{ params }` — `paths()` をエクスポートしていない動的ルート（slug を事前に列挙できない、リクエストごとのページ）。
 - それ以外の場合は、マッチした `paths()` エントリの `{ params, ...props }`、または `getStaticProps()` が返した props。
 
-`Request` を受け取るつもりで宣言した仮引数には、上のいずれかの形が渡ってきます。しかもこの間違いはエラーなくコンパイルが通ります。`Request` は、実際には props を受け取る仮引数に対しても妥当な TypeScript の型注釈だからです。失敗の仕方も静かです。`request.method !== "POST"` のチェックは `undefined` を読み、`undefined !== "POST"` が成り立つため、正しいメソッドを使ったリクエストも含めて、ルートは毎回 `405` を返します。
+`getStaticProps(ctx)` も同じページコンテキストに、マッチした `props` を加えたものを受け取ります。`prerender = false` が変えるのはページを**いつ**レンダリングするか（ビルド時に一度ではなく、リクエストごとに）だけであって、デフォルトエクスポートが**何を**渡されるかは変わりません。`prerender = false` のルートは JSX の代わりに `Response` を返すこともできます。
+
+### 例: エコーエンドポイント
+
+このルートはクエリ文字列、リクエストヘッダー 1 つ、`POST` の本文を読み取って JSON で返し、それ以外のメソッドには `405` で応答します。
+
+```tsx title="pages/api/echo.tsx"
+import type { PageContext } from "@takazudo/zfb/content";
+
+export const prerender = false;
+
+export default async function Echo(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
+  const url = new URL(request.url);
+  const tag = request.headers.get("x-echo-tag");
+
+  if (request.method === "GET") {
+    return Response.json({
+      method: "GET",
+      name: url.searchParams.get("name"),
+      q: url.searchParams.get("q"),
+      tag,
+    });
+  }
+
+  if (request.method === "POST") {
+    return Response.json({
+      method: "POST",
+      tag,
+      body: await request.text(),
+    });
+  }
+
+  return new Response("Method Not Allowed", {
+    status: 405,
+    headers: { Allow: "GET, POST" },
+  });
+}
+```
+
+リクエストは Worker 専用の API からではなく、ページコンテキストから読みます。同じコードが `zfb dev` でも、パッケージ化した Cloudflare Worker でも動きます。
+
+### `zfb dev` で試す
+
+開発サーバーを起動し（ポートは別に設定していなければ 4321）、別のターミナルからリクエストを送ります。
+
+```sh
+zfb dev
+```
+
+```sh
+# Query string: Japanese text (percent-encoded) and an encoded plus sign
+curl 'http://127.0.0.1:4321/api/echo?name=%E5%A4%AA%E9%83%8E&q=1%2B1'
+# {"method":"GET","name":"太郎","q":"1+1","tag":null}
+
+# A custom request header
+curl -H 'x-echo-tag: demo' 'http://127.0.0.1:4321/api/echo?name=zfb'
+# {"method":"GET","name":"zfb","q":null,"tag":"demo"}
+
+# A POST with a UTF-8 body
+curl -X POST -H 'content-type: text/plain; charset=utf-8' \
+  --data-binary 'こんにちは' 'http://127.0.0.1:4321/api/echo'
+# {"method":"POST","tag":null,"body":"こんにちは"}
+
+# Any other method: 405 with an Allow header
+curl -i -X PUT 'http://127.0.0.1:4321/api/echo'
+# HTTP/1.1 405 ...
+# allow: GET, POST
+```
+
+`%2B` はリテラルの `+` にデコードされますが、クエリ文字列にそのまま書いた `+` は空白にデコードされます。プラス記号を送りたいときはエンコードしてください。
+
+### パッケージ化した Worker で試す
+
+ビルドし、preview モードでパッケージ化してから、`zfb preview` で workerd 上に配信します。
+
+```sh
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview --host 127.0.0.1 --port 4321
+```
+
+そのうえで同じ `curl` コマンドを繰り返します。メソッド、クエリの値、ヘッダー、本文、ステータスは `zfb dev` が返したものと一致するはずです。再ビルドのループは [ローカル開発](#ローカル開発) を参照してください。
+
+### ページコンテキストと Cloudflare の実行コンテキスト
+
+SSR ルートでは、異なる 2 つのものがどちらも `ctx` と呼ばれがちです。
+
+- **ページコンテキスト**は、デフォルトエクスポートの第 2 引数 `{ content, params, request }` です。zfb はページをレンダリングするすべての場面、つまり `zfb dev`、パッケージ化した Worker、ビルド時のプリレンダリングでこれを渡します。
+- **Cloudflare の実行コンテキスト**は、`getCloudflareContext()` が `env` や `request` と並べて返す `ctx` です。`waitUntil()` と `passThroughOnException()` を持ち、Worker のリクエストの中にしか存在しません。`zfb dev` 下やプリレンダリング中は、`getCloudflareContext()` が例外を投げます。
+
+リクエストの読み取りにはページコンテキストを使います。`getCloudflareContext()` は Worker にしかないもの、つまり `env` にある KV・D1・シークレットなどのバインディング、`ctx.waitUntil()`、その他の Worker 固有の API に使ってください。両方が必要なルートでは、どちらかの名前を変えるとコードが読みやすくなります。
+
+```tsx
+import type { PageContext } from "@takazudo/zfb/content";
+import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+
+export const prerender = false;
+
+export default async function Track(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
+  const { ctx: executionCtx } = getCloudflareContext();
+  executionCtx.waitUntil(recordVisit(new URL(request.url).pathname));
+  return new Response("ok");
+}
+```
+
+### プリレンダリングされるページのリクエストは合成されたもの
+
+プリレンダリングされるページには訪問者がいないため、そのページコンテキストには zfb 自身が作ったリクエストが入ります。固定のオリジン `http://localhost` 上のページのパスに対する `GET` で、リクエストヘッダーも本文もありません。プリレンダリングされるページで Cookie、認証ヘッダー、クエリパラメータを読まないでください。それらが存在することはありません。訪問者に依存する処理は `prerender = false` のルートに置きます。
+
+### リクエストのオリジンから絶対 URL を組み立てない
+
+`request.url` のオリジンは、ルートがどこで動くかによって変わります。`zfb dev` では、開発サーバーはパスとクエリだけをレンダラーに渡し、レンダラーはそれを固定の合成オリジン（開発サーバーのポートを含まない `http://localhost`）に載せます。`zfb preview` と本番では、Worker は実際にリクエストされたオリジンを受け取ります。`request.url` からは `pathname` と `searchParams` を読み、（たとえば `Location` ヘッダーでは）相対 URL を返してください。公開用の絶対 URL は、リクエストではなく設定から取得します。
+
+### 第 1 引数を `request` にすると常に 405 になる
+
+**第 1 引数**を `Request` として宣言したハンドラには、代わりに props オブジェクトが渡ってきます。しかもこの間違いはエラーなくコンパイルが通ります。`Request` は、実際には props を受け取る仮引数に対しても妥当な TypeScript の型注釈だからです。失敗の仕方も静かです。`request.method !== "POST"` のチェックは `undefined` を読み、`undefined !== "POST"` が成り立つため、正しいメソッドを使ったリクエストも含めて、ルートは毎回 `405` を返します。
 
 ```tsx
 // pages/api/products.tsx — ❌ declares `request`, actually receives props
@@ -64,15 +191,20 @@ export default async function Products(request: Request) {
 ```
 
 ```tsx
-// pages/api/products.tsx — ✅ no parameter; read the real Request via getCloudflareContext()
-import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+// pages/api/products.tsx — ✅ read the Request from the page context
+import type { PageContext } from "@takazudo/zfb/content";
 
 export const prerender = false;
 
-export default async function Products() {
-  const { request } = getCloudflareContext();
+export default async function Products(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
   if (request.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405 });
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { Allow: "POST" },
+    });
   }
   // ...
 }
@@ -178,11 +310,11 @@ export default function Home() {
 
 同等性の保証は**バイト単位ではなく意味的**です。ステータスコード、レスポンスボディ、`Content-Type` は dev とデプロイされた Cloudflare アダプターの間で一致します。実行ごとに正当に変わる値（レスポンスに刻まれるタイムスタンプ、ランダムに生成されるリクエスト ID など）は異なってもよいとされます。
 
-**この同等性の保証が対象とするのはレンダリングコードだけで、Worker バインディングには及びません。** `zfb dev` は `env`/`ctx` を一切公開しないため、`getCloudflareContext()` を呼ぶルートは、同等性がどうであれ `zfb dev` 下ではその呼び出し自体を試せません。バインディングまでカバーするループについては、後述の [ローカル開発](#ローカル開発) を参照してください。
+**この同等性の保証が対象とするのはレンダリングコードだけで、Worker バインディングには及びません。** `zfb dev` は受信したリクエストをページコンテキストに渡すため、メソッド、クエリ、ヘッダー、本文を読むルートはそこでも動きます（[受信したリクエストを読む](#受信したリクエストを読む) を参照）。一方で Worker の `env` や実行コンテキストは一切公開しないため、`getCloudflareContext()` を呼ぶルートは、同等性がどうであれ `zfb dev` 下ではその呼び出し自体を試せません。バインディングまでカバーするループについては、後述の [ローカル開発](#ローカル開発) を参照してください。
 
 これが実際に意味すること:
 
-- `?id=…` クエリパラメータに基づいて異なる HTML を返すページは、開発時のページ再読み込みのたびに正しい HTML をレンダリングします。前回のビルドの古いスナップショットではありません。
+- `?id=…` クエリパラメータ（`ctx.request` から読み取ったもの）に基づいて異なる HTML を返すページは、開発時のページ再読み込みのたびに正しい HTML をレンダリングします。前回のビルドの古いスナップショットではありません。
 - 例外を投げる SSR ハンドラは、`zfb build` + デプロイのあとに初めて失敗するのではなく、開発時にブラウザでインラインに V8 スタックトレースを表示します。
 - プラグインの dev-middleware と組み込みハンドラーが優先されます。静的出力とリクエスト時ルートが重複する場合は、[ルーティング](../pages-routes/routing.mdx) を参照してください。
 
@@ -310,7 +442,7 @@ import "@takazudo/zfb";
 
 ## SSR ハンドラから Worker の `env` を読む
 
-Cloudflare Worker の `fetch` ハンドラは `(request, env, ctx)` を受け取ります。アダプターは `env` と `ctx` を、リクエスト単位の [`AsyncLocalStorage`][als] スコープを通してページに引き回すため、SSR ルートは `getCloudflareContext()` でそれらを読みます:
+Cloudflare Worker の `fetch` ハンドラは `(request, env, ctx)` を受け取ります。アダプターは `env` と `ctx` を、リクエスト単位の [`AsyncLocalStorage`][als] スコープを通してページに引き回すため、SSR ルートは `getCloudflareContext()` でそれらを読みます。これらは Worker 固有のもので、パッケージ化した Worker の中にだけ存在し、`zfb dev` 下にはありません。リクエストそのものは、ページコンテキストを通してすべてのルートに届きます。[受信したリクエストを読む](#受信したリクエストを読む) を参照してください。
 
 ```tsx
 // pages/api/whoami.tsx
@@ -359,7 +491,7 @@ async function purgeProducts() {
 
 <Warning title="SSR リクエストの内部でのみ呼び出すこと">
 
-`getCloudflareContext()` は Worker のリクエストスコープの外で呼ばれると例外を投げます。たとえばビルド時 SSG 中、そして **`zfb dev` 下**です。`zfb dev` は SSR のレンダリングコードそのものは実行しますが、Cloudflare のリクエストスコープを確立することはないため、この呼び出しはそこでも例外になります。実際に機能するリクエストスコープが得られるループについては、後述の [ローカル開発](#ローカル開発) を参照してください。これは設計どおりです。バインディングを必要とするルートは**必ず** `prerender = false` をエクスポートし、そのバインディングに実際に到達するには `zfb preview` の下で動かす必要があります。ルートを両方のモードで動かしたい場合は、エラーをキャッチして分岐してください。
+`getCloudflareContext()` は Worker のリクエストスコープの外で呼ばれると例外を投げます。たとえばビルド時 SSG 中、そして **`zfb dev` 下**です。`zfb dev` は SSR のレンダリングコードそのものは実行しますが、Cloudflare のリクエストスコープを確立することはないため、この呼び出しはそこでも例外になります。実際に機能するリクエストスコープが得られるループについては、後述の [ローカル開発](#ローカル開発) を参照してください。これは設計どおりです。バインディングを必要とするルートは**必ず** `prerender = false` をエクスポートし、そのバインディングに実際に到達するには `zfb preview` の下で動かす必要があります。ルートを両方のモードで動かしたい場合は、エラーをキャッチして分岐してください。リクエストそのものを読むだけなら、どのモードでも動くページコンテキストを使います。[ページコンテキストと Cloudflare の実行コンテキスト](#受信したリクエストを読む-ページコンテキストと-cloudflare-の実行コンテキスト) を参照してください。
 
 </Warning>
 
@@ -454,7 +586,7 @@ await env.MY_KV.put("greeting", "hello from KV");
 
 ## ローカル開発
 
-ページやアセットの編集には `zfb dev` を使います。実際の Worker バインディングと配備物を確認するには、ビルドしてパッケージ化し、`zfb preview` で Workerd を起動します。
+ページやアセットの編集には、バインディングを必要としないリクエスト読み取りルートも含めて `zfb dev` を使います。実際の Worker バインディングと配備物を確認するには、ビルドしてパッケージ化し、`zfb preview` で Workerd を起動します。
 
 ```sh
 zfb build

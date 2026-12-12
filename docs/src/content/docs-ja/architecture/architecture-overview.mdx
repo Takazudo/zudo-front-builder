@@ -205,12 +205,13 @@ export default defineConfig({
   関数を呼び出します。関数はレイアウトや import したヘルパーを実行し、KV の読み取りを
   await し、返された JSX を HTML にレンダリングします。ビルド時にページがテンプレート
   文字列へ変換されているわけではありません。
-- ページが受け取るのは引き続き **ページ props** であり、`Request` ではありません。
-  リクエスト、`env`、`ctx` は `getCloudflareContext()` から取得します。これは Worker の
-  リクエストの中でだけ動き、ビルド時のレンダリング中や `zfb dev` では例外を投げます。
-  guestbook の例ではこの呼び出しを `try`/`catch` で包み、リクエストコンテキストが
-  ないときは `503` を返しています。
-  [デフォルトエクスポートが受け取るのは props であり Request ではない](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#デフォルトエクスポートが受け取るのは-props-であり-request-ではない)
+- ページは引き続き `default(props, ctx)` として呼ばれます。第 1 引数がページ props、
+  第 2 引数がページコンテキストで、その `request` は `zfb dev` でも Worker でも受信した
+  `Request` です。Worker にしかない `env` のバインディングと実行コンテキストは
+  `getCloudflareContext()` から取得します。これは Worker のリクエストの中でだけ動き、
+  ビルド時のレンダリング中や `zfb dev` では例外を投げます。guestbook の例ではこの呼び出しを
+  `try`/`catch` で包み、Worker のコンテキストがないときは `503` を返しています。
+  [受信したリクエストを読む](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#受信したリクエストを読む)
   を参照してください。
 - ステップ 1 の `<link>`/`<script>` の自動追加は、生成された HTML ファイルに対する
   ビルド時の後処理です。そのためリクエスト時のレスポンスには適用されません。

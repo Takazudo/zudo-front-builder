@@ -29,7 +29,7 @@ Every page-module function receives the context as its last argument:
 
 - `content` is the `ContentView` captured for this evaluation.
 - `params` is the matched URL params (`Record<string, string>`).
-- `request` is the incoming `Request`.
+- `request` is the incoming `Request` on a request-time route, under `zfb dev` and in the deployed Worker alike. A prerendered page receives a synthetic `GET` request instead. See [Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
 - `props` (only on `getStaticProps`) is the matched `paths()` entry as `{ params, ...props }` on a dynamic route, or `{}` on a static route.
 
 `getStaticProps` runs for static **and** dynamic routes. It must return `{ props }`; the returned props are spread over the matched `paths()` props before the page component is called. It is the async page-data step, and it is where a page prepares documents.

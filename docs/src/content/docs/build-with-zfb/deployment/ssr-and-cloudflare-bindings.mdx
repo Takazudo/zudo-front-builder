@@ -8,9 +8,9 @@ sidebar_position: 1
 
 How to opt a route out of build-time static rendering, deploy it as a
 **Cloudflare Worker with Static Assets** using
-`@takazudo/zfb-adapter-cloudflare`, and read Cloudflare Worker
-bindings — secrets, environment variables, and a **D1 database** — from
-inside the route's SSR handler.
+`@takazudo/zfb-adapter-cloudflare`, read the incoming request from the
+page context, and read Cloudflare Worker bindings — secrets, environment
+variables, and a **D1 database** — from inside the route's SSR handler.
 
 </Info>
 
@@ -52,12 +52,18 @@ If a route exports `prerender = false` but no adapter is configured,
 the build fails fast with an error naming the offending route — zfb
 will not silently drop a route it cannot deploy.
 
-## The default export receives props, not the Request
+## Reading the incoming request
 
-Every page's default export — SSG or SSR — is called with the page's
-**props object**, never the incoming `Request`. `prerender = false`
-changes *when* the page renders (per request instead of once at build
-time), not *what* its default export is called with:
+Every page's default export — SSG or SSR — is called as
+`default(props, ctx)`. The first argument is the page's **props object**;
+the second is the **page context**, typed as `PageContext` from
+`@takazudo/zfb/content`:
+
+- `ctx.request` — the incoming `Request`.
+- `ctx.params` — the matched URL params.
+- `ctx.content` — the content view for this render.
+
+The props object takes one of these shapes:
 
 - `{}` — a static route with no `getStaticProps()` export.
 - `{ params }` — a dynamic route with no `paths()` export (a per-request
@@ -65,13 +71,165 @@ time), not *what* its default export is called with:
 - `{ params, ...props }` from the matching `paths()` entry, or the props
   returned by `getStaticProps()`, otherwise.
 
-A handler that declares a parameter meant to receive the `Request`
-receives one of the shapes above instead — and the mistake compiles
-cleanly, because `Request` is a valid TypeScript annotation for a
-parameter that actually receives props. The failure is silent: a
-`request.method !== "POST"` check reads `undefined`, `undefined !==
-"POST"` holds, and the route returns `405` on every request, including
-the ones using the correct method.
+`getStaticProps(ctx)` receives the same page context, plus the matched
+`props`. `prerender = false` changes *when* the page renders (per request
+instead of once at build time), not *what* its default export is called
+with. A `prerender = false` route may return a `Response` instead of JSX.
+
+### Example: an echo endpoint
+
+This route reads the query string, one request header, and a `POST` body,
+echoes them back as JSON, and answers every other method with `405`:
+
+```tsx title="pages/api/echo.tsx"
+import type { PageContext } from "@takazudo/zfb/content";
+
+export const prerender = false;
+
+export default async function Echo(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
+  const url = new URL(request.url);
+  const tag = request.headers.get("x-echo-tag");
+
+  if (request.method === "GET") {
+    return Response.json({
+      method: "GET",
+      name: url.searchParams.get("name"),
+      q: url.searchParams.get("q"),
+      tag,
+    });
+  }
+
+  if (request.method === "POST") {
+    return Response.json({
+      method: "POST",
+      tag,
+      body: await request.text(),
+    });
+  }
+
+  return new Response("Method Not Allowed", {
+    status: 405,
+    headers: { Allow: "GET, POST" },
+  });
+}
+```
+
+Read the request from the page context, not from a Worker-only API. The
+same code runs under `zfb dev` and in the packaged Cloudflare Worker.
+
+### Try it under `zfb dev`
+
+Start the dev server (port 4321 unless you configured another one), then
+send requests from a second terminal:
+
+```sh
+zfb dev
+```
+
+```sh
+# Query string: Japanese text (percent-encoded) and an encoded plus sign
+curl 'http://127.0.0.1:4321/api/echo?name=%E5%A4%AA%E9%83%8E&q=1%2B1'
+# {"method":"GET","name":"太郎","q":"1+1","tag":null}
+
+# A custom request header
+curl -H 'x-echo-tag: demo' 'http://127.0.0.1:4321/api/echo?name=zfb'
+# {"method":"GET","name":"zfb","q":null,"tag":"demo"}
+
+# A POST with a UTF-8 body
+curl -X POST -H 'content-type: text/plain; charset=utf-8' \
+  --data-binary 'こんにちは' 'http://127.0.0.1:4321/api/echo'
+# {"method":"POST","tag":null,"body":"こんにちは"}
+
+# Any other method: 405 with an Allow header
+curl -i -X PUT 'http://127.0.0.1:4321/api/echo'
+# HTTP/1.1 405 ...
+# allow: GET, POST
+```
+
+`%2B` decodes to a literal `+`, while a bare `+` in a query string decodes
+to a space, so encode a plus sign you mean to send.
+
+### Try it in the packaged Worker
+
+Build, package for the preview mode, and serve the result with workerd
+through `zfb preview`:
+
+```sh
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview --host 127.0.0.1 --port 4321
+```
+
+Then repeat the same `curl` commands. The method, query values, header,
+body and status should match what `zfb dev` returned. See
+[Local development](#local-development) for the rebuild loop.
+
+### Page context vs Cloudflare execution context
+
+Two different things are commonly named `ctx` in an SSR route:
+
+- **The page context** is the second argument of your default export:
+  `{ content, params, request }`. zfb passes it everywhere a page renders —
+  `zfb dev`, the packaged Worker, and build-time prerendering.
+- **The Cloudflare execution context** is the `ctx` that
+  `getCloudflareContext()` returns next to `env` and `request`. It carries
+  `waitUntil()` and `passThroughOnException()`, and it exists only inside a
+  Worker request: `getCloudflareContext()` throws under `zfb dev` and during
+  prerendering.
+
+Use the page context to read the request. Use `getCloudflareContext()`
+for what only the Worker has: bindings such as KV, D1 and secrets in
+`env`, `ctx.waitUntil()`, and other Worker-specific APIs. When a route
+needs both, rename one of them so the code stays readable:
+
+```tsx
+import type { PageContext } from "@takazudo/zfb/content";
+import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+
+export const prerender = false;
+
+export default async function Track(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
+  const { ctx: executionCtx } = getCloudflareContext();
+  executionCtx.waitUntil(recordVisit(new URL(request.url).pathname));
+  return new Response("ok");
+}
+```
+
+### Prerendered pages receive a synthetic request
+
+A prerendered page has no visitor, so its page context carries a request
+that zfb builds itself: a `GET` for the page's path on the fixed origin
+`http://localhost`, with no request headers and no body. Do not read
+cookies, authorization headers or query parameters in a prerendered page;
+they are never there. Anything that depends on the visitor belongs in a
+`prerender = false` route.
+
+### Don't build absolute URLs from the request origin
+
+The origin in `request.url` depends on where the route runs. Under
+`zfb dev` the dev server passes only the path and query to the renderer,
+which places them on a fixed synthetic origin (`http://localhost`, without
+the dev server's port). In `zfb preview` and in production the Worker
+sees the origin it was actually requested on. Read `pathname` and
+`searchParams` from `request.url`, and return relative URLs (for example
+in a `Location` header). Take a public absolute URL from configuration
+rather than from the request.
+
+### A `request` first parameter always returns 405
+
+A handler that declares its **first** parameter as the `Request` receives
+the props object instead — and the mistake compiles cleanly, because
+`Request` is a valid TypeScript annotation for a parameter that actually
+receives props. The failure is silent: a `request.method !== "POST"`
+check reads `undefined`, `undefined !== "POST"` holds, and the route
+returns `405` on every request, including the ones using the correct
+method.
 
 ```tsx
 // pages/api/products.tsx — ❌ declares `request`, actually receives props
@@ -88,22 +246,27 @@ export default async function Products(request: Request) {
 ```
 
 ```tsx
-// pages/api/products.tsx — ✅ no parameter; read the real Request via getCloudflareContext()
-import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+// pages/api/products.tsx — ✅ read the Request from the page context
+import type { PageContext } from "@takazudo/zfb/content";
 
 export const prerender = false;
 
-export default async function Products() {
-  const { request } = getCloudflareContext();
+export default async function Products(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
   if (request.method !== "POST") {
-    return new Response("Method Not Allowed", { status: 405 });
+    return new Response("Method Not Allowed", {
+      status: 405,
+      headers: { Allow: "POST" },
+    });
   }
   // ...
 }
 ```
 
-If you don't need the incoming `Request` at all, dropping the parameter
-entirely — `export default async function Products()` — is enough. See
+If you don't need the incoming `Request` at all, drop the parameter
+entirely — `export default async function Products()` is enough. See
 [A `prerender = false` route always returns 405](../extensions-troubleshooting/troubleshooting.mdx#a-prerender-false-route-always-returns-405)
 if you're debugging this symptom in an existing route.
 
@@ -254,7 +417,10 @@ Cloudflare adapter. Values that legitimately vary across runs
 are allowed to differ.
 
 **This parity guarantee is scoped to render code — it does not extend to
-Worker bindings.** `zfb dev` exposes no `env`/`ctx`, so a route that
+Worker bindings.** `zfb dev` passes the incoming request to the page
+context, so a route that reads its method, query, headers or body works
+there (see [Reading the incoming request](#reading-the-incoming-request)).
+It exposes no Worker `env` or execution context, though, so a route that
 calls `getCloudflareContext()` cannot exercise that call under `zfb dev`
 at all, parity or not. See [Local development](#local-development) below
 for the loop that does cover bindings.
@@ -262,7 +428,7 @@ for the loop that does cover bindings.
 What this means in practice:
 
 - A page that returns different HTML based on `?id=…` query
-  parameters renders the right HTML on every dev page reload —
+  parameters (read from `ctx.request`) renders the right HTML on every dev page reload —
   no stale snapshot from the last build.
 - An SSR handler that throws shows you the V8 stack trace inline in
   the browser at dev time, instead of failing only after `zfb build`
@@ -419,7 +585,10 @@ Inspect the compressed package size with `pnpm exec cf deploy --prebuilt --mode 
 A Cloudflare Worker's `fetch` handler receives `(request, env, ctx)`.
 The adapter threads `env` and `ctx` to your page through a per-request
 [`AsyncLocalStorage`][als] scope, so an SSR route reads them with
-`getCloudflareContext()`:
+`getCloudflareContext()`. These are Worker-specific: they exist only in
+the packaged Worker, not under `zfb dev`. The request itself reaches
+every route through the page context — see
+[Reading the incoming request](#reading-the-incoming-request).
 
 ```tsx
 // pages/api/whoami.tsx
@@ -477,7 +646,9 @@ request scope, so this call throws there too. See
 give you a working request scope. That is by design: a route that needs
 bindings **must** export `prerender = false` and run in the Worker.
 Use `zfb preview` to access those bindings locally. If you want a route to work
-in both modes, catch the error and branch on it.
+in both modes, catch the error and branch on it. To read the request
+itself, use the page context, which works in every mode — see
+[Page context vs Cloudflare execution context](#reading-the-incoming-request-page-context-vs-cloudflare-execution-context).
 
 </Warning>
 
@@ -577,7 +748,7 @@ Set `worker.env.MY_KV` to `bindings.kv({ id: "<namespace-id>" })`. Other resourc
 
 ## Local development
 
-Use `zfb dev` for fast page and asset edits. For request-time bindings and the uploaded artifact layout, build, package, and start Workerd through `zfb preview`:
+Use `zfb dev` for fast page and asset edits, including request-reading routes that need no bindings. For request-time bindings and the uploaded artifact layout, build, package, and start Workerd through `zfb preview`:
 
 ```sh
 zfb build

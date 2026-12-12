@@ -29,7 +29,7 @@ import type {
 
 - `content` は、この評価のために取得された `ContentView` です。
 - `params` はマッチした URL パラメーター（`Record<string, string>`）です。
-- `request` は受信した `Request` です。
+- `request` は、リクエスト時のルートでは `zfb dev` でもデプロイした Worker でも受信した `Request` です。プリレンダリングされるページには、代わりに合成された `GET` リクエストが渡ります。[受信したリクエストを読む](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#受信したリクエストを読む) を参照してください。
 - `props`（`getStaticProps` のみ）は、動的ルートではマッチした `paths()` エントリーを `{ params, ...props }` の形で、静的ルートでは `{}` を保持します。
 
 `getStaticProps` は静的ルートと動的ルートの **両方** で実行されます。戻り値は `{ props }` でなければならず、返した props はマッチした `paths()` の props の上に展開されてからページコンポーネントに渡されます。ここが非同期のページデータ処理のステップであり、ページがドキュメントを準備する場所です。

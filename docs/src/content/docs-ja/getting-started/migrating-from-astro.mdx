@@ -105,25 +105,28 @@ export default function DocsLayout({ children }) {
 
 SSR ルートは `Response` を返すことができ、HTML 以外や GET 以外のエンドポイントにも使えます。
 規約は `export const prerender = false` を持つページのデフォルトエクスポートであり、
-Astro の名前付き `GET` / `POST` エクスポートではありません。ページのデフォルトエクスポートが
-受け取るのは **props** で、`Request` ではありません。Cloudflare アダプターでは、現在の
-`request`、バインディング、実行コンテキストを `getCloudflareContext()` から取得します。
+Astro の名前付き `GET` / `POST` エクスポートではありません。ページのデフォルトエクスポートは
+`default(props, ctx)` として呼ばれます。第 1 引数は **props** で、現在の `Request` は
+Astro の `Astro.request` と同じように `ctx.request` から読めます。
 
 ```ts title="pages/api/method.ts"
-import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
+import type { PageContext } from "@takazudo/zfb/content";
 
 export const prerender = false;
 
-export default function MethodEndpoint() {
-  const { request } = getCloudflareContext();
-  return new Response(JSON.stringify({ method: request.method }), {
-    headers: { "Content-Type": "application/json" },
-  });
+export default function MethodEndpoint(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
+  return Response.json({ method: request.method });
 }
 ```
 
 メソッドの振り分け、リクエストボディ、レスポンスヘッダーはデフォルトエクスポート内で
-明示的に処理します。デプロイとリクエストスコープの規則は
+明示的に処理します。これはデプロイした Worker だけでなく `zfb dev` でも動きます。
+Cloudflare のバインディングと実行コンテキストは `getCloudflareContext()` から読みます。完全な例は
+[受信したリクエストを読む](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#受信したリクエストを読む)、
+デプロイとバインディングの規則は
 [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)を参照してください。
 インテグレーションのマーケットプレイスや Astro DB に直接対応するものはないため、
 必要に応じてプラグインやアダプターを検討してください。

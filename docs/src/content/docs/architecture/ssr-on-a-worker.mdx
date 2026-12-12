@@ -28,14 +28,15 @@ deployment-support claim.
 
 Strip away the framework vocabulary and a `prerender = false` zfb page is the
 same kind of default export as a prerendered one: a function (often `async`)
-that receives the page's **props** and returns JSX. In the snippet below,
+that receives the page's **props** and a **page context**, and returns JSX. In the snippet below,
 `getUser`, `updateProfile`, and `AccountLayout` are placeholder identifiers
 representing app-side code — they are not exports of zfb or
-`@takazudo/zfb-adapter-cloudflare`. The only framework-provided symbol the example
-uses is `getCloudflareContext`.
+`@takazudo/zfb-adapter-cloudflare`. The only framework-provided symbols the example
+uses are `PageContext` and `getCloudflareContext`.
 
 ```tsx
 // pages/account.tsx
+import type { PageContext } from "@takazudo/zfb/content";
 import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
 import AccountLayout from "../layouts/account-layout";
 
@@ -46,9 +47,11 @@ interface Env {
   SESSION_SECRET: string;
 }
 
-// A static route receives `{}` as props, so this page declares no parameter.
-export default async function AccountPage() {
-  const { env, request } = getCloudflareContext<Env>();
+export default async function AccountPage(
+  _props: Record<string, unknown>,
+  { request }: PageContext
+) {
+  const { env } = getCloudflareContext<Env>();
 
   if (request.method === "POST") {
     const form = await request.formData();
@@ -61,11 +64,13 @@ export default async function AccountPage() {
 }
 ```
 
-The default export is called with page props, never with the `Request` — see
-[The default export receives props, not the Request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#the-default-export-receives-props-not-the-request).
-Cloudflare's `(request, env, ctx)` tuple is available through
-`getCloudflareContext()` anywhere in the call tree — layouts, helpers, lib
-modules. A `POST` from a `<form method="post">` on the same page reaches the
+The default export is called as `default(props, ctx)`, and the incoming
+`Request` is `ctx.request` — see
+[Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
+What only the Worker has — the `env` bindings and Cloudflare's execution
+context — comes from `getCloudflareContext()`, which returns
+`{ env, ctx, request }` anywhere in the call tree during a Worker request:
+layouts, helpers, lib modules. A `POST` from a `<form method="post">` on the same page reaches the
 same handler; branching on `request.method` is the mutation path.
 
 What happens to the return value is decided by the server page router
