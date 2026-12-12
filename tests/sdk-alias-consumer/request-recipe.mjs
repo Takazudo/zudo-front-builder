@@ -96,7 +96,11 @@ export async function verifyEchoRecipe(origin) {
     { method: "POST", body: second, headers: { "content-type": "application/json" } },
     { method: "POST", tag: null, body: second },
   );
-  const rejected = await fetch(origin + "/api/echo", { method: "PUT", body: "x" });
+  const rejected = await fetch(origin + "/api/echo", {
+    method: "PUT",
+    body: "x",
+    signal: AbortSignal.timeout(10_000),
+  });
   assert.equal(rejected.status, 405);
   assert.equal(rejected.headers.get("allow"), "GET, POST");
 }
