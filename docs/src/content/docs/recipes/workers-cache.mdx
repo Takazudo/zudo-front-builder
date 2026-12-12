@@ -22,7 +22,8 @@ database, no bucket. The only thing to provision is one Worker secret.
 
 <Warning title="The caching this example demonstrates cannot be observed locally">
 
-`pnpm preview` runs the built Worker through Wrangler, and that is the right loop for
+`pnpm preview` runs the built Worker through Wrangler on the zfb release this example pins
+(zfb 9.0.0 moved `zfb preview` to Workerd), and that is the right loop for
 checking the Worker actually boots and the routes return the headers they promise. But
 current local Wrangler dev **does not simulate Workers Cache**: repeated requests still
 re-render, the render timestamp changes every time, and `Cf-Cache-Status` is absent from
@@ -291,9 +292,22 @@ Wrangler itself accepts it.
 pnpm install
 pnpm dev        # zfb dev — page-authoring loop
 pnpm build      # zfb build
-pnpm preview    # zfb preview → wrangler dev against the built Worker
+pnpm preview    # zfb preview → wrangler dev against the built Worker (before zfb 9.0.0)
 pnpm typecheck  # zfb check
 ```
+
+<Note title="zfb 9.0.0 changed what pnpm preview runs">
+
+This example pins a zfb release older than 9.0.0, so its `pnpm preview` (`zfb preview` in
+adapter mode) hands off to `wrangler dev`. From zfb 9.0.0, `zfb preview` serves the packaged
+Cloudflare Build Output in `.cloudflare/output/v1/` through Workerd instead. That needs a
+`cloudflare.config.ts` (convert `wrangler.toml` with `pnpm exec cf migrate`) and a
+`pnpm exec zfb-adapter-cloudflare package --mode preview` step after `zfb build`, and the
+Wrangler minimum-version check and `ZFB_SKIP_WRANGLER_VERSION_CHECK` no longer exist. Commands
+on this page that call Wrangler directly are unaffected. See
+[Local development](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#local-development).
+
+</Note>
 
 `zfb dev` runs `prerender = false` render code through its embedded V8 isolate, but it
 exposes no Cloudflare request scope. In this repo that splits the routes cleanly: `/` and
@@ -317,8 +331,8 @@ whichever edge location is nearest the runner.
 - [SSR on a Worker](../architecture/ssr-on-a-worker.mdx) — the mental model for what
   `prerender = false` actually runs in production.
 - [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — hands-on
-  adapter setup, `getCloudflareContext()`, and the dev-versus-`wrangler dev` split this
-  example runs into.
+  adapter setup, `getCloudflareContext()`, and the dev-versus-preview split this example
+  runs into.
 - [Static Assets](../build-with-zfb/styles-assets/static-assets.mdx) — how the `[assets]` layer decides whether
   a request reaches your Worker at all.
 - [Examples](./examples.mdx) — the rest of the standalone example repositories.

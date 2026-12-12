@@ -263,6 +263,19 @@ pnpm build
 pnpm preview   # Worker-shaped API behavior
 ```
 
+<Note title="zfb 9.0.0 changed what pnpm preview runs">
+
+This example pins a zfb release older than 9.0.0, so its `pnpm preview` (`zfb preview` in
+adapter mode) hands off to `wrangler dev`. From zfb 9.0.0, `zfb preview` serves the packaged
+Cloudflare Build Output in `.cloudflare/output/v1/` through Workerd instead. That needs a
+`cloudflare.config.ts` (convert `wrangler.toml` with `pnpm exec cf migrate`) and a
+`pnpm exec zfb-adapter-cloudflare package --mode preview` step after `zfb build`, and the
+Wrangler minimum-version check and `ZFB_SKIP_WRANGLER_VERSION_CHECK` no longer exist. Commands
+on this page that call Wrangler directly are unaffected. See
+[Local development](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#local-development).
+
+</Note>
+
 `pnpm typecheck` runs `zfb check`, and `pnpm smoke` runs `scripts/smoke.mjs` against the
 deployed domain (pass another base URL as an argument to point it elsewhere). `predev` clears
 `build dist .zfb output worker` before every `pnpm dev`, so the dev server never serves a stale

@@ -60,8 +60,8 @@ endpoint still answers, with no Cloudflare account at all.
 
 ## Requirements and configuration
 
-**It runs with no Cloudflare account.** `pnpm build` followed by `pnpm preview` hands off to
-`wrangler dev` on the *default* Wrangler environment, which has no `AI` binding at all. The
+**It runs with no Cloudflare account.** On the pre-9.0.0 zfb this example pins, `pnpm build`
+followed by `pnpm preview` hands off to `wrangler dev` on the *default* Wrangler environment, which has no `AI` binding at all. The
 endpoint answers immediately with the deterministic fallback (`"fallback": true`,
 `"reason": "missing-ai-binding"`) — no `wrangler login`, no account, nothing to create. The
 repo treats this as its primary zero-account local check.
@@ -239,9 +239,22 @@ pnpm install
 | --- | --- | --- |
 | `pnpm dev` | `zfb dev` | answers **503** — no Worker request scope |
 | `pnpm build` | `zfb build` | — |
-| `pnpm preview` | `zfb preview`, which hands off to `wrangler dev` on the default env | works; always the deterministic fallback, no login |
+| `pnpm preview` | `zfb preview`, which on the pinned pre-9.0.0 zfb hands off to `wrangler dev` on the default env | works; always the deterministic fallback, no login |
 | `pnpm dev:cf` | `pnpm build`, then `wrangler dev --env ai --port 8788` alongside a `chokidar-cli` rebuild watcher | real Workers AI, after `wrangler login` |
 | `pnpm typecheck` | `zfb check` | — |
+
+<Note title="zfb 9.0.0 changed what pnpm preview runs">
+
+This example pins a zfb release older than 9.0.0, so its `pnpm preview` (`zfb preview` in
+adapter mode) hands off to `wrangler dev`. From zfb 9.0.0, `zfb preview` serves the packaged
+Cloudflare Build Output in `.cloudflare/output/v1/` through Workerd instead. That needs a
+`cloudflare.config.ts` (convert `wrangler.toml` with `pnpm exec cf migrate`) and a
+`pnpm exec zfb-adapter-cloudflare package --mode preview` step after `zfb build`, and the
+Wrangler minimum-version check and `ZFB_SKIP_WRANGLER_VERSION_CHECK` no longer exist. Commands
+on this page that call Wrangler directly are unaffected. See
+[Local development](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#local-development).
+
+</Note>
 
 <Note>
 

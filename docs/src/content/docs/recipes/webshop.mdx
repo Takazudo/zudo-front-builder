@@ -273,7 +273,9 @@ Worse, `pnpm dev`'s `predev` step is `rm -rf dist .zfb .zfb-build`, which delete
 directory `wrangler dev` is actively serving and leaves wrangler in a state where rebuilds stop
 triggering reloads. Pick one loop. If you ran both, stop everything, run `pnpm build`, and restart
 `pnpm dev:cf`. (`pnpm preview` is a third way to see the built site — with the Cloudflare adapter
-configured, `zfb preview` hands off to `wrangler dev` and serves the real Worker — but it never
+configured, `zfb preview` on the zfb release this example pins hands off to `wrangler dev` and
+serves the real Worker; zfb 9.0.0 and later serve the packaged Build Output through Workerd
+instead, after `zfb-adapter-cloudflare package --mode preview` — but it never
 rebuilds, so it checks a finished `dist/` rather than tracking your edits.)
 
 </Warning>

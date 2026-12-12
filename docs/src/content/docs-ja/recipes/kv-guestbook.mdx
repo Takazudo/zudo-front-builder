@@ -173,12 +173,25 @@ run_worker_first = ["/", "/api/*"]
 pnpm install
 pnpm dev        # zfb dev — authoring loop; binding routes answer 503 here
 pnpm build
-pnpm preview    # zfb preview; in adapter mode this hands off to wrangler dev
+pnpm preview    # zfb preview; before zfb 9.0.0, adapter mode hands off to wrangler dev
 pnpm typecheck  # zfb check
 pnpm smoke      # read-only check against the live domain
 ```
 
 リポジトリはこの制限をそのまま述べています。`pnpm dev` は通常の zfb の執筆作業には有用だが、そこでは Cloudflare のバインディングは利用できず、バインディングに依存するルートはクラッシュせずに制御された `503` を返す。ローカルで Worker と KV のシミュレーションを使うには `pnpm build` の後に `pnpm preview` を使うこと、と。
+
+<Note title="zfb 9.0.0 で pnpm preview の中身が変わった">
+
+このサンプルは zfb 9.0.0 より前のリリースを固定しているため、`pnpm preview`（アダプターモードの
+`zfb preview`）は `wrangler dev` に処理を渡します。zfb 9.0.0 以降の `zfb preview` は、代わりに
+`.cloudflare/output/v1/` にパッケージした Cloudflare Build Output を Workerd で配信します。
+そのためには `cloudflare.config.ts`（`wrangler.toml` は `pnpm exec cf migrate` で変換できます）と、
+`zfb build` のあとの `pnpm exec zfb-adapter-cloudflare package --mode preview` が必要です。Wrangler の
+最小バージョンチェックと `ZFB_SKIP_WRANGLER_VERSION_CHECK` はなくなりました。このページで Wrangler を
+直接呼ぶコマンドには影響しません。
+[ローカル開発](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings#ローカル開発) を参照してください。
+
+</Note>
 
 ローカルで引っかかりやすい点が 2 つあります。
 
