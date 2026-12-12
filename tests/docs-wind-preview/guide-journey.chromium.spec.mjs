@@ -153,7 +153,8 @@ const RETAINED = {
       "dev-prod-parity-for-prerender-false",
       "importing-wasm-in-an-ssr-route",
       "importing-wasm-in-an-ssr-route-emitted-wasm-layout",
-      "the-default-export-receives-props-not-the-request",
+      "reading-the-incoming-request",
+      "reading-the-incoming-request-example-an-echo-endpoint",
       "local-development",
     ],
     "architecture/ssr-on-a-worker": [
@@ -186,7 +187,8 @@ const RETAINED = {
       "prerender-false-の-dev-と本番の同等性",
       "ssr-ルートで-wasm-をインポートする",
       "ssr-ルートで-wasm-をインポートする-生成される-wasm-レイアウト",
-      "デフォルトエクスポートが受け取るのは-props-であり-request-ではない",
+      "受信したリクエストを読む",
+      "受信したリクエストを読む-例-エコーエンドポイント",
     ],
     "architecture/ssr-on-a-worker": [
       "ディスパッチフロー",
