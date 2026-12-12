@@ -1186,10 +1186,11 @@ pub fn render_ssr_request_param_finding(finding: &SsrRequestParamFinding) -> Str
         }
     };
     format!(
-        "route {route}: {file}:{line}:{col}: {verdict}. Fix: keep the first parameter as the \
-         page props (or rename it `_props`) and read `ctx.request` from the second argument \
-         (`PageContext` from `@takazudo/zfb/content`), e.g. `(_props, {{ request }})`; this works \
-         under `zfb dev` and in the Worker. For Worker bindings or `waitUntil`, use \
+        "route {route}: {file}:{line}:{col}: {verdict}. Fix: drop any `Request` annotation from \
+         the first parameter and keep it for the page props, then read `ctx.request` from the \
+         second argument (`PageContext` from `@takazudo/zfb/content`): in TypeScript \
+         `(_props: Record<string, unknown>, {{ request }}: PageContext)`, in JavaScript \
+         `(_props, {{ request }})`; this works under `zfb dev` and in the Worker. For Worker bindings or `waitUntil`, use \
          `getCloudflareContext()` from `@takazudo/zfb-adapter-cloudflare` (Cloudflare Worker \
          only, not under `zfb dev`).",
         route = finding.route,
@@ -2009,10 +2010,12 @@ mod tests {
             .map(|(_, fix)| fix)
             .unwrap_or_else(|| panic!("message has no `Fix:` tail: {msg}"));
         assert!(
-            fix.starts_with("keep the first parameter as the page props"),
-            "fix must keep the first parameter as props: {msg}"
+            fix.starts_with(
+                "drop any `Request` annotation from the first parameter and keep it for the \
+                 page props"
+            ),
+            "fix must strip the `Request` annotation and keep the first parameter as props: {msg}"
         );
-        assert!(fix.contains("`_props`"), "{msg}");
         assert!(
             fix.contains("read `ctx.request` from the second argument"),
             "{msg}"
@@ -2021,7 +2024,19 @@ mod tests {
             fix.contains("(`PageContext` from `@takazudo/zfb/content`)"),
             "{msg}"
         );
-        assert!(fix.contains("`(_props, { request })`"), "{msg}");
+        // A strict `.tsx` project's tsc rejects untyped parameters
+        // (TS7006/TS7031) under `zfb check`, so the TypeScript example must be
+        // typed; the untyped form is offered only for JavaScript.
+        assert!(
+            fix.contains(
+                "in TypeScript `(_props: Record<string, unknown>, { request }: PageContext)`"
+            ),
+            "{msg}"
+        );
+        assert!(
+            fix.contains("in JavaScript `(_props, { request })`"),
+            "{msg}"
+        );
         assert!(
             fix.contains("works under `zfb dev` and in the Worker"),
             "{msg}"
@@ -2042,6 +2057,12 @@ mod tests {
         assert!(
             !fix.contains("drop the parameter"),
             "the retired advice must not reappear: {msg}"
+        );
+        // Renaming alone keeps an annotated parameter typed `Request`, so the
+        // finding would still fire.
+        assert!(
+            !fix.contains("rename it `_props`"),
+            "the rename-only advice must not reappear: {msg}"
         );
         // A one-line terminal diagnostic.
         assert!(!msg.contains('\n'), "{msg}");
