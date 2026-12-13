@@ -1034,9 +1034,20 @@ Each reused archive needs at least one independent record of the source:
 
 | Evidence | Where | Lifetime |
 | --- | --- | --- |
-| `hosted-cli-originals` artifact of an earlier `release.yml` run on the same source commit | Actions artifact | 90 days (tagged runs; 1 day otherwise) |
-| The archive digest printed by that run's successful `Build <target>` job | Actions job log | repository log retention (30 days; max 90) |
+| `hosted-cli-originals` artifact of an earlier `release.yml` run titled `Release v<version>`: the `release` event or a tag dispatch at the source commit, or a recovery dispatch from `main` | Actions artifact | effective retention (below); 1 day for tag-less dry runs |
+| The archive digest printed by a successful `Build <target>` job of a `release.yml` run at the source commit | Actions job log | effective retention (below) |
 | A published carrier bound to the source (gitHead, attestation) whose binary equals the archive's | npm | permanent |
+
+Artifacts from any other run (another branch, a dry run, another tag) are ignored before download.
+A bound artifact that is unreadable, corrupt or records another source refuses.
+
+**Effective retention** is the smaller of the requested `retention-days` and the repository's
+artifact and log retention setting. `release.yml` requests 90 days for `hosted-cli-originals` and
+`hosted-cli-identity`, but `upload-artifact` caps that at the repository setting. That setting is
+currently **30 days** (maximum 90). It is under Settings → Actions → General → "Artifact and log
+retention", and readable with
+`gh api repos/Takazudo/zudo-front-builder/actions/permissions/artifact-and-log-retention`. Job logs
+follow the same setting. Count on 30 days unless that setting has been raised.
 
 | Hosted state for a target | Result |
 | --- | --- |
@@ -1059,8 +1070,8 @@ before moving any channel.
 **Boundary after the evidence expires.** Once the originals artifact and the build logs have expired,
 a target with an archive on the Release but no published carrier has no independent evidence.
 Recovery then fails closed. Do not delete or replace Release assets to get past it. The owner ships
-the next patch through the normal path instead. Recover a partial release within the log retention
-window. Other artifact lifetimes: `archive-*`/`binary-*` 1 day, `darwin-admission` and
+the next patch through the normal path instead. Recover a partial release within the effective
+retention window (currently 30 days). Other artifact lifetimes: `archive-*`/`binary-*` 1 day, `darwin-admission` and
 `npm-tarballs` 3 days, `npm-publish-receipts` 30 days.
 
 **A preserved local copy is not evidence.** A copy of an expired artifact (for example a downloaded

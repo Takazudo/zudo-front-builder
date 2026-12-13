@@ -364,7 +364,7 @@ describe("hosted CLI identity wiring (#5037)", () => {
     expect(resolve.run).not.toMatch(/gh release upload|reconcile-release-assets|npm publish/);
   });
 
-  it("keeps the originals and identity artifacts for the 90-day recovery window", () => {
+  it("requests 90-day retention for the originals and identity artifacts (capped by the repository setting)", () => {
     const uploads = job.steps.filter((s) =>
       String(s.uses ?? "").startsWith("actions/upload-artifact"),
     );

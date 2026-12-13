@@ -95,7 +95,9 @@
 # (originals artifact, build-job log digest, or a published carrier with the
 # same binary). release-assets uploads, and pack places carriers from, only
 # that identity; pack, publish and the registry state check re-verify against
-# it. Its artifacts are kept 90 days: the recovery window (RELEASING.md).
+# it. Its artifacts request 90 days, but the effective retention is the
+# repository's artifact and log retention setting when lower (currently 30
+# days): that is the recovery window (RELEASING.md).
 
 # pin-update: every `uses: <action>@<sha>` line is pinned to an immutable 40-char
 # commit SHA per OpenSSF best practice. The trailing `# vX.Y.Z` comment names the
@@ -1045,7 +1047,9 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
 
       # The evidence a later recovery reads (RELEASING.md "Hosted CLI identity").
-      # Tag-less dry runs have nothing to recover: 1 day.
+      # Effective retention = min(retention-days, the repository's artifact and
+      # log retention setting): 90 requested, currently capped at 30 days
+      # (Settings → Actions → General). Tag-less dry runs have nothing to recover: 1 day.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: hosted-cli-originals
