@@ -219,8 +219,30 @@ export function releaseEvidence({ tag, repo, version, gh }) {
 }
 
 /**
- * Every `hosted-cli-originals` artifact of an earlier release.yml run for this
- * source/version, each re-verified file by file. A corrupt one is a problem.
+ * Whether a release.yml run may vouch for this release's hosted bytes. It must
+ * have run the trusted workflow for exactly this tag, not a dry run:
+ *   - `release` event (publishing the Release) at the source commit;
+ *   - a tag dispatch (release coordinator) from v<version> at the source commit;
+ *   - a recovery dispatch from `main`, whose workflow is the reviewed control.
+ * Any other branch could carry an edited release.yml that forges an identity.
+ */
+export function runBinding(run, { version, sourceCommit }) {
+  const tag = `v${version}`;
+  if (run?.path !== RELEASE_WORKFLOW_PATH) return `workflow ${run?.path}, not release.yml`;
+  if (run.display_title !== `Release ${tag}`)
+    return `run title "${run.display_title}" is not "Release ${tag}" (another tag, a dry run or finalize-only)`;
+  if (run.event === "release" && run.head_sha === sourceCommit) return null;
+  if (run.event === "workflow_dispatch" && run.head_branch === tag && run.head_sha === sourceCommit)
+    return null;
+  if (run.event === "workflow_dispatch" && run.head_branch === "main") return null;
+  return `event ${run.event} on ${run.head_branch} at ${run.head_sha} is not a release, tag dispatch or main recovery run of ${tag}`;
+}
+
+/**
+ * Every `hosted-cli-originals` artifact of a release.yml run bound to this
+ * release (runBinding), each re-verified file by file. Artifacts of unbound
+ * runs are ignored before anything is downloaded; a bound artifact that is
+ * unreadable, corrupt or for another source/version is a problem (fail closed).
  */
 export function originalsEvidence({ repo, version, sourceCommit, gh, log }) {
   const listing = parseJsonLines(
@@ -229,7 +251,7 @@ export function originalsEvidence({ repo, version, sourceCommit, gh, log }) {
       "--paginate",
       `repos/${repo}/actions/artifacts?name=${ORIGINALS_ARTIFACT}&per_page=100`,
       "--jq",
-      ".artifacts[] | {id, expired, run: .workflow_run.id}",
+      ".artifacts[] | {id, expired, run: .workflow_run.id, head_sha: .workflow_run.head_sha, head_branch: .workflow_run.head_branch}",
     ]),
   );
   const originals = [];
@@ -239,13 +261,19 @@ export function originalsEvidence({ repo, version, sourceCommit, gh, log }) {
       log(`  originals artifact ${artifact.id} (run ${artifact.run}) has expired; not evidence`);
       continue;
     }
+    // Cheap pre-filter from the listing; the run record below is authoritative.
+    if (artifact.head_sha !== sourceCommit && artifact.head_branch !== "main") continue;
     const run = JSON.parse(
-      gh(["api", `repos/${repo}/actions/runs/${artifact.run}`, "--jq", "{id, path, head_sha}"]),
+      gh([
+        "api",
+        `repos/${repo}/actions/runs/${artifact.run}`,
+        "--jq",
+        "{id, path, head_sha, head_branch, event, display_title}",
+      ]),
     );
-    if (run.path !== RELEASE_WORKFLOW_PATH) {
-      log(
-        `  originals artifact ${artifact.id}: run ${run.id} is ${run.path}, not release.yml; ignored`,
-      );
+    const unbound = runBinding(run, { version, sourceCommit });
+    if (unbound) {
+      log(`  originals artifact ${artifact.id} (run ${artifact.run}) ignored: ${unbound}`);
       continue;
     }
     const dir = freshTemp("zfb-hosted-originals-");
@@ -270,11 +298,9 @@ export function originalsEvidence({ repo, version, sourceCommit, gh, log }) {
         );
         continue;
       }
-      // Another version's or source's record is not evidence for this one.
-      if (parsed?.version !== version || parsed?.source_commit !== sourceCommit) continue;
-      if (String(parsed.run?.id) !== String(artifact.run)) {
+      if (String(parsed?.run?.id) !== String(artifact.run)) {
         problems.push(
-          `originals artifact ${artifact.id}: identity names run ${parsed.run?.id}, artifact belongs to run ${artifact.run}`,
+          `originals artifact ${artifact.id}: identity names run ${parsed?.run?.id}, artifact belongs to run ${artifact.run}`,
         );
         continue;
       }

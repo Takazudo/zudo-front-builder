@@ -42,6 +42,7 @@ import {
   makeArchive,
   originalRun,
   releaseAssetsOf,
+  releaseRun,
   scratch,
   sha256,
   writeFresh,
@@ -414,7 +415,7 @@ describe("partially present hosted asset sets", () => {
       state: {
         release: {},
         artifacts: [artifact],
-        runs: { [artifact.run]: { path: ".github/workflows/release.yml", head_sha: SOURCE } },
+        runs: { [artifact.run]: releaseRun(V, SOURCE) },
       },
       registry: registryWith({ [LINUX_X64]: ORIGINAL }),
     });
@@ -437,7 +438,7 @@ describe("partially present hosted asset sets", () => {
       state: {
         release: releaseAssetsOf(V, ORIGINAL),
         artifacts: [artifact],
-        runs: { [artifact.run]: { path: ".github/workflows/release.yml", head_sha: SOURCE } },
+        runs: { [artifact.run]: releaseRun(V, SOURCE) },
         failLogs: true,
       },
     });
@@ -456,7 +457,7 @@ describe("partially present hosted asset sets", () => {
       state: {
         release: releaseAssetsOf(V, ORIGINAL),
         artifacts: [artifact],
-        runs: { [artifact.run]: { path: ".github/workflows/release.yml", head_sha: SOURCE } },
+        runs: { [artifact.run]: releaseRun(V, SOURCE) },
       },
     });
     expect(await refused(run())).toMatch(/originals artifact 7001 .* is corrupt/);
@@ -468,11 +469,118 @@ describe("partially present hosted asset sets", () => {
       state: {
         release: releaseAssetsOf(V, ORIGINAL),
         artifacts: [artifact],
-        runs: { [artifact.run]: { path: ".github/workflows/other.yml", head_sha: SOURCE } },
+        runs: { [artifact.run]: releaseRun(V, SOURCE, { path: ".github/workflows/other.yml" }) },
         failLogs: true,
       },
     });
     expect(await refused(run())).toMatch(/no independent evidence/);
+  });
+});
+
+describe("originals artifacts are evidence only from runs bound to this release", () => {
+  const CONTROL = "c".repeat(40);
+  const downloads = (github) => github.calls.filter((c) => c[0] === "run" && c[1] === "download");
+  const garbage = (id, run) => {
+    const dir = scratch("zfb-hosted-garbage-");
+    writeFileSync(join(dir, "identity.json"), "{not json");
+    return { id, run, expired: false, dir };
+  };
+  // Release pair present, logs gone: the artifact is the only possible evidence.
+  async function withArtifact(artifact, runRecord) {
+    const { github, run } = await resolveWith({
+      state: {
+        release: releaseAssetsOf(V, ORIGINAL),
+        artifacts: [artifact],
+        runs: { [artifact.run]: runRecord },
+        failLogs: true,
+      },
+    });
+    return { github, run };
+  }
+
+  it("ignores a forged artifact from a branch run at another commit, without downloading it", async () => {
+    // The forger's edited release.yml copied the genuine bytes into its artifact.
+    const forged = await originalsArtifact(ORIGINAL, { runId: "666" });
+    const { github, run } = await withArtifact(
+      forged,
+      releaseRun(V, "e".repeat(40), { event: "workflow_dispatch", head_branch: "evil" }),
+    );
+    expect(await refused(run())).toMatch(/no independent evidence/);
+    expect(downloads(github)).toEqual([]);
+    expect(github.calls.some((c) => c.some((a) => String(a).endsWith("/runs/666")))).toBe(false);
+  });
+
+  it.each([
+    ["a branch dispatch at the source commit", { event: "workflow_dispatch", head_branch: "evil" }],
+    ["a push run", { event: "push" }],
+    ["a dry run of this tag", { display_title: `Release ${TAG} (dry run)` }],
+    [
+      "another tag's main recovery",
+      {
+        event: "workflow_dispatch",
+        head_branch: "main",
+        head_sha: CONTROL,
+        display_title: "Release v8.0.0",
+      },
+    ],
+  ])("ignores %s", async (_label, overrides) => {
+    const artifact = await originalsArtifact(ORIGINAL, { runId: "777" });
+    const { github, run } = await withArtifact(artifact, releaseRun(V, SOURCE, overrides));
+    expect(await refused(run())).toMatch(/no independent evidence/);
+    expect(downloads(github)).toEqual([]);
+  });
+
+  it.each([
+    ["the release event", {}],
+    ["a tag dispatch", { event: "workflow_dispatch" }],
+    ["a main recovery run", { event: "workflow_dispatch", head_branch: "main", head_sha: CONTROL }],
+  ])("accepts an artifact from %s", async (_label, overrides) => {
+    const artifact = await originalsArtifact(ORIGINAL, { runId: "888" });
+    const { run } = await withArtifact(artifact, releaseRun(V, SOURCE, overrides));
+    const { identity } = await run();
+    expect(identity.targets[WIN].evidence).toEqual([
+      { kind: "original-artifact", run_id: "888", artifact_id: "7001" },
+    ]);
+  });
+
+  it("ignores an unreadable artifact from an unrelated run, refuses one from a bound run", async () => {
+    const unrelated = garbage(9001, "901");
+    const ok = await resolveWith({
+      state: {
+        release: {},
+        artifacts: [unrelated],
+        runs: { 901: releaseRun("8.0.0", "e".repeat(40)) },
+      },
+      registry: registryWith({ [LINUX_X64]: ORIGINAL }),
+    });
+    // Linux x64 has no archive anywhere, so it still refuses, but not over the garbage.
+    const text = await refused(ok.run());
+    expect(text).not.toMatch(/unreadable/);
+    expect(ok.github.calls.some((c) => c.some((x) => String(x).endsWith("/runs/901")))).toBe(false);
+    expect(ok.github.calls.some((c) => c[0] === "run" && c[1] === "download")).toBe(false);
+    const bound = garbage(9002, "902");
+    const bad = await withArtifact(bound, releaseRun(V, SOURCE));
+    expect(await refused(bad.run())).toMatch(
+      /originals artifact 9002 \(run 902\): unreadable identity\.json/,
+    );
+  });
+
+  it("refuses a bound artifact that records another source commit", async () => {
+    const other = await resolveIdentity({
+      version: V,
+      sourceCommit: "e".repeat(40),
+      tag: null,
+      repo: REPO,
+      freshDir: writeFresh(V, ORIGINAL),
+      run: { id: "889", attempt: 1 },
+    });
+    const dir = scratch("zfb-hosted-artifact-");
+    writeIdentityDir(dir, other.identity, other.files);
+    const { run } = await withArtifact(
+      { id: 7002, run: "889", expired: false, dir },
+      releaseRun(V, SOURCE, { event: "workflow_dispatch", head_branch: "main", head_sha: CONTROL }),
+    );
+    expect(await refused(run())).toMatch(/originals artifact 7002 .* is corrupt: .*source/);
   });
 });
 

@@ -174,13 +174,29 @@ export function fakeGitHub(state) {
       const path = args.find((arg) => arg.startsWith("repos/"));
       if (path.includes("/actions/artifacts?name=hosted-cli-originals")) {
         return state.artifacts
-          .map((a) => JSON.stringify({ id: a.id, expired: Boolean(a.expired), run: a.run }))
+          .map((a) =>
+            JSON.stringify({
+              id: a.id,
+              expired: Boolean(a.expired),
+              run: a.run,
+              head_sha: state.runs[a.run]?.head_sha,
+              head_branch: state.runs[a.run]?.head_branch,
+            }),
+          )
           .join("\n");
       }
       let m = /actions\/runs\/(\d+)$/.exec(path);
       if (m) {
         const run = state.runs[m[1]];
-        return JSON.stringify({ id: Number(m[1]), path: run.path, head_sha: run.head_sha });
+        const { path: wf, head_sha, head_branch, event, display_title } = run;
+        return JSON.stringify({
+          id: Number(m[1]),
+          path: wf,
+          head_sha,
+          head_branch,
+          event,
+          display_title,
+        });
       }
       m = /actions\/workflows\/release\.yml\/runs\?head_sha=([0-9a-f]{40})/.exec(path);
       if (m) {
@@ -245,11 +261,22 @@ export function originalRun(
   }
   return {
     [id]: {
-      path: ".github/workflows/release.yml",
-      head_sha: sourceCommit,
+      ...releaseRun(version, sourceCommit),
       run_attempt: attempts,
       jobs,
     },
+  };
+}
+
+/** A run record bound to the release (event `release` at the source). */
+export function releaseRun(version, sourceCommit, overrides = {}) {
+  return {
+    path: ".github/workflows/release.yml",
+    head_sha: sourceCommit,
+    head_branch: `v${version}`,
+    event: "release",
+    display_title: `Release v${version}`,
+    ...overrides,
   };
 }
 
