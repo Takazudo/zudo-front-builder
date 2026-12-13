@@ -675,6 +675,38 @@ export async function resolveIdentity({
   return { identity, files };
 }
 
+/** A suspended target's identity row: its Release archive and .sha256, consistent. */
+function releasePairRow(target, version, { archive, checksum } = {}) {
+  const spec = HOSTED_TARGETS[target];
+  const aName = archiveName(version, target);
+  const cName = checksumName(version, target);
+  if (!archive || !checksum)
+    return { problems: [`${target}: Release ${archive ? cName : aName} is missing`] };
+  let binary;
+  try {
+    binary = readHostedArchive(archive, target);
+    if (parseChecksum(checksum, aName) !== sha256(archive))
+      return {
+        problems: [`${target}: Release ${cName} states a digest other than the Release archive's`],
+      };
+  } catch (error) {
+    return { problems: [`${target}: Release ${aName}/${cName}: ${error.message}`] };
+  }
+  return {
+    row: {
+      platform: spec.dir,
+      package: spec.name,
+      state: "not-published",
+      carrier: "suspended",
+      archive: { name: aName, sha256: sha256(archive), source: "release" },
+      checksum: { name: cName, sha256: sha256(checksum), source: "release" },
+      binary: { name: spec.binary, sha256: sha256(binary) },
+      addon: null,
+      evidence: [{ kind: "release-pair", reason: "suspended by the source publication policy" }],
+    },
+  };
+}
+
 /**
  * Finalization (#5037): nothing is built and every carrier is already
  * published, so the identity is the Release archive confirmed by the
@@ -683,7 +715,16 @@ export async function resolveIdentity({
  * corrupt archive, or a conflicting .sha256 is refused. Returns { identity }
  * or { problems }.
  */
-export function finalizeIdentity({ tag, repo, version, sourceCommit, registry, gh = execGh }) {
+export function finalizeIdentity({
+  tag,
+  repo,
+  version,
+  sourceCommit,
+  registry,
+  activePackages,
+  gh = execGh,
+}) {
+  const active = new Set(activePackages);
   const problems = [];
   const releaseRead = releaseEvidence({ tag, repo, version, gh });
   problems.push(...releaseRead.problems);
@@ -692,6 +733,14 @@ export function finalizeIdentity({ tag, repo, version, sourceCommit, registry, g
   };
   const targets = {};
   for (const target of TARGETS) {
+    if (!active.has(HOSTED_TARGETS[target].name)) {
+      // Suspended by the source policy (v7.0.0 style): never packed, published
+      // or promoted, so no carrier depends on it. Only the Release pair is checked.
+      const pair = releasePairRow(target, version, releaseRead.assets[target]);
+      if (pair.problems) problems.push(...pair.problems);
+      else targets[target] = pair.row;
+      continue;
+    }
     const result = registry.find((p) => p.name === HOSTED_TARGETS[target].name);
     if (result?.state !== "present-verified") {
       problems.push(

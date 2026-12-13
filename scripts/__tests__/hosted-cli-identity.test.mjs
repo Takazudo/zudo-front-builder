@@ -701,15 +701,51 @@ describe("finalization recheck (finalize_only, #5037)", () => {
       return result;
     });
   }
-  const finalize = (release, registry) =>
+  const finalize = (release, registry, activePackages = Object.values(CARRIER)) =>
     finalizeIdentity({
       tag: TAG,
       repo: REPO,
       version: V,
       sourceCommit: SOURCE,
       registry,
+      activePackages,
       gh: fakeGitHub({ release, artifacts: [], runs: {} }).gh,
     });
+  const ARM = CARRIER[LINUX_ARM];
+  const withoutArm = (registry) => registry.filter((p) => p.name !== ARM);
+  const activeWithoutArm = Object.values(CARRIER).filter((name) => name !== ARM);
+
+  it("a policy-suspended hosted target needs only its consistent Release pair", () => {
+    const { identity, problems } = finalize(
+      releaseAssetsOf(V, ORIGINAL),
+      withoutArm(published({})),
+      activeWithoutArm,
+    );
+    expect(problems).toBeUndefined();
+    expect(identityProblems(identity, { version: V, sourceCommit: SOURCE })).toEqual([]);
+    expect(identity.targets[LINUX_ARM]).toMatchObject({
+      carrier: "suspended",
+      addon: null,
+      archive: { sha256: sha256(ORIGINAL[LINUX_ARM].archive), source: "release" },
+      evidence: [{ kind: "release-pair" }],
+    });
+    expect(identity.targets[LINUX_X64].evidence).toEqual([
+      expect.objectContaining({ kind: "registry-carrier" }),
+    ]);
+  });
+
+  it("a policy-suspended target still refuses a missing or conflicting Release pair", () => {
+    const conflicting = releaseAssetsOf(V, ORIGINAL);
+    conflicting[checksumName(V, LINUX_ARM)] = canonicalChecksum(V, LINUX_ARM, "0".repeat(64));
+    expect(
+      finalize(conflicting, withoutArm(published({})), activeWithoutArm).problems.join("\n"),
+    ).toMatch(/aarch64-unknown-linux-gnu: Release .* states a digest other than/);
+    const missing = releaseAssetsOf(V, ORIGINAL);
+    delete missing[archiveName(V, LINUX_ARM)];
+    expect(
+      finalize(missing, withoutArm(published({})), activeWithoutArm).problems.join("\n"),
+    ).toMatch(/aarch64-unknown-linux-gnu: Release .*\.tar\.gz is missing/);
+  });
 
   it("derives the identity from the Release archives confirmed by the carriers", () => {
     const { identity, problems } = finalize(releaseAssetsOf(V, ORIGINAL), published({}));
@@ -749,18 +785,33 @@ describe("finalization recheck (finalize_only, #5037)", () => {
     );
   });
 
-  async function gate(builds) {
+  async function gate(builds, { suspendArm = false } = {}) {
     const dir = scratch("zfb-finalize-gate-");
     writeFileSync(join(dir, "admission.json"), JSON.stringify({ admitted: true }));
     // Every asset finalize-gate's inventory requires: hosted pairs plus Darwin inputs.
     const release = releaseAssetsOf(V, ORIGINAL);
     for (const name of expectedReleaseAssets(V).darwin) release[name] = Buffer.from(name);
     const github = fakeGitHub({ release, artifacts: [], runs: {} });
-    const gh = (args) =>
-      args[0] === "api" && args.some((a) => a.includes("/git/trees/"))
-        ? JSON.stringify({ tree: [{ path: "packages/zfb-slugify/package.json", type: "blob" }] })
-        : github.gh(args);
-    const hosted = published(builds);
+    const policy = JSON.stringify({ schema: "zfb-npm-publication-policy/v2", suspended: [ARM] });
+    const tree = [{ path: "packages/zfb-slugify/package.json", type: "blob" }];
+    if (suspendArm)
+      tree.push({
+        path: "release/npm-publication-policy.json",
+        type: "blob",
+        mode: "100644",
+        sha: "p".repeat(40),
+      });
+    const gh = (args) => {
+      if (args[0] === "api" && args.some((a) => a.includes("/git/trees/")))
+        return JSON.stringify({ tree });
+      if (args[0] === "api" && args.some((a) => a.includes("/git/blobs/")))
+        return JSON.stringify({
+          encoding: "base64",
+          content: Buffer.from(policy).toString("base64"),
+        });
+      return github.gh(args);
+    };
+    const hosted = suspendArm ? withoutArm(published(builds)) : published(builds);
     const others = [
       "@takazudo/zfb-darwin-arm64",
       "@takazudo/zfb-darwin-x64",
@@ -822,5 +873,14 @@ describe("finalization recheck (finalize_only, #5037)", () => {
     );
     expect(() => readFileSync(join(dir, "identity.json"))).toThrow();
     expect(() => readFileSync(join(dir, "expectations.tsv"))).toThrow();
+  });
+
+  it("finalize-gate clears a source whose policy suspends linux-arm64-gnu", async () => {
+    const { rc, out, dir, collectArgs } = await gate({}, { suspendArm: true });
+    expect(rc, out).toBe(0);
+    expect(collectArgs.packages).not.toContain(ARM);
+    expect(collectArgs.packages).toHaveLength(10);
+    const identity = JSON.parse(readFileSync(join(dir, "identity.json"), "utf8"));
+    expect(identity.targets[LINUX_ARM].carrier).toBe("suspended");
   });
 });

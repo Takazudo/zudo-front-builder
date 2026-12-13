@@ -123,10 +123,13 @@ export async function main(
     process.stderr.write(`finalize-gate: ${error.message}\n`);
     return 2;
   }
+  const activePackages = policyForRelease(opts["source-commit"], { gh, repo }).packages.map(
+    (p) => p.name,
+  );
   const npm = await collectStates({
     version,
     sourceCommit: opts["source-commit"],
-    packages: policyForRelease(opts["source-commit"], { gh, repo }).packages.map((p) => p.name),
+    packages: activePackages,
     verdict: admission,
     keepFiles: true,
     ...(request ? { request } : {}),
@@ -156,6 +159,7 @@ export async function main(
         version,
         sourceCommit: opts["source-commit"],
         registry: npm.packages,
+        activePackages,
         gh,
       });
     } catch (error) {
