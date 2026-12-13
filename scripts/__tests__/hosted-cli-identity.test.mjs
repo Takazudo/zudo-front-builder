@@ -1,0 +1,578 @@
+// scripts/release/hosted-cli-identity.mjs + hosted-cli-contract.mjs (#5037).
+// Real archives (system tar/zip) and real carrier tarballs; GitHub and the npm
+// registry are in-memory transports. Covers the complete / partial / absent
+// hosted asset sets and every fail-closed input class.
+import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { afterEach, describe, expect, it } from "vite-plus/test";
+import {
+  archiveName,
+  canonicalChecksum,
+  checksumName,
+  hostedCarrierProblems,
+  identityProblems,
+  parseChecksum,
+  readHostedArchive,
+  readSingleEntryZip,
+} from "../release/hosted-cli-contract.mjs";
+import {
+  IdentityRefused,
+  digestsInLog,
+  placeCarriers,
+  readIdentityDir,
+  resolveIdentity,
+  verifyRelease,
+  writeIdentityDir,
+} from "../release/hosted-cli-identity.mjs";
+import { collectStates } from "../release/npm-package-state.mjs";
+import { readNpmPayload } from "../release/npm-tarball-members.mjs";
+import { reconcile } from "../release/reconcile-release-assets.mjs";
+import { makeTarGz } from "./helpers/darwin-fixture.mjs";
+import {
+  REPO,
+  TARGETS,
+  cleanupScratch,
+  fakeGitHub,
+  fakeRegistry,
+  hostedBuild,
+  makeArchive,
+  originalRun,
+  releaseAssetsOf,
+  scratch,
+  sha256,
+  writeFresh,
+} from "./helpers/hosted-cli-fixture.mjs";
+
+const V = "9.0.0";
+const TAG = "v9.0.0";
+const SOURCE = "782d6542e701c6b4df1b721d1887cc2c3d058bf7";
+const LINUX_X64 = "x86_64-unknown-linux-gnu";
+const LINUX_ARM = "aarch64-unknown-linux-gnu";
+const WIN = "x86_64-pc-windows-msvc";
+const CARRIER = {
+  [LINUX_X64]: "@takazudo/zfb-linux-x64-gnu",
+  [LINUX_ARM]: "@takazudo/zfb-linux-arm64-gnu",
+  [WIN]: "@takazudo/zfb-win32-x64-msvc",
+};
+const BIN = { [LINUX_X64]: "zfb", [LINUX_ARM]: "zfb", [WIN]: "zfb.exe" };
+
+afterEach(cleanupScratch);
+
+const ORIGINAL = hostedBuild(V, "original");
+const REBUILT = hostedBuild(V, "rebuilt");
+
+function carrierTarball(target, build, { gitHead = SOURCE } = {}) {
+  return makeTarGz([
+    {
+      name: "package/package.json",
+      data: Buffer.from(JSON.stringify({ name: CARRIER[target], version: V, gitHead })),
+      mode: 0o644,
+    },
+    { name: `package/${BIN[target]}`, data: build[target].binary, mode: 0o755 },
+    { name: "package/zfb-css.node", data: build[target].addon, mode: 0o644 },
+  ]);
+}
+
+/** Registry holding the given hosted carriers (target → build). */
+function registryWith(published) {
+  const packages = {};
+  for (const [target, build] of Object.entries(published)) {
+    packages[CARRIER[target]] = {
+      version: V,
+      gitHead: SOURCE,
+      tarball: carrierTarball(target, build),
+    };
+  }
+  return fakeRegistry(packages);
+}
+
+async function resolveWith({ state, registry = registryWith({}), fresh = REBUILT, tag = TAG }) {
+  const github = fakeGitHub({ artifacts: [], runs: {}, ...state });
+  const run = () =>
+    resolveIdentity({
+      version: V,
+      sourceCommit: SOURCE,
+      tag,
+      repo: REPO,
+      freshDir: writeFresh(V, fresh),
+      run: { id: "48885380823", attempt: 1 },
+      gh: github.gh,
+      registryOptions: {
+        request: registry.request,
+        registry: "http://registry.invalid",
+        absentReads: 1,
+        delayMs: 0,
+      },
+    });
+  return { github, run };
+}
+
+async function refused(promise) {
+  try {
+    await promise;
+  } catch (error) {
+    expect(error).toBeInstanceOf(IdentityRefused);
+    return error.problems.join("\n");
+  }
+  throw new Error("expected the resolver to refuse");
+}
+
+/** An originals artifact of an earlier release.yml run, written by the real writer. */
+async function originalsArtifact(build, { runId = "48784984779", id = 7001 } = {}) {
+  const { identity, files } = await resolveIdentity({
+    version: V,
+    sourceCommit: SOURCE,
+    tag: null,
+    repo: REPO,
+    freshDir: writeFresh(V, build),
+    run: { id: runId, attempt: 1 },
+  });
+  const dir = scratch("zfb-hosted-artifact-");
+  writeIdentityDir(dir, identity, files);
+  return { id, run: runId, expired: false, dir };
+}
+
+describe("hosted-cli-contract readers (real tar/zip bytes)", () => {
+  it("reads the one root binary from release.yml-shaped archives", () => {
+    for (const target of TARGETS) {
+      expect(
+        readHostedArchive(ORIGINAL[target].archive, target).equals(ORIGINAL[target].binary),
+      ).toBe(true);
+    }
+  });
+
+  it("writes .sha256 bytes exactly like the build job (newline on Unix, none on Windows)", () => {
+    expect(canonicalChecksum(V, LINUX_X64, "a".repeat(64)).toString()).toBe(
+      `${"a".repeat(64)}  zfb-9.0.0-x86_64-unknown-linux-gnu.tar.gz\n`,
+    );
+    expect(canonicalChecksum(V, WIN, "b".repeat(64)).toString()).toBe(
+      `${"b".repeat(64)}  zfb-9.0.0-x86_64-pc-windows-msvc.zip`,
+    );
+    expect(() => parseChecksum("deadbeef  x", "x")).toThrow(/GNU/);
+    expect(() => parseChecksum(`${"a".repeat(64)}  other.zip`, "x.zip")).toThrow(/names other.zip/);
+  });
+
+  it("rejects corrupt or non-contract archives", () => {
+    const twoEntries = makeTarGz([
+      { name: "zfb", data: Buffer.from("x"), mode: 0o755 },
+      { name: "extra", data: Buffer.from("y"), mode: 0o644 },
+    ]);
+    expect(() => readHostedArchive(twoEntries, LINUX_X64)).toThrow(/exactly one root zfb/);
+    const notExecutable = makeTarGz([{ name: "zfb", data: Buffer.from("x"), mode: 0o644 }]);
+    expect(() => readHostedArchive(notExecutable, LINUX_X64)).toThrow(/mode 644/);
+    const zip = ORIGINAL[WIN].archive;
+    expect(() => readHostedArchive(zip.subarray(0, zip.length - 30), WIN)).toThrow(/zip/);
+    const flipped = Buffer.from(zip);
+    flipped[40] ^= 0xff;
+    expect(() => readHostedArchive(flipped, WIN)).toThrow();
+    expect(() => readSingleEntryZip(zip, "zfb")).toThrow(/expected zfb/);
+    const gz = ORIGINAL[LINUX_X64].archive;
+    expect(() => readHostedArchive(gz.subarray(0, gz.length / 2), LINUX_X64)).toThrow();
+  });
+
+  it("finds only `<sha256>  <archive>` lines in a build job log", () => {
+    const log = [
+      '﻿2026-12-11T13:19:46.1Z \u001b[36;1mecho "--- checksum file contents ---"\u001b[0m',
+      `2026-12-11T13:19:46.2Z ${"c".repeat(64)}  zfb-9.0.0-x86_64-pc-windows-msvc.zip`,
+      `2026-12-11T13:19:46.3Z ${"d".repeat(64)}  zfb-9.0.0-x86_64-unknown-linux-gnu.tar.gz`,
+      `${"e".repeat(64)}  zfb-9.0.0-x86_64-pc-windows-msvc.zip`,
+    ].join("\r\n");
+    expect(digestsInLog(log, "zfb-9.0.0-x86_64-pc-windows-msvc.zip")).toEqual(["c".repeat(64)]);
+  });
+});
+
+describe("absent hosted asset set (normal first publication)", () => {
+  it("uses this run's build and never searches for originals", async () => {
+    const { github, run } = await resolveWith({ state: { release: {} }, fresh: ORIGINAL });
+    const { identity } = await run();
+    for (const target of TARGETS) {
+      const row = identity.targets[target];
+      expect(row.state).toBe("first-publication");
+      expect(row.archive.sha256).toBe(sha256(ORIGINAL[target].archive));
+      expect(row.addon).toEqual({ sha256: sha256(ORIGINAL[target].addon), source: "this-run" });
+      expect(row.evidence).toEqual([{ kind: "this-run" }]);
+    }
+    const apiPaths = github.calls
+      .filter((c) => c[0] === "api")
+      .flat()
+      .join(" ");
+    expect(apiPaths).not.toMatch(/artifacts\?name|workflows\/release\.yml\/runs/);
+    expect(identityProblems(identity, { version: V, sourceCommit: SOURCE })).toEqual([]);
+  });
+
+  it("refuses a fresh archive whose binary is not the uploaded binary artifact", async () => {
+    const mixed = { ...ORIGINAL, [WIN]: { ...ORIGINAL[WIN], binary: REBUILT[WIN].binary } };
+    const { run } = await resolveWith({ state: { release: {} }, fresh: mixed });
+    expect(await refused(run())).toMatch(
+      /x86_64-pc-windows-msvc: this run's archive binary differs/,
+    );
+  });
+});
+
+describe("complete hosted asset set: the v9.0.0 incident (4 carriers present, rebuilt bytes)", () => {
+  const incident = () => ({
+    state: { release: releaseAssetsOf(V, ORIGINAL), runs: originalRun(V, SOURCE, ORIGINAL) },
+    registry: registryWith({ [LINUX_X64]: ORIGINAL, [LINUX_ARM]: ORIGINAL }),
+  });
+
+  it("reuses the original Release bytes, never the rebuild", async () => {
+    const { run } = await resolveWith(incident());
+    const { identity, files } = await run();
+    for (const target of TARGETS) {
+      const row = identity.targets[target];
+      expect([target, row.state, row.archive.source]).toEqual([
+        target,
+        "reuse-original",
+        "release",
+      ]);
+      expect(row.archive.sha256).toBe(sha256(ORIGINAL[target].archive));
+      expect(row.binary.sha256).toBe(sha256(ORIGINAL[target].binary));
+      expect(row.archive.sha256).not.toBe(sha256(REBUILT[target].archive));
+      expect(files[target].checksum.equals(ORIGINAL[target].checksum)).toBe(true);
+    }
+    // Linux: published carrier + log; Windows (never published): log only.
+    const kinds = (t) => [...new Set(identity.targets[t].evidence.map((e) => e.kind))].sort();
+    expect(kinds(LINUX_X64)).toEqual(["build-log", "registry-carrier"]);
+    expect(kinds(WIN)).toEqual(["build-log"]);
+    // Copied re-run jobs are distinct jobs with the same digest.
+    expect(identity.targets[WIN].evidence).toHaveLength(2);
+    expect(identity.targets[LINUX_X64].addon).toEqual({
+      sha256: sha256(ORIGINAL[LINUX_X64].addon),
+      source: "registry",
+    });
+    // The Windows addon was never published or recorded: this run's build.
+    expect(identity.targets[WIN].addon).toEqual({
+      sha256: sha256(REBUILT[WIN].addon),
+      source: "this-run",
+    });
+  });
+
+  it("reconciles with zero uploads and zero replacements", async () => {
+    const { github, run } = await resolveWith(incident());
+    const { identity, files } = await run();
+    const out = scratch("zfb-hosted-out-");
+    writeIdentityDir(out, identity, files);
+    const result = reconcile({
+      tag: TAG,
+      dir: join(out, "release"),
+      repo: REPO,
+      gh: github.gh,
+      log: () => {},
+    });
+    expect(result.ok).toBe(true);
+    expect(result.decisions.map((d) => d.action)).toEqual(Array(6).fill("skip"));
+    expect(github.uploads).toEqual([]);
+    expect(verifyRelease({ identity, tag: TAG, repo: REPO, gh: github.gh })).toEqual([]);
+  });
+
+  it("the old path (rebuilt bytes) is what reconcile refuses", () => {
+    const github = fakeGitHub({ release: releaseAssetsOf(V, ORIGINAL), artifacts: [], runs: {} });
+    const dir = writeFresh(V, REBUILT);
+    const result = reconcile({
+      tag: TAG,
+      dir: join(dir, "archives"),
+      repo: REPO,
+      gh: github.gh,
+      log: () => {},
+    });
+    expect(result.ok).toBe(false);
+    expect(result.problems).toHaveLength(6);
+    expect(github.uploads).toEqual([]);
+  });
+
+  it("refuses when no independent evidence exists (only the Release pair)", async () => {
+    const { run } = await resolveWith({
+      state: {
+        release: releaseAssetsOf(V, ORIGINAL),
+        failLogs: true,
+        runs: originalRun(V, SOURCE, ORIGINAL),
+      },
+    });
+    const text = await refused(run());
+    for (const target of TARGETS)
+      expect(text).toContain(`${target}: Release ${archiveName(V, target)}`);
+    expect(text).toMatch(/no independent evidence/);
+  });
+
+  it("refuses a log from a run of another source commit", async () => {
+    const { run } = await resolveWith({
+      state: {
+        release: releaseAssetsOf(V, ORIGINAL),
+        runs: originalRun(V, "f".repeat(40), ORIGINAL),
+      },
+    });
+    expect(await refused(run())).toMatch(/no independent evidence/);
+  });
+
+  it("refuses a Release archive replaced by rebuilt bytes (with a matching .sha256)", async () => {
+    const release = { ...releaseAssetsOf(V, ORIGINAL), ...releaseAssetsOf(V, REBUILT, [WIN]) };
+    const { run } = await resolveWith({
+      state: { release, runs: originalRun(V, SOURCE, ORIGINAL) },
+    });
+    const text = await refused(run());
+    expect(text).toMatch(new RegExp(`${WIN}: Release .* no independent evidence`));
+    expect(text).not.toContain(LINUX_X64);
+  });
+
+  it("refuses when a published carrier and the Release archive diverge", async () => {
+    const { run } = await resolveWith({
+      ...incident(),
+      registry: registryWith({ [LINUX_X64]: REBUILT, [LINUX_ARM]: ORIGINAL }),
+    });
+    expect(await refused(run())).toMatch(/x86_64-unknown-linux-gnu: published .* have diverged/);
+  });
+
+  it("refuses a corrupt Release archive", async () => {
+    const release = releaseAssetsOf(V, ORIGINAL);
+    const name = archiveName(V, LINUX_ARM);
+    release[name] = release[name].subarray(0, 100);
+    const { run } = await resolveWith({
+      state: { release, runs: originalRun(V, SOURCE, ORIGINAL) },
+    });
+    expect(await refused(run())).toMatch(/aarch64-unknown-linux-gnu: Release .* is corrupt/);
+  });
+
+  it("refuses a .sha256 that states a conflicting digest", async () => {
+    const release = releaseAssetsOf(V, ORIGINAL);
+    release[checksumName(V, WIN)] = canonicalChecksum(V, WIN, "0".repeat(64));
+    const { run } = await resolveWith({
+      state: { release, runs: originalRun(V, SOURCE, ORIGINAL) },
+    });
+    expect(await refused(run())).toMatch(/states a digest other than the Release archive's/);
+  });
+
+  it("refuses bytes that differ from the Release API digest", async () => {
+    const name = archiveName(V, WIN);
+    const { run } = await resolveWith({
+      state: {
+        release: releaseAssetsOf(V, ORIGINAL),
+        runs: originalRun(V, SOURCE, ORIGINAL),
+        digestOverride: { [name]: `sha256:${"1".repeat(64)}` },
+      },
+    });
+    expect(await refused(run())).toMatch(/differs from the Release API digest/);
+  });
+
+  it("refuses when a hosted carrier is still processing or unreadable", async () => {
+    const registry = registryWith({});
+    const failing = {
+      ...registry,
+      request: async () => ({ status: 503, body: Buffer.from("down") }),
+    };
+    const { run } = await resolveWith({ ...incident(), registry: failing });
+    expect(await refused(run())).toMatch(/is uncertain/);
+  });
+});
+
+describe("partially present hosted asset sets", () => {
+  it("reuses a lone Release archive, generates its checksum, builds the rest fresh", async () => {
+    const release = { [archiveName(V, LINUX_X64)]: ORIGINAL[LINUX_X64].archive };
+    const { github, run } = await resolveWith({
+      state: { release, runs: originalRun(V, SOURCE, ORIGINAL) },
+    });
+    const { identity, files } = await run();
+    expect(identity.targets[LINUX_X64]).toMatchObject({
+      state: "reuse-original",
+      checksum: { source: "generated" },
+    });
+    expect(files[LINUX_X64].checksum.equals(ORIGINAL[LINUX_X64].checksum)).toBe(true);
+    expect(identity.targets[WIN].state).toBe("first-publication");
+    const out = scratch("zfb-hosted-out-");
+    writeIdentityDir(out, identity, files);
+    const result = reconcile({
+      tag: TAG,
+      dir: join(out, "release"),
+      repo: REPO,
+      gh: github.gh,
+      log: () => {},
+    });
+    expect(result.ok).toBe(true);
+    expect(github.uploads.sort()).toEqual(
+      [
+        checksumName(V, LINUX_X64),
+        archiveName(V, LINUX_ARM),
+        checksumName(V, LINUX_ARM),
+        archiveName(V, WIN),
+        checksumName(V, WIN),
+      ].sort(),
+    );
+  });
+
+  it("refuses an orphan .sha256 without an originals artifact", async () => {
+    const release = { [checksumName(V, WIN)]: ORIGINAL[WIN].checksum };
+    const { run } = await resolveWith({ state: { release } });
+    expect(await refused(run())).toMatch(/Release has .*\.sha256 but not .*no originals artifact/);
+  });
+
+  it("takes a missing archive from the originals artifact when the carrier is published", async () => {
+    const artifact = await originalsArtifact(ORIGINAL);
+    const { github, run } = await resolveWith({
+      state: {
+        release: {},
+        artifacts: [artifact],
+        runs: { [artifact.run]: { path: ".github/workflows/release.yml", head_sha: SOURCE } },
+      },
+      registry: registryWith({ [LINUX_X64]: ORIGINAL }),
+    });
+    const { identity, files } = await run();
+    expect(identity.targets[LINUX_X64]).toMatchObject({
+      state: "reuse-original",
+      archive: { source: "original-artifact", sha256: sha256(ORIGINAL[LINUX_X64].archive) },
+      addon: { source: "registry" },
+    });
+    expect(identity.targets[WIN].state).toBe("first-publication");
+    const out = scratch("zfb-hosted-out-");
+    writeIdentityDir(out, identity, files);
+    reconcile({ tag: TAG, dir: join(out, "release"), repo: REPO, gh: github.gh, log: () => {} });
+    expect(github.uploads).toContain(archiveName(V, LINUX_X64));
+  });
+
+  it("uses the original run's CSS addon for a never-published carrier", async () => {
+    const artifact = await originalsArtifact(ORIGINAL);
+    const { run } = await resolveWith({
+      state: {
+        release: releaseAssetsOf(V, ORIGINAL),
+        artifacts: [artifact],
+        runs: { [artifact.run]: { path: ".github/workflows/release.yml", head_sha: SOURCE } },
+        failLogs: true,
+      },
+    });
+    const { identity } = await run();
+    expect(identity.targets[WIN].addon).toEqual({
+      sha256: sha256(ORIGINAL[WIN].addon),
+      source: "original-artifact",
+    });
+    expect(identity.targets[WIN].evidence.map((e) => e.kind)).toEqual(["original-artifact"]);
+  });
+
+  it("refuses a corrupt originals artifact", async () => {
+    const artifact = await originalsArtifact(ORIGINAL);
+    writeFileSync(join(artifact.dir, "release", archiveName(V, WIN)), REBUILT[WIN].archive);
+    const { run } = await resolveWith({
+      state: {
+        release: releaseAssetsOf(V, ORIGINAL),
+        artifacts: [artifact],
+        runs: { [artifact.run]: { path: ".github/workflows/release.yml", head_sha: SOURCE } },
+      },
+    });
+    expect(await refused(run())).toMatch(/originals artifact 7001 .* is corrupt/);
+  });
+
+  it("ignores an artifact from a workflow other than release.yml", async () => {
+    const artifact = await originalsArtifact(ORIGINAL);
+    const { run } = await resolveWith({
+      state: {
+        release: releaseAssetsOf(V, ORIGINAL),
+        artifacts: [artifact],
+        runs: { [artifact.run]: { path: ".github/workflows/other.yml", head_sha: SOURCE } },
+        failLogs: true,
+      },
+    });
+    expect(await refused(run())).toMatch(/no independent evidence/);
+  });
+});
+
+describe("identity consumers", () => {
+  async function identityDir() {
+    const { identity, files } = await resolveIdentity({
+      version: V,
+      sourceCommit: SOURCE,
+      tag: null,
+      repo: REPO,
+      freshDir: writeFresh(V, ORIGINAL),
+    });
+    const dir = scratch("zfb-hosted-out-");
+    writeIdentityDir(dir, identity, files);
+    return { dir, identity };
+  }
+
+  function packageTree() {
+    const root = scratch("zfb-hosted-tree-");
+    for (const target of TARGETS) {
+      const dir = join(root, `packages/${CARRIER[target].replace("@takazudo/", "")}`);
+      mkdirSync(dir, { recursive: true });
+      writeFileSync(
+        join(dir, "package.json"),
+        JSON.stringify({ name: CARRIER[target], version: V }),
+      );
+    }
+    return root;
+  }
+
+  it("places binaries extracted from the archive (0755 on Unix) and the addon", async () => {
+    const { dir } = await identityDir();
+    const root = packageTree();
+    placeCarriers({ dir, packagesRoot: root, css: true });
+    const linux = join(root, "packages/zfb-linux-x64-gnu/zfb");
+    expect(readFileSync(linux).equals(ORIGINAL[LINUX_X64].binary)).toBe(true);
+    expect(statSync(linux).mode & 0o777).toBe(0o755);
+    expect(
+      readFileSync(join(root, "packages/zfb-win32-x64-msvc/zfb.exe")).equals(ORIGINAL[WIN].binary),
+    ).toBe(true);
+    expect(
+      readFileSync(join(root, "packages/zfb-win32-x64-msvc/zfb-css.node")).equals(
+        ORIGINAL[WIN].addon,
+      ),
+    ).toBe(true);
+  });
+
+  it("refuses a tampered identity directory before placing anything", async () => {
+    const { dir } = await identityDir();
+    writeFileSync(join(dir, "release", archiveName(V, WIN)), makeArchive(WIN, REBUILT[WIN].binary));
+    const root = packageTree();
+    expect(() => placeCarriers({ dir, packagesRoot: root, css: true })).toThrow(
+      /differs from the identity/,
+    );
+    expect(() => readFileSync(join(root, "packages/zfb-linux-x64-gnu/zfb"))).toThrow();
+  });
+
+  it("refuses an identity for another source commit", async () => {
+    const { dir } = await identityDir();
+    expect(() => readIdentityDir(dir, { version: V, sourceCommit: "f".repeat(40) })).toThrow(
+      /source .* is not/,
+    );
+  });
+
+  it("verify-release reports a Release asset that no longer matches", async () => {
+    const { identity } = await identityDir();
+    const github = fakeGitHub({ release: releaseAssetsOf(V, ORIGINAL), artifacts: [], runs: {} });
+    expect(verifyRelease({ identity, tag: TAG, repo: REPO, gh: github.gh })).toEqual([]);
+    const replaced = fakeGitHub({
+      release: { ...releaseAssetsOf(V, ORIGINAL), ...releaseAssetsOf(V, REBUILT, [WIN]) },
+      apiDigests: false,
+      artifacts: [],
+      runs: {},
+    });
+    const problems = verifyRelease({ identity, tag: TAG, repo: REPO, gh: replaced.gh });
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(/zfb-9.0.0-x86_64-pc-windows-msvc.zip: Release sha256/);
+  });
+
+  it("carrier digest check: matching, rebuilt binary, foreign addon", async () => {
+    const { identity } = await identityDir();
+    const files = (build) => readNpmPayload(carrierTarball(WIN, build));
+    expect(hostedCarrierProblems(files(ORIGINAL), identity, WIN)).toEqual([]);
+    expect(hostedCarrierProblems(files(REBUILT), identity, WIN).join("\n")).toMatch(
+      /zfb\.exe sha256 .* != hosted identity/,
+    );
+  });
+
+  it("npm-package-state: a published carrier that differs from the identity is present-unverified", async () => {
+    const { identity } = await identityDir();
+    const registry = registryWith({ [LINUX_X64]: REBUILT, [WIN]: ORIGINAL });
+    const report = await collectStates({
+      version: V,
+      sourceCommit: SOURCE,
+      hostedIdentity: identity,
+      packages: [CARRIER[LINUX_X64], CARRIER[WIN]],
+      request: registry.request,
+      registry: "http://registry.invalid",
+      absentReads: 1,
+      delayMs: 0,
+    });
+    const [linux, win] = report.packages;
+    expect(linux.state).toBe("present-unverified");
+    expect(linux.detail).toMatch(/!= hosted identity/);
+    expect(win).toMatchObject({ state: "present-verified", method: "gitHead+hosted-identity" });
+  });
+});

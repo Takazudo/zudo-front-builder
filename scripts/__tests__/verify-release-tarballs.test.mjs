@@ -2,9 +2,16 @@
 // re-inspection of the pack job's tarballs (#4690). Every attack below keeps
 // manifest.json self-consistent (integrity recomputed), as a compromised pack
 // job could; only the content checks against publish's own inputs catch it.
+import { createHash } from "node:crypto";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
+import {
+  HOSTED_IDENTITY_SCHEMA,
+  HOSTED_TARGETS,
+  archiveName,
+  checksumName,
+} from "../release/hosted-cli-contract.mjs";
 import * as npmTarball from "../release/npm-tarball-members.mjs";
 import { main, verifyTarballs } from "../release/verify-release-tarballs.mjs";
 import { cleanupTmp, tmp } from "./helpers/darwin-fixture.mjs";
@@ -170,6 +177,56 @@ describe("verify-release-tarballs", () => {
       "packages/zfb-linux-x64-gnu";
     writeFileSync(manifestPath, JSON.stringify(manifest));
     expect(verify(set).join("\n")).toContain("does not belong to this package");
+  });
+
+  // #5037: hosted carriers are re-checked against the hosted CLI identity.
+  const identityFor = (set) => {
+    const manifest = JSON.parse(readFileSync(join(set.out, "manifest.json"), "utf8"));
+    const targets = {};
+    for (const [target, spec] of Object.entries(HOSTED_TARGETS)) {
+      const row = manifest.packages.find((p) => p.name === spec.name);
+      const files = npmTarball.readNpmPayload(readFileSync(join(set.out, row.file)));
+      const digest = (bytes) => createHash("sha256").update(bytes).digest("hex");
+      targets[target] = {
+        archive: { name: archiveName(V, target), sha256: "a".repeat(64) },
+        checksum: { name: checksumName(V, target), sha256: "b".repeat(64) },
+        binary: { name: spec.binary, sha256: digest(files.get(spec.binary).data) },
+        addon: { sha256: digest(files.get("zfb-css.node").data) },
+      };
+    }
+    return { schema: HOSTED_IDENTITY_SCHEMA, version: V, source_commit: set.sourceCommit, targets };
+  };
+
+  it("accepts hosted carriers that equal the hosted identity", () => {
+    const set = fresh();
+    expect(
+      verify(set, { hostedIdentity: identityFor(set), sourceCommit: set.sourceCommit }),
+    ).toEqual([]);
+  });
+
+  it("rejects a hosted carrier whose binary or addon is not the hosted identity's", () => {
+    const set = fresh();
+    const identity = identityFor(set);
+    replaceTarball(set.out, "@takazudo/zfb-win32-x64-msvc", [
+      pkgJson({ name: "@takazudo/zfb-win32-x64-msvc", version: V }),
+      { name: "package/zfb.exe", data: Buffer.from("rebuilt binary"), mode: 0o644 },
+      { name: "package/zfb-css.node", data: Buffer.from("rebuilt addon"), mode: 0o644 },
+    ]);
+    const text = verify(set, { hostedIdentity: identity, sourceCommit: set.sourceCommit }).join(
+      "\n",
+    );
+    expect(text).toMatch(/zfb-win32-x64-msvc: package\/zfb\.exe sha256 .* != hosted identity/);
+    expect(text).toMatch(/zfb-win32-x64-msvc: package\/zfb-css\.node sha256 .* != hosted identity/);
+  });
+
+  it("rejects a hosted identity for another source or version", () => {
+    const set = fresh();
+    const identity = { ...identityFor(set), source_commit: "f".repeat(40), version: "0.0.1" };
+    const text = verify(set, { hostedIdentity: identity, sourceCommit: set.sourceCommit }).join(
+      "\n",
+    );
+    expect(text).toContain("hosted identity is for 0.0.1, not");
+    expect(text).toContain(`hosted identity source ${"f".repeat(40)} is not ${set.sourceCommit}`);
   });
 
   it("requires an admitted verdict for Darwin carriers", () => {

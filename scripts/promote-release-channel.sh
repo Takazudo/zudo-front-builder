@@ -22,6 +22,8 @@
 #   ZFB_RELEASE_SOURCE_COMMIT    40-hex release source commit.
 #   ZFB_DARWIN_ADMISSION_VERDICT optional admission verdict JSON for the
 #                                Darwin carriers' identity check.
+#   ZFB_HOSTED_CLI_IDENTITY      optional hosted CLI identity JSON for the
+#                                hosted carriers' identity check (#5037).
 #   ZFB_NPM_PACKAGE_STATE_NODE   node binary for npm-package-state.mjs (tests).
 #   ZFB_PROMOTION_TARBALL_WAIT_MS shared budget (ms) the gate waits for tarballs
 #                                that still answer HTTP 404 (default 1200000).
@@ -70,6 +72,9 @@ echo "== Channel promotion gate: every package present-verified for ${VERSION} @
 STATE_ARGS=(--version "$VERSION" --source-commit "$ZFB_RELEASE_SOURCE_COMMIT" --require-all-verified --tsv)
 if [[ -n "${ZFB_DARWIN_ADMISSION_VERDICT:-}" ]]; then
   STATE_ARGS+=(--admission "$ZFB_DARWIN_ADMISSION_VERDICT")
+fi
+if [[ -n "${ZFB_HOSTED_CLI_IDENTITY:-}" ]]; then
+  STATE_ARGS+=(--hosted-identity "$ZFB_HOSTED_CLI_IDENTITY")
 fi
 STATE_RC=0
 STATES="$(ZFB_NPM_STATE_TARBALL_WAIT_MS="$PROMOTION_TARBALL_WAIT_MS" "${ZFB_NPM_PACKAGE_STATE_NODE:-node}" "${SCRIPT_DIR}/release/npm-package-state.mjs" "${STATE_ARGS[@]}")" || STATE_RC=$?

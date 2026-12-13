@@ -24,6 +24,8 @@ const EXPECTED_PERMISSIONS = {
   "admit-darwin": { contents: "read" },
   build: { contents: "read" },
   "build-wasm-md": { contents: "read" },
+  // actions: read — earlier runs' originals artifacts, build-job logs, receipts (#5037).
+  "hosted-identity": { contents: "read", actions: "read" },
   "release-assets": { contents: "write" },
   pack: { contents: "read" },
   // actions: read — receipt lookup (publish-receipts.mjs, #4716).
@@ -337,6 +339,90 @@ describe("release.yml structure", () => {
         "is_finalize",
       ]),
     );
+  });
+});
+
+describe("hosted CLI identity wiring (#5037)", () => {
+  const job = jobs["hosted-identity"];
+  const stepNamed = (jobName, name) => jobs[jobName].steps.find((s) => s.name === name);
+  const usesArtifact = (jobName, pattern) =>
+    jobs[jobName].steps.some(
+      (s) =>
+        String(s.uses ?? "").startsWith("actions/download-artifact") &&
+        (s.with?.pattern === pattern || s.with?.name === pattern),
+    );
+
+  it("resolves the identity after the builds, read-only, outside finalize", () => {
+    expect(job.needs).toEqual(expect.arrayContaining(["build", "release-context"]));
+    expect(job.if).toContain("is_finalize != 'true'");
+    expect(job.permissions["id-token"]).toBeUndefined();
+    expect(job.permissions.contents).toBe("read");
+    const resolve = job.steps.find((s) => s.name === "Resolve hosted CLI identity");
+    expect(resolve.run).toContain("hosted-cli-identity.mjs resolve");
+    expect(resolve.run).toContain('--source-commit "$SOURCE_COMMIT"');
+    expect(resolve.run).toContain('--tag "$RELEASE_TAG"');
+    expect(resolve.run).not.toMatch(/gh release upload|reconcile-release-assets|npm publish/);
+  });
+
+  it("keeps the originals and identity artifacts for the 90-day recovery window", () => {
+    const uploads = job.steps.filter((s) =>
+      String(s.uses ?? "").startsWith("actions/upload-artifact"),
+    );
+    expect(uploads.map((s) => s.with.name).sort()).toEqual([
+      "hosted-cli-identity",
+      "hosted-cli-originals",
+    ]);
+    for (const upload of uploads) {
+      expect(String(upload.with["retention-days"])).toBe(
+        "${{ needs.release-context.outputs.release_tag != '' && 90 || 1 }}",
+      );
+    }
+  });
+
+  it("reconciles the Release only from the verified identity bytes", () => {
+    expect(jobs["release-assets"].needs).toContain("hosted-identity");
+    expect(usesArtifact("release-assets", "archive-*")).toBe(false);
+    expect(usesArtifact("release-assets", "hosted-cli-originals")).toBe(true);
+    const collect = stepNamed("release-assets", "Verify hosted identity files and collect assets");
+    expect(collect.run).toContain("hosted-cli-identity.mjs verify-dir");
+    expect(collect.run).toContain('cp -R "$RUNNER_TEMP/hosted-cli/release" release-assets');
+    const names = jobs["release-assets"].steps.map((s) => s.name);
+    expect(names.indexOf("Verify Release hosted assets equal the hosted identity")).toBeGreaterThan(
+      names.indexOf("Upload archives and checksums to GitHub Release"),
+    );
+  });
+
+  it("places hosted carriers only from the identity and checks the pack against it", () => {
+    expect(jobs.pack.needs).toContain("hosted-identity");
+    expect(usesArtifact("pack", "binary-*")).toBe(false);
+    const place = stepNamed("pack", "Place hosted CLI identity binaries in platform packages");
+    expect(place.run).toContain("hosted-cli-identity.mjs place");
+    const placing = steps.filter(({ step }) =>
+      /packages\/zfb-(linux|win32)-|binary-(x86_64|aarch64)/.test(String(step.run ?? "")),
+    );
+    expect(placing.map(label)).toEqual([]);
+    expect(stepNamed("pack", "Pack npm tarballs").run).toContain(
+      '--hosted-identity "$RUNNER_TEMP/hosted-cli/identity.json"',
+    );
+  });
+
+  it("re-verifies the Release and every carrier against the identity in the publish job", () => {
+    expect(jobs.publish.needs).toContain("hosted-identity");
+    expect(usesArtifact("publish", "hosted-cli-identity")).toBe(true);
+    const names = jobs.publish.steps.map((s) => s.name);
+    const verify = names.indexOf("Verify Release hosted assets equal the hosted identity");
+    expect(verify).toBeGreaterThan(-1);
+    expect(verify).toBeLessThan(names.indexOf("Publish to npm"));
+    for (const name of [
+      "Publish to npm",
+      "Publish to npm (recovery — no provenance)",
+      "Promote channel dist-tag (all packages verified)",
+    ]) {
+      expect([name, stepNamed("publish", name).env.ZFB_HOSTED_CLI_IDENTITY]).toEqual([
+        name,
+        "${{ runner.temp }}/hosted-cli-identity/identity.json",
+      ]);
+    }
   });
 });
 
