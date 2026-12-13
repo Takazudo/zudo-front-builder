@@ -364,17 +364,17 @@ function jobLog(gh, repo, jobId) {
 
 /** The commits a job's actions/checkout steps checked out, from its log. */
 export function checkoutsInLog(text) {
+  // Every `git checkout --progress --force` line counts, echoed command or not.
+  // Its target is returned verbatim: anything but a bare 40-hex SHA (a branch,
+  // tag or `-B` form) can never equal the source and so fails the proof.
   const found = new Set();
   for (const raw of String(text)
     .replace(/^\uFEFF/, "")
     .split(/\r?\n/)) {
     // eslint-disable-next-line no-control-regex
     const line = raw.replace(/\u001b\[[0-9;]*m/g, "");
-    const match =
-      /^\d{4}-\d\d-\d\dT[\d:.]+Z \[command\].*\bgit(?:\.exe)?"? checkout --progress --force ([0-9a-f]{40})$/.exec(
-        line,
-      );
-    if (match) found.add(match[1]);
+    const match = /\bgit(?:\.exe)?"?\s+checkout\s+--progress\s+--force\s+(.*?)\s*$/.exec(line);
+    if (match) found.add(/^[0-9a-f]{40}$/.test(match[1]) ? match[1] : `unproven:${match[1]}`);
   }
   return [...found];
 }

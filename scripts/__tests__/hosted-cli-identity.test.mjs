@@ -651,13 +651,33 @@ describe("build-job log evidence is bound to the release and to the source check
     expect(await refused(run())).toMatch(/no independent evidence/);
   });
 
-  it("parses the checkout command echo in Linux and Windows logs", () => {
+  it("parses every checkout line; only a bare SHA can prove the source", () => {
     const log = [
       `2026-12-11T22:04:53.2669367Z [command]"C:\\Program Files\\Git\\bin\\git.exe" checkout --progress --force ${SOURCE}`,
       `2026-12-11T13:05:01.1Z [command]/usr/bin/git checkout --progress --force ${CONTROL}`,
       `2026-12-11T13:05:02.1Z git checkout --progress --force ${"d".repeat(40)}`,
+      "2026-12-11T13:05:03.1Z [command]/usr/bin/git checkout --progress --force -B main refs/remotes/origin/main",
+      "2026-12-11T13:05:04.1Z [command]/usr/bin/git checkout --progress --force refs/tags/v9.0.0",
     ].join("\r\n");
-    expect(checkoutsInLog(log)).toEqual([SOURCE, CONTROL]);
+    expect(checkoutsInLog(log)).toEqual([
+      SOURCE,
+      CONTROL,
+      "d".repeat(40),
+      "unproven:-B main refs/remotes/origin/main",
+      "unproven:refs/tags/v9.0.0",
+    ]);
+  });
+
+  it.each([
+    ["a -B branch checkout", "-B main refs/remotes/origin/main"],
+    ["a tag ref checkout", "refs/tags/v9.0.0"],
+    ["the source SHA plus a branch", `${SOURCE} extra`],
+  ])("a log that also has %s does not prove the source", async (_label, target) => {
+    const runs = originalRun(V, SOURCE, ORIGINAL, { id: "50005", attempts: 1, run: MAIN_RECOVERY });
+    for (const job of runs["50005"].jobs[1])
+      job.log += `2026-12-11T13:20:00.1Z [command]/usr/bin/git checkout --progress --force ${target}\n`;
+    const { run } = await withRun(runs);
+    expect(await refused(run())).toMatch(/no independent evidence/);
   });
 });
 
