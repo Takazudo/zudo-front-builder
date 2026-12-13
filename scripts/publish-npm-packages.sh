@@ -92,6 +92,10 @@
 #   ZFB_DARWIN_ADMISSION_VERDICT
 #                     admission verdict JSON (scripts/admit-darwin-artifacts.mjs);
 #                     the packed and any present Darwin carrier must match it.
+#   ZFB_HOSTED_CLI_IDENTITY
+#                     hosted CLI identity JSON (scripts/release/hosted-cli-identity.mjs,
+#                     #5037); the packed and any present hosted carrier (linux x64/arm64,
+#                     win32) must hold exactly its binary/addon bytes.
 #   ZFB_RELEASE_VERSION
 #                     when set, every tarball must be exactly this version.
 #   ZFB_MD_WASM_BUILD_MANIFEST
@@ -286,6 +290,9 @@ verify_tarball_contents() {
   if [[ -n "${ZFB_DARWIN_ADMISSION_VERDICT:-}" ]]; then
     args+=(--admission "$ZFB_DARWIN_ADMISSION_VERDICT")
   fi
+  if [[ -n "${ZFB_HOSTED_CLI_IDENTITY:-}" ]]; then
+    args+=(--hosted-identity "$ZFB_HOSTED_CLI_IDENTITY")
+  fi
   if [[ -n "${ZFB_MD_WASM_BUILD_MANIFEST:-}" ]]; then
     args+=(--md-wasm-manifest "$ZFB_MD_WASM_BUILD_MANIFEST")
   elif [[ "$mode" == "recovery-no-provenance" || "${ZFB_MD_WASM_ALLOW_MISSING_BUILD_MANIFEST:-}" == "1" ]]; then
@@ -328,6 +335,9 @@ package_state() {
   local -a args=(--version "$version" --source-commit "${ZFB_RELEASE_SOURCE_COMMIT:-}" --package "$name" --tsv)
   if [[ -n "${ZFB_DARWIN_ADMISSION_VERDICT:-}" ]]; then
     args+=(--admission "$ZFB_DARWIN_ADMISSION_VERDICT")
+  fi
+  if [[ -n "${ZFB_HOSTED_CLI_IDENTITY:-}" ]]; then
+    args+=(--hosted-identity "$ZFB_HOSTED_CLI_IDENTITY")
   fi
   if [[ -n "$integrity" ]]; then
     args+=(--tarball-integrity "$integrity")

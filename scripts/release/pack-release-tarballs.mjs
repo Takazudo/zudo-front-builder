@@ -8,7 +8,8 @@
 //
 //   node scripts/release/pack-release-tarballs.mjs --mode <mac-local|recovery-no-provenance|all-provenance>
 //        --source-commit SHA --out DIR [--root DIR] [--local-built "packages/zfb-darwin-arm64 packages/zfb-darwin-x64"]
-//        [--admission verdict.json] [--md-wasm-manifest FILE] [--skip-prepublish]
+//        [--admission verdict.json] [--hosted-identity identity.json] [--md-wasm-manifest FILE]
+//        [--skip-prepublish]
 //
 // Per package, in publication order:
 //   - workspace packages (not MD/WASM) run their `prepublishOnly` (build + test)
@@ -18,7 +19,8 @@
 //     packed from the prebuilt dist without lifecycle scripts;
 //   - the packed bytes are checked: name/version, no `workspace:` specifier,
 //     a 0755 `zfb` (non-Windows) and `zfb-css.node` in carriers, the admitted
-//     Darwin digests, and MD/WASM's four WASM files against its packed
+//     Darwin digests, the hosted carriers' binary/addon against the hosted CLI
+//     identity (#5037), and MD/WASM's four WASM files against its packed
 //     shipped-artifacts.json (and against --md-wasm-manifest when given).
 // Writes DIR/<tarballs>, DIR/manifest.json
 //   {schema, mode, version, packages: [{name, version, dir, file, integrity, provenance}]}
@@ -36,6 +38,7 @@ import {
 import { isMain } from "./gh.mjs";
 import { policyForCommit, assertPackageRows } from "./npm-publication-policy.mjs";
 import { darwinDigestProblems } from "./npm-package-state.mjs";
+import { hostedCarrierProblems, identityProblems, targetForDir } from "./hosted-cli-contract.mjs";
 import { readNpmPayload } from "./npm-tarball-members.mjs";
 
 export const PLATFORM = Object.freeze({
@@ -100,7 +103,7 @@ export function inventory(root, policy) {
 /** Pure: problems in one packed tarball. */
 export function inspectTarball(
   bytes,
-  { dir, name, version, hasCss, verdict, mdWasmManifest, expectedGitHead },
+  { dir, name, version, hasCss, verdict, hostedIdentity, mdWasmManifest, expectedGitHead },
 ) {
   const problems = [];
   let files;
@@ -148,6 +151,9 @@ export function inspectTarball(
     if (hasCss && !file("zfb-css.node")?.data.length) problems.push("zfb-css.node is missing");
     if (platform.triple && verdict)
       problems.push(...darwinDigestProblems(files, verdict, platform.triple));
+    const hostedTarget = targetForDir(dir);
+    if (hostedTarget && hostedIdentity)
+      problems.push(...hostedCarrierProblems(files, hostedIdentity, hostedTarget));
   }
   let shipped = null;
   if (dir === MD_WASM_DIR) {
@@ -219,6 +225,7 @@ export function packRelease({
   sourceCommit,
   localBuilt = [],
   verdict = null,
+  hostedIdentity = null,
   mdWasmManifest = null,
   runPrepublish = true,
   run = defaultRun,
@@ -233,6 +240,10 @@ export function packRelease({
   if (checkout !== sourceCommit)
     throw new Error(`pack checkout ${checkout} differs from verified source ${sourceCommit}`);
   const expectedGitHead = policy.requiresGitHead ? sourceCommit : undefined;
+  if (hostedIdentity) {
+    const shape = identityProblems(hostedIdentity, { sourceCommit });
+    if (shape.length) throw new Error(shape.join("\n"));
+  }
   mkdirSync(out, { recursive: true });
   if (readdirSync(out).length) throw new Error(`--out ${out} must be empty`);
   const dirs = inventory(root, policy);
@@ -267,6 +278,7 @@ export function packRelease({
       version,
       hasCss,
       verdict,
+      hostedIdentity,
       mdWasmManifest,
       expectedGitHead,
     });
@@ -308,6 +320,7 @@ export function main(argv, { run } = {}) {
         "--root",
         "--local-built",
         "--admission",
+        "--hosted-identity",
         "--md-wasm-manifest",
       ].includes(arg) &&
       argv[i + 1] !== undefined
@@ -320,7 +333,7 @@ export function main(argv, { run } = {}) {
   }
   if (!opts.mode || !opts.out || !/^[0-9a-f]{40}$/.test(opts["source-commit"] ?? "")) {
     process.stderr.write(
-      "usage: pack-release-tarballs.mjs --mode MODE --source-commit SHA --out DIR [--root DIR] [--local-built LIST] [--admission FILE] [--md-wasm-manifest FILE] [--skip-prepublish]\n",
+      "usage: pack-release-tarballs.mjs --mode MODE --source-commit SHA --out DIR [--root DIR] [--local-built LIST] [--admission FILE] [--hosted-identity FILE] [--md-wasm-manifest FILE] [--skip-prepublish]\n",
     );
     return 2;
   }
@@ -332,6 +345,7 @@ export function main(argv, { run } = {}) {
       sourceCommit: opts["source-commit"],
       localBuilt: parseLocalBuilt(opts.mode, opts["local-built"]),
       verdict: opts.admission ? readJson(opts.admission) : null,
+      hostedIdentity: opts["hosted-identity"] ? readJson(opts["hosted-identity"]) : null,
       mdWasmManifest: opts["md-wasm-manifest"] ? readFileSync(opts["md-wasm-manifest"]) : null,
       runPrepublish: opts.runPrepublish,
       ...(run ? { run } : {}),

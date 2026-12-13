@@ -164,12 +164,21 @@ export const RELEASE_REQUIRED_JOBS = Object.freeze([
     name: "Build @takazudo/zfb-md-wasm npm package",
     success: ["Re-assert final @takazudo/zfb-md-wasm dist"],
   },
+  // #5037: the one hosted CLI identity every later job reconciles, packs and
+  // publishes from. Skipped (never expanded away) on a finalization-only run.
+  {
+    id: "hosted-identity",
+    name: "Resolve hosted CLI identity",
+    success: ["Resolve hosted CLI identity"],
+  },
   {
     id: "release-assets",
     name: "Upload GitHub Release assets",
     success: [
+      "Verify hosted identity files and collect assets",
       "Guard — verified release tag required for real release upload",
       "Upload archives and checksums to GitHub Release",
+      "Verify Release hosted assets equal the hosted identity",
       "Verify owner-uploaded Darwin assets are unchanged since admission",
     ],
     skipped: ["DRY RUN — skip GH Release upload"],
@@ -177,12 +186,20 @@ export const RELEASE_REQUIRED_JOBS = Object.freeze([
   {
     id: "pack",
     name: "Pack npm tarballs",
-    success: ["Place admitted Darwin binaries in platform packages", "Pack npm tarballs"],
+    success: [
+      "Place hosted CLI identity binaries in platform packages",
+      "Place admitted Darwin binaries in platform packages",
+      "Pack npm tarballs",
+    ],
   },
   {
     id: "publish",
     name: "publish",
-    success: ["Verify publish context (verified release tag required)", "Publish to npm"],
+    success: [
+      "Verify publish context (verified release tag required)",
+      "Verify Release hosted assets equal the hosted identity",
+      "Publish to npm",
+    ],
     skipped: ["Publish to npm (recovery — no provenance)"],
   },
   {

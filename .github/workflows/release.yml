@@ -85,6 +85,19 @@
 #
 # Release assets are never clobbered: scripts/release/reconcile-release-assets.mjs
 # uploads a missing asset, skips an identical one and fails on a different one.
+#
+# Hosted CLI identity (#5037): hosted builds are not byte-reproducible, so the
+# hosted-identity job decides once which archive/binary/addon bytes ARE the
+# release (scripts/release/hosted-cli-identity.mjs). A first publication uses
+# this run's build; a recovery after a partial publish reuses the original
+# archives already on the Release (or in an earlier run's
+# hosted-cli-originals artifact), accepted only with independent evidence
+# (originals artifact, build-job log digest, or a published carrier with the
+# same binary). release-assets uploads, and pack places carriers from, only
+# that identity; pack, publish and the registry state check re-verify against
+# it. Its artifacts request 90 days, but the effective retention is the
+# repository's artifact and log retention setting when lower (currently 30
+# days): that is the recovery window (RELEASING.md).
 
 # pin-update: every `uses: <action>@<sha>` line is pinned to an immutable 40-char
 # commit SHA per OpenSSF best practice. The trailing `# vX.Y.Z` comment names the
@@ -777,8 +790,8 @@ jobs:
             packages/zfb-${{ matrix.settings.platform }}/${{ matrix.settings.binary }}
             packages/zfb-${{ matrix.settings.platform }}/zfb-css.node
           if-no-files-found: error
-          # Consumed within this run by the npm-publish job; the real binaries
-          # ship as GitHub Release assets, so cap Actions storage at the 1-day floor.
+          # Consumed within this run by hosted-identity, which keeps the
+          # authoritative bytes in hosted-cli-originals; 1-day floor here.
           retention-days: 1
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -788,8 +801,8 @@ jobs:
             zfb-*-${{ matrix.settings.target }}.${{ matrix.settings.archive_ext }}
             zfb-*-${{ matrix.settings.target }}.${{ matrix.settings.archive_ext }}.sha256
           if-no-files-found: error
-          # Consumed within this run by the release-assets job; the archives are
-          # promoted to GitHub Release assets, so cap Actions storage at the 1-day floor.
+          # Consumed within this run by hosted-identity, which keeps the
+          # authoritative bytes in hosted-cli-originals; 1-day floor here.
           retention-days: 1
 
   # @takazudo/zfb-md-wasm build leg (epic #2446, issue #2454). Unlike the
@@ -964,14 +977,102 @@ jobs:
           if-no-files-found: error
           retention-days: 1
 
+  # #5037: one authoritative identity for the three hosted targets. Read-only:
+  # it lists/downloads Release assets, earlier runs' hosted-cli-originals
+  # artifacts and build-job logs, and reads the registry, but writes nothing
+  # except this run's own artifacts. Ambiguous, corrupt, conflicting or
+  # unverified inputs fail here, before release-assets or publish can write.
+  hosted-identity:
+    name: Resolve hosted CLI identity
+    needs: [build, release-context]
+    if: ${{ needs.release-context.outputs.is_finalize != 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read # control checkout + `gh release view/download`
+      actions: read # earlier runs' artifacts, build-job logs, publish receipts
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      # zlib.crc32 (zip verification) needs a current Node; nothing is installed.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          package-manager-cache: false
+
+      - name: Download this run's hosted archives
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: archive-*
+          path: ${{ runner.temp }}/fresh/archives
+          merge-multiple: true
+
+      - name: Download this run's hosted binaries and CSS addons
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: binary-*
+          path: ${{ runner.temp }}/fresh/binaries
+          merge-multiple: false
+
+      - name: Resolve hosted CLI identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.release-context.outputs.release_tag }}
+          RELEASE_VERSION: ${{ needs.release-context.outputs.release_version }}
+          SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
+        run: |
+          VERSION="$RELEASE_VERSION"
+          ARGS=()
+          if [[ -n "$RELEASE_TAG" ]]; then
+            ARGS+=(--tag "$RELEASE_TAG")
+          else
+            # Tag-less branch dry run: the version the build stamped into its archive names.
+            VERSION="$(basename "$RUNNER_TEMP"/fresh/archives/zfb-*-x86_64-unknown-linux-gnu.tar.gz | sed -E 's/^zfb-(.+)-x86_64-unknown-linux-gnu\.tar\.gz$/\1/')"
+          fi
+          set -o pipefail
+          node scripts/release/hosted-cli-identity.mjs resolve \
+            --version "$VERSION" --source-commit "$SOURCE_COMMIT" "${ARGS[@]}" \
+            --fresh "$RUNNER_TEMP/fresh" --out "$RUNNER_TEMP/hosted-cli" \
+            --run-id "$GITHUB_RUN_ID" --run-attempt "$GITHUB_RUN_ATTEMPT" | tee "$RUNNER_TEMP/hosted-identity.log"
+          {
+            echo "### Hosted CLI identity"
+            echo
+            jq -r '.targets | to_entries[] | "- `\(.key)` \(.value.state): archive `\(.value.archive.sha256)` (\(.value.archive.source)), binary `\(.value.binary.sha256)`, carrier \(.value.carrier), evidence \([.value.evidence[].kind] | join("+"))"' \
+              "$RUNNER_TEMP/hosted-cli/identity.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      # The evidence a later recovery reads (RELEASING.md "Hosted CLI identity").
+      # Effective retention = min(retention-days, the repository's artifact and
+      # log retention setting): 90 requested, currently capped at 30 days
+      # (Settings → Actions → General). Tag-less dry runs have nothing to recover: 1 day.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hosted-cli-originals
+          path: ${{ runner.temp }}/hosted-cli
+          if-no-files-found: error
+          retention-days: ${{ needs.release-context.outputs.release_tag != '' && 90 || 1 }}
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: hosted-cli-identity
+          path: ${{ runner.temp }}/hosted-cli/identity.json
+          if-no-files-found: error
+          retention-days: ${{ needs.release-context.outputs.release_tag != '' && 90 || 1 }}
+
   release-assets:
     # Reconciles the 3 hosted archives + their sha256 files onto the Release
     # (missing → upload, identical → skip, different → fail; never --clobber),
     # and verifies the 10 owner-Mac Darwin inputs are still exactly the
     # admitted bytes (they are uploaded by the owner, never by this job).
-    # Runs after all hosted builds to avoid first-vs-append races.
+    # Runs after all hosted builds to avoid first-vs-append races. The hosted
+    # bytes are exactly the hosted identity's (#5037), never a raw rebuild.
     name: Upload GitHub Release assets
-    needs: [build, release-context, admit-darwin, source-ci]
+    needs: [build, hosted-identity, release-context, admit-darwin, source-ci]
     if: ${{ needs.release-context.outputs.is_finalize != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -984,12 +1085,28 @@ jobs:
           ref: ${{ github.sha }}
           persist-credentials: false
 
-      - name: Download all archives
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26.13.1
+          package-manager-cache: false
+
+      - name: Download hosted CLI identity and its bytes
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: archive-*
-          path: release-assets
-          merge-multiple: true
+          name: hosted-cli-originals
+          path: ${{ runner.temp }}/hosted-cli
+
+      # Every file is re-checked against identity.json (and each archive's
+      # binary) before it can reach the Release.
+      - name: Verify hosted identity files and collect assets
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.release-context.outputs.release_version }}
+          SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
+        run: |
+          node scripts/release/hosted-cli-identity.mjs verify-dir --dir "$RUNNER_TEMP/hosted-cli" \
+            --source-commit "$SOURCE_COMMIT" ${RELEASE_VERSION:+--version "$RELEASE_VERSION"}
+          cp -R "$RUNNER_TEMP/hosted-cli/release" release-assets
 
       - name: List collected assets
         shell: bash
@@ -1028,6 +1145,18 @@ jobs:
           # main-based recovery would evaluate against refs/heads/main.
           node scripts/release/reconcile-release-assets.mjs --tag "$RELEASE_TAG" --dir release-assets
 
+      # Read-only readback: the Release now holds exactly the identity's bytes.
+      - name: Verify Release hosted assets equal the hosted identity
+        if: ${{ inputs.dry_run != true }}
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.release-context.outputs.release_tag }}
+        run: |
+          node scripts/release/hosted-cli-identity.mjs verify-release \
+            --identity "$RUNNER_TEMP/hosted-cli/identity.json" --tag "$RELEASE_TAG"
+
       - name: Download admitted Darwin inputs
         if: ${{ needs.release-context.outputs.release_tag != '' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1055,7 +1184,16 @@ jobs:
   # no Darwin bytes).
   pack:
     name: Pack npm tarballs
-    needs: [build, build-wasm-md, release-context, source-ci, provenance-preflight, admit-darwin]
+    needs:
+      [
+        build,
+        build-wasm-md,
+        hosted-identity,
+        release-context,
+        source-ci,
+        provenance-preflight,
+        admit-darwin,
+      ]
     if: ${{ needs.release-context.outputs.is_finalize != 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -1087,12 +1225,11 @@ jobs:
           package-manager-cache: false
           cache: "pnpm"
 
-      - name: Download all platform binaries
+      - name: Download hosted CLI identity and its bytes
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: binary-*
-          path: artifacts
-          merge-multiple: false
+          name: hosted-cli-originals
+          path: ${{ runner.temp }}/hosted-cli
 
       - name: Download admitted Darwin inputs
         if: ${{ needs.release-context.outputs.release_tag != '' }}
@@ -1112,23 +1249,18 @@ jobs:
             --inputs "$RUNNER_TEMP/darwin-admission/inputs" \
             --packages-root .
 
-      - name: Place CI-built binaries in platform packages
+      # The ONLY source of hosted carrier bytes (#5037): each binary is
+      # extracted from the identity's Release archive (0755 on Unix), each CSS
+      # addon is the identity's, all re-verified against identity.json first.
+      - name: Place hosted CLI identity binaries in platform packages
         shell: bash
         run: |
-          cp artifacts/binary-aarch64-unknown-linux-gnu/zfb packages/zfb-linux-arm64-gnu/zfb
+          CSS=()
           if node -e 'process.exit(require("./packages/zfb/package.json").publishConfig?.exports?.["./css"] ? 0 : 1)'; then
-            cp artifacts/binary-aarch64-unknown-linux-gnu/zfb-css.node packages/zfb-linux-arm64-gnu/zfb-css.node
+            CSS=(--css)
           fi
-          cp artifacts/binary-x86_64-unknown-linux-gnu/zfb packages/zfb-linux-x64-gnu/zfb
-          if node -e 'process.exit(require("./packages/zfb/package.json").publishConfig?.exports?.["./css"] ? 0 : 1)'; then
-            cp artifacts/binary-x86_64-unknown-linux-gnu/zfb-css.node packages/zfb-linux-x64-gnu/zfb-css.node
-          fi
-          cp artifacts/binary-x86_64-pc-windows-msvc/zfb.exe packages/zfb-win32-x64-msvc/zfb.exe
-          if node -e 'process.exit(require("./packages/zfb/package.json").publishConfig?.exports?.["./css"] ? 0 : 1)'; then
-            cp artifacts/binary-x86_64-pc-windows-msvc/zfb-css.node packages/zfb-win32-x64-msvc/zfb-css.node
-          fi
-          chmod +x packages/zfb-linux-arm64-gnu/zfb
-          chmod +x packages/zfb-linux-x64-gnu/zfb
+          node .release-control/scripts/release/hosted-cli-identity.mjs place \
+            --dir "$RUNNER_TEMP/hosted-cli" --packages-root . "${CSS[@]}"
 
       # Built by the build-wasm-md job (needs the Rust wasm32 toolchain +
       # pinned wasm-bindgen-cli — this job installs neither). Downloaded
@@ -1173,7 +1305,8 @@ jobs:
         run: |
           ARGS=(--mode "$PUBLISH_MODE" --source-commit "$ZFB_RELEASE_SOURCE_COMMIT"
             --out "$RUNNER_TEMP/npm-tarballs" --root .
-            --admission "$RUNNER_TEMP/darwin-admission/verdict.json")
+            --admission "$RUNNER_TEMP/darwin-admission/verdict.json"
+            --hosted-identity "$RUNNER_TEMP/hosted-cli/identity.json")
           if [[ "$PUBLISH_MODE" == "mac-local" ]]; then
             ARGS+=(--local-built "packages/zfb-darwin-arm64 packages/zfb-darwin-x64")
           fi
@@ -1204,7 +1337,16 @@ jobs:
     # here with control scripts (scripts/release/verify-release-tarballs.mjs via
     # scripts/publish-npm-packages.sh) rather than trusting pack. Dry runs skip
     # the whole job.
-    needs: [pack, release-context, source-ci, provenance-preflight, admit-darwin, release-assets]
+    needs:
+      [
+        pack,
+        hosted-identity,
+        release-context,
+        source-ci,
+        provenance-preflight,
+        admit-darwin,
+        release-assets,
+      ]
     if: ${{ needs.release-context.outputs.is_finalize != 'true' && inputs.dry_run != true }}
     runs-on: ubuntu-latest
     # Epic #5013 (tarball-lag wait). Worst-case successful path, in minutes:
@@ -1273,6 +1415,14 @@ jobs:
           name: darwin-admission
           path: ${{ runner.temp }}/darwin-admission
 
+      # The hosted identity this job checks carriers (packed and already
+      # published) and the Release's hosted assets against (#5037).
+      - name: Download hosted CLI identity
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: hosted-cli-identity
+          path: ${{ runner.temp }}/hosted-cli-identity
+
       # build-wasm-md's own manifest: the publish job compares the packed
       # MD/WASM manifest against it instead of trusting the pack job.
       - name: Download @takazudo/zfb-md-wasm manifest artifact
@@ -1319,6 +1469,18 @@ jobs:
             exit 1
           fi
 
+      # Read-only (#5037): the Release's hosted archives are still exactly the
+      # identity's bytes, so the carriers about to be published match them.
+      - name: Verify Release hosted assets equal the hosted identity
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ needs.release-context.outputs.release_tag }}
+        run: |
+          node scripts/release/hosted-cli-identity.mjs verify-release \
+            --identity "$RUNNER_TEMP/hosted-cli-identity/identity.json" --tag "$RELEASE_TAG"
+
       # Normal path (#4690): both Darwin carriers hold admitted owner-Mac bytes
       # and are published with --provenance=false; every other package with
       # OIDC --provenance. Also used by a recovery whose control commit is the
@@ -1335,6 +1497,7 @@ jobs:
           ZFB_LOCAL_BUILT_PACKAGES: packages/zfb-darwin-arm64 packages/zfb-darwin-x64
           ZFB_RELEASE_SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
           ZFB_DARWIN_ADMISSION_VERDICT: ${{ runner.temp }}/darwin-admission/verdict.json
+          ZFB_HOSTED_CLI_IDENTITY: ${{ runner.temp }}/hosted-cli-identity/identity.json
           ZFB_RELEASE_VERSION: ${{ needs.release-context.outputs.release_version }}
           ZFB_MD_WASM_BUILD_MANIFEST: ${{ needs.release-context.outputs.is_recovery != 'true' && format('{0}/wasm-md-shipped-artifacts/shipped-artifacts.json', runner.temp) || '' }}
           ZFB_MD_WASM_ALLOW_MISSING_BUILD_MANIFEST: ${{ needs.release-context.outputs.is_recovery == 'true' && '1' || '' }}
@@ -1358,6 +1521,7 @@ jobs:
           ZFB_PROVENANCE_EXPECTATIONS_FILE: ${{ runner.temp }}/npm-provenance-expectations.tsv
           ZFB_RELEASE_SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
           ZFB_DARWIN_ADMISSION_VERDICT: ${{ runner.temp }}/darwin-admission/verdict.json
+          ZFB_HOSTED_CLI_IDENTITY: ${{ runner.temp }}/hosted-cli-identity/identity.json
           ZFB_RELEASE_VERSION: ${{ needs.release-context.outputs.release_version }}
           ZFB_MD_WASM_BUILD_MANIFEST: ${{ needs.release-context.outputs.is_recovery != 'true' && format('{0}/wasm-md-shipped-artifacts/shipped-artifacts.json', runner.temp) || '' }}
           ZFB_MD_WASM_ALLOW_MISSING_BUILD_MANIFEST: ${{ needs.release-context.outputs.is_recovery == 'true' && '1' || '' }}
@@ -1442,6 +1606,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ZFB_RELEASE_SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
           ZFB_DARWIN_ADMISSION_VERDICT: ${{ runner.temp }}/darwin-admission/verdict.json
+          ZFB_HOSTED_CLI_IDENTITY: ${{ runner.temp }}/hosted-cli-identity/identity.json
         run: bash scripts/promote-release-channel.sh "$RELEASE_VERSION"
 
       # ── Dist-tag sweep (the reverse of promotion) ─────────────────────────
@@ -1566,7 +1731,8 @@ jobs:
           path: ${{ runner.temp }}/darwin-admission
 
       # Read-only gate; also writes the per-package observed provenance
-      # expectations of the already-published packages.
+      # expectations of the already-published packages, and the hosted CLI
+      # identity (Release archive confirmed by the published carrier, #5037).
       - name: Finalization gate (all packages present-verified, build assets complete)
         shell: bash
         env:
@@ -1581,7 +1747,8 @@ jobs:
           node scripts/release/finalize-gate.mjs --tag "$RELEASE_TAG" \
             --source-commit "$SOURCE_COMMIT" \
             --admission "$RUNNER_TEMP/darwin-admission/verdict.json" \
-            --expectations-out "$RUNNER_TEMP/npm-provenance-expectations.tsv"
+            --expectations-out "$RUNNER_TEMP/npm-provenance-expectations.tsv" \
+            --hosted-identity-out "$RUNNER_TEMP/hosted-cli-identity.json"
 
       - name: Determine dist-tag
         id: dist-tag
@@ -1629,6 +1796,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ZFB_RELEASE_SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
           ZFB_DARWIN_ADMISSION_VERDICT: ${{ runner.temp }}/darwin-admission/verdict.json
+          ZFB_HOSTED_CLI_IDENTITY: ${{ runner.temp }}/hosted-cli-identity.json
         run: bash scripts/promote-release-channel.sh "$RELEASE_VERSION"
 
       - name: Sweep stale 'next' and 'release-pending' dist-tags

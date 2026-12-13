@@ -120,18 +120,23 @@ function releaseJobs() {
     job("Build @takazudo/zfb-md-wasm npm package", [
       step("Re-assert final @takazudo/zfb-md-wasm dist"),
     ]),
+    job("Resolve hosted CLI identity", [step("Resolve hosted CLI identity")]),
     job("Upload GitHub Release assets", [
+      step("Verify hosted identity files and collect assets"),
       step("DRY RUN — skip GH Release upload", "skipped"),
       step("Guard — verified release tag required for real release upload"),
       step("Upload archives and checksums to GitHub Release"),
+      step("Verify Release hosted assets equal the hosted identity"),
       step("Verify owner-uploaded Darwin assets are unchanged since admission"),
     ]),
     job("Pack npm tarballs", [
+      step("Place hosted CLI identity binaries in platform packages"),
       step("Place admitted Darwin binaries in platform packages"),
       step("Pack npm tarballs"),
     ]),
     job("publish", [
       step("Verify publish context (verified release tag required)"),
+      step("Verify Release hosted assets equal the hosted identity"),
       step("Publish to npm"),
       step("Publish to npm (recovery — no provenance)", "skipped"),
     ]),
