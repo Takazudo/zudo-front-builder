@@ -134,18 +134,23 @@ function releaseJobs() {
     job("Build @takazudo/zfb-md-wasm npm package", [
       step("Re-assert final @takazudo/zfb-md-wasm dist"),
     ]),
+    job("Resolve hosted CLI identity", [step("Resolve hosted CLI identity")]),
     job("Upload GitHub Release assets", [
+      step("Verify hosted identity files and collect assets"),
       step("DRY RUN — skip GH Release upload", "skipped"),
       step("Guard — verified release tag required for real release upload"),
       step("Upload archives and checksums to GitHub Release"),
+      step("Verify Release hosted assets equal the hosted identity"),
       step("Verify owner-uploaded Darwin assets are unchanged since admission"),
     ]),
     job("Pack npm tarballs", [
+      step("Place hosted CLI identity binaries in platform packages"),
       step("Place admitted Darwin binaries in platform packages"),
       step("Pack npm tarballs"),
     ]),
     job("publish", [
       step("Verify publish context (verified release tag required)"),
+      step("Verify Release hosted assets equal the hosted identity"),
       step("Publish to npm"),
       step("Publish to npm (recovery — no provenance)", "skipped"),
     ]),
@@ -1068,6 +1073,37 @@ describe("published WASM bytes", () => {
 });
 
 describe("workflow jobs, steps and attempts", () => {
+  describe("hosted CLI identity (#5037)", () => {
+    it("verifies the identity job and every hosted readback step", async () => {
+      const { report } = await run();
+      expect(check(report, "workflow", "job:hosted-identity").status).toBe(STATUS.VERIFIED);
+    });
+
+    it("fails a release run without the identity job", async () => {
+      const { report } = await run((w) => {
+        w.releaseJobs = w.releaseJobs.filter((j) => j.name !== "Resolve hosted CLI identity");
+      });
+      expect(check(report, "workflow", "job:hosted-identity").reason).toBe(
+        'required job "Resolve hosted CLI identity" is absent from the run',
+      );
+      expect(report.verdict).toBe(STATUS.FAILED);
+    });
+
+    for (const [job, name] of [
+      ["Upload GitHub Release assets", "Verify Release hosted assets equal the hosted identity"],
+      ["Pack npm tarballs", "Place hosted CLI identity binaries in platform packages"],
+      ["publish", "Verify Release hosted assets equal the hosted identity"],
+    ])
+      it(`fails when ${job} skipped "${name}"`, async () => {
+        const { report } = await run((w) => {
+          w.releaseJobs
+            .find((j) => j.name === job)
+            .steps.find((st) => st.name === name).conclusion = "skipped";
+        });
+        expect(report.verdict).toBe(STATUS.FAILED);
+      });
+  });
+
   describe("unexpanded reusable-workflow caller (#4777)", () => {
     const EXPANDED = "smoke-clean-room / Clean-room smoke (ubuntu-latest, dist_tag=latest)";
 
@@ -2274,6 +2310,7 @@ describe("finalizer cannot replace publication authority", () => {
     "Resolve and verify release source",
     "Verify source commit required CI",
     "Admit owner-Mac Darwin artifacts",
+    "Resolve hosted CLI identity",
     "Pack npm tarballs",
     "publish",
     "Upload GitHub Release assets",
