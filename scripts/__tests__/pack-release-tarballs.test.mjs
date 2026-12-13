@@ -7,6 +7,12 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { parseTarGz } from "../admit-darwin-artifacts.mjs";
+import {
+  HOSTED_IDENTITY_SCHEMA,
+  HOSTED_TARGETS,
+  archiveName,
+  checksumName,
+} from "../release/hosted-cli-contract.mjs";
 import * as npmTarball from "../release/npm-tarball-members.mjs";
 import { policyForTree } from "../release/npm-publication-policy.mjs";
 import { MD_WASM_PATHS } from "../verify-zfb-md-wasm-published-digests.mjs";
@@ -288,6 +294,77 @@ describe("pack-release-tarballs", () => {
     expect(() => pack(tree(), { fake: { binaryMode: 0o644 } })).toThrow(
       /binary zfb has mode 644, expected 755/,
     );
+  });
+
+  describe("hosted CLI identity (#5037)", () => {
+    const digest = (text) => createHash("sha256").update(text).digest("hex");
+    const identity = (
+      sourceCommit,
+      { winBinary = "bin @takazudo/zfb-win32-x64-msvc", css = true } = {},
+    ) => ({
+      schema: HOSTED_IDENTITY_SCHEMA,
+      version: V,
+      source_commit: sourceCommit,
+      targets: Object.fromEntries(
+        Object.entries(HOSTED_TARGETS).map(([target, spec]) => [
+          target,
+          {
+            archive: { name: archiveName(V, target), sha256: "a".repeat(64) },
+            checksum: { name: checksumName(V, target), sha256: "b".repeat(64) },
+            binary: {
+              name: spec.binary,
+              sha256: digest(spec.binary === "zfb.exe" ? winBinary : `bin ${spec.name}`),
+            },
+            addon: css ? { sha256: digest(`css ${spec.name}`) } : null,
+          },
+        ]),
+      ),
+    });
+    const packWith = (root, sourceCommit, hostedIdentity) =>
+      packRelease({
+        root,
+        out: join(tmp("zfb-pack-out-"), "tarballs"),
+        mode: "mac-local",
+        sourceCommit,
+        localBuilt: ["packages/zfb-darwin-arm64", "packages/zfb-darwin-x64"],
+        hostedIdentity,
+        run: fakeRun(root).run,
+        log: () => {},
+      });
+
+    it("packs hosted carriers whose bytes equal the identity", () => {
+      const root = tree();
+      const source = commitFixture(root);
+      expect(packWith(root, source, identity(source)).packages).toHaveLength(11);
+    });
+
+    it("refuses a hosted carrier whose binary is not the identity's", () => {
+      const root = tree();
+      const source = commitFixture(root);
+      expect(() => packWith(root, source, identity(source, { winBinary: "original" }))).toThrow(
+        /zfb-win32-x64-msvc: .*package\/zfb\.exe sha256 .* != hosted identity/,
+      );
+    });
+
+    it("packs a source without the ./css export when the identity records no addon", () => {
+      const root = tree({ css: false });
+      const source = commitFixture(root);
+      expect(packWith(root, source, identity(source, { css: false })).packages).toHaveLength(11);
+      // An identity that names an addon the source never places cannot be packed.
+      const again = tree({ css: false });
+      const sourceAgain = commitFixture(again);
+      expect(() => packWith(again, sourceAgain, identity(sourceAgain))).toThrow(
+        /zfb-css\.node is missing/,
+      );
+    });
+
+    it("refuses an identity bound to another source commit", () => {
+      const root = tree();
+      const source = commitFixture(root);
+      expect(() => packWith(root, source, identity("f".repeat(40)))).toThrow(
+        /hosted identity source f{40} is not/,
+      );
+    });
   });
 
   it("refuses an unrewritten workspace: specifier", () => {

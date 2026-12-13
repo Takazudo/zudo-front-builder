@@ -6,7 +6,8 @@
 // builtins only, against inputs the publish job downloads itself.
 //
 //   node scripts/release/verify-release-tarballs.mjs --dir TARBALLS --version V --source-commit SHA
-//        --admission verdict.json [--md-wasm-manifest FILE | --allow-missing-md-wasm-manifest]
+//        --admission verdict.json [--hosted-identity identity.json]
+//        [--md-wasm-manifest FILE | --allow-missing-md-wasm-manifest]
 //
 // Per manifest row:
 //   - the dir names exactly its known package (a row cannot relabel a carrier);
@@ -18,6 +19,8 @@
 //     carrier has zfb-css.node when the packed @takazudo/zfb exports ./css;
 //   - Darwin carriers' zfb and zfb-css.node equal the admission verdict's
 //     digests (a verdict is required);
+//   - with --hosted-identity (#5037), the hosted carriers' zfb/zfb.exe and
+//     zfb-css.node equal the hosted CLI identity's digests;
 //   - MD/WASM's four WASM files match its packed manifest, and that manifest
 //     equals build-wasm-md's artifact (required unless explicitly allowed
 //     missing, for recovery of a tag that predates it).
@@ -29,6 +32,7 @@ import { join } from "node:path";
 import { isMain } from "./gh.mjs";
 import { readNpmPayload } from "./npm-tarball-members.mjs";
 import { PLATFORM, SCHEMA, inspectTarball } from "./pack-release-tarballs.mjs";
+import { identityProblems } from "./hosted-cli-contract.mjs";
 
 import {
   KNOWN_PACKAGE_DIRS,
@@ -43,6 +47,7 @@ export function verifyTarballs({
   dir,
   version,
   verdict,
+  hostedIdentity = null,
   mdWasmManifest,
   allowMissingMdWasmManifest,
   policy,
@@ -61,6 +66,7 @@ export function verifyTarballs({
   }
   if (manifest.version !== version)
     problems.push("manifest release version differs from expected version");
+  if (hostedIdentity) problems.push(...identityProblems(hostedIdentity, { version, sourceCommit }));
   if (!mdWasmManifest && !allowMissingMdWasmManifest) {
     problems.push("no build-wasm-md manifest to compare the packed MD/WASM manifest against");
   }
@@ -110,6 +116,7 @@ export function verifyTarballs({
       version,
       hasCss,
       verdict,
+      hostedIdentity,
       mdWasmManifest,
       expectedGitHead: policy.requiresGitHead ? sourceCommit : undefined,
     });
@@ -131,6 +138,7 @@ export function main(
         "--dir",
         "--version",
         "--admission",
+        "--hosted-identity",
         "--md-wasm-manifest",
         "--source-commit",
         "--mode",
@@ -145,7 +153,7 @@ export function main(
   }
   if (!opts.dir || !opts.version || !/^[0-9a-f]{40}$/.test(opts["source-commit"] ?? "")) {
     err.write(
-      "usage: verify-release-tarballs.mjs --dir DIR --version V --source-commit SHA --admission FILE [--md-wasm-manifest FILE | --allow-missing-md-wasm-manifest]\n",
+      "usage: verify-release-tarballs.mjs --dir DIR --version V --source-commit SHA --admission FILE [--hosted-identity FILE] [--md-wasm-manifest FILE | --allow-missing-md-wasm-manifest]\n",
     );
     return 2;
   }
@@ -157,6 +165,9 @@ export function main(
       dir: opts.dir,
       version: opts.version,
       verdict: opts.admission ? JSON.parse(readFileSync(opts.admission, "utf8")) : null,
+      hostedIdentity: opts["hosted-identity"]
+        ? JSON.parse(readFileSync(opts["hosted-identity"], "utf8"))
+        : null,
       mdWasmManifest: opts["md-wasm-manifest"] ? readFileSync(opts["md-wasm-manifest"]) : null,
       allowMissingMdWasmManifest: Boolean(opts.allowMissing),
     });
