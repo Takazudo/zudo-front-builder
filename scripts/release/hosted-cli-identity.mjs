@@ -648,6 +648,15 @@ export function decideTarget(target, version, evidence) {
       addonSource = "this-run";
     }
   }
+  // pack places zfb-css.node whenever the source exports ./css; refuse now,
+  // before release-assets writes anything, rather than at pack.
+  if (hasCss && !addon) {
+    return {
+      problems: [
+        `${target}: the source exports ./css but no CSS addon is available (${carrier ? `published ${spec.name}@${version} has no zfb-css.node` : "neither an originals artifact nor this run's build supplies zfb-css.node"})`,
+      ],
+    };
+  }
   const row = {
     platform: spec.dir,
     package: spec.name,

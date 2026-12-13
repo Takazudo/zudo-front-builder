@@ -2,7 +2,7 @@
 // Real archives (system tar/zip) and real carrier tarballs; GitHub and the npm
 // registry are in-memory transports. Covers the complete / partial / absent
 // hosted asset sets and every fail-closed input class.
-import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
@@ -788,6 +788,83 @@ describe("a target the source policy suspends (v7.0.0 style)", () => {
         hasCss: true,
       }),
     ).rejects.toThrow(/active package names/);
+  });
+});
+
+describe("a source that exports ./css refuses a target without an addon", () => {
+  it("first publication whose build artifact has no zfb-css.node refuses, uploading nothing", async () => {
+    const fresh = writeFresh(V, ORIGINAL);
+    rmSync(join(fresh, "binaries", `binary-${WIN}`, "zfb-css.node"));
+    const github = fakeGitHub({ release: {}, artifacts: [], runs: {} });
+    const text = await refused(
+      resolveIdentity({
+        version: V,
+        sourceCommit: SOURCE,
+        tag: TAG,
+        repo: REPO,
+        freshDir: fresh,
+        hasCss: true,
+        activePackages: ALL_HOSTED,
+        gh: github.gh,
+        registryOptions: {
+          request: registryWith({}).request,
+          registry: "http://registry.invalid",
+          absentReads: 1,
+          delayMs: 0,
+        },
+      }),
+    );
+    expect(text).toMatch(
+      /x86_64-pc-windows-msvc: the source exports \.\/css but no CSS addon is available \(neither/,
+    );
+    expect(text).not.toMatch(/x86_64-unknown-linux-gnu/);
+    expect(github.uploads).toEqual([]);
+  });
+
+  it("a published carrier without zfb-css.node refuses while the source exports ./css", async () => {
+    const bare = makeTarGz([
+      {
+        name: "package/package.json",
+        data: Buffer.from(
+          JSON.stringify({ name: CARRIER[LINUX_X64], version: V, gitHead: SOURCE }),
+        ),
+        mode: 0o644,
+      },
+      { name: "package/zfb", data: ORIGINAL[LINUX_X64].binary, mode: 0o755 },
+    ]);
+    const registry = fakeRegistry({
+      [CARRIER[LINUX_X64]]: { version: V, gitHead: SOURCE, tarball: bare },
+    });
+    const { github, run } = await resolveWith({
+      state: { release: releaseAssetsOf(V, ORIGINAL), runs: originalRun(V, SOURCE, ORIGINAL) },
+      registry,
+    });
+    expect(await refused(run())).toMatch(
+      /x86_64-unknown-linux-gnu: the source exports \.\/css but no CSS addon is available \(published @takazudo\/zfb-linux-x64-gnu@9\.0\.0 has no zfb-css\.node\)/,
+    );
+    expect(github.uploads).toEqual([]);
+  });
+
+  it("the same carrier is fine for a source without the export", async () => {
+    const bare = makeTarGz([
+      {
+        name: "package/package.json",
+        data: Buffer.from(
+          JSON.stringify({ name: CARRIER[LINUX_X64], version: V, gitHead: SOURCE }),
+        ),
+        mode: 0o644,
+      },
+      { name: "package/zfb", data: ORIGINAL[LINUX_X64].binary, mode: 0o755 },
+    ]);
+    const registry = fakeRegistry({
+      [CARRIER[LINUX_X64]]: { version: V, gitHead: SOURCE, tarball: bare },
+    });
+    const { run } = await resolveWith({
+      state: { release: releaseAssetsOf(V, ORIGINAL), runs: originalRun(V, SOURCE, ORIGINAL) },
+      registry,
+      hasCss: false,
+    });
+    expect((await run()).identity.targets[LINUX_X64].addon).toBeNull();
   });
 });
 
