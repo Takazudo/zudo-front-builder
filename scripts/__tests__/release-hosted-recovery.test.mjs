@@ -305,6 +305,7 @@ async function recover({ mode, registry = ctx.registry, real = true }) {
     repo: REPO,
     freshDir: writeFresh(V, ctx.rebuilt),
     hasCss: true,
+    activePackages: TARGETS.map((target) => HOSTED_TARGETS[target].name),
     run: { id: "48885380823", attempt: 1 },
     gh: github.gh,
     registryOptions: {

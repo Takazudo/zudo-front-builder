@@ -61,6 +61,7 @@ const CARRIER = {
   [LINUX_ARM]: "@takazudo/zfb-linux-arm64-gnu",
   [WIN]: "@takazudo/zfb-win32-x64-msvc",
 };
+const ALL_HOSTED = Object.values(CARRIER);
 const BIN = { [LINUX_X64]: "zfb", [LINUX_ARM]: "zfb", [WIN]: "zfb.exe" };
 
 afterEach(cleanupScratch);
@@ -99,6 +100,7 @@ async function resolveWith({
   fresh = REBUILT,
   tag = TAG,
   hasCss = true,
+  activePackages = ALL_HOSTED,
 }) {
   const github = fakeGitHub({ artifacts: [], runs: {}, ...state });
   const run = () =>
@@ -109,6 +111,7 @@ async function resolveWith({
       repo: REPO,
       freshDir: writeFresh(V, fresh),
       hasCss,
+      activePackages,
       run: { id: "48885380823", attempt: 1 },
       gh: github.gh,
       registryOptions: {
@@ -140,6 +143,7 @@ async function originalsArtifact(build, { runId = "48784984779", id = 7001, hasC
     repo: REPO,
     freshDir: writeFresh(V, build),
     hasCss,
+    activePackages: ALL_HOSTED,
     run: { id: runId, attempt: 1 },
   });
   const dir = scratch("zfb-hosted-artifact-");
@@ -583,6 +587,7 @@ describe("originals artifacts are evidence only from runs bound to this release"
       repo: REPO,
       freshDir: writeFresh(V, ORIGINAL),
       hasCss: true,
+      activePackages: ALL_HOSTED,
       run: { id: "889", attempt: 1 },
     });
     const dir = scratch("zfb-hosted-artifact-");
@@ -681,6 +686,111 @@ describe("build-job log evidence is bound to the release and to the source check
   });
 });
 
+describe("a target the source policy suspends (v7.0.0 style)", () => {
+  const ARM = CARRIER[LINUX_ARM];
+  const ACTIVE_NO_ARM = ALL_HOSTED.filter((name) => name !== ARM);
+
+  it("accepts a consistent Release pair without evidence, while active targets still need theirs", async () => {
+    // Logs expired; linux x64 is published (its evidence); arm64 has only its pair.
+    const registry = registryWith({ [LINUX_X64]: ORIGINAL });
+    const asked = [];
+    const { github, run } = await resolveWith({
+      state: { release: releaseAssetsOf(V, ORIGINAL, [LINUX_X64, LINUX_ARM]), failLogs: true },
+      registry: { ...registry, request: async (url) => (asked.push(url), registry.request(url)) },
+      activePackages: ACTIVE_NO_ARM,
+    });
+    const { identity, files } = await run();
+    expect(identity.targets[LINUX_ARM]).toMatchObject({
+      carrier: "suspended",
+      state: "not-published",
+      addon: null,
+      archive: { sha256: sha256(ORIGINAL[LINUX_ARM].archive), source: "release" },
+      evidence: [{ kind: "release-pair" }],
+    });
+    expect(identity.targets[WIN].state).toBe("first-publication");
+    expect(identityProblems(identity, { version: V, sourceCommit: SOURCE })).toEqual([]);
+    // The suspended carrier is never asked about on npm.
+    expect(asked.some((url) => url.includes("zfb-linux-arm64-gnu"))).toBe(false);
+    expect(asked.some((url) => url.includes("zfb-linux-x64-gnu"))).toBe(true);
+    const out = scratch("zfb-hosted-out-");
+    writeIdentityDir(out, identity, files);
+    const result = reconcile({
+      tag: TAG,
+      dir: join(out, "release"),
+      repo: REPO,
+      gh: github.gh,
+      log: () => {},
+    });
+    expect(result.ok).toBe(true);
+    expect(github.uploads.sort()).toEqual([archiveName(V, WIN), checksumName(V, WIN)].sort());
+  });
+
+  it("takes this run's build when the Release has no pair for it", async () => {
+    const { run } = await resolveWith({
+      state: { release: {} },
+      fresh: REBUILT,
+      activePackages: ACTIVE_NO_ARM,
+    });
+    const { identity } = await run();
+    expect(identity.targets[LINUX_ARM]).toMatchObject({
+      carrier: "suspended",
+      state: "first-publication",
+      archive: { sha256: sha256(REBUILT[LINUX_ARM].archive), source: "this-run" },
+      addon: null,
+    });
+  });
+
+  it("still refuses a corrupt or conflicting suspended pair", async () => {
+    const release = releaseAssetsOf(V, ORIGINAL, [LINUX_ARM]);
+    release[checksumName(V, LINUX_ARM)] = canonicalChecksum(V, LINUX_ARM, "0".repeat(64));
+    const conflicting = await resolveWith({ state: { release }, activePackages: ACTIVE_NO_ARM });
+    expect(await refused(conflicting.run())).toMatch(
+      /aarch64-unknown-linux-gnu: Release .* states a digest other than/,
+    );
+    const orphan = await resolveWith({
+      state: { release: { [checksumName(V, LINUX_ARM)]: ORIGINAL[LINUX_ARM].checksum } },
+      activePackages: ACTIVE_NO_ARM,
+    });
+    expect(await refused(orphan.run())).toMatch(/does not state this run's archive/);
+  });
+
+  it("placement skips the suspended carrier (pack never includes it)", async () => {
+    const { identity, files } = await resolveIdentity({
+      version: V,
+      sourceCommit: SOURCE,
+      tag: null,
+      repo: REPO,
+      freshDir: writeFresh(V, ORIGINAL),
+      hasCss: true,
+      activePackages: ACTIVE_NO_ARM,
+    });
+    const dir = scratch("zfb-hosted-out-");
+    writeIdentityDir(dir, identity, files);
+    const root = scratch("zfb-hosted-tree-");
+    for (const target of [LINUX_X64, WIN]) {
+      const pkgDir = join(root, `packages/${CARRIER[target].replace("@takazudo/", "")}`);
+      mkdirSync(pkgDir, { recursive: true });
+      writeFileSync(join(pkgDir, "package.json"), "{}");
+    }
+    expect(placeCarriers({ dir, packagesRoot: root, css: true })).toContain(
+      "packages/zfb-linux-arm64-gnu: suspended, not placed",
+    );
+  });
+
+  it("requires the active set", async () => {
+    await expect(
+      resolveIdentity({
+        version: V,
+        sourceCommit: SOURCE,
+        tag: null,
+        repo: REPO,
+        freshDir: writeFresh(V, ORIGINAL),
+        hasCss: true,
+      }),
+    ).rejects.toThrow(/active package names/);
+  });
+});
+
 describe("a source without the ./css export (older layout)", () => {
   it("sourceExportsCss reads the source's @takazudo/zfb publishConfig", () => {
     const yes = fakeGitHub({ release: {}, artifacts: [], runs: {} });
@@ -724,6 +834,7 @@ describe("a source without the ./css export (older layout)", () => {
       repo: REPO,
       freshDir: writeFresh(V, ORIGINAL),
       hasCss: false,
+      activePackages: ALL_HOSTED,
     });
     const dir = scratch("zfb-hosted-out-");
     writeIdentityDir(dir, identity, files);
@@ -762,6 +873,7 @@ describe("identity consumers", () => {
       repo: REPO,
       freshDir: writeFresh(V, ORIGINAL),
       hasCss,
+      activePackages: ALL_HOSTED,
     });
     const dir = scratch("zfb-hosted-out-");
     writeIdentityDir(dir, identity, files);

@@ -1057,6 +1057,7 @@ follow the same setting. Count on 30 days unless that setting has been raised.
 | Archive missing, `.sha256` or carrier present | reuse the single matching originals archive, else refuse |
 | Corrupt archive, conflicting `.sha256`, API digest mismatch, diverged carrier | refuse before any write |
 | Carrier `processing` / `uncertain` / `present-unverified` | refuse; Step 0 again later |
+| Target suspended by the source publication policy | a consistent Release pair, else this run's build; never packed, published or checked on npm |
 
 The CSS addon comes from the published carrier, then the originals artifact, then this run's build.
 This run's build is used only for a carrier never published. Darwin admission and MD/WASM

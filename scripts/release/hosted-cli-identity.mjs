@@ -66,6 +66,7 @@ import {
 import { collectStates } from "./npm-package-state.mjs";
 import { loadReceipts } from "./publish-receipts.mjs";
 import { listReleaseAssets } from "./reconcile-release-assets.mjs";
+import { policyForRelease } from "./source-publication-policy.mjs";
 
 export const ORIGINALS_ARTIFACT = "hosted-cli-originals";
 export const RELEASE_WORKFLOW_PATH = ".github/workflows/release.yml";
@@ -459,20 +460,21 @@ export function buildLogEvidence({ repo, version, sourceCommit, gh, log }) {
 export async function registryEvidence({
   version,
   sourceCommit,
+  targets = TARGETS,
   collect = collectStates,
   ...rest
 }) {
+  const out = Object.fromEntries(TARGETS.map((target) => [target, { state: "absent" }]));
+  if (!targets.length) return out;
   const report = await collect({
     version,
     sourceCommit,
-    packages: TARGETS.map((target) => HOSTED_TARGETS[target].name),
+    packages: targets.map((target) => HOSTED_TARGETS[target].name),
     keepFiles: true,
     ...rest,
   });
-  const out = {};
-  for (const target of TARGETS) {
-    const result = report.packages.find((p) => p.name === HOSTED_TARGETS[target].name);
-    out[target] = result;
+  for (const target of targets) {
+    out[target] = report.packages.find((p) => p.name === HOSTED_TARGETS[target].name);
   }
   return out;
 }
@@ -671,11 +673,16 @@ export async function resolveIdentity({
   repo,
   freshDir,
   hasCss,
+  activePackages,
   run = null,
   gh = execGh,
   registryOptions = {},
   log = () => {},
 }) {
+  if (!Array.isArray(activePackages))
+    throw new Error("resolveIdentity needs the source policy's active package names");
+  const active = new Set(activePackages);
+  const activeTargets = TARGETS.filter((t) => active.has(HOSTED_TARGETS[t].name));
   const fresh = readFresh(freshDir, version);
   const problems = [];
   let release = Object.fromEntries(TARGETS.map((t) => [t, {}]));
@@ -689,6 +696,7 @@ export async function resolveIdentity({
     registry = await registryEvidence({
       version,
       sourceCommit,
+      targets: activeTargets,
       // npm can hold an accepted carrier in processing; receipts keep that
       // from reading as absent (#4716).
       receiptsLoader: () => loadReceipts({ tag, repo, gh }),
@@ -708,6 +716,17 @@ export async function resolveIdentity({
   const targets = {};
   const files = {};
   for (const target of TARGETS) {
+    if (!active.has(HOSTED_TARGETS[target].name)) {
+      const pair = suspendedTarget(target, version, release[target], fresh[target], {
+        allowFresh: true,
+      });
+      if (pair.problems) problems.push(...pair.problems);
+      else {
+        targets[target] = pair.row;
+        files[target] = pair.files;
+      }
+      continue;
+    }
     const decided = decideTarget(target, version, {
       release: release[target],
       registry: registry[target],
@@ -734,36 +753,79 @@ export async function resolveIdentity({
   return { identity, files };
 }
 
-/** A suspended target's identity row: its Release archive and .sha256, consistent. */
-function releasePairRow(target, version, { archive, checksum } = {}) {
+/**
+ * A target the source policy suspends (v7.0.0 style): never packed, published
+ * or promoted, so no carrier depends on it and only a consistent Release pair
+ * is required. Without an archive on the Release, recovery takes this run's
+ * build (allowFresh); finalization never builds and refuses. Returns
+ * { row, files } or { problems }.
+ */
+export function suspendedTarget(target, version, release = {}, fresh, { allowFresh }) {
   const spec = HOSTED_TARGETS[target];
   const aName = archiveName(version, target);
   const cName = checksumName(version, target);
-  if (!archive || !checksum)
-    return { problems: [`${target}: Release ${archive ? cName : aName} is missing`] };
-  let binary;
-  try {
-    binary = readHostedArchive(archive, target);
-    if (parseChecksum(checksum, aName) !== sha256(archive))
-      return {
-        problems: [`${target}: Release ${cName} states a digest other than the Release archive's`],
-      };
-  } catch (error) {
-    return { problems: [`${target}: Release ${aName}/${cName}: ${error.message}`] };
-  }
-  return {
+  const row = (archive, checksum, binary, archiveSource, checksumSource, evidence) => ({
     row: {
       platform: spec.dir,
       package: spec.name,
-      state: "not-published",
+      state: archiveSource === "this-run" ? "first-publication" : "not-published",
       carrier: "suspended",
-      archive: { name: aName, sha256: sha256(archive), source: "release" },
-      checksum: { name: cName, sha256: sha256(checksum), source: "release" },
+      archive: { name: aName, sha256: sha256(archive), source: archiveSource },
+      checksum: { name: cName, sha256: sha256(checksum), source: checksumSource },
       binary: { name: spec.binary, sha256: sha256(binary) },
       addon: null,
-      evidence: [{ kind: "release-pair", reason: "suspended by the source publication policy" }],
+      evidence,
     },
-  };
+    files: { archive, checksum, addon: null },
+  });
+  const statesArchive = (checksum, archive) => parseChecksum(checksum, aName) === sha256(archive);
+  if (release.archive) {
+    let binary;
+    try {
+      binary = readHostedArchive(release.archive, target);
+      if (release.checksum && !statesArchive(release.checksum, release.archive))
+        return {
+          problems: [
+            `${target}: Release ${cName} states a digest other than the Release archive's`,
+          ],
+        };
+    } catch (error) {
+      return { problems: [`${target}: Release ${aName}/${cName}: ${error.message}`] };
+    }
+    if (!release.checksum && !allowFresh)
+      return { problems: [`${target}: Release ${cName} is missing`] };
+    const checksum =
+      release.checksum ?? canonicalChecksum(version, target, sha256(release.archive));
+    return row(
+      release.archive,
+      checksum,
+      binary,
+      "release",
+      release.checksum ? "release" : "generated",
+      [{ kind: "release-pair", reason: "suspended by the source publication policy" }],
+    );
+  }
+  if (!allowFresh) return { problems: [`${target}: Release ${aName} is missing`] };
+  if (!fresh || fresh.problems.length)
+    return { problems: (fresh?.problems ?? ["no build"]).map((p) => `${target}: ${p}`) };
+  try {
+    if (release.checksum && !statesArchive(release.checksum, fresh.archive))
+      return {
+        problems: [
+          `${target}: Release has ${cName} but not ${aName}, and it does not state this run's archive`,
+        ],
+      };
+  } catch (error) {
+    return { problems: [`${target}: Release ${cName} ${error.message}`] };
+  }
+  return row(
+    fresh.archive,
+    release.checksum ?? fresh.checksum,
+    fresh.binary,
+    "this-run",
+    release.checksum ? "release" : "this-run",
+    [{ kind: "this-run" }],
+  );
 }
 
 /**
@@ -796,7 +858,9 @@ export function finalizeIdentity({
     if (!active.has(HOSTED_TARGETS[target].name)) {
       // Suspended by the source policy (v7.0.0 style): never packed, published
       // or promoted, so no carrier depends on it. Only the Release pair is checked.
-      const pair = releasePairRow(target, version, releaseRead.assets[target]);
+      const pair = suspendedTarget(target, version, releaseRead.assets[target], null, {
+        allowFresh: false,
+      });
       if (pair.problems) problems.push(...pair.problems);
       else targets[target] = pair.row;
       continue;
@@ -842,6 +906,11 @@ export function placeCarriers({ dir, packagesRoot, css }) {
   for (const target of Object.keys(HOSTED_TARGETS)) {
     const spec = HOSTED_TARGETS[target];
     const row = identity.targets[target];
+    // Suspended by the source policy: pack never includes it.
+    if (row.carrier === "suspended") {
+      placed.push(`${spec.dir}: suspended, not placed`);
+      continue;
+    }
     const destDir = join(packagesRoot, spec.dir);
     if (!existsSync(join(destDir, "package.json")))
       throw new IdentityRefused([`${spec.dir}/package.json is missing from the package tree`]);
@@ -956,6 +1025,7 @@ export async function main(
         repo,
         freshDir: opts.fresh,
         hasCss: sourceExportsCss({ repo, sourceCommit: opts.sourceCommit, gh }),
+        activePackages: policyForRelease(opts.sourceCommit, { gh, repo }).names,
         run: opts.runId ? { id: opts.runId, attempt: Number(opts.runAttempt ?? 1) } : null,
         gh,
         registryOptions: { log: (line) => process.stderr.write(line), ...registryOptions },
