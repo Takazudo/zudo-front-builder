@@ -9,9 +9,14 @@ import { policyForRelease } from "./source-publication-policy.mjs";
 //   - every build asset (3 CI archive pairs + the 10 Darwin inputs) is on the
 //     Release. A missing build asset is "blocked": use the normal recovery
 //     dispatch, which rebuilds and reconciles assets.
+//   - every published hosted carrier holds the binary of its Release archive,
+//     and each Release .sha256 states that archive's digest (#5037). The
+//     resulting hosted CLI identity is written to --hosted-identity-out for
+//     the promotion step's recheck.
 //
 //   node scripts/release/finalize-gate.mjs --tag vX.Y.Z --source-commit SHA
-//        --admission verdict.json --expectations-out FILE [--repo owner/name]
+//        --admission verdict.json --expectations-out FILE
+//        [--hosted-identity-out FILE] [--repo owner/name]
 //
 // Env ZFB_FINALIZE_TARBALL_WAIT_MS (default 0): shared budget (ms) to wait for a
 // registry tarball that still answers HTTP 404 (npm-package-state.mjs, #5013).
@@ -19,6 +24,7 @@ import { policyForRelease } from "./source-publication-policy.mjs";
 // Exit 0 cleared, 1 blocked, 2 usage or read error.
 import { readFileSync, writeFileSync } from "node:fs";
 import { execGh, isMain, repoFromEnv } from "./gh.mjs";
+import { finalizeIdentity } from "./hosted-cli-identity.mjs";
 import {
   DEFAULT_REGISTRY,
   collectStates,
@@ -70,7 +76,14 @@ export async function main(
   for (let i = 0; i < argv.length; i += 2) {
     const key = argv[i]?.replace(/^--/, "");
     if (
-      !["tag", "source-commit", "admission", "expectations-out", "repo"].includes(key) ||
+      ![
+        "tag",
+        "source-commit",
+        "admission",
+        "expectations-out",
+        "hosted-identity-out",
+        "repo",
+      ].includes(key) ||
       !argv[i + 1]
     ) {
       opts.bad = true;
@@ -86,7 +99,7 @@ export async function main(
     !opts["expectations-out"]
   ) {
     process.stderr.write(
-      "usage: finalize-gate.mjs --tag vX.Y.Z --source-commit <40-hex> --admission FILE --expectations-out FILE [--repo owner/name]\n",
+      "usage: finalize-gate.mjs --tag vX.Y.Z --source-commit <40-hex> --admission FILE --expectations-out FILE [--hosted-identity-out FILE] [--repo owner/name]\n",
     );
     return 2;
   }
@@ -115,6 +128,7 @@ export async function main(
     sourceCommit: opts["source-commit"],
     packages: policyForRelease(opts["source-commit"], { gh, repo }).packages.map((p) => p.name),
     verdict: admission,
+    keepFiles: true,
     ...(request ? { request } : {}),
     ...(env.ZFB_NPM_REGISTRY ? { registry: env.ZFB_NPM_REGISTRY } : {}),
     receiptsLoader: () => loadReceipts({ tag: opts.tag, repo, gh }),
@@ -132,10 +146,33 @@ export async function main(
     );
   }
   const decision = finalizeDecision({ inventory: assetInventory(version, assets), npm, admission });
+  let hosted = null;
+  if (decision.cleared) {
+    // Only once publication is otherwise complete: this downloads the archives.
+    try {
+      hosted = finalizeIdentity({
+        tag: opts.tag,
+        repo,
+        version,
+        sourceCommit: opts["source-commit"],
+        registry: npm.packages,
+        gh,
+      });
+    } catch (error) {
+      process.stderr.write(`finalize-gate: hosted CLI identity: ${error.message}\n`);
+      return 2;
+    }
+    for (const problem of hosted.problems ?? []) {
+      decision.cleared = false;
+      decision.reasons.push(`blocked: hosted CLI identity: ${problem}`);
+    }
+  }
   if (!decision.cleared) {
     for (const reason of decision.reasons) process.stdout.write(`::error::${reason}\n`);
     return 1;
   }
+  if (opts["hosted-identity-out"])
+    writeFileSync(opts["hosted-identity-out"], `${JSON.stringify(hosted.identity, null, 2)}\n`);
   writeFileSync(
     opts["expectations-out"],
     expectationShape(npm.packages)
@@ -143,7 +180,7 @@ export async function main(
       .join(""),
   );
   process.stdout.write(
-    `Finalization cleared for ${opts.tag}: all source-policy packages present-verified, build assets complete.\n`,
+    `Finalization cleared for ${opts.tag}: all source-policy packages present-verified, build assets complete, hosted carriers equal their Release archives.\n`,
   );
   return 0;
 }

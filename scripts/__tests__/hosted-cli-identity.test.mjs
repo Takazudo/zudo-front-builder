@@ -4,7 +4,7 @@
 // hosted asset sets and every fail-closed input class.
 import { mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vite-plus/test";
+import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import {
   archiveName,
   canonicalChecksum,
@@ -15,17 +15,21 @@ import {
   readHostedArchive,
   readSingleEntryZip,
 } from "../release/hosted-cli-contract.mjs";
+import { main as finalizeMain } from "../release/finalize-gate.mjs";
 import {
   IdentityRefused,
   digestsInLog,
+  finalizeIdentity,
   placeCarriers,
   readIdentityDir,
   resolveIdentity,
   verifyRelease,
   writeIdentityDir,
 } from "../release/hosted-cli-identity.mjs";
+import * as npmPackageState from "../release/npm-package-state.mjs";
 import { collectStates } from "../release/npm-package-state.mjs";
 import { readNpmPayload } from "../release/npm-tarball-members.mjs";
+import { expectedReleaseAssets } from "../release/release-assets-contract.mjs";
 import { reconcile } from "../release/reconcile-release-assets.mjs";
 import { makeTarGz } from "./helpers/darwin-fixture.mjs";
 import {
@@ -574,5 +578,141 @@ describe("identity consumers", () => {
     expect(linux.state).toBe("present-unverified");
     expect(linux.detail).toMatch(/!= hosted identity/);
     expect(win).toMatchObject({ state: "present-verified", method: "gitHead+hosted-identity" });
+  });
+});
+
+describe("finalization recheck (finalize_only, #5037)", () => {
+  /** Registry results as collectStates({ keepFiles }) returns them. */
+  function published(builds) {
+    return TARGETS.map((target) => {
+      const result = { name: CARRIER[target], state: "present-verified", method: "gitHead" };
+      Object.defineProperty(result, "files", {
+        value: readNpmPayload(carrierTarball(target, builds[target] ?? ORIGINAL)),
+        enumerable: false,
+      });
+      return result;
+    });
+  }
+  const finalize = (release, registry) =>
+    finalizeIdentity({
+      tag: TAG,
+      repo: REPO,
+      version: V,
+      sourceCommit: SOURCE,
+      registry,
+      gh: fakeGitHub({ release, artifacts: [], runs: {} }).gh,
+    });
+
+  it("derives the identity from the Release archives confirmed by the carriers", () => {
+    const { identity, problems } = finalize(releaseAssetsOf(V, ORIGINAL), published({}));
+    expect(problems).toBeUndefined();
+    expect(identityProblems(identity, { version: V, sourceCommit: SOURCE })).toEqual([]);
+    for (const target of TARGETS) {
+      expect(identity.targets[target]).toMatchObject({
+        archive: { sha256: sha256(ORIGINAL[target].archive), source: "release" },
+        binary: { sha256: sha256(ORIGINAL[target].binary) },
+        addon: { sha256: sha256(ORIGINAL[target].addon), source: "registry" },
+        evidence: [{ kind: "registry-carrier" }],
+      });
+    }
+  });
+
+  it("refuses a published carrier that differs from its Release archive", () => {
+    const { problems } = finalize(releaseAssetsOf(V, ORIGINAL), published({ [WIN]: REBUILT }));
+    expect(problems.join("\n")).toMatch(/x86_64-pc-windows-msvc: published .* have diverged/);
+  });
+
+  it("refuses a conflicting .sha256 and a missing archive without building", () => {
+    const release = releaseAssetsOf(V, ORIGINAL);
+    release[checksumName(V, LINUX_ARM)] = canonicalChecksum(V, LINUX_ARM, "0".repeat(64));
+    delete release[archiveName(V, WIN)];
+    const text = finalize(release, published({})).problems.join("\n");
+    expect(text).toMatch(/aarch64-unknown-linux-gnu: Release .* states a digest other than/);
+    expect(text).toMatch(
+      /x86_64-pc-windows-msvc: Release has .*\.sha256 but not .*; no originals artifact/,
+    );
+  });
+
+  it("refuses a hosted carrier that is not present-verified", () => {
+    const registry = published({});
+    registry[0] = { name: registry[0].name, state: "processing" };
+    expect(finalize(releaseAssetsOf(V, ORIGINAL), registry).problems.join("\n")).toMatch(
+      /is processing/,
+    );
+  });
+
+  async function gate(builds) {
+    const dir = scratch("zfb-finalize-gate-");
+    writeFileSync(join(dir, "admission.json"), JSON.stringify({ admitted: true }));
+    // Every asset finalize-gate's inventory requires: hosted pairs plus Darwin inputs.
+    const release = releaseAssetsOf(V, ORIGINAL);
+    for (const name of expectedReleaseAssets(V).darwin) release[name] = Buffer.from(name);
+    const github = fakeGitHub({ release, artifacts: [], runs: {} });
+    const gh = (args) =>
+      args[0] === "api" && args.some((a) => a.includes("/git/trees/"))
+        ? JSON.stringify({ tree: [{ path: "packages/zfb-slugify/package.json", type: "blob" }] })
+        : github.gh(args);
+    const hosted = published(builds);
+    const others = [
+      "@takazudo/zfb-darwin-arm64",
+      "@takazudo/zfb-darwin-x64",
+      "@takazudo/zfb-slugify",
+      "@takazudo/zfb",
+      "@takazudo/zfb-runtime",
+      "@takazudo/zfb-adapter-cloudflare",
+      "create-zfb",
+      "@takazudo/zfb-md-wasm",
+    ].map((name) => ({ name, state: "present-verified", method: "gitHead", expected: "attested" }));
+    const packages = [...hosted, ...others];
+    const states = ["absent", "present-verified", "present-unverified", "processing", "uncertain"];
+    const collect = vi.spyOn(npmPackageState, "collectStates").mockResolvedValue({
+      packages,
+      summary: Object.fromEntries(
+        states.map((s) => [s, s === "present-verified" ? packages.map((p) => p.name) : []]),
+      ),
+    });
+    let out = "";
+    const write = process.stdout.write;
+    process.stdout.write = (chunk) => ((out += chunk), true);
+    try {
+      const rc = await finalizeMain(
+        [
+          "--tag",
+          TAG,
+          "--source-commit",
+          SOURCE,
+          "--admission",
+          join(dir, "admission.json"),
+          "--expectations-out",
+          join(dir, "expectations.tsv"),
+          "--hosted-identity-out",
+          join(dir, "identity.json"),
+        ],
+        { gh, env: {}, err: { write: () => {} } },
+      );
+      return { rc, out, dir, collectArgs: collect.mock.calls[0]?.[0], uploads: github.uploads };
+    } finally {
+      process.stdout.write = write;
+      collect.mockRestore();
+    }
+  }
+
+  it("finalize-gate clears and writes the identity when carriers equal the Release", async () => {
+    const { rc, out, dir, collectArgs, uploads } = await gate({});
+    expect(rc, out).toBe(0);
+    expect(collectArgs.keepFiles).toBe(true);
+    const identity = JSON.parse(readFileSync(join(dir, "identity.json"), "utf8"));
+    expect(identity.targets[WIN].binary.sha256).toBe(sha256(ORIGINAL[WIN].binary));
+    expect(uploads).toEqual([]);
+  });
+
+  it("finalize-gate blocks, writing nothing, when a carrier diverged from the Release", async () => {
+    const { rc, out, dir } = await gate({ [LINUX_X64]: REBUILT });
+    expect(rc).toBe(1);
+    expect(out).toMatch(
+      /::error::blocked: hosted CLI identity: x86_64-unknown-linux-gnu: published/,
+    );
+    expect(() => readFileSync(join(dir, "identity.json"))).toThrow();
+    expect(() => readFileSync(join(dir, "expectations.tsv"))).toThrow();
   });
 });

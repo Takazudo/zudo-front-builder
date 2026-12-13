@@ -649,6 +649,51 @@ export async function resolveIdentity({
   return { identity, files };
 }
 
+/**
+ * Finalization (#5037): nothing is built and every carrier is already
+ * published, so the identity is the Release archive confirmed by the
+ * published carrier (registry results must carry `files`, collectStates
+ * keepFiles). A carrier that differs from the Release archive, a missing or
+ * corrupt archive, or a conflicting .sha256 is refused. Returns { identity }
+ * or { problems }.
+ */
+export function finalizeIdentity({ tag, repo, version, sourceCommit, registry, gh = execGh }) {
+  const problems = [];
+  const releaseRead = releaseEvidence({ tag, repo, version, gh });
+  problems.push(...releaseRead.problems);
+  const noBuild = {
+    problems: ["finalization never builds; a missing hosted original is a recovery case"],
+  };
+  const targets = {};
+  for (const target of TARGETS) {
+    const result = registry.find((p) => p.name === HOSTED_TARGETS[target].name);
+    if (result?.state !== "present-verified") {
+      problems.push(
+        `${target}: ${HOSTED_TARGETS[target].name}@${version} is ${result?.state ?? "not inspected"}`,
+      );
+      continue;
+    }
+    const decided = decideTarget(target, version, {
+      release: releaseRead.assets[target],
+      registry: result,
+      fresh: noBuild,
+    });
+    if (decided.problems) problems.push(...decided.problems);
+    else targets[target] = decided.row;
+  }
+  if (problems.length) return { problems };
+  return {
+    identity: {
+      schema: HOSTED_IDENTITY_SCHEMA,
+      version,
+      source_commit: sourceCommit,
+      tag,
+      run: null,
+      targets,
+    },
+  };
+}
+
 // ── consumers ───────────────────────────────────────────────────────────────
 
 /**

@@ -1051,12 +1051,24 @@ The CSS addon comes from the published carrier, then the originals artifact, the
 This run's build is used only for a carrier never published. Darwin admission and MD/WASM
 verification are unchanged.
 
+A finalization-only run builds nothing. Its gate downloads the three hosted archive pairs and
+blocks unless every published hosted carrier holds its archive's binary and every `.sha256` states
+its archive's digest. It writes that identity for the promotion step, which rechecks the carriers
+before moving any channel.
+
 **Boundary after the evidence expires.** Once the originals artifact and the build logs have expired,
 a target with an archive on the Release but no published carrier has no independent evidence.
 Recovery then fails closed. Do not delete or replace Release assets to get past it. The owner ships
 the next patch through the normal path instead. Recover a partial release within the log retention
 window. Other artifact lifetimes: `archive-*`/`binary-*` 1 day, `darwin-admission` and
 `npm-tarballs` 3 days, `npm-publish-receipts` 30 days.
+
+**A preserved local copy is not evidence.** A copy of an expired artifact (for example a downloaded
+`npm-tarballs` or `hosted-cli-originals` zip kept by the owner) is never read by the release
+tooling. Nothing accepts it as automatic evidence, and recovery still fails closed without the
+Actions-held originals, logs or a published carrier. Using such a copy is an owner decision
+only, outside the automated path, made after checking its recorded digest against the artifact
+digest GitHub reported.
 
 ### Finalize only: dist-tags, digest asset, verification
 

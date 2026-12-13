@@ -1727,7 +1727,8 @@ jobs:
           path: ${{ runner.temp }}/darwin-admission
 
       # Read-only gate; also writes the per-package observed provenance
-      # expectations of the already-published packages.
+      # expectations of the already-published packages, and the hosted CLI
+      # identity (Release archive confirmed by the published carrier, #5037).
       - name: Finalization gate (all packages present-verified, build assets complete)
         shell: bash
         env:
@@ -1742,7 +1743,8 @@ jobs:
           node scripts/release/finalize-gate.mjs --tag "$RELEASE_TAG" \
             --source-commit "$SOURCE_COMMIT" \
             --admission "$RUNNER_TEMP/darwin-admission/verdict.json" \
-            --expectations-out "$RUNNER_TEMP/npm-provenance-expectations.tsv"
+            --expectations-out "$RUNNER_TEMP/npm-provenance-expectations.tsv" \
+            --hosted-identity-out "$RUNNER_TEMP/hosted-cli-identity.json"
 
       - name: Determine dist-tag
         id: dist-tag
@@ -1790,6 +1792,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           ZFB_RELEASE_SOURCE_COMMIT: ${{ needs.release-context.outputs.source_commit }}
           ZFB_DARWIN_ADMISSION_VERDICT: ${{ runner.temp }}/darwin-admission/verdict.json
+          ZFB_HOSTED_CLI_IDENTITY: ${{ runner.temp }}/hosted-cli-identity.json
         run: bash scripts/promote-release-channel.sh "$RELEASE_VERSION"
 
       - name: Sweep stale 'next' and 'release-pending' dist-tags

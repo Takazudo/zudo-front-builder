@@ -424,6 +424,18 @@ describe("hosted CLI identity wiring (#5037)", () => {
       ]);
     }
   });
+
+  it("finalize derives the identity in its gate and rechecks carriers at promotion", () => {
+    const gate = stepNamed(
+      "finalize",
+      "Finalization gate (all packages present-verified, build assets complete)",
+    );
+    expect(gate.run).toContain('--hosted-identity-out "$RUNNER_TEMP/hosted-cli-identity.json"');
+    expect(
+      stepNamed("finalize", "Promote channel dist-tag (all packages verified)").env
+        .ZFB_HOSTED_CLI_IDENTITY,
+    ).toBe("${{ runner.temp }}/hosted-cli-identity.json");
+  });
 });
 
 describe("installer-smoke-dispatch job (#5015)", () => {
