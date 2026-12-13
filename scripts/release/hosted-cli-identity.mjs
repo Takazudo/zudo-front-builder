@@ -362,24 +362,55 @@ function jobLog(gh, repo, jobId) {
   }
 }
 
+/** The commits a job's actions/checkout steps checked out, from its log. */
+export function checkoutsInLog(text) {
+  const found = new Set();
+  for (const raw of String(text)
+    .replace(/^\uFEFF/, "")
+    .split(/\r?\n/)) {
+    // eslint-disable-next-line no-control-regex
+    const line = raw.replace(/\u001b\[[0-9;]*m/g, "");
+    const match =
+      /^\d{4}-\d\d-\d\dT[\d:.]+Z \[command\].*\bgit(?:\.exe)?"? checkout --progress --force ([0-9a-f]{40})$/.exec(
+        line,
+      );
+    if (match) found.add(match[1]);
+  }
+  return [...found];
+}
+
 /**
  * Archive digests printed by successful `Build <target>` jobs of release.yml
- * runs whose head commit is the source (release event or tag dispatch: the run
- * built exactly that commit). Logs are immutable and bound to run/job ids.
+ * runs bound to this release (runBinding): the release event or a tag
+ * dispatch at the source commit, or a recovery dispatch from main, which runs
+ * main's workflow but checks the source out for its builds. Each job's own log
+ * must show that every checkout was the source commit; a log that cannot prove
+ * it is not evidence. Logs are immutable and bound to run/job ids.
  */
 export function buildLogEvidence({ repo, version, sourceCommit, gh, log }) {
-  const runs = parseJsonLines(
-    gh([
-      "api",
-      "--paginate",
-      `repos/${repo}/actions/workflows/release.yml/runs?head_sha=${sourceCommit}&per_page=100`,
-      "--jq",
-      ".workflow_runs[] | {id, run_attempt, path, head_sha}",
-    ]),
-  ).filter((run) => run.path === RELEASE_WORKFLOW_PATH && run.head_sha === sourceCommit);
+  const listRuns = (query) =>
+    parseJsonLines(
+      gh([
+        "api",
+        "--paginate",
+        `repos/${repo}/actions/workflows/release.yml/runs?${query}&per_page=100`,
+        "--jq",
+        ".workflow_runs[] | {id, run_attempt, path, head_sha, head_branch, event, display_title}",
+      ]),
+    );
+  const byId = new Map();
+  for (const run of [
+    ...listRuns(`head_sha=${sourceCommit}`),
+    ...listRuns("event=workflow_dispatch&branch=main"),
+  ]) {
+    if (byId.has(String(run.id))) continue;
+    const unbound = runBinding(run, { version, sourceCommit });
+    if (unbound) continue;
+    byId.set(String(run.id), run);
+  }
   const out = Object.fromEntries(TARGETS.map((target) => [target, []]));
   const seenJobs = new Set();
-  for (const run of runs) {
+  for (const run of byId.values()) {
     for (let attempt = 1; attempt <= Number(run.run_attempt ?? 1); attempt++) {
       const jobs = parseJsonLines(
         gh([
@@ -400,6 +431,13 @@ export function buildLogEvidence({ repo, version, sourceCommit, gh, log }) {
         } catch (error) {
           log(
             `  build log of job ${job.id} (run ${run.id}) unavailable: ${error.message.split("\n")[0]}`,
+          );
+          continue;
+        }
+        const checkouts = checkoutsInLog(text);
+        if (checkouts.length === 0 || checkouts.some((sha) => sha !== sourceCommit)) {
+          log(
+            `  build log of job ${job.id} (run ${run.id}) does not prove a checkout of ${sourceCommit} (checked out: ${checkouts.join(", ") || "none"}); not evidence`,
           );
           continue;
         }

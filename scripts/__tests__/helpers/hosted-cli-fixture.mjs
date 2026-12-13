@@ -107,9 +107,15 @@ export function releaseAssetsOf(version, build, targets = TARGETS) {
 }
 
 /** A build job's log as the REST endpoint returns it (BOM, timestamps, ANSI command echo). */
-export function buildJobLog(version, target, archive) {
+export function buildJobLog(version, target, archive, checkout) {
   const name = archiveName(version, target);
   return [
+    // actions/checkout's own command echo (Linux form; Windows quotes git.exe).
+    ...(checkout
+      ? [
+          `2026-12-11T13:05:01.2669367Z [command]/usr/bin/git checkout --progress --force ${checkout}`,
+        ]
+      : []),
     '﻿2026-12-11T13:19:46.3361127Z ##[group]Run sha256sum "$ARCHIVE" | sed \'s|.*/||\' > "${ARCHIVE}.sha256"',
     '2026-12-11T13:19:46.3364260Z \u001b[36;1mecho "--- checksum file contents ---"\u001b[0m',
     "2026-12-11T13:19:46.7838605Z --- checksum file contents ---",
@@ -208,16 +214,26 @@ export function fakeGitHub(state) {
           display_title,
         });
       }
-      m = /actions\/workflows\/release\.yml\/runs\?head_sha=([0-9a-f]{40})/.exec(path);
+      m =
+        /actions\/workflows\/release\.yml\/runs\?(?:head_sha=([0-9a-f]{40})|(event=workflow_dispatch&branch=main))/.exec(
+          path,
+        );
       if (m) {
         return Object.entries(state.runs)
-          .filter(([, run]) => run.head_sha === m[1])
+          .filter(([, run]) =>
+            m[1]
+              ? run.head_sha === m[1]
+              : run.event === "workflow_dispatch" && run.head_branch === "main",
+          )
           .map(([id, run]) =>
             JSON.stringify({
               id: Number(id),
               run_attempt: run.run_attempt ?? 1,
               path: run.path,
               head_sha: run.head_sha,
+              head_branch: run.head_branch,
+              event: run.event,
+              display_title: run.display_title,
             }),
           )
           .join("\n");
@@ -251,7 +267,7 @@ export function originalRun(
   version,
   sourceCommit,
   build,
-  { id = "48784984779", attempts = 2 } = {},
+  { id = "48784984779", attempts = 2, run = {}, checkout = sourceCommit } = {},
 ) {
   const jobs = {};
   for (let attempt = 1; attempt <= attempts; attempt++) {
@@ -260,7 +276,7 @@ export function originalRun(
       id: Number(`${attempt}${index}${id.slice(-4)}`),
       name: `Build ${target}`,
       conclusion: "success",
-      log: buildJobLog(version, target, build[target].archive),
+      log: buildJobLog(version, target, build[target].archive, checkout),
     }));
     jobs[attempt].push({
       id: Number(`${attempt}9${id.slice(-4)}`),
@@ -271,7 +287,7 @@ export function originalRun(
   }
   return {
     [id]: {
-      ...releaseRun(version, sourceCommit),
+      ...releaseRun(version, sourceCommit, run),
       run_attempt: attempts,
       jobs,
     },

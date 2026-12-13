@@ -19,6 +19,7 @@ import { main as finalizeMain } from "../release/finalize-gate.mjs";
 import {
   IdentityRefused,
   digestsInLog,
+  checkoutsInLog,
   finalizeIdentity,
   sourceExportsCss,
   placeCarriers,
@@ -591,6 +592,72 @@ describe("originals artifacts are evidence only from runs bound to this release"
       releaseRun(V, SOURCE, { event: "workflow_dispatch", head_branch: "main", head_sha: CONTROL }),
     );
     expect(await refused(run())).toMatch(/originals artifact 7002 .* is corrupt: .*source/);
+  });
+});
+
+describe("build-job log evidence is bound to the release and to the source checkout", () => {
+  const CONTROL = "c".repeat(40);
+  const MAIN_RECOVERY = { event: "workflow_dispatch", head_branch: "main", head_sha: CONTROL };
+  const kinds = (identity) =>
+    TARGETS.map((t) => identity.targets[t].evidence.map((e) => e.kind).join("+"));
+  const withRun = (runs) => resolveWith({ state: { release: releaseAssetsOf(V, ORIGINAL), runs } });
+
+  it("counts a main recovery run whose build jobs checked out the source", async () => {
+    const { run } = await withRun(
+      originalRun(V, SOURCE, ORIGINAL, { id: "50001", attempts: 1, run: MAIN_RECOVERY }),
+    );
+    expect(kinds((await run()).identity)).toEqual(Array(3).fill("build-log"));
+  });
+
+  it("finds main recovery runs through the main-dispatch listing, not only by head_sha", async () => {
+    const { github, run } = await withRun(
+      originalRun(V, SOURCE, ORIGINAL, { id: "50002", attempts: 1, run: MAIN_RECOVERY }),
+    );
+    await run();
+    const listings = github.calls
+      .filter(
+        (c) => c[0] === "api" && c.some((a) => String(a).includes("workflows/release.yml/runs")),
+      )
+      .map((c) => c.find((a) => String(a).startsWith("repos/")));
+    expect(listings).toEqual([
+      `repos/${REPO}/actions/workflows/release.yml/runs?head_sha=${SOURCE}&per_page=100`,
+      `repos/${REPO}/actions/workflows/release.yml/runs?event=workflow_dispatch&branch=main&per_page=100`,
+    ]);
+  });
+
+  it.each([
+    ["a checkout of another commit", { checkout: "d".repeat(40) }],
+    ["no checkout record", { checkout: null }],
+  ])("ignores a main recovery log with %s", async (_label, options) => {
+    const { run } = await withRun(
+      originalRun(V, SOURCE, ORIGINAL, {
+        id: "50003",
+        attempts: 1,
+        run: MAIN_RECOVERY,
+        ...options,
+      }),
+    );
+    expect(await refused(run())).toMatch(/no independent evidence/);
+  });
+
+  it.each([
+    ["another tag's main recovery", { ...MAIN_RECOVERY, display_title: "Release v8.0.0" }],
+    ["a dry run at the source", { display_title: `Release ${TAG} (dry run)` }],
+    ["a branch dispatch at the source", { event: "workflow_dispatch", head_branch: "evil" }],
+  ])("ignores build logs of %s", async (_label, runOverrides) => {
+    const { run } = await withRun(
+      originalRun(V, SOURCE, ORIGINAL, { id: "50004", attempts: 1, run: runOverrides }),
+    );
+    expect(await refused(run())).toMatch(/no independent evidence/);
+  });
+
+  it("parses the checkout command echo in Linux and Windows logs", () => {
+    const log = [
+      `2026-12-11T22:04:53.2669367Z [command]"C:\\Program Files\\Git\\bin\\git.exe" checkout --progress --force ${SOURCE}`,
+      `2026-12-11T13:05:01.1Z [command]/usr/bin/git checkout --progress --force ${CONTROL}`,
+      `2026-12-11T13:05:02.1Z git checkout --progress --force ${"d".repeat(40)}`,
+    ].join("\r\n");
+    expect(checkoutsInLog(log)).toEqual([SOURCE, CONTROL]);
   });
 });
 

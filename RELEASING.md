@@ -1035,7 +1035,7 @@ Each reused archive needs at least one independent record of the source:
 | Evidence | Where | Lifetime |
 | --- | --- | --- |
 | `hosted-cli-originals` artifact of an earlier `release.yml` run titled `Release v<version>`: the `release` event or a tag dispatch at the source commit, or a recovery dispatch from `main` | Actions artifact | effective retention (below); 1 day for tag-less dry runs |
-| The archive digest printed by a successful `Build <target>` job of a `release.yml` run at the source commit | Actions job log | effective retention (below) |
+| The archive digest printed by a successful `Build <target>` job of such a run, whose log shows every checkout was the source commit (a `main` recovery builds the source too) | Actions job log | effective retention (below) |
 | A published carrier bound to the source (gitHead, attestation) whose binary equals the archive's | npm | permanent |
 
 Artifacts from any other run (another branch, a dry run, another tag) are ignored before download.
