@@ -304,6 +304,7 @@ async function recover({ mode, registry = ctx.registry, real = true }) {
     tag: TAG,
     repo: REPO,
     freshDir: writeFresh(V, ctx.rebuilt),
+    hasCss: true,
     run: { id: "48885380823", attempt: 1 },
     gh: github.gh,
     registryOptions: {

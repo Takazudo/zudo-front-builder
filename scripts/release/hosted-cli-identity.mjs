@@ -324,6 +324,21 @@ export function originalsEvidence({ repo, version, sourceCommit, gh, log }) {
   return { originals, problems };
 }
 
+/**
+ * Whether the SOURCE's @takazudo/zfb exports ./css: the same rule pack uses to
+ * place zfb-css.node in the carriers. Read as data from the source commit;
+ * unreadable is an error (fail closed).
+ */
+export function sourceExportsCss({ repo, sourceCommit, gh = execGh }) {
+  const reply = JSON.parse(
+    gh(["api", `repos/${repo}/contents/packages/zfb/package.json?ref=${sourceCommit}`]),
+  );
+  if (reply?.encoding !== "base64" || typeof reply.content !== "string")
+    throw new Error(`packages/zfb/package.json at ${sourceCommit} is not a readable file`);
+  const pkg = JSON.parse(Buffer.from(reply.content, "base64").toString("utf8"));
+  return Boolean(pkg.publishConfig?.exports?.["./css"]);
+}
+
 /** Strip ANSI escapes and BOM; return the `<sha256>  <name>` digests a build job printed. */
 export function digestsInLog(text, name) {
   const found = new Set();
@@ -443,7 +458,8 @@ export function decideTarget(target, version, evidence) {
   const aName = archiveName(version, target);
   const cName = checksumName(version, target);
   const problems = [];
-  const { release = {}, registry, originals = [], logs = [], fresh } = evidence;
+  const { release = {}, registry, originals = [], logs = [], fresh, hasCss } = evidence;
+  if (typeof hasCss !== "boolean") throw new Error("decideTarget needs the source's hasCss");
   const state = registry?.state ?? "absent";
   if (!["absent", "present-verified"].includes(state)) {
     return {
@@ -557,11 +573,14 @@ export function decideTarget(target, version, evidence) {
     checksum = canonicalChecksum(version, target, sha256(archive));
     checksumSource = "generated";
   }
-  // Addon: the published carrier's, else the original run's, else this run's
-  // (only for a carrier nobody has published yet).
+  // Addon: only when the source exports ./css (pack places it only then).
+  // The published carrier's, else the original run's, else this run's (only
+  // for a carrier nobody has published yet).
   let addon = null;
   let addonSource = null;
-  if (carrier) {
+  if (!hasCss) {
+    // An older layout ships no addon, whatever the build produced.
+  } else if (carrier) {
     addon = carrier.addon;
     addonSource = addon ? "registry" : null;
     const published = addon ? sha256(addon) : null;
@@ -613,6 +632,7 @@ export async function resolveIdentity({
   tag,
   repo,
   freshDir,
+  hasCss,
   run = null,
   gh = execGh,
   registryOptions = {},
@@ -656,6 +676,7 @@ export async function resolveIdentity({
       originals,
       logs: logs[target],
       fresh: fresh[target],
+      hasCss,
     });
     if (decided.problems) problems.push(...decided.problems);
     else {
@@ -722,6 +743,7 @@ export function finalizeIdentity({
   sourceCommit,
   registry,
   activePackages,
+  hasCss,
   gh = execGh,
 }) {
   const active = new Set(activePackages);
@@ -752,6 +774,7 @@ export function finalizeIdentity({
       release: releaseRead.assets[target],
       registry: result,
       fresh: noBuild,
+      hasCss,
     });
     if (decided.problems) problems.push(...decided.problems);
     else targets[target] = decided.row;
@@ -894,6 +917,7 @@ export async function main(
         tag: opts.tag ?? null,
         repo,
         freshDir: opts.fresh,
+        hasCss: sourceExportsCss({ repo, sourceCommit: opts.sourceCommit, gh }),
         run: opts.runId ? { id: opts.runId, attempt: Number(opts.runAttempt ?? 1) } : null,
         gh,
         registryOptions: { log: (line) => process.stderr.write(line), ...registryOptions },

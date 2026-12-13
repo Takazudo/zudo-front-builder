@@ -172,6 +172,16 @@ export function fakeGitHub(state) {
     if (a0 === "run" && a1 === "list") return "[]";
     if (a0 === "api") {
       const path = args.find((arg) => arg.startsWith("repos/"));
+      if (path.includes("/contents/packages/zfb/package.json?ref=")) {
+        const pkg = state.zfbPackage ?? {
+          name: "@takazudo/zfb",
+          publishConfig: { exports: { "./css": "./css.js" } },
+        };
+        return JSON.stringify({
+          encoding: "base64",
+          content: Buffer.from(JSON.stringify(pkg)).toString("base64"),
+        });
+      }
       if (path.includes("/actions/artifacts?name=hosted-cli-originals")) {
         return state.artifacts
           .map((a) =>

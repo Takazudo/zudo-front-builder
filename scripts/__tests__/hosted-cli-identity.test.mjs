@@ -20,6 +20,7 @@ import {
   IdentityRefused,
   digestsInLog,
   finalizeIdentity,
+  sourceExportsCss,
   placeCarriers,
   readIdentityDir,
   resolveIdentity,
@@ -91,7 +92,13 @@ function registryWith(published) {
   return fakeRegistry(packages);
 }
 
-async function resolveWith({ state, registry = registryWith({}), fresh = REBUILT, tag = TAG }) {
+async function resolveWith({
+  state,
+  registry = registryWith({}),
+  fresh = REBUILT,
+  tag = TAG,
+  hasCss = true,
+}) {
   const github = fakeGitHub({ artifacts: [], runs: {}, ...state });
   const run = () =>
     resolveIdentity({
@@ -100,6 +107,7 @@ async function resolveWith({ state, registry = registryWith({}), fresh = REBUILT
       tag,
       repo: REPO,
       freshDir: writeFresh(V, fresh),
+      hasCss,
       run: { id: "48885380823", attempt: 1 },
       gh: github.gh,
       registryOptions: {
@@ -123,13 +131,14 @@ async function refused(promise) {
 }
 
 /** An originals artifact of an earlier release.yml run, written by the real writer. */
-async function originalsArtifact(build, { runId = "48784984779", id = 7001 } = {}) {
+async function originalsArtifact(build, { runId = "48784984779", id = 7001, hasCss = true } = {}) {
   const { identity, files } = await resolveIdentity({
     version: V,
     sourceCommit: SOURCE,
     tag: null,
     repo: REPO,
     freshDir: writeFresh(V, build),
+    hasCss,
     run: { id: runId, attempt: 1 },
   });
   const dir = scratch("zfb-hosted-artifact-");
@@ -572,6 +581,7 @@ describe("originals artifacts are evidence only from runs bound to this release"
       tag: null,
       repo: REPO,
       freshDir: writeFresh(V, ORIGINAL),
+      hasCss: true,
       run: { id: "889", attempt: 1 },
     });
     const dir = scratch("zfb-hosted-artifact-");
@@ -584,14 +594,87 @@ describe("originals artifacts are evidence only from runs bound to this release"
   });
 });
 
-describe("identity consumers", () => {
-  async function identityDir() {
+describe("a source without the ./css export (older layout)", () => {
+  it("sourceExportsCss reads the source's @takazudo/zfb publishConfig", () => {
+    const yes = fakeGitHub({ release: {}, artifacts: [], runs: {} });
+    expect(sourceExportsCss({ repo: REPO, sourceCommit: SOURCE, gh: yes.gh })).toBe(true);
+    expect(yes.calls.at(-1)).toEqual([
+      "api",
+      `repos/${REPO}/contents/packages/zfb/package.json?ref=${SOURCE}`,
+    ]);
+    const no = fakeGitHub({
+      release: {},
+      artifacts: [],
+      runs: {},
+      zfbPackage: { name: "@takazudo/zfb" },
+    });
+    expect(sourceExportsCss({ repo: REPO, sourceCommit: SOURCE, gh: no.gh })).toBe(false);
+  });
+
+  it("records no addon even when the build, originals or carrier have one", async () => {
+    const artifact = await originalsArtifact(ORIGINAL, { runId: "888" });
+    const first = await resolveWith({ state: { release: {} }, fresh: ORIGINAL, hasCss: false });
+    const reuse = await resolveWith({
+      state: {
+        release: releaseAssetsOf(V, ORIGINAL),
+        artifacts: [artifact],
+        runs: { ...originalRun(V, SOURCE, ORIGINAL), 888: releaseRun(V, SOURCE) },
+      },
+      registry: registryWith({ [LINUX_X64]: ORIGINAL }),
+      hasCss: false,
+    });
+    for (const { identity } of [await first.run(), await reuse.run()]) {
+      for (const target of TARGETS)
+        expect([target, identity.targets[target].addon]).toEqual([target, null]);
+    }
+  });
+
+  it("places and packs carriers without the addon, as the old workflow did", async () => {
     const { identity, files } = await resolveIdentity({
       version: V,
       sourceCommit: SOURCE,
       tag: null,
       repo: REPO,
       freshDir: writeFresh(V, ORIGINAL),
+      hasCss: false,
+    });
+    const dir = scratch("zfb-hosted-out-");
+    writeIdentityDir(dir, identity, files);
+    const root = scratch("zfb-hosted-tree-");
+    for (const target of TARGETS) {
+      const pkgDir = join(root, `packages/${CARRIER[target].replace("@takazudo/", "")}`);
+      mkdirSync(pkgDir, { recursive: true });
+      writeFileSync(
+        join(pkgDir, "package.json"),
+        JSON.stringify({ name: CARRIER[target], version: V }),
+      );
+    }
+    placeCarriers({ dir, packagesRoot: root, css: false });
+    expect(() => readFileSync(join(root, "packages/zfb-win32-x64-msvc/zfb-css.node"))).toThrow();
+    // A packed carrier without the addon satisfies this identity...
+    const bare = readNpmPayload(
+      makeTarGz([
+        { name: "package/package.json", data: Buffer.from("{}"), mode: 0o644 },
+        { name: "package/zfb.exe", data: ORIGINAL[WIN].binary, mode: 0o644 },
+      ]),
+    );
+    expect(hostedCarrierProblems(bare, identity, WIN)).toEqual([]);
+    // ...and one that carries an addon the source does not export does not.
+    expect(
+      hostedCarrierProblems(readNpmPayload(carrierTarball(WIN, ORIGINAL)), identity, WIN),
+    ).not.toEqual([]);
+  });
+});
+
+describe("identity consumers", () => {
+  async function identityDir({ hasCss = true } = {}) {
+    const { identity, files } = await resolveIdentity({
+      version: V,
+      sourceCommit: SOURCE,
+      tag: null,
+      repo: REPO,
+      freshDir: writeFresh(V, ORIGINAL),
+      hasCss,
     });
     const dir = scratch("zfb-hosted-out-");
     writeIdentityDir(dir, identity, files);
@@ -701,8 +784,9 @@ describe("finalization recheck (finalize_only, #5037)", () => {
       return result;
     });
   }
-  const finalize = (release, registry, activePackages = Object.values(CARRIER)) =>
+  const finalize = (release, registry, activePackages = Object.values(CARRIER), hasCss = true) =>
     finalizeIdentity({
+      hasCss,
       tag: TAG,
       repo: REPO,
       version: V,

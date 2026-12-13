@@ -298,7 +298,10 @@ describe("pack-release-tarballs", () => {
 
   describe("hosted CLI identity (#5037)", () => {
     const digest = (text) => createHash("sha256").update(text).digest("hex");
-    const identity = (sourceCommit, { winBinary = "bin @takazudo/zfb-win32-x64-msvc" } = {}) => ({
+    const identity = (
+      sourceCommit,
+      { winBinary = "bin @takazudo/zfb-win32-x64-msvc", css = true } = {},
+    ) => ({
       schema: HOSTED_IDENTITY_SCHEMA,
       version: V,
       source_commit: sourceCommit,
@@ -312,7 +315,7 @@ describe("pack-release-tarballs", () => {
               name: spec.binary,
               sha256: digest(spec.binary === "zfb.exe" ? winBinary : `bin ${spec.name}`),
             },
-            addon: { sha256: digest(`css ${spec.name}`) },
+            addon: css ? { sha256: digest(`css ${spec.name}`) } : null,
           },
         ]),
       ),
@@ -340,6 +343,18 @@ describe("pack-release-tarballs", () => {
       const source = commitFixture(root);
       expect(() => packWith(root, source, identity(source, { winBinary: "original" }))).toThrow(
         /zfb-win32-x64-msvc: .*package\/zfb\.exe sha256 .* != hosted identity/,
+      );
+    });
+
+    it("packs a source without the ./css export when the identity records no addon", () => {
+      const root = tree({ css: false });
+      const source = commitFixture(root);
+      expect(packWith(root, source, identity(source, { css: false })).packages).toHaveLength(11);
+      // An identity that names an addon the source never places cannot be packed.
+      const again = tree({ css: false });
+      const sourceAgain = commitFixture(again);
+      expect(() => packWith(again, sourceAgain, identity(sourceAgain))).toThrow(
+        /zfb-css\.node is missing/,
       );
     });
 

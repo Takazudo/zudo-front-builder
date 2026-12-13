@@ -24,7 +24,7 @@ import { policyForRelease } from "./source-publication-policy.mjs";
 // Exit 0 cleared, 1 blocked, 2 usage or read error.
 import { readFileSync, writeFileSync } from "node:fs";
 import { execGh, isMain, repoFromEnv } from "./gh.mjs";
-import { finalizeIdentity } from "./hosted-cli-identity.mjs";
+import { finalizeIdentity, sourceExportsCss } from "./hosted-cli-identity.mjs";
 import {
   DEFAULT_REGISTRY,
   collectStates,
@@ -160,6 +160,7 @@ export async function main(
         sourceCommit: opts["source-commit"],
         registry: npm.packages,
         activePackages,
+        hasCss: sourceExportsCss({ repo, sourceCommit: opts["source-commit"], gh }),
         gh,
       });
     } catch (error) {
