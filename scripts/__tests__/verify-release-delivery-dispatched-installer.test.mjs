@@ -232,6 +232,11 @@ function buildPackages() {
 }
 
 /** Build a complete, valid v5.2.2 world; `tweak(world)` mutates it per test. */
+const NEW_RELEASE_WORKFLOW =
+  "jobs:\n  build:\n    name: Build\n  hosted-identity:\n    name: Resolve hosted CLI identity\n";
+const OLD_RELEASE_WORKFLOW =
+  "jobs:\n  build:\n    name: Build\n  release-assets:\n    name: Upload\n";
+
 function makeWorld(tweak = () => {}) {
   const { packages, manifestBytes } = buildPackages();
   const archives = {};
@@ -301,6 +306,7 @@ function makeWorld(tweak = () => {}) {
     },
     installerJobs: installerJobs(),
     logs: { [jobIdOf(releaseJobs(), "smoke-clean-room")]: CLEAN_ROOM_LOG, 5000: INSTALLER_LOG },
+    workflowAt: {},
     sourceFiles: {
       "tests/smoke/node-free/Dockerfile": LEGACY_DOCKERFILE,
       "install.sh": INSTALL_SH,
@@ -437,6 +443,18 @@ function makeFetch(world) {
     if (path === `${API}/contents/packages/zfb/package.json`) {
       return json({
         content: Buffer.from(JSON.stringify({ version: world.sourceVersion })).toString("base64"),
+      });
+    }
+    // release.yml at the run's commit (#5037): defines hosted-identity unless a
+    // test pins an older revision for that ref.
+    if (path === `${API}/contents/.github/workflows/release.yml`) {
+      const ref = u.searchParams.get("ref");
+      const text = ref in world.workflowAt ? world.workflowAt[ref] : NEW_RELEASE_WORKFLOW;
+      if (text === null) return json({ message: "Not Found" }, 404);
+      return json({
+        type: "file",
+        encoding: "base64",
+        content: Buffer.from(text).toString("base64"),
       });
     }
     const contents = new RegExp(`^${API}/contents/(.+)$`).exec(path);
