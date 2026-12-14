@@ -1,0 +1,12 @@
+---
+title: v9.0.3
+sidebar_position: 78
+---
+
+# v9.0.3
+
+Released: 2026-12-14
+
+## Bug Fixes
+
+- Packaging Build Output now accepts a project whose root is reached through a symbolic link, such as the default macOS temporary directory (`/var` → `/private/var`). The entrypoint check compares canonical paths while still requiring the exact `_worker.js` that `zfb build` generates, and a `_worker.js` symlink that resolves outside the build is still rejected (8c83d0818)
