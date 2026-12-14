@@ -81,7 +81,7 @@ use std::fs;
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
 
@@ -198,6 +198,36 @@ async fn get(client: &reqwest::Client, url: &str) -> Option<(u16, String)> {
     Some((status, response.text().await.ok()?))
 }
 
+/// One GET whose request and body both finish by `deadline`. An answer
+/// completed after it is reported as an error, never as an answer.
+async fn get_by(
+    client: &reqwest::Client,
+    url: &str,
+    deadline: Instant,
+) -> Result<(u16, String), String> {
+    let remaining = deadline.saturating_duration_since(Instant::now());
+    if remaining.is_zero() {
+        return Err("deadline reached before the request".into());
+    }
+    let response = client
+        .get(url)
+        .timeout(remaining)
+        .send()
+        .await
+        .map_err(|e| format!("request error: {e}"))?;
+    let status = response.status().as_u16();
+    let body = response
+        .text()
+        .await
+        .map_err(|e| format!("{status} body error: {e}"))?;
+    if Instant::now() > deadline {
+        return Err(format!("{status} answered after the deadline: {body}"));
+    }
+    Ok((status, body))
+}
+
+/// Polls `url` until a 200 answer satisfies `accept`, every attempt bounded
+/// by one `SCENARIO_DEADLINE` from the first.
 async fn poll_until(
     dev: &Dev,
     client: &reqwest::Client,
@@ -205,18 +235,22 @@ async fn poll_until(
     phase: &str,
     accept: impl Fn(&str) -> bool,
 ) -> String {
-    let start = Instant::now();
+    let deadline = Instant::now() + SCENARIO_DEADLINE;
     let mut last = String::from("(no response)");
-    while start.elapsed() < SCENARIO_DEADLINE {
-        if let Some((status, body)) = get(client, url).await {
-            if status == 200 && accept(&body) {
-                return body;
-            }
-            last = format!("{status}: {body}");
+    let mut last_error = String::from("(none)");
+    while Instant::now() < deadline {
+        match get_by(client, url, deadline).await {
+            Ok((200, body)) if accept(&body) => return body,
+            Ok((status, body)) => last = format!("{status}: {body}"),
+            Err(error) => last_error = error,
         }
-        tokio::time::sleep(POLL_INTERVAL).await;
+        tokio::time::sleep(POLL_INTERVAL.min(deadline.saturating_duration_since(Instant::now())))
+            .await;
     }
-    panic!("{phase}: {url} never matched; last: {last}\n{}", dev.logs());
+    panic!(
+        "{phase}: {url} never matched; last: {last}; last error: {last_error}\n{}",
+        dev.logs()
+    );
 }
 
 fn log_count(dev: &Dev, needle: &str) -> usize {
@@ -744,19 +778,20 @@ async fn get_render_on_request_while_held(
 }
 
 async fn poll_until_gone(dev: &Dev, client: &reqwest::Client, url: &str, phase: &str) {
-    let start = Instant::now();
+    let deadline = Instant::now() + SCENARIO_DEADLINE;
     let mut last = String::from("(no response)");
-    while start.elapsed() < SCENARIO_DEADLINE {
-        if let Some((status, body)) = get(client, url).await {
-            if status == 404 {
-                return;
-            }
-            last = format!("{status}: {body}");
+    let mut last_error = String::from("(none)");
+    while Instant::now() < deadline {
+        match get_by(client, url, deadline).await {
+            Ok((404, _)) => return,
+            Ok((status, body)) => last = format!("{status}: {body}"),
+            Err(error) => last_error = error,
         }
-        tokio::time::sleep(POLL_INTERVAL).await;
+        tokio::time::sleep(POLL_INTERVAL.min(deadline.saturating_duration_since(Instant::now())))
+            .await;
     }
     panic!(
-        "{phase}: {url} is still served; last: {last}\n{}",
+        "{phase}: {url} is still served; last: {last}; last error: {last_error}\n{}",
         dev.logs()
     );
 }
@@ -1553,14 +1588,58 @@ async fn a_file_recreated_between_the_snapshot_and_the_membership_walk_is_publis
     .await;
 }
 
-// PollWatcher compares whole-second mtimes. Keep each write distinct without
-// sleeping between edits or moving timestamps into the watch-arm reconcile window.
-fn write_revision(path: &Path, source: &str, revision: u64) {
+/// Writes a file before `zfb dev` starts, dated well before boot so no
+/// startup baseline or watch-arm reconcile treats it as an edit.
+fn write_before_boot(path: &Path, source: &str) {
     fs::write(path, source).unwrap();
     fs::File::open(path)
         .unwrap()
-        .set_modified(std::time::SystemTime::now() - Duration::from_secs(100 - revision))
+        .set_modified(SystemTime::now() - Duration::from_secs(100))
         .unwrap();
+}
+
+/// Mid-session revisions with strictly increasing whole-second mtimes.
+///
+/// notify 8.2.2's `PollWatcher` (content comparison off) stores every
+/// whole-second mtime it samples and reports a modification only when a
+/// later sample is strictly newer. A scan can land between a write and a
+/// later timestamp adjustment and store the write's own mtime (#5046), so
+/// each stamp is later than both that mtime and every earlier stamp.
+#[derive(Default)]
+struct Revisions {
+    last_second: std::cell::Cell<u64>,
+}
+
+impl Revisions {
+    /// Rewrites `path` in place, keeping its inode.
+    fn edit_in_place(&self, path: &Path, source: &str) {
+        fs::write(path, source).unwrap();
+        self.stamp(path);
+    }
+
+    /// Replaces `path` with a complete, already-stamped revision staged
+    /// outside the watched site, in one rename.
+    fn replace_atomically(&self, staging: &Path, path: &Path, source: &str) {
+        fs::write(staging, source).unwrap();
+        self.stamp(staging);
+        fs::rename(staging, path).unwrap();
+    }
+
+    fn stamp(&self, path: &Path) {
+        let written = fs::metadata(path)
+            .unwrap()
+            .modified()
+            .unwrap()
+            .duration_since(UNIX_EPOCH)
+            .unwrap()
+            .as_secs();
+        let second = written.max(self.last_second.get()) + 1;
+        self.last_second.set(second);
+        fs::File::open(path)
+            .unwrap()
+            .set_modified(UNIX_EPOCH + Duration::from_secs(second))
+            .unwrap();
+    }
 }
 
 async fn exercise_mdx_map(poll: bool) {
@@ -1589,10 +1668,9 @@ async fn exercise_mdx_map(poll: bool) {
 
         // The home page already imports this module, so an unknown-file
         // fallback cannot accidentally select the docs page for its edits.
-        write_revision(
+        write_before_boot(
             &root.join("components/Label.ts"),
             "export const label = 'first';",
-            0,
         );
         fs::write(
             root.join("pages/index.tsx"),
@@ -1625,29 +1703,37 @@ export default function Home() { return <html><body>home {label}</body></html>; 
 export default {{ em: ({{children}}) => <em>{name}-{{label}}-{{children}}</em> }};"#
         )
     };
+    let revisions = Revisions::default();
     expect("").await;
-    write_revision(&map, &source("created"), 1);
+    revisions.edit_in_place(&map, &source("created"));
     expect("created-first-").await;
-    write_revision(&map, &source("edited"), 2);
+    revisions.edit_in_place(&map, &source("edited"));
     expect("edited-first-").await;
-    let swap = root.join(".map.tmp");
-    write_revision(&swap, &source("replaced"), 3);
-    fs::rename(swap, &map).unwrap();
+    // Staged beside the site, on the same filesystem, so the rename is atomic.
+    let staging = root.parent().unwrap().join("mdx-components.staged");
+    revisions.replace_atomically(&staging, &map, &source("replaced"));
     expect("replaced-first-").await;
-    write_revision(
+    revisions.edit_in_place(
         &root.join("components/Label.ts"),
         "export const label = 'second';",
-        4,
     );
     expect("replaced-second-").await;
     fs::remove_file(&map).unwrap();
     expect("").await;
-    write_revision(&map, &source("recreated"), 5);
+    revisions.edit_in_place(&map, &source("recreated"));
     expect("recreated-second-").await;
     let failures = log_count(dev, TICK_FAILED);
-    write_revision(&map, "export default { em: ", 6);
+    revisions.edit_in_place(&map, "export default { em: ");
     wait_for_new_log(dev, "invalid MDX map", TICK_FAILED, failures).await;
-    write_revision(&map, &source("recovered"), 7);
+    let last_good = get_by(client, &url, Instant::now() + SCENARIO_DEADLINE).await;
+    assert!(
+        matches!(&last_good, Ok((200, body))
+            if body.contains("<em>recreated-second-probe</em>")
+                && body.contains("<em>local-probe</em>")),
+        "invalid MDX map: the last good map must keep serving; got {last_good:?}\n{}",
+        dev.logs()
+    );
+    revisions.edit_in_place(&map, &source("recovered"));
     expect("recovered-second-").await;
 }
 
