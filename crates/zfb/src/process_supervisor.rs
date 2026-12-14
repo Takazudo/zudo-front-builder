@@ -129,10 +129,35 @@ mod unix {
         }
     }
 
+    /// How the post-exit descendant sweep ended. `Killed` is forced cleanup and is
+    /// never conflated with a group that drained on its own.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    pub(super) enum SweepOutcome {
+        AlreadyEmpty,
+        DrainedAfterTerm,
+        Killed,
+    }
+
+    /// Supervision milestones, reported in order as they happen.
+    #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+    pub(super) enum Milestone {
+        LeaderReaped,
+        Swept(SweepOutcome),
+    }
+
     pub(super) async fn supervise_with(
+        cmd: Command,
+        opts: SuperviseOptions,
+        signal_rx: mpsc::UnboundedReceiver<i32>,
+    ) -> Result<SupervisedOutcome> {
+        supervise_observed(cmd, opts, signal_rx, |_| {}).await
+    }
+
+    pub(super) async fn supervise_observed(
         mut cmd: Command,
         opts: SuperviseOptions,
         mut signal_rx: mpsc::UnboundedReceiver<i32>,
+        mut observe: impl FnMut(Milestone),
     ) -> Result<SupervisedOutcome> {
         let tty = ForegroundGuard::acquire()?;
         cmd.process_group(0);
@@ -210,11 +235,12 @@ mod unix {
                 }
             }
         };
+        observe(Milestone::LeaderReaped);
         // Restore the terminal as soon as the direct child has been reaped.
         drop(tty);
         // A forwarded signal owns one grace window across child wait and descendant sweep.
         let sweep_deadline = deadline.unwrap_or_else(|| Instant::now() + opts.grace);
-        sweep_group(pgid, sweep_deadline).await?;
+        observe(Milestone::Swept(sweep_group(pgid, sweep_deadline).await?));
         group_guard.active = false;
         let exit = if let Some(code) = status.code() {
             ExitKind::Exited(code)
@@ -226,15 +252,15 @@ mod unix {
         Ok(SupervisedOutcome { exit, forwarded })
     }
 
-    async fn sweep_group(pgid: libc::pid_t, deadline: Instant) -> Result<()> {
+    async fn sweep_group(pgid: libc::pid_t, deadline: Instant) -> Result<SweepOutcome> {
         // A reaped leader's pgid could theoretically be reused before this probe.
         if !group_signal(pgid, 0)? {
-            return Ok(());
+            return Ok(SweepOutcome::AlreadyEmpty);
         }
         group_signal(pgid, libc::SIGTERM)?;
         while Instant::now() < deadline {
             if !group_signal(pgid, 0)? {
-                return Ok(());
+                return Ok(SweepOutcome::DrainedAfterTerm);
             }
             time::sleep(
                 Duration::from_millis(20).min(deadline.saturating_duration_since(Instant::now())),
@@ -242,7 +268,7 @@ mod unix {
             .await;
         }
         group_signal(pgid, libc::SIGKILL)?;
-        Ok(())
+        Ok(SweepOutcome::Killed)
     }
 
     struct SignalPump(tokio::task::JoinHandle<()>);
@@ -300,15 +326,22 @@ mod unix {
             let Ok(info) = std::env::var("ZFB_SUPERVISOR_HELPER_INFO") else {
                 return;
             };
-            if std::env::var_os("ZFB_SUPERVISOR_IGNORE_TERM").is_some() {
-                // SAFETY: the helper is a dedicated child process; ignoring TERM only
-                // affects its own process and lets the test observe SIGKILL escalation.
+            if std::env::var_os("ZFB_SUPERVISOR_ACK_TERM").is_some() {
+                extern "C" fn ack_term(_: libc::c_int) {
+                    const ACK: &[u8] = b"term-ack\n";
+                    // SAFETY: write(2) is async-signal-safe; ACK is a static buffer.
+                    unsafe { libc::write(2, ACK.as_ptr().cast(), ACK.len()) };
+                }
+                // SAFETY: the helper is a dedicated child process. The handler survives
+                // TERM, so the test observes SIGKILL escalation, and acknowledges the
+                // group TERM on fd 2 using only async-signal-safe calls.
                 unsafe {
-                    let mut ignore: libc::sigaction = std::mem::zeroed();
-                    ignore.sa_sigaction = libc::SIG_IGN;
-                    libc::sigemptyset(&mut ignore.sa_mask);
+                    let mut action: libc::sigaction = std::mem::zeroed();
+                    action.sa_sigaction = ack_term as extern "C" fn(libc::c_int) as usize;
+                    action.sa_flags = libc::SA_RESTART;
+                    libc::sigemptyset(&mut action.sa_mask);
                     assert_eq!(
-                        libc::sigaction(libc::SIGTERM, &ignore, std::ptr::null_mut()),
+                        libc::sigaction(libc::SIGTERM, &action, std::ptr::null_mut()),
                         0
                     );
                 }
@@ -319,6 +352,13 @@ mod unix {
             let pending = info_path.with_extension("pending");
             fs::write(&pending, format!("{} {port}", std::process::id())).unwrap();
             fs::rename(pending, info_path).unwrap();
+            if std::env::var_os("ZFB_SUPERVISOR_READY_ON_STDERR").is_some() {
+                // Raw fd 2 bypasses libtest output capture.
+                let line = format!("ready {} {port}\n", std::process::id());
+                // SAFETY: a plain write of an initialized buffer to this helper's fd 2.
+                let written = unsafe { libc::write(2, line.as_ptr().cast(), line.len()) };
+                assert_eq!(written, line.len() as isize);
+            }
             loop {
                 std::thread::park();
             }
@@ -335,21 +375,110 @@ mod unix {
             }
         }
 
-        async fn until_os(
-            description: &'static str,
-            mut predicate: impl FnMut() -> bool + Send + 'static,
-        ) {
-            // A blocking task prevents the paused Tokio clock from auto-advancing
-            // while real processes make progress and the runtime handles their I/O.
-            tokio::task::spawn_blocking(move || {
-                let deadline = std::time::Instant::now() + Duration::from_secs(5);
-                while !predicate() {
-                    assert!(std::time::Instant::now() < deadline, "{description}");
-                    std::thread::sleep(Duration::from_millis(10));
+        /// Runs blocking observation of real processes. While it runs, the paused
+        /// Tokio clock cannot auto-advance, so no supervisor timer fires meanwhile.
+        async fn frozen<T: Send + 'static>(work: impl FnOnce() -> T + Send + 'static) -> T {
+            tokio::task::spawn_blocking(work).await.unwrap()
+        }
+
+        /// Line reader over a helper's event pipe. Every wait names its phase and is
+        /// bounded by a monotonic deadline. Waits never depend on EOF: on macOS a pipe
+        /// write end can leak into a child spawned concurrently by another test.
+        struct HelperLines {
+            name: &'static str,
+            reader: std::io::PipeReader,
+            buf: Vec<u8>,
+            seen: Vec<String>,
+        }
+
+        enum HelperEvent {
+            Line(String),
+            Eof,
+        }
+
+        impl HelperLines {
+            fn new(name: &'static str, reader: std::io::PipeReader) -> Self {
+                Self {
+                    name,
+                    reader,
+                    buf: Vec::new(),
+                    seen: Vec::new(),
                 }
-            })
-            .await
-            .unwrap();
+            }
+
+            fn next(&mut self, phase: &str, deadline: std::time::Instant) -> HelperEvent {
+                use std::io::Read as _;
+                use std::os::fd::AsRawFd as _;
+                loop {
+                    // Checked before accepting even a buffered line: an event is only
+                    // credited when it is observed before the deadline.
+                    let remaining = deadline.saturating_duration_since(std::time::Instant::now());
+                    assert!(
+                        !remaining.is_zero(),
+                        "phase `{phase}` made no progress on {} within its liveness \
+                         bound; lines so far: {:?}",
+                        self.name,
+                        self.seen
+                    );
+                    if let Some(end) = self.buf.iter().position(|&b| b == b'\n') {
+                        let line: Vec<u8> = self.buf.drain(..=end).collect();
+                        let line = String::from_utf8_lossy(&line[..end]).into_owned();
+                        self.seen.push(line.clone());
+                        return HelperEvent::Line(line);
+                    }
+                    let mut pfd = libc::pollfd {
+                        fd: self.reader.as_raw_fd(),
+                        events: libc::POLLIN,
+                        revents: 0,
+                    };
+                    let timeout_ms = remaining.as_millis().clamp(1, i32::MAX as u128) as i32;
+                    // SAFETY: one valid pollfd for a descriptor this struct owns.
+                    match unsafe { libc::poll(&mut pfd, 1, timeout_ms) } {
+                        // Timeout: the deadline check at the top decides.
+                        0 => continue,
+                        rc if rc < 0 => {
+                            let err = io::Error::last_os_error();
+                            assert_eq!(
+                                err.kind(),
+                                io::ErrorKind::Interrupted,
+                                "phase `{phase}`: poll {}: {err}",
+                                self.name
+                            );
+                            continue;
+                        }
+                        _ => {}
+                    }
+                    let mut chunk = [0u8; 4096];
+                    match self.reader.read(&mut chunk) {
+                        Ok(0) if self.buf.is_empty() => return HelperEvent::Eof,
+                        Ok(0) => self.buf.push(b'\n'),
+                        Ok(n) => self.buf.extend_from_slice(&chunk[..n]),
+                        Err(err) if err.kind() == io::ErrorKind::Interrupted => {}
+                        Err(err) => panic!("phase `{phase}`: read {}: {err}", self.name),
+                    }
+                }
+            }
+
+            fn line_with<T>(
+                &mut self,
+                phase: &str,
+                deadline: std::time::Instant,
+                mut parse: impl FnMut(&str) -> Option<T>,
+            ) -> T {
+                loop {
+                    match self.next(phase, deadline) {
+                        HelperEvent::Line(line) => {
+                            if let Some(value) = parse(&line) {
+                                return value;
+                            }
+                        }
+                        HelperEvent::Eof => panic!(
+                            "phase `{phase}`: {} closed early; lines so far: {:?}",
+                            self.name, self.seen
+                        ),
+                    }
+                }
+            }
         }
 
         fn process_gone(pid: i32) -> bool {
@@ -395,14 +524,21 @@ mod unix {
                     r#""$1" --exact process_supervisor::unix::tests::grandchild_helper & while [ ! -s "$ZFB_SUPERVISOR_HELPER_INFO" ]; do sleep .01; done; exit 0"#
                 }
                 "near_deadline" => {
-                    // The parent owns the grandchild-readiness barrier. Builtin read avoids
-                    // fork/exec polling during the grace window and retries after TERM.
+                    // #5048: the shell ignores TERM, so its read builtin is never
+                    // interrupted. On macOS /bin/sh (bash 3.2), a TERM trap that interrupts
+                    // `read` can drop a byte of the next line ("exit" arrives as "exi"),
+                    // which left the shell waiting for SIGKILL. The TERM-surviving
+                    // grandchild acknowledges the group TERM instead: kill(-pgid) signals
+                    // every member at once. Builtin read does not poll.
                     r#"
-                        trap 'printf ready > "$ZFB_SUPERVISOR_TERM_ACK"' TERM
-                        printf '%s\n' "$$" > "$ZFB_SUPERVISOR_LEADER_PID"
+                        trap '' TERM
+                        printf 'leader %s\n' "$$" >&2
                         "$1" --exact process_supervisor::unix::tests::grandchild_helper &
                         while :; do
-                            if IFS= read -r request && [ "$request" = exit ]; then exit 0; fi
+                            if IFS= read -r request && [ "$request" = exit ]; then
+                                printf 'exit-ack\n' >&2
+                                exit 0
+                            fi
                         done
                     "#
                 }
@@ -411,7 +547,6 @@ mod unix {
             cmd.args(["-c", script, "sh"])
                 .arg(exe)
                 .env("ZFB_SUPERVISOR_HELPER_INFO", info)
-                .env("ZFB_SUPERVISOR_TERM_ACK", info.with_extension("ack"))
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null());
@@ -423,8 +558,7 @@ mod unix {
             let mut cmd = helper_command(info, "near_deadline");
             let reader: std::os::fd::OwnedFd = reader.into();
             cmd.stdin(Stdio::from(reader));
-            cmd.env("ZFB_SUPERVISOR_IGNORE_TERM", "1");
-            cmd.env("ZFB_SUPERVISOR_LEADER_PID", info.with_extension("leader"));
+            cmd.env("ZFB_SUPERVISOR_ACK_TERM", "1");
             // Keep the writer alive through the supervisor outcome: EOF is not an exit
             // command, and the shell deliberately retries failed/interrupted reads.
             (cmd, writer)
@@ -533,47 +667,95 @@ mod unix {
             const GRACE: Duration = Duration::from_secs(6);
             const EXIT_WINDOW: Duration = Duration::from_secs(3);
             const ACK_BOUND: Duration = Duration::from_millis(1500);
+            // #5048: liveness guardrail for each real-process phase, not an assertion. It is
+            // the whole budget an unfrozen supervisor would give this scenario (TERM
+            // acknowledgement, then the full grace window, then the exit window), so a
+            // phase that exceeds it would have failed the product contract anyway.
+            const LIVENESS: Duration = Duration::from_millis(
+                (ACK_BOUND.as_millis() + GRACE.as_millis() + EXIT_WINDOW.as_millis()) as u64,
+            );
             let release_at = GRACE - EXIT_WINDOW;
             // Preserve the cutoff halfway between the original ACK plus grace budget
             // and a restarted grace window measured from the exit command.
             let correct_by = ACK_BOUND + GRACE;
             let restarted_from = release_at + GRACE;
             let restart_bound = (correct_by + restarted_from) / 2;
+            let phase_deadline = || std::time::Instant::now() + LIVENESS;
+
             let dir = tempfile::tempdir().unwrap();
             let info = dir.path().join("helper.info");
-            let ack = info.with_extension("ack");
             let mut unrelated = Unrelated::new();
-            let (cmd, mut exit_writer) = controlled_helper_command(&info);
+            let (mut cmd, mut exit_writer) = controlled_helper_command(&info);
+            // Shell and grandchild report readiness, the TERM acknowledgement and the
+            // accepted exit command on stderr; the supervisor reports its own reap.
+            let (events_reader, events_writer) = std::io::pipe().unwrap();
+            cmd.stderr(Stdio::from(events_writer))
+                .env("ZFB_SUPERVISOR_READY_ON_STDERR", "1");
+            let mut shell = HelperLines::new("helper stderr", events_reader);
+            let (milestone_tx, milestones) = std::sync::mpsc::channel();
             let (tx, rx) = mpsc::unbounded_channel();
-            let task = tokio::spawn(supervise_with(cmd, SuperviseOptions { grace: GRACE }, rx));
-            until(|| info.exists()).await;
-            let data = fs::read_to_string(&info).unwrap();
-            let mut fields = data.split_whitespace();
-            let pid: i32 = fields.next().unwrap().parse().unwrap();
-            let port: u16 = fields.next().unwrap().parse().unwrap();
-            let leader_pid: i32 = fs::read_to_string(info.with_extension("leader"))
-                .unwrap()
-                .trim()
-                .parse()
-                .unwrap();
+            let task = tokio::spawn(supervise_observed(
+                cmd,
+                SuperviseOptions { grace: GRACE },
+                rx,
+                move |milestone| {
+                    let _ = milestone_tx.send(milestone);
+                },
+            ));
+
+            let (mut shell, leader_pid, pid, port) = frozen(move || {
+                let deadline = phase_deadline();
+                let leader_pid: i32 = shell.line_with("shell readiness", deadline, |line| {
+                    line.strip_prefix("leader ").map(|pid| pid.parse().unwrap())
+                });
+                let (pid, port): (i32, u16) =
+                    shell.line_with("grandchild readiness", deadline, |line| {
+                        let mut fields = line.strip_prefix("ready ")?.split_whitespace();
+                        Some((
+                            fields.next().unwrap().parse().unwrap(),
+                            fields.next().unwrap().parse().unwrap(),
+                        ))
+                    });
+                (shell, leader_pid, pid, port)
+            })
+            .await;
 
             time::pause();
             let started = Instant::now();
-            let ack_started = std::time::Instant::now();
-            tx.send(libc::SIGTERM).unwrap();
-            until_os("shell did not acknowledge TERM", move || ack.exists()).await;
+            let (mut shell, ack_elapsed) = frozen(move || {
+                let ack_started = std::time::Instant::now();
+                tx.send(libc::SIGTERM).unwrap();
+                shell.line_with("TERM acknowledgement", phase_deadline(), |line| {
+                    (line == "term-ack").then_some(())
+                });
+                (shell, ack_started.elapsed())
+            })
+            .await;
             assert!(
-                ack_started.elapsed() < ACK_BOUND,
-                "TERM acknowledgement was delayed"
+                ack_elapsed < ACK_BOUND,
+                "TERM acknowledgement was delayed: {ack_elapsed:?} >= {ACK_BOUND:?}"
             );
             time::advance(release_at).await;
-            std::io::Write::write_all(&mut exit_writer, b"exit\n").unwrap();
-            // Keep time frozen until the supervisor has observed the real shell exit.
-            until_os("supervisor did not reap the shell", move || {
-                process_gone(leader_pid)
+            // Keep time frozen from the exit command until the supervisor has reaped the
+            // real shell, so no grace timer can fire while the shell is exiting.
+            let milestones = frozen(move || {
+                std::io::Write::write_all(&mut exit_writer, b"exit\n").unwrap();
+                shell.line_with("explicit exit delivery", phase_deadline(), |line| {
+                    (line == "exit-ack").then_some(())
+                });
+                let reaped = milestones
+                    .recv_timeout(LIVENESS)
+                    .expect("phase `child.wait completion`: supervisor did not reap the shell");
+                assert_eq!(reaped, Milestone::LeaderReaped);
+                drop(exit_writer);
+                milestones
             })
             .await;
             assert_eq!(started.elapsed(), release_at);
+            assert!(
+                process_gone(leader_pid),
+                "reaped shell is still visible as a process"
+            );
             assert_eq!(
                 TcpListener::bind(("127.0.0.1", port)).unwrap_err().kind(),
                 io::ErrorKind::AddrInUse,
@@ -595,9 +777,33 @@ mod unix {
                 started.elapsed() < restart_bound,
                 "grace window restarted after child exit"
             );
-            until_os("grandchild was not reaped", move || process_gone(pid)).await;
-            assert!(TcpListener::bind(("127.0.0.1", port)).is_ok());
-            assert!(unrelated.alive());
+            // The grandchild ignores TERM, so ending the sweep needs forced cleanup.
+            assert_eq!(
+                milestones.try_recv(),
+                Ok(Milestone::Swept(SweepOutcome::Killed))
+            );
+            frozen(move || {
+                // The killed grandchild is an orphan reaped by init, which gives this
+                // process no exit event, so only this untimed phase polls.
+                let deadline = phase_deadline();
+                loop {
+                    let gone = process_gone(pid);
+                    assert!(
+                        std::time::Instant::now() < deadline,
+                        "phase `descendant cleanup`: grandchild {pid} did not disappear"
+                    );
+                    if gone {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(10));
+                }
+            })
+            .await;
+            assert!(
+                TcpListener::bind(("127.0.0.1", port)).is_ok(),
+                "phase `port release`: port still held"
+            );
+            assert!(unrelated.alive(), "unrelated process group was signaled");
         }
 
         #[tokio::test]
