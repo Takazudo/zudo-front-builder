@@ -1,27 +1,11 @@
 ---
 title: サンプル
-description: zfb のスタンドアロンなリポジトリ 10 件の比較表。9 件はデプロイ済みで、Agent Conversations はローカル専用であり、それとは別に日付付きのスナップショットです。依存バージョンは各解説にあります。
+description: 独立した zfb リポジトリ 12 件を比較します。9 件は Cloudflare のデモ、3 件はローカルで試せるプロジェクトです。
 sidebar_position: 5
 category: Recipes
 ---
 
-zfb には、スタンドアロンなサンプルリポジトリが 10 個付属しています。そのうち 9 つは
-小さくデプロイ可能なプロジェクトで、それぞれ単一の Cloudflare レシピを端から端まで
-示します。10 個目の Agent Conversations はローカル専用です。各リポジトリは独立して
-`pnpm install` でき、ローカルでの実行手順を記した独自の README を備えています。
-Cloudflare のサンプルには、プロビジョニングコマンドも記されています — スニペットを
-断片的にコピーするのではなく、いずれか 1 つをクローンして全体が組み上がった様子を
-確認してください。
-
-このページは [レシピと実例](/ja/docs/recipes/) の比較表です。レンダリング、バインディング、
-スタイリング、リポジトリ、デモ、個別解説は下の表に残します。10 件の依存バージョンは
-ここには書きません。zfb パッケージと、その解説が固定しているコミットのマニフェストに
-宣言された前提ツールの出典は、各解説です。プロジェクトは zfb の `zudo-react` JSX
-ランタイムを使います。スタイリング欄には、zudo-wind のユーティリティを使うか、リセットだけを
-使うか、CSS を自分で記述するかを示しています。
-
-Agent Conversations はローカル専用です。これは、解説が引用する日付付きスナップショットとは
-別の事実です。[ローカル専用のサンプル](#ローカル専用のサンプル) でこの 2 つを分けています。
+[レシピと実例](./index.mdx) の独立したリポジトリ 12 件を比較できます。9 件はデモを公開しています。教材 2 件と Agent Conversations はローカルで試せます。各解説に対象のコミット、パッケージのバージョン、必要なツールを記載しています。
 
 Cloudflare の 9 つのサンプルは **Cloudflare Workers** として `takazudomodular.com` のサブドメインに
 デプロイされています。7 つはサーバーコードを持ち、残り 2 つは Worker スクリプトを
@@ -66,18 +50,18 @@ Cloudflare の 9 つのサンプルは **Cloudflare Workers** として `takazud
 | [Blog](/ja/docs/recipes/blog) | 純粋 SSG、アセットのみの Worker | なし | CSS を記述、zudo-wind はリセットのみ | [リポジトリ](https://github.com/Takazudo/zfb-example-blog) · [デモ](https://zfb-example-blog.takazudomodular.com/) |
 | [Corporate Website](/ja/docs/recipes/corporate-website) | 純粋 SSG、アセットのみの Worker | なし | CSS Modules、zudo-wind は無効 | [リポジトリ](https://github.com/Takazudo/zfb-example-corporate-website) · [デモ](https://zfb-example-corporate-website.takazudomodular.com/) |
 
+**ローカルで試せる教材**
+
+どちらも目次と日本語のレッスン 10 件を含み、Cloudflare のバインディングなしで静的ページをビルドできます。各解説の手順で起動してください。
+
+| サンプル | レンダリング | バインディングとシークレット | スタイリング | リンク |
+| --- | --- | --- | --- | --- |
+| [zudo-react](./zudo-react.mdx) | SSG と操作できる Island | なし | 独自 CSS、Wind は無効 | [リポジトリ](https://github.com/Takazudo/zfb-example-zudo-react) |
+| [zudo-wind](./zudo-wind.mdx) | SSG と生成 CSS | なし | Wind ユーティリティと独自 CSS | [リポジトリ](https://github.com/Takazudo/zfb-example-zudo-wind) |
+
 ## ローカル専用のサンプル
 
-このサンプルにはデプロイがありません。公開用のショーケースは zfb の静的ビルドで、同じ
-UI の 2 つ目のビルドがループバックの HTTP と SQLite のサーバーと通信します。Cloudflare
-Worker のハンドラーファクトリーも含みますが、Worker、D1 データベース、Queue は用意されて
-いないため、デプロイ済みの Cloudflare アプリケーションとして読まないでください。
-
-ローカル専用であることと、日付付きのスナップショットであることは別の事実です。デプロイが
-ないため、この行にはデモのリンクがありません。[Agent Conversations](/ja/docs/recipes/agent-conversations)
-の解説が引用しているのは 2026-10-01 のソースコミットで、これはスナップショットです。他の
-9 件の解説は、それより後のマニフェストを引用します。この見出しはパッケージのバージョンを
-述べていません。
+[Agent Conversations](./agent-conversations.mdx) には静的なショーケースと、ローカルの HTTP サーバーと SQLite を使うビルドがあります。解説は 2026-10-01 のスナップショットに基づきます。Worker のハンドラーファクトリーは含まれますが、Worker、D1 データベース、Queue はデプロイされていません。
 
 | サンプル | レンダリング | バインディングとシークレット | スタイリング | リンク |
 | --- | --- | --- | --- | --- |

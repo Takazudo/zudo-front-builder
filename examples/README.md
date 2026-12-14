@@ -1,11 +1,9 @@
 # Examples Workspace Contract
 
-> **Looking for a full, deployable example?** This directory holds in-repo
-> scratch examples used to test published packages, not standalone projects.
-> For the 9 standalone Cloudflare Workers/Pages example repositories with
-> live demos, see the
-> [Examples](https://zfb.zudolab.dev/docs/recipes/examples/)
-> docs page.
+> **Looking for a standalone project?** The [examples guide](https://zfb.zudolab.dev/docs/recipes/examples/)
+> compares 12 repositories. Nine have Cloudflare demos. Run the zudo-react
+> lessons, zudo-wind CSS experiments and Agent Conversations locally.
+> This workspace contains scratch projects for testing published packages.
 
 The `examples/*` workspace is for copyable, runnable examples that exercise
 published `@takazudo/*` packages the same way an external user would consume

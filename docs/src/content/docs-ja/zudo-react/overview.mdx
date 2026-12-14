@@ -4,6 +4,8 @@ description: zfb の JSX ランタイム、パッケージのサブパス、コ�
 sidebar_position: 1
 ---
 
+[ローカルで 10 件のサンプルを試す](../recipes/zudo-react.mdx) — signal から DOM への更新を追い、Island ごとに状態を管理する仕組みを試します。
+
 ## zudo-react が提供するもの
 
 zudo-react は **@takazudo/zfb** に同梱される JSX ランタイムです。コンポーネントのモデルは明示的でシンプルです。コンポーネント関数はレンダリングされるインスタンスごとに一度実行され、signal が変化する値を保持します。レンダラーはコンポーネントを再実行せずに、バインドされた DOM を更新します。
