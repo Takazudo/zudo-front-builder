@@ -2157,29 +2157,40 @@ async fn dispatch_ssr(
             return ssr_error_response(url_path, &e.message, mode, publication_handle);
         }
     };
-    // Pick the content-type from the SSR response headers (case-
-    // insensitive) and default to HTML when the handler didn't set
-    // one — most prerender=false pages return HTML.
+    // Managed HTML already carries its media type. A raw Response can
+    // deliberately omit it, including on an empty redirect.
     let content_type = resp
         .headers
         .iter()
         .find(|(k, _)| k.eq_ignore_ascii_case("content-type"))
-        .map(|(_, v)| v.clone())
-        .unwrap_or_else(|| "text/html; charset=utf-8".to_string());
-    let is_html = content_type.to_ascii_lowercase().starts_with("text/html");
+        .map(|(_, v)| v.as_str());
     let status = StatusCode::from_u16(resp.status).unwrap_or(StatusCode::INTERNAL_SERVER_ERROR);
-    let mut out = page_response_bytes(
-        status,
-        resp.body,
-        &content_type,
-        is_html,
-        lr_prefix,
-        add_trailing_slash,
-        mode,
-        true,
-        publication_handle,
-        css_bundle_url,
-    );
+    let mut out = if let Some(content_type) = content_type {
+        let is_html = content_type
+            .split(';')
+            .next()
+            .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("text/html"));
+        page_response_bytes(
+            status,
+            resp.body,
+            content_type,
+            is_html,
+            lr_prefix,
+            add_trailing_slash,
+            mode,
+            true,
+            publication_handle,
+            css_bundle_url,
+        )
+    } else {
+        // IntoResponse for Vec<u8> would synthesize application/octet-stream.
+        let mut out = (status, Body::from(resp.body)).into_response();
+        if matches!(mode, crate::ServerMode::Dev) {
+            out.headers_mut()
+                .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+        }
+        out
+    };
     // Merge any extra headers the SSR handler set (Set-Cookie, Vary,
     // …). Skip headers `page_response_bytes` already wrote
     // (`content-type`, `cache-control`) so a handler that explicitly
