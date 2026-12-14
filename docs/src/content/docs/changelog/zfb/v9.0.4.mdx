@@ -1,0 +1,14 @@
+---
+title: v9.0.4
+sidebar_position: 193
+---
+
+# v9.0.4
+
+Released: 2026-12-14
+
+## Bug Fixes
+
+- `zfb dev` and `zfb serve` now pass a raw SSR `Response` through unchanged when its handler sets no `Content-Type`, including an empty redirect. The server no longer labels such a response `text/html` or injects HTML into it; managed HTML pages still carry their media type (1fa12ab5b)
+- `zfb dev` and `zfb serve` now combine repeated incoming request headers in wire order before handing them to an SSR handler, joined with `, ` (or `; ` for `Cookie`). Previously only the last value of a repeated header reached `request.headers` (848c1865d)
+- The V8 runtime's `URLSearchParams` now decodes malformed form input the way browsers do: a stray `%` stays literal and an invalid or truncated UTF-8 sequence becomes U+FFFD instead of throwing `URIError`. Mutating `url.searchParams` (`append`, `delete`, `set`, `sort`) now updates `url.search`, `set` keeps the first entry's position, and `new URLSearchParams(otherParams)` copies its pairs (26a67ca1d)
