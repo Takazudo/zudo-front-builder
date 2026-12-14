@@ -253,6 +253,38 @@ async fn poll_until(
     );
 }
 
+/// Polls `url` until an answer satisfies `done`. Every other answer must be
+/// a 200 that satisfies `allowed`: a non-200 or any other body fails at
+/// once. A request that does not complete is retried within the deadline.
+async fn poll_until_only(
+    dev: &Dev,
+    client: &reqwest::Client,
+    url: &str,
+    phase: &str,
+    done: impl Fn(&str) -> bool,
+    allowed: impl Fn(&str) -> bool,
+) {
+    let deadline = Instant::now() + SCENARIO_DEADLINE;
+    let mut last_error = String::from("(none)");
+    while Instant::now() < deadline {
+        match get_by(client, url, deadline).await {
+            Ok((200, body)) if done(&body) => return,
+            Ok((200, body)) if allowed(&body) => {}
+            Ok((status, body)) => panic!(
+                "{phase}: {url} answered outside the contract: {status}: {body}\n{}",
+                dev.logs()
+            ),
+            Err(error) => last_error = error,
+        }
+        tokio::time::sleep(POLL_INTERVAL.min(deadline.saturating_duration_since(Instant::now())))
+            .await;
+    }
+    panic!(
+        "{phase}: {url} never matched; last error: {last_error}\n{}",
+        dev.logs()
+    );
+}
+
 fn log_count(dev: &Dev, needle: &str) -> usize {
     dev.stderr().matches(needle).count()
 }
@@ -1725,16 +1757,25 @@ export default {{ em: ({{children}}) => <em>{name}-{{label}}-{{children}}</em> }
     let failures = log_count(dev, TICK_FAILED);
     revisions.edit_in_place(&map, "export default { em: ");
     wait_for_new_log(dev, "invalid MDX map", TICK_FAILED, failures).await;
-    let last_good = get_by(client, &url, Instant::now() + SCENARIO_DEADLINE).await;
-    assert!(
-        matches!(&last_good, Ok((200, body))
-            if body.contains("<em>recreated-second-probe</em>")
-                && body.contains("<em>local-probe</em>")),
-        "invalid MDX map: the last good map must keep serving; got {last_good:?}\n{}",
-        dev.logs()
-    );
+    // A failed edit-tick bundle is never adopted, and requests keep answering
+    // from the live host while any tick bundles. The write and its stamp can
+    // tick twice, so every answer until the correction is served must be
+    // the last good page; one must arrive before the correction is written.
+    let marked = |marker: &str, body: &str| {
+        body.contains(&format!("<em>{marker}probe</em>")) && body.contains("<em>local-probe</em>")
+    };
+    let last_good = |body: &str| marked("recreated-second-", body);
+    poll_until_only(dev, client, &url, "invalid MDX map", last_good, |_| false).await;
     revisions.edit_in_place(&map, &source("recovered"));
-    expect("recovered-second-").await;
+    poll_until_only(
+        dev,
+        client,
+        &url,
+        "corrected MDX map",
+        |body| marked("recovered-second-", body),
+        last_good,
+    )
+    .await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
