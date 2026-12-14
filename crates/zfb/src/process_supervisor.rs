@@ -139,6 +139,8 @@ mod unix {
     }
 
     /// Supervision milestones, reported in order as they happen.
+    // Only tests observe milestones; production passes a no-op observer.
+    #[cfg_attr(not(test), allow(dead_code))]
     #[derive(Clone, Copy, Debug, Eq, PartialEq)]
     pub(super) enum Milestone {
         LeaderReaped,
