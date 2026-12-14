@@ -1,0 +1,36 @@
+---
+title: "Example: zudo-wind"
+description: Compare utility classes, project tokens and the CSS that the compiler emits.
+sidebar_position: 20
+category: Recipes
+---
+
+Compare utility classes, project tokens and the CSS that the compiler emits.
+
+The [example source](https://github.com/Takazudo/zfb-example-zudo-wind/tree/020b7044dc1afe136b13518d1d2bb792ecb8177d) includes an index and ten lessons in Japanese. Run it locally with Node.js 24. Both `@takazudo/zfb` and `@takazudo/zfb-runtime` are pinned to `9.0.3`. The README records pnpm 11.19.0 as tested.
+
+```sh
+git clone https://github.com/Takazudo/zfb-example-zudo-wind.git
+cd zfb-example-zudo-wind
+git checkout 020b7044dc1afe136b13518d1d2bb792ecb8177d
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open the printed URL and choose a lesson.
+
+## What to try
+
+1. In `/01/`, switch the sample width from 639px to 640px. The grid gains a column at the `sm` breakpoint in `zfb.config.json`. Compare the classes in `components/Grid.tsx` with the generated rule.
+2. Explore colors on `/02/`, spacing on `/03/` and typography on `/04/`. Change `spacingUnit` from `0.25rem` to `0.5rem` and restart dev. At a 16px root size, `gap-3` doubles from 12px to 24px while the named `gutter` stays at 24px. Restore the setting before testing.
+3. Try wrapping on `/05/`, inspect the cards on `/06/`, compare hover with keyboard focus on `/07/`, then check which elements inherit dark mode on `/08/`.
+4. Compare the alternate compiled colors and radii on `/09/`. On `/10/`, trace a candidate from source or the safelist to generated CSS and inspect the missing-token diagnostic. See the [compiler overview](../zudo-wind/overview.mdx).
+
+Stop dev with Ctrl+C, then check the static build locally.
+
+```sh
+pnpm typecheck
+pnpm verify:css
+pnpm build
+pnpm preview
+```

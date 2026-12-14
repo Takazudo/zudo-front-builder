@@ -81,6 +81,11 @@ export default async function Echo(
   }
 
   if (request.method === "POST") {
+    const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+    if (type === "application/x-www-form-urlencoded") {
+      const fields = new URLSearchParams(await request.text());
+      return Response.json({ fields: [...fields.entries()] });
+    }
     return Response.json({
       method: "POST",
       tag,
@@ -96,6 +101,11 @@ export default async function Echo(
 ```
 
 リクエストは Worker 専用の API からではなく、ページコンテキストから読みます。同じコードが `zfb dev` でも、パッケージ化した Cloudflare Worker でも動きます。
+
+`zfb dev` の組み込み runtime では `request.formData()` は未実装です。
+`application/x-www-form-urlencoded` の場合は、`request.text()` で本文を一度だけ読み、`URLSearchParams` に渡します。
+`name=Alice+Bob&x=1&x=2` を送ると、名前は `Alice Bob` に変換され、2 つの `x` は送信順に返ります。
+この方法では `multipart/form-data` やアップロードしたファイルを解析できません。
 
 ### `zfb dev` で試す
 

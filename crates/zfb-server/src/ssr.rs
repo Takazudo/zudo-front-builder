@@ -142,7 +142,8 @@ pub struct SsrRequest {
     /// `/dynamic?since=42`). The dispatcher prepends a synthetic
     /// origin before handing it to the V8 host.
     pub url_path: String,
-    /// Header map. Values are best-effort UTF-8 — non-UTF-8 values are
+    /// Repeated fields are joined in wire order with ", " ("; " for Cookie).
+    /// Values are best-effort UTF-8 — non-UTF-8 values are
     /// dropped on the way in (see
     /// [`crate::plugin_middleware::PluginRequest`] for the same
     /// trade-off).

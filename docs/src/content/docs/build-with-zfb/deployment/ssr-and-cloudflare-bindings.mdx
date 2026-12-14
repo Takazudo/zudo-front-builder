@@ -103,6 +103,11 @@ export default async function Echo(
   }
 
   if (request.method === "POST") {
+    const type = request.headers.get("content-type")?.split(";")[0]?.trim().toLowerCase();
+    if (type === "application/x-www-form-urlencoded") {
+      const fields = new URLSearchParams(await request.text());
+      return Response.json({ fields: [...fields.entries()] });
+    }
     return Response.json({
       method: "POST",
       tag,
@@ -119,6 +124,13 @@ export default async function Echo(
 
 Read the request from the page context, not from a Worker-only API. The
 same code runs under `zfb dev` and in the packaged Cloudflare Worker.
+
+The embedded runtime in `zfb dev` does not implement `request.formData()`.
+For `application/x-www-form-urlencoded`, read the body once with
+`request.text()` and pass it to `URLSearchParams`. Try sending
+`name=Alice+Bob&x=1&x=2`. The response keeps both `x` entries in order
+and decodes the name as `Alice Bob`. This approach cannot parse
+`multipart/form-data` or uploaded files.
 
 ### Try it under `zfb dev`
 

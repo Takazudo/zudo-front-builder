@@ -229,6 +229,21 @@ async fn urlsearchparams_plus_space_form_encoding_matrix() {
           "hello world",
         );
 
+        const malformed = new URLSearchParams("q=50%&q=%ZZ&q=%E0%A4&q=%E2%82%41&q=%E5%A4%AA%E9%83%8E");
+        check("forgiving decoding", malformed.getAll("q").join("|"), "50%|%ZZ|�|�A|太郎");
+        const url = new URL("https://example.com/p?op=test&page=1&size=5&page=3#frag");
+        const params = url.searchParams;
+        const copy = new URLSearchParams(params);
+        params.set("page", "2");
+        params.delete("op");
+        check("set retains first position", url.search, "?page=2&size=5");
+        check("detached copy", copy.toString(), "op=test&page=1&size=5&page=3");
+        params.append("a", "+ ");
+        params.sort();
+        check("live href", url.href, "https://example.com/p?a=%2B+&page=2&size=5#frag");
+        for (const key of ["a", "page", "size"]) params.delete(key);
+        check("empty search", url.href, "https://example.com/p#frag");
+
         // Space serializes to `+`.
         const spaceParams = new URLSearchParams();
         spaceParams.set("a", "x y");

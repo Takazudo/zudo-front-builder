@@ -1,0 +1,35 @@
+---
+title: "サンプル: zudo-react"
+description: signal から DOM への更新を追い、Island ごとに状態を管理する仕組みを試します。
+sidebar_position: 19
+category: Recipes
+---
+
+signal から DOM への更新を追い、Island ごとに状態を管理する仕組みを試します。
+
+[サンプルのソース](https://github.com/Takazudo/zfb-example-zudo-react/tree/2fc87d5ffdf4d9d4ee1db1a61e22a7c13dcecdfe) には目次と日本語のレッスン 10 件が含まれます。Node.js 24 を使ってローカルで起動します。`@takazudo/zfb` と `@takazudo/zfb-runtime` はどちらも `9.0.3` に固定されています。pnpm は 10.30.3 に固定されています。
+
+```sh
+git clone https://github.com/Takazudo/zfb-example-zudo-react.git
+cd zfb-example-zudo-react
+git checkout 2fc87d5ffdf4d9d4ee1db1a61e22a7c13dcecdfe
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+表示された URL を開き、レッスンを選びます。
+
+## 試してみること
+
+1. `/counter/` で +1 を押します。`components/Counter.tsx` では `{count}` と `{count.value}` を並べています。前者は signal の変化に追従し、後者には初期化時に読み取った数値が残ります。
+2. `/computed/` で合計を確認し、`/show/` でメモを開閉します。`/todos/` で項目をチェックしてから並べ替え、どの項目にチェックが残るかを確認します。
+3. `/forms/` でプロフィールを編集し、`/search/` で本を絞り込み、`/cart/` で数量を変えます。入力した値と、そこから計算した値を区別してみましょう。
+4. `/timer/` で時計を止め、`/error/` で一部だけを復旧し、`/islands/` で片方に投票します。もう一方の票数は変わりません。`components/Vote.tsx` の 2 つのインスタンスと [ランタイムの概要](../zudo-react/overview.mdx) を見比べてください。
+
+Ctrl+C で dev を終了し、静的ビルドをローカルで確認します。
+
+```sh
+pnpm typecheck
+pnpm build
+pnpm preview
+```

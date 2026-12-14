@@ -1,28 +1,11 @@
 ---
 title: Examples
-description: A comparison of ten standalone zfb repositories. Nine are deployed; Agent Conversations is local-only and, separately, a dated snapshot. Dependency versions live on each write-up.
+description: Compare twelve standalone zfb repositories, including nine Cloudflare demos and three local projects.
 sidebar_position: 5
 category: Recipes
 ---
 
-zfb ships ten standalone example repositories. Nine are small, deployable
-projects that each demonstrate a single Cloudflare recipe end to end; the tenth,
-Agent Conversations, runs locally only. Every repo is independently
-`pnpm install`-able and includes its own README with local run steps, and the
-Cloudflare ones also include provisioning commands — clone one to see the whole
-thing assembled rather than copying snippets piecemeal.
-
-This page is the comparison matrix for [Recipes & examples](./index.mdx). Rendering,
-bindings, styling, the repository, the demo, and the write-up stay in the tables
-below. The ten dependency versions are not recorded here. Each write-up is the
-source for the zfb packages and the prerequisite tools declared in the manifest
-at the commit that write-up pins. Projects use zfb's `zudo-react` JSX runtime.
-The styling column shows whether a project uses zudo-wind utilities, only its
-reset, or authored CSS.
-
-Agent Conversations runs locally only. That is not the same fact as the dated
-snapshot its write-up cites. [Local-only example](#local-only-example) separates
-the two.
+Choose from twelve standalone repositories in [Recipes & examples](./index.mdx). Nine have deployed demos. The two learning projects and Agent Conversations run locally. Each write-up links to the source revision and lists its package versions and tools.
 
 The nine Cloudflare examples deploy as **Cloudflare Workers** on `takazudomodular.com` subdomains.
 Seven ship server code; two are assets-only Workers that serve a static build
@@ -68,18 +51,18 @@ the shape to copy when a site needs no server code at all.
 | [Blog](./blog.mdx) | Pure SSG, assets-only Worker | none | Authored CSS; zudo-wind reset only | [repo](https://github.com/Takazudo/zfb-example-blog) · [demo](https://zfb-example-blog.takazudomodular.com/) |
 | [Corporate Website](./corporate-website.mdx) | Pure SSG, assets-only Worker | none | CSS Modules; zudo-wind disabled | [repo](https://github.com/Takazudo/zfb-example-corporate-website) · [demo](https://zfb-example-corporate-website.takazudomodular.com/) |
 
+**Local learning projects**
+
+Each repository has an index and ten lessons in Japanese. Both build static pages without Cloudflare bindings. Run them locally using the steps in each write-up.
+
+| Example | Rendering | Bindings and secrets | Styling | Links |
+| --- | --- | --- | --- | --- |
+| [zudo-react](./zudo-react.mdx) | SSG with interactive Islands | none | Authored CSS, Wind disabled | [repo](https://github.com/Takazudo/zfb-example-zudo-react) |
+| [zudo-wind](./zudo-wind.mdx) | SSG with generated CSS | none | Wind utilities and authored CSS | [repo](https://github.com/Takazudo/zfb-example-zudo-wind) |
+
 ## Local-only example
 
-This one has no deployment. Its public showcase is a static zfb build, and a
-second build of the same UI talks to a loopback HTTP and SQLite server. It also
-contains a Cloudflare Worker handler factory, but no Worker, D1 database, or
-Queue has been provisioned, so do not read it as a deployed Cloudflare
-application.
-
-Local-only and dated snapshot are different facts. No deployment is why this
-row has no demo link. The [Agent Conversations](./agent-conversations.mdx)
-write-up cites the 2026-10-01 source commit, a snapshot, rather than a later
-manifest like the other nine. This heading does not state a package version.
+[Agent Conversations](./agent-conversations.mdx) pairs a static showcase with a second build using a local HTTP server and SQLite. Its write-up describes the 2026-10-01 snapshot. The included Worker handler factory has no deployed Worker, D1 database or Queue.
 
 | Example | Rendering | Bindings and secrets | Styling | Links |
 | --- | --- | --- | --- | --- |

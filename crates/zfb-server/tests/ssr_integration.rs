@@ -1235,3 +1235,69 @@ async fn prerender_ownership_ignores_old_dist_and_unexpanded_siblings() {
         server.abort();
     }
 }
+
+#[tokio::test]
+async fn untyped_ssr_responses_preserve_payload_and_redirect() {
+    let client = reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .unwrap();
+    for (status, body) in [
+        (200, b"ABC".to_vec()),
+        (200, vec![0, 127, 128, 255]),
+        (200, vec![]),
+        (302, vec![]),
+    ] {
+        let headers = if status == 302 {
+            vec![("Location".into(), "/there".into())]
+        } else {
+            vec![]
+        };
+        let dispatcher = Arc::new(RecordingSsrDispatcher::new(SsrResponse {
+            status,
+            headers,
+            body: body.clone(),
+        }));
+        let (addr, _, server, _tmp) = boot(Some(ssr_set("/raw", dispatcher)), None).await;
+        let response = client
+            .get(format!("http://{addr}/raw"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(response.status().as_u16(), status);
+        assert!(!response.headers().contains_key("content-type"));
+        if status == 302 {
+            assert_eq!(response.headers()["location"], "/there");
+        }
+        assert_eq!(response.bytes().await.unwrap().as_ref(), body.as_slice());
+        server.abort();
+    }
+}
+
+#[tokio::test]
+async fn repeated_ssr_request_fields_keep_wire_order() {
+    let dispatcher = Arc::new(RecordingSsrDispatcher::new(SsrResponse {
+        status: 200,
+        headers: vec![],
+        body: vec![],
+    }));
+    let (addr, _, server, _tmp) = boot(Some(ssr_set("/headers", dispatcher.clone())), None).await;
+    reqwest::Client::new()
+        .get(format!("http://{addr}/headers"))
+        .header("X-Echo-Tag", "one")
+        .header("x-echo-tag", "two")
+        .header("Cookie", "a=1")
+        .header("cookie", "b=2")
+        .header("x-single", "solo")
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let last = dispatcher.last.lock().await;
+    let headers = &last.as_ref().unwrap().headers;
+    assert_eq!(headers["x-echo-tag"], "one, two");
+    assert_eq!(headers["cookie"], "a=1; b=2");
+    assert_eq!(headers["x-single"], "solo");
+    server.abort();
+}

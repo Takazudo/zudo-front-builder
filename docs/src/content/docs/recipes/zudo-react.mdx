@@ -1,0 +1,35 @@
+---
+title: "Example: zudo-react"
+description: Watch a signal update the DOM, then trace how state belongs to an Island.
+sidebar_position: 19
+category: Recipes
+---
+
+Watch a signal update the DOM, then trace how state belongs to an Island.
+
+The [example source](https://github.com/Takazudo/zfb-example-zudo-react/tree/2fc87d5ffdf4d9d4ee1db1a61e22a7c13dcecdfe) includes an index and ten lessons in Japanese. Run it locally with Node.js 24. Both `@takazudo/zfb` and `@takazudo/zfb-runtime` are pinned to `9.0.3`. The project pins pnpm 10.30.3.
+
+```sh
+git clone https://github.com/Takazudo/zfb-example-zudo-react.git
+cd zfb-example-zudo-react
+git checkout 2fc87d5ffdf4d9d4ee1db1a61e22a7c13dcecdfe
+pnpm install --frozen-lockfile
+pnpm dev
+```
+
+Open the printed URL and choose a lesson.
+
+## What to try
+
+1. On `/counter/`, press +1. In `components/Counter.tsx`, JSX renders both `{count}` and `{count.value}`. The signal stays connected to the first display. The second shows the number read during setup.
+2. Follow the total on `/computed/`, toggle the memo on `/show/`, then check an item on `/todos/` and reorder the list. Watch which item keeps its checkmark.
+3. Edit the profile on `/forms/`, filter books on `/search/` and change quantities on `/cart/`. Identify which values come from input and which are derived.
+4. Stop the clock on `/timer/`, recover one panel on `/error/` and vote on `/islands/`. The second ballot stays independent. Compare the two instances of `components/Vote.tsx` with the [runtime overview](../zudo-react/overview.mdx).
+
+Stop dev with Ctrl+C, then check the static build locally.
+
+```sh
+pnpm typecheck
+pnpm build
+pnpm preview
+```
