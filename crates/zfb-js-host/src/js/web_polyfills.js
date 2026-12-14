@@ -197,7 +197,46 @@
   // decode: `+` must become a space BEFORE decodeURIComponent runs,
   // since decodeURIComponent leaves a literal `+` untouched.
   function decodeFormUrlComponent(piece) {
-    return decodeURIComponent(piece.replace(/\+/g, " "));
+    const input = piece.replace(/\+/g, " ");
+    try {
+      return decodeURIComponent(input);
+    } catch {
+      // Leave stray '%' literal. Decode each byte run independently so
+      // truncated UTF-8 never consumes a following literal character.
+      return input.replace(/(?:%[0-9a-f]{2})+/gi, decodeFormBytes);
+    }
+  }
+  function decodeFormBytes(run) {
+    const bytes = run
+      .slice(1)
+      .split("%")
+      .map((hex) => parseInt(hex, 16));
+    let result = "";
+    for (let i = 0; i < bytes.length;) {
+      const lead = bytes[i++];
+      if (lead < 0x80) {
+        result += String.fromCharCode(lead);
+        continue;
+      }
+      if (lead < 0xc2 || lead > 0xf4) {
+        result += "�";
+        continue;
+      }
+      // Consume only a valid prefix on failure. Restrict the second
+      // byte to exclude overlong encodings, surrogates and > U+10FFFF.
+      let remaining = lead < 0xe0 ? 1 : lead < 0xf0 ? 2 : 3;
+      let code = lead & (0x3f >> remaining);
+      let min = lead === 0xe0 ? 0xa0 : lead === 0xf0 ? 0x90 : 0x80;
+      let max = lead === 0xed ? 0x9f : lead === 0xf4 ? 0x8f : 0xbf;
+      while (remaining && bytes[i] >= min && bytes[i] <= max) {
+        code = (code << 6) | (bytes[i++] & 0x3f);
+        remaining--;
+        min = 0x80;
+        max = 0xbf;
+      }
+      result += remaining ? "�" : String.fromCodePoint(code);
+    }
+    return result;
   }
   // encode: encodeURIComponent renders a space as `%20`; form-urlencoded
   // serialization renders it as `+` instead.
@@ -224,7 +263,7 @@
         }
         return;
       }
-      if (Array.isArray(init)) {
+      if (init instanceof URLSearchParams || Array.isArray(init)) {
         for (const [k, v] of init) {
           this._pairs.push([String(k), String(v)]);
         }
@@ -234,12 +273,20 @@
         this._pairs.push([k, String(init[k])]);
       }
     }
+    _update() {
+      if (this._url) {
+        const query = this.toString();
+        this._url.search = query ? "?" + query : "";
+      }
+    }
     append(k, v) {
       this._pairs.push([String(k), String(v)]);
+      this._update();
     }
     delete(k) {
       const key = String(k);
       this._pairs = this._pairs.filter(([n]) => n !== key);
+      this._update();
     }
     get(k) {
       const key = String(k);
@@ -257,11 +304,17 @@
       return this._pairs.some(([n]) => n === key);
     }
     set(k, v) {
-      this.delete(k);
-      this.append(k, v);
+      const key = String(k);
+      const value = String(v);
+      const first = this._pairs.findIndex(([name]) => name === key);
+      if (first < 0) return this.append(key, value);
+      this._pairs[first][1] = value;
+      this._pairs = this._pairs.filter(([name], i) => name !== key || i === first);
+      this._update();
     }
     sort() {
       this._pairs.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+      this._update();
     }
     *keys() {
       for (const [k] of this._pairs) yield k;
@@ -364,6 +417,7 @@
       this.search = search;
       this.hash = hash;
       this.searchParams = new URLSearchParams(search);
+      Object.defineProperty(this.searchParams, "_url", { value: this });
     }
     get origin() {
       return this.protocol + "//" + this.host;
