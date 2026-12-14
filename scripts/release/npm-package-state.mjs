@@ -3,7 +3,7 @@
 // version, bound to the release SOURCE commit (#4690).
 //
 //   node scripts/release/npm-package-state.mjs --version V --source-commit SHA
-//        [--admission verdict.json] [--package NAME ...] [--tarball-integrity SRI] [--json | --tsv]
+//        [--admission verdict.json] [--hosted-identity identity.json] [--package NAME ...] [--tarball-integrity SRI] [--json | --tsv]
 //        [--require-all-verified] [--expectations-out FILE] [--registry URL]
 //        [--tag vX.Y.Z (or env ZFB_RELEASE_TAG)] [--repo owner/name]
 //
@@ -43,6 +43,9 @@
 //      `zfb-css.node` equal the admitted binary/addon digests.
 //   With --admission, a Darwin carrier must ALSO match the admitted digests even
 //   when (1)-(3) matched: its bytes come only from the owner-Mac admission.
+//   With --hosted-identity (#5037), a hosted carrier (linux x64/arm64, win32)
+//   must ALSO match the identity's binary/addon digests: the registry carrier
+//   and the Release archive must hold the same CLI bytes.
 //
 // This proves binding, not authenticity: the attestation signature is checked
 // by scripts/verify-release-delivery.mjs, not here.
@@ -55,6 +58,11 @@ import { PUBLISHED_PACKAGES } from "../retire-next-dist-tag.mjs";
 import { readBoundedResponse, ResponseSizeError } from "./bounded-response.mjs";
 import { execGh, isMain, repoFromEnv } from "./gh.mjs";
 import { NPM_TARBALL_LIMITS, readNpmPayload } from "./npm-tarball-members.mjs";
+import {
+  hostedCarrierProblems,
+  identityProblems,
+  targetForPackage,
+} from "./hosted-cli-contract.mjs";
 import {
   PROCESSING_OUTCOMES,
   loadReceipts,
@@ -480,8 +488,20 @@ export async function packageState(name, ctx) {
     }
     method = method ? `${method}+darwin-digest` : "darwin-digest";
   }
+  const hostedTarget = targetForPackage(name);
+  if (hostedTarget && ctx.hostedIdentity) {
+    const problems = hostedCarrierProblems(files, ctx.hostedIdentity, hostedTarget);
+    if (problems.length) {
+      return { ...base, state: "present-unverified", detail: problems.join("; ") };
+    }
+    method = `${method}+hosted-identity`;
+  }
 
-  return { ...base, state: "present-verified", method };
+  const result = { ...base, state: "present-verified", method };
+  // The hosted identity resolver reads the verified carrier's payload; kept
+  // out of JSON/TSV output.
+  if (ctx.keepFiles) Object.defineProperty(result, "files", { value: files, enumerable: false });
+  return result;
 }
 
 /**
@@ -505,6 +525,8 @@ export async function collectStates({
   version,
   sourceCommit,
   verdict = null,
+  hostedIdentity = null,
+  keepFiles = false,
   packages = PUBLISHED_PACKAGES,
   registry = DEFAULT_REGISTRY,
   request = defaultRequest,
@@ -527,6 +549,8 @@ export async function collectStates({
     version,
     sourceCommit,
     verdict,
+    hostedIdentity,
+    keepFiles,
     registry,
     request,
     absentReads,
@@ -579,6 +603,7 @@ export function parseArgs(argv) {
         "--version",
         "--source-commit",
         "--admission",
+        "--hosted-identity",
         "--package",
         "--registry",
         "--tarball-integrity",
@@ -625,7 +650,7 @@ export async function main(
   const opts = parseArgs(argv);
   if (!opts) {
     err.write(
-      "usage: npm-package-state.mjs --version V --source-commit <40-hex> [--admission FILE] [--package NAME ...] [--tarball-integrity sha512-… (one --package)] [--json|--tsv] [--require-all-verified] [--expectations-out FILE] [--registry URL] [--tag vX.Y.Z] [--repo owner/name]\n",
+      "usage: npm-package-state.mjs --version V --source-commit <40-hex> [--admission FILE] [--hosted-identity FILE] [--package NAME ...] [--tarball-integrity sha512-… (one --package)] [--json|--tsv] [--require-all-verified] [--expectations-out FILE] [--registry URL] [--tag vX.Y.Z] [--repo owner/name]\n",
     );
     return 2;
   }
@@ -635,6 +660,23 @@ export async function main(
       verdict = JSON.parse(readFileSync(opts.admission, "utf8"));
     } catch (error) {
       err.write(`npm-package-state: cannot read --admission: ${error.message}\n`);
+      return 2;
+    }
+  }
+  let hostedIdentity = null;
+  if (opts.hostedIdentity) {
+    try {
+      hostedIdentity = JSON.parse(readFileSync(opts.hostedIdentity, "utf8"));
+    } catch (error) {
+      err.write(`npm-package-state: cannot read --hosted-identity: ${error.message}\n`);
+      return 2;
+    }
+    const problems = identityProblems(hostedIdentity, {
+      version: opts.version,
+      sourceCommit: opts.sourceCommit,
+    });
+    if (problems.length) {
+      err.write(`npm-package-state: --hosted-identity rejected: ${problems.join("; ")}\n`);
       return 2;
     }
   }
@@ -656,6 +698,7 @@ export async function main(
     version: opts.version,
     sourceCommit: opts.sourceCommit,
     verdict,
+    hostedIdentity,
     packages: opts.packages.length
       ? opts.packages
       : policyForRelease(opts.sourceCommit, { gh, repo }).packages.map((p) => p.name),

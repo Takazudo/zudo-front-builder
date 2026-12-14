@@ -164,12 +164,21 @@ export const RELEASE_REQUIRED_JOBS = Object.freeze([
     name: "Build @takazudo/zfb-md-wasm npm package",
     success: ["Re-assert final @takazudo/zfb-md-wasm dist"],
   },
+  // #5037: the one hosted CLI identity every later job reconciles, packs and
+  // publishes from. Skipped (never expanded away) on a finalization-only run.
+  {
+    id: "hosted-identity",
+    name: "Resolve hosted CLI identity",
+    success: ["Resolve hosted CLI identity"],
+  },
   {
     id: "release-assets",
     name: "Upload GitHub Release assets",
     success: [
+      "Verify hosted identity files and collect assets",
       "Guard — verified release tag required for real release upload",
       "Upload archives and checksums to GitHub Release",
+      "Verify Release hosted assets equal the hosted identity",
       "Verify owner-uploaded Darwin assets are unchanged since admission",
     ],
     skipped: ["DRY RUN — skip GH Release upload"],
@@ -177,12 +186,20 @@ export const RELEASE_REQUIRED_JOBS = Object.freeze([
   {
     id: "pack",
     name: "Pack npm tarballs",
-    success: ["Place admitted Darwin binaries in platform packages", "Pack npm tarballs"],
+    success: [
+      "Place hosted CLI identity binaries in platform packages",
+      "Place admitted Darwin binaries in platform packages",
+      "Pack npm tarballs",
+    ],
   },
   {
     id: "publish",
     name: "publish",
-    success: ["Verify publish context (verified release tag required)", "Publish to npm"],
+    success: [
+      "Verify publish context (verified release tag required)",
+      "Verify Release hosted assets equal the hosted identity",
+      "Publish to npm",
+    ],
     skipped: ["Publish to npm (recovery — no provenance)"],
   },
   {
@@ -196,6 +213,65 @@ export const RELEASE_REQUIRED_JOBS = Object.freeze([
     success: ["Run clean-room smoke (scaffold + build + assert)"],
   },
 ]);
+
+// #5037: the hosted CLI identity job and its steps exist only in release.yml
+// revisions that define the job. Which revision ran is read from the workflow
+// file at the run's head commit (the file GitHub executed), not guessed.
+export const HOSTED_IDENTITY_JOB_ID = "hosted-identity";
+const HOSTED_IDENTITY_STEPS = new Set([
+  "Resolve hosted CLI identity",
+  "Verify hosted identity files and collect assets",
+  "Verify Release hosted assets equal the hosted identity",
+  "Place hosted CLI identity binaries in platform packages",
+]);
+const HOSTED_IDENTITY_JOB_RE = /^ {2}hosted-identity:[ \t]*(?:#.*)?$/m;
+
+/** The required job list for a run of a release.yml that does or does not define hosted-identity. */
+export function requiredJobsFor(hostedIdentity) {
+  if (hostedIdentity) return RELEASE_REQUIRED_JOBS;
+  return RELEASE_REQUIRED_JOBS.filter((spec) => spec.id !== HOSTED_IDENTITY_JOB_ID).map((spec) =>
+    spec.success
+      ? { ...spec, success: spec.success.filter((name) => !HOSTED_IDENTITY_STEPS.has(name)) }
+      : spec,
+  );
+}
+
+/** Pure: whether a release.yml text defines the hosted-identity job. */
+export function workflowDefinesHostedIdentity(text) {
+  return HOSTED_IDENTITY_JOB_RE.test(String(text));
+}
+
+/**
+ * Whether the release.yml at `sha` (the commit the run executed) defines the
+ * hosted-identity job. Unreadable is recorded as incomplete and treated as
+ * defining it, so the strict list applies (fail closed).
+ */
+async function runDefinesHostedIdentity(ctx, section, sha, label) {
+  const id = `workflow-revision:${label}`;
+  try {
+    const file = await ctx.http.getJson(
+      `${GITHUB_API}/repos/${ctx.repo}/contents/${RELEASE_WORKFLOW_PATH}?ref=${sha}`,
+    );
+    if (file?.encoding !== "base64" || typeof file.content !== "string")
+      throw new FetchError("malformed", `${RELEASE_WORKFLOW_PATH} at ${sha} is not a file`);
+    const hosted = workflowDefinesHostedIdentity(
+      Buffer.from(file.content, "base64").toString("utf8"),
+    );
+    section.add(id, STATUS.OBSERVED, {
+      sha,
+      path: RELEASE_WORKFLOW_PATH,
+      hostedIdentityJob: hosted,
+    });
+    return hosted;
+  } catch (error) {
+    section.incomplete(
+      id,
+      `${RELEASE_WORKFLOW_PATH} at ${sha} could not be read; requiring the hosted CLI identity job`,
+      { sha, error: errorRecord(error) },
+    );
+    return true;
+  }
+}
 
 export const NORMAL_PUBLISH_STEP = "Publish to npm";
 const INSTALLER_STEPS = [
@@ -1045,7 +1121,10 @@ async function verifyReleaseWorkflow(ctx) {
       { path },
     );
   }
-  for (const spec of RELEASE_REQUIRED_JOBS) {
+  const releaseSpecs = requiredJobsFor(
+    await runDefinesHostedIdentity(ctx, section, run.head_sha, "release-run"),
+  );
+  for (const spec of releaseSpecs) {
     const job = checkRequiredJob(section, grouped, spec, "job");
     if (job && job.run_attempt > (run.run_attempt ?? 1)) {
       section.failed(
@@ -1128,8 +1207,12 @@ async function verifyFinalizer(ctx) {
   else if (run.conclusion !== "success")
     section.failed("run", `run concluded ${run.conclusion}`, evidence);
   else section.verified("run", evidence);
+  // The finalizer runs main's workflow at its own control commit.
+  const finalizerJobs = requiredJobsFor(
+    await runDefinesHostedIdentity(ctx, section, run.head_sha, "finalizer-run"),
+  );
   const specs = [
-    ...RELEASE_REQUIRED_JOBS.filter((s) =>
+    ...finalizerJobs.filter((s) =>
       ["release-context", "source-ci", "admit-darwin", "smoke-clean-room"].includes(s.id),
     ),
     {
@@ -1159,8 +1242,8 @@ async function verifyFinalizer(ctx) {
   // not three missing platform executions. Never allow it beside executed legs.
   const collapsedName = "Build ${{ matrix.settings.target }}";
   const collapsed = grouped.get(collapsedName);
-  const buildSpecs = RELEASE_REQUIRED_JOBS.filter((s) => s.id.startsWith("build:"));
-  const skippedSpecs = RELEASE_REQUIRED_JOBS.filter(
+  const buildSpecs = finalizerJobs.filter((s) => s.id.startsWith("build:"));
+  const skippedSpecs = finalizerJobs.filter(
     (s) =>
       ![
         "release-context",

@@ -38,6 +38,7 @@ import {
   resolveGitHubToken,
   summarize,
   verifyReleaseDelivery,
+  workflowDefinesHostedIdentity,
 } from "../verify-release-delivery.mjs";
 import { MD_WASM_PATHS } from "../verify-zfb-md-wasm-published-digests.mjs";
 
@@ -134,18 +135,23 @@ function releaseJobs() {
     job("Build @takazudo/zfb-md-wasm npm package", [
       step("Re-assert final @takazudo/zfb-md-wasm dist"),
     ]),
+    job("Resolve hosted CLI identity", [step("Resolve hosted CLI identity")]),
     job("Upload GitHub Release assets", [
+      step("Verify hosted identity files and collect assets"),
       step("DRY RUN — skip GH Release upload", "skipped"),
       step("Guard — verified release tag required for real release upload"),
       step("Upload archives and checksums to GitHub Release"),
+      step("Verify Release hosted assets equal the hosted identity"),
       step("Verify owner-uploaded Darwin assets are unchanged since admission"),
     ]),
     job("Pack npm tarballs", [
+      step("Place hosted CLI identity binaries in platform packages"),
       step("Place admitted Darwin binaries in platform packages"),
       step("Pack npm tarballs"),
     ]),
     job("publish", [
       step("Verify publish context (verified release tag required)"),
+      step("Verify Release hosted assets equal the hosted identity"),
       step("Publish to npm"),
       step("Publish to npm (recovery — no provenance)", "skipped"),
     ]),
@@ -241,6 +247,11 @@ function buildPackages() {
 }
 
 /** Build a complete, valid v5.2.2 world; `tweak(world)` mutates it per test. */
+const NEW_RELEASE_WORKFLOW =
+  "jobs:\n  build:\n    name: Build\n  hosted-identity:\n    name: Resolve hosted CLI identity\n";
+const OLD_RELEASE_WORKFLOW =
+  "jobs:\n  build:\n    name: Build\n  release-assets:\n    name: Upload\n";
+
 function makeWorld(tweak = () => {}) {
   const { packages, manifestBytes } = buildPackages();
   const archives = {};
@@ -310,6 +321,7 @@ function makeWorld(tweak = () => {}) {
     },
     installerJobs: installerJobs(),
     logs: { [jobIdOf(releaseJobs(), "smoke-clean-room")]: CLEAN_ROOM_LOG, 5000: INSTALLER_LOG },
+    workflowAt: {},
     sourceFiles: {
       "tests/smoke/node-free/Dockerfile": LEGACY_DOCKERFILE,
       "install.sh": INSTALL_SH,
@@ -446,6 +458,18 @@ function makeFetch(world) {
     if (path === `${API}/contents/packages/zfb/package.json`) {
       return json({
         content: Buffer.from(JSON.stringify({ version: world.sourceVersion })).toString("base64"),
+      });
+    }
+    // release.yml at the run's commit (#5037): defines hosted-identity unless a
+    // test pins an older revision for that ref.
+    if (path === `${API}/contents/.github/workflows/release.yml`) {
+      const ref = u.searchParams.get("ref");
+      const text = ref in world.workflowAt ? world.workflowAt[ref] : NEW_RELEASE_WORKFLOW;
+      if (text === null) return json({ message: "Not Found" }, 404);
+      return json({
+        type: "file",
+        encoding: "base64",
+        content: Buffer.from(text).toString("base64"),
       });
     }
     const contents = new RegExp(`^${API}/contents/(.+)$`).exec(path);
@@ -1068,6 +1092,93 @@ describe("published WASM bytes", () => {
 });
 
 describe("workflow jobs, steps and attempts", () => {
+  describe("hosted CLI identity (#5037)", () => {
+    const HOSTED_STEPS = [
+      "Verify hosted identity files and collect assets",
+      "Verify Release hosted assets equal the hosted identity",
+      "Place hosted CLI identity binaries in platform packages",
+    ];
+    /** The job list a release.yml without the hosted-identity job produced. */
+    const asOldWorkflow = (jobs) =>
+      jobs
+        .filter((j) => j.name !== "Resolve hosted CLI identity")
+        .map((j) => ({ ...j, steps: j.steps.filter((st) => !HOSTED_STEPS.includes(st.name)) }));
+
+    it("reads which release.yml revision ran from the workflow file at the run's commit", () => {
+      const current = readFileSync(
+        new URL("../../.github/workflows/release.yml", import.meta.url),
+        "utf8",
+      );
+      expect(workflowDefinesHostedIdentity(current)).toBe(true);
+      expect(workflowDefinesHostedIdentity(OLD_RELEASE_WORKFLOW)).toBe(false);
+      expect(workflowDefinesHostedIdentity("jobs:\n  # hosted-identity:\n")).toBe(false);
+      expect(workflowDefinesHostedIdentity("jobs:\n  pack:\n    hosted-identity:\n")).toBe(false);
+    });
+
+    it("verifies a release run of an older release.yml without the hosted jobs", async () => {
+      const { report } = await run((w) => {
+        w.workflowAt[COMMIT] = OLD_RELEASE_WORKFLOW;
+        w.releaseJobs = asOldWorkflow(w.releaseJobs);
+      });
+      expect(check(report, "workflow", "workflow-revision:release-run").evidence).toMatchObject({
+        sha: COMMIT,
+        hostedIdentityJob: false,
+      });
+      expect(check(report, "workflow", "job:hosted-identity")).toBeUndefined();
+      expect(check(report, "workflow", "job:pack").status).toBe(STATUS.VERIFIED);
+      expect(report.verdict).toBe(STATUS.VERIFIED);
+    });
+
+    it("fails a run of the new release.yml whose job list looks old", async () => {
+      const { report } = await run((w) => {
+        w.releaseJobs = asOldWorkflow(w.releaseJobs);
+      });
+      expect(check(report, "workflow", "job:hosted-identity").status).toBe(STATUS.FAILED);
+      expect(report.verdict).toBe(STATUS.FAILED);
+    });
+
+    it("keeps the strict list, and does not verify, when release.yml cannot be read", async () => {
+      const { report } = await run((w) => {
+        w.workflowAt[COMMIT] = null;
+        w.releaseJobs = asOldWorkflow(w.releaseJobs);
+      });
+      expect(check(report, "workflow", "workflow-revision:release-run").status).toBe(
+        STATUS.INCOMPLETE,
+      );
+      expect(check(report, "workflow", "job:hosted-identity").status).toBe(STATUS.FAILED);
+      expect(report.verdict).not.toBe(STATUS.VERIFIED);
+    });
+
+    it("verifies the identity job and every hosted readback step", async () => {
+      const { report } = await run();
+      expect(check(report, "workflow", "job:hosted-identity").status).toBe(STATUS.VERIFIED);
+    });
+
+    it("fails a release run without the identity job", async () => {
+      const { report } = await run((w) => {
+        w.releaseJobs = w.releaseJobs.filter((j) => j.name !== "Resolve hosted CLI identity");
+      });
+      expect(check(report, "workflow", "job:hosted-identity").reason).toBe(
+        'required job "Resolve hosted CLI identity" is absent from the run',
+      );
+      expect(report.verdict).toBe(STATUS.FAILED);
+    });
+
+    for (const [job, name] of [
+      ["Upload GitHub Release assets", "Verify Release hosted assets equal the hosted identity"],
+      ["Pack npm tarballs", "Place hosted CLI identity binaries in platform packages"],
+      ["publish", "Verify Release hosted assets equal the hosted identity"],
+    ])
+      it(`fails when ${job} skipped "${name}"`, async () => {
+        const { report } = await run((w) => {
+          w.releaseJobs
+            .find((j) => j.name === job)
+            .steps.find((st) => st.name === name).conclusion = "skipped";
+        });
+        expect(report.verdict).toBe(STATUS.FAILED);
+      });
+  });
+
   describe("unexpanded reusable-workflow caller (#4777)", () => {
     const EXPANDED = "smoke-clean-room / Clean-room smoke (ubuntu-latest, dist_tag=latest)";
 
@@ -2176,6 +2287,72 @@ function withFinalizer(w) {
 }
 
 describe("explicit finalizer evidence", () => {
+  describe("release.yml revisions (#5037)", () => {
+    const HOSTED = "Resolve hosted CLI identity";
+    const oldRelease = (w) => {
+      w.workflowAt[COMMIT] = OLD_RELEASE_WORKFLOW;
+      w.releaseJobs = w.releaseJobs
+        .filter((j) => j.name !== HOSTED)
+        .map((j) => ({
+          ...j,
+          steps: j.steps.filter(
+            (st) =>
+              ![
+                "Verify hosted identity files and collect assets",
+                "Verify Release hosted assets equal the hosted identity",
+                "Place hosted CLI identity binaries in platform packages",
+              ].includes(st.name),
+          ),
+        }));
+    };
+
+    it("a new finalizer completes an original run of an older release.yml", async () => {
+      const { report } = await run(
+        (w) => {
+          oldRelease(w);
+          withFinalizer(w);
+        },
+        { finalizeRunId: FINALIZER_RUN },
+      );
+      expect(
+        check(report, "workflow", "workflow-revision:release-run").evidence.hostedIdentityJob,
+      ).toBe(false);
+      expect(check(report, "finalizer", "workflow-revision:finalizer-run").evidence).toMatchObject({
+        sha: CONTROL,
+        hostedIdentityJob: true,
+      });
+      expect(check(report, "finalizer", "skipped:hosted-identity").status).toBe(STATUS.VERIFIED);
+      expect(report.sections.finalizer.status).toBe(STATUS.VERIFIED);
+      expect(report.exitCode).toBe(EXIT.verified);
+    });
+
+    it("an older finalizer without the job is not asked for it", async () => {
+      const { report } = await run(
+        (w) => {
+          oldRelease(w);
+          withFinalizer(w);
+          w.workflowAt[CONTROL] = OLD_RELEASE_WORKFLOW;
+          w.finalizeJobs = w.finalizeJobs.filter((j) => j.name !== HOSTED);
+        },
+        { finalizeRunId: FINALIZER_RUN },
+      );
+      expect(check(report, "finalizer", "skipped:hosted-identity")).toBeUndefined();
+      expect(report.sections.finalizer.status).toBe(STATUS.VERIFIED);
+    });
+
+    it("a new finalizer that lacks the skipped hosted job fails", async () => {
+      const { report } = await run(
+        (w) => {
+          withFinalizer(w);
+          w.finalizeJobs = w.finalizeJobs.filter((j) => j.name !== HOSTED);
+        },
+        { finalizeRunId: FINALIZER_RUN },
+      );
+      expect(check(report, "finalizer", "skipped:hosted-identity").status).toBe(STATUS.FAILED);
+      expect(report.exitCode).toBe(EXIT.failed);
+    });
+  });
+
   it("reconciles only consumption while preserving failed original history and GET-only requests", async () => {
     const { report, calls } = await run(withFinalizer, { finalizeRunId: FINALIZER_RUN });
     expect(report.verdict).toBe(STATUS.VERIFIED);
@@ -2274,6 +2451,7 @@ describe("finalizer cannot replace publication authority", () => {
     "Resolve and verify release source",
     "Verify source commit required CI",
     "Admit owner-Mac Darwin artifacts",
+    "Resolve hosted CLI identity",
     "Pack npm tarballs",
     "publish",
     "Upload GitHub Release assets",
