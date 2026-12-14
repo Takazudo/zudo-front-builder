@@ -82,6 +82,28 @@ export async function verifyEchoRecipe(origin) {
     {},
     { method: "GET", name: "花子", q: null, tag: null },
   );
+  await expectJson(
+    origin,
+    "/api/echo?name=50%&q=%E0%A4",
+    {},
+    { method: "GET", name: "50%", q: "�", tag: null },
+  );
+  await expectJson(
+    origin,
+    "/api/echo",
+    {
+      method: "POST",
+      body: "name=Alice+Bob&x=1&x=2",
+      headers: { "content-type": "application/x-www-form-urlencoded; charset=UTF-8" },
+    },
+    {
+      fields: [
+        ["name", "Alice Bob"],
+        ["x", "1"],
+        ["x", "2"],
+      ],
+    },
+  );
   const first = "こんにちは、世界 ✓\nline 2";
   await expectJson(
     origin,
