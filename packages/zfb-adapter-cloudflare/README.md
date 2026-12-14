@@ -96,6 +96,29 @@ pnpm exec cf deploy --prebuilt --mode production --dry-run
 
 Deploy the validated package with `cf deploy --prebuilt --mode production`.
 
+### Passing the build between CI jobs
+
+If `zfb build` and `package` run in separate jobs, transfer the entire `dist/` directory, including hidden files. The package command reads the Worker module list from `dist/.zfb-cloudflare-modules.json`. Keep `dist/.assetsignore` with it to preserve asset exclusions.
+
+With GitHub Actions, review `dist/` for secrets before enabling hidden files. Limit the upload to the build directory.
+
+```yaml
+# After zfb build
+- uses: actions/upload-artifact@v4
+  with:
+    name: cloudflare-dist
+    path: dist/
+    include-hidden-files: true
+```
+
+```yaml
+# In the packaging job, before running package
+- uses: actions/download-artifact@v4
+  with:
+    name: cloudflare-dist
+    path: dist/
+```
+
 ## `.assetsignore`
 
 The adapter emits `dist/.assetsignore` alongside `_worker.js` and
@@ -105,6 +128,7 @@ also adds every copied basename:
 ```
 /_worker.js
 /_zfb_inner.mjs
+/.zfb-cloudflare-modules.json
 /index_bg-a1b2c3d4.wasm
 ```
 

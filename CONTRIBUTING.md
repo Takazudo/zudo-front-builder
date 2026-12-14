@@ -118,7 +118,7 @@ The Cloudflare Workers deploy workflows expect the following GitHub Actions secr
 
 ## External tool version pins
 
-zfb uses wrangler/workerd for Cloudflare Workers preview. Rolldown, the only bundler for pages, islands, client scripts, plugins and `zfb.config.ts`, is a Rust dependency pinned to a git revision in `crates/zfb-bundler/Cargo.toml`; zfb no longer ships, downloads or runs esbuild. These external tools are **exact-pinned** so the same source tree produces reproducible output regardless of when or where it is built. CSS utility generation runs in-process through zudo-wind; it does not download or stage a separate CLI binary.
+zfb uses Workerd for Cloudflare adapter preview and Wrangler for internal parity fixtures. Rolldown, the only bundler for pages, islands, client scripts, plugins and `zfb.config.ts`, is a Rust dependency pinned to a git revision in `crates/zfb-bundler/Cargo.toml`; zfb no longer ships, downloads or runs esbuild. These external tools are **exact-pinned** so the same source tree produces reproducible output regardless of when or where it is built. CSS utility generation runs in-process through zudo-wind; it does not download or stage a separate CLI binary.
 
 The pin sources are:
 
@@ -135,12 +135,9 @@ Hono is a runtime package rather than a build tool: `packages/zfb-runtime/packag
 2. Edit the `wrangler` entry in `package.json` to the new exact version.
 3. Edit `EXPECTED_WRANGLER_VERSION` and `EXPECTED_WORKERD_VERSION` in `crates/zfb-toolchain-pins/src/lib.rs` to match.
 4. Run `pnpm install` to refresh `pnpm-lock.yaml`. Confirm the resolved `workerd` version in the lockfile matches the constant you just set.
-5. Run `cargo test -p zfb` to make sure the version-gate tests still pass.
-6. Commit `package.json`, `pnpm-lock.yaml`, and the constants change in one commit so the pin moves atomically.
+5. Commit `package.json`, `pnpm-lock.yaml`, and the constants change in one commit so the pin moves atomically.
 
-The Wrangler pin applies to internal parity fixtures. Cloudflare project deployment uses the pinned `cf` CLI, and adapter preview runs packaged Build Output.
-
-If you ever need to bypass the wrangler version gate (e.g. while a bump is mid-flight on a feature branch), set `ZFB_SKIP_WRANGLER_VERSION_CHECK=1` for the duration of the `zfb preview` invocation. Do not check this in.
+The Wrangler pin applies to internal parity fixtures such as `crates/zfb/tests/workerd_parity_e2e.rs`. For adapter preview, configure `cloudflare.config.ts`, run `zfb build` and `pnpm exec zfb-adapter-cloudflare package --mode preview`, then run `zfb preview` to serve the packaged Build Output with Workerd. Cloudflare project deployment uses the pinned `cf` CLI.
 
 ## Supply chain
 
