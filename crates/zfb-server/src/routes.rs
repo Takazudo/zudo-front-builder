@@ -2142,7 +2142,14 @@ async fn dispatch_ssr(
         std::collections::BTreeMap::new();
     for (name, value) in headers.iter() {
         if let Ok(v) = value.to_str() {
-            req_headers.insert(name.as_str().to_string(), v.to_string());
+            let separator = if name == header::COOKIE { "; " } else { ", " };
+            req_headers
+                .entry(name.as_str().to_owned())
+                .and_modify(|existing| {
+                    existing.push_str(separator);
+                    existing.push_str(v);
+                })
+                .or_insert_with(|| v.to_owned());
         }
     }
     let req = SsrRequest {

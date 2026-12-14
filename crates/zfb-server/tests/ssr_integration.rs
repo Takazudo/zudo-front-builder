@@ -1273,3 +1273,31 @@ async fn untyped_ssr_responses_preserve_payload_and_redirect() {
         server.abort();
     }
 }
+
+#[tokio::test]
+async fn repeated_ssr_request_fields_keep_wire_order() {
+    let dispatcher = Arc::new(RecordingSsrDispatcher::new(SsrResponse {
+        status: 200,
+        headers: vec![],
+        body: vec![],
+    }));
+    let (addr, _, server, _tmp) = boot(Some(ssr_set("/headers", dispatcher.clone())), None).await;
+    reqwest::Client::new()
+        .get(format!("http://{addr}/headers"))
+        .header("X-Echo-Tag", "one")
+        .header("x-echo-tag", "two")
+        .header("Cookie", "a=1")
+        .header("cookie", "b=2")
+        .header("x-single", "solo")
+        .send()
+        .await
+        .unwrap()
+        .error_for_status()
+        .unwrap();
+    let last = dispatcher.last.lock().await;
+    let headers = &last.as_ref().unwrap().headers;
+    assert_eq!(headers["x-echo-tag"], "one, two");
+    assert_eq!(headers["cookie"], "a=1; b=2");
+    assert_eq!(headers["x-single"], "solo");
+    server.abort();
+}
