@@ -104,6 +104,38 @@ fn no_implicit_defaults_or_malformed_shorthands() {
 }
 
 #[test]
+fn animation_reset_does_not_consume_a_token_or_bracket_suffix() {
+    let mut input = common::input(&["animate-none-spin", "animate-none-[spin_1s]"]);
+    input
+        .config
+        .tokens
+        .animations
+        .insert("spin".into(), "spin 1s".into());
+    let rejected = compile(&input);
+    assert!(rejected.rules.is_empty(), "{}", rejected.stylesheet);
+    for name in ["animate-none-spin", "animate-none-[spin_1s]"] {
+        assert!(rejected
+            .diagnostics
+            .iter()
+            .any(|d| d.candidate.as_deref() == Some(name)));
+    }
+
+    // The full suffix can still name a project animation.
+    input.candidates.truncate(1);
+    let tokens = &mut input.config.tokens;
+    tokens
+        .animations
+        .insert("none-spin".into(), "spin 2s".into());
+    tokens.keyframes.insert("spin".into(), frames());
+    let result = compile(&input);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    assert!(result
+        .stylesheet
+        .contains("animation: var(--zw-animation-none-spin);"));
+    assert!(result.stylesheet.contains("@keyframes spin"));
+}
+
+#[test]
 fn invalid_keyframes_are_configuration_errors_even_if_unused() {
     for (name, offset, prop, value) in [
         ("1abc", "to", "opacity", "1"),

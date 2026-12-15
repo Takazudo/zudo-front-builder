@@ -24,6 +24,7 @@ const NEW_EXACT_STATIC_ROOTS: &[&str] = &[
     "table-row-group",
     "appearance-auto",
     "appearance-none",
+    "animate-none",
     "fill-current",
     "fill-none",
     "stroke-current",
