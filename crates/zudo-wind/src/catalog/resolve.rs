@@ -63,9 +63,84 @@ pub enum Resolution {
 }
 
 impl Catalog {
-    /// Resolution order is exact static, then named token, numeric scale,
-    /// fraction, and finally bracket value. Roots use longest matching spelling.
+    /// Collect valid named interpretations independently. Arbitrary values retain
+    /// the existing type-disambiguation and rejection path.
+    pub fn resolve_all(
+        &self,
+        candidate: &Candidate,
+        tokens: &ValidatedTokens,
+        origin: &Origin,
+        authored_classes: &BTreeSet<String>,
+    ) -> Result<(Vec<ResolvedRule>, Vec<ResolvedRule>), Resolution> {
+        let name = &candidate.utility.named;
+        let mut applied = Vec::new();
+        let mut ignored = Vec::new();
+        if candidate.utility.arbitrary_value.is_none() && !authored_classes.contains(&candidate.raw)
+        {
+            for entry in &self.entries {
+                let Some(suffix) = name.strip_prefix(&entry.root).and_then(|rest| {
+                    if rest.is_empty() {
+                        Some("")
+                    } else {
+                        rest.strip_prefix('-').filter(|suffix| !suffix.is_empty())
+                    }
+                }) else {
+                    continue;
+                };
+                let priority = match_priority(entry, suffix, candidate, tokens);
+                if priority > 4 {
+                    continue;
+                }
+                if entry.root == "order" && !is_order_shape(suffix) {
+                    continue;
+                }
+                if entry.root == "basis" && !is_basis_shape(suffix, candidate) {
+                    continue;
+                }
+                if entry_value(entry, suffix, candidate, tokens).is_err() {
+                    continue;
+                }
+                if let Resolution::Rule(rule) =
+                    Self::resolve_entry(entry, suffix, candidate, tokens, origin)
+                {
+                    applied.push(rule);
+                }
+            }
+            for (winner, loser) in [
+                ("v1.text.color", "v1.text.size"),
+                ("v1.font.family", "v1.font.weight"),
+            ] {
+                if applied.iter().any(|r| r.entry_id == winner) {
+                    if let Some(i) = applied.iter().position(|r| r.entry_id == loser) {
+                        ignored.push(applied.remove(i));
+                    }
+                }
+            }
+        }
+        if applied.is_empty() {
+            match self.resolve_single(candidate, tokens, origin, authored_classes) {
+                Resolution::Rule(rule) => applied.push(rule),
+                other => return Err(other),
+            }
+        }
+        Ok((applied, ignored))
+    }
+
+    /// Compatibility view for consumers requiring only the leading rule.
     pub fn resolve(
+        &self,
+        candidate: &Candidate,
+        tokens: &ValidatedTokens,
+        origin: &Origin,
+        authored_classes: &BTreeSet<String>,
+    ) -> Resolution {
+        match self.resolve_all(candidate, tokens, origin, authored_classes) {
+            Ok((mut rules, _)) => Resolution::Rule(rules.remove(0)),
+            Err(other) => other,
+        }
+    }
+
+    fn resolve_single(
         &self,
         candidate: &Candidate,
         tokens: &ValidatedTokens,
@@ -169,7 +244,9 @@ impl Catalog {
                 if name == &entry.root {
                     Some((entry, ""))
                 } else {
-                    name.strip_prefix(&format!("{}-", entry.root))
+                    name.strip_prefix(&entry.root)
+                        .and_then(|s| s.strip_prefix('-'))
+                        .filter(|s| !s.is_empty())
                         .map(|suffix| (entry, suffix))
                 }
             })
@@ -182,19 +259,6 @@ impl Catalog {
                     && (entry.root != "basis" || is_basis_shape(suffix, candidate))
             })
             .collect();
-        // Exact style roots were added after color tokens. Keep configured
-        // colors such as `wavy` and `solid-brand` on their old meaning.
-        let configured_decoration_color = name
-            .strip_prefix("decoration-")
-            .is_some_and(|suffix| tokens.contains(crate::TokenCategory::Color, suffix));
-        let matching: Vec<_> = if configured_decoration_color {
-            matching
-                .into_iter()
-                .filter(|(entry, _)| entry.id == "v1.decoration.color")
-                .collect()
-        } else {
-            matching
-        };
         let Some(longest) = matching.iter().map(|(entry, _)| entry.root.len()).max() else {
             return match super::migration::foreign_family(candidate, tokens) {
                 Some(family) => foreign(candidate, origin, family),
@@ -288,6 +352,16 @@ impl Catalog {
                 })
                 .unwrap_or(leading[0])
         });
+        Self::resolve_entry(entry, suffix, candidate, tokens, origin)
+    }
+
+    fn resolve_entry(
+        entry: &CatalogEntry,
+        suffix: &str,
+        candidate: &Candidate,
+        tokens: &ValidatedTokens,
+        origin: &Origin,
+    ) -> Resolution {
         if entry.selector_shape == SelectorShape::LaterVisibleSiblings
             && candidate
                 .variants

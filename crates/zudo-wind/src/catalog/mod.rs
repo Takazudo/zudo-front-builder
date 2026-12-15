@@ -541,10 +541,15 @@ mod tests {
                 line_height: None,
             },
         );
-        let diagnostics = ambiguous.validate().unwrap_err();
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.rejection_id == Some("R18") && diagnostic.code == DiagnosticCode::Zw007
-        }));
+        let tokens = ambiguous.validate().unwrap();
+        let candidate = parse_candidate("text-shared", &VariantVocabulary::default()).unwrap();
+        let (applied, ignored) = Catalog::v1()
+            .resolve_all(&candidate, &tokens, &test_origin(), &BTreeSet::new())
+            .unwrap();
+        assert_eq!(applied.len(), 1);
+        assert_eq!(ignored.len(), 1);
+        assert_eq!(applied[0].entry_id, "v1.text.color");
+        assert_eq!(ignored[0].entry_id, "v1.text.size");
     }
 
     #[test]

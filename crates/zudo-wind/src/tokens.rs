@@ -418,12 +418,6 @@ fn validate_name(category: TokenCategory, name: &str, diagnostics: &mut Vec<Diag
 fn reserved_static_suffixes(category: TokenCategory) -> &'static [&'static str] {
     match category {
         TokenCategory::Color => &[
-            "center",
-            "left",
-            "right",
-            "justify",
-            "start",
-            "end",
             "transparent",
             "current",
             "x",
@@ -457,22 +451,17 @@ fn validate_collisions(
     names: &BTreeMap<TokenCategory, BTreeSet<String>>,
     diagnostics: &mut Vec<Diagnostic>,
 ) {
-    for (left, right) in [
-        (TokenCategory::Spacing, TokenCategory::Size),
-        (TokenCategory::Color, TokenCategory::FontSize),
-        (TokenCategory::FontFamily, TokenCategory::FontWeight),
-    ] {
-        for name in names[&left].intersection(&names[&right]) {
-            diagnostics.push(configuration_diagnostic(
-                &format!("tokens.{}.{name}", right.config_name()),
-                &format!(
-                    "token name {name} is ambiguous between {} and {}",
-                    left.config_name(),
-                    right.config_name()
-                ),
-                "R18",
-            ));
-        }
+    let (left, right) = (TokenCategory::Spacing, TokenCategory::Size);
+    for name in names[&left].intersection(&names[&right]) {
+        diagnostics.push(configuration_diagnostic(
+            &format!("tokens.{}.{name}", right.config_name()),
+            &format!(
+                "token name {name} is ambiguous between {} and {}",
+                left.config_name(),
+                right.config_name()
+            ),
+            "R18",
+        ));
     }
 }
 
@@ -576,7 +565,7 @@ mod tests {
     }
 
     #[test]
-    fn all_ambiguous_binding_groups_are_rejected() {
+    fn only_unresolved_size_spacing_bindings_are_rejected() {
         let tokens = TokenConfig {
             spacing: BTreeMap::from([("narrow".to_owned(), "1rem".to_owned())]),
             sizes: BTreeMap::from([("narrow".to_owned(), "2rem".to_owned())]),
@@ -598,7 +587,11 @@ mod tests {
             .filter(|diagnostic| diagnostic.rejection_id == Some("R18"))
             .filter(|diagnostic| diagnostic.message.contains("ambiguous"))
             .count();
-        assert_eq!(collisions, 3);
+        assert_eq!(collisions, 1);
+        assert_eq!(diagnostics.len(), 1);
+        assert!(
+            matches!(diagnostics[0].origin.as_deref(), Some(crate::Origin::Config { key_path }) if key_path=="tokens.sizes.narrow")
+        );
     }
 
     #[test]

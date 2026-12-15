@@ -178,7 +178,7 @@ pub fn compile_validated(
     sort_occurrences(&mut inputs);
     let catalog = Catalog::v1();
     let mut result = CompileResult::default();
-    let mut rules: BTreeMap<String, RuleMetadata> = BTreeMap::new();
+    let mut rules: BTreeMap<String, Vec<RuleMetadata>> = BTreeMap::new();
     for input in inputs {
         if config.authored_classes.contains(&input.text) {
             result.authored_classes.push(input);
@@ -250,10 +250,12 @@ pub fn compile_validated(
             }
         };
         if let Some(rule) = rules.get_mut(&input.text) {
-            rule.origins.push(input.origin);
+            for item in rule {
+                item.origins.push(input.origin.clone());
+            }
             continue;
         }
-        let mut metadata = RuleMetadata {
+        let metadata = RuleMetadata {
             candidate: input.text.clone(),
             parsed: candidate.clone(),
             kind: RuleKind::Marker,
@@ -265,41 +267,46 @@ pub fn compile_validated(
             origins: vec![input.origin.clone()],
         };
         if input.text == "group" || input.text == "peer" {
-            rules.insert(input.text, metadata);
+            rules.insert(input.text, vec![metadata]);
             continue;
         }
-        match catalog.resolve(
+        match catalog.resolve_all(
             &candidate,
             &config.tokens,
             &input.origin,
             &config.authored_classes,
         ) {
-            Resolution::Rule(mut rule) => {
-                if rule.root == "transition" {
-                    if let Some(declaration) = rule
-                        .declarations
-                        .iter_mut()
-                        .find(|declaration| declaration.property == "transition-timing-function")
-                    {
-                        declaration.value = config.default_transition_timing_function.clone();
-                        if config.default_transition_timing_function_status
-                            == crate::ValueStatus::CategoryUnverified
+            Ok((applied, _ignored)) => {
+                let mut entries = Vec::new();
+                for mut rule in applied {
+                    let mut metadata = metadata.clone();
+                    if rule.root == "transition" {
+                        if let Some(declaration) =
+                            rule.declarations.iter_mut().find(|declaration| {
+                                declaration.property == "transition-timing-function"
+                            })
                         {
-                            rule.value_status = crate::ValueStatus::CategoryUnverified;
+                            declaration.value = config.default_transition_timing_function.clone();
+                            if config.default_transition_timing_function_status
+                                == crate::ValueStatus::CategoryUnverified
+                            {
+                                rule.value_status = crate::ValueStatus::CategoryUnverified;
+                            }
                         }
                     }
+                    let selector = crate::selector::build(&candidate, rule.selector_shape, config);
+                    metadata.kind = RuleKind::Utility;
+                    metadata.selector = Some(selector.text);
+                    metadata.conditions = selector.conditions;
+                    metadata.specificity = selector.specificity;
+                    metadata.sort_key =
+                        Some(crate::order::sort_key(&candidate, &rule, config, &catalog));
+                    metadata.resolved = Some(rule);
+                    entries.push(metadata);
                 }
-                let selector = crate::selector::build(&candidate, rule.selector_shape, config);
-                metadata.kind = RuleKind::Utility;
-                metadata.selector = Some(selector.text);
-                metadata.conditions = selector.conditions;
-                metadata.specificity = selector.specificity;
-                metadata.sort_key =
-                    Some(crate::order::sort_key(&candidate, &rule, config, &catalog));
-                metadata.resolved = Some(rule);
-                rules.insert(input.text, metadata);
+                rules.insert(input.text, entries);
             }
-            Resolution::Diagnostic(mut diagnostic) => {
+            Err(Resolution::Diagnostic(mut diagnostic)) => {
                 if config.strict
                     && diagnostic.code == crate::DiagnosticCode::Zw014
                     && diagnostic.severity == Severity::Warning
@@ -315,11 +322,12 @@ pub fn compile_validated(
                 }
                 result.diagnostics.push(diagnostic)
             }
-            Resolution::Failure(diagnostic) => result.diagnostics.push(diagnostic),
-            Resolution::NotUtility => result.ordinary_classes.push(input),
+            Err(Resolution::Failure(diagnostic)) => result.diagnostics.push(diagnostic),
+            Err(Resolution::Rule(_)) => unreachable!(),
+            Err(Resolution::NotUtility) => result.ordinary_classes.push(input),
         }
     }
-    result.rules = rules.into_values().collect();
+    result.rules = rules.into_values().flatten().collect();
     result.rules.sort_by(|a, b| {
         a.sort_key
             .is_none()
