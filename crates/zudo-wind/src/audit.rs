@@ -886,6 +886,11 @@ fn find_conflicts(rules: &[RuleMetadata]) -> Vec<AuditConflict> {
                     .properties
                     .intersection(&right.properties)
                     .filter(|property| {
+                        if matches!(property.as_str(), "touch-action" | "scale")
+                            && compatible_slots(left.rule, right.rule, property)
+                        {
+                            return false;
+                        }
                         if composed_translate && property.as_str() == "translate" {
                             return false;
                         }
@@ -931,6 +936,38 @@ fn find_conflicts(rules: &[RuleMetadata]) -> Vec<AuditConflict> {
         }
     }
     conflicts
+}
+
+fn compatible_slots(left: &RuleMetadata, right: &RuleMetadata, property: &str) -> bool {
+    let (Some(a), Some(b)) = (&left.resolved, &right.resolved) else {
+        return false;
+    };
+    let writes = |rule: &crate::ResolvedRule| {
+        rule.declarations
+            .iter()
+            .filter(|d| d.property.starts_with("--zw-"))
+            .map(|d| d.property.clone())
+            .collect::<BTreeSet<_>>()
+    };
+    let (x, y) = (writes(a), writes(b));
+    if x.is_empty() && a.root != "scale-3d"
+        || y.is_empty() && b.root != "scale-3d"
+        || !x.is_disjoint(&y)
+    {
+        return false;
+    }
+    if property == "scale"
+        && [a, b].iter().all(|r| {
+            r.declarations.iter().any(|d| {
+                d.property == "scale" && d.value.starts_with("var(--zw-scale-x) var(--zw-scale-y)")
+            })
+        })
+    {
+        return true;
+    }
+    a.declarations.iter().any(|d| {
+        d.property == property && d.value.contains("var(--zw-") && b.declarations.contains(d)
+    })
 }
 
 /// The two owned axis utilities compose through one shared declaration. This
@@ -1491,6 +1528,8 @@ mod tests {
             ..WindConfig::default()
         };
         for markup in [
+            r#"<div class="scale-x-50 scale-z-125"></div>"#,
+            r#"<div class="scale-3d scale-y-25"></div>"#,
             r#"<div class="translate-x-1/2 translate-y-1/2"></div>"#,
             r#"<div class="translate-y-px -translate-x-px"></div>"#,
             r#"<div class="hover:translate-x-full hover:-translate-y-full"></div>"#,

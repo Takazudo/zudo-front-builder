@@ -26,10 +26,16 @@ pub(super) fn validate(property: &str, input: &str) -> Result<(String, ValueStat
     }
     let lower = value.to_ascii_lowercase();
     if value.trim().is_empty()
-        || (property != "background-position" && value.trim_start().starts_with('-'))
+        || (!matches!(property, "background-position" | "transform-origin")
+            && value.trim_start().starts_with('-'))
         || (matches!(
             property,
-            "background-size" | "grid-auto-columns" | "grid-auto-rows"
+            "scroll-padding"
+                | "scroll-padding-inline"
+                | "scroll-padding-block"
+                | "background-size"
+                | "grid-auto-columns"
+                | "grid-auto-rows"
         ) && value
             .split(|c: char| c.is_ascii_whitespace() || matches!(c, ',' | '('))
             .any(|word| {

@@ -271,6 +271,12 @@ impl Catalog {
             .filter(|(entry, suffix)| {
                 (!entry.id.starts_with("v1.decoration.style.") || suffix.is_empty())
                     && (!is_new_exact_static_root(&entry.root) || suffix.is_empty())
+                    && (entry.root != "origin"
+                        || candidate.utility.arbitrary_value.is_some()
+                        || entry.grammar.keywords.iter().any(|(k, _)| k == suffix))
+                    && (!matches!(entry.root.as_str(), "start" | "end")
+                        || candidate.utility.arbitrary_value.is_some()
+                        || match_priority(entry, suffix, candidate, tokens) < 5)
                     && (entry.root != "order" || is_order_shape(suffix))
                     && (entry.root != "basis" || is_basis_shape(suffix, candidate))
             })
@@ -580,6 +586,13 @@ fn entry_value(
     candidate: &Candidate,
     tokens: &ValidatedTokens,
 ) -> Result<(String, ValueStatus), ValueError> {
+    if matches!(
+        entry.root.as_str(),
+        "scale" | "scale-x" | "scale-y" | "scale-z" | "delay"
+    ) {
+        return super::families::scaling::value(entry, suffix, candidate.utility.negative)
+            .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
+    }
     if entry.root == "line-clamp" {
         return super::families::clamp::clamp(suffix)
             .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
@@ -922,6 +935,13 @@ fn resolve_value(
                 arbitrary::validate(property, bracket)
             }
             .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")))?;
+            if entry.conflict_group == "padding" && value.trim().eq_ignore_ascii_case("auto") {
+                return Err((
+                    DiagnosticCode::Zw005,
+                    "padding cannot be auto".to_owned(),
+                    Some("R15"),
+                ));
+            }
             if entry.root == "size" {
                 let _height_validation = arbitrary::validate("height", bracket)
                     .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")))?;

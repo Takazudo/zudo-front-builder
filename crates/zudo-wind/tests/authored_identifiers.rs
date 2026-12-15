@@ -494,23 +494,86 @@ fn extra_arbitrary_suffix_never_emits_shorter_root_css() {
 }
 
 #[test]
-fn logical_names_report_zw014_with_origin_and_json_diagnostics() {
+fn logical_names_and_transform_origins_emit_native_css_with_provenance() {
+    let mut cfg = config();
+    cfg.tokens.spacing.insert("hsp-md".into(), "1rem".into());
+    cfg.tokens.spacing.insert("hsp-xl".into(), "2rem".into());
+    cfg.tokens.colors.insert("accent".into(), "#f00".into());
+    for (text, property) in [
+        ("ms-auto", "margin-inline-start"),
+        ("-me-hsp-md", "margin-inline-end"),
+        ("ms-[3px]", "margin-inline-start"),
+        ("pe-hsp-xl", "padding-inline-end"),
+        ("ps-[3px]", "padding-inline-start"),
+        ("start-0", "inset-inline-start"),
+        ("end-[3px]", "inset-inline-end"),
+        ("border-s", "border-inline-start-width"),
+        ("border-e", "border-inline-end-width"),
+        ("border-s-2", "border-inline-start-width"),
+        ("border-e-accent", "border-inline-end-color"),
+        ("border-s-[3px]", "border-inline-start-width"),
+        ("border-e-[red]", "border-inline-end-color"),
+        ("origin-left", "transform-origin"),
+        ("origin-[25%_75%]", "transform-origin"),
+    ] {
+        for strict in [false, true] {
+            cfg.strict = strict;
+            for origin in [
+                source(SourcePositionKind::Class),
+                manifest(),
+                source(SourcePositionKind::Literal),
+            ] {
+                let result = compile_at(text, origin.clone(), cfg.clone());
+                assert!(
+                    result.diagnostics.is_empty(),
+                    "{text}: {:?}",
+                    result.diagnostics
+                );
+                assert!(
+                    result.rules.iter().any(|rule| rule.candidate == text
+                        && rule.resolved.is_some()
+                        && rule.origins.as_slice() == std::slice::from_ref(&origin)),
+                    "{text}"
+                );
+                assert!(
+                    result.stylesheet.contains(property),
+                    "{text}: {}",
+                    result.stylesheet
+                );
+                assert!(result.rules.iter().any(|rule| rule.candidate == "p-2"));
+            }
+            let json = serde_json::to_value(explain(text, &cfg)).unwrap();
+            assert_eq!(json["outcome"], "resolved_utility", "{text}");
+            assert!(
+                json["declarations"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|decl| decl["property"] == property),
+                "{text}: {json}"
+            );
+        }
+    }
+}
+
+#[test]
+fn retained_foreign_names_report_zw014_with_origin_and_json_diagnostics() {
     let mut strict = config();
     strict.strict = true;
     for text in [
-        "ms-auto",
-        "-me-hsp-md",
-        "ms-[3px]",
-        "pe-hsp-xl",
-        "ps-[3px]",
-        "start-0",
-        "end-[3px]",
-        "border-s",
-        "border-e",
-        "border-s-2",
-        "border-e-accent",
-        "border-s-[3px]",
-        "border-e-[red]",
+        "float-start",
+        "float-end",
+        "clear-left",
+        "clear-right",
+        "break-before-page",
+        "break-after-avoid",
+        "break-inside-avoid",
+        "stroke-2",
+        "stroke-[red]",
+        "fill-[red]",
+        "basis-[3px]",
+        "order-[2]",
+        "content-none",
     ] {
         let default = compile_at(text, source(SourcePositionKind::Class), config());
         assert_eq!(
@@ -669,7 +732,7 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
         "break-before-page",
         "break-after-avoid",
         "break-inside-avoid-column",
-        "origin-left",
+        "float-end",
         "brightness-0",
         "contrast-125",
         "saturate-150",

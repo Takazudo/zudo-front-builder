@@ -212,7 +212,7 @@ pub fn parse_candidate(
             "child utilities cannot target pseudo-elements",
         ));
     }
-    if ["ring-", "animate-", "scale-", "transform-"]
+    if ["ring-", "animate-", "transform-"]
         .iter()
         .any(|prefix| utility.starts_with(prefix))
     {

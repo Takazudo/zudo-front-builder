@@ -200,6 +200,15 @@ impl Catalog {
             a.conflict_group_rank
                 .cmp(&b.conflict_group_rank)
                 .then(a.order_rank.cmp(&b.order_rank))
+                .then_with(|| {
+                    let logical = |e: &CatalogEntry| {
+                        e.order_rank == 2
+                            && e.emitter
+                                .iter()
+                                .any(|p| p.contains("-inline-") || p.contains("-block-"))
+                    };
+                    logical(b).cmp(&logical(a))
+                })
                 .then(a.root.cmp(&b.root))
                 .then(a.id.cmp(&b.id))
         });
@@ -272,7 +281,7 @@ mod tests {
             .iter()
             .map(|entry| entry.conflict_group_rank)
             .collect();
-        assert_eq!(ranks, (0..=49).collect::<BTreeSet<u16>>());
+        assert_eq!(ranks, (0..=53).collect::<BTreeSet<u16>>());
     }
     #[test]
     fn duplicate_identifier_is_rejected() {
@@ -616,7 +625,7 @@ mod tests {
         let width = catalog
             .entries()
             .iter()
-            .find(|entry| entry.root == "w")
+            .find(|entry| entry.id == "v1.w")
             .unwrap();
         assert!(width.grammar.allows_fraction_slash);
         assert!(!width.grammar.allows_color_opacity);

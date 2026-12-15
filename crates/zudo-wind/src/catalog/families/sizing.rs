@@ -36,6 +36,31 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
         }
         keywords.push(("dvw", "100dvw"));
         keywords.push(("dvh", "100dvh"));
+        // Independent static interpretations sort before configured size/spacing
+        // tokens on the same root. This preserves existing project token names.
+        let mut viewport = entry(
+            root,
+            "sizing",
+            8,
+            rank,
+            &properties,
+            &[ValueKind::Keyword],
+            &[
+                ("svh", "100svh"),
+                ("lvh", "100lvh"),
+                ("svw", "100svw"),
+                ("lvw", "100lvw"),
+            ],
+            &[],
+            None,
+            false,
+            false,
+            OWN,
+            Some("svh"),
+            "100svh",
+        );
+        set_id(&mut viewport, &format!("v1.dimension.viewport.{root}"));
+        entries.push(viewport);
         entries.push(entry(
             root,
             "sizing",

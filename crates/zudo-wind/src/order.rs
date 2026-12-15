@@ -46,17 +46,43 @@ pub(crate) fn sort_key(
             Some(count) => count.len() as u16,
             None => 0,
         },
+        "scale" | "transition-delay" => {
+            let axis = match rule.root.as_str() {
+                "scale-y" => 1,
+                "scale-z" => 2,
+                _ => 0,
+            };
+            let suffix = candidate
+                .utility
+                .named
+                .strip_prefix(&rule.root)
+                .unwrap_or("")
+                .trim_start_matches('-');
+            let digits = if suffix.starts_with('[') {
+                15
+            } else {
+                suffix.len().min(14) as u16
+            };
+            rule.order_rank * 96
+                + axis * 32
+                + if candidate.utility.negative { 0 } else { 16 }
+                + digits
+        }
         "inset" | "sizing" | "padding" | "margin" | "gap" | "overflow" | "border-width"
-        | "border-color" | "radius" | "scroll-margin" => rule.order_rank,
+        | "border-color" | "radius" | "scroll-margin" | "scroll-padding" => rule.order_rank,
         _ => 0,
     };
     // The catalog orders subentries by their listed rank, then root bytes.
     // Use its dense within-group position so the tuple has exactly ten fields.
+    let primary = rule
+        .entry_id
+        .strip_prefix("v1.dimension.viewport.")
+        .map(|root| format!("v1.{root}"));
     let catalog_rank = catalog
         .entries()
         .iter()
         .filter(|entry| entry.conflict_group_rank == rule.conflict_group_rank)
-        .position(|entry| entry.id == rule.entry_id)
+        .position(|entry| entry.id == primary.as_ref().unwrap_or(&rule.entry_id).as_str())
         .expect("resolved catalog entry");
     let mut key = SortKey {
         responsive_rank: 0,

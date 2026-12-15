@@ -548,7 +548,7 @@ fn shared_roots_choose_disjoint_categories_and_reject_ambiguous_arbitrary_values
     let mut size = source
         .entries()
         .iter()
-        .find(|entry| entry.root == "w")
+        .find(|entry| entry.id == "v1.w")
         .unwrap()
         .clone();
     size.id = "v1.probe.size".to_owned();

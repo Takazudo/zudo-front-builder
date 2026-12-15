@@ -1506,6 +1506,360 @@
       ]
     },
     {
+      "id": "v1.end",
+      "root": "end",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "fraction", "arbitrary"],
+        "arbitraryProperty": "top",
+        "allowsFractionSlash": true,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "full",
+          "emittedValue": "100%"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "inset",
+      "conflictGroupRank": 3,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["inset-inline-end"],
+      "declarationTemplates": [
+        {
+          "property": "inset-inline-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "end-0",
+          "declarations": [
+            {
+              "property": "inset-inline-end",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.inset-be",
+      "root": "inset-be",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "fraction", "arbitrary"],
+        "arbitraryProperty": "top",
+        "allowsFractionSlash": true,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "full",
+          "emittedValue": "100%"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "inset",
+      "conflictGroupRank": 3,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["inset-block-end"],
+      "declarationTemplates": [
+        {
+          "property": "inset-block-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "inset-be-0",
+          "declarations": [
+            {
+              "property": "inset-block-end",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.inset-bs",
+      "root": "inset-bs",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "fraction", "arbitrary"],
+        "arbitraryProperty": "top",
+        "allowsFractionSlash": true,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "full",
+          "emittedValue": "100%"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "inset",
+      "conflictGroupRank": 3,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["inset-block-start"],
+      "declarationTemplates": [
+        {
+          "property": "inset-block-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "inset-bs-0",
+          "declarations": [
+            {
+              "property": "inset-block-start",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.inset-e",
+      "root": "inset-e",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "fraction", "arbitrary"],
+        "arbitraryProperty": "top",
+        "allowsFractionSlash": true,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "full",
+          "emittedValue": "100%"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "inset",
+      "conflictGroupRank": 3,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["inset-inline-end"],
+      "declarationTemplates": [
+        {
+          "property": "inset-inline-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "inset-e-0",
+          "declarations": [
+            {
+              "property": "inset-inline-end",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.inset-s",
+      "root": "inset-s",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "fraction", "arbitrary"],
+        "arbitraryProperty": "top",
+        "allowsFractionSlash": true,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "full",
+          "emittedValue": "100%"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "inset",
+      "conflictGroupRank": 3,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["inset-inline-start"],
+      "declarationTemplates": [
+        {
+          "property": "inset-inline-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "inset-s-0",
+          "declarations": [
+            {
+              "property": "inset-inline-start",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.start",
+      "root": "start",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "fraction", "arbitrary"],
+        "arbitraryProperty": "top",
+        "allowsFractionSlash": true,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "full",
+          "emittedValue": "100%"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "inset",
+      "conflictGroupRank": 3,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["inset-inline-start"],
+      "declarationTemplates": [
+        {
+          "property": "inset-inline-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "start-0",
+          "declarations": [
+            {
+              "property": "inset-inline-start",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "v1.bottom",
       "root": "bottom",
       "grammar": {
@@ -4062,6 +4416,74 @@
       ]
     },
     {
+      "id": "v1.dimension.viewport.size",
+      "root": "size",
+      "grammar": {
+        "acceptedKinds": ["keyword"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "svh",
+          "emittedValue": "100svh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvh",
+          "emittedValue": "100lvh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "svw",
+          "emittedValue": "100svw"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvw",
+          "emittedValue": "100lvw"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "sizing",
+      "conflictGroupRank": 8,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["width", "height"],
+      "declarationTemplates": [
+        {
+          "property": "width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "height",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "size-svh",
+          "declarations": [
+            {
+              "property": "width",
+              "value": "100svh"
+            },
+            {
+              "property": "height",
+              "value": "100svh"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "v1.size",
       "root": "size",
       "grammar": {
@@ -4149,6 +4571,65 @@
             {
               "property": "height",
               "value": "100%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.dimension.viewport.h",
+      "root": "h",
+      "grammar": {
+        "acceptedKinds": ["keyword"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "svh",
+          "emittedValue": "100svh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvh",
+          "emittedValue": "100lvh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "svw",
+          "emittedValue": "100svw"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvw",
+          "emittedValue": "100lvw"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "sizing",
+      "conflictGroupRank": 8,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["height"],
+      "declarationTemplates": [
+        {
+          "property": "height",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "h-svh",
+          "declarations": [
+            {
+              "property": "height",
+              "value": "100svh"
             }
           ]
         }
@@ -4244,6 +4725,65 @@
       ]
     },
     {
+      "id": "v1.dimension.viewport.max-h",
+      "root": "max-h",
+      "grammar": {
+        "acceptedKinds": ["keyword"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "svh",
+          "emittedValue": "100svh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvh",
+          "emittedValue": "100lvh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "svw",
+          "emittedValue": "100svw"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvw",
+          "emittedValue": "100lvw"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "sizing",
+      "conflictGroupRank": 8,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["max-height"],
+      "declarationTemplates": [
+        {
+          "property": "max-height",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "max-h-svh",
+          "declarations": [
+            {
+              "property": "max-height",
+              "value": "100svh"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "v1.max-h",
       "root": "max-h",
       "grammar": {
@@ -4327,6 +4867,65 @@
             {
               "property": "max-height",
               "value": "100%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.dimension.viewport.max-w",
+      "root": "max-w",
+      "grammar": {
+        "acceptedKinds": ["keyword"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "svh",
+          "emittedValue": "100svh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvh",
+          "emittedValue": "100lvh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "svw",
+          "emittedValue": "100svw"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvw",
+          "emittedValue": "100lvw"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "sizing",
+      "conflictGroupRank": 8,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["max-width"],
+      "declarationTemplates": [
+        {
+          "property": "max-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "max-w-svh",
+          "declarations": [
+            {
+              "property": "max-width",
+              "value": "100svh"
             }
           ]
         }
@@ -4422,6 +5021,65 @@
       ]
     },
     {
+      "id": "v1.dimension.viewport.min-h",
+      "root": "min-h",
+      "grammar": {
+        "acceptedKinds": ["keyword"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "svh",
+          "emittedValue": "100svh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvh",
+          "emittedValue": "100lvh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "svw",
+          "emittedValue": "100svw"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvw",
+          "emittedValue": "100lvw"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "sizing",
+      "conflictGroupRank": 8,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["min-height"],
+      "declarationTemplates": [
+        {
+          "property": "min-height",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "min-h-svh",
+          "declarations": [
+            {
+              "property": "min-height",
+              "value": "100svh"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "v1.min-h",
       "root": "min-h",
       "grammar": {
@@ -4506,6 +5164,65 @@
       ]
     },
     {
+      "id": "v1.dimension.viewport.min-w",
+      "root": "min-w",
+      "grammar": {
+        "acceptedKinds": ["keyword"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "svh",
+          "emittedValue": "100svh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvh",
+          "emittedValue": "100lvh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "svw",
+          "emittedValue": "100svw"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvw",
+          "emittedValue": "100lvw"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "sizing",
+      "conflictGroupRank": 8,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["min-width"],
+      "declarationTemplates": [
+        {
+          "property": "min-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "min-w-svh",
+          "declarations": [
+            {
+              "property": "min-width",
+              "value": "100svh"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "v1.min-w",
       "root": "min-w",
       "grammar": {
@@ -4584,6 +5301,65 @@
             {
               "property": "min-width",
               "value": "100%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.dimension.viewport.w",
+      "root": "w",
+      "grammar": {
+        "acceptedKinds": ["keyword"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "svh",
+          "emittedValue": "100svh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvh",
+          "emittedValue": "100lvh"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "svw",
+          "emittedValue": "100svw"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "lvw",
+          "emittedValue": "100lvw"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "sizing",
+      "conflictGroupRank": 8,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["width"],
+      "declarationTemplates": [
+        {
+          "property": "width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "w-svh",
+          "declarations": [
+            {
+              "property": "width",
+              "value": "100svh"
             }
           ]
         }
@@ -4864,6 +5640,202 @@
             },
             {
               "property": "padding-bottom",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.pbe",
+      "root": "pbe",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "padding-block-end",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "padding",
+      "conflictGroupRank": 9,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["padding-block-end"],
+      "declarationTemplates": [
+        {
+          "property": "padding-block-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "pbe-0",
+          "declarations": [
+            {
+              "property": "padding-block-end",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.pbs",
+      "root": "pbs",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "padding-block-start",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "padding",
+      "conflictGroupRank": 9,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["padding-block-start"],
+      "declarationTemplates": [
+        {
+          "property": "padding-block-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "pbs-0",
+          "declarations": [
+            {
+              "property": "padding-block-start",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.pe",
+      "root": "pe",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "padding-inline-end",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "padding",
+      "conflictGroupRank": 9,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["padding-inline-end"],
+      "declarationTemplates": [
+        {
+          "property": "padding-inline-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "pe-0",
+          "declarations": [
+            {
+              "property": "padding-inline-end",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.ps",
+      "root": "ps",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "padding-inline-start",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "padding",
+      "conflictGroupRank": 9,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["padding-inline-start"],
+      "declarationTemplates": [
+        {
+          "property": "padding-inline-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "ps-0",
+          "declarations": [
+            {
+              "property": "padding-inline-start",
               "value": "0"
             }
           ]
@@ -5267,6 +6239,222 @@
             },
             {
               "property": "margin-bottom",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.mbe",
+      "root": "mbe",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "margin-block-end",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "margin",
+      "conflictGroupRank": 10,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["margin-block-end"],
+      "declarationTemplates": [
+        {
+          "property": "margin-block-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "mbe-0",
+          "declarations": [
+            {
+              "property": "margin-block-end",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.mbs",
+      "root": "mbs",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "margin-block-start",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "margin",
+      "conflictGroupRank": 10,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["margin-block-start"],
+      "declarationTemplates": [
+        {
+          "property": "margin-block-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "mbs-0",
+          "declarations": [
+            {
+              "property": "margin-block-start",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.me",
+      "root": "me",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "margin-inline-end",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "margin",
+      "conflictGroupRank": 10,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["margin-inline-end"],
+      "declarationTemplates": [
+        {
+          "property": "margin-inline-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "me-0",
+          "declarations": [
+            {
+              "property": "margin-inline-end",
+              "value": "0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.ms",
+      "root": "ms",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "margin-inline-start",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "auto",
+          "emittedValue": "auto"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "allowed",
+      "conflictGroup": "margin",
+      "conflictGroupRank": 10,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["margin-inline-start"],
+      "declarationTemplates": [
+        {
+          "property": "margin-inline-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "ms-0",
+          "declarations": [
+            {
+              "property": "margin-inline-start",
               "value": "0"
             }
           ]
@@ -8560,6 +9748,218 @@
       ]
     },
     {
+      "id": "v1.border.width.be",
+      "root": "border-be",
+      "grammar": {
+        "acceptedKinds": ["exact", "integer", "arbitrary"],
+        "arbitraryProperty": "border-block-end-width",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "border-width",
+      "conflictGroupRank": 24,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["border-block-end-width", "border-block-end-style"],
+      "declarationTemplates": [
+        {
+          "property": "border-block-end-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "border-block-end-style",
+          "valueKind": "fixed",
+          "fixedValue": "solid"
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "border-be",
+          "declarations": [
+            {
+              "property": "border-block-end-width",
+              "value": "1px"
+            },
+            {
+              "property": "border-block-end-style",
+              "value": "solid"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.border.width.bs",
+      "root": "border-bs",
+      "grammar": {
+        "acceptedKinds": ["exact", "integer", "arbitrary"],
+        "arbitraryProperty": "border-block-start-width",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "border-width",
+      "conflictGroupRank": 24,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["border-block-start-width", "border-block-start-style"],
+      "declarationTemplates": [
+        {
+          "property": "border-block-start-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "border-block-start-style",
+          "valueKind": "fixed",
+          "fixedValue": "solid"
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "border-bs",
+          "declarations": [
+            {
+              "property": "border-block-start-width",
+              "value": "1px"
+            },
+            {
+              "property": "border-block-start-style",
+              "value": "solid"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.border.width.e",
+      "root": "border-e",
+      "grammar": {
+        "acceptedKinds": ["exact", "integer", "arbitrary"],
+        "arbitraryProperty": "border-inline-end-width",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "border-width",
+      "conflictGroupRank": 24,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["border-inline-end-width", "border-inline-end-style"],
+      "declarationTemplates": [
+        {
+          "property": "border-inline-end-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "border-inline-end-style",
+          "valueKind": "fixed",
+          "fixedValue": "solid"
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "border-e",
+          "declarations": [
+            {
+              "property": "border-inline-end-width",
+              "value": "1px"
+            },
+            {
+              "property": "border-inline-end-style",
+              "value": "solid"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.border.width.s",
+      "root": "border-s",
+      "grammar": {
+        "acceptedKinds": ["exact", "integer", "arbitrary"],
+        "arbitraryProperty": "border-inline-start-width",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "border-width",
+      "conflictGroupRank": 24,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["border-inline-start-width", "border-inline-start-style"],
+      "declarationTemplates": [
+        {
+          "property": "border-inline-start-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "border-inline-start-style",
+          "valueKind": "fixed",
+          "fixedValue": "solid"
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "border-s",
+          "declarations": [
+            {
+              "property": "border-inline-start-width",
+              "value": "1px"
+            },
+            {
+              "property": "border-inline-start-style",
+              "value": "solid"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "id": "v1.border.width.b",
       "root": "border-b",
       "grammar": {
@@ -8962,6 +10362,202 @@
             },
             {
               "property": "border-bottom-color",
+              "value": "color-mix(in oklab, red 40%, transparent)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.border.color.be",
+      "root": "border-be",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "border-block-end-color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "border-color",
+      "conflictGroupRank": 25,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["border-block-end-color"],
+      "declarationTemplates": [
+        {
+          "property": "border-block-end-color",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "border-be-[red]/40",
+          "declarations": [
+            {
+              "property": "border-block-end-color",
+              "value": "color-mix(in oklab, red 40%, transparent)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.border.color.bs",
+      "root": "border-bs",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "border-block-start-color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "border-color",
+      "conflictGroupRank": 25,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["border-block-start-color"],
+      "declarationTemplates": [
+        {
+          "property": "border-block-start-color",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "border-bs-[red]/40",
+          "declarations": [
+            {
+              "property": "border-block-start-color",
+              "value": "color-mix(in oklab, red 40%, transparent)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.border.color.e",
+      "root": "border-e",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "border-inline-end-color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "border-color",
+      "conflictGroupRank": 25,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["border-inline-end-color"],
+      "declarationTemplates": [
+        {
+          "property": "border-inline-end-color",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "border-e-[red]/40",
+          "declarations": [
+            {
+              "property": "border-inline-end-color",
+              "value": "color-mix(in oklab, red 40%, transparent)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.border.color.s",
+      "root": "border-s",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "border-inline-start-color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "border-color",
+      "conflictGroupRank": 25,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["border-inline-start-color"],
+      "declarationTemplates": [
+        {
+          "property": "border-inline-start-color",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "border-s-[red]/40",
+          "declarations": [
+            {
+              "property": "border-inline-start-color",
               "value": "color-mix(in oklab, red 40%, transparent)"
             }
           ]
@@ -14791,6 +16387,1094 @@
             {
               "property": "table-layout",
               "value": "fixed"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scale",
+      "root": "scale",
+      "grammar": {
+        "acceptedKinds": ["integer"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "scale",
+      "conflictGroupRank": 50,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-scale-x", "--zw-scale-y", "--zw-scale-z", "scale"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-scale-x",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "--zw-scale-y",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "--zw-scale-z",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "scale",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-scale-x) var(--zw-scale-y)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-scale-x",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-y",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-z",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scale-105",
+          "declarations": [
+            {
+              "property": "--zw-scale-x",
+              "value": "105%"
+            },
+            {
+              "property": "--zw-scale-y",
+              "value": "105%"
+            },
+            {
+              "property": "--zw-scale-z",
+              "value": "105%"
+            },
+            {
+              "property": "scale",
+              "value": "var(--zw-scale-x) var(--zw-scale-y)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scale-x",
+      "root": "scale-x",
+      "grammar": {
+        "acceptedKinds": ["integer", "arbitrary"],
+        "arbitraryProperty": "scale",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "scale",
+      "conflictGroupRank": 50,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-scale-x", "scale"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-scale-x",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "scale",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-scale-x) var(--zw-scale-y)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-scale-x",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-y",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-z",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scale-x-95",
+          "declarations": [
+            {
+              "property": "--zw-scale-x",
+              "value": "95%"
+            },
+            {
+              "property": "scale",
+              "value": "var(--zw-scale-x) var(--zw-scale-y)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scale-y",
+      "root": "scale-y",
+      "grammar": {
+        "acceptedKinds": ["integer", "arbitrary"],
+        "arbitraryProperty": "scale",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "scale",
+      "conflictGroupRank": 50,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-scale-y", "scale"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-scale-y",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "scale",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-scale-x) var(--zw-scale-y)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-scale-x",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-y",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-z",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scale-y-95",
+          "declarations": [
+            {
+              "property": "--zw-scale-y",
+              "value": "95%"
+            },
+            {
+              "property": "scale",
+              "value": "var(--zw-scale-x) var(--zw-scale-y)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scale-z",
+      "root": "scale-z",
+      "grammar": {
+        "acceptedKinds": ["integer", "arbitrary"],
+        "arbitraryProperty": "scale",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "scale",
+      "conflictGroupRank": 50,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-scale-z", "scale"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-scale-z",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "scale",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-scale-x",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-y",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-z",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scale-z-95",
+          "declarations": [
+            {
+              "property": "--zw-scale-z",
+              "value": "95%"
+            },
+            {
+              "property": "scale",
+              "value": "var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scale-3d",
+      "root": "scale-3d",
+      "grammar": {
+        "acceptedKinds": ["exact"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scale",
+      "conflictGroupRank": 50,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scale"],
+      "declarationTemplates": [
+        {
+          "property": "scale",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-scale-x",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-y",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        },
+        {
+          "name": "--zw-scale-z",
+          "syntax": "<number> | <percentage>",
+          "inherits": false,
+          "initialValue": "1"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scale-3d",
+          "declarations": [
+            {
+              "property": "scale",
+              "value": "var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scale.arbitrary",
+      "root": "scale",
+      "grammar": {
+        "acceptedKinds": ["arbitrary"],
+        "arbitraryProperty": "scale",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "scale",
+      "conflictGroupRank": 50,
+      "orderRank": 3,
+      "selectorShape": "ownElement",
+      "emitter": ["scale"],
+      "declarationTemplates": [
+        {
+          "property": "scale",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scale-[1.25_0.5]",
+          "declarations": [
+            {
+              "property": "scale",
+              "value": "1.25 0.5"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scale-none",
+      "root": "scale-none",
+      "grammar": {
+        "acceptedKinds": ["exact"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "none"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scale",
+      "conflictGroupRank": 50,
+      "orderRank": 4,
+      "selectorShape": "ownElement",
+      "emitter": ["scale"],
+      "declarationTemplates": [
+        {
+          "property": "scale",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scale-none",
+          "declarations": [
+            {
+              "property": "scale",
+              "value": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.origin",
+      "root": "origin",
+      "grammar": {
+        "acceptedKinds": ["keyword", "arbitrary"],
+        "arbitraryProperty": "transform-origin",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "center",
+          "emittedValue": "center"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "top",
+          "emittedValue": "top"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "right",
+          "emittedValue": "100%"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "bottom",
+          "emittedValue": "bottom"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "left",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "top-left",
+          "emittedValue": "0 0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "top-right",
+          "emittedValue": "100% 0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "bottom-left",
+          "emittedValue": "0 100%"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "bottom-right",
+          "emittedValue": "100% 100%"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "transform-origin",
+      "conflictGroupRank": 51,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["transform-origin"],
+      "declarationTemplates": [
+        {
+          "property": "transform-origin",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "origin-top-right",
+          "declarations": [
+            {
+              "property": "transform-origin",
+              "value": "100% 0"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.delay",
+      "root": "delay",
+      "grammar": {
+        "acceptedKinds": ["integer", "arbitrary"],
+        "arbitraryProperty": "transition-delay",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "transition-delay",
+      "conflictGroupRank": 52,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["transition-delay"],
+      "declarationTemplates": [
+        {
+          "property": "transition-delay",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "delay-150",
+          "declarations": [
+            {
+              "property": "transition-delay",
+              "value": "150ms"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-p",
+      "root": "scroll-p",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-p-px",
+          "declarations": [
+            {
+              "property": "scroll-padding",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-px",
+      "root": "scroll-px",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-inline",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-inline"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-inline",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-px-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-inline",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-py",
+      "root": "scroll-py",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-block",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-block"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-block",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-py-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-block",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-pbe",
+      "root": "scroll-pbe",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-block-end",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-block-end"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-block-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-pbe-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-block-end",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-pbs",
+      "root": "scroll-pbs",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-block-start",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-block-start"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-block-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-pbs-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-block-start",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-pe",
+      "root": "scroll-pe",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-inline-end",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-inline-end"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-inline-end",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-pe-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-inline-end",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-ps",
+      "root": "scroll-ps",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-inline-start",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-inline-start"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-inline-start",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-ps-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-inline-start",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-pb",
+      "root": "scroll-pb",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-bottom",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-bottom"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-bottom",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-pb-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-bottom",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-pl",
+      "root": "scroll-pl",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-left",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-left"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-left",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-pl-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-left",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-pr",
+      "root": "scroll-pr",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-right",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-right"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-right",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-pr-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-right",
+              "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.scroll-pt",
+      "root": "scroll-pt",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "scale", "arbitrary"],
+        "arbitraryProperty": "scroll-padding-top",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "0",
+          "emittedValue": "0"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "px",
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": ["spacing"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "scroll-padding",
+      "conflictGroupRank": 53,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["scroll-padding-top"],
+      "declarationTemplates": [
+        {
+          "property": "scroll-padding-top",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "scroll-pt-px",
+          "declarations": [
+            {
+              "property": "scroll-padding-top",
+              "value": "1px"
             }
           ]
         }

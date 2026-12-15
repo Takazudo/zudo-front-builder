@@ -6,7 +6,7 @@ use crate::{Candidate, TokenCategory, ValidatedTokens};
 
 /// Bump when an entry is added or removed; diagnostics name the version so a
 /// report stays interpretable after the vocabulary changes.
-pub const MIGRATION_VOCABULARY_VERSION: u32 = 8;
+pub const MIGRATION_VOCABULARY_VERSION: u32 = 9;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ForeignValue {
@@ -168,22 +168,6 @@ const FAMILIES: &[ForeignFamily] = &[
         alternative: "a break-inside declaration",
     },
     ForeignFamily {
-        root: "origin",
-        values: &[
-            Keyword("center"),
-            Keyword("top"),
-            Keyword("top-right"),
-            Keyword("right"),
-            Keyword("bottom-right"),
-            Keyword("bottom"),
-            Keyword("bottom-left"),
-            Keyword("left"),
-            Keyword("top-left"),
-            Arbitrary,
-        ],
-        alternative: "a transform-origin declaration",
-    },
-    ForeignFamily {
         root: "blur",
         values: &[
             Bare,
@@ -316,46 +300,6 @@ const FAMILIES: &[ForeignFamily] = &[
         alternative: "a text-shadow declaration",
     },
     ForeignFamily {
-        root: "ms",
-        values: &[Any],
-        alternative: "a margin-inline-start declaration",
-    },
-    ForeignFamily {
-        root: "me",
-        values: &[Any],
-        alternative: "a margin-inline-end declaration",
-    },
-    ForeignFamily {
-        root: "ps",
-        values: &[Any],
-        alternative: "a padding-inline-start declaration",
-    },
-    ForeignFamily {
-        root: "pe",
-        values: &[Any],
-        alternative: "a padding-inline-end declaration",
-    },
-    ForeignFamily {
-        root: "start",
-        values: &[Any],
-        alternative: "an inset-inline-start declaration",
-    },
-    ForeignFamily {
-        root: "end",
-        values: &[Any],
-        alternative: "an inset-inline-end declaration",
-    },
-    ForeignFamily {
-        root: "border-s",
-        values: &[Bare, Any],
-        alternative: "border-inline-start width, style or color declarations",
-    },
-    ForeignFamily {
-        root: "border-e",
-        values: &[Bare, Any],
-        alternative: "border-inline-end width, style or color declarations",
-    },
-    ForeignFamily {
         root: "container",
         values: &[Bare],
         alternative: "width and max-width declarations per breakpoint",
@@ -465,25 +409,12 @@ mod tests {
             ("content-[\"\"]", "content"),
             ("before:content-none", "content"),
             ("container", "container"),
-            ("ms-auto", "ms"),
-            ("-me-[3px]", "me"),
-            ("ps-hsp-md", "ps"),
-            ("pe-[3px]", "pe"),
-            ("start-0", "start"),
-            ("end-[3px]", "end"),
-            ("border-s", "border-s"),
-            ("border-s-2", "border-s"),
-            ("border-s-[3px]", "border-s"),
-            ("border-e-accent", "border-e"),
-            ("border-e-[red]", "border-e"),
             ("float-right", "float"),
             ("lg:float-start", "float"),
             ("clear-both", "clear"),
             ("break-before-page", "break-before"),
             ("break-after-avoid", "break-after"),
             ("break-inside-avoid-column", "break-inside"),
-            ("origin-left", "origin"),
-            ("origin-[25%_75%]", "origin"),
             ("blur-sm", "blur"),
             ("brightness-0", "brightness"),
             ("contrast-125", "contrast"),
@@ -512,6 +443,19 @@ mod tests {
     #[test]
     fn adopted_native_names_are_outside_the_migration_vocabulary() {
         for text in [
+            "ms-auto",
+            "-me-[3px]",
+            "ps-hsp-md",
+            "pe-[3px]",
+            "start-0",
+            "end-[3px]",
+            "border-s",
+            "border-s-2",
+            "border-s-[3px]",
+            "border-e-accent",
+            "border-e-[red]",
+            "origin-left",
+            "origin-[25%_75%]",
             "table-auto",
             "table-fixed",
             "line-clamp-2",

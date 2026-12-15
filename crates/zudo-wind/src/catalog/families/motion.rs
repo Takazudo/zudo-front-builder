@@ -187,4 +187,47 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
     );
     set_id(&mut rotate, "v1.rotate");
     entries.push(rotate);
+    scaling::add(entries);
+    entries.push(entry(
+        "origin",
+        "transform-origin",
+        51,
+        0,
+        &["transform-origin"],
+        &[ValueKind::Keyword, ValueKind::Arbitrary],
+        &[
+            ("center", "center"),
+            ("top", "top"),
+            ("right", "100%"),
+            ("bottom", "bottom"),
+            ("left", "0"),
+            ("top-left", "0 0"),
+            ("top-right", "100% 0"),
+            ("bottom-left", "0 100%"),
+            ("bottom-right", "100% 100%"),
+        ],
+        &[],
+        Some("transform-origin"),
+        false,
+        false,
+        OWN,
+        Some("top-right"),
+        "100% 0",
+    ));
+    entries.push(entry(
+        "delay",
+        "transition-delay",
+        52,
+        0,
+        &["transition-delay"],
+        &[ValueKind::Integer, ValueKind::Arbitrary],
+        &[],
+        &[],
+        Some("transition-delay"),
+        false,
+        false,
+        OWN,
+        Some("150"),
+        "150ms",
+    ));
 }
