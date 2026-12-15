@@ -272,7 +272,11 @@ impl Catalog {
                 (!entry.id.starts_with("v1.decoration.style.") || suffix.is_empty())
                     && (!is_new_exact_static_root(&entry.root) || suffix.is_empty())
                     && (entry.root != "container" || suffix.is_empty())
-                    && (entry.conflict_group_rank != 57
+                    && (entry.root != "mask" || full_arbitrary_suffix(suffix, candidate))
+                    && (entry.conflict_group != "mask"
+                        || entry.fixed_value.is_none()
+                        || suffix.is_empty())
+                    && (entry.conflict_group != "filter"
                         || super::families::filter::matches(entry, suffix, candidate, tokens))
                     && (!matches!(entry.root.as_str(), "from" | "to" | "via")
                         || match_priority(entry, suffix, candidate, tokens) < 6)
@@ -507,7 +511,7 @@ impl Catalog {
                 return result;
             }
         };
-        if utility.negative && !matches!(entry.conflict_group_rank, 56 | 57) {
+        if utility.negative && !matches!(entry.conflict_group, "gradient" | "filter" | "mask") {
             if entry.root == "order" {
                 value = if value == "0" {
                     value
@@ -574,7 +578,7 @@ impl Catalog {
         if entry.id == "v1.shadow" {
             super::families::ring::compose_shadow(&mut declarations, tokens, suffix);
         }
-        if entry.conflict_group_rank == 58 {
+        if entry.conflict_group == "containment" {
             super::families::container::append_name(entry, candidate, &mut declarations);
         }
         Resolution::Rule(ResolvedRule {
@@ -606,24 +610,27 @@ fn entry_value(
         return super::families::scaling::value(entry, suffix, candidate.utility.negative)
             .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
     }
-    let custom = match entry.conflict_group_rank {
-        55 => Some(super::families::animation::value(
+    let custom = match entry.conflict_group {
+        "animation" => Some(super::families::animation::value(
             entry, suffix, candidate, tokens,
         )),
-        56 => Some(super::families::gradient::value(
+        "gradient" => Some(super::families::gradient::value(
             entry, suffix, candidate, tokens,
         )),
-        57 => Some(super::families::filter::value(
+        "filter" => Some(super::families::filter::value(
             entry, suffix, candidate, tokens,
         )),
-        58 => Some(super::families::container::value(
+        "mask" => Some(super::families::mask::value(
+            entry, suffix, candidate, tokens,
+        )),
+        "container" | "containment" => Some(super::families::container::value(
             entry, suffix, candidate, tokens,
         )),
         _ => None,
     };
     if let Some(result) = custom {
         return result.map_err(|message| {
-            if entry.conflict_group_rank == 55 && candidate.utility.arbitrary_value.is_none() {
+            if entry.conflict_group == "animation" && candidate.utility.arbitrary_value.is_none() {
                 (DiagnosticCode::Zw006, message, Some("R17"))
             } else {
                 (DiagnosticCode::Zw005, message, Some("R15"))
@@ -635,7 +642,7 @@ fn entry_value(
             .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
     }
     if candidate.utility.slash_modifier.is_some() && is_color_entry(entry) {
-        if entry.conflict_group_rank == 54 && suffix == "inherit" {
+        if entry.conflict_group == "ring" && suffix == "inherit" {
             return Err((
                 DiagnosticCode::Zw005,
                 "inherit cannot be used in a color mix".to_owned(),
@@ -670,7 +677,7 @@ fn entry_value(
             )
         });
     }
-    if entry.conflict_group_rank == 54 {
+    if entry.conflict_group == "ring" {
         return super::families::ring::value(entry, suffix, candidate, tokens)
             .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
     }
@@ -736,7 +743,7 @@ fn match_priority(
         && grammar.accepted_kinds.contains(&ValueKind::Fraction)
     {
         4
-    } else if (entry.conflict_group_rank == 56 && suffix.ends_with('%'))
+    } else if (matches!(entry.conflict_group, "gradient" | "mask") && suffix.ends_with('%'))
         || suffix
             .bytes()
             .all(|byte| byte.is_ascii_digit() || byte == b'.')

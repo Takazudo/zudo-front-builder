@@ -91,7 +91,8 @@ pub(crate) fn sort_key(
     let primary = rule
         .entry_id
         .strip_prefix("v1.dimension.viewport.")
-        .map(|root| format!("v1.{root}"));
+        .map(|root| format!("v1.{root}"))
+        .or_else(|| (rule.root == "animate-none").then(|| "v1.animate".to_owned()));
     let catalog_rank = catalog
         .entries()
         .iter()
@@ -105,9 +106,11 @@ pub(crate) fn sort_key(
         relation_rank: 0,
         state_rank: 0,
         pseudo_rank: 0,
-        conflict_group_rank: match rule.root.as_str() {
+        // Explicit widths override the responsive container defaults. Gradient
+        // images share background scope so bg-none resets them at equal specificity.
+        conflict_group_rank: match rule.conflict_group {
             "container" => 7,
-            _ if rule.conflict_group_rank == 56 => 23,
+            "gradient" => 23,
             _ => rule.conflict_group_rank,
         },
         scope_rank,

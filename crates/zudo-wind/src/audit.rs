@@ -886,19 +886,26 @@ fn find_conflicts(rules: &[RuleMetadata]) -> Vec<AuditConflict> {
                     .properties
                     .intersection(&right.properties)
                     .filter(|property| {
-                        if matches!(
-                            property.as_str(),
-                            "--zw-gradient-stops" | "--zw-gradient-append"
-                        ) && left
-                            .rule
-                            .resolved
-                            .as_ref()
-                            .is_some_and(|r| r.conflict_group == "gradient")
-                            && right
-                                .rule
-                                .resolved
-                                .as_ref()
-                                .is_some_and(|r| r.conflict_group == "gradient")
+                        // Gradient and mask components repeat the same stack
+                        // template. Distinct writes to an input slot still conflict.
+                        let shared = |rule: &RuleMetadata| {
+                            let entry = entries.get(rule.resolved.as_ref()?.entry_id.as_str())?;
+                            if !matches!(entry.conflict_group, "gradient" | "mask") {
+                                return None;
+                            }
+                            entry.declaration_templates.iter().find_map(|template| {
+                                match template.value {
+                                    crate::catalog::EmissionValue::Fixed(value)
+                                        if template.property == property.as_str() =>
+                                    {
+                                        Some(value)
+                                    }
+                                    _ => None,
+                                }
+                            })
+                        };
+                        if shared(left.rule)
+                            .is_some_and(|template| shared(right.rule) == Some(template))
                         {
                             return false;
                         }
@@ -1553,6 +1560,7 @@ mod tests {
             ..WindConfig::default()
         };
         for markup in [
+            r#"<div class="mask-x-from-20% mask-x-to-90% mask-conic-45"></div>"#,
             r#"<div class="filter brightness-75 backdrop-filter backdrop-contrast-75"></div>"#,
             r#"<div class="from-current via-transparent to-current"></div>"#,
             r#"<div class="scale-x-50 scale-z-125"></div>"#,
@@ -1598,6 +1606,10 @@ mod tests {
                 vec!["--zw-translate-x", "translate"],
             ),
             ("w-full w-0", vec!["width"]),
+            (
+                "mask-linear-from-10% mask-linear-from-20%",
+                vec!["--zw-mask-linear-from-position"],
+            ),
             // Equal values on unrelated utilities are still overlapping writes.
             ("h-full h-[100%]", vec!["height"]),
         ] {

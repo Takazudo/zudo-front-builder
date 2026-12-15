@@ -194,3 +194,20 @@ fn explain_and_audit_follow_effective_tokens() {
         );
     }
 }
+
+#[test]
+fn same_scope_animation_reset_sorts_by_name() {
+    let mut input = common::input(&["animate-wiggle", "animate-none", "animate-bounce"]);
+    for name in ["wiggle", "bounce"] {
+        input
+            .config
+            .tokens
+            .animations
+            .insert(name.into(), format!("{name} 1s"));
+    }
+    let css = compile(&input).parts.utilities;
+    assert!(css.find(".animate-bounce").unwrap() < css.find(".animate-none").unwrap());
+    assert!(css.find(".animate-none").unwrap() < css.find(".animate-wiggle").unwrap());
+    input.candidates.reverse();
+    assert_eq!(css, compile(&input).parts.utilities);
+}

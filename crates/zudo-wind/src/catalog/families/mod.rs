@@ -16,6 +16,7 @@ mod flex_grid;
 mod gap;
 mod interaction;
 mod layout;
+pub(crate) mod mask;
 mod motion;
 mod overflow;
 mod sizing;
@@ -46,6 +47,7 @@ pub(super) fn batch_v1() -> Vec<CatalogEntry> {
     basic::add(&mut entries);
     border::add(&mut entries);
     effects::add(&mut entries);
+    mask::add(&mut entries);
     motion::add(&mut entries);
     interaction::add(&mut entries);
     animation::add(&mut entries);
