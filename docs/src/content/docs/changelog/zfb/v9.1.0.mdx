@@ -1,0 +1,27 @@
+---
+title: v9.1.0
+sidebar_position: 194
+---
+
+# v9.1.0
+
+Released: 2026-12-16
+
+## Features
+
+- zudo-wind composes gradient masks and publishes language revision 15 (8564ec41f)
+- zudo-wind composes rings, animation, gradients, filters and responsive containers. `WindConfig` theme tokens now accept `animations`, `blurs`, `dropShadows` and `keyframes` (67a61c97d)
+- zudo-wind adds logical spacing, viewport sizes, scaling, origins and delay (16fe84bff)
+- zudo-wind adds grid, alignment, tables, interaction, wrapping, clamps and backgrounds (853c55b65)
+- zudo-wind explains emitted and suppressed interpretations with diagnostics ZW017 and ZW018 (23de722ef)
+- zudo-wind preserves distinct rules and selects text and font tokens by family (078bc960a)
+
+## Bug Fixes
+
+- Published wind preview consumers no longer receive empty extension maps (d750bfa33)
+- Animation reset matches only as a complete candidate (c1df62a39)
+- Structured build warnings stay structured, and watch changes are deduplicated (c3f1801ab)
+
+## Other Changes
+
+- Noninheriting wind effect slots are shared, and conflicting defaults are rejected (280bcbe36)
