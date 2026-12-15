@@ -70,6 +70,7 @@ mod tests {
             kind: CssInputDependencyKind::Stylesheet,
         });
         output.diagnostics.push(CssDiagnostic {
+            collision: None,
             severity: CssDiagnosticSeverity::Warning,
             code: "test".into(),
             message: "warning".into(),

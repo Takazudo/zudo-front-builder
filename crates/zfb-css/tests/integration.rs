@@ -336,6 +336,7 @@ fn build_emitter_threads_engine_metadata() {
         kind: CssInputDependencyKind::Stylesheet,
     });
     result.diagnostics.push(CssDiagnostic {
+        collision: None,
         severity: CssDiagnosticSeverity::Warning,
         code: "W001".into(),
         message: "example".into(),

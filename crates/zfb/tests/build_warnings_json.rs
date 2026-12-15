@@ -237,3 +237,46 @@ fn wind_error_keeps_native_code_and_opaque_source_identity() {
     );
     assert!(String::from_utf8_lossy(&output.stderr).contains("zfb error: ZW006"));
 }
+
+#[test]
+fn wind_collision_report_keeps_applied_ignored_and_role_owner() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    page(root);
+    fs::write(root.join("zfb.config.json"),r#"{
+        "wind":{"spec":1,"strict":true,
+          "tokens":{"colors":{"center":"green"},"fontFamilies":{"brand":"Arial"},"fontWeights":{"brand":"600"}},
+          "safelist":{"app":["font-brand","font-brand"]}},
+        "codeHighlight":{"mode":"class","roleClasses":{"keyword":"text-center"}}
+    }"#).unwrap();
+    let Some(output) = build(root, &["--warnings-json", "warnings.json"]) else {
+        return;
+    };
+    assert!(
+        output.status.success(),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let value = report(root);
+    assert_eq!(value["schemaVersion"], 1);
+    let diagnostics = value["diagnostics"].as_array().unwrap();
+    let find = |code: &str| {
+        let mut rows = diagnostics.iter().filter(|d| d["code"] == code);
+        let row = rows
+            .next()
+            .unwrap_or_else(|| panic!("{code} missing from {value}"));
+        assert!(rows.next().is_none(), "{value}");
+        row
+    };
+    let emitted = find("ZW017");
+    assert_eq!(emitted["candidate"], "text-center");
+    assert_eq!(emitted["sourceId"], "codeHighlight.roleClasses keyword");
+    assert_eq!(emitted["collision"]["applied"].as_array().unwrap().len(), 2);
+    let selected = find("ZW018");
+    assert_eq!(selected["candidate"], "font-brand");
+    assert_eq!(
+        selected["collision"]["ignored"][0]["token"],
+        "fontWeights.brand"
+    );
+    assert_eq!(selected["sourceId"], "wind.safelist.app[0]");
+}

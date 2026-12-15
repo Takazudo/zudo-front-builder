@@ -330,6 +330,7 @@ fn render_exclusion_counts(
 fn explicit_source_error(path: &Path, message: String) -> anyhow::Error {
     zfb_css::WindDiagnosticsError {
         diagnostics: vec![CssDiagnostic {
+            collision: None,
             code: "ZW010".into(),
             severity: CssDiagnosticSeverity::Error,
             message,
@@ -523,7 +524,10 @@ fn glob_source_files(pattern: &Path) -> Result<Vec<PathBuf>> {
 
 /// Read and index source files, manifests and generated role classes from the
 /// same explicit plan used by both CLI commands.
-pub(crate) fn index_standalone_wind_sources(plan: &SourcePlan) -> Result<StandaloneWindIndex> {
+pub(crate) fn index_standalone_wind_sources(
+    plan: &SourcePlan,
+    config: &Config,
+) -> Result<StandaloneWindIndex> {
     let expanded = zfb_css::expand_file_set(plan);
     let mut index = CandidateIndex::with_options(plan.extraction_options.clone());
     let mut origins = Vec::new();
@@ -533,6 +537,7 @@ pub(crate) fn index_standalone_wind_sources(plan: &SourcePlan) -> Result<Standal
         .map(|diagnostic| {
             let required = diagnostic.message.starts_with("required source missing");
             CssDiagnostic {
+                collision: None,
                 severity: if required {
                     CssDiagnosticSeverity::Error
                 } else {
@@ -551,6 +556,7 @@ pub(crate) fn index_standalone_wind_sources(plan: &SourcePlan) -> Result<Standal
             Ok(extracted) => extracted,
             Err(error) => {
                 diagnostics.push(CssDiagnostic {
+                    collision: None,
                     severity: CssDiagnosticSeverity::Warning,
                     code: "ZW011".into(),
                     message: format!("skipped source {}: {error}", file.path.display()),
@@ -569,6 +575,7 @@ pub(crate) fn index_standalone_wind_sources(plan: &SourcePlan) -> Result<Standal
             .any(|note| note.kind == zfb_css::NoteKind::InvalidUtf8)
         {
             diagnostics.push(CssDiagnostic {
+                collision: None,
                 severity: CssDiagnosticSeverity::Warning,
                 code: "ZW011".into(),
                 message: format!("skipped non-UTF-8 source {}", file.path.display()),
@@ -645,14 +652,7 @@ pub(crate) fn index_standalone_wind_sources(plan: &SourcePlan) -> Result<Standal
             .with_context(|| format!("invalid generated source id {source:?}"))?;
         index.upsert(source_id, candidates.iter().cloned());
         if source == "code-highlight/role-classes" {
-            for candidate in candidates {
-                origins.push(OriginCandidate {
-                    text: candidate.clone(),
-                    origin: Origin::RoleClass {
-                        role_key: candidate.clone(),
-                    },
-                });
-            }
+            origins.extend(role_class_origins(config, candidates));
         }
     }
     for (owner, candidates) in &plan.safelist {
@@ -722,6 +722,34 @@ pub(crate) fn resolve_framework_css_with_options(
     } else {
         Some(css.replace(".hi-", &format!(".{prefix}")))
     }
+}
+
+/// A source-plan candidate may be configured under more than one role.
+/// Preserve one origin per role, even though the CSS itself is deduplicated.
+pub(crate) fn role_class_origins(
+    config: &Config,
+    candidates: &BTreeSet<String>,
+) -> Vec<OriginCandidate> {
+    let mut origins = Vec::new();
+    if let Some(roles) = config
+        .code_highlight
+        .as_ref()
+        .and_then(|ch| ch.role_classes.as_ref())
+    {
+        for (role, value) in roles {
+            for class in value.split_whitespace().collect::<BTreeSet<_>>() {
+                if candidates.contains(class) {
+                    origins.push(OriginCandidate {
+                        text: class.to_owned(),
+                        origin: Origin::RoleClass {
+                            role_key: role.clone(),
+                        },
+                    });
+                }
+            }
+        }
+    }
+    origins
 }
 
 /// Collect the wind utility candidates configured by

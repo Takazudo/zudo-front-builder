@@ -44,6 +44,8 @@ pub enum CssInputDependencyKind {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct CssDiagnostic {
+    /// Wind's machine-readable collision details, shared with audit and explain.
+    pub collision: Option<Box<serde_json::Value>>,
     pub severity: CssDiagnosticSeverity,
     pub code: String,
     pub message: String,
@@ -200,6 +202,7 @@ mod build_diagnostic_failure_tests {
     #[test]
     fn mixed_failure_counts_errors_and_keeps_preceding_warnings() {
         let warning = CssDiagnostic {
+            collision: None,
             severity: CssDiagnosticSeverity::Warning,
             code: "ZW001".into(),
             message: "warning first".into(),
@@ -207,6 +210,7 @@ mod build_diagnostic_failure_tests {
             candidate: None,
         };
         let error = CssDiagnostic {
+            collision: None,
             severity: CssDiagnosticSeverity::Error,
             code: "ZW006".into(),
             message: "invalid candidate".into(),

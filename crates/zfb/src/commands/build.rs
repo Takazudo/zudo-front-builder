@@ -557,6 +557,8 @@ fn wind_diagnostic_record(diagnostic: &zfb_css::CssDiagnostic) -> BuildDiagnosti
     record.line = diagnostic.origin.line.and_then(|n| u32::try_from(n).ok());
     record.byte_column = diagnostic.origin.column.and_then(|n| u32::try_from(n).ok());
     if matches!(record.code.as_str(), "ZW017" | "ZW018") {
+        record.candidate = diagnostic.candidate.clone();
+        record.collision = diagnostic.collision.clone();
         if let Some(label) = &diagnostic.origin.label {
             // The renderer displays the file in preference to the source ID.
             if record.file.is_some() || record.source_id.is_some() {
@@ -609,6 +611,66 @@ mod warning_report_tests {
     use zfb_types::build_diagnostics::BuildDiagnosticsReport;
 
     #[test]
+    fn collision_watch_reports_changes_and_build_preserves_structured_details() {
+        use zfb_css::{AuthoredCssBundle, CssEngine, WindEngine};
+        let mut config = zfb_css::WindConfig::default();
+        config.tokens.colors.insert("center".into(), "green".into());
+        config
+            .tokens
+            .font_families
+            .insert("brand".into(), "Arial".into());
+        config
+            .tokens
+            .font_weights
+            .insert("brand".into(), "600".into());
+        let engine = WindEngine::new(
+            config,
+            ["text-center".to_owned(), "font-brand".to_owned()].into(),
+            AuthoredCssBundle {
+                css: String::new(),
+                companions: vec![],
+                input_dependencies: vec![],
+            },
+        );
+        let warnings = engine.produce_utility_css(&[]).unwrap().diagnostics;
+        assert_eq!(warnings.len(), 2);
+        for warning in &warnings {
+            let record = wind_diagnostic_record(warning);
+            let value = serde_json::to_value(&record).unwrap();
+            assert_eq!(value["candidate"], warning.candidate.as_deref().unwrap());
+            let collision = &value["collision"];
+            assert_eq!(collision["potential"], false);
+            assert!(collision["rename"].is_string());
+            if warning.code == "ZW017" {
+                assert_eq!(collision["applied"].as_array().unwrap().len(), 2);
+            } else {
+                assert_eq!(warning.code, "ZW018");
+                assert_eq!(collision["ignored"][0]["token"], "fontWeights.brand");
+            }
+            assert_eq!(
+                serde_json::from_value::<BuildDiagnostic>(value).unwrap(),
+                record
+            );
+        }
+        let mut index = WindSessionIndex::fresh(Default::default());
+        let mut first = warnings.clone();
+        index.retain_changed_collisions(&mut first);
+        assert_eq!(first, warnings);
+        let mut unchanged = warnings.clone();
+        index.retain_changed_collisions(&mut unchanged);
+        assert!(unchanged.is_empty());
+        let mut moved = warnings.clone();
+        moved[0].origin.line = Some(7);
+        index.retain_changed_collisions(&mut moved);
+        assert_eq!(moved.len(), 1);
+        assert_eq!(moved[0].origin.line, Some(7));
+        index.retain_changed_collisions(&mut Vec::new());
+        let mut added = warnings.clone();
+        index.retain_changed_collisions(&mut added);
+        assert_eq!(added, warnings);
+    }
+
+    #[test]
     fn collision_records_preserve_generated_owners_and_manifest_files() {
         for (label, path) in [
             ("manifest library[3]", Some("classes.json")),
@@ -616,6 +678,7 @@ mod warning_report_tests {
             ("codeHighlight.roleClasses string", None),
         ] {
             let record = wind_diagnostic_record(&zfb_css::CssDiagnostic {
+                collision: None,
                 code: "ZW017".to_owned(),
                 severity: zfb_css::CssDiagnosticSeverity::Warning,
                 candidate: Some("text-center".to_owned()),
@@ -1448,6 +1511,7 @@ pub(crate) struct CssPhaseTimings {
 /// the current plan when each pass constructs the engine.
 #[derive(Debug)]
 pub(crate) struct WindSessionIndex {
+    previous_collisions: std::collections::HashSet<zfb_css::CssDiagnostic>,
     plan: zfb_css::SourcePlan,
     index: zfb_css::CandidateIndex,
     files: std::collections::BTreeMap<zfb_css::SourceId, PathBuf>,
@@ -1456,6 +1520,18 @@ pub(crate) struct WindSessionIndex {
 }
 
 impl WindSessionIndex {
+    /// An absent collision must be forgotten so a later recurrence is visible.
+    fn retain_changed_collisions(&mut self, diagnostics: &mut Vec<zfb_css::CssDiagnostic>) {
+        let mut current = std::collections::HashSet::new();
+        diagnostics.retain(|item| {
+            if item.collision.is_none() {
+                return true;
+            }
+            current.insert(item.clone()) && !self.previous_collisions.contains(item)
+        });
+        self.previous_collisions = current;
+    }
+
     #[cfg(test)]
     pub(crate) fn plan(&self) -> &zfb_css::SourcePlan {
         &self.plan
@@ -1484,6 +1560,7 @@ impl WindSessionIndex {
 
     pub(crate) fn fresh(plan: zfb_css::SourcePlan) -> Self {
         let mut state = Self {
+            previous_collisions: Default::default(),
             plan,
             index: zfb_css::CandidateIndex::default(),
             files: Default::default(),
@@ -1503,6 +1580,7 @@ impl WindSessionIndex {
         for diagnostic in diagnostics {
             let required = diagnostic.message.starts_with("required source missing");
             let diagnostic = zfb_css::CssDiagnostic {
+                collision: None,
                 severity: if required {
                     zfb_css::CssDiagnosticSeverity::Error
                 } else {
@@ -1570,6 +1648,7 @@ impl WindSessionIndex {
                     .any(|note| note.kind == zfb_css::NoteKind::InvalidUtf8)
                 {
                     self.diagnostics.push(zfb_css::CssDiagnostic {
+                        collision: None,
                         severity: zfb_css::CssDiagnosticSeverity::Warning,
                         code: "ZW011".into(),
                         message: format!("skipped non-UTF-8 source {}", file.path.display()),
@@ -1613,6 +1692,7 @@ impl WindSessionIndex {
                 self.files.insert(file.id, file.path);
             }
             Err(error) => self.diagnostics.push(zfb_css::CssDiagnostic {
+                collision: None,
                 severity: zfb_css::CssDiagnosticSeverity::Warning,
                 code: "ZW011".into(),
                 message: format!("skipped source {}: {error}", file.path.display()),
@@ -1687,7 +1767,7 @@ pub(crate) fn build_dev_css_payload_with_index(
     session: &mut Option<WindSessionIndex>,
     changes: Option<&zfb_build::CssChangeSet>,
 ) -> Result<CssPayloadPass> {
-    build_css_payload_with_index(
+    let mut result = build_css_payload_with_index(
         project_root,
         outdir,
         config,
@@ -1698,7 +1778,18 @@ pub(crate) fn build_dev_css_payload_with_index(
         zfb_written_roots,
         Some(session),
         changes,
-    )
+    );
+    if let Some(index) = session {
+        match &mut result {
+            Ok(pass) => index.retain_changed_collisions(&mut pass.diagnostics),
+            Err(error) => {
+                if let Some(failure) = error.downcast_mut::<zfb_css::WindDiagnosticsError>() {
+                    index.retain_changed_collisions(&mut failure.diagnostics);
+                }
+            }
+        }
+    }
+    result
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1811,7 +1902,13 @@ fn build_css_payload_with_index(
             let owned_state;
             let state = if let Some(session) = session {
                 if session.as_ref().is_none_or(|current| current.plan != plan) {
-                    *session = Some(WindSessionIndex::fresh(plan.clone()));
+                    // Virtual module candidates can change the plan on each edit.
+                    // A config refresh resets the session explicitly in DevCssConfig.
+                    let mut next = WindSessionIndex::fresh(plan.clone());
+                    if let Some(previous) = session.take() {
+                        next.previous_collisions = previous.previous_collisions;
+                    }
+                    *session = Some(next);
                     timings.index_upserted = session.as_ref().expect("fresh index").files.len();
                 } else if let Some(changes) = changes {
                     (timings.index_upserted, timings.index_removed) = session
@@ -1852,14 +1949,9 @@ fn build_css_payload_with_index(
             }
             for (source, candidates) in &plan.generated_sources {
                 if source == "code-highlight/role-classes" {
-                    for text in candidates {
-                        origins.push(zfb_css::OriginCandidate {
-                            text: text.clone(),
-                            origin: zfb_css::Origin::RoleClass {
-                                role_key: text.clone(),
-                            },
-                        });
-                    }
+                    origins.extend(crate::commands::css_support::role_class_origins(
+                        config, candidates,
+                    ));
                 } else if let Some(specifier) = source.strip_prefix("plugin/") {
                     if let Some((_, code)) = plugin_virtual_modules
                         .iter()
@@ -20499,6 +20591,68 @@ mod tests {
             zfb_build::PACKAGE_ROOT_TRAVERSED_DIR_NAMES,
             zfb_css::PACKAGE_ROOT_TRAVERSES
         );
+    }
+
+    #[test]
+    fn wind_collision_incremental_edits_only_repeat_after_removal() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().canonicalize().unwrap();
+        let source = root.join("src/page.tsx");
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        let config: Config = serde_json::from_value(serde_json::json!({
+            "wind":{"strict":true,"tokens":{"colors":{"center":"green"}}}
+        }))
+        .unwrap();
+        let mut session = None;
+        let mut pass = |classes: &str, plugin: &str| {
+            std::fs::write(&source, format!(r#"<div className="{classes}" />"#)).unwrap();
+            let mut changes = zfb_build::CssChangeSet::default();
+            changes.record_upsert(source.clone());
+            let result = build_dev_css_payload_with_index(
+                &root,
+                &root.join("dist"),
+                &config,
+                &[],
+                &[],
+                &[(
+                    "virtual:card".to_owned(),
+                    format!(r#"<div className="{plugin}" />"#),
+                )],
+                &|_| {},
+                &[],
+                &mut session,
+                Some(&changes),
+            );
+            let diagnostics = if classes.contains("rounded-missing") {
+                let Err(error) = result else {
+                    panic!("missing radius must fail")
+                };
+                let diagnostics = error
+                    .downcast::<zfb_css::WindDiagnosticsError>()
+                    .unwrap()
+                    .diagnostics;
+                assert_eq!(diagnostics.iter().filter(|d| d.code == "ZW006").count(), 1);
+                diagnostics
+            } else {
+                let pass = result.unwrap();
+                assert_eq!(
+                    String::from_utf8(pass.payload.unwrap().bytes)
+                        .unwrap()
+                        .contains(".text-center"),
+                    classes.contains("text-center")
+                );
+                pass.diagnostics
+            };
+            diagnostics.iter().filter(|d| d.code == "ZW017").count()
+        };
+        assert_eq!(pass("text-center text-center", "block"), 1);
+        assert_eq!(pass("text-center block", "block"), 0);
+        assert_eq!(pass("text-center", "flex"), 0);
+        assert_eq!(pass("block", "flex"), 0);
+        assert_eq!(pass("text-center rounded-missing", "flex"), 1);
+        assert_eq!(pass("text-center rounded-missing", "grid"), 0);
+        assert_eq!(pass("rounded-missing", "grid"), 0);
+        assert_eq!(pass("text-center", "grid"), 1);
     }
 
     #[test]

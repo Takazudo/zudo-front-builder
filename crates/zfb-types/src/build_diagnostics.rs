@@ -54,6 +54,13 @@ pub enum DiagnosticSeverity {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BuildDiagnostic {
+    /// Schema v1 additive fields for Wind ZW017/ZW018. Older reports omit
+    /// both. The collision object matches Wind audit/explain (applied,
+    /// ignored, rename and potential), without audit-only usage counts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub candidate: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collision: Option<Box<serde_json::Value>>,
     pub code: String,
     pub severity: DiagnosticSeverity,
     pub message: String,
@@ -78,6 +85,8 @@ impl BuildDiagnostic {
         message: impl Into<String>,
     ) -> Self {
         Self {
+            candidate: None,
+            collision: None,
             code: code.into(),
             severity,
             message: message.into(),
@@ -178,6 +187,8 @@ impl PluginDiagnosticMetadata {
             .filter(|code| !code.trim().is_empty())
             .unwrap_or(codes::PLUGIN_LOG);
         BuildDiagnostic {
+            candidate: None,
+            collision: None,
             code: code.into(),
             severity,
             message: message.into(),

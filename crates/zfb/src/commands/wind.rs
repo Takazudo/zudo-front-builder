@@ -136,7 +136,7 @@ async fn audit(args: &WindAuditArgs) -> Result<()> {
         WindAuditPlan::Build => build_audit_plan(&project_root, &project_config).await?,
     };
     let coverage = plan_coverage(plan_mode, &plan, &plugin_virtual_modules, &project_root);
-    let indexed = index_standalone_wind_sources(&plan)?;
+    let indexed = index_standalone_wind_sources(&plan, &project_config)?;
     let manifest_owners = add_manifest_candidates_to_audit_config(&mut wind_config, &plan)?;
     let mut audit_sources = indexed.audit_sources;
     append_plugin_audit_sources(
@@ -144,7 +144,7 @@ async fn audit(args: &WindAuditArgs) -> Result<()> {
         &plan.extraction_options,
         &mut audit_sources,
     );
-    append_role_class_audit_source(&plan, &mut audit_sources);
+    append_role_class_audit_source(&indexed.origins, &mut audit_sources);
     let mut report = zfb_css::audit_with_token_overrides(
         &zfb_css::AuditInput::new(audit_sources),
         &wind_config,
@@ -224,7 +224,7 @@ async fn manifest(args: &WindManifestArgs) -> Result<()> {
         crate::output::warn(warning);
     }
     let coverage = plan_coverage(WindAuditPlan::Standalone, &plan, &[], &project_root);
-    let indexed = index_standalone_wind_sources(&plan)?;
+    let indexed = index_standalone_wind_sources(&plan, &config)?;
     let occurrences: Vec<_> = indexed
         .origins
         .into_iter()
@@ -828,72 +828,76 @@ fn rewrite_manifest_view(
 }
 
 fn append_role_class_audit_source(
-    plan: &zfb_css::SourcePlan,
+    origins: &[zfb_css::OriginCandidate],
     sources: &mut Vec<zfb_css::AuditSource>,
 ) {
-    let Some(candidates) = plan.generated_sources.get("code-highlight/role-classes") else {
-        return;
-    };
-    if candidates.is_empty() {
-        return;
+    let mut roles = BTreeMap::<&str, Vec<zfb_css::ExtractedCandidate>>::new();
+    for input in origins {
+        let zfb_css::Origin::RoleClass { role_key } = &input.origin else {
+            continue;
+        };
+        let candidates = roles.entry(role_key).or_default();
+        let index = candidates.len();
+        candidates.push(zfb_css::ExtractedCandidate {
+            text: input.text.clone(),
+            occurrences: vec![zfb_css::Occurrence {
+                byte_offset: index,
+                byte_length: input.text.len(),
+                line: index + 1,
+                byte_column: 1,
+                literal_byte_offset: index,
+                literal_byte_length: input.text.len(),
+                position_kind: zfb_css::PositionKind::Literal,
+                adjacent_interpolation: false,
+            }],
+        });
     }
-    let extraction = zfb_css::ExtractionResult {
-        candidates: candidates
-            .iter()
-            .enumerate()
-            .map(|(index, candidate)| zfb_css::ExtractedCandidate {
-                text: candidate.clone(),
-                occurrences: vec![zfb_css::Occurrence {
-                    byte_offset: index,
-                    byte_length: candidate.len(),
-                    line: index + 1,
-                    byte_column: 1,
-                    literal_byte_offset: index,
-                    literal_byte_length: candidate.len(),
-                    position_kind: zfb_css::PositionKind::Literal,
-                    adjacent_interpolation: false,
-                }],
-            })
-            .collect(),
-        notes: Vec::new(),
-    };
-    sources.push(zfb_css::AuditSource::new(
-        "generated/code-highlight/role-classes",
-        extraction,
-    ));
+    for (role, candidates) in roles {
+        sources.push(zfb_css::AuditSource::new(
+            format!("generated/code-highlight/role-classes/{role}"),
+            zfb_css::ExtractionResult {
+                candidates,
+                notes: Vec::new(),
+            },
+        ));
+    }
 }
 
 fn rewrite_role_class_origins(mut report: zfb_css::AuditReport) -> zfb_css::AuditReport {
     for diagnostic in &mut report.diagnostics {
         if let Some(origin) = &mut diagnostic.origin {
-            rewrite_role_class_view(origin, diagnostic.candidate.as_deref());
+            rewrite_role_class_view(origin);
         }
         if let Some(collision) = &mut diagnostic.collision {
             for location in &mut collision.locations {
-                rewrite_role_class_view(location, diagnostic.candidate.as_deref());
+                rewrite_role_class_view(location);
             }
         }
     }
     for unrecognized in &mut report.unrecognized_classes {
-        rewrite_role_class_view(&mut unrecognized.origin, Some(&unrecognized.candidate));
+        rewrite_role_class_view(&mut unrecognized.origin);
     }
     for conflict in &mut report.conflicts {
-        rewrite_role_class_view(&mut conflict.origin, Some(&conflict.first_candidate));
+        rewrite_role_class_view(&mut conflict.origin);
     }
     for dead in &mut report.dead_classes {
         if let Some(origin) = &mut dead.diagnostic.origin {
-            rewrite_role_class_view(origin, dead.diagnostic.candidate.as_deref());
+            rewrite_role_class_view(origin);
         }
     }
     report
 }
 
-fn rewrite_role_class_view(origin: &mut zfb_css::OriginView, candidate: Option<&str>) {
-    if origin.source_id.as_deref() != Some("generated/code-highlight/role-classes") {
+fn rewrite_role_class_view(origin: &mut zfb_css::OriginView) {
+    let Some(role) = origin
+        .source_id
+        .as_deref()
+        .and_then(|id| id.strip_prefix("generated/code-highlight/role-classes/"))
+    else {
         return;
-    }
+    };
     origin.kind = "roleClass".into();
-    origin.role_key = candidate.map(str::to_owned);
+    origin.role_key = Some(role.to_owned());
     origin.source_id = None;
     origin.byte_offset = None;
     origin.byte_length = None;
@@ -1060,6 +1064,37 @@ mod tests {
     }
 
     #[test]
+    fn collision_usage_counts_each_configured_role_once() {
+        let config:crate::config::Config=serde_json::from_value(serde_json::json!({
+            "codeHighlight":{"roleClasses":{"keyword":"text-center text-center","operator":"text-center"}}
+        })).unwrap();
+        let origins = crate::commands::css_support::role_class_origins(
+            &config,
+            &["text-center".to_owned()].into(),
+        );
+        let mut sources = Vec::new();
+        append_role_class_audit_source(&origins, &mut sources);
+        let mut wind = zfb_css::WindConfig::default();
+        wind.tokens
+            .colors
+            .insert("center".to_owned(), "green".to_owned());
+        let report =
+            rewrite_role_class_origins(zfb_css::audit(&zfb_css::AuditInput::new(sources), &wind));
+        let diagnostic = &report.diagnostics[0];
+        assert_eq!(diagnostic.code, "ZW017");
+        let collision = diagnostic.collision.as_ref().unwrap();
+        assert_eq!(collision.usage_count, Some(2));
+        assert_eq!(
+            collision
+                .locations
+                .iter()
+                .map(|loc| loc.role_key.as_deref().unwrap())
+                .collect::<Vec<_>>(),
+            ["keyword", "operator"]
+        );
+    }
+
+    #[test]
     fn generated_role_candidates_report_their_role_origin() {
         let mut report = zfb_css::AuditReport {
             outcome: zfb_css::AuditOutcome::Complete,
@@ -1070,7 +1105,7 @@ mod tests {
                 candidate: "role-class".into(),
                 origin: zfb_css::OriginView {
                     kind: "source".into(),
-                    source_id: Some("generated/code-highlight/role-classes".into()),
+                    source_id: Some("generated/code-highlight/role-classes/keyword".into()),
                     position_kind: Some("literal".into()),
                     ..Default::default()
                 },
@@ -1085,7 +1120,7 @@ mod tests {
         report = rewrite_role_class_origins(report);
         let origin = &report.unrecognized_classes[0].origin;
         assert_eq!(origin.kind, "roleClass");
-        assert_eq!(origin.role_key.as_deref(), Some("role-class"));
+        assert_eq!(origin.role_key.as_deref(), Some("keyword"));
         assert!(origin.source_id.is_none());
         assert!(origin.position_kind.is_none());
     }
