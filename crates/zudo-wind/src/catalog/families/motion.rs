@@ -139,20 +139,11 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
             &[resolved(property), fixed("translate", translate)],
             &[(property, "0"), ("translate", translate)],
         );
-        axis.registrations = vec![
-            Registration {
-                name: "--zw-translate-x",
-                syntax: "<length-percentage>",
-                inherits: false,
-                initial_value: "0px",
-            },
-            Registration {
-                name: "--zw-translate-y",
-                syntax: "<length-percentage>",
-                inherits: false,
-                initial_value: "0px",
-            },
-        ];
+        axis.registrations = slots(
+            &["--zw-translate-x", "--zw-translate-y"],
+            "<length-percentage>",
+            "0px",
+        );
         axis.examples.push(Example {
             candidate: format!("{root}-px"),
             declarations: vec![

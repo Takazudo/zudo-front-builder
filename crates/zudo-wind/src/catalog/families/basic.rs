@@ -186,14 +186,7 @@ fn touch_axes(entries: &mut Vec<CatalogEntry>) {
             &[resolved(axis), fixed("touch-action", TOUCH)],
             &[(axis, value), ("touch-action", TOUCH)],
         );
-        item.registrations = [X, Y, PINCH]
-            .map(|name| Registration {
-                name,
-                syntax: "*",
-                inherits: false,
-                initial_value: "",
-            })
-            .to_vec();
+        item.registrations = slots(&[X, Y, PINCH], "*", "");
         entries.push(item);
     }
 }

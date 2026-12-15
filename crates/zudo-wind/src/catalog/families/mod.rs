@@ -148,3 +148,38 @@ pub(super) const SPACING: &[ValueKind] = &[
     ValueKind::Arbitrary,
 ];
 pub(super) const STATIC: &[ValueKind] = &[ValueKind::Exact];
+
+/// Register every input to a shared declaration, including axes that this
+/// utility only reads. Universal syntax with an omitted initial value makes
+/// var() use its fallback, including an intentionally empty fallback.
+fn slots(
+    names: &[&'static str],
+    syntax: &'static str,
+    initial_value: &'static str,
+) -> Vec<Registration> {
+    names
+        .iter()
+        .map(|&name| Registration {
+            name,
+            syntax,
+            inherits: false,
+            initial_value,
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod slot_tests {
+    use super::*;
+    use crate::catalog::{Catalog, CatalogError};
+    #[test]
+    fn conflicting_defaults_cannot_depend_on_candidate_order() {
+        let mut entries = Vec::new();
+        scaling::add(&mut entries);
+        entries[0].registrations[0].initial_value = "0";
+        assert!(matches!(
+            Catalog::new(entries),
+            Err(CatalogError::ConflictingRegistration(_))
+        ));
+    }
+}

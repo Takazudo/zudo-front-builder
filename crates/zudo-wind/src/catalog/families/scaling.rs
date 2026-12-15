@@ -6,14 +6,7 @@ const XY: &str = "var(--zw-scale-x) var(--zw-scale-y)";
 const XYZ: &str = "var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)";
 
 fn register_axes(entry: &mut CatalogEntry) {
-    entry.registrations = AXES
-        .map(|name| Registration {
-            name,
-            syntax: "<number> | <percentage>",
-            inherits: false,
-            initial_value: "1",
-        })
-        .to_vec();
+    entry.registrations = slots(&AXES, "<number> | <percentage>", "1");
 }
 
 pub(super) fn add(entries: &mut Vec<CatalogEntry>) {

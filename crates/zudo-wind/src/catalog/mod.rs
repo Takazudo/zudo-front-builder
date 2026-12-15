@@ -104,7 +104,7 @@ impl DefaultOverride {
 }
 
 /// Registration metadata needed by the stylesheet emitter when a rule uses
-/// CSS individual translate properties.
+/// non-inheriting effect variables.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Registration {
     pub name: &'static str,
@@ -142,6 +142,7 @@ pub struct CatalogEntry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogError {
     DuplicateIdentifier(String),
+    ConflictingRegistration(String),
     DuplicateRootKind { root: String, kind: ValueKind },
 }
 
@@ -154,7 +155,16 @@ impl Catalog {
     pub fn new(entries: Vec<CatalogEntry>) -> Result<Self, CatalogError> {
         let mut ids = BTreeSet::new();
         let mut claims = BTreeSet::new();
+        let mut slots = std::collections::BTreeMap::new();
         for entry in &entries {
+            for slot in &entry.registrations {
+                if slots
+                    .insert(slot.name, slot)
+                    .is_some_and(|previous| previous != slot)
+                {
+                    return Err(CatalogError::ConflictingRegistration(slot.name.to_owned()));
+                }
+            }
             if !ids.insert(entry.id.clone()) {
                 return Err(CatalogError::DuplicateIdentifier(entry.id.clone()));
             }
