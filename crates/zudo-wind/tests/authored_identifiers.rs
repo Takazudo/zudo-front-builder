@@ -240,21 +240,21 @@ const FOREIGN: &[&str] = &[
     "from-[15%]",
     // These share a prefix with a catalog root (`inline`, `list`, ...), so
     // the vocabulary must win when the root cannot resolve the suffix.
-    "table-auto",
+    "float-left",
     "order-[2]",
     "fill-[red]",
     "stroke-2",
     "backdrop-blur",
-    "will-change-scroll",
-    "line-clamp-2",
+    "clear-start",
+    "break-before-page",
     "basis-[20px]",
     "stroke-[2px]",
     "backdrop-blur-sm",
-    "will-change-transform",
+    "break-after-avoid",
     "content-[\"\"]",
     "before:content-none",
-    "content-center",
-    "content-between",
+    "break-inside-avoid",
+    "clear-both",
     "container",
 ];
 
@@ -297,57 +297,41 @@ fn foreign_names_warn_by_default_and_error_under_strict_at_class_positions() {
 }
 
 #[test]
-fn align_content_migration_names_have_property_specific_guidance_and_emit_no_css() {
-    for text in [
-        "content-normal",
-        "content-center",
-        "content-start",
-        "content-end",
-        "content-center-safe",
-        "content-end-safe",
-        "content-between",
-        "content-around",
-        "content-evenly",
-        "content-baseline",
-        "content-stretch",
-        "hover:content-center",
+fn align_content_emits_exact_properties_but_pseudo_content_still_has_migration_guidance() {
+    for (text, value) in [
+        ("content-normal", "normal"),
+        ("content-center", "center"),
+        ("content-start", "flex-start"),
+        ("content-end", "flex-end"),
+        ("content-center-safe", "safe center"),
+        ("content-end-safe", "safe flex-end"),
+        ("content-between", "space-between"),
+        ("content-around", "space-around"),
+        ("content-evenly", "space-evenly"),
+        ("content-baseline", "baseline"),
+        ("content-stretch", "stretch"),
+        ("hover:content-center", "center"),
     ] {
         let result = compile_at(text, source(SourcePositionKind::Class), config());
-        assert_eq!(
-            outcome(&result, text),
-            Some((DiagnosticCode::Zw014, Severity::Warning)),
-            "{text}"
-        );
-        assert_eq!(
-            result.diagnostics[0].origin.as_deref(),
-            Some(&source(SourcePositionKind::Class)),
-            "{text}"
-        );
-        assert_eq!(
-            result
-                .rules
-                .iter()
-                .map(|rule| rule.candidate.as_str())
-                .collect::<Vec<_>>(),
-            ["p-2"],
-            "{text} must not generate a rule"
-        );
-        let message = &result.diagnostics[0].message;
-        assert!(
-            message.contains("Author an align-content declaration in CSS"),
-            "{message}"
-        );
-        assert!(!message.contains("::before"), "{message}");
-        assert!(!message.contains("::after"), "{message}");
-
+        assert!(result.diagnostics.is_empty(), "{text}");
+        assert_eq!(result.rules.len(), 2);
+        let rule = result
+            .rules
+            .iter()
+            .find(|rule| rule.candidate == text)
+            .unwrap();
+        assert_eq!(rule.origins, [source(SourcePositionKind::Class)]);
+        assert!(result.rules.iter().any(|rule| rule.candidate == "p-2"));
         let explanation = explain(text, &config());
         assert_eq!(
             explanation.outcome,
-            ExplanationOutcome::ForeignUtility,
+            ExplanationOutcome::ResolvedUtility,
             "{text}"
         );
-        assert!(explanation.declarations.is_empty(), "{text}");
-        assert!(explanation.entry_identifier.is_none(), "{text}");
+        assert!(explanation.entry_identifier.is_some());
+        assert_eq!(explanation.declarations.len(), 1);
+        assert_eq!(explanation.declarations[0].property, "align-content");
+        assert_eq!(explanation.declarations[0].value, value);
     }
 
     for text in ["content-none", "before:content-[\"\"]"] {
@@ -367,7 +351,7 @@ fn align_content_migration_names_have_property_specific_guidance_and_emit_no_css
 }
 
 #[test]
-fn align_content_migration_preserves_origin_strictness_and_authored_reservations() {
+fn content_migration_preserves_origin_strictness_and_authored_reservations() {
     let mut strict = config();
     strict.strict = true;
     for text in [
@@ -375,6 +359,33 @@ fn align_content_migration_preserves_origin_strictness_and_authored_reservations
         "hover:content-center",
         "content-center-safe",
     ] {
+        for result in [
+            compile_at(text, source(SourcePositionKind::Class), strict.clone()),
+            compile_at(text, source(SourcePositionKind::Literal), strict.clone()),
+            compile_at(text, manifest(), config()),
+            safelisted(text, config()),
+        ] {
+            assert!(result.diagnostics.is_empty(), "{text}");
+            assert!(
+                result.rules.iter().any(|rule| rule.candidate == text),
+                "{text}"
+            );
+        }
+    }
+    for text in [
+        "content-none",
+        "hover:content-none",
+        "before:content-[init]",
+    ] {
+        let class = compile_at(text, source(SourcePositionKind::Class), config());
+        assert_eq!(
+            outcome(&class, text),
+            Some((DiagnosticCode::Zw014, Severity::Warning))
+        );
+        assert_eq!(
+            class.diagnostics[0].origin.as_deref(),
+            Some(&source(SourcePositionKind::Class))
+        );
         assert_eq!(
             outcome(
                 &compile_at(text, source(SourcePositionKind::Class), strict.clone()),
@@ -401,7 +412,15 @@ fn align_content_migration_preserves_origin_strictness_and_authored_reservations
             Some((DiagnosticCode::Zw014, Severity::Error)),
             "{text}"
         );
-
+    }
+    for text in [
+        "content-center",
+        "hover:content-center",
+        "content-center-safe",
+        "content-none",
+        "hover:content-none",
+        "before:content-[init]",
+    ] {
         let mut reserved = strict.clone();
         reserved.authored_classes.insert(text.to_owned(), true);
         let result = compile_at(text, source(SourcePositionKind::Class), reserved.clone());
@@ -585,7 +604,7 @@ fn low_confidence_literals_never_become_strict() {
 #[test]
 fn foreign_names_fail_from_manifests_and_safelists_regardless_of_strict() {
     for text in [
-        "line-clamp-2",
+        "clear-left",
         "container",
         "basis-[20px]",
         "bg-linear-to-r",
@@ -642,11 +661,11 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
         "from-[#8B1E1E]",
         "to-[#3A0000]",
         "from-[60%]",
-        "isolate",
-        "isolation-auto",
+        "float-left",
+        "clear-start",
         "float-right",
         "clear-both",
-        "break-keep",
+        "break-inside-avoid",
         "break-before-page",
         "break-after-avoid",
         "break-inside-avoid-column",
@@ -720,7 +739,10 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
         }
     }
     assert_eq!(
-        outcome(&compile_at("isolate", manifest(), config()), "isolate"),
+        outcome(
+            &compile_at("clear-start", manifest(), config()),
+            "clear-start"
+        ),
         Some((DiagnosticCode::Zw014, Severity::Error))
     );
     assert_eq!(

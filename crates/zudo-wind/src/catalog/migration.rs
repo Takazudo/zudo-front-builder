@@ -6,7 +6,7 @@ use crate::{Candidate, TokenCategory, ValidatedTokens};
 
 /// Bump when an entry is added or removed; diagnostics name the version so a
 /// report stays interpretable after the vocabulary changes.
-pub const MIGRATION_VOCABULARY_VERSION: u32 = 7;
+pub const MIGRATION_VOCABULARY_VERSION: u32 = 8;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ForeignValue {
@@ -107,16 +107,6 @@ const FAMILIES: &[ForeignFamily] = &[
         alternative: GRADIENT,
     },
     ForeignFamily {
-        root: "isolate",
-        values: &[Bare],
-        alternative: "an isolation declaration",
-    },
-    ForeignFamily {
-        root: "isolation",
-        values: &[Keyword("auto")],
-        alternative: "an isolation declaration",
-    },
-    ForeignFamily {
         root: "float",
         values: &[
             Keyword("left"),
@@ -138,11 +128,6 @@ const FAMILIES: &[ForeignFamily] = &[
             Keyword("end"),
         ],
         alternative: "a clear declaration",
-    },
-    ForeignFamily {
-        root: "break",
-        values: &[Keyword("keep")],
-        alternative: "a word-break declaration",
     },
     ForeignFamily {
         root: "break-before",
@@ -371,19 +356,9 @@ const FAMILIES: &[ForeignFamily] = &[
         alternative: "border-inline-end width, style or color declarations",
     },
     ForeignFamily {
-        root: "table",
-        values: &[Keyword("auto"), Keyword("fixed")],
-        alternative: "a display or table-layout declaration",
-    },
-    ForeignFamily {
         root: "container",
         values: &[Bare],
         alternative: "width and max-width declarations per breakpoint",
-    },
-    ForeignFamily {
-        root: "line-clamp",
-        values: &[Any],
-        alternative: "overflow, display: -webkit-box and -webkit-line-clamp declarations",
     },
     ForeignFamily {
         root: "order",
@@ -411,33 +386,9 @@ const FAMILIES: &[ForeignFamily] = &[
         alternative: "a backdrop-filter declaration",
     },
     ForeignFamily {
-        root: "will-change",
-        values: &[Any],
-        alternative: "a will-change declaration",
-    },
-    ForeignFamily {
         root: "content",
         values: &[Keyword("none"), Arbitrary],
         alternative: "a content declaration on a ::before or ::after rule",
-    },
-    // Tailwind 4.3.2 registers these exact static names for align-content.
-    // Keep them distinct from pseudo-element `content-none`/`content-[...]`.
-    ForeignFamily {
-        root: "content",
-        values: &[
-            Keyword("normal"),
-            Keyword("center"),
-            Keyword("start"),
-            Keyword("end"),
-            Keyword("center-safe"),
-            Keyword("end-safe"),
-            Keyword("between"),
-            Keyword("around"),
-            Keyword("evenly"),
-            Keyword("baseline"),
-            Keyword("stretch"),
-        ],
-        alternative: "an align-content declaration",
     },
 ];
 
@@ -506,28 +457,13 @@ mod tests {
             ("bg-conic-45", "bg-conic"),
             ("-bg-conic-45", "bg-conic"),
             ("bg-conic-[from_90deg]", "bg-conic"),
-            ("table-auto", "table"),
-            ("table-fixed", "table"),
-            ("line-clamp-2", "line-clamp"),
             ("order-[2]", "order"),
             ("basis-[20px]", "basis"),
             ("fill-[red]", "fill"),
             ("stroke-2", "stroke"),
             ("backdrop-blur-sm", "backdrop-blur"),
-            ("will-change-transform", "will-change"),
             ("content-[\"\"]", "content"),
             ("before:content-none", "content"),
-            ("content-normal", "content"),
-            ("content-center", "content"),
-            ("content-start", "content"),
-            ("content-end", "content"),
-            ("content-center-safe", "content"),
-            ("content-end-safe", "content"),
-            ("content-between", "content"),
-            ("content-around", "content"),
-            ("content-evenly", "content"),
-            ("content-baseline", "content"),
-            ("content-stretch", "content"),
             ("container", "container"),
             ("ms-auto", "ms"),
             ("-me-[3px]", "me"),
@@ -540,12 +476,9 @@ mod tests {
             ("border-s-[3px]", "border-s"),
             ("border-e-accent", "border-e"),
             ("border-e-[red]", "border-e"),
-            ("isolate", "isolate"),
-            ("isolation-auto", "isolation"),
             ("float-right", "float"),
             ("lg:float-start", "float"),
             ("clear-both", "clear"),
-            ("break-keep", "break"),
             ("break-before-page", "break-before"),
             ("break-after-avoid", "break-after"),
             ("break-inside-avoid-column", "break-inside"),
@@ -573,6 +506,32 @@ mod tests {
             ("text-shadow-md", "text-shadow"),
         ] {
             assert_eq!(family(text), Some(root), "{text}");
+        }
+    }
+
+    #[test]
+    fn adopted_native_names_are_outside_the_migration_vocabulary() {
+        for text in [
+            "table-auto",
+            "table-fixed",
+            "line-clamp-2",
+            "will-change-transform",
+            "content-normal",
+            "content-center",
+            "content-start",
+            "content-end",
+            "content-center-safe",
+            "content-end-safe",
+            "content-between",
+            "content-around",
+            "content-evenly",
+            "content-baseline",
+            "content-stretch",
+            "isolate",
+            "isolation-auto",
+            "break-keep",
+        ] {
+            assert_eq!(family(text), None, "{text}");
         }
     }
 

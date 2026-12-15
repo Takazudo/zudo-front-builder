@@ -2333,19 +2333,25 @@ fn css_command_conditional_ring_and_const_aria_fail_with_provenance() {
 
 #[test]
 fn css_command_foreign_names_warn_by_default_and_fail_under_strict() {
-    let source = "export const C = () => <p class=\"line-clamp-2 flex\" />;\n";
+    let source = "export const C = () => <p class=\"float-left flex line-clamp-2\" />;\n";
     let temp = wind_classification_fixture(r#"{"spec":1}"#, source);
     let output = run_wind_classification_css(temp.path());
     assert_success(&output, "foreign utility at a class position, default");
     let combined = combined_output(&output);
     assert!(
-        combined.contains("ZW014") && combined.contains("line-clamp-2"),
+        combined.contains("ZW014") && combined.contains("float-left"),
         "default run must warn:\n{combined}"
     );
     let css = fs::read_to_string(temp.path().join("out.css")).expect("read CSS output");
     assert!(css.contains(".flex"), "{css}");
     assert!(
-        !css.contains("line-clamp"),
+        css.contains(".line-clamp-2")
+            && css.contains("-webkit-line-clamp")
+            && !combined.contains("ZW014 line-clamp-2:"),
+        "{css}\n{combined}"
+    );
+    assert!(
+        !css.contains("float-left"),
         "no CSS for a foreign name:\n{css}"
     );
 
@@ -2356,7 +2362,7 @@ fn css_command_foreign_names_warn_by_default_and_fail_under_strict() {
     assert!(
         stderr
             .lines()
-            .any(|line| line.contains("card.tsx:1:") && line.contains("ZW014 line-clamp-2: ")),
+            .any(|line| line.contains("card.tsx:1:") && line.contains("ZW014 float-left: ")),
         "strict foreign name must keep its location:\n{stderr}"
     );
 }
@@ -2366,7 +2372,7 @@ fn css_command_unrelated_literals_never_become_strict() {
     let temp = wind_classification_fixture(
         r#"{"spec":1,"strict":true}"#,
         concat!(
-            "const unused = \"line-clamp-2 ring-2\";\n",
+            "const unused = \"float-left ring-2\";\n",
             "it(\"renders container contents\", () => {});\n",
             "export const D = () => <div class=\"flex\" />;\n",
         ),

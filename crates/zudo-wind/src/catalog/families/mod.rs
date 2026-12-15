@@ -1,5 +1,9 @@
+mod basic;
+pub(super) use basic::valid_will_change;
 mod alignment;
+mod background;
 mod border;
+pub(super) mod clamp;
 mod color;
 mod effects;
 mod flex_grid;
@@ -32,6 +36,8 @@ pub(super) fn batch_v1() -> Vec<CatalogEntry> {
     z_index::add(&mut entries);
     typography::add(&mut entries);
     color::add(&mut entries);
+    background::add(&mut entries);
+    basic::add(&mut entries);
     border::add(&mut entries);
     effects::add(&mut entries);
     motion::add(&mut entries);

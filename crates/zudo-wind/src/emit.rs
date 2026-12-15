@@ -59,10 +59,13 @@ pub(crate) fn stylesheet(config: &ValidatedWindConfig, rules: &[RuleMetadata]) -
         }
     }
     for registration in registrations.into_values() {
-        let contents = format!(
-            "syntax: \"{}\";\ninherits: {};\ninitial-value: {};\n",
-            registration.syntax, registration.inherits, registration.initial_value
+        let mut contents = format!(
+            "syntax: \"{}\";\ninherits: {};\n",
+            registration.syntax, registration.inherits
         );
+        if registration.syntax != "*" || !registration.initial_value.is_empty() {
+            contents.push_str(&format!("initial-value: {};\n", registration.initial_value));
+        }
         parts.registrations.push_str(&layers::wrap(
             &format!("@property {}", registration.name),
             &contents,

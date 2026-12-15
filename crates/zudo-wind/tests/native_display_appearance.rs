@@ -420,8 +420,47 @@ fn exact_static_roots_do_not_claim_suffixes_or_underscore_names() {
 }
 
 #[test]
-fn retained_table_layout_and_deferred_arbitrary_forms_keep_their_old_dispositions() {
-    for candidate in ["table-auto", "table-fixed"] {
+fn table_layout_is_native_across_origins() {
+    for (candidate, value) in [("table-auto", "auto"), ("table-fixed", "fixed")] {
+        for origin in [
+            source(candidate, SourcePositionKind::Class),
+            source(candidate, SourcePositionKind::Literal),
+            Origin::Safelist {
+                owner: "test".into(),
+                index: 0,
+            },
+            Origin::Manifest {
+                producer: "test".into(),
+                path: "classes.json".into(),
+                index: 0,
+            },
+            Origin::RoleClass {
+                role_key: "className".into(),
+            },
+        ] {
+            for strict in [false, true] {
+                let result = run(
+                    &[candidate],
+                    WindConfig {
+                        strict,
+                        ..WindConfig::default()
+                    },
+                    origin.clone(),
+                );
+                assert!(result.diagnostics.is_empty(), "{candidate}");
+                assert_eq!(
+                    declaration(&result, candidate),
+                    [("table-layout".into(), value.into())]
+                );
+                assert_eq!(result.rules[0].origins, std::slice::from_ref(&origin));
+            }
+        }
+    }
+}
+
+#[test]
+fn retained_foreign_layout_and_deferred_arbitrary_forms_keep_their_old_dispositions() {
+    for candidate in ["float-left", "float-right"] {
         let default = run(
             &[candidate],
             WindConfig::default(),

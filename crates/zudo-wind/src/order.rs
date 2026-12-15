@@ -39,6 +39,13 @@ pub(crate) fn sort_key(
     catalog: &Catalog,
 ) -> SortKey {
     let scope_rank = match rule.conflict_group {
+        // Canonical decimal spellings sort numerically by length then bytes.
+        "line-clamp" => match candidate.utility.named.strip_prefix("line-clamp-") {
+            Some("none") => 12,
+            Some(count) if count.starts_with('[') => 11,
+            Some(count) => count.len() as u16,
+            None => 0,
+        },
         "inset" | "sizing" | "padding" | "margin" | "gap" | "overflow" | "border-width"
         | "border-color" | "radius" | "scroll-margin" => rule.order_rank,
         _ => 0,

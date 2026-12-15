@@ -33,6 +33,22 @@ const NEW_EXACT_STATIC_ROOTS: &[&str] = &[
 
 fn is_new_exact_static_root(root: &str) -> bool {
     NEW_EXACT_STATIC_ROOTS.contains(&root)
+        || root.starts_with("content-")
+        || root.starts_with("touch-")
+        || matches!(
+            root,
+            "isolate"
+                | "isolation-auto"
+                | "table-auto"
+                | "table-fixed"
+                | "caption-top"
+                | "caption-bottom"
+                | "scroll-auto"
+                | "scroll-smooth"
+                | "wrap-normal"
+                | "wrap-break-word"
+                | "break-keep"
+        )
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -564,6 +580,10 @@ fn entry_value(
     candidate: &Candidate,
     tokens: &ValidatedTokens,
 ) -> Result<(String, ValueStatus), ValueError> {
+    if entry.root == "line-clamp" {
+        return super::families::clamp::clamp(suffix)
+            .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
+    }
     if candidate.utility.slash_modifier.is_some() && is_color_entry(entry) {
         let modifier = candidate
             .utility

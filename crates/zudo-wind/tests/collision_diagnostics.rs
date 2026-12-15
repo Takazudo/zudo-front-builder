@@ -130,10 +130,11 @@ fn audit_distinguishes_configuration_from_used_variants_without_counting_extra_r
                 .iter()
                 .filter(|d| d.collision.is_some())
                 .count(),
-            3,
+            4,
             "{:?}",
             report.diagnostics
         );
+        assert!(row("bg-center").collision.as_ref().unwrap().potential);
         let center = row("hover:text-center");
         assert_eq!(center.origin.as_ref().unwrap().line, Some(2));
         let detail = center.collision.as_ref().unwrap();
