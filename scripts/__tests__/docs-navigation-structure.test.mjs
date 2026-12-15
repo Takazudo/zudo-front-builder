@@ -177,7 +177,7 @@ describe("documentation navigation contracts", () => {
       group.members.map((slug) => slug.split("/").at(-1)),
     );
     expect(families.sort()).toEqual(WIND_REFERENCE_FAMILIES.map((family) => family.id).sort());
-    expect(new Set(families).size).toBe(48);
+    expect(new Set(families).size).toBe(60);
     for (const group of WIND_UTILITY_GROUPS) expect(families).not.toContain(group.id);
     expect(WIND_LEARN_SLUGS).toHaveLength(8);
   });

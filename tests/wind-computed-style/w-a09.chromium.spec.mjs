@@ -19,6 +19,7 @@ const CURSOR_KEYWORDS = [
 ];
 
 const ADDED = [
+  ["ring-2", "v1.ring.width"],
   ["wrap-anywhere", "v1.wrap-anywhere"],
   ["decoration-panel", "v1.decoration.color"],
   ["hover:decoration-[#ff0000]", "v1.decoration.color"],
@@ -98,9 +99,13 @@ test("W-A09 reports explain metadata, a clean audit, and deterministic output", 
     );
   }
 
-  for (const candidate of ["ring-2", "animate-spin"]) {
+  for (const [candidate, code] of [
+    ["animate-spin", "ZW006"],
+    ["transform-gpu", "ZW004"],
+    ["transform-cpu", "ZW004"],
+  ]) {
     expect(report.diagnostics).toContainEqual(
-      expect.objectContaining({ candidate, code: "ZW004", severity: "error" }),
+      expect.objectContaining({ candidate, code, severity: "error" }),
     );
     expect(report.rules).not.toContain(candidate);
   }

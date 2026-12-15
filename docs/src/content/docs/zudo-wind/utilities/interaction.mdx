@@ -18,6 +18,20 @@ Adjust the small browser behaviors around native controls: accent color, pointer
 | `select-all` | `user-select: all;` |
 | `appearance-auto` | `appearance: auto;` |
 | `appearance-none` | `appearance: none;` |
+| `touch-pan-x` | `--zw-pan-x: pan-x; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pinch-zoom` | `--zw-pinch-zoom: pinch-zoom; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `md:touch-auto` | `touch-action: auto;` |
+| `touch-pan-y` | `--zw-pan-y: pan-y; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pan-left` | `--zw-pan-x: pan-left; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pan-right` | `--zw-pan-x: pan-right; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pan-up` | `--zw-pan-y: pan-up; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pan-down` | `--zw-pan-y: pan-down; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-manipulation` | `touch-action: manipulation;` |
+| `touch-none` | `touch-action: none;` |
+| `scroll-smooth` | `scroll-behavior: smooth;` |
+| `scroll-auto` | `scroll-behavior: auto;` |
+| `will-change-auto` | `will-change: auto;` |
+| `hover:will-change-[opacity,_transform]` | `will-change: opacity, transform;` |
 
 <Details title={"Example setup"}>
 
@@ -221,9 +235,154 @@ appearance uses exact supported Wind utility classes.
 
 </Details>
 
+### Combine gestures on a small surface
+
+The first surface permits horizontal panning and pinch zoom. At 768px touch-auto restores browser handling. Directional classes restrict how a pan starts. Limit touch-none to a small dedicated surface because it also prevents zoom there.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cdiv class=\"touch-pan-x touch-pinch-zoom md:touch-auto\"\u003etouch-pan-x touch-pinch-zoom md:touch-auto\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-y\"\u003etouch-pan-y\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-left\"\u003etouch-pan-left\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-right\"\u003etouch-pan-right\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-up\"\u003etouch-pan-up\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-down\"\u003etouch-pan-down\u003c/div\u003e\n  \u003cdiv class=\"touch-manipulation\"\u003etouch-manipulation\u003c/div\u003e\n  \u003cdiv class=\"touch-none\"\u003etouch-none\u003c/div\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-pan-x {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-pan-y {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-pinch-zoom {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo div {\n  padding: .5rem;\n  margin: .5rem;\n}\n.touch-pan-left {\n  --zw-pan-x: pan-left;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-right {\n  --zw-pan-x: pan-right;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-x {\n  --zw-pan-x: pan-x;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-down {\n  --zw-pan-y: pan-down;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-up {\n  --zw-pan-y: pan-up;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-y {\n  --zw-pan-y: pan-y;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pinch-zoom {\n  --zw-pinch-zoom: pinch-zoom;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-manipulation {\n  touch-action: manipulation;\n}\n.touch-none {\n  touch-action: none;\n}\n@media (min-width: 768px) {\n  .md\\:touch-auto {\n    touch-action: auto;\n  }\n}\n"} title={"Combine gestures on a small surface"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {
+      "md": {
+        "minWidthPx": 768
+      }
+    },
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "md:touch-auto",
+        "touch-manipulation",
+        "touch-none",
+        "touch-pan-down",
+        "touch-pan-left",
+        "touch-pan-right",
+        "touch-pan-up",
+        "touch-pan-x",
+        "touch-pan-y",
+        "touch-pinch-zoom"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo div { padding: 0.5rem; margin: 0.5rem; }
+```
+
+</Details>
+
+### Compare fragment navigation
+
+Follow each link to compare smooth scrolling with the browser default. User preferences can affect the animation.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"scroll-smooth\"\u003e\u003ca href=\"#smooth\"\u003eJump · smooth\u003c/a\u003e\u003cp\u003eEarlier content\u003c/p\u003e\u003cdiv id=\"smooth\"\u003eDestination\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"scroll-auto\"\u003e\u003ca href=\"#auto\"\u003eJump · auto\u003c/a\u003e\u003cp\u003eEarlier content\u003c/p\u003e\u003cdiv id=\"auto\"\u003eDestination\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 6rem;\n  overflow: auto;\n  margin: .75rem;\n}\n\n.wind-demo p {\n  height: 16rem;\n}\n.scroll-auto {\n  scroll-behavior: auto;\n}\n.scroll-smooth {\n  scroll-behavior: smooth;\n}\n"} head={"\u003cbase href=\"about:srcdoc\"\u003e"} title={"Compare fragment navigation"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "scroll-auto",
+        "scroll-smooth"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 6rem; overflow: auto; margin: 0.75rem; }
+.wind-demo p { height: 16rem; }
+```
+
+</Details>
+
+### Prepare for a short transition
+
+Hover over the button before pressing it. will-change gives the browser a hint about the upcoming transform and opacity changes. Return to auto outside the interaction to release resources.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cbutton type=\"button\" class=\"will-change-auto hover:will-change-[opacity,_transform]\"\u003ePress and hold\u003c/button\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo button {\n  transition: transform .15s, opacity .15s;\n  padding: .8rem;\n}\n\n.wind-demo button:active {\n  transform: translateY(2px);\n  opacity: .75;\n}\n.will-change-auto {\n  will-change: auto;\n}\n@media (hover: hover) {\n  .hover\\:will-change-\\[opacity\\,_transform\\]:hover {\n    will-change: opacity, transform;\n  }\n}\n"} title={"Prepare for a short transition"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "hover:will-change-[opacity,_transform]",
+        "will-change-auto"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo button { transition: transform 150ms, opacity 150ms; padding: 0.8rem; }
+.wind-demo button:active { transform: translateY(2px); opacity: 0.75; }
+```
+
+</Details>
+
 ## Custom and named values
 
-The accent utility accepts a configured colors token such as accent-brand, the fixed values transparent and current, or a valid arbitrary color. Cursor, pointer-events, resize, and select use finite catalog keywords; they have no inherited named theme values. pointer-events-none on the decorative search glyph lets the pointer reach the underlying input. Use disabled on an actually unavailable button as well as a not-allowed cursor. Appearance has exactly appearance-auto and appearance-none, setting the matching appearance value; there are no suffixes, arbitrary values, tokens, negatives, or slash forms. Removing native appearance requires authored styling that keeps controls recognizable and focus visible.
+The accent utility accepts a configured colors token such as accent-brand, the fixed values transparent and current, or a valid arbitrary color. Cursor, pointer-events, resize, and select use finite catalog keywords; they have no inherited named theme values. pointer-events-none on the decorative search glyph lets the pointer reach the underlying input. Use disabled on an actually unavailable button as well as a not-allowed cursor. Appearance has exactly appearance-auto and appearance-none, setting the matching appearance value; there are no suffixes, arbitrary values, tokens, negatives, or slash forms. Removing native appearance requires authored styling that keeps controls recognizable and focus visible. will-change-scroll maps to scroll-position. Other hints include contents, transform and a bracketed comma-separated list.
 
 **Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
 
@@ -509,5 +668,471 @@ The accent utility accepts a configured colors token such as accent-brand, the f
 | Example class | Expected declarations |
 | --- | --- |
 | `select-none` | `user-select: none` |
+
+## will-change
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.will-change` |
+| Class pattern | `will-change-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"will-change","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `will-change` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"scroll"` | `"scroll-position"` |
+| `keyword` | `"contents"` | `"contents"` |
+| `keyword` | `"transform"` | `"transform"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `will-change` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `will-change-scroll` | `will-change: scroll-position` |
+
+## touch-pan-left
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-pan-left` |
+| Class pattern | `touch-pan-left` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-pan-x`, `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-left"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-pan-x` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-pan-left` | `--zw-pan-x: pan-left`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-right
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-pan-right` |
+| Class pattern | `touch-pan-right` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-pan-x`, `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-right"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-pan-x` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-pan-right` | `--zw-pan-x: pan-right`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-x
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-pan-x` |
+| Class pattern | `touch-pan-x` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-pan-x`, `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-x"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-pan-x` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-pan-x` | `--zw-pan-x: pan-x`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-down
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-pan-down` |
+| Class pattern | `touch-pan-down` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-pan-y`, `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-down"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-pan-y` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-pan-down` | `--zw-pan-y: pan-down`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-up
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-pan-up` |
+| Class pattern | `touch-pan-up` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-pan-y`, `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-up"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-pan-y` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-pan-up` | `--zw-pan-y: pan-up`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-y
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-pan-y` |
+| Class pattern | `touch-pan-y` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-pan-y`, `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-y"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-pan-y` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-pan-y` | `--zw-pan-y: pan-y`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pinch-zoom
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-pinch-zoom` |
+| Class pattern | `touch-pinch-zoom` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `3` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-pinch-zoom`, `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"pinch-zoom"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-pinch-zoom` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-pinch-zoom` | `--zw-pinch-zoom: pinch-zoom`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## scroll-auto
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-auto` |
+| Class pattern | `scroll-auto` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-behavior` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"auto"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-behavior` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-auto` | `scroll-behavior: auto` |
+
+## scroll-smooth
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-smooth` |
+| Class pattern | `scroll-smooth` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-behavior` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"smooth"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-behavior` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-smooth` | `scroll-behavior: smooth` |
+
+## touch-auto
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-auto` |
+| Class pattern | `touch-auto` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"auto"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `touch-action` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-auto` | `touch-action: auto` |
+
+## touch-manipulation
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-manipulation` |
+| Class pattern | `touch-manipulation` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"manipulation"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `touch-action` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-manipulation` | `touch-action: manipulation` |
+
+## touch-none
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.touch-none` |
+| Class pattern | `touch-none` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `interaction` (`40`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `touch-action` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"none"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `touch-action` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `touch-none` | `touch-action: none` |
 
 </Details>

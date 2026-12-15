@@ -6,5 +6,5 @@
   "breakpoints": {
     "md": 768
   },
-  "explicitCandidates": ["ring-2", "animate-spin"]
+  "explicitCandidates": ["ring-2", "animate-spin", "transform-gpu", "transform-cpu"]
 }

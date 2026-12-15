@@ -1,0 +1,54 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-color-brand: #2563eb;
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo div {
+  background: #dfedf9;
+  outline: 1px solid #7592aa;
+}
+
+.wind-demo section {
+  display: flex;
+  background: #f7f9fc;
+  padding: .5rem;
+  margin: .5rem;
+}
+
+.wind-demo-vertical {
+  writing-mode: vertical-rl;
+  height: 9rem;
+}
+
+.wind-demo div {
+  min-inline-size: 4rem;
+}
+.border-4 {
+  border-top-width: 4px;
+  border-top-style: solid;
+  border-right-width: 4px;
+  border-right-style: solid;
+  border-bottom-width: 4px;
+  border-bottom-style: solid;
+  border-left-width: 4px;
+  border-left-style: solid;
+}
+.border-be-current {
+  border-block-end-color: currentColor;
+}
+.border-bs-\[\#db2777\] {
+  border-block-start-color: #db2777;
+}
+.border-e-brand\/50 {
+  border-inline-end-color: color-mix(in oklab, var(--zw-color-brand) 50%, transparent);
+}
+.border-s-brand {
+  border-inline-start-color: var(--zw-color-brand);
+}

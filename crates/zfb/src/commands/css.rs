@@ -165,7 +165,7 @@ fn compile_with(options: CssCompileOptions, emitter: &dyn Emitter) -> Result<Css
             &explicit_sources,
         )?;
         warnings.extend(source_warnings);
-        let indexed = index_standalone_wind_sources(&plan)?;
+        let indexed = index_standalone_wind_sources(&plan, &config)?;
         let engine = WindEngine::new(wind_config, indexed.candidates, authored)
             .with_diagnostics(indexed.diagnostics)
             .with_origins(indexed.origins);

@@ -338,6 +338,14 @@ impl Collector<'_> {
 /// grammar cannot use, while keeping CSS values inside balanced arbitrary forms.
 /// Structural validation above handles malformed delimiters separately.
 fn literal_token_shape(token: &str) -> bool {
+    let utility = token
+        .rsplit(':')
+        .next()
+        .unwrap_or(token)
+        .split('/')
+        .next()
+        .unwrap_or(token);
+    let special = crate::candidate::special_name(utility);
     let mut depth = 0;
     let mut quote = None;
     let mut escaped = false;
@@ -363,6 +371,7 @@ fn literal_token_shape(token: &str) -> bool {
         match ch {
             '[' | '(' => depth += 1,
             ']' | ')' => depth -= 1,
+            '@' | '%' if special => {}
             '=' | '\'' | '"' | ',' | '+' | '*' | '@' | '%' | '#' if depth == 0 => return false,
             _ => {}
         }

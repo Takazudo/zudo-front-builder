@@ -52,6 +52,29 @@
           }
         }
       }
+    },
+    {
+      "id": "logical-edges",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section dir=\"ltr\"><div class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\">LTR</div></section>\n  <section dir=\"rtl\"><div class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\">RTL</div></section>\n  <section class=\"wind-demo-vertical\"><div class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\">Vertical</div></section>\n</div>",
+      "utilities": [
+        "border-4",
+        "border-be-current",
+        "border-bs-[#db2777]",
+        "border-e-brand/50",
+        "border-s-brand"
+      ],
+      "authoredClasses": ["wind-demo", "wind-demo-vertical"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }\n.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }\n.wind-demo div { min-inline-size: 4rem; }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "colors": {
+              "brand": "#2563eb"
+            }
+          }
+        }
+      }
     }
   ]
 }

@@ -245,6 +245,10 @@ fn token_category_name(category: &TokenCategory) -> &'static str {
         TokenCategory::Shadow => "shadows",
         TokenCategory::ZIndex => "zIndices",
         TokenCategory::Easing => "easings",
+        TokenCategory::Animation => "animations",
+        TokenCategory::Blur => "blurs",
+        TokenCategory::DropShadow => "dropShadows",
+        TokenCategory::Keyframe => "keyframes",
     }
 }
 

@@ -14,7 +14,7 @@ const yamlString = (value) => {
 };
 // Complete reviewed upstream-plus-Wind rows, including unmapped registrations.
 export const REVIEWED_INVENTORY_DIGEST =
-  "fa8966e857fb2b12f2f1382621106d050a0f05cbd29f47d56976eb9670aac80f";
+  "18dd817f1eaf22164b6423a9638db0322001ca5af2934a2d6479a24e76b623f1";
 const code = (value) => {
   const content = String(value);
   const ticks = "`".repeat(
@@ -157,13 +157,20 @@ function localizedNote(value, locale, field) {
     return "状態は Wind の is_state 許可リストに含まれる必要があります。複合ネストと順序は未検証です。";
   if (value === "No configuration established for this row.")
     return "この行の設定要件は未確定です。";
-  if (value === "Pattern domain requires case-specific source review; no default token guarantee.")
-    return "パターンの範囲には個別のソース確認が必要です。既定トークンの保証はありません。";
-  const theme = value.match(
-    /^Upstream theme keys: (.*); Wind named tokens use var\(--zw-\.\.\.\) in zw-tokens; numeric spacingUnit is optional where relevant\.$/,
+  const pattern = value.match(
+    /^(?:Upstream theme keys: (.+?)|Pattern domain requires case-specific source review)\. (?:Configure Wind (.+?) for named tokens in zw-tokens\. No default theme\.|No default token guarantee\.)( Numeric spacingUnit is optional where applicable\.)?$/,
   );
-  if (theme)
-    return `上流のテーマキー: ${theme[1]}。Wind の名前付きトークンは zw-tokens 内の var(--zw-...) を使います。該当する場合、数値 spacingUnit は任意です。`;
+  if (pattern) {
+    const domain = pattern[1]
+      ? `上流のテーマキーは ${pattern[1]} です。`
+      : "パターンの範囲には個別のソース確認が必要です。";
+    const tokens = pattern[2]
+      ? `zw-tokens の名前付きトークンは Wind の ${pattern[2]} に設定します。既定のテーマはありません。`
+      : "既定のトークンがあるとは限りません。";
+    return (
+      domain + tokens + (pattern[3] ? "数値指定に対応する場合は spacingUnit を設定できます。" : "")
+    );
+  }
   if (value.startsWith("Wind supported subset:") || value.startsWith("Wind supports "))
     return japaneseSubset(value, field);
   const axes = value.match(
@@ -246,8 +253,9 @@ function localizedNote(value, locale, field) {
 // Compiler sources, the utility catalog, and the reviewed support pin are
 // unchanged. The closure digest moves because it hashes every file under
 // crates/zudo-wind, including that fixture. File count stays 100.
+// Wind revision 15 at c1df62a includes 125 reviewed files.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "5923c0adf90f4d7e7913ac35e2831daa8ad5cf10d7c18b81101bc2b2fc609b68";
+  "43b5ae8db249ff7fe80960b05578238f9675d4c061dcf63afe25062a1f17cd0c";
 export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
   if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
   const paths = [];
@@ -270,7 +278,7 @@ export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIN
       .update(readFileSync(join(root, path)))
       .update("\0");
   }
-  if (paths.length !== 100 || digest.digest("hex") !== expectedDigest)
+  if (paths.length !== 125 || digest.digest("hex") !== expectedDigest)
     throw Error(`Wind source differs from reviewed support pin ${pin}`);
 }
 
@@ -355,7 +363,13 @@ export function renderCompatibilityPages(inventory, catalog, profile, locale, fa
     `${t.published}: ${t.notPublished}. ${t.verification}: ${code("source-inspected")}. ${locale === "ja" ? "この表にブラウザー検証の結果は含まれません。現在の受け入れ済み参照は" : "This table does not carry browser verification results. See the current accepted reference in"} [${locale === "ja" ? "正式な状態記録" : "the canonical status record"}](https://github.com/Takazudo/zudo-front-builder/blob/main/tests/wind-compatibility/reference/accepted.json)${locale === "ja" ? "を確認してください。" : "."}`,
   ];
   const profileExamples = [...new Set(data.profileCases.map((item) => item.upstreamCandidate))];
-  const missingExamples = ["line-clamp-2", "ring-2", "container"];
+  const implementedExamples = ["line-clamp-2", "ring-2", "container"];
+  for (const candidate of implementedExamples) {
+    const name = candidate.replace(/-\d+$/, "");
+    if (!data.rows.some((row) => row.upstream.name === name && row.windMapping))
+      throw Error(`Implemented example ${candidate} has no Wind mapping`);
+  }
+  const missingExamples = ["float-left", "clear-both", "snap-center"];
   for (const candidate of missingExamples) {
     const name = candidate.replace(/-\d+$/, "");
     if (!data.rows.some((row) => row.upstream.name === name && row.windMapping === null))
@@ -381,6 +395,8 @@ export function renderCompatibilityPages(inventory, catalog, profile, locale, fa
       `## ${locale === "ja" ? "検索例" : "Class lookup examples"}`,
       "",
       `${locale === "ja" ? "プロファイル内の候補" : "Profile candidates"}: ${profileExamples.map(code).join(", ")}.`,
+      "",
+      `${locale === "ja" ? "実装済みの例" : "Implemented examples"}: ${implementedExamples.map(code).join(", ")}.`,
       "",
       `${locale === "ja" ? "未対応の基部の例" : "Examples with unmapped roots"}: ${missingExamples.map(code).join(", ")}. ${locale === "ja" ? "これは上流の基部登録の例で、任意の接尾辞が動作するという主張ではありません。" : "These illustrate upstream root registrations; they do not claim that every suffix works."}`,
       "",

@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "family": "scale",
+  "lookup": [
+    {
+      "entry": "v1.scale",
+      "candidate": "scale-105",
+      "example": "axis-controls"
+    },
+    {
+      "entry": "v1.scale-x",
+      "candidate": "scale-x-95",
+      "example": "axis-controls"
+    },
+    {
+      "entry": "v1.scale-y",
+      "candidate": "scale-y-95",
+      "example": "axis-controls"
+    },
+    {
+      "entry": "v1.scale-z",
+      "candidate": "scale-z-95",
+      "example": "depth-and-ratio"
+    },
+    {
+      "entry": "v1.scale-3d",
+      "candidate": "scale-3d",
+      "example": "depth-and-ratio"
+    },
+    {
+      "entry": "v1.scale.arbitrary",
+      "candidate": "scale-[1.25_0.5]",
+      "example": "depth-and-ratio"
+    },
+    {
+      "entry": "v1.scale-none",
+      "candidate": "focus:scale-none",
+      "example": "axis-controls"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Resize a badge or mirror a symbol while preserving its place in the layout. The origin controls which point stays fixed.",
+      "setup": "With no scale tokens, scale-105 means 105% of the original size. Tab to the buttons to compare their focus states.",
+      "customValues": "Use scale-x-N, scale-y-N and scale-z-N for individual percentages. A leading minus mirrors that axis. Write a whole scale in brackets, separating axis values with underscores. scale-none resets scale and leaves translate and rotate intact.",
+      "examples": [
+        {
+          "id": "axis-controls",
+          "title": "Compare width and height",
+          "description": "The first button grows in both directions. The second shrinks along two independent axes. Focus restores its original size. The third reflects the arrow horizontally."
+        },
+        {
+          "id": "depth-and-ratio",
+          "title": "Use depth and a custom ratio",
+          "description": "The first button uses a tilted surface so the depth axis has a visible effect. scale-3d reads all three axes. The second uses a single pair of factors for width and height."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "配置はそのままで、バッジの大きさを変えたり記号を反転したりできます。変形の基準点は動きません。",
+      "setup": "scale-105 は元の大きさの 105% です。token の設定は不要です。Tab キーで各ボタンにフォーカスを移して比較できます。",
+      "customValues": "scale-x-N、scale-y-N、scale-z-N では軸ごとに割合を指定します。先頭にマイナスを付けるとその軸で反転します。複数の値は角括弧内でアンダースコアで区切ります。scale-none は translate と rotate を残して scale だけを解除します。",
+      "examples": [
+        {
+          "id": "axis-controls",
+          "title": "幅と高さを比べる",
+          "description": "左から順に、縦横の拡大、軸ごとの縮小、矢印の左右反転を示します。2 番目のボタンにフォーカスすると元の大きさに戻ります。"
+        },
+        {
+          "id": "depth-and-ratio",
+          "title": "奥行きと縦横比を指定する",
+          "description": "最初のボタンでは奥行きの変化が見えるように面を傾けています。scale-3d は 3 軸の値を参照します。次のボタンは幅と高さの倍率をまとめて指定します。"
+        }
+      ]
+    }
+  }
+}

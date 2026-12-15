@@ -5,6 +5,10 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
         ("border", 0, vec!["top", "right", "bottom", "left"]),
         ("border-x", 1, vec!["left", "right"]),
         ("border-y", 1, vec!["top", "bottom"]),
+        ("border-s", 2, vec!["inline-start"]),
+        ("border-e", 2, vec!["inline-end"]),
+        ("border-bs", 2, vec!["block-start"]),
+        ("border-be", 2, vec!["block-end"]),
         ("border-t", 2, vec!["top"]),
         ("border-r", 2, vec!["right"]),
         ("border-b", 2, vec!["bottom"]),
@@ -13,18 +17,7 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
     for (root, rank, sides) in &border_roots {
         let mut templates = Vec::new();
         for side in sides {
-            let width = match *side {
-                "top" => "border-top-width",
-                "right" => "border-right-width",
-                "bottom" => "border-bottom-width",
-                _ => "border-left-width",
-            };
-            let style = match *side {
-                "top" => "border-top-style",
-                "right" => "border-right-style",
-                "bottom" => "border-bottom-style",
-                _ => "border-left-style",
-            };
+            let (width, style, _) = border_side(side);
             templates.push(resolved(width));
             templates.push(fixed(style, "solid"));
         }
@@ -70,15 +63,12 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
             })
             .collect::<Vec<_>>();
         set_templates(&mut width, &templates, &expected);
-        width.default_overrides = sides
+        width.default_overrides = templates
             .iter()
-            .map(|side| DefaultOverride {
-                property: match *side {
-                    "top" => "border-top-style",
-                    "right" => "border-right-style",
-                    "bottom" => "border-bottom-style",
-                    _ => "border-left-style",
-                },
+            .skip(1)
+            .step_by(2)
+            .map(|template| DefaultOverride {
+                property: template.property,
                 overriding_entry_id: "v1.border.style",
             })
             .collect();
@@ -86,12 +76,7 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
 
         let properties = sides
             .iter()
-            .map(|side| match *side {
-                "top" => "border-top-color",
-                "right" => "border-right-color",
-                "bottom" => "border-bottom-color",
-                _ => "border-left-color",
-            })
+            .map(|side| border_side(side).2)
             .collect::<Vec<_>>();
         let mut color = entry(
             root,
@@ -410,5 +395,47 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
         );
         set_id(&mut style, &format!("v1.outline.style.{value}"));
         entries.push(style);
+    }
+}
+
+fn border_side(side: &str) -> (&'static str, &'static str, &'static str) {
+    match side {
+        "top" => ("border-top-width", "border-top-style", "border-top-color"),
+        "right" => (
+            "border-right-width",
+            "border-right-style",
+            "border-right-color",
+        ),
+        "bottom" => (
+            "border-bottom-width",
+            "border-bottom-style",
+            "border-bottom-color",
+        ),
+        "left" => (
+            "border-left-width",
+            "border-left-style",
+            "border-left-color",
+        ),
+        "inline-start" => (
+            "border-inline-start-width",
+            "border-inline-start-style",
+            "border-inline-start-color",
+        ),
+        "inline-end" => (
+            "border-inline-end-width",
+            "border-inline-end-style",
+            "border-inline-end-color",
+        ),
+        "block-start" => (
+            "border-block-start-width",
+            "border-block-start-style",
+            "border-block-start-color",
+        ),
+        "block-end" => (
+            "border-block-end-width",
+            "border-block-end-style",
+            "border-block-end-color",
+        ),
+        _ => unreachable!("border sides are listed above"),
     }
 }

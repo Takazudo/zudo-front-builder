@@ -1,0 +1,120 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-color-accent: #db2777;
+    --zw-color-brand: #2563eb;
+    --zw-color-sun: #fbbf24;
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-gradient-append {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-gradient-from {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-gradient-from-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-gradient-middle {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-gradient-stops {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-gradient-to {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-gradient-to-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-gradient-via {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-gradient-via-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+.bg-conic {
+  background-image: conic-gradient(in oklab, var(--zw-gradient-stops));
+}
+.bg-radial {
+  background-image: radial-gradient(in oklab, var(--zw-gradient-stops));
+}
+.bg-radial-\[at_30\%_30\%\] {
+  background-image: radial-gradient(at 30% 30%, var(--zw-gradient-stops));
+}
+.from-brand {
+  --zw-gradient-from: var(--zw-color-brand);
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}
+.from-brand\/75 {
+  --zw-gradient-from: color-mix(in oklab, var(--zw-color-brand) 75%, transparent);
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}
+.from-sun {
+  --zw-gradient-from: var(--zw-color-sun);
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}
+.to-accent {
+  --zw-gradient-to: var(--zw-color-accent);
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}
+.to-brand {
+  --zw-gradient-to: var(--zw-color-brand);
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}
+.to-transparent {
+  --zw-gradient-to: transparent;
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}
+.via-accent {
+  --zw-gradient-via: var(--zw-color-accent);
+  --zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),;
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}

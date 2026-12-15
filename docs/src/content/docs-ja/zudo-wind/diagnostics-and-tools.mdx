@@ -30,7 +30,7 @@ wind: {
 {/* wind-preview: guide-diagnostics-and-tools/source-warning "strict でないソースクラス: 警告" */}
 
 ```html
-<p class="line-clamp-2">Two-line label</p>
+<p class="float-left">Floating label</p>
 ```
 
 期待される診断: `ZW014 (warning)`
@@ -69,7 +69,7 @@ wind: {
 {/* wind-preview: guide-diagnostics-and-tools/source-strict "strict なソースクラス: エラー" */}
 
 ```html
-<p class="line-clamp-2">Two-line label</p>
+<p class="float-left">Floating label</p>
 ```
 
 期待される診断: `ZW014 (error)`
@@ -184,9 +184,11 @@ wind: {
 | ZW011 | 走査対象のソースが UTF-8 ではありません。警告を出してファイルをスキップし、以前の寄与を削除します。 |
 | ZW012 | 動的な候補の組み立て。監査専用情報で、ユーティリティは推測されません。 |
 | ZW013 | 1 つのクラスリストリテラル内のプロパティ競合。決定的な勝者を示す監査専用情報です。 |
-| ZW014 | `line-clamp-2` や `container` など、バージョン付きの移行語彙にある未対応の外部ユーティリティ。CSS は生成しません。クラス位置では警告、`wind.strict: true` ではそこでエラー、ほかのリテラルでは監査専用情報、セーフリストとマニフェストではエラーです。 |
+| ZW014 | `float-left` や `clear-both` など、バージョン付きの移行語彙にある未対応の外部ユーティリティ。CSS は生成しません。クラス位置では警告、`wind.strict: true` ではそこでエラー、ほかのリテラルでは監査専用情報、セーフリストとマニフェストではエラーです。 |
 | ZW015 | ホストのトークン値が異なるプリセット値を置き換えた場合の監査専用情報です。ビルドは診断を出しません。設定キーのパスと変更前後の値で出所を特定できます。 |
 | ZW016 | `zfb wind audit` が報告する監査専用情報です。Tailwind のデフォルトテーマ変数をフォールバックのない `var()` で参照し、走査したスタイルシートのどこにも宣言がない場合に報告します。`wind.strict: true` では警告です。このヒューリスティックの対象はエントリースタイルシートと発見された import 先だけで、CSS Modules、リンクされたスタイルシート、インラインスタイル、解決できなかった import は対象外です。走査対象のどこかに宣言があれば指摘を抑止し、`wind: false` では ZW016 を報告しません。`zfb css` と `build` からは出力されません。 |
+| ZW017 | 複数の解釈が有効です。該当する宣言をすべて出力します。 |
+| ZW018 | 候補に複数のトークンが一致します。ユーティリティごとの優先順位で 1 つを選び、採用しなかったトークンを報告します。 |
 
 診断レコードには、利用可能な候補、重大度、コード、発生元、メッセージ、任意の提案と拒否 ID が残ります。発生元は種類ごとに構造化されます。
 
@@ -223,19 +225,41 @@ ZW013 は同じバリアント区分でカタログが暗黙のデフォルト�
 
 `wind explain --json` の `tokenResolutions[*].hostOverride` は、変更されたプリセットの結合に限り `presetIndex`、`previousValue`、`finalValue` を含みます。`wind audit --json` は ZW015 を標準診断オブジェクトとして出力し、`severity: "auditInfo"`、カテゴリと名前の候補、設定キーの出所、変更前後の値をメッセージに含みます。両 CLI の `schemaVersion: 1` は変わりません。
 
+## トークン名の衝突を調べる
+
+`wind.tokens` に次の値を設定した場合を考えます。
+
+~~~json
+{
+  "colors": { "cover": "red", "body": "purple" },
+  "fontSizes": { "body": { "size": "1rem" } }
+}
+~~~
+
+`bg-cover` では `background-size: cover` と `background-color: var(--zw-color-cover)` の両方が出力されます（ZW017）。色だけを指定するには `colors.cover` を `colors.hero` に変更し、`bg-hero` を使います。`text-body` では色が優先され、`fontSizes.body` は使われません（ZW018）。サイズのキーを `copy` に変更すると、`text-copy` でサイズだけを指定できます。
+
+同じ候補を複数箇所で使っても、ビルドごとに使用中の衝突 1 件につき警告は 1 回です。`wind.strict: true` でも、この 2 種類の警告でビルドは失敗しません。ファイル名、行、列や、safelist、manifest、role class の所有者を確認してください。
+
+~~~sh
+zfb wind explain bg-cover --json
+zfb wind explain text-body --json
+zfb wind audit --plan build --json --fail-on warning
+zfb build --warnings-json warnings.json
+~~~
+
+explain では `explanations[].diagnostics[]`、audit では `report.diagnostics[]`、ビルドのレポートでは `diagnostics[]` を確認します。schema version 1 に任意の `collision` オブジェクトが追加されました。その中の `applied` と `ignored` が採用結果を示します。audit は未使用の名前（`potential: true`）も調べ、取得できる場合は `usageCount` と `locations` を出力します。CI で警告も失敗とするには `--fail-on warning` を指定します。失敗時も audit は標準出力に JSON、標準エラー出力に失敗の概要を書きます。
+
 ## 移行時の警告と strict モード
 
-zudo-wind は Tailwind の全ユーティリティを実装しているわけではありません。限定されたバージョン付きの移行語彙は、`container`、`line-clamp-*`、`table-auto`／`table-fixed`、任意値の `order-*`、未対応の `basis-*`、任意値の `fill-*`／`stroke-*` と数値の stroke 幅、`backdrop-blur-*`、`will-change-*`、`content-*` などを ZW014 として報告します。診断は代わりに手書きすべき宣言を示し、推測した CSS は出力しません。現在のカタログには 21 個の固定 display クラス、`appearance-auto`／`appearance-none`、`not-sr-only` と限定された order／basis／SVG 形式が実装されています。[ユーティリティ文法](./utility-grammar.mdx)で正確な範囲を確認してください。`table-wrapper` や `order-summary` のように外部ユーティリティに似ているだけの名前は通常のクラスです。
+移行語彙にある `float-left`、`clear-both`、`order-[2]`、`basis-[20px]` は ZW014 の対象です。必要な宣言を手書きの CSS に追加し、そのクラスを残す場合は `wind.authoredClasses` に完全な名前を登録します。
 
-移行語彙 v4 は論理方向の `ms-*`／`me-*`、`ps-*`／`pe-*`、`start-*`／`end-*`、`border-s`／`border-e`（有効な任意値の接尾辞を含む）、isolation、float/clear、break/word-break、transform origin、filter/backdrop-filter、text-shadow も認識します。対応する論理方向の margin、padding、inset、border などの CSS を自作してください。合成 CSS は生成しません。設定済みトークンが実際に解決する場合はそちらが優先です。`border-s-[3px]` と `border-e-[red]` は ZW014、`ml-zzz-[3px]` のような未知の余分な接尾辞は ZW005 です。
-
-v4 のグラデーション語彙には、v3 の `bg-gradient-to-*`、`bg-linear-to-*` と整数角度の `bg-linear-*`、`bg-radial` と `bg-radial-[<value>]`、`bg-conic` と整数角度の `bg-conic-*`、および宣言済み color token、`current`、`transparent`、角括弧で囲んだ任意の color または position を stop 値に使う `from-*`／`via-*`／`to-*` が含まれます。CSS は生成されません。`background-image` を自作し、完全なクラス名を `wind.authoredClasses` に登録してください。角括弧なしの `from-10%`、`via-30%`、`to-90%` は現在 candidate parser が拒否し、`from-[60%]` は ZW014 に到達します。
+従来の `bg-gradient-to-r` は引き続き ZW014 の対象です。`bg-linear-to-r from-current to-transparent` のように方向と色を指定してください。`line-clamp-2`、`ring-2`、`table-fixed`、`container` は現在 CSS を生成します。
 
 ZW014 は既定では警告なので、移行中のプロジェクトはビルドを続けつつ、スタイルを失ったクラスを把握できます。クラス位置でエラーにするには `wind.strict: true` を設定します。strict モードでも確信度の低いリテラルは昇格しません。クラス属性に届かない定数やテストのタイトルにある適格な完全候補は監査専用情報のままです。URL だけのリテラルは読み飛ばします。手書きの CSS がスタイルを付けているために名前を残す場合は、完全な表記を `wind.authoredClasses` に予約してください。
 
 `zfb wind explain` は、このような名前を `unsupported foreign utility` の結果として報告します。
 
-公開 Rust の移行分類関数は `foreign_family(candidate, tokens)` です。検証済みトークンを渡すことで、設定済みユーティリティを ZW014 より優先できます。Rust カタログのメタデータには、ZW013 の暗黙デフォルト例外を示す `DefaultOverride` と `CatalogEntry.default_overrides` もあります。現在の言語は spec 1 revision 14、カタログは 219 項目です。シリアライズされた CLI スキーマのバージョンは 1 であり、言語リビジョンや npm パッケージのバージョンとは別です。
+公開 Rust の移行分類関数は `foreign_family(candidate, tokens)` です。検証済みトークンを渡すことで、設定済みユーティリティを ZW014 より優先できます。Rust カタログのメタデータには、ZW013 の暗黙デフォルト例外を示す `DefaultOverride` と `CatalogEntry.default_overrides` もあります。現在の言語は spec 1 revision 15 です。シリアライズされた CLI スキーマのバージョンは 1 であり、言語リビジョンや npm パッケージのバージョンとは別です。
 
 ## explain と audit
 
@@ -261,7 +285,7 @@ ZW014 は既定では警告なので、移行中のプロジェクトはビル�
 
 ## 生成物の識別子
 
-生成されるリセット、トークン、登録、ユーティリティルールは、すべて仮想ソース `zudo-wind://spec/1` を使います。ソースレコードは言語バージョン 1、リビジョン 14 を示します。v1 は生成ソースマップを作らず、行番号の対応も保証しません。代わりに、候補からソースへの位置情報をルールのメタデータと診断に保持します。
+生成されるリセット、トークン、登録、ユーティリティルールは、すべて仮想ソース `zudo-wind://spec/1` を使います。ソースレコードは言語バージョン 1、リビジョン 15 を示します。v1 は生成ソースマップを作らず、行番号の対応も保証しません。代わりに、候補からソースへの位置情報をルールのメタデータと診断に保持します。
 
 ## 関連項目
 

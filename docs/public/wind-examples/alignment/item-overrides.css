@@ -1,0 +1,53 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo div {
+  background: #dfedf9;
+  outline: 1px solid #7592aa;
+}
+
+.wind-demo section {
+  min-height: 7rem;
+  border: 1px dashed #7592aa;
+}
+.grid {
+  display: grid;
+}
+.grid-cols-2 {
+  grid-template-columns: repeat(2,minmax(0,1fr));
+}
+.place-content-baseline {
+  place-content: baseline;
+}
+.place-content-end-safe {
+  place-content: safe end;
+}
+.place-items-baseline {
+  place-items: baseline;
+}
+.place-items-center-safe {
+  place-items: safe center;
+}
+.place-self-auto {
+  place-self: auto;
+}
+.self-auto {
+  align-self: auto;
+}
+.self-baseline-last {
+  align-self: last baseline;
+}
+.self-center-safe {
+  align-self: safe center;
+}
+.self-end-safe {
+  align-self: safe flex-end;
+}

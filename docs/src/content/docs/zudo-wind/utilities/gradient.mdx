@@ -1,0 +1,584 @@
+---
+title: Background gradients
+description: Combine a linear, radial or conic gradient with colors and stop positions.
+sidebar_position: 76
+generated: true
+---
+
+Build a background image from a direction or shape, two endpoint colors and an optional middle color.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-linear-to-r` | `background-image: linear-gradient(to right in oklab, var(--zw-gradient-stops));` |
+| `bg-conic` | `background-image: conic-gradient(in oklab, var(--zw-gradient-stops));` |
+| `bg-radial` | `background-image: radial-gradient(in oklab, var(--zw-gradient-stops));` |
+| `hover:via-none` | `--zw-gradient-middle: initial;` |
+| `from-brand` | `--zw-gradient-from: var(--zw-color-brand); --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position); --zw-gradient-append: , var(--zw-gradient-stops);` |
+| `to-sun` | `--zw-gradient-to: var(--zw-color-sun); --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position); --zw-gradient-append: , var(--zw-gradient-stops);` |
+| `via-accent` | `--zw-gradient-via: var(--zw-color-accent); --zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),; --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position); --zw-gradient-append: , var(--zw-gradient-stops);` |
+| `from-10%` | `--zw-gradient-from-position: 10%;` |
+| `to-90%` | `--zw-gradient-to-position: 90%;` |
+| `via-50%` | `--zw-gradient-via-position: 50%;` |
+
+<Details title={"Example setup"}>
+
+The project declares brand, accent and sun in tokens.colors. The stops belong to the element carrying the image. Use current or transparent without configuring a palette.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Place a middle color
+
+Compare a two-color ramp with a three-color ramp. Hover over the third swatch to remove the pink stop while keeping the endpoints.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-linear-to-r from-brand to-sun\"\u003e\u003c/div\u003e\u003cfigcaption\u003e2 stops\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-linear-to-r from-brand from-10% via-accent via-50% to-sun to-90%\"\u003e\u003c/div\u003e\u003cfigcaption\u003e10 · 50 · 90%\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-linear-to-r from-brand via-accent to-sun hover:via-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003eHover\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-accent: #db2777;\n    --zw-color-brand: #2563eb;\n    --zw-color-sun: #fbbf24;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-gradient-append {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-from {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-from-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 0%;\n}\n@property --zw-gradient-middle {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-stops {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-to {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-to-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --zw-gradient-via {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-via-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 50%;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n.bg-linear-to-r {\n  background-image: linear-gradient(to right in oklab, var(--zw-gradient-stops));\n}\n.from-brand {\n  --zw-gradient-from: var(--zw-color-brand);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-sun {\n  --zw-gradient-to: var(--zw-color-sun);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.via-accent {\n  --zw-gradient-via: var(--zw-color-accent);\n  --zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),;\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.from-10\\% {\n  --zw-gradient-from-position: 10%;\n}\n.to-90\\% {\n  --zw-gradient-to-position: 90%;\n}\n.via-50\\% {\n  --zw-gradient-via-position: 50%;\n}\n@media (hover: hover) {\n  .hover\\:via-none:hover {\n    --zw-gradient-middle: initial;\n  }\n}\n"} title={"Place a middle color"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb",
+        "accent": "#db2777",
+        "sun": "#fbbf24"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "bg-linear-to-r",
+        "from-brand",
+        "to-sun",
+        "from-10%",
+        "via-accent",
+        "via-50%",
+        "to-90%",
+        "hover:via-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+```
+
+</Details>
+
+### Change the shape of the blend
+
+Read from the center outward for radial gradients and around the center for conic gradients. The last sample shifts the center toward the top left.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-radial from-sun to-accent\"\u003e\u003c/div\u003e\u003cfigcaption\u003eRadial\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-conic from-brand via-accent to-brand\"\u003e\u003c/div\u003e\u003cfigcaption\u003eConic\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-radial-[at_30%_30%] from-brand/75 to-transparent\"\u003e\u003c/div\u003e\u003cfigcaption\u003e30% · 30%\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-accent: #db2777;\n    --zw-color-brand: #2563eb;\n    --zw-color-sun: #fbbf24;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-gradient-append {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-from {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-from-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 0%;\n}\n@property --zw-gradient-middle {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-stops {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-to {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-to-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --zw-gradient-via {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-via-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 50%;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n.bg-conic {\n  background-image: conic-gradient(in oklab, var(--zw-gradient-stops));\n}\n.bg-radial {\n  background-image: radial-gradient(in oklab, var(--zw-gradient-stops));\n}\n.bg-radial-\\[at_30\\%_30\\%\\] {\n  background-image: radial-gradient(at 30% 30%, var(--zw-gradient-stops));\n}\n.from-brand {\n  --zw-gradient-from: var(--zw-color-brand);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.from-brand\\/75 {\n  --zw-gradient-from: color-mix(in oklab, var(--zw-color-brand) 75%, transparent);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.from-sun {\n  --zw-gradient-from: var(--zw-color-sun);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-accent {\n  --zw-gradient-to: var(--zw-color-accent);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-brand {\n  --zw-gradient-to: var(--zw-color-brand);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-transparent {\n  --zw-gradient-to: transparent;\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.via-accent {\n  --zw-gradient-via: var(--zw-color-accent);\n  --zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),;\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n"} title={"Change the shape of the blend"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb",
+        "accent": "#db2777",
+        "sun": "#fbbf24"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "bg-radial",
+        "from-sun",
+        "to-accent",
+        "bg-conic",
+        "from-brand",
+        "via-accent",
+        "to-brand",
+        "bg-radial-[at_30%_30%]",
+        "from-brand/75",
+        "to-transparent"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+```
+
+</Details>
+
+### Compare the same endpoints
+
+The first two swatches use the same angle and endpoint tokens with different interpolation spaces. The last defines the complete gradient directly.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip -bg-linear-45/srgb from-brand to-sun\"\u003e\u003c/div\u003e\u003cfigcaption\u003esRGB\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip -bg-linear-45/oklch from-brand to-sun\"\u003e\u003c/div\u003e\u003cfigcaption\u003eOKLCH\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-linear-[25deg,#2563eb,#fbbf24]\"\u003e\u003c/div\u003e\u003cfigcaption\u003e25°\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-accent: #db2777;\n    --zw-color-brand: #2563eb;\n    --zw-color-sun: #fbbf24;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-gradient-append {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-from {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-from-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 0%;\n}\n@property --zw-gradient-middle {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-stops {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-to {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-to-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --zw-gradient-via {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-via-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 50%;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n.-bg-linear-45\\/oklch {\n  background-image: linear-gradient(-45deg in oklch, var(--zw-gradient-stops));\n}\n.-bg-linear-45\\/srgb {\n  background-image: linear-gradient(-45deg in srgb, var(--zw-gradient-stops));\n}\n.bg-linear-\\[25deg\\,\\#2563eb\\,\\#fbbf24\\] {\n  background-image: linear-gradient(25deg,#2563eb,#fbbf24 var(--zw-gradient-append, ));\n}\n.from-brand {\n  --zw-gradient-from: var(--zw-color-brand);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-sun {\n  --zw-gradient-to: var(--zw-color-sun);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n"} title={"Compare the same endpoints"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb",
+        "accent": "#db2777",
+        "sun": "#fbbf24"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "-bg-linear-45/srgb",
+        "from-brand",
+        "to-sun",
+        "-bg-linear-45/oklch",
+        "bg-linear-[25deg,#2563eb,#fbbf24]"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+```
+
+</Details>
+
+## Custom and named values
+
+Set stop positions with percentages. Use bg-linear-to-r for a direction or signed integers for linear and conic angles. /oklab, /oklch and /srgb select the interpolation space. Brackets accept a custom geometry or a complete stop list. via-none removes the middle stop and bg-none clears the image.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## bg-linear
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.bg-linear` |
+| Class pattern | `bg-linear-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","integer","arbitrary"],"arbitraryProperty":"background-image","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `8` |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-image` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"to-t"` | `"to top"` |
+| `keyword` | `"to-tr"` | `"to top right"` |
+| `keyword` | `"to-r"` | `"to right"` |
+| `keyword` | `"to-br"` | `"to bottom right"` |
+| `keyword` | `"to-b"` | `"to bottom"` |
+| `keyword` | `"to-bl"` | `"to bottom left"` |
+| `keyword` | `"to-l"` | `"to left"` |
+| `keyword` | `"to-tl"` | `"to top left"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-image` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-linear-to-r` | `background-image: linear-gradient(to right in oklab, var(--zw-gradient-stops))` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## bg-conic
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.bg-conic` |
+| Class pattern | `bg-conic` or `bg-conic-<suffix>` |
+| Grammar | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"background-image","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-image` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"conic-gradient(in oklab, var(--zw-gradient-stops))"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-image` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-conic` | `background-image: conic-gradient(in oklab, var(--zw-gradient-stops))` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## bg-radial
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.bg-radial` |
+| Class pattern | `bg-radial` or `bg-radial-<suffix>` |
+| Grammar | `{"acceptedKinds":["exact","arbitrary"],"arbitraryProperty":"background-image","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-image` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"radial-gradient(in oklab, var(--zw-gradient-stops))"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-image` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-radial` | `background-image: radial-gradient(in oklab, var(--zw-gradient-stops))` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## via-none
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.via-none` |
+| Class pattern | `via-none` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `3` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-gradient-middle` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"initial"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-gradient-middle` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `via-none` | `--zw-gradient-middle: initial` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## from
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.from` |
+| Class pattern | `from-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `2` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-gradient-from`, `--zw-gradient-stops`, `--zw-gradient-append` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-gradient-from` | `resolved` | `null` |
+| `--zw-gradient-stops` | `fixed` | `"var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"` |
+| `--zw-gradient-append` | `fixed` | `", var(--zw-gradient-stops)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `from-current` | `--zw-gradient-from: currentColor`; `--zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)`; `--zw-gradient-append: , var(--zw-gradient-stops)` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## to
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.to` |
+| Class pattern | `to-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `2` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-gradient-to`, `--zw-gradient-stops`, `--zw-gradient-append` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-gradient-to` | `resolved` | `null` |
+| `--zw-gradient-stops` | `fixed` | `"var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"` |
+| `--zw-gradient-append` | `fixed` | `", var(--zw-gradient-stops)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `to-current` | `--zw-gradient-to: currentColor`; `--zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)`; `--zw-gradient-append: , var(--zw-gradient-stops)` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## via
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.via` |
+| Class pattern | `via-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `2` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-gradient-via`, `--zw-gradient-middle`, `--zw-gradient-stops`, `--zw-gradient-append` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-gradient-via` | `resolved` | `null` |
+| `--zw-gradient-middle` | `fixed` | `"var(--zw-gradient-via) var(--zw-gradient-via-position),"` |
+| `--zw-gradient-stops` | `fixed` | `"var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"` |
+| `--zw-gradient-append` | `fixed` | `", var(--zw-gradient-stops)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `via-current` | `--zw-gradient-via: currentColor`; `--zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),`; `--zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)`; `--zw-gradient-append: , var(--zw-gradient-stops)` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## from
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.from.position` |
+| Class pattern | `from-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"padding-top","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `5` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-gradient-from-position` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-gradient-from-position` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `from-10%` | `--zw-gradient-from-position: 10%` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## to
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.to.position` |
+| Class pattern | `to-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"padding-top","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `5` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-gradient-to-position` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-gradient-to-position` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `to-90%` | `--zw-gradient-to-position: 90%` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## via
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.via.position` |
+| Class pattern | `via-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"padding-top","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `gradient` (`56`) |
+| Order rank | `5` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-gradient-via-position` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-gradient-via-position` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `via-50%` | `--zw-gradient-via-position: 50%` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+</Details>

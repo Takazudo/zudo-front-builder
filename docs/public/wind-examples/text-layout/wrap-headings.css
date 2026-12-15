@@ -1,0 +1,37 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo {
+  max-width: 16rem;
+  overflow: auto;
+}
+
+.wind-demo p {
+  background: #dfedf9;
+}
+.text-balance {
+  text-wrap: balance;
+}
+.text-pretty {
+  text-wrap: pretty;
+}
+.text-wrap {
+  text-wrap: wrap;
+}
+.wrap-break-word {
+  overflow-wrap: break-word;
+}
+.wrap-normal {
+  overflow-wrap: normal;
+}
+.break-keep {
+  word-break: keep-all;
+}

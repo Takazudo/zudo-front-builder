@@ -11,13 +11,63 @@
       "entry": "v1.background",
       "candidate": "bg-accent/18",
       "example": "color-opacity"
+    },
+    {
+      "entry": "v1.background-size",
+      "candidate": "bg-cover",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.background-position",
+      "candidate": "bg-center",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.background-clip",
+      "candidate": "bg-clip-content",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.background-origin",
+      "candidate": "bg-origin-content",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.background-repeat",
+      "candidate": "bg-repeat-x",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.background-attachment",
+      "candidate": "bg-scroll",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.bg-size",
+      "candidate": "bg-size-[2rem_2rem]",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.bg-position",
+      "candidate": "bg-position-[25%_50%]",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.background-position.after-arbitrary",
+      "candidate": "bg-top-right",
+      "example": "image-boxes"
+    },
+    {
+      "entry": "v1.background-image",
+      "candidate": "focus:bg-none",
+      "example": "image-boxes"
     }
   ],
   "locales": {
     "en": {
-      "purpose": "Set an element’s background color independently of its text color.",
+      "purpose": "Choose a background color and control how a background image fills the box.",
       "setup": "The shared preview base explicitly sets spec 1, reset: \"none\", strict mode, tokens.spacingUnit: \"0.25rem\", and no breakpoints. Each named value is configured in that example; there is no inherited palette or theme. wind-demo classes are authored context styles; their CSS is shown separately from the utility declarations.",
-      "customValues": "A name such as bg-panel must be declared under tokens.colors. The keywords bg-current and bg-transparent are also supported. Arbitrary CSS colors use brackets, for example bg-[#e7f0f5]. Color slash opacity accepts whole-number percentages from 0 through 100 and mixes only the background color with transparent. It does not make the element’s text transparent. No Tailwind palette is assumed.",
+      "customValues": "A name such as bg-panel must be declared under tokens.colors. The keywords bg-current and bg-transparent are also supported. Arbitrary CSS colors use brackets, for example bg-[#e7f0f5]. Color slash opacity accepts whole-number percentages from 0 through 100 and mixes only the background color with transparent. It does not make the element’s text transparent. No Tailwind palette is assumed. Use bg-size-[V] and bg-position-[V] with underscores for spaces. If tokens.colors.cover exists, bg-cover also sets the color and reports ZW017. Rename the token to hero-surface to keep those choices independent.",
       "examples": [
         {
           "id": "surface-colors",
@@ -28,13 +78,18 @@
           "id": "color-opacity",
           "title": "Tint a surface without fading its text",
           "description": "bg-accent/18 blends the background color with transparency while text-ink stays fully opaque; the second card uses a one-off CSS color."
+        },
+        {
+          "id": "image-boxes",
+          "title": "Position and repeat a pattern",
+          "description": "The first tile covers the content box. The next tile repeats a small pattern from the top right. The third uses bracketed sizes and offsets. Hover or focus the last tile to remove its image while retaining its color."
         }
       ]
     },
     "ja": {
-      "purpose": "文字色とは独立して、要素の背景色を指定します。",
+      "purpose": "背景色を指定し、背景画像の配置と広がり方を調整します。",
       "setup": "共通プレビュー設定では spec 1、reset: \"none\"、strict モード、tokens.spacingUnit: \"0.25rem\"、ブレークポイントなしを明示しています。名前付きの値は各例で設定し、既定のパレットやテーマは継承しません。wind-demo クラスはデモ用の自作スタイルです。各例では、その CSS とユーティリティの宣言を分けて確認できます。",
-      "customValues": "bg-panel のような名前は tokens.colors に設定します。bg-current と bg-transparent もキーワードとして使えます。bg-[#e7f0f5] のように角括弧で CSS 色を指定できます。色のスラッシュ修飾子には 0〜100 の整数を使い、背景色だけを transparent と混ぜます。要素内の文字全体が薄くなるわけではありません。Tailwind のパレットは仮定しません。",
+      "customValues": "bg-panel のような名前は tokens.colors に設定します。bg-current と bg-transparent もキーワードとして使えます。bg-[#e7f0f5] のように角括弧で CSS 色を指定できます。色のスラッシュ修飾子には 0〜100 の整数を使い、背景色だけを transparent と混ぜます。要素内の文字全体が薄くなるわけではありません。Tailwind のパレットは仮定しません。 bg-size-[V] と bg-position-[V] では空白を _ で表します。tokens.colors.cover があると bg-cover は色も設定し、ZW017 を報告します。色を独立して選ぶには token 名を hero-surface などに変更します。",
       "examples": [
         {
           "id": "surface-colors",
@@ -45,6 +100,11 @@
           "id": "color-opacity",
           "title": "文字を薄くせず背景に色を加える",
           "description": "bg-accent/18 は背景色だけを透明色と混ぜ、text-ink は不透明のままです。もう一方は個別の CSS 色を使います。"
+        },
+        {
+          "id": "image-boxes",
+          "title": "背景の位置と繰り返しを決める",
+          "description": "最初の枠は内容領域を背景で覆います。次の枠は右上から小さな模様を繰り返します。3 番目は角括弧で寸法と位置を指定します。最後の枠にポインターを重ねるか focus すると、背景色を残して画像だけが消えます。"
         }
       ]
     }

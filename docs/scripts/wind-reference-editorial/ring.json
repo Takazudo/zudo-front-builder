@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "family": "ring",
+  "lookup": [
+    {
+      "entry": "v1.inset-ring.width",
+      "candidate": "inset-ring",
+      "example": "edge-layers"
+    },
+    {
+      "entry": "v1.ring.width",
+      "candidate": "ring",
+      "example": "edge-layers"
+    },
+    {
+      "entry": "v1.ring-offset.width",
+      "candidate": "ring-offset-1",
+      "example": "focus-halo"
+    },
+    {
+      "entry": "v1.inset-ring.color",
+      "candidate": "inset-ring-current",
+      "example": "edge-layers"
+    },
+    {
+      "entry": "v1.ring.color",
+      "candidate": "ring-current",
+      "example": "edge-layers"
+    },
+    {
+      "entry": "v1.ring-offset.color",
+      "candidate": "ring-offset-current",
+      "example": "focus-halo"
+    },
+    {
+      "entry": "v1.ring-inset",
+      "candidate": "ring-inset",
+      "example": "edge-layers"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Give a focused control a visible edge. Combine a ring, an inset edge and a project shadow without changing layout.",
+      "setup": "ring and inset-ring each start at 1px. An uncolored ring uses currentColor. The focus example supplies colors and a shadow in wind.tokens.",
+      "customValues": "Use ring-N and ring-offset-N for pixel widths or brackets for a CSS length or color. A color name comes from tokens.colors. Add /50 for half opacity. ring-0 removes the outer width, while shadow-none clears the project shadow.",
+      "examples": [
+        {
+          "id": "edge-layers",
+          "title": "Distinguish inner and outer edges",
+          "description": "The first ring sits outside the button. ring-inset moves the ring inside. The final button keeps a separate inset-ring alongside a blue outer ring."
+        },
+        {
+          "id": "focus-halo",
+          "title": "Keep a shadow on focus",
+          "description": "Tab to the first button to add a blue focus ring across a white gap. The second button uses the text color in the gap and clears its outer ring on focus."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "レイアウトを変えずに、フォーカスした操作部品の輪郭を強調します。外枠、内枠、プロジェクトの影を重ねられます。",
+      "setup": "ring と inset-ring の初期幅は 1px です。色を指定しない場合は currentColor を使います。フォーカスの例では wind.tokens に色と影を設定しています。",
+      "customValues": "ring-N と ring-offset-N の整数はピクセル数です。長さや色を直接指定する場合は角括弧で囲みます。tokens.colors の名前に /50 を付けると不透明度が半分になります。ring-0 で外枠の幅をゼロにし、shadow-none で影を解除します。",
+      "examples": [
+        {
+          "id": "edge-layers",
+          "title": "内側と外側の違いを見る",
+          "description": "最初の枠はボタンの外側に出ます。ring-inset を使うと内側に移ります。最後のボタンでは青い外枠とは別に inset-ring で内枠を付けています。"
+        },
+        {
+          "id": "focus-halo",
+          "title": "影を残してフォーカスを示す",
+          "description": "Tab キーで最初のボタンに移ると、白い隙間を空けて青い枠が付きます。次のボタンでは文字色を隙間に使い、フォーカス時に外枠を解除します。"
+        }
+      ]
+    }
+  }
+}

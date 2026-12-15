@@ -1,0 +1,76 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-animation-bounce: bounce 1s ease-in-out 2;
+    --zw-animation-ping: ping 1s ease-in-out 2;
+    --zw-animation-pulse: pulse 1s ease-in-out 2;
+    --zw-animation-spin: spin 1s ease-in-out 2;
+    --zw-spacing-unit: .25rem;
+  }
+}
+@keyframes bounce {
+  0%, 100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-8px);
+  }
+}
+@keyframes ping {
+  0% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0.3;
+    transform: scale(1.25);
+  }
+}
+@keyframes pulse {
+  50% {
+    opacity: 0.4;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.wind-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.5rem;
+  font: 14px / 1.4 system-ui, sans-serif;
+  color: #143453;
+  background: #f1f6fc;
+}
+
+.wind-demo-row button {
+  padding: .8rem 1rem;
+  border: 1px solid #52799b;
+  border-radius: .45rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wind-demo-row button {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.focus\:animate-bounce:focus {
+  animation: var(--zw-animation-bounce);
+}
+.focus\:animate-ping:focus {
+  animation: var(--zw-animation-ping);
+}
+.focus\:animate-pulse:focus {
+  animation: var(--zw-animation-pulse);
+}
+.focus\:animate-spin:focus {
+  animation: var(--zw-animation-spin);
+}

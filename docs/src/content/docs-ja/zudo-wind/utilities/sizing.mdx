@@ -20,6 +20,13 @@ width、height、size で寸法を直接設定し、min/max の制約で可変�
 | `max-h-32` | `max-height: 8rem;` |
 | `size-card` | `width: var(--zw-size-card); height: var(--zw-size-card);` |
 | `max-w-reading` | `max-width: var(--zw-size-reading);` |
+| `w-svw` | `width: 100svw;` |
+| `h-svh` | `height: 100svh;` |
+| `min-w-svw` | `min-width: 100svw;` |
+| `max-w-lvw` | `max-width: 100lvw;` |
+| `min-h-svh` | `min-height: 100svh;` |
+| `max-h-lvh` | `max-height: 100lvh;` |
+| `size-svh` | `width: 100svh; height: 100svh;` |
 
 <Details title={"例の設定"}>
 
@@ -193,13 +200,100 @@ size-card は tokens.sizes.card の 5rem を使い、w-[18rem] は一回限り�
 
 </Details>
 
+### viewport を基準に寸法を決める
+
+各枠の中をスクロールして preview の viewport を基準にした寸法を確認します。最後の正方形では両辺に小さい viewport の高さを使います。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection\u003e\u003cdiv class=\"w-svw h-svh\"\u003ew-svw h-svh\u003c/div\u003e\u003c/section\u003e\n  \u003csection\u003e\u003cdiv class=\"min-w-svw max-w-lvw min-h-svh max-h-lvh\"\u003emin-w-svw max-w-lvw min-h-svh max-h-lvh\u003c/div\u003e\u003c/section\u003e\n  \u003csection\u003e\u003cdiv class=\"size-svh\"\u003esize-svh\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 6rem;\n  overflow: auto;\n  margin: .5rem;\n}\n.size-svh {\n  width: 100svh;\n  height: 100svh;\n}\n.h-svh {\n  height: 100svh;\n}\n.max-h-lvh {\n  max-height: 100lvh;\n}\n.max-w-lvw {\n  max-width: 100lvw;\n}\n.min-h-svh {\n  min-height: 100svh;\n}\n.min-w-svw {\n  min-width: 100svw;\n}\n.w-svw {\n  width: 100svw;\n}\n"} title={"viewport を基準に寸法を決める"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "h-svh",
+        "max-h-lvh",
+        "max-w-lvw",
+        "min-h-svh",
+        "min-w-svw",
+        "size-svh",
+        "w-svw"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 6rem; overflow: auto; margin: 0.5rem; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
-spacingUnit は 0.25rem に設定しているため、w-16 は 4rem です。w-1/2 のような分数、full/min/max/fit/auto/screen/dvh などの組み込み値、tokens.sizes や tokens.spacing の名前付き値、w-[18rem] のような任意 CSS 値も使えます。size は幅と高さを同時に設定します。このプレビューでは tokens.sizes.card と tokens.sizes.reading を明示します。
+spacingUnit は 0.25rem に設定しているため、w-16 は 4rem です。w-1/2 のような分数、full/min/max/fit/auto/screen/dvh などの組み込み値、tokens.sizes や tokens.spacing の名前付き値、w-[18rem] のような任意 CSS 値も使えます。size は幅と高さを同時に設定します。このプレビューでは tokens.sizes.card と tokens.sizes.reading を明示します。 svh と svw は小さい viewport の高さと幅、lvh と lvw は大きい viewport の高さと幅を使います。どれも 100 単位で、w、h、その min/max 形式、size に token なしで指定できます。
 
 **関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
 
 <Details title={"カタログの詳細"}>
+
+## size
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.dimension.viewport.size` |
+| クラスパターン | `size-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `sizing` (`8`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `width`, `height` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `width` | `resolved` | `null` |
+| `height` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `size-svh` | `width: 100svh`; `height: 100svh` |
 
 ## size
 
@@ -248,6 +342,43 @@ spacingUnit は 0.25rem に設定しているため、w-16 は 4rem です。w-1
 
 | フィールド | 値 |
 | --- | --- |
+| カタログ識別子 | `v1.dimension.viewport.h` |
+| クラスパターン | `h-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `sizing` (`8`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `height` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `height` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `h-svh` | `height: 100svh` |
+
+## h
+
+| フィールド | 値 |
+| --- | --- |
 | カタログ識別子 | `v1.h` |
 | クラスパターン | `h-<suffix>` |
 | 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"height","allowsFractionSlash":true,"allowsColorOpacity":false}` |
@@ -286,6 +417,43 @@ spacingUnit は 0.25rem に設定しているため、w-16 は 4rem です。w-1
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `h-full` | `height: 100%` |
+
+## max-h
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.dimension.viewport.max-h` |
+| クラスパターン | `max-h-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `sizing` (`8`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `max-height` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `max-height` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `max-h-svh` | `max-height: 100svh` |
 
 ## max-h
 
@@ -334,6 +502,43 @@ spacingUnit は 0.25rem に設定しているため、w-16 は 4rem です。w-1
 
 | フィールド | 値 |
 | --- | --- |
+| カタログ識別子 | `v1.dimension.viewport.max-w` |
+| クラスパターン | `max-w-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `sizing` (`8`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `max-width` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `max-width` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `max-w-svh` | `max-width: 100svh` |
+
+## max-w
+
+| フィールド | 値 |
+| --- | --- |
 | カタログ識別子 | `v1.max-w` |
 | クラスパターン | `max-w-<suffix>` |
 | 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"max-width","allowsFractionSlash":true,"allowsColorOpacity":false}` |
@@ -372,6 +577,43 @@ spacingUnit は 0.25rem に設定しているため、w-16 は 4rem です。w-1
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `max-w-full` | `max-width: 100%` |
+
+## min-h
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.dimension.viewport.min-h` |
+| クラスパターン | `min-h-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `sizing` (`8`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `min-height` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `min-height` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `min-h-svh` | `min-height: 100svh` |
 
 ## min-h
 
@@ -419,6 +661,43 @@ spacingUnit は 0.25rem に設定しているため、w-16 は 4rem です。w-1
 
 | フィールド | 値 |
 | --- | --- |
+| カタログ識別子 | `v1.dimension.viewport.min-w` |
+| クラスパターン | `min-w-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `sizing` (`8`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `min-width` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `min-width` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `min-w-svh` | `min-width: 100svh` |
+
+## min-w
+
+| フィールド | 値 |
+| --- | --- |
 | カタログ識別子 | `v1.min-w` |
 | クラスパターン | `min-w-<suffix>` |
 | 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"min-width","allowsFractionSlash":true,"allowsColorOpacity":false}` |
@@ -456,6 +735,43 @@ spacingUnit は 0.25rem に設定しているため、w-16 は 4rem です。w-1
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `min-w-full` | `min-width: 100%` |
+
+## w
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.dimension.viewport.w` |
+| クラスパターン | `w-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `sizing` (`8`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `width` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `width` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `w-svh` | `width: 100svh` |
 
 ## w
 

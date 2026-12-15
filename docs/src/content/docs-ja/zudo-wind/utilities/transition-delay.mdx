@@ -1,0 +1,115 @@
+---
+title: トランジションの遅延
+description: トランジションが始まるまでの待ち時間を設定します。
+sidebar_position: 72
+generated: true
+---
+
+ツールバーの表示などで、状態が変わってから CSS transition を始めるまでの時間を決めます。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `delay-150` | `transition-delay: 150ms;` |
+
+<Details title={"例の設定"}>
+
+ボタンにカーソルを重ねるかフォーカスすると、待ち時間の後に 300ms かけて不透明度が変わります。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 開始時刻を比べる
+
+Tab キーで移動すると、最初はすぐに、次は 150ms 後、最後は 400ms 後に変化が始まります。動きを減らす設定では即座に切り替わります。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"delay-0 transition-opacity duration-300 hover:opacity-50 focus:opacity-50\"\u003e0 ms\u003c/button\u003e\u003cbutton type=\"button\" class=\"delay-150 transition-opacity duration-300 hover:opacity-50 focus:opacity-50\"\u003e150 ms\u003c/button\u003e\u003cbutton type=\"button\" class=\"delay-[0.4s] transition-opacity duration-300 hover:opacity-50 focus:opacity-50\"\u003e0.4 s\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .wind-demo-row button {\n    animation: none !important;\n    transition: none !important;\n  }\n}\n.transition-opacity {\n  transition-property: opacity;\n  transition-duration: 150ms;\n  transition-timing-function: ease;\n}\n.duration-300 {\n  transition-duration: 300ms;\n}\n.delay-0 {\n  transition-delay: 0ms;\n}\n.delay-150 {\n  transition-delay: 150ms;\n}\n.delay-\\[0\\.4s\\] {\n  transition-delay: 0.4s;\n}\n@media (hover: hover) {\n  .hover\\:opacity-50:hover {\n    opacity: 0.5;\n  }\n}\n.focus\\:opacity-50:focus {\n  opacity: 0.5;\n}\n"} title={"開始時刻を比べる"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "delay-0",
+        "transition-opacity",
+        "duration-300",
+        "hover:opacity-50",
+        "focus:opacity-50",
+        "delay-150",
+        "delay-[0.4s]"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .wind-demo-row button { animation: none !important; transition: none !important; } }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+整数はミリ秒として扱います。delay-[0.4s] のように単位を付けるときは角括弧で囲みます。delay-0 はすぐに開始します。角括弧内に負の時間を書くと途中から始まります。-delay-75 は使えません。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## delay
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.delay` |
+| クラスパターン | `delay-<suffix>` |
+| 文法 | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"transition-delay","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `transition-delay` (`52`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `transition-delay` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `transition-delay` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `delay-150` | `transition-delay: 150ms` |
+
+</Details>

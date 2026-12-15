@@ -10,7 +10,7 @@ sidebar_position: 9
 
 - **既定値がない場合:** `bg-gray-500` という綴りを残すなら、プロジェクトが `gray-500` という色を定義します。Wind はパレットを暗黙に提供しません。
 - **設定が必要な場合:** `sm:block` には `sm` ブレークポイントの設定が必要です。`p-4` のようなゼロ以外の数値余白には明示的な `spacingUnit` が必要です。
-- **ネイティブユーティリティがない場合:** `ring-2` や `line-clamp-2` の基部は Wind カタログにありません。必要な宣言を手書き CSS に記述し、必要に応じて完全なクラス名を予約します。
+- **新たに CSS を生成するクラス** には `ring-2`、`line-clamp-2`、`container` があります。更新前にプロジェクト内の同名クラスを確認し、手書きの CSS で管理する名前を予約してください。
 - **意図して除外した構文:** 任意プロパティと `!important` を含むクラス表記には診断が出ます。宣言は手書き CSS に記述します。
 
 `block`、`hidden`、`inline-flex`、`mx-auto` など構造を決めるクラスにトークンは不要です。`display: none` にするクラスは `hidden` であり、単独の `none` ではありません。余白、色、名前付きの書体値はプロジェクトが定義します。クラス一覧はソースで確認した対応と相違を示します。検証済みの対応として扱う前に検証状態の列を確認してください。
@@ -210,12 +210,12 @@ Tailwind の import も同じスタイルシート検査で ZW009 になりま�
 
 {/* wind-preview:end */}
 
-旧来の <code>line-clamp-2</code> クラスは未対応で、ZW014 になります。失われるスタイルを調べる間は警告のままにするか、strict モードでクラス位置のエラーにします。
+`float-left` は引き続き ZW014 の対象です。既存のスタイルを調べる間は警告のままにし、クラス位置での未解決の使用をエラーにする段階で strict モードを有効にします。
 
 {/* wind-preview: guide-coming-from-tailwind/unsupported-utility "クラス位置の未対応ユーティリティ: ZW014" */}
 
 ```html
-<p class="line-clamp-2">Two-line label</p>
+<p class="float-left">Floating label</p>
 ```
 
 期待される診断: `ZW014 (warning)`
@@ -456,7 +456,7 @@ Tailwind の `--text-<n>` と `--text-<n>--line-height` は、同じキーと `s
 
 `pointer-coarse` と `pointer-fine` は設定不要です。`any-pointer-*`、`motion-*`、`print`、`portrait`、任意の `[@media(...)]` は未対応です（ZW002/R04、任意セレクターは ZW004/R09）。`checked:`、`group-checked:`、`peer-checked:`、`max-sm:peer-checked:visible` は使えますが、`indeterminate`、`required`、`invalid` は未対応です。`selection:` は content を生成せずに使えます。標準的な `focus-visible:outline focus-visible:outline-2` は計算上の outline 幅 2px に解決します。
 
-装飾の厚さと style は `decoration-<整数>`、0 以上の `decoration-[<length>]`、正確な `decoration-solid|double|dotted|dashed|wavy` を使います。thickness/style の負数やスラッシュ、`decoration-auto`、`decoration-from-font` は未対応です。設定済みの完全な色トークンは style 名より優先です。`colors: { wavy: "#123456", "dotted-muted": "#123456" }` なら `decoration-wavy` と `decoration-dotted-muted/40` は text-decoration-color を出力します。トークンがなければ `decoration-wavy` は text-decoration-style を出力します。`solid`、`double`、`dotted`、`dashed` は以前から色トークン名として予約されていましたが、`wavy` は予約されていませんでした。衝突する名前で両方必要なら `.decorated { text-decoration-style: wavy; text-decoration-color: var(--zw-color-wavy); }` を手書きし、audit が診断する場合は `decorated` を `wind.authoredClasses` に登録してください。
+`decoration-wavy` は `text-decoration-style: wavy` を指定します。`colors.wavy` がある場合は `text-decoration-color` も適用し、ZW017 を報告します。`decoration-wavy/40` は不透明度を指定した色だけを適用します。別々に指定するには `colors.wave-ink` などの名前を使います。
 
 候補の文法では区切りを分割する前に角括弧、丸括弧、引用符の対応を取るため、角括弧値内のコロンやスラッシュはバリアントや修飾子の区切りにはなりません。完全なカタログは[バリアント](./variants.mdx)、[ユーティリティの文法](./utility-grammar.mdx)、[ユーティリティリファレンス](./utilities/index.mdx)を参照してください。
 
@@ -512,7 +512,7 @@ Tailwind は `group-hover:text-accent` を `.group-hover\:text-accent:is(:where(
 
 クラスに見える文字列のすべてがユーティリティルールを作るわけではありません。`site-header` のような名前はユーティリティ基部に一致しないため、通常のクラスとしてマークアップに残り、wind はルールを出力しません。一方 `text-link` は `text` 基部に一致してユーティリティとして検証されるため、必要なトークンがなければ ZW006 になります。未解決の名前をすべて通常のクラスとして扱うのではなく、綴り間違いを検出できる厳格な分類です。単独の `group` または `peer` マーカーもルールを出力せず、対応する候補のために関係メタデータを提供します。
 
-`line-clamp-2`、`order-[2]`、`basis-[20px]`、`container` など zudo-wind が実装しない Tailwind ユーティリティは、通常のテキストとして扱われません。代わりに手書きすべき宣言を添えた ZW014 として報告され、既定では警告、`wind.strict: true` ではエラーです。`card__title` のようにアンダースコアを含む名前は通常のクラスのままです。
+`float-left`、`order-[2]`、`basis-[20px]`、`clear-both` など zudo-wind が実装しない Tailwind ユーティリティは、通常のテキストとして扱われません。代わりに手書きすべき宣言を添えた ZW014 として報告され、既定では警告、`wind.strict: true` ではエラーです。`card__title` のようにアンダースコアを含む名前は通常のクラスのままです。
 
 | 候補の結果 | 動作 |
 | --- | --- |
@@ -523,7 +523,7 @@ Tailwind は `group-hover:text-accent` を `.group-hover\:text-accent:is(:where(
 
 `zfb wind audit` は、通常のクラス位置の名前、不足または使われていない候補、動的な断片、同じクラスリストリテラル内のプロパティ競合を列挙します。意図的な手書きクラスとスペルミスしたユーティリティの区別に役立ちますが、代替の候補は推測しません。ユーティリティ基部から始まる手書きクラスは、`{ "text-link": true }` のように `wind.authoredClasses` に完全な候補表記を追加して予約します。`hover:text-link` のような候補ではバリアント連鎖も含めます。一致すると、その候補はすべての発生元でユーティリティの検証、診断、CSS 生成を抑止します。それ以外の場合はユーティリティの綴りを直すか、不足トークンを宣言します。[診断とツール](./diagnostics-and-tools.mdx)を参照してください。
 
-ZW014 移行語彙 v4 は論理方向の `ms-*`／`me-*`、`ps-*`／`pe-*`、`start-*`／`end-*`、`border-s`／`border-e` を報告します。`margin-inline-*`、`padding-inline-*`、`inset-inline-*`、`border-inline-*` の CSS を自作してください。isolation、float、clear、`word-break`／`break-*`、transform origin、filter、backdrop-filter、text-shadow、グラデーションも対象です。完全なクラス名を `wind.authoredClasses` に予約し、CSS を自作してください。合成 CSS は生成されません。`origin-story`、`float-label`、`clear-fix` は自作クラスとして残り、実際に解決するカタログ／トークンユーティリティが優先です。グラデーションには `bg-gradient-to-*`、`bg-linear-to-*`、整数角度の `bg-linear-*`、`bg-radial` と角括弧付き値、`bg-conic` と整数角度、宣言済み色・`current`・`transparent`・角括弧付き色／位置の `from-*`／`via-*`／`to-*` を含みます。`background-image` を自作します。角括弧なしの stop percentage（`from-10%`、`via-30%`、`to-90%`）は parser が拒否し、`from-[60%]` は ZW014 に到達します。
+移行時に物理軸を維持する場合は `mx-*`、`my-*`、`px-*`、`py-*` を使います。書字方向に合わせるには `ms-auto`、`pe-card`、`inset-bs-0`、`border-e-2` などを使い、RTL と縦書きでも確認してください。`bg-gradient-to-r` は `bg-linear-to-r` に変更し、色を指定します。組み合わせと解除の例は[ユーティリティの文法](./utility-grammar.mdx)を参照してください。
 
 ## 移行例
 
@@ -599,7 +599,7 @@ export default defineConfig({
 
 既存の base と components レイヤーは残します。wind の前置きが順序を定めます。手書きの `.prose` クラスはスタイルシートに残し、`authoredClasses` に完全な名前を登録します。[デフォルトテーマ変数](#デフォルトテーマ変数)で説明したように、色トークンが設定されているなら、手書き CSS 内の旧 `var(--color-neutral-900)` 参照を出力されるトークン変数 `var(--zw-color-neutral-900)` に更新します。設定済みの `accent` トークンは手書きの `--color-accent` を参照するため、テーマ切り替えでは引き続きその値を変更できます。スキャフォールドは `owned-v1` リセットを使いますが、ほかのプロジェクトのデフォルトは `none` です。ここで扱うのは言語とスタイルシートの変更です。プロジェクト全体の移行順序は
 
-現在の言語は spec 1、revision 14 で、カタログは 219 項目です。言語のバージョン／リビジョン、シリアライズされたスキーマのバージョン、移行語彙のリビジョン、npm パッケージのバージョンは別の識別子です。リビジョン 13 は固定 display クラスを 13 個（contents、flow-root、list-item、table、inline-table、および table-caption／cell／column／column-group／footer-group／header-group／row／row-group）追加し、display は計 21 個になりました。appearance-auto と appearance-none も追加しました。これらの固定形は接尾辞、任意値、トークン、負数、スラッシュ形式を受け付けません。
+現在の言語は spec 1、revision 15 です。言語のバージョン／リビジョン、シリアライズされたスキーマのバージョン、移行語彙のリビジョン、npm パッケージのバージョンは別の識別子です。リビジョン 13 は固定 display クラスを 13 個（contents、flow-root、list-item、table、inline-table、および table-caption／cell／column／column-group／footer-group／header-group／row／row-group）追加し、display は計 21 個になりました。appearance-auto と appearance-none も追加しました。これらの固定形は接尾辞、任意値、トークン、負数、スラッシュ形式を受け付けません。
 
 リビジョン 14 は order-first／last／none、ASCII 整数 0～2147483647 と -order-2 のような負の数値形式を追加しました。任意値の order は未対応です。basis は auto／full／px／0／min／max／fit／content と、分子・分母がそれぞれ 1～1,000,000 の正の整数分数だけを受け付けます。スケール、トークン、任意値、負数の basis は未対応です。SVG の塗りは fill-current／none と stroke-current／none だけで、任意色、トークン色、数値の stroke 幅、負数、不透明度の接尾辞は追加していません。固定形 not-sr-only は sr-only の切り取り用宣言を戻し、その後に出力されますが、以前の手書きスタイルすべてを復元するものではありません。これらは既存のバリアントと決定的なカタログ順序を使い、class 属性内の順序では決まりません。order の数値の大小はカスケードの勝敗を決めず、同順位なら候補の UTF-8 バイト列で決まります。
 
@@ -607,7 +607,7 @@ export default defineConfig({
 
 - 暗黙のパレットや余白スケールはありません。プロジェクトの値を `wind.tokens` に宣言します。
 - shadow に色を合成する機能はありません。`shadow-<color>` と有効な `shadow-<color>/<opacity>`（`/0`～`/100`）は `colors` トークンを shadow に適用しません。色を `shadows` トークンに含めるか、完全な `box-shadow` を CSS に記述してクラスを予約してください。同名の `colors` と `shadows` トークンがある場合、slash のない `shadow-<name>` は shadow トークンとして解決しますが、slash 修飾子は未対応です。`shadow-none` と `shadow-[0_1px_2px_#000]` のような完全な任意値は使えます。
-- ring、animation、scale、transform 文字列、任意プロパティのユーティリティはありません。手書きの CSS または CSS Module に宣言します。
+- transform 文字列、任意の CSS プロパティ、plugin のルール、独自の container query バリアントは CSS に記述します。Tailwind のテーマは取り込まれません。[プロジェクトの効果](./tokens.mdx)は明示的に設定してください。
 - 属性や任意セレクタのバリアント、名前付き group や peer はありません。手書きのセレクタを使います。
 - プラグイン定義のクラスや `@apply` 展開はありません。対応するユーティリティにはカタログの候補を使い、独自の宣言は CSS に残します。
 - 実行時に組み立てる候補や正規表現のセーフリストはありません。有限のリテラルマップ、所有者キー付きセーフリスト、厳格なバージョン付きパッケージマニフェストを使います。

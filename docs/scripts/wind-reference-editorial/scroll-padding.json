@@ -1,0 +1,87 @@
+{
+  "schemaVersion": 1,
+  "family": "scroll-padding",
+  "lookup": [
+    {
+      "entry": "v1.scroll-p",
+      "candidate": "scroll-p-4",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-px",
+      "candidate": "scroll-px-card",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-py",
+      "candidate": "scroll-py-8",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-pt",
+      "candidate": "scroll-pt-4",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-pr",
+      "candidate": "scroll-pr-2",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-pb",
+      "candidate": "scroll-pb-0",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-pl",
+      "candidate": "scroll-pl-px",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-ps",
+      "candidate": "scroll-ps-4",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-pe",
+      "candidate": "scroll-pe-2",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-pbs",
+      "candidate": "scroll-pbs-[1rem]",
+      "example": "jump-targets"
+    },
+    {
+      "entry": "v1.scroll-pbe",
+      "candidate": "scroll-pbe-card",
+      "example": "jump-targets"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Set the area a scroll container keeps clear when bringing a destination into view.",
+      "setup": "The preview configures tokens.spacingUnit as 0.25rem and tokens.spacing.card as 1.25rem. Put these classes on the scrolling element.",
+      "customValues": "Use 0, px, nonnegative spacing values or bracketed lengths. scroll-px follows the inline axis and scroll-py follows the block axis. Use t, r, b and l for physical edges or s, e, bs and be for logical edges.",
+      "examples": [
+        {
+          "id": "jump-targets",
+          "title": "Leave space above a destination",
+          "description": "Use each link to jump to a section. Compare uniform padding with axis, physical edge and logical edge offsets."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "スクロール領域で移動先を表示するときに空けておく範囲を指定します。",
+      "setup": "この例では tokens.spacingUnit を 0.25rem、tokens.spacing.card を 1.25rem に設定します。スクロールする要素に class を付けます。",
+      "customValues": "0、px、負でない spacing の値、角括弧で囲んだ長さを使えます。scroll-px は inline 方向、scroll-py は block 方向です。物理的な辺には t、r、b、l、論理的な辺には s、e、bs、be を使います。",
+      "examples": [
+        {
+          "id": "jump-targets",
+          "title": "移動先の上に余白を残す",
+          "description": "各リンクから見出しへ移動し、全辺、軸ごと、物理的な辺、論理的な辺を指定したときの余白を比べます。"
+        }
+      ]
+    }
+  }
+}

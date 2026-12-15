@@ -53,6 +53,51 @@
       "utilities": ["appearance-auto", "appearance-none"],
       "authoredClasses": ["wind-demo-new"],
       "scaffoldCss": ".wind-demo-new { color: #203046; font: 14px/1.5 system-ui, sans-serif; }\n"
+    },
+    {
+      "id": "touch-actions",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <div class=\"touch-pan-x touch-pinch-zoom md:touch-auto\">touch-pan-x touch-pinch-zoom md:touch-auto</div>\n  <div class=\"touch-pan-y\">touch-pan-y</div>\n  <div class=\"touch-pan-left\">touch-pan-left</div>\n  <div class=\"touch-pan-right\">touch-pan-right</div>\n  <div class=\"touch-pan-up\">touch-pan-up</div>\n  <div class=\"touch-pan-down\">touch-pan-down</div>\n  <div class=\"touch-manipulation\">touch-manipulation</div>\n  <div class=\"touch-none\">touch-none</div>\n</div>",
+      "utilities": [
+        "md:touch-auto",
+        "touch-manipulation",
+        "touch-none",
+        "touch-pan-down",
+        "touch-pan-left",
+        "touch-pan-right",
+        "touch-pan-up",
+        "touch-pan-x",
+        "touch-pan-y",
+        "touch-pinch-zoom"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo div { padding: 0.5rem; margin: 0.5rem; }\n",
+      "config": {
+        "wind": {
+          "breakpoints": {
+            "md": {
+              "minWidthPx": 768
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "scroll-behavior",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section class=\"scroll-smooth\"><a href=\"#smooth\">Jump · smooth</a><p>Earlier content</p><div id=\"smooth\">Destination</div></section>\n  <section class=\"scroll-auto\"><a href=\"#auto\">Jump · auto</a><p>Earlier content</p><div id=\"auto\">Destination</div></section>\n</div>",
+      "utilities": ["scroll-auto", "scroll-smooth"],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { height: 6rem; overflow: auto; margin: 0.75rem; }\n.wind-demo p { height: 16rem; }\n",
+      "head": "<base href=\"about:srcdoc\">"
+    },
+    {
+      "id": "rendering-hints",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <button type=\"button\" class=\"will-change-auto hover:will-change-[opacity,_transform]\">Press and hold</button>\n</div>",
+      "utilities": ["hover:will-change-[opacity,_transform]", "will-change-auto"],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo button { transition: transform 150ms, opacity 150ms; padding: 0.8rem; }\n.wind-demo button:active { transform: translateY(2px); opacity: 0.75; }\n"
     }
   ]
 }

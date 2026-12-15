@@ -1,0 +1,662 @@
+{
+  "schemaVersion": 1,
+  "family": "mask",
+  "lookup": [
+    {
+      "entry": "v1.mask-y-from",
+      "candidate": "mask-y-from-ink",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-y-from.position",
+      "candidate": "mask-y-from-20%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-y-to",
+      "candidate": "mask-y-to-transparent",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-y-to.position",
+      "candidate": "mask-y-to-90%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-x-from",
+      "candidate": "mask-x-from-ink",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-x-from.position",
+      "candidate": "mask-x-from-20%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-x-to",
+      "candidate": "mask-x-to-transparent",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-x-to.position",
+      "candidate": "mask-x-to-90%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-t-from",
+      "candidate": "mask-t-from-ink",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-t-from.position",
+      "candidate": "mask-t-from-20%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-t-to",
+      "candidate": "mask-t-to-transparent",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-t-to.position",
+      "candidate": "mask-t-to-90%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-r-from",
+      "candidate": "mask-r-from-ink",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-r-from.position",
+      "candidate": "mask-r-from-20%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-r-to",
+      "candidate": "mask-r-to-transparent",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-r-to.position",
+      "candidate": "mask-r-to-90%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-b-from",
+      "candidate": "mask-b-from-ink",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-b-from.position",
+      "candidate": "mask-b-from-20%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-b-to",
+      "candidate": "mask-b-to-transparent",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-b-to.position",
+      "candidate": "mask-b-to-90%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-l-from",
+      "candidate": "mask-l-from-ink",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-l-from.position",
+      "candidate": "mask-l-from-20%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-l-to",
+      "candidate": "mask-l-to-transparent",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-l-to.position",
+      "candidate": "mask-l-to-90%",
+      "example": "edges"
+    },
+    {
+      "entry": "v1.mask-linear",
+      "candidate": "mask-linear-45",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-linear.list",
+      "candidate": "mask-linear-[black,transparent]",
+      "example": "stop-lists"
+    },
+    {
+      "entry": "v1.mask-linear-from",
+      "candidate": "mask-linear-from-ink",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-linear-from.position",
+      "candidate": "mask-linear-from-20%",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-linear-to",
+      "candidate": "mask-linear-to-transparent",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-linear-to.position",
+      "candidate": "mask-linear-to-90%",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-radial",
+      "candidate": "mask-radial-[at_center]",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-radial.list",
+      "candidate": "mask-radial-[black,transparent]",
+      "example": "stop-lists"
+    },
+    {
+      "entry": "v1.mask-radial-from",
+      "candidate": "mask-radial-from-ink",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-radial-from.position",
+      "candidate": "mask-radial-from-20%",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-radial-to",
+      "candidate": "mask-radial-to-transparent",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-radial-to.position",
+      "candidate": "mask-radial-to-90%",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-conic",
+      "candidate": "mask-conic-45",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-conic.list",
+      "candidate": "mask-conic-[black,transparent]",
+      "example": "stop-lists"
+    },
+    {
+      "entry": "v1.mask-conic-from",
+      "candidate": "mask-conic-from-ink",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-conic-from.position",
+      "candidate": "mask-conic-from-20%",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-conic-to",
+      "candidate": "mask-conic-to-transparent",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask-conic-to.position",
+      "candidate": "mask-conic-to-90%",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.mask",
+      "candidate": "mask-[linear-gradient(black,transparent)]",
+      "example": "tile-size"
+    },
+    {
+      "entry": "v1.mask-none",
+      "candidate": "mask-none",
+      "example": "stop-lists"
+    },
+    {
+      "entry": "v1.mask-circle",
+      "candidate": "mask-circle",
+      "example": "radial-size"
+    },
+    {
+      "entry": "v1.mask-ellipse",
+      "candidate": "mask-ellipse",
+      "example": "radial-size"
+    },
+    {
+      "entry": "v1.mask-radial-closest-corner",
+      "candidate": "mask-radial-closest-corner",
+      "example": "radial-size"
+    },
+    {
+      "entry": "v1.mask-radial-closest-side",
+      "candidate": "mask-radial-closest-side",
+      "example": "radial-size"
+    },
+    {
+      "entry": "v1.mask-radial-farthest-corner",
+      "candidate": "mask-radial-farthest-corner",
+      "example": "radial-size"
+    },
+    {
+      "entry": "v1.mask-radial-farthest-side",
+      "candidate": "mask-radial-farthest-side",
+      "example": "radial-size"
+    },
+    {
+      "entry": "v1.mask-radial-at",
+      "candidate": "mask-radial-at-[30%_50%]",
+      "example": "radial-size"
+    },
+    {
+      "entry": "v1.mask-radial-at-bottom",
+      "candidate": "mask-radial-at-bottom",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-radial-at-bottom-left",
+      "candidate": "mask-radial-at-bottom-left",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-radial-at-bottom-right",
+      "candidate": "mask-radial-at-bottom-right",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-radial-at-center",
+      "candidate": "mask-radial-at-center",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-radial-at-left",
+      "candidate": "mask-radial-at-left",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-radial-at-right",
+      "candidate": "mask-radial-at-right",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-radial-at-top",
+      "candidate": "mask-radial-at-top",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-radial-at-top-left",
+      "candidate": "mask-radial-at-top-left",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-radial-at-top-right",
+      "candidate": "mask-radial-at-top-right",
+      "example": "radial-centers"
+    },
+    {
+      "entry": "v1.mask-composite.add",
+      "candidate": "mask-add",
+      "example": "layers"
+    },
+    {
+      "entry": "v1.mask-composite.exclude",
+      "candidate": "mask-exclude",
+      "example": "layers"
+    },
+    {
+      "entry": "v1.mask-composite.intersect",
+      "candidate": "mask-intersect",
+      "example": "layers"
+    },
+    {
+      "entry": "v1.mask-composite.subtract",
+      "candidate": "mask-subtract",
+      "example": "layers"
+    },
+    {
+      "entry": "v1.mask-alpha",
+      "candidate": "mask-alpha",
+      "example": "mode"
+    },
+    {
+      "entry": "v1.mask-luminance",
+      "candidate": "mask-luminance",
+      "example": "mode"
+    },
+    {
+      "entry": "v1.mask-match",
+      "candidate": "mask-match",
+      "example": "mode"
+    },
+    {
+      "entry": "v1.mask-type-alpha",
+      "candidate": "mask-type-alpha",
+      "example": "svg-source"
+    },
+    {
+      "entry": "v1.mask-type-luminance",
+      "candidate": "mask-type-luminance",
+      "example": "svg-source"
+    },
+    {
+      "entry": "v1.mask-auto",
+      "candidate": "mask-auto",
+      "example": "tile-size"
+    },
+    {
+      "entry": "v1.mask-contain",
+      "candidate": "mask-contain",
+      "example": "tile-size"
+    },
+    {
+      "entry": "v1.mask-cover",
+      "candidate": "mask-cover",
+      "example": "tile-size"
+    },
+    {
+      "entry": "v1.mask-size",
+      "candidate": "mask-size-[2rem_3rem]",
+      "example": "tile-size"
+    },
+    {
+      "entry": "v1.mask-clip-border",
+      "candidate": "mask-clip-border",
+      "example": "clip"
+    },
+    {
+      "entry": "v1.mask-clip-content",
+      "candidate": "mask-clip-content",
+      "example": "clip"
+    },
+    {
+      "entry": "v1.mask-clip-fill",
+      "candidate": "mask-clip-fill",
+      "example": "clip"
+    },
+    {
+      "entry": "v1.mask-clip-padding",
+      "candidate": "mask-clip-padding",
+      "example": "clip"
+    },
+    {
+      "entry": "v1.mask-clip-stroke",
+      "candidate": "mask-clip-stroke",
+      "example": "clip"
+    },
+    {
+      "entry": "v1.mask-clip-view",
+      "candidate": "mask-clip-view",
+      "example": "clip"
+    },
+    {
+      "entry": "v1.mask-no-clip",
+      "candidate": "mask-no-clip",
+      "example": "clip"
+    },
+    {
+      "entry": "v1.mask-origin-border",
+      "candidate": "mask-origin-border",
+      "example": "origin"
+    },
+    {
+      "entry": "v1.mask-origin-content",
+      "candidate": "mask-origin-content",
+      "example": "origin"
+    },
+    {
+      "entry": "v1.mask-origin-fill",
+      "candidate": "mask-origin-fill",
+      "example": "origin"
+    },
+    {
+      "entry": "v1.mask-origin-padding",
+      "candidate": "mask-origin-padding",
+      "example": "origin"
+    },
+    {
+      "entry": "v1.mask-origin-stroke",
+      "candidate": "mask-origin-stroke",
+      "example": "origin"
+    },
+    {
+      "entry": "v1.mask-origin-view",
+      "candidate": "mask-origin-view",
+      "example": "origin"
+    },
+    {
+      "entry": "v1.mask-bottom",
+      "candidate": "mask-bottom",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-bottom-left",
+      "candidate": "mask-bottom-left",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-bottom-right",
+      "candidate": "mask-bottom-right",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-center",
+      "candidate": "mask-center",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-left",
+      "candidate": "mask-left",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-position",
+      "candidate": "mask-position-[30%_40%]",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-right",
+      "candidate": "mask-right",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-top",
+      "candidate": "mask-top",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-top-left",
+      "candidate": "mask-top-left",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-top-right",
+      "candidate": "mask-top-right",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-no-repeat",
+      "candidate": "mask-no-repeat",
+      "example": "tile-position"
+    },
+    {
+      "entry": "v1.mask-repeat",
+      "candidate": "mask-repeat",
+      "example": "repeat"
+    },
+    {
+      "entry": "v1.mask-repeat-round",
+      "candidate": "mask-repeat-round",
+      "example": "repeat"
+    },
+    {
+      "entry": "v1.mask-repeat-space",
+      "candidate": "mask-repeat-space",
+      "example": "repeat"
+    },
+    {
+      "entry": "v1.mask-repeat-x",
+      "candidate": "mask-repeat-x",
+      "example": "repeat"
+    },
+    {
+      "entry": "v1.mask-repeat-y",
+      "candidate": "mask-repeat-y",
+      "example": "repeat"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Reveal selected parts of a patterned surface. A mask changes which pixels are painted while the element keeps its layout size.",
+      "setup": "The stripe pattern is authored CSS. The mask utilities control visibility. In alpha mode an opaque stop reveals the surface and a transparent stop hides it. The axis examples declare ink in tokens.colors.",
+      "customValues": "Use x or y for paired edges, t, r, b or l for one edge, and linear, radial or conic for gradients. Set from and to colors separately from their positions. Pair an angle or shape with stops, or provide a complete gradient list. Bare mask-linear, mask-radial and mask-conic are unsupported. mask-none clears the image.",
+      "examples": [
+        {
+          "id": "edges",
+          "title": "Fade one edge or a pair",
+          "description": "Each fade starts at 20% and reaches transparency at 90%. Compare a pair of horizontal or vertical edges with the four single directions."
+        },
+        {
+          "id": "geometry",
+          "title": "Set the direction of a fade",
+          "description": "The same two stops produce a diagonal reveal, a soft center and a sweep around the center. The final swatch combines a horizontal fade with a vertical one."
+        },
+        {
+          "id": "stop-lists",
+          "title": "Supply a complete gradient",
+          "description": "Each bracketed list defines both stops. The fourth tile has the same stripes with the mask removed. Use a value such as mask-linear-from-[2rem] to place a stop at a measured distance."
+        },
+        {
+          "id": "radial-size",
+          "title": "Choose the reach of a soft edge",
+          "description": "A circle keeps one radius. An ellipse can stretch with the box. Compare where the fade ends when measured to the nearest or farthest side or corner."
+        },
+        {
+          "id": "radial-centers",
+          "title": "Move the center of the gradient",
+          "description": "Each radial fade starts at the named anchor. The opaque center follows the anchor and the stripes soften toward the opposite side."
+        },
+        {
+          "id": "layers",
+          "title": "Combine two layers",
+          "description": "The first layer covers the left portion and the second covers the top. Compare their union, the part left after subtraction, their overlap and the areas outside that overlap."
+        },
+        {
+          "id": "mode",
+          "title": "Read opacity or brightness",
+          "description": "The mask is fully opaque from black to white. Alpha reveals the entire pattern. Luminance reveals more as the mask becomes lighter. match-source uses alpha for this CSS gradient."
+        },
+        {
+          "id": "svg-source",
+          "title": "Set the type on an SVG mask",
+          "description": "The white disk and black rectangle are equally opaque. Alpha shows the whole rectangle, while luminance reveals the disk alone. Apply mask-type to the SVG mask element."
+        },
+        {
+          "id": "tile-size",
+          "title": "Size a mask image",
+          "description": "Compare automatic sizing, contain and cover with an explicit tile size. A gradient has no intrinsic aspect ratio, so the first three fill the same area. The last repeats a small tile."
+        },
+        {
+          "id": "tile-position",
+          "title": "Place one tile in the box",
+          "description": "The image size stays at 45% on each axis. Compare the nine keyword anchors with a custom offset of 30% horizontally and 40% vertically."
+        },
+        {
+          "id": "repeat",
+          "title": "Control repetition and spacing",
+          "description": "Observe how the partial tiles at the edges change. Round resizes the tiles to fit, while space distributes the remaining room between whole tiles."
+        },
+        {
+          "id": "clip",
+          "title": "Limit the painted area",
+          "description": "The first three tiles clip at the border, padding or content edge. Fill, stroke and view name SVG boxes and map to CSS boxes on these HTML elements. no-clip removes the clipping boundary."
+        },
+        {
+          "id": "origin",
+          "title": "Choose a positioning area",
+          "description": "Each small tile starts at the top left of its positioning box. The border and padding make the differences easy to see. On HTML elements some SVG choices share the same position."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "縞模様の一部を切り抜いて表示します。要素の寸法を保ったまま描画する範囲を変えられます。",
+      "setup": "縞模様は自作 CSS で描き、表示範囲を mask ユーティリティで指定しています。alpha モードでは不透明な部分が見え、透明な部分が隠れます。軸の例では tokens.colors に ink を定義しています。",
+      "customValues": "向かい合う 2 辺には x と y、個々の辺には t、r、b、l を使います。linear、radial、conic では from と to の色と位置を別々に指定できます。角度や形状と色の停止点を組み合わせるか、色の列を指定します。mask-linear、mask-radial、mask-conic は単独では使えません。mask-none で画像を解除します。",
+      "examples": [
+        {
+          "id": "edges",
+          "title": "片側または両側をぼかす",
+          "description": "20% の位置から徐々に薄くなり、90% で透明になります。左右または上下を対にした指定と、1 辺ずつの指定を比較できます。"
+        },
+        {
+          "id": "geometry",
+          "title": "薄くなる方向を決める",
+          "description": "共通の 2 色を使い、斜め方向、中心から外側、中心を回る方向で比較します。最後は左右と上下の効果を重ねています。"
+        },
+        {
+          "id": "stop-lists",
+          "title": "色の列をまとめて指定する",
+          "description": "角括弧内に開始色と終了色を指定します。4 番目は同じ縞模様からマスクを外したものです。停止点までの長さを指定するには mask-linear-from-[2rem] などを使います。"
+        },
+        {
+          "id": "radial-size",
+          "title": "円形の効果が届く範囲を決める",
+          "description": "正円は半径が一定で、楕円は要素の縦横比に合わせて伸びます。最も近い辺や角、最も遠い辺や角を基準に、透明になる位置を比べます。"
+        },
+        {
+          "id": "radial-centers",
+          "title": "放射状の中心を移す",
+          "description": "名前で指定した位置を中心に放射状に広がります。中心の縞模様ははっきりと見え、反対側へ向かって薄くなります。"
+        },
+        {
+          "id": "layers",
+          "title": "2 枚のマスクを重ねる",
+          "description": "1 枚目は左側、2 枚目は上側を覆います。両方を合わせた範囲、差し引いた残り、重なる部分、重ならない部分を比べます。"
+        },
+        {
+          "id": "mode",
+          "title": "不透明度と明るさを読み分ける",
+          "description": "黒から白に変わる不透明な画像を使います。alpha では全面が見え、luminance では明るい側ほどよく見えます。CSS のグラデーションでは match-source は alpha と同じ結果になります。"
+        },
+        {
+          "id": "svg-source",
+          "title": "SVG の mask 要素で種類を指定する",
+          "description": "白い円と黒い長方形はどちらも不透明です。alpha では長方形全体、luminance では円だけが見えます。mask-type は SVG の mask 要素に指定します。"
+        },
+        {
+          "id": "tile-size",
+          "title": "マスク画像の大きさを決める",
+          "description": "自動、contain、cover、寸法指定を比較します。グラデーション自体に縦横比がないので最初の 3 例は同じ領域を覆います。最後は小さい画像を繰り返します。"
+        },
+        {
+          "id": "tile-position",
+          "title": "画像を 1 枚だけ配置する",
+          "description": "縦横の大きさをそれぞれ 45% に固定します。9 種類の基準位置と、横 30%、縦 40% の指定を比較できます。"
+        },
+        {
+          "id": "repeat",
+          "title": "繰り返し方と隙間を比べる",
+          "description": "端の画像がどのように切れるかを確認します。round は画像を伸縮して領域に収め、space は余った幅を画像間の隙間に振り分けます。"
+        },
+        {
+          "id": "clip",
+          "title": "描画する範囲を制限する",
+          "description": "最初の 3 例では枠線、内側の余白、内容の境界で切り抜きます。fill、stroke、view は SVG の領域を指し、ここでは HTML 要素に対応する領域が使われます。no-clip で切り抜きの制限を解除します。"
+        },
+        {
+          "id": "origin",
+          "title": "配置の基準にする領域を選ぶ",
+          "description": "各領域の左上に小さい画像を置きます。枠線と余白によって位置の違いが分かります。HTML 要素では SVG 用の指定の一部が同じ位置になります。"
+        }
+      ]
+    }
+  }
+}

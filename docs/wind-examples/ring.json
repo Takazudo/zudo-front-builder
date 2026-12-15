@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 1,
+  "family": "ring",
+  "examples": [
+    {
+      "id": "edge-layers",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><button type=\"button\" class=\"ring ring-current\">Outer</button><button type=\"button\" class=\"ring-[3px] ring-inset ring-current\">Inside</button><button type=\"button\" class=\"inset-ring inset-ring-current ring-2 ring-[#2563eb]\">Both</button></div>",
+      "utilities": [
+        "ring",
+        "ring-current",
+        "ring-[3px]",
+        "ring-inset",
+        "inset-ring",
+        "inset-ring-current",
+        "ring-2",
+        "ring-[#2563eb]"
+      ],
+      "authoredClasses": ["wind-demo-row"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }\n.wind-demo-row button { border: 0; }\n"
+    },
+    {
+      "id": "focus-halo",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><button type=\"button\" class=\"shadow-card ring-brand/75 focus:ring-2 focus:ring-offset-2 ring-offset-paper\">Save</button><button type=\"button\" class=\"ring-4 ring-brand ring-offset-1 ring-offset-current focus:ring-0 focus:ring-offset-0\">Cancel</button></div>",
+      "utilities": [
+        "shadow-card",
+        "ring-brand/75",
+        "focus:ring-2",
+        "focus:ring-offset-2",
+        "ring-offset-paper",
+        "ring-4",
+        "ring-brand",
+        "ring-offset-1",
+        "ring-offset-current",
+        "focus:ring-0",
+        "focus:ring-offset-0"
+      ],
+      "authoredClasses": ["wind-demo-row"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }\n.wind-demo-row button { border: 0; }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "colors": {
+              "brand": "#2563eb",
+              "paper": "#fff"
+            },
+            "shadows": {
+              "card": "0 5px 10px #0f172a33"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

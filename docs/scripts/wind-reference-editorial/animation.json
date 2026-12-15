@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "family": "animation",
+  "lookup": [
+    {
+      "entry": "v1.animate",
+      "candidate": "animate-wiggle",
+      "example": "shared-frames"
+    },
+    {
+      "entry": "v1.animate-none",
+      "candidate": "animate-none",
+      "example": "shared-frames"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Give a status indicator a repeatable motion and stop it with animate-none.",
+      "setup": "Define each shorthand in wind.tokens.animations and its frames in wind.tokens.keyframes. The project supplies every name, including spin, ping, pulse and bounce. The examples disable movement when the reader requests reduced motion.",
+      "customValues": "Write one-off shorthands in brackets with underscores for spaces. A referenced set of frames is emitted once even when several utilities use it. Supply external keyframes in authored CSS. Dynamic names in var() keep the configured frames available.",
+      "examples": [
+        {
+          "id": "shared-frames",
+          "title": "Reuse one set of frames",
+          "description": "The first button repeats once per second. Focus it to stop. The second runs the same frames once when focused, using a literal shorthand. The last stays still."
+        },
+        {
+          "id": "motion-library",
+          "title": "Try four project names",
+          "description": "Focus one button at a time. The project defines a turn, an expanding signal, a fade and a vertical hop. Each plays twice."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "状態を示す印に動きを付け、animate-none で止めます。",
+      "setup": "wind.tokens.animations に一括指定の値を、wind.tokens.keyframes に各時点のスタイルを定義します。spin、ping、pulse、bounce もプロジェクトで設定する名前です。動きを減らす設定では各例の動きを止めます。",
+      "customValues": "一度だけ使う値は空白をアンダースコアに置き換えて角括弧で囲みます。複数の指定で同じ keyframes を使っても出力は 1 回です。外部の keyframes は自作 CSS に用意します。var() で名前が動的に決まる場合は設定済みの定義を残します。",
+      "examples": [
+        {
+          "id": "shared-frames",
+          "title": "同じ動きを使い回す",
+          "description": "最初のボタンは 1 秒周期で揺れ、フォーカスすると止まります。次のボタンはフォーカス時に角括弧で指定した値で同じ動きを 1 回再生します。最後は静止したままです。"
+        },
+        {
+          "id": "motion-library",
+          "title": "4 種類の動きを試す",
+          "description": "順にフォーカスして、回転、拡大する印、明滅、上下移動を比べます。プロジェクトで定義した動きをそれぞれ 2 回再生します。"
+        }
+      ]
+    }
+  }
+}

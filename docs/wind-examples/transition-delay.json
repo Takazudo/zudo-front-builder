@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "family": "transition-delay",
+  "examples": [
+    {
+      "id": "start-times",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><button type=\"button\" class=\"delay-0 transition-opacity duration-300 hover:opacity-50 focus:opacity-50\">0 ms</button><button type=\"button\" class=\"delay-150 transition-opacity duration-300 hover:opacity-50 focus:opacity-50\">150 ms</button><button type=\"button\" class=\"delay-[0.4s] transition-opacity duration-300 hover:opacity-50 focus:opacity-50\">0.4 s</button></div>",
+      "utilities": [
+        "delay-0",
+        "transition-opacity",
+        "duration-300",
+        "hover:opacity-50",
+        "focus:opacity-50",
+        "delay-150",
+        "delay-[0.4s]"
+      ],
+      "authoredClasses": ["wind-demo-row"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }\n@media (prefers-reduced-motion: reduce) { .wind-demo-row button { animation: none !important; transition: none !important; } }\n"
+    }
+  ]
+}

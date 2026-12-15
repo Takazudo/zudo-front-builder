@@ -1,0 +1,242 @@
+---
+title: Animation
+description: Apply project animations, reference authored keyframes or turn animation off.
+sidebar_position: 75
+generated: true
+---
+
+Give a status indicator a repeatable motion and stop it with animate-none.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `animate-wiggle` | `animation: var(--zw-animation-wiggle);` |
+| `animate-none` | `animation: none;` |
+
+<Details title={"Example setup"}>
+
+Define each shorthand in wind.tokens.animations and its frames in wind.tokens.keyframes. The project supplies every name, including spin, ping, pulse and bounce. The examples disable movement when the reader requests reduced motion.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Reuse one set of frames
+
+The first button repeats once per second. Focus it to stop. The second runs the same frames once when focused, using a literal shorthand. The last stays still.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"animate-wiggle focus:animate-none\"\u003eWiggle\u003c/button\u003e\u003cbutton type=\"button\" class=\"focus:animate-[wiggle_1s_linear]\"\u003eOnce\u003c/button\u003e\u003cbutton type=\"button\" class=\"animate-none\"\u003eStill\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-animation-wiggle: wiggle 1s infinite;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@keyframes wiggle {\n  0%, 100% {\n    transform: rotate(-5deg);\n  }\n  50% {\n    transform: rotate(5deg);\n  }\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .wind-demo-row button {\n    animation: none !important;\n    transition: none !important;\n  }\n}\n.animate-none {\n  animation: none;\n}\n.animate-wiggle {\n  animation: var(--zw-animation-wiggle);\n}\n.focus\\:animate-\\[wiggle_1s_linear\\]:focus {\n  animation: wiggle 1s linear;\n}\n.focus\\:animate-none:focus {\n  animation: none;\n}\n"} title={"Reuse one set of frames"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "animations": {
+        "wiggle": "wiggle 1s infinite"
+      },
+      "keyframes": {
+        "wiggle": {
+          "0%, 100%": {
+            "transform": "rotate(-5deg)"
+          },
+          "50%": {
+            "transform": "rotate(5deg)"
+          }
+        }
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "animate-wiggle",
+        "focus:animate-none",
+        "focus:animate-[wiggle_1s_linear]",
+        "animate-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .wind-demo-row button { animation: none !important; transition: none !important; } }
+```
+
+</Details>
+
+### Try four project names
+
+Focus one button at a time. The project defines a turn, an expanding signal, a fade and a vertical hop. Each plays twice.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"focus:animate-spin\"\u003espin\u003c/button\u003e\u003cbutton type=\"button\" class=\"focus:animate-ping\"\u003eping\u003c/button\u003e\u003cbutton type=\"button\" class=\"focus:animate-pulse\"\u003epulse\u003c/button\u003e\u003cbutton type=\"button\" class=\"focus:animate-bounce\"\u003ebounce\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-animation-bounce: bounce 1s ease-in-out 2;\n    --zw-animation-ping: ping 1s ease-in-out 2;\n    --zw-animation-pulse: pulse 1s ease-in-out 2;\n    --zw-animation-spin: spin 1s ease-in-out 2;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@keyframes bounce {\n  0%, 100% {\n    transform: translateY(0);\n  }\n  50% {\n    transform: translateY(-8px);\n  }\n}\n@keyframes ping {\n  0% {\n    opacity: 1;\n    transform: scale(1);\n  }\n  100% {\n    opacity: 0.3;\n    transform: scale(1.25);\n  }\n}\n@keyframes pulse {\n  50% {\n    opacity: 0.4;\n  }\n}\n@keyframes spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .wind-demo-row button {\n    animation: none !important;\n    transition: none !important;\n  }\n}\n.focus\\:animate-bounce:focus {\n  animation: var(--zw-animation-bounce);\n}\n.focus\\:animate-ping:focus {\n  animation: var(--zw-animation-ping);\n}\n.focus\\:animate-pulse:focus {\n  animation: var(--zw-animation-pulse);\n}\n.focus\\:animate-spin:focus {\n  animation: var(--zw-animation-spin);\n}\n"} title={"Try four project names"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "animations": {
+        "spin": "spin 1s ease-in-out 2",
+        "ping": "ping 1s ease-in-out 2",
+        "pulse": "pulse 1s ease-in-out 2",
+        "bounce": "bounce 1s ease-in-out 2"
+      },
+      "keyframes": {
+        "spin": {
+          "to": {
+            "transform": "rotate(360deg)"
+          }
+        },
+        "ping": {
+          "0%": {
+            "transform": "scale(1)",
+            "opacity": "1"
+          },
+          "100%": {
+            "transform": "scale(1.25)",
+            "opacity": "0.3"
+          }
+        },
+        "pulse": {
+          "50%": {
+            "opacity": "0.4"
+          }
+        },
+        "bounce": {
+          "0%, 100%": {
+            "transform": "translateY(0)"
+          },
+          "50%": {
+            "transform": "translateY(-8px)"
+          }
+        }
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "focus:animate-spin",
+        "focus:animate-ping",
+        "focus:animate-pulse",
+        "focus:animate-bounce"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .wind-demo-row button { animation: none !important; transition: none !important; } }
+```
+
+</Details>
+
+## Custom and named values
+
+Write one-off shorthands in brackets with underscores for spaces. A referenced set of frames is emitted once even when several utilities use it. Supply external keyframes in authored CSS. Dynamic names in var() keep the configured frames available.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## animate
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.animate` |
+| Class pattern | `animate-<suffix>` |
+| Grammar | `{"acceptedKinds":["token","arbitrary"],"arbitraryProperty":"animation","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | `animations` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `animation` (`55`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `animation` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `animation` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `animate-[wiggle_1s_linear]` | `animation: wiggle 1s linear` |
+
+## animate-none
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.animate-none` |
+| Class pattern | `animate-none` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `animation` (`55`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `animation` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"none"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `animation` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `animate-none` | `animation: none` |
+
+</Details>

@@ -14,14 +14,34 @@ pub(super) fn validate(property: &str, input: &str) -> Result<(String, ValueStat
             _ => value.push(ch),
         }
     }
+    if property == "background-color" {
+        if let Some(color) = value.strip_prefix("color:") {
+            value = color.to_owned();
+        }
+    }
     if let Some(hint) = type_hint(&value) {
         return Err(format!(
-            "data-type hint `{hint}:` is not supported; zudo-wind v1 has no type-hint grammar, so write the value without it"
+            "data-type hint `{hint}:` is not supported; write the value without it"
         ));
     }
     let lower = value.to_ascii_lowercase();
     if value.trim().is_empty()
-        || value.trim_start().starts_with('-')
+        || (!matches!(property, "background-position" | "transform-origin")
+            && value.trim_start().starts_with('-'))
+        || (matches!(
+            property,
+            "scroll-padding"
+                | "scroll-padding-inline"
+                | "scroll-padding-block"
+                | "background-size"
+                | "grid-auto-columns"
+                | "grid-auto-rows"
+        ) && value
+            .split(|c: char| c.is_ascii_whitespace() || matches!(c, ',' | '('))
+            .any(|word| {
+                word.strip_prefix('-')
+                    .is_some_and(|rest| rest.starts_with(|c: char| c.is_ascii_digit() || c == '.'))
+            }))
         || value.contains([';', '{', '}', '&', '>', '~', '!'])
         || value.contains("/*")
         || value.contains("*/")
@@ -31,6 +51,19 @@ pub(super) fn validate(property: &str, input: &str) -> Result<(String, ValueStat
         return Err("arbitrary value contains forbidden CSS syntax".to_owned());
     }
     let has_var = crate::value_check::check_variable_references(&value)?;
+    if property == "will-change" {
+        if !super::families::valid_will_change(&value) {
+            return Err("invalid will-change feature list".to_owned());
+        }
+        return Ok((
+            value,
+            if has_var {
+                ValueStatus::CategoryUnverified
+            } else {
+                ValueStatus::Verified
+            },
+        ));
+    }
     let status = crate::value_check::property_value_status(property, &value, has_var)?;
     Ok((value, status))
 }

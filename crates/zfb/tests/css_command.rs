@@ -2296,13 +2296,13 @@ fn css_command_multiline_jsx_invalid_class_keeps_utf8_crlf_source_position() {
 }
 
 #[test]
-fn css_command_conditional_ring_and_const_aria_fail_with_provenance() {
+fn css_command_conditional_transform_and_const_aria_fail_with_provenance() {
     let temp = wind_classification_fixture(
         r##"{"spec":1,"tokens":{"spacingUnit":"0.25rem","colors":{"accent":"#06c","muted":"#888","soft":"#eee"}}}"##,
         concat!(
             "const linkClass = \"px-3 aria-[current=page]:bg-soft\";\n",
             "export const B = ({ on }) => (\n",
-            "  <button class={`flex border ${on ? \"border-accent ring-2\" : \"border-muted\"}`}>\n",
+            "  <button class={`flex border ${on ? \"border-accent ring-2 transform-gpu\" : \"border-muted\"}`}>\n",
             "    <a class={linkClass}>x</a>\n",
             "  </button>\n",
             ");\n",
@@ -2318,8 +2318,8 @@ fn css_command_conditional_ring_and_const_aria_fail_with_provenance() {
             .any(|line| line.contains(location) && line.contains(diagnostic))
     };
     assert!(
-        diagnostic_at("card.tsx:3:", "ZW004 ring-2: "),
-        "ring-2 must name its own line:\n{stderr}"
+        diagnostic_at("card.tsx:3:", "ZW004 transform-gpu: "),
+        "transform-gpu must name its own line:\n{stderr}"
     );
     assert!(
         diagnostic_at("card.tsx:1:", "ZW004 aria-[current=page]:bg-soft: "),
@@ -2333,19 +2333,27 @@ fn css_command_conditional_ring_and_const_aria_fail_with_provenance() {
 
 #[test]
 fn css_command_foreign_names_warn_by_default_and_fail_under_strict() {
-    let source = "export const C = () => <p class=\"line-clamp-2 flex\" />;\n";
+    let source = "export const C = () => <p class=\"float-left flex line-clamp-2 ring-2\" />;\n";
     let temp = wind_classification_fixture(r#"{"spec":1}"#, source);
     let output = run_wind_classification_css(temp.path());
     assert_success(&output, "foreign utility at a class position, default");
     let combined = combined_output(&output);
     assert!(
-        combined.contains("ZW014") && combined.contains("line-clamp-2"),
+        combined.contains("ZW014") && combined.contains("float-left"),
         "default run must warn:\n{combined}"
     );
     let css = fs::read_to_string(temp.path().join("out.css")).expect("read CSS output");
     assert!(css.contains(".flex"), "{css}");
     assert!(
-        !css.contains("line-clamp"),
+        css.contains(".ring-2")
+            && css.contains("box-shadow")
+            && css.contains(".line-clamp-2")
+            && css.contains("-webkit-line-clamp")
+            && !combined.contains("ZW014 line-clamp-2:"),
+        "{css}\n{combined}"
+    );
+    assert!(
+        !css.contains("float-left"),
         "no CSS for a foreign name:\n{css}"
     );
 
@@ -2356,7 +2364,7 @@ fn css_command_foreign_names_warn_by_default_and_fail_under_strict() {
     assert!(
         stderr
             .lines()
-            .any(|line| line.contains("card.tsx:1:") && line.contains("ZW014 line-clamp-2: ")),
+            .any(|line| line.contains("card.tsx:1:") && line.contains("ZW014 float-left: ")),
         "strict foreign name must keep its location:\n{stderr}"
     );
 }
@@ -2366,7 +2374,7 @@ fn css_command_unrelated_literals_never_become_strict() {
     let temp = wind_classification_fixture(
         r#"{"spec":1,"strict":true}"#,
         concat!(
-            "const unused = \"line-clamp-2 ring-2\";\n",
+            "const unused = \"float-left transform-gpu ring-2\";\n",
             "it(\"renders container contents\", () => {});\n",
             "export const D = () => <div class=\"flex\" />;\n",
         ),
@@ -3272,4 +3280,38 @@ fn wind_library_manifest_reaches_a_packed_consumer() {
     let stderr = process_stderr(&no_tokens);
     assert!(stderr.contains("ZW006"), "{stderr}");
     assert!(stderr.contains("manifest wind-ui"), "{stderr}");
+}
+
+#[test]
+fn wind_collision_warnings_are_nonfatal_in_strict_css_and_opt_in_audit_failures() {
+    let temp = wind_classification_fixture(
+        r#"{"spec":1,"strict":true,"tokens":{"colors":{"center":"green"},"fontFamilies":{"brand":"Arial"},"fontWeights":{"brand":"600"}}}"#,
+        "export const Card = () => <div class=\"text-center text-center\" />;\n",
+    );
+    let css = run_wind_classification_css(temp.path());
+    assert_success(&css, "collision in strict CSS");
+    let stderr = process_stderr(&css);
+    assert_eq!(stderr.matches("ZW017").count(), 1, "{stderr}");
+    assert!(stderr.contains("card.tsx:1:"), "{stderr}");
+    assert!(!stderr.contains("ZW018"));
+    assert!(!process_stdout(&css).contains("ZW017"));
+    let explained = run_wind_explain(temp.path(), "font-brand", &["--json"]);
+    assert_success(&explained, "collision explain");
+    let explanation: serde_json::Value = serde_json::from_slice(&explained.stdout).unwrap();
+    assert_eq!(explanation["schemaVersion"], 1);
+    assert_eq!(
+        explanation["explanations"][0]["diagnostics"][0]["collision"]["ignored"][0]["token"],
+        "fontWeights.brand"
+    );
+    let audit = run_wind_audit(temp.path(), &["--json", "--fail-on", "error"]);
+    assert_success(&audit, "collision audit at error threshold");
+    let failed = run_wind_audit(temp.path(), &["--json", "--fail-on", "warning"]);
+    assert_failure(&failed, "collision audit at warning threshold");
+    assert_eq!(failed.stdout, audit.stdout);
+    assert!(process_stderr(&failed).contains("--fail-on warning"));
+    let document: serde_json::Value = serde_json::from_slice(&audit.stdout).unwrap();
+    let rows = document["report"]["diagnostics"].as_array().unwrap();
+    let detail = |code: &str| &rows.iter().find(|d| d["code"] == code).unwrap()["collision"];
+    assert_eq!(detail("ZW017")["usageCount"], 2);
+    assert_eq!(detail("ZW018")["potential"], true);
 }

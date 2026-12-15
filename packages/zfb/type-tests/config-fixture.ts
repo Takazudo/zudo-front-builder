@@ -43,6 +43,23 @@ export const windAcceptsFullConfiguration = defineConfig({
       colors: { panel: "var(--project-panel)" },
       fontSizes: { small: { size: "0.875rem", lineHeight: "1.25rem" } },
       easings: { gentle: "ease-in-out" },
+      blurs: { soft: "4px" },
+      dropShadows: { soft: "0 1px 3px black" },
+      animations: {
+        spin: "spin 1s linear infinite",
+        ping: "ping 1s ease-out infinite",
+        pulse: "pulse 2s ease-in-out infinite",
+        bounce: "bounce 1s ease-in-out infinite",
+      },
+      keyframes: {
+        spin: { to: { transform: "rotate(360deg)" } },
+        ping: { "75%, 100%": { transform: "scale(2)", opacity: "0" } },
+        pulse: { "50%": { opacity: "0.5" } },
+        bounce: {
+          "0%, 100%": { transform: "translateY(-25%)" },
+          "50%": { transform: "translateY(0)" },
+        },
+      },
     },
     breakpoints: { sm: { minWidthPx: 640 } },
     dark: { attribute: "data-theme", value: "dark" },

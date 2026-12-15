@@ -48,6 +48,22 @@
           }
         }
       }
+    },
+    {
+      "id": "viewport-units",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section><div class=\"w-svw h-svh\">w-svw h-svh</div></section>\n  <section><div class=\"min-w-svw max-w-lvw min-h-svh max-h-lvh\">min-w-svw max-w-lvw min-h-svh max-h-lvh</div></section>\n  <section><div class=\"size-svh\">size-svh</div></section>\n</div>",
+      "utilities": [
+        "h-svh",
+        "max-h-lvh",
+        "max-w-lvw",
+        "min-h-svh",
+        "min-w-svw",
+        "size-svh",
+        "w-svw"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { height: 6rem; overflow: auto; margin: 0.5rem; }\n"
     }
   ]
 }

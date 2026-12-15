@@ -45,6 +45,14 @@
           }
         }
       }
+    },
+    {
+      "id": "logical-edges",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section dir=\"ltr\"><div class=\"border-s-4 border-e-2 border-bs-[3px] border-be\">LTR</div></section>\n  <section dir=\"rtl\"><div class=\"border-s-4 border-e-2 border-bs-[3px] border-be\">RTL</div></section>\n  <section class=\"wind-demo-vertical\"><div class=\"border-s-4 border-e-2 border-bs-[3px] border-be\">Vertical</div></section>\n</div>",
+      "utilities": ["border-be", "border-bs-[3px]", "border-e-2", "border-s-4"],
+      "authoredClasses": ["wind-demo", "wind-demo-vertical"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }\n.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }\n.wind-demo div { min-inline-size: 4rem; }\n"
     }
   ]
 }

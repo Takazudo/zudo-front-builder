@@ -23,6 +23,10 @@ grid-template で列と行を定義し、子要素は複数トラックをまた
 | `grid-rows-[auto_1fr]` | `grid-template-rows: auto 1fr;` |
 | `col-start-auto` | `grid-column-start: auto;` |
 | `row-end-auto` | `grid-row-end: auto;` |
+| `grid-flow-col` | `grid-auto-flow: column;` |
+| `grid-flow-row-dense` | `grid-auto-flow: row dense;` |
+| `auto-cols-[5rem]` | `grid-auto-columns: 5rem;` |
+| `auto-rows-fr` | `grid-auto-rows: minmax(0, 1fr);` |
 
 <Details title={"例の設定"}>
 
@@ -203,13 +207,137 @@ col-span-2 と row-span-2 は複数トラックをまたぎ、start/end は番�
 
 </Details>
 
+### 暗黙の列と行に配置する
+
+列方向に並べると 2 行ごとに列が増えます。次の grid は行方向に並べ、追加した行に高さを均等に配分します。dense は前の隙間を埋めるため、表示順が変わることがあります。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"grid grid-flow-col grid-rows-2 auto-cols-[5rem] gap-2\"\u003e\u003cdiv\u003eA\u003c/div\u003e\u003cdiv\u003eB\u003c/div\u003e\u003cdiv\u003eC\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"grid grid-flow-row-dense grid-cols-2 auto-rows-fr gap-2\"\u003e\u003cdiv\u003e1\u003c/div\u003e\u003cdiv\u003e2\u003c/div\u003e\u003cdiv\u003e3\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 6rem;\n  margin: 1rem;\n}\n.grid {\n  display: grid;\n}\n.auto-cols-\\[5rem\\] {\n  grid-auto-columns: 5rem;\n}\n.auto-rows-fr {\n  grid-auto-rows: minmax(0, 1fr);\n}\n.grid-cols-2 {\n  grid-template-columns: repeat(2,minmax(0,1fr));\n}\n.grid-flow-col {\n  grid-auto-flow: column;\n}\n.grid-flow-row-dense {\n  grid-auto-flow: row dense;\n}\n.grid-rows-2 {\n  grid-template-rows: repeat(2,minmax(0,1fr));\n}\n.gap-2 {\n  column-gap: 0.5rem;\n  row-gap: 0.5rem;\n}\n"} title={"暗黙の列と行に配置する"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "auto-cols-[5rem]",
+        "auto-rows-fr",
+        "gap-2",
+        "grid",
+        "grid-cols-2",
+        "grid-flow-col",
+        "grid-flow-row-dense",
+        "grid-rows-2"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 6rem; margin: 1rem; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
-grid-cols-N と grid-rows-N は 1〜12 の整数を受け取り、none と subgrid も使えます。col-span-N と row-span-N は 1〜12、start/end の線番号は 1〜13 と auto に対応します。span-full は 1 / -1 です。テンプレートには CSS の任意トラックリストも指定でき、grid-cols-[7rem_1fr] のように空白をアンダースコアで表します。
+grid-cols-N と grid-rows-N は 1〜12 の整数を受け取り、none と subgrid も使えます。col-span-N と row-span-N は 1〜12、start/end の線番号は 1〜13 と auto に対応します。span-full は 1 / -1 です。テンプレートには CSS の任意トラックリストも指定でき、grid-cols-[7rem_1fr] のように空白をアンダースコアで表します。 auto-cols と auto-rows は auto、min、max、fr または角括弧で囲んだ track のサイズを受け付けます。grid-flow には row、col、dense、row-dense、col-dense を指定できます。
 
 **関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
 
 <Details title={"カタログの詳細"}>
+
+## auto-cols
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.auto-cols` |
+| クラスパターン | `auto-cols-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"grid-auto-columns","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `grid` (`6`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `grid-auto-columns` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"min"` | `"min-content"` |
+| `keyword` | `"max"` | `"max-content"` |
+| `keyword` | `"fr"` | `"minmax(0, 1fr)"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `grid-auto-columns` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `auto-cols-fr` | `grid-auto-columns: minmax(0, 1fr)` |
+
+## auto-rows
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.auto-rows` |
+| クラスパターン | `auto-rows-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"grid-auto-rows","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `grid` (`6`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `grid-auto-rows` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"min"` | `"min-content"` |
+| `keyword` | `"max"` | `"max-content"` |
+| `keyword` | `"fr"` | `"minmax(0, 1fr)"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `grid-auto-rows` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `auto-rows-fr` | `grid-auto-rows: minmax(0, 1fr)` |
 
 ## col-end
 
@@ -347,6 +475,44 @@ grid-cols-N と grid-rows-N は 1〜12 の整数を受け取り、none と subgr
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `grid-cols-none` | `grid-template-columns: none` |
+
+## grid-flow
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.grid-flow` |
+| クラスパターン | `grid-flow-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `5` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `grid` (`6`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `grid-auto-flow` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"row"` | `"row"` |
+| `keyword` | `"col"` | `"column"` |
+| `keyword` | `"dense"` | `"dense"` |
+| `keyword` | `"row-dense"` | `"row dense"` |
+| `keyword` | `"col-dense"` | `"column dense"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `grid-auto-flow` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `grid-flow-col-dense` | `grid-auto-flow: column dense` |
 
 ## grid-rows
 

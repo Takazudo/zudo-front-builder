@@ -1,0 +1,126 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-mask-conic {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-linear {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-radial {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-radial-active {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-mask-radial-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-radial-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-radial-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: center;
+}
+@property --zw-mask-radial-prelude {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-mask-radial-shape {
+  syntax: "*";
+  inherits: false;
+  initial-value: ellipse;
+}
+@property --zw-mask-radial-size {
+  syntax: "*";
+  inherits: false;
+  initial-value: farthest-corner;
+}
+@property --zw-mask-radial-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-radial-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+
+.wind-demo-chip {
+  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);
+}
+.mask-radial-from-20\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-radial-active: radial-gradient(var(--zw-mask-radial-prelude, var(--zw-mask-radial-shape) var(--zw-mask-radial-size) at var(--zw-mask-radial-position)), var(--zw-mask-radial-from-color) var(--zw-mask-radial-from-position), var(--zw-mask-radial-to-color) var(--zw-mask-radial-to-position));
+  --zw-mask-radial: var(--zw-mask-radial-active, linear-gradient(#fff, #fff));
+  --zw-mask-radial-from-position: 20%;
+}
+.mask-radial-at-bottom {
+  --zw-mask-radial-position: bottom;
+}
+.mask-radial-at-bottom-left {
+  --zw-mask-radial-position: bottom left;
+}
+.mask-radial-at-bottom-right {
+  --zw-mask-radial-position: bottom right;
+}
+.mask-radial-at-center {
+  --zw-mask-radial-position: center;
+}
+.mask-radial-at-left {
+  --zw-mask-radial-position: left;
+}
+.mask-radial-at-right {
+  --zw-mask-radial-position: right;
+}
+.mask-radial-at-top {
+  --zw-mask-radial-position: top;
+}
+.mask-radial-at-top-left {
+  --zw-mask-radial-position: top left;
+}
+.mask-radial-at-top-right {
+  --zw-mask-radial-position: top right;
+}

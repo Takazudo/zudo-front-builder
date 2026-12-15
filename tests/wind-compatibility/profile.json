@@ -2,15 +2,15 @@
   "schemaVersion": 1,
   "profileId": "wind-preset-free",
   "profileVersion": 1,
-  "profileRevision": 5,
+  "profileRevision": 6,
   "policyDocument": "research/wind-compatibility-profile.md",
   "ratifiedOn": "2026-10-06",
   "decisionIssue": "https://github.com/Takazudo/zudo-front-builder/issues/3826",
   "state": "policy-ratified-evidence-pending",
   "sourceBaseline": {
-    "gitSha": "76b39fbc04f5d914ddbc7278f258185c67b932a2",
+    "gitSha": "c1df62a39cd3c70a16d189b3f7b453c6b1163962",
     "languageSpecVersion": 1,
-    "languageSpecRevision": 14,
+    "languageSpecRevision": 15,
     "catalogIdentity": "Catalog::v1",
     "evidence": "source-inspected",
     "paths": [
@@ -29,7 +29,40 @@
       "crates/zudo-wind/src/variant.rs",
       "crates/zudo-wind/src/layers.rs",
       "crates/zudo-wind/src/catalog/families/statics.rs",
-      "crates/zudo-wind/tests/native_flex_svg_accessibility.rs"
+      "crates/zudo-wind/tests/native_flex_svg_accessibility.rs",
+      "crates/zudo-wind/src/collision.rs",
+      "crates/zudo-wind/src/tokens.rs",
+      "crates/zudo-wind/src/candidate.rs",
+      "crates/zudo-wind/src/order.rs",
+      "crates/zudo-wind/src/catalog/arbitrary.rs",
+      "crates/zudo-wind/src/catalog/families/alignment.rs",
+      "crates/zudo-wind/src/catalog/families/animation.rs",
+      "crates/zudo-wind/src/catalog/families/background.rs",
+      "crates/zudo-wind/src/catalog/families/basic.rs",
+      "crates/zudo-wind/src/catalog/families/border.rs",
+      "crates/zudo-wind/src/catalog/families/clamp.rs",
+      "crates/zudo-wind/src/catalog/families/color.rs",
+      "crates/zudo-wind/src/catalog/families/container.rs",
+      "crates/zudo-wind/src/catalog/families/effects.rs",
+      "crates/zudo-wind/src/catalog/families/filter.rs",
+      "crates/zudo-wind/src/catalog/families/gradient.rs",
+      "crates/zudo-wind/src/catalog/families/mask.rs",
+      "crates/zudo-wind/src/catalog/families/motion.rs",
+      "crates/zudo-wind/src/catalog/families/ring.rs",
+      "crates/zudo-wind/src/catalog/families/scaling.rs",
+      "crates/zudo-wind/src/catalog/families/sizing.rs",
+      "crates/zudo-wind/src/catalog/families/typography.rs",
+      "crates/zudo-wind/tests/animation_expansion.rs",
+      "crates/zudo-wind/tests/background_expansion.rs",
+      "crates/zudo-wind/tests/basic_expansion.rs",
+      "crates/zudo-wind/tests/container_expansion.rs",
+      "crates/zudo-wind/tests/filter_expansion.rs",
+      "crates/zudo-wind/tests/gradient_expansion.rs",
+      "crates/zudo-wind/tests/logical_expansion.rs",
+      "crates/zudo-wind/tests/mask_expansion.rs",
+      "crates/zudo-wind/tests/motion_expansion.rs",
+      "crates/zudo-wind/tests/ring_expansion.rs",
+      "crates/zudo-wind/tests/text_expansion.rs"
     ]
   },
   "referencePolicy": {
@@ -634,11 +667,6 @@
   },
   "deferred": [
     {
-      "issue": 3372,
-      "scope": "composed ring and animation",
-      "autoAdopt": false
-    },
-    {
       "issue": 3386,
       "scope": "cascade/layer/relation redesign",
       "autoAdopt": false
@@ -685,6 +713,13 @@
       "date": "2026-10-06",
       "issue": 3835,
       "change": "Refine two mx-auto Wind computed-margin expectations only for pinned Linux WebKit 26.5/rev2311 after independent authored CSS diagnosis run 37405347552. Preserve exact CSS trees, physical utility semantics, reference values and all geometry, now asserted exactly. No baseline or broad WebKit claim is advanced."
+    },
+    {
+      "version": 1,
+      "revision": 6,
+      "date": "2026-12-15",
+      "issue": 5064,
+      "change": "Map language revision 15 native utilities, including composed rings and configured animations, and retain all catalog interpretations of overlapping functional roots. Preserve all 15 pilot cases, controls, browser obligations and reviewed differences. Registration mappings are source evidence only. Reference admission is unchanged."
     }
   ]
 }

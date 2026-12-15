@@ -1,0 +1,31 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo div {
+  background: #dfedf9;
+  outline: 1px solid #7592aa;
+}
+
+.wind-demo section {
+  height: 6rem;
+  overflow: auto;
+  margin: .75rem;
+}
+
+.wind-demo p {
+  height: 16rem;
+}
+.scroll-auto {
+  scroll-behavior: auto;
+}
+.scroll-smooth {
+  scroll-behavior: smooth;
+}

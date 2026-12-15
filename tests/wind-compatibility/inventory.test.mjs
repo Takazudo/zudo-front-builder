@@ -37,8 +37,8 @@ test("pinned membership, evidence and profile cases validate", () => {
     runtime,
   );
   assert.equal(result.rows, 1288);
-  assert.equal(inventory.wind.specRevision, 14);
-  assert.equal(inventory.wind.catalogEntryCount, 219);
+  assert.equal(inventory.wind.specRevision, 15);
+  assert.equal(inventory.wind.catalogEntryCount, 470);
   assert.equal(inventory.profileCases.length, profile.requiredCases.length);
   assert.equal(
     inventory.profileCases.find((row) => row.id === "profile:mx-auto").disposition,
@@ -165,7 +165,7 @@ test("duplicate IDs, missing mappings, stale catalog and stale profile case fail
 });
 
 test("reverse Wind membership and content pins catch same-count changes", () => {
-  assert.equal(inventory.windEntries.length, 219);
+  assert.equal(inventory.windEntries.length, 470);
   const removed = copy();
   removed.windEntries.pop();
   assert.throws(
@@ -238,7 +238,7 @@ test("every runtime static keyword intersection has its exact Wind catalog mappi
           assert.equal(row.windMapping?.catalogId, entry.id, row.id);
           assert.equal(row.implementation, "source-inspected-exact-registration", row.id);
         }
-  assert.equal(intersections, 242);
+  assert.equal(intersections, 361);
   for (const name of ["mx-auto", "my-auto", "m-auto", "cursor-pointer", "h-full", "-m-px"])
     assert.equal(
       inventory.rows.find((row) => row.id === `utility-static:${name}`).windMapping?.kind,
@@ -246,7 +246,7 @@ test("every runtime static keyword intersection has its exact Wind catalog mappi
     );
 });
 
-test("partial native patterns and retained table layout stay bounded", () => {
+test("partial native patterns stay bounded and table layout resolves exactly", () => {
   for (const [name, ids] of Object.entries({
     order: ["v1.order"],
     "-order": ["v1.order"],
@@ -282,10 +282,105 @@ test("partial native patterns and retained table layout stay bounded", () => {
     ["table-fixed", "fixed"],
   ]) {
     const row = inventory.rows.find((item) => item.id === `utility-static:${name}`);
-    assert.match(row.alternative, new RegExp(`table-layout: ${value}`));
-    assert.match(row.alternative, /wind\.authoredClasses/);
-    assert.match(row.trackingIssue, /\/issues\/3812$/);
+    assert.deepEqual(row.windMapping, {
+      kind: "exact-catalog",
+      catalogId: `v1.${name}`,
+      wind: name,
+    });
+    assert.equal(row.alternative, null);
+    assert.equal(row.trackingIssue, null);
+    const entry = catalog.entries.find((entry) => entry.id === row.windMapping.catalogId);
+    assert.deepEqual(entry.examples[0].declarations, [{ property: "table-layout", value }]);
   }
+});
+
+test("native expansion maps registrations without promoting browser evidence", () => {
+  assert.equal(inventory.wind.gitSha, profile.sourceBaseline.gitSha);
+  assert.equal(inventory.profile.revision, 6);
+  const byId = new Map(inventory.rows.map((row) => [row.id, row]));
+  const statics = runtime.staticUtilities.filter((name) => name.startsWith("mask-"));
+  assert.equal(statics.length, 56);
+  for (const name of [
+    ...statics,
+    "bg-cover",
+    "container",
+    "grid-flow-row-dense",
+    "h-svh",
+    "place-items-center-safe",
+    "scale-none",
+    "text-pretty",
+    "touch-pan-x",
+  ]) {
+    const row = byId.get(`utility-static:${name}`);
+    assert.equal(row.windMapping?.kind, "exact-catalog", name);
+    assert.equal(row.evidence.status, "source-inspected", name);
+    assert.equal(row.evidence.reportId, null, name);
+  }
+  const masks = runtime.functionalUtilities.filter((name) => name.startsWith("mask-"));
+  assert.equal(masks.length, 24);
+  for (const name of [
+    ...masks,
+    "@container",
+    "animate",
+    "backdrop-filter",
+    "bg-linear",
+    "blur",
+    "delay",
+    "drop-shadow",
+    "line-clamp",
+    "ms",
+    "scroll-pbs",
+  ]) {
+    const row = byId.get(`utility-pattern:${name}`);
+    assert.equal(row.windMapping?.kind, "root-only-unverified", name);
+    assert.equal(row.evidence.independentlyDifferentialTested, null, name);
+    assert.equal(row.disposition, "requires-review", name);
+  }
+  for (const [root, category] of Object.entries({
+    animate: "animations",
+    blur: "blurs",
+    "drop-shadow": "dropShadows",
+    ring: "colors",
+    ms: "spacing",
+  })) {
+    assert.ok(
+      byId.get(`utility-pattern:${root}`).configurationRequirement.includes(category),
+      root,
+    );
+  }
+  assert.match(byId.get("utility-pattern:@container").windMapping.wind, /@container\/NAME/);
+});
+
+test("overlapping functional roots retain all eligible catalog grammars in both directions", () => {
+  for (const [name, ids] of Object.entries({
+    ring: ["v1.ring.width", "v1.ring.color"],
+    "ring-offset": ["v1.ring-offset.width", "v1.ring-offset.color"],
+    from: ["v1.from", "v1.from.position"],
+    "mask-x-from": ["v1.mask-x-from", "v1.mask-x-from.position"],
+    "-scale": ["v1.scale", "v1.scale.arbitrary"],
+  })) {
+    const row = inventory.rows.find((item) => item.id === `utility-pattern:${name}`);
+    assert.deepEqual(row.windMapping.catalogIds, ids, name);
+    assert.equal(row.implementation, "root-collision-unverified");
+    assert.equal(row.trackingIssue, null);
+    for (const id of ids)
+      assert.ok(
+        inventory.windEntries
+          .find((entry) => entry.catalogId === id)
+          .upstreamRowIds.includes(row.id),
+        id,
+      );
+  }
+  const changed = copy();
+  changed.rows.find((item) => item.id === "utility-pattern:ring").windMapping.catalogIds.pop();
+  const reverse = changed.windEntries.find((entry) => entry.catalogId === "v1.ring.color");
+  reverse.upstreamRowIds = reverse.upstreamRowIds.filter((id) => id !== "utility-pattern:ring");
+  if (!reverse.upstreamRowIds.length) reverse.disposition = "wind-only-or-upstream-unmapped-review";
+  assert.throws(
+    () =>
+      validateInventory(changed, upstream, catalog, profile, variantSource, docsEvidence, runtime),
+    /Incorrect root mapping/,
+  );
 });
 
 test("related logical and physical axis cases remain explicit reviewed differences", () => {

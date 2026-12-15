@@ -23,6 +23,10 @@ Use grid-template utilities to define rows and columns, then place children by s
 | `grid-rows-[auto_1fr]` | `grid-template-rows: auto 1fr;` |
 | `col-start-auto` | `grid-column-start: auto;` |
 | `row-end-auto` | `grid-row-end: auto;` |
+| `grid-flow-col` | `grid-auto-flow: column;` |
+| `grid-flow-row-dense` | `grid-auto-flow: row dense;` |
+| `auto-cols-[5rem]` | `grid-auto-columns: 5rem;` |
+| `auto-rows-fr` | `grid-auto-rows: minmax(0, 1fr);` |
 
 <Details title={"Example setup"}>
 
@@ -203,13 +207,137 @@ The arbitrary values define a 7rem column beside a flexible track and an automat
 
 </Details>
 
+### Place items in implicit tracks
+
+Column flow adds a column after two rows. The second grid flows by row and gives each new row an equal share of the height. Dense placement can fill earlier gaps and change visual order.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"grid grid-flow-col grid-rows-2 auto-cols-[5rem] gap-2\"\u003e\u003cdiv\u003eA\u003c/div\u003e\u003cdiv\u003eB\u003c/div\u003e\u003cdiv\u003eC\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"grid grid-flow-row-dense grid-cols-2 auto-rows-fr gap-2\"\u003e\u003cdiv\u003e1\u003c/div\u003e\u003cdiv\u003e2\u003c/div\u003e\u003cdiv\u003e3\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 6rem;\n  margin: 1rem;\n}\n.grid {\n  display: grid;\n}\n.auto-cols-\\[5rem\\] {\n  grid-auto-columns: 5rem;\n}\n.auto-rows-fr {\n  grid-auto-rows: minmax(0, 1fr);\n}\n.grid-cols-2 {\n  grid-template-columns: repeat(2,minmax(0,1fr));\n}\n.grid-flow-col {\n  grid-auto-flow: column;\n}\n.grid-flow-row-dense {\n  grid-auto-flow: row dense;\n}\n.grid-rows-2 {\n  grid-template-rows: repeat(2,minmax(0,1fr));\n}\n.gap-2 {\n  column-gap: 0.5rem;\n  row-gap: 0.5rem;\n}\n"} title={"Place items in implicit tracks"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "auto-cols-[5rem]",
+        "auto-rows-fr",
+        "gap-2",
+        "grid",
+        "grid-cols-2",
+        "grid-flow-col",
+        "grid-flow-row-dense",
+        "grid-rows-2"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 6rem; margin: 1rem; }
+```
+
+</Details>
+
 ## Custom and named values
 
-grid-cols-N and grid-rows-N accept integers from 1 through 12; none and subgrid are also supported. col-span-N and row-span-N accept 1 through 12, while start/end line numbers accept 1 through 13 and auto. span-full maps to 1 / -1. Template utilities also accept arbitrary CSS track lists; encode spaces with underscores, for example grid-cols-[7rem_1fr].
+grid-cols-N and grid-rows-N accept integers from 1 through 12; none and subgrid are also supported. col-span-N and row-span-N accept 1 through 12, while start/end line numbers accept 1 through 13 and auto. span-full maps to 1 / -1. Template utilities also accept arbitrary CSS track lists; encode spaces with underscores, for example grid-cols-[7rem_1fr]. auto-cols and auto-rows accept auto, min, max, fr or bracketed track sizes. grid-flow accepts row, col, dense, row-dense and col-dense.
 
 **Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
 
 <Details title={"Catalog details"}>
+
+## auto-cols
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.auto-cols` |
+| Class pattern | `auto-cols-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"grid-auto-columns","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `grid` (`6`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `grid-auto-columns` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"min"` | `"min-content"` |
+| `keyword` | `"max"` | `"max-content"` |
+| `keyword` | `"fr"` | `"minmax(0, 1fr)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `grid-auto-columns` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `auto-cols-fr` | `grid-auto-columns: minmax(0, 1fr)` |
+
+## auto-rows
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.auto-rows` |
+| Class pattern | `auto-rows-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"grid-auto-rows","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `grid` (`6`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `grid-auto-rows` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"min"` | `"min-content"` |
+| `keyword` | `"max"` | `"max-content"` |
+| `keyword` | `"fr"` | `"minmax(0, 1fr)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `grid-auto-rows` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `auto-rows-fr` | `grid-auto-rows: minmax(0, 1fr)` |
 
 ## col-end
 
@@ -347,6 +475,44 @@ grid-cols-N and grid-rows-N accept integers from 1 through 12; none and subgrid 
 | Example class | Expected declarations |
 | --- | --- |
 | `grid-cols-none` | `grid-template-columns: none` |
+
+## grid-flow
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.grid-flow` |
+| Class pattern | `grid-flow-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `5` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `grid` (`6`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `grid-auto-flow` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"row"` | `"row"` |
+| `keyword` | `"col"` | `"column"` |
+| `keyword` | `"dense"` | `"dense"` |
+| `keyword` | `"row-dense"` | `"row dense"` |
+| `keyword` | `"col-dense"` | `"column dense"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `grid-auto-flow` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `grid-flow-col-dense` | `grid-auto-flow: column dense` |
 
 ## grid-rows
 

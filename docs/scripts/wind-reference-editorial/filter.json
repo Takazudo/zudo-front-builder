@@ -1,0 +1,162 @@
+{
+  "schemaVersion": 1,
+  "family": "filter",
+  "lookup": [
+    {
+      "entry": "v1.backdrop-blur",
+      "candidate": "backdrop-blur-soft",
+      "example": "glass"
+    },
+    {
+      "entry": "v1.blur",
+      "candidate": "blur-soft",
+      "example": "stack"
+    },
+    {
+      "entry": "v1.backdrop-brightness",
+      "candidate": "backdrop-brightness-75",
+      "example": "glass"
+    },
+    {
+      "entry": "v1.brightness",
+      "candidate": "brightness-110",
+      "example": "stack"
+    },
+    {
+      "entry": "v1.backdrop-contrast",
+      "candidate": "backdrop-contrast-75",
+      "example": "glass"
+    },
+    {
+      "entry": "v1.contrast",
+      "candidate": "contrast-125",
+      "example": "stack"
+    },
+    {
+      "entry": "v1.backdrop-grayscale",
+      "candidate": "backdrop-grayscale-75",
+      "example": "backdrop-color"
+    },
+    {
+      "entry": "v1.grayscale",
+      "candidate": "grayscale",
+      "example": "tones"
+    },
+    {
+      "entry": "v1.backdrop-hue-rotate",
+      "candidate": "-backdrop-hue-rotate-90",
+      "example": "backdrop-color"
+    },
+    {
+      "entry": "v1.hue-rotate",
+      "candidate": "hue-rotate-90",
+      "example": "tones"
+    },
+    {
+      "entry": "v1.backdrop-invert",
+      "candidate": "backdrop-invert-75",
+      "example": "backdrop-color"
+    },
+    {
+      "entry": "v1.invert",
+      "candidate": "invert-75",
+      "example": "tones"
+    },
+    {
+      "entry": "v1.backdrop-opacity",
+      "candidate": "backdrop-opacity-75",
+      "example": "glass"
+    },
+    {
+      "entry": "v1.saturate",
+      "candidate": "saturate-75",
+      "example": "tones"
+    },
+    {
+      "entry": "v1.backdrop-saturate",
+      "candidate": "backdrop-saturate-75",
+      "example": "backdrop-color"
+    },
+    {
+      "entry": "v1.sepia",
+      "candidate": "sepia-75",
+      "example": "tones"
+    },
+    {
+      "entry": "v1.backdrop-sepia",
+      "candidate": "backdrop-sepia-75",
+      "example": "backdrop-color"
+    },
+    {
+      "entry": "v1.drop-shadow",
+      "candidate": "drop-shadow-soft",
+      "example": "stack"
+    },
+    {
+      "entry": "v1.backdrop-filter",
+      "candidate": "backdrop-filter",
+      "example": "glass"
+    },
+    {
+      "entry": "v1.filter",
+      "candidate": "filter",
+      "example": "stack"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Change the appearance of an element or the scene behind a translucent surface. Effects on the same element combine in a fixed order.",
+      "setup": "The examples define soft under tokens.blurs for a 4px blur and under tokens.dropShadows for a shadow with two offsets, a blur radius and a color. No blur or shadow scale is implicit.",
+      "customValues": "Most numeric suffixes are whole percentages. hue-rotate takes signed degrees and backdrop-opacity also accepts quarter steps. Brackets take function arguments or, with filter and backdrop-filter, a complete list. URL filters are rejected. Use blur-none or drop-shadow-none to clear one effect and filter-none or backdrop-filter-none to clear a stack.",
+      "examples": [
+        {
+          "id": "stack",
+          "title": "Build and clear a stack",
+          "description": "Compare the blurred stripes with a brighter, higher contrast version. Hover over the middle tile to clear just the blur. The last tile keeps a drop shadow until you hover."
+        },
+        {
+          "id": "tones",
+          "title": "Compare color adjustments",
+          "description": "Each swatch changes one aspect of the same stripes. The last uses a complete filter list. Hover over it to see the original."
+        },
+        {
+          "id": "glass",
+          "title": "Adjust the backdrop",
+          "description": "A translucent tile sits above each pattern. The first combines a project blur and opacity. Hover to remove both. The other two adjust brightness and contrast separately."
+        },
+        {
+          "id": "backdrop-color",
+          "title": "Tint the scene behind a tile",
+          "description": "Compare a negative hue rotation with grayscale, inversion, saturation and sepia. The captions remain outside the filtered surface."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "要素自体、または半透明の面の背後にあるものの見え方を変えます。同じ要素に指定した効果は一定の順序で合成されます。",
+      "setup": "例では tokens.blurs の soft に 4px を、tokens.dropShadows の soft に縦横のずれ、ぼかし半径、色を設定しています。ぼかしや影の段階はプロジェクトで定義します。",
+      "customValues": "数値は通常、整数のパーセントです。hue-rotate は符号付きの角度、backdrop-opacity は 0.25 刻みの数値にも対応します。角括弧には関数の引数を、filter と backdrop-filter には関数の列を指定できます。URL は使えません。blur-none と drop-shadow-none は個別の効果を、filter-none と backdrop-filter-none は効果全体を解除します。",
+      "examples": [
+        {
+          "id": "stack",
+          "title": "効果を重ねて個別に解除する",
+          "description": "縞模様のぼかしに明るさとコントラストを加えます。中央にカーソルを重ねるとぼかしだけが消え、最後のタイルでは影だけが消えます。"
+        },
+        {
+          "id": "tones",
+          "title": "色の調整を比べる",
+          "description": "同じ縞模様の色を 1 項目ずつ調整しています。最後は関数をまとめて指定し、カーソルを重ねると元の色に戻ります。"
+        },
+        {
+          "id": "glass",
+          "title": "背後の模様を調整する",
+          "description": "各模様に半透明の面を重ねています。最初の例ではぼかしと不透明度を組み合わせ、カーソルを重ねると両方を解除します。残りの 2 例では明るさとコントラストを別々に変えています。"
+        },
+        {
+          "id": "backdrop-color",
+          "title": "半透明の面の背後に色を付ける",
+          "description": "負の角度で色相を回転した結果を、グレー、反転、彩度、セピアと比べます。説明文は効果をかけた面の外に置いています。"
+        }
+      ]
+    }
+  }
+}

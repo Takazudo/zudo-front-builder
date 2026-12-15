@@ -1,0 +1,411 @@
+---
+title: Rings and offsets
+description: Draw focus rings alongside project shadows and control the gap around a component.
+sidebar_position: 74
+generated: true
+---
+
+Give a focused control a visible edge. Combine a ring, an inset edge and a project shadow without changing layout.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `inset-ring` | `--zw-inset-ring-width: 1px; --zw-inset-ring-layer: inset 0 0 0 var(--zw-inset-ring-width) var(--zw-inset-ring-color, currentColor); box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);` |
+| `ring` | `--zw-ring-width: 1px; --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor); box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);` |
+| `ring-offset-1` | `--zw-ring-offset-width: 1px; --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);` |
+| `inset-ring-current` | `--zw-inset-ring-color: currentColor;` |
+| `ring-current` | `--zw-ring-color: currentColor;` |
+| `ring-offset-current` | `--zw-ring-offset-color: currentColor;` |
+| `ring-inset` | `--zw-ring-inset: inset;` |
+
+<Details title={"Example setup"}>
+
+ring and inset-ring each start at 1px. An uncolored ring uses currentColor. The focus example supplies colors and a shadow in wind.tokens.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Distinguish inner and outer edges
+
+The first ring sits outside the button. ring-inset moves the ring inside. The final button keeps a separate inset-ring alongside a blue outer ring.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"ring ring-current\"\u003eOuter\u003c/button\u003e\u003cbutton type=\"button\" class=\"ring-[3px] ring-inset ring-current\"\u003eInside\u003c/button\u003e\u003cbutton type=\"button\" class=\"inset-ring inset-ring-current ring-2 ring-[#2563eb]\"\u003eBoth\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-elevation {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-inset-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-inset-ring-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-inset-ring-width {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-inset {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-width {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-width {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n.wind-demo-row button {\n  border: 0;\n}\n.inset-ring {\n  --zw-inset-ring-width: 1px;\n  --zw-inset-ring-layer: inset 0 0 0 var(--zw-inset-ring-width) var(--zw-inset-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.ring {\n  --zw-ring-width: 1px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.ring-2 {\n  --zw-ring-width: 2px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.ring-\\[3px\\] {\n  --zw-ring-width: 3px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.inset-ring-current {\n  --zw-inset-ring-color: currentColor;\n}\n.ring-current {\n  --zw-ring-color: currentColor;\n}\n.ring-\\[\\#2563eb\\] {\n  --zw-ring-color: #2563eb;\n}\n.ring-inset {\n  --zw-ring-inset: inset;\n}\n"} title={"Distinguish inner and outer edges"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "ring",
+        "ring-current",
+        "ring-[3px]",
+        "ring-inset",
+        "inset-ring",
+        "inset-ring-current",
+        "ring-2",
+        "ring-[#2563eb]"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+.wind-demo-row button { border: 0; }
+```
+
+</Details>
+
+### Keep a shadow on focus
+
+Tab to the first button to add a blue focus ring across a white gap. The second button uses the text color in the gap and clears its outer ring on focus.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"shadow-card ring-brand/75 focus:ring-2 focus:ring-offset-2 ring-offset-paper\"\u003eSave\u003c/button\u003e\u003cbutton type=\"button\" class=\"ring-4 ring-brand ring-offset-1 ring-offset-current focus:ring-0 focus:ring-offset-0\"\u003eCancel\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-brand: #2563eb;\n    --zw-color-paper: #fff;\n    --zw-shadow-card: 0 5px 10px #0f172a33;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-elevation {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-inset-ring-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-inset {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-width {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-width {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n.wind-demo-row button {\n  border: 0;\n}\n.shadow-card {\n  box-shadow: var(--zw-shadow-card);\n  --zw-elevation: var(--zw-shadow-card);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.ring-4 {\n  --zw-ring-width: 4px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.ring-offset-1 {\n  --zw-ring-offset-width: 1px;\n  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);\n}\n.ring-brand {\n  --zw-ring-color: var(--zw-color-brand);\n}\n.ring-brand\\/75 {\n  --zw-ring-color: color-mix(in oklab, var(--zw-color-brand) 75%, transparent);\n}\n.ring-offset-paper {\n  --zw-ring-offset-color: var(--zw-color-paper);\n}\n.ring-offset-current {\n  --zw-ring-offset-color: currentColor;\n}\n.focus\\:ring-0:focus {\n  --zw-ring-width: 0px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.focus\\:ring-2:focus {\n  --zw-ring-width: 2px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.focus\\:ring-offset-0:focus {\n  --zw-ring-offset-width: 0px;\n  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);\n}\n.focus\\:ring-offset-2:focus {\n  --zw-ring-offset-width: 2px;\n  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);\n}\n"} title={"Keep a shadow on focus"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb",
+        "paper": "#fff"
+      },
+      "shadows": {
+        "card": "0 5px 10px #0f172a33"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "shadow-card",
+        "ring-brand/75",
+        "focus:ring-2",
+        "focus:ring-offset-2",
+        "ring-offset-paper",
+        "ring-4",
+        "ring-brand",
+        "ring-offset-1",
+        "ring-offset-current",
+        "focus:ring-0",
+        "focus:ring-offset-0"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+.wind-demo-row button { border: 0; }
+```
+
+</Details>
+
+## Custom and named values
+
+Use ring-N and ring-offset-N for pixel widths or brackets for a CSS length or color. A color name comes from tokens.colors. Add /50 for half opacity. ring-0 removes the outer width, while shadow-none clears the project shadow.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## inset-ring
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.inset-ring.width` |
+| Class pattern | `inset-ring` or `inset-ring-<suffix>` |
+| Grammar | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"letter-spacing","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `ring` (`54`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-inset-ring-width`, `--zw-inset-ring-layer`, `box-shadow` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-inset-ring-width` | `resolved` | `null` |
+| `--zw-inset-ring-layer` | `fixed` | `"inset 0 0 0 var(--zw-inset-ring-width) var(--zw-inset-ring-color, currentColor)"` |
+| `box-shadow` | `fixed` | `"var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `inset-ring` | `--zw-inset-ring-width: 1px`; `--zw-inset-ring-layer: inset 0 0 0 var(--zw-inset-ring-width) var(--zw-inset-ring-color, currentColor)`; `box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)` |
+
+`{"registrations":[{"name":"--zw-inset-ring-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-offset-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-elevation","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-inset-ring-width","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-inset-ring-color","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## ring
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.ring.width` |
+| Class pattern | `ring` or `ring-<suffix>` |
+| Grammar | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"letter-spacing","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `ring` (`54`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-ring-width`, `--zw-ring-layer`, `box-shadow` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-ring-width` | `resolved` | `null` |
+| `--zw-ring-layer` | `fixed` | `"var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor)"` |
+| `box-shadow` | `fixed` | `"var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `ring` | `--zw-ring-width: 1px`; `--zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor)`; `box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)` |
+
+`{"registrations":[{"name":"--zw-inset-ring-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-offset-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-elevation","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-width","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-color","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-inset","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-offset-width","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## ring-offset
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.ring-offset.width` |
+| Class pattern | `ring-offset-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"letter-spacing","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `ring` (`54`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-ring-offset-width`, `--zw-ring-offset-layer` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-ring-offset-width` | `resolved` | `null` |
+| `--zw-ring-offset-layer` | `fixed` | `"var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `ring-offset-1` | `--zw-ring-offset-width: 1px`; `--zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff)` |
+
+`{"registrations":[{"name":"--zw-inset-ring-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-offset-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-elevation","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-offset-width","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-offset-color","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-inset","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## inset-ring
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.inset-ring.color` |
+| Class pattern | `inset-ring-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `3` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `ring` (`54`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-inset-ring-color` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"inherit"` | `"inherit"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-inset-ring-color` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `inset-ring-current` | `--zw-inset-ring-color: currentColor` |
+
+`{"registrations":[{"name":"--zw-inset-ring-color","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## ring
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.ring.color` |
+| Class pattern | `ring-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `3` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `ring` (`54`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-ring-color` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"inherit"` | `"inherit"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-ring-color` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `ring-current` | `--zw-ring-color: currentColor` |
+
+`{"registrations":[{"name":"--zw-ring-color","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## ring-offset
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.ring-offset.color` |
+| Class pattern | `ring-offset-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `3` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `ring` (`54`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-ring-offset-color` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"inherit"` | `"inherit"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-ring-offset-color` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `ring-offset-current` | `--zw-ring-offset-color: currentColor` |
+
+`{"registrations":[{"name":"--zw-ring-offset-color","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## ring-inset
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.ring-inset` |
+| Class pattern | `ring-inset` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `ring` (`54`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-ring-inset` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"inset"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-ring-inset` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `ring-inset` | `--zw-ring-inset: inset` |
+
+`{"registrations":[{"name":"--zw-ring-inset","syntax":"*","inherits":false,"initialValue":""}]}`
+
+</Details>

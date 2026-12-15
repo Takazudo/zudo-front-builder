@@ -1,0 +1,379 @@
+---
+title: Scale
+description: Resize an element uniformly or combine independent axis scales.
+sidebar_position: 70
+generated: true
+---
+
+Resize a badge or mirror a symbol while preserving its place in the layout. The origin controls which point stays fixed.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scale-105` | `--zw-scale-x: 105%; --zw-scale-y: 105%; --zw-scale-z: 105%; scale: var(--zw-scale-x) var(--zw-scale-y);` |
+| `scale-x-95` | `--zw-scale-x: 95%; scale: var(--zw-scale-x) var(--zw-scale-y);` |
+| `scale-y-95` | `--zw-scale-y: 95%; scale: var(--zw-scale-x) var(--zw-scale-y);` |
+| `scale-z-95` | `--zw-scale-z: 95%; scale: var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z);` |
+| `scale-3d` | `scale: var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z);` |
+| `scale-[1.25_0.5]` | `scale: 1.25 0.5;` |
+| `focus:scale-none` | `scale: none;` |
+
+<Details title={"Example setup"}>
+
+With no scale tokens, scale-105 means 105% of the original size. Tab to the buttons to compare their focus states.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Compare width and height
+
+The first button grows in both directions. The second shrinks along two independent axes. Focus restores its original size. The third reflects the arrow horizontally.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"scale-105 hover:scale-125 focus:scale-125\"\u003e105%\u003c/button\u003e\u003cbutton type=\"button\" class=\"scale-x-95 scale-y-95 focus:scale-none\"\u003e95%\u003c/button\u003e\u003cbutton type=\"button\" class=\"-scale-x-100\"\u003e→\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-scale-x {\n  syntax: \"\u003cnumber\u003e | \u003cpercentage\u003e\";\n  inherits: false;\n  initial-value: 1;\n}\n@property --zw-scale-y {\n  syntax: \"\u003cnumber\u003e | \u003cpercentage\u003e\";\n  inherits: false;\n  initial-value: 1;\n}\n@property --zw-scale-z {\n  syntax: \"\u003cnumber\u003e | \u003cpercentage\u003e\";\n  inherits: false;\n  initial-value: 1;\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n.scale-105 {\n  --zw-scale-x: 105%;\n  --zw-scale-y: 105%;\n  --zw-scale-z: 105%;\n  scale: var(--zw-scale-x) var(--zw-scale-y);\n}\n.-scale-x-100 {\n  --zw-scale-x: -100%;\n  scale: var(--zw-scale-x) var(--zw-scale-y);\n}\n.scale-x-95 {\n  --zw-scale-x: 95%;\n  scale: var(--zw-scale-x) var(--zw-scale-y);\n}\n.scale-y-95 {\n  --zw-scale-y: 95%;\n  scale: var(--zw-scale-x) var(--zw-scale-y);\n}\n@media (hover: hover) {\n  .hover\\:scale-125:hover {\n    --zw-scale-x: 125%;\n    --zw-scale-y: 125%;\n    --zw-scale-z: 125%;\n    scale: var(--zw-scale-x) var(--zw-scale-y);\n  }\n}\n.focus\\:scale-125:focus {\n  --zw-scale-x: 125%;\n  --zw-scale-y: 125%;\n  --zw-scale-z: 125%;\n  scale: var(--zw-scale-x) var(--zw-scale-y);\n}\n.focus\\:scale-none:focus {\n  scale: none;\n}\n"} title={"Compare width and height"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "scale-105",
+        "hover:scale-125",
+        "focus:scale-125",
+        "scale-x-95",
+        "scale-y-95",
+        "focus:scale-none",
+        "-scale-x-100"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+```
+
+</Details>
+
+### Use depth and a custom ratio
+
+The first button uses a tilted surface so the depth axis has a visible effect. scale-3d reads all three axes. The second uses a single pair of factors for width and height.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"wind-demo-depth scale-z-95 scale-3d\"\u003eZ × 0.95\u003c/button\u003e\u003cbutton type=\"button\" class=\"scale-[1.25_0.5]\"\u003e1.25 × 0.5\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-scale-x {\n  syntax: \"\u003cnumber\u003e | \u003cpercentage\u003e\";\n  inherits: false;\n  initial-value: 1;\n}\n@property --zw-scale-y {\n  syntax: \"\u003cnumber\u003e | \u003cpercentage\u003e\";\n  inherits: false;\n  initial-value: 1;\n}\n@property --zw-scale-z {\n  syntax: \"\u003cnumber\u003e | \u003cpercentage\u003e\";\n  inherits: false;\n  initial-value: 1;\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n.wind-demo-row {\n  perspective: 260px;\n}\n\n.wind-demo-depth {\n  transform: rotateY(40deg) translateZ(20px);\n}\n.scale-z-95 {\n  --zw-scale-z: 95%;\n  scale: var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z);\n}\n.scale-3d {\n  scale: var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z);\n}\n.scale-\\[1\\.25_0\\.5\\] {\n  scale: 1.25 0.5;\n}\n"} title={"Use depth and a custom ratio"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true,
+      "wind-demo-depth": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "scale-z-95",
+        "scale-3d",
+        "scale-[1.25_0.5]"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+.wind-demo-row { perspective: 260px; }
+.wind-demo-depth { transform: rotateY(40deg) translateZ(20px); }
+```
+
+</Details>
+
+## Custom and named values
+
+Use scale-x-N, scale-y-N and scale-z-N for individual percentages. A leading minus mirrors that axis. Write a whole scale in brackets, separating axis values with underscores. scale-none resets scale and leaves translate and rotate intact.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## scale
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scale` |
+| Class pattern | `scale-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `scale` (`50`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-scale-x`, `--zw-scale-y`, `--zw-scale-z`, `scale` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-scale-x` | `resolved` | `null` |
+| `--zw-scale-y` | `resolved` | `null` |
+| `--zw-scale-z` | `resolved` | `null` |
+| `scale` | `fixed` | `"var(--zw-scale-x) var(--zw-scale-y)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scale-105` | `--zw-scale-x: 105%`; `--zw-scale-y: 105%`; `--zw-scale-z: 105%`; `scale: var(--zw-scale-x) var(--zw-scale-y)` |
+
+`{"registrations":[{"name":"--zw-scale-x","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-y","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-z","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"}]}`
+
+## scale-x
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scale-x` |
+| Class pattern | `scale-x-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"scale","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `scale` (`50`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-scale-x`, `scale` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-scale-x` | `resolved` | `null` |
+| `scale` | `fixed` | `"var(--zw-scale-x) var(--zw-scale-y)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scale-x-95` | `--zw-scale-x: 95%`; `scale: var(--zw-scale-x) var(--zw-scale-y)` |
+
+`{"registrations":[{"name":"--zw-scale-x","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-y","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-z","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"}]}`
+
+## scale-y
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scale-y` |
+| Class pattern | `scale-y-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"scale","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `scale` (`50`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-scale-y`, `scale` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-scale-y` | `resolved` | `null` |
+| `scale` | `fixed` | `"var(--zw-scale-x) var(--zw-scale-y)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scale-y-95` | `--zw-scale-y: 95%`; `scale: var(--zw-scale-x) var(--zw-scale-y)` |
+
+`{"registrations":[{"name":"--zw-scale-x","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-y","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-z","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"}]}`
+
+## scale-z
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scale-z` |
+| Class pattern | `scale-z-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"scale","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `scale` (`50`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-scale-z`, `scale` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-scale-z` | `resolved` | `null` |
+| `scale` | `fixed` | `"var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scale-z-95` | `--zw-scale-z: 95%`; `scale: var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)` |
+
+`{"registrations":[{"name":"--zw-scale-x","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-y","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-z","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"}]}`
+
+## scale-3d
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scale-3d` |
+| Class pattern | `scale-3d` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scale` (`50`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scale` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scale` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scale-3d` | `scale: var(--zw-scale-x) var(--zw-scale-y) var(--zw-scale-z)` |
+
+`{"registrations":[{"name":"--zw-scale-x","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-y","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"},{"name":"--zw-scale-z","syntax":"<number> | <percentage>","inherits":false,"initialValue":"1"}]}`
+
+## scale
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scale.arbitrary` |
+| Class pattern | `scale-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary"],"arbitraryProperty":"scale","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `scale` (`50`) |
+| Order rank | `3` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scale` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scale` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scale-[1.25_0.5]` | `scale: 1.25 0.5` |
+
+## scale-none
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scale-none` |
+| Class pattern | `scale-none` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scale` (`50`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scale` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"none"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scale` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scale-none` | `scale: none` |
+
+</Details>

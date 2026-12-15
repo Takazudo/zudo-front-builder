@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 1,
+  "family": "container",
+  "examples": [
+    {
+      "id": "fluid",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-bar container\">100%</div>",
+      "utilities": ["container"],
+      "authoredClasses": ["wind-demo-bar"],
+      "scaffoldCss": ".wind-demo-bar { box-sizing: border-box; font: 15px/3 system-ui, sans-serif; color: #142e49; background: #cde6ff; text-align: center; }\n"
+    },
+    {
+      "id": "limits",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-bar container mx-auto px-4\">768 / 1024</div>",
+      "utilities": ["container", "mx-auto", "px-4"],
+      "authoredClasses": ["wind-demo-bar"],
+      "scaffoldCss": ".wind-demo-bar { box-sizing: border-box; font: 15px/3 system-ui, sans-serif; color: #142e49; background: #cde6ff; text-align: center; }\n",
+      "config": {
+        "wind": {
+          "breakpoints": {
+            "md": {
+              "minWidthPx": 768
+            },
+            "lg": {
+              "minWidthPx": 1024
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "named-query",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-types\"><div class=\"@container/card\"><span>card</span></div><div class=\"@container\"><span>inline-size</span></div><div class=\"@container-size\"><span>size</span></div><div class=\"@container-normal\"><span>normal</span></div></div>",
+      "utilities": ["@container/card", "@container", "@container-size", "@container-normal"],
+      "authoredClasses": ["wind-demo-types"],
+      "scaffoldCss": ".wind-demo-types { font: 15px/3 system-ui, sans-serif; }\n.wind-demo-types > div { height: 3rem; margin-bottom: 0.3rem; }\n.wind-demo-types span { display: block; text-align: center; background: #e2e8f0; color: #172d45; }\n@container card (min-width: 240px) { .wind-demo-types span { background: #1e40af; color: white; } }\n"
+    }
+  ]
+}

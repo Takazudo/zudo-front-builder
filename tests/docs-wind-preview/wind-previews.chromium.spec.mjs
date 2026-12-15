@@ -93,6 +93,11 @@ const PILOT_EXPECTATIONS = {
       "edge-padding": ["8px", "16px", "24px", "32px"],
       "custom-padding": ["24px", "24px", "24px", "24px"],
       "arbitrary-padding": ["18px", "18px", "18px", "18px"],
+      "logical-edges": [
+        ["16px", "20px", "1px", "16px"],
+        ["16px", "16px", "1px", "20px"],
+        ["16px", "16px", "20px", "1px"],
+      ],
     },
   },
 };
@@ -153,6 +158,26 @@ function guidePreviewRecords(page) {
   return { examples, diagnostics };
 }
 
+// New pages have no historical deep links. Check their public heading IDs
+// explicitly in both locales while preserving every historical baseline.
+const NEW_UTILITY_ANCHORS = new Map(
+  Object.entries({
+    animation: "animate",
+    container: "container",
+    filter: "blur",
+    gradient: "bg-linear",
+    layout: "caption-top",
+    "line-clamp": "line-clamp",
+    mask: "mask-y-from",
+    ring: "ring",
+    scale: "scale",
+    "scroll-padding": "scroll-p",
+    svg: "fill-current",
+    "transform-origin": "origin",
+    "transition-delay": "delay",
+  }),
+);
+
 function casesForRoute(locale, labels, { family, kind, page }) {
   const route =
     kind === "utility"
@@ -162,8 +187,7 @@ function casesForRoute(locale, labels, { family, kind, page }) {
         : `docs/zudo-wind/${page}/`;
   const localePath = `${labels.segment}${route}`;
   const baselineRoute = `${labels.segment}${route}index.html`;
-  // The new SVG route has no historical deep links to preserve.
-  if (family !== "svg") {
+  if (kind !== "utility" || !NEW_UTILITY_ANCHORS.has(family)) {
     assert.ok(
       ANCHOR_BASELINE[baselineRoute],
       `built anchor baseline is missing for ${baselineRoute}`,
@@ -1010,7 +1034,7 @@ async function assertGuideVariants(page, testCase) {
     .toBe("rgb(91, 91, 214)");
 }
 
-assert.equal(UTILITY_CASES.length, 96, "all 48 utility families have EN and JA browser cases");
+assert.equal(UTILITY_CASES.length, 120, "all 60 utility families have EN and JA browser cases");
 assert.equal(GUIDE_CASES.length, 20, "all ten guide pages have EN and JA browser cases");
 
 for (const testCase of CASES) {
@@ -1024,6 +1048,8 @@ for (const testCase of CASES) {
     await page.goto(pageUrl(testCase), { waitUntil: "networkidle" });
 
     await expect(page.locator("html")).toHaveAttribute("lang", testCase.labels.lang);
+    const anchor = NEW_UTILITY_ANCHORS.get(testCase.family);
+    if (anchor) await expect(page.locator(`#${anchor}:is(h2,h3,h4,h5,h6)`)).toHaveCount(1);
     await expect(page.locator(PREVIEW_MARKER)).toHaveCount(testCase.examples.length);
     await expect(page.locator("iframe")).toHaveCount(testCase.examples.length);
 
@@ -1071,7 +1097,14 @@ for (const testCase of CASES) {
       } else if (testCase.family === "padding") {
         const expected = PILOT_EXPECTATIONS.padding.padding[example.id];
         assert.deepEqual(
-          [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
+          example.id === "logical-edges"
+            ? await frame.locator(".wind-demo section > div").evaluateAll((nodes) =>
+                nodes.map((node) => {
+                  const s = getComputedStyle(node);
+                  return [s.paddingTop, s.paddingRight, s.paddingBottom, s.paddingLeft];
+                }),
+              )
+            : [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft],
           expected,
           `${example.id} computed padding`,
         );

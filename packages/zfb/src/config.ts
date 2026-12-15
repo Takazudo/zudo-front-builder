@@ -91,6 +91,14 @@ export type WindConfig = {
     shadows?: Record<string, string>;
     zIndices?: Record<string, string>;
     easings?: Record<string, string>;
+    /** CSS animation shorthands. Unconfigured keyframe names refer to authored CSS. */
+    animations?: Record<string, string>;
+    /** Nonnegative blur radii, e.g. "4px". */
+    blurs?: Record<string, string>;
+    /** One drop-shadow() argument list per token, e.g. "0 1px 3px black". */
+    dropShadows?: Record<string, string>;
+    /** Name → selector (from, to, percentages) → kebab-case declaration map. */
+    keyframes?: Record<string, Record<string, Record<string, string>>>;
   };
   /** Named responsive breakpoints with positive integer CSS-pixel widths. */
   breakpoints?: Record<string, { minWidthPx: number }>;

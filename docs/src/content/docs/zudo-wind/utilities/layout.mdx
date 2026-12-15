@@ -1,0 +1,372 @@
+---
+title: Isolation and tables
+description: Create a stacking context or control table layout, border spacing and captions.
+sidebar_position: 69
+generated: true
+---
+
+Control table layout and isolate overlapping content in its own stacking context.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `table-auto` | `table-layout: auto;` |
+| `table-fixed` | `table-layout: fixed;` |
+| `border-separate` | `border-collapse: separate;` |
+| `caption-top` | `caption-side: top;` |
+| `caption-bottom` | `caption-side: bottom;` |
+| `isolate` | `isolation: isolate;` |
+| `isolation-auto` | `isolation: auto;` |
+
+<Details title={"Example setup"}>
+
+These keywords work without tokens. Give the table a width for fixed layout.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Compare table layouts
+
+The automatic table sizes columns to fit content. In the fixed table the first row sets the column widths. Compare the caption position and spacing between cell borders.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003ctable class=\"table-auto border-separate\"\u003e\u003ccaption class=\"caption-top\"\u003eauto\u003c/caption\u003e\u003ctbody\u003e\u003ctr\u003e\u003cth\u003eRoute\u003c/th\u003e\u003cth\u003eTime\u003c/th\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003eCoastal trail\u003c/td\u003e\u003ctd\u003e30 min\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n  \u003ctable class=\"table-fixed border-collapse\"\u003e\u003ccaption class=\"caption-bottom\"\u003efixed\u003c/caption\u003e\u003ctbody\u003e\u003ctr\u003e\u003cth\u003eRoute\u003c/th\u003e\u003cth\u003eTime\u003c/th\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003eCoastal trail\u003c/td\u003e\u003ctd\u003e30 min\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo table {\n  width: 100%;\n  margin-bottom: 1rem;\n  border-spacing: 6px;\n}\n\n.wind-demo td, .wind-demo th {\n  border: 1px solid #7592aa;\n  text-align: start;\n}\n.border-collapse {\n  border-collapse: collapse;\n}\n.border-separate {\n  border-collapse: separate;\n}\n.caption-bottom {\n  caption-side: bottom;\n}\n.caption-top {\n  caption-side: top;\n}\n.table-auto {\n  table-layout: auto;\n}\n.table-fixed {\n  table-layout: fixed;\n}\n"} title={"Compare table layouts"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "border-collapse",
+        "border-separate",
+        "caption-bottom",
+        "caption-top",
+        "table-auto",
+        "table-fixed"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo table { width: 100%; margin-bottom: 1rem; border-spacing: 6px; }
+.wind-demo td, .wind-demo th { border: 1px solid #7592aa; text-align: start; }
+```
+
+</Details>
+
+### Contain a raised label
+
+The first label stays behind its neighboring panel. The second can rise above its neighbor because isolation-auto lets it participate in the outer stacking context.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection\u003e\u003cdiv class=\"isolate\"\u003e\u003cspan\u003eisolate\u003c/span\u003e\u003c/div\u003e\u003caside\u003ePanel\u003c/aside\u003e\u003c/section\u003e\n  \u003csection\u003e\u003cdiv class=\"isolation-auto\"\u003e\u003cspan\u003eisolation-auto\u003c/span\u003e\u003c/div\u003e\u003caside\u003ePanel\u003c/aside\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo section {\n  display: flex;\n  margin-bottom: 1rem;\n}\n\n.wind-demo div {\n  width: 7rem;\n}\n\n.wind-demo span {\n  display: block;\n  position: relative;\n  z-index: 2;\n  width: 9rem;\n  background: #c2d9ed;\n}\n\n.wind-demo aside {\n  position: relative;\n  z-index: 1;\n  background: #efdfb8;\n  padding-inline: 2rem;\n}\n.isolate {\n  isolation: isolate;\n}\n.isolation-auto {\n  isolation: auto;\n}\n"} title={"Contain a raised label"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "isolate",
+        "isolation-auto"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo section { display: flex; margin-bottom: 1rem; }
+.wind-demo div { width: 7rem; }
+.wind-demo span { display: block; position: relative; z-index: 2; width: 9rem; background: #c2d9ed; }
+.wind-demo aside { position: relative; z-index: 1; background: #efdfb8; padding-inline: 2rem; }
+```
+
+</Details>
+
+## Custom and named values
+
+Use table-auto or table-fixed with caption-top or caption-bottom. border-separate enables cell spacing and border-collapse combines adjacent borders. isolate creates a stacking context and isolation-auto restores normal behavior.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## border-separate
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border-separate` |
+| Class pattern | `border-separate` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `layout` (`49`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-collapse` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"separate"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-collapse` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-separate` | `border-collapse: separate` |
+
+## caption-bottom
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.caption-bottom` |
+| Class pattern | `caption-bottom` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `layout` (`49`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `caption-side` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"bottom"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `caption-side` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `caption-bottom` | `caption-side: bottom` |
+
+## caption-top
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.caption-top` |
+| Class pattern | `caption-top` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `layout` (`49`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `caption-side` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"top"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `caption-side` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `caption-top` | `caption-side: top` |
+
+## isolate
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.isolate` |
+| Class pattern | `isolate` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `layout` (`49`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `isolation` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"isolate"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `isolation` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `isolate` | `isolation: isolate` |
+
+## isolation-auto
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.isolation-auto` |
+| Class pattern | `isolation-auto` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `layout` (`49`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `isolation` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"auto"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `isolation` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `isolation-auto` | `isolation: auto` |
+
+## table-auto
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.table-auto` |
+| Class pattern | `table-auto` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `layout` (`49`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `table-layout` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"auto"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `table-layout` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `table-auto` | `table-layout: auto` |
+
+## table-fixed
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.table-fixed` |
+| Class pattern | `table-fixed` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `layout` (`49`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `table-layout` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"fixed"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `table-layout` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `table-fixed` | `table-layout: fixed` |
+
+</Details>

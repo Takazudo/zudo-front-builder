@@ -214,7 +214,7 @@ fn type_hints_are_reported_as_unsupported_syntax() {
     for (candidate, hint) in [
         ("text-[color:var(--x)]", "color"),
         ("text-[length:var(--x)]", "length"),
-        ("bg-[color:red]", "color"),
+        ("bg-[length:1rem]", "length"),
         ("w-[length:2rem]", "length"),
     ] {
         let (code, message) = failure(candidate);

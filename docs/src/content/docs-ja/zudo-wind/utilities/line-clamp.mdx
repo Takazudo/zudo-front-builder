@@ -1,0 +1,156 @@
+---
+title: 行数の制限
+description: 見出しの行数を制限し、広い画面で通常の表示に戻します。
+sidebar_position: 20
+generated: true
+---
+
+文書に全文を残しながら、要約を指定した行数まで表示します。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `line-clamp-2` | `overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;` |
+| `md:line-clamp-none` | `overflow: visible; display: block; -webkit-box-orient: horizontal; -webkit-line-clamp: unset;` |
+| `line-clamp-[3]` | `overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;` |
+
+<Details title={"例の設定"}>
+
+行数の指定に token は不要です。この例では md を 768px に設定し、reset は none にしています。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 記事の要約を広げる
+
+幅が 768px 未満のとき、最初の要約は 2 行まで表示されます。幅を広げると全文が読めます。次の要約は 3 行のままです。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cp class=\"line-clamp-2 md:line-clamp-none\"\u003eThe coastal path winds through pine trees before reaching a sheltered cove. Follow the blue markers over the hill for a view of the lighthouse.\u003c/p\u003e\n  \u003cp lang=\"ja\" class=\"line-clamp-[3]\"\u003e松林の中を抜けると、波の穏やかな入り江に出ます。青い道標をたどって丘を越えると、海に突き出た岬の先に白い灯台が見えてきます。\u003c/p\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo p {\n  max-width: 16rem;\n  background: #edf5fb;\n}\n.line-clamp-2 {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n.line-clamp-\\[3\\] {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 3;\n}\n@media (min-width: 768px) {\n  .md\\:line-clamp-none {\n    overflow: visible;\n    display: block;\n    -webkit-box-orient: horizontal;\n    -webkit-line-clamp: unset;\n  }\n}\n"} title={"記事の要約を広げる"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {
+      "md": {
+        "minWidthPx": 768
+      }
+    },
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "line-clamp-2",
+        "line-clamp-[3]",
+        "md:line-clamp-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo p { max-width: 16rem; background: #edf5fb; }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+line-clamp-N は 0 以上の整数を受け付けます。ブラウザが 0 を無視することがあるため、表示する行数には正の整数を使います。角括弧内には整数や数値の計算式、line-clamp-[var(--lines)] のような custom property を指定できます。line-clamp-none は overflow を visible、display を block、box の向きを horizontal に戻し、行数の制限を解除します。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## line-clamp
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.line-clamp` |
+| クラスパターン | `line-clamp-<suffix>` |
+| 文法 | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"-webkit-line-clamp","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `line-clamp` (`0`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `overflow`, `display`, `-webkit-box-orient`, `-webkit-line-clamp` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `overflow` | `fixed` | `"hidden"` |
+| `display` | `fixed` | `"-webkit-box"` |
+| `-webkit-box-orient` | `fixed` | `"vertical"` |
+| `-webkit-line-clamp` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `line-clamp-2` | `overflow: hidden`; `display: -webkit-box`; `-webkit-box-orient: vertical`; `-webkit-line-clamp: 2` |
+
+## line-clamp-none
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.line-clamp-none` |
+| クラスパターン | `line-clamp-none` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `line-clamp` (`0`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `overflow`, `display`, `-webkit-box-orient`, `-webkit-line-clamp` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"unset"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `overflow` | `fixed` | `"visible"` |
+| `display` | `fixed` | `"block"` |
+| `-webkit-box-orient` | `fixed` | `"horizontal"` |
+| `-webkit-line-clamp` | `fixed` | `"unset"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `line-clamp-none` | `overflow: visible`; `display: block`; `-webkit-box-orient: horizontal`; `-webkit-line-clamp: unset` |
+
+</Details>

@@ -215,47 +215,24 @@ fn exact_authored_suppression_wins_before_parsing() {
 }
 
 const FOREIGN: &[&str] = &[
-    // Consumer report #3657: real v3/v4 gradient roots and stop spellings.
-    "bg-linear-to-r",
-    "bg-linear-to-br",
-    "bg-linear-45",
-    "-bg-linear-45",
-    "bg-linear-[135deg]",
     "bg-gradient-to-b",
     "bg-gradient-to-l",
-    "bg-radial",
-    "bg-radial-[at_25%_25%]",
-    "bg-conic",
-    "bg-conic-45",
-    "-bg-conic-45",
-    "bg-conic-[from_90deg]",
-    "from-zd-white",
-    "via-zd-black",
-    "to-zd-black",
-    "to-transparent",
-    "from-zd-black/70",
-    "from-[#8B1E1E]",
-    "to-[#3A0000]",
-    "from-[60%]",
-    "from-[15%]",
-    // These share a prefix with a catalog root (`inline`, `list`, ...), so
-    // the vocabulary must win when the root cannot resolve the suffix.
-    "table-auto",
+    "float-left",
     "order-[2]",
     "fill-[red]",
     "stroke-2",
     "backdrop-blur",
-    "will-change-scroll",
-    "line-clamp-2",
+    "clear-start",
+    "break-before-page",
     "basis-[20px]",
     "stroke-[2px]",
     "backdrop-blur-sm",
-    "will-change-transform",
+    "break-after-avoid",
     "content-[\"\"]",
     "before:content-none",
-    "content-center",
-    "content-between",
-    "container",
+    "break-inside-avoid",
+    "clear-both",
+    "text-shadow-md",
 ];
 
 #[test]
@@ -297,57 +274,41 @@ fn foreign_names_warn_by_default_and_error_under_strict_at_class_positions() {
 }
 
 #[test]
-fn align_content_migration_names_have_property_specific_guidance_and_emit_no_css() {
-    for text in [
-        "content-normal",
-        "content-center",
-        "content-start",
-        "content-end",
-        "content-center-safe",
-        "content-end-safe",
-        "content-between",
-        "content-around",
-        "content-evenly",
-        "content-baseline",
-        "content-stretch",
-        "hover:content-center",
+fn align_content_emits_exact_properties_but_pseudo_content_still_has_migration_guidance() {
+    for (text, value) in [
+        ("content-normal", "normal"),
+        ("content-center", "center"),
+        ("content-start", "flex-start"),
+        ("content-end", "flex-end"),
+        ("content-center-safe", "safe center"),
+        ("content-end-safe", "safe flex-end"),
+        ("content-between", "space-between"),
+        ("content-around", "space-around"),
+        ("content-evenly", "space-evenly"),
+        ("content-baseline", "baseline"),
+        ("content-stretch", "stretch"),
+        ("hover:content-center", "center"),
     ] {
         let result = compile_at(text, source(SourcePositionKind::Class), config());
-        assert_eq!(
-            outcome(&result, text),
-            Some((DiagnosticCode::Zw014, Severity::Warning)),
-            "{text}"
-        );
-        assert_eq!(
-            result.diagnostics[0].origin.as_deref(),
-            Some(&source(SourcePositionKind::Class)),
-            "{text}"
-        );
-        assert_eq!(
-            result
-                .rules
-                .iter()
-                .map(|rule| rule.candidate.as_str())
-                .collect::<Vec<_>>(),
-            ["p-2"],
-            "{text} must not generate a rule"
-        );
-        let message = &result.diagnostics[0].message;
-        assert!(
-            message.contains("Author an align-content declaration in CSS"),
-            "{message}"
-        );
-        assert!(!message.contains("::before"), "{message}");
-        assert!(!message.contains("::after"), "{message}");
-
+        assert!(result.diagnostics.is_empty(), "{text}");
+        assert_eq!(result.rules.len(), 2);
+        let rule = result
+            .rules
+            .iter()
+            .find(|rule| rule.candidate == text)
+            .unwrap();
+        assert_eq!(rule.origins, [source(SourcePositionKind::Class)]);
+        assert!(result.rules.iter().any(|rule| rule.candidate == "p-2"));
         let explanation = explain(text, &config());
         assert_eq!(
             explanation.outcome,
-            ExplanationOutcome::ForeignUtility,
+            ExplanationOutcome::ResolvedUtility,
             "{text}"
         );
-        assert!(explanation.declarations.is_empty(), "{text}");
-        assert!(explanation.entry_identifier.is_none(), "{text}");
+        assert!(explanation.entry_identifier.is_some());
+        assert_eq!(explanation.declarations.len(), 1);
+        assert_eq!(explanation.declarations[0].property, "align-content");
+        assert_eq!(explanation.declarations[0].value, value);
     }
 
     for text in ["content-none", "before:content-[\"\"]"] {
@@ -367,7 +328,7 @@ fn align_content_migration_names_have_property_specific_guidance_and_emit_no_css
 }
 
 #[test]
-fn align_content_migration_preserves_origin_strictness_and_authored_reservations() {
+fn content_migration_preserves_origin_strictness_and_authored_reservations() {
     let mut strict = config();
     strict.strict = true;
     for text in [
@@ -375,6 +336,33 @@ fn align_content_migration_preserves_origin_strictness_and_authored_reservations
         "hover:content-center",
         "content-center-safe",
     ] {
+        for result in [
+            compile_at(text, source(SourcePositionKind::Class), strict.clone()),
+            compile_at(text, source(SourcePositionKind::Literal), strict.clone()),
+            compile_at(text, manifest(), config()),
+            safelisted(text, config()),
+        ] {
+            assert!(result.diagnostics.is_empty(), "{text}");
+            assert!(
+                result.rules.iter().any(|rule| rule.candidate == text),
+                "{text}"
+            );
+        }
+    }
+    for text in [
+        "content-none",
+        "hover:content-none",
+        "before:content-[init]",
+    ] {
+        let class = compile_at(text, source(SourcePositionKind::Class), config());
+        assert_eq!(
+            outcome(&class, text),
+            Some((DiagnosticCode::Zw014, Severity::Warning))
+        );
+        assert_eq!(
+            class.diagnostics[0].origin.as_deref(),
+            Some(&source(SourcePositionKind::Class))
+        );
         assert_eq!(
             outcome(
                 &compile_at(text, source(SourcePositionKind::Class), strict.clone()),
@@ -401,7 +389,15 @@ fn align_content_migration_preserves_origin_strictness_and_authored_reservations
             Some((DiagnosticCode::Zw014, Severity::Error)),
             "{text}"
         );
-
+    }
+    for text in [
+        "content-center",
+        "hover:content-center",
+        "content-center-safe",
+        "content-none",
+        "hover:content-none",
+        "before:content-[init]",
+    ] {
         let mut reserved = strict.clone();
         reserved.authored_classes.insert(text.to_owned(), true);
         let result = compile_at(text, source(SourcePositionKind::Class), reserved.clone());
@@ -475,23 +471,86 @@ fn extra_arbitrary_suffix_never_emits_shorter_root_css() {
 }
 
 #[test]
-fn logical_names_report_zw014_with_origin_and_json_diagnostics() {
+fn logical_names_and_transform_origins_emit_native_css_with_provenance() {
+    let mut cfg = config();
+    cfg.tokens.spacing.insert("hsp-md".into(), "1rem".into());
+    cfg.tokens.spacing.insert("hsp-xl".into(), "2rem".into());
+    cfg.tokens.colors.insert("accent".into(), "#f00".into());
+    for (text, property) in [
+        ("ms-auto", "margin-inline-start"),
+        ("-me-hsp-md", "margin-inline-end"),
+        ("ms-[3px]", "margin-inline-start"),
+        ("pe-hsp-xl", "padding-inline-end"),
+        ("ps-[3px]", "padding-inline-start"),
+        ("start-0", "inset-inline-start"),
+        ("end-[3px]", "inset-inline-end"),
+        ("border-s", "border-inline-start-width"),
+        ("border-e", "border-inline-end-width"),
+        ("border-s-2", "border-inline-start-width"),
+        ("border-e-accent", "border-inline-end-color"),
+        ("border-s-[3px]", "border-inline-start-width"),
+        ("border-e-[red]", "border-inline-end-color"),
+        ("origin-left", "transform-origin"),
+        ("origin-[25%_75%]", "transform-origin"),
+    ] {
+        for strict in [false, true] {
+            cfg.strict = strict;
+            for origin in [
+                source(SourcePositionKind::Class),
+                manifest(),
+                source(SourcePositionKind::Literal),
+            ] {
+                let result = compile_at(text, origin.clone(), cfg.clone());
+                assert!(
+                    result.diagnostics.is_empty(),
+                    "{text}: {:?}",
+                    result.diagnostics
+                );
+                assert!(
+                    result.rules.iter().any(|rule| rule.candidate == text
+                        && rule.resolved.is_some()
+                        && rule.origins.as_slice() == std::slice::from_ref(&origin)),
+                    "{text}"
+                );
+                assert!(
+                    result.stylesheet.contains(property),
+                    "{text}: {}",
+                    result.stylesheet
+                );
+                assert!(result.rules.iter().any(|rule| rule.candidate == "p-2"));
+            }
+            let json = serde_json::to_value(explain(text, &cfg)).unwrap();
+            assert_eq!(json["outcome"], "resolved_utility", "{text}");
+            assert!(
+                json["declarations"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|decl| decl["property"] == property),
+                "{text}: {json}"
+            );
+        }
+    }
+}
+
+#[test]
+fn retained_foreign_names_report_zw014_with_origin_and_json_diagnostics() {
     let mut strict = config();
     strict.strict = true;
     for text in [
-        "ms-auto",
-        "-me-hsp-md",
-        "ms-[3px]",
-        "pe-hsp-xl",
-        "ps-[3px]",
-        "start-0",
-        "end-[3px]",
-        "border-s",
-        "border-e",
-        "border-s-2",
-        "border-e-accent",
-        "border-s-[3px]",
-        "border-e-[red]",
+        "float-start",
+        "float-end",
+        "clear-left",
+        "clear-right",
+        "break-before-page",
+        "break-after-avoid",
+        "break-inside-avoid",
+        "stroke-2",
+        "stroke-[red]",
+        "fill-[red]",
+        "basis-[3px]",
+        "order-[2]",
+        "content-none",
     ] {
         let default = compile_at(text, source(SourcePositionKind::Class), config());
         assert_eq!(
@@ -584,15 +643,7 @@ fn low_confidence_literals_never_become_strict() {
 
 #[test]
 fn foreign_names_fail_from_manifests_and_safelists_regardless_of_strict() {
-    for text in [
-        "line-clamp-2",
-        "container",
-        "basis-[20px]",
-        "bg-linear-to-r",
-        "bg-gradient-to-b",
-        "from-zd-black/70",
-        "from-[60%]",
-    ] {
+    for &text in FOREIGN {
         let manifest = compile_at(text, manifest(), config());
         assert_eq!(
             outcome(&manifest, text),
@@ -627,46 +678,19 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
     let mut strict = config();
     strict.strict = true;
     for text in [
-        "bg-linear-to-r",
-        "bg-linear-[135deg]",
-        "-bg-linear-45",
         "bg-gradient-to-b",
-        "bg-radial-[at_25%_25%]",
-        "bg-conic-45",
-        "-bg-conic-45",
-        "from-zd-white",
-        "via-zd-black",
-        "to-zd-black",
-        "to-transparent",
-        "from-zd-black/70",
-        "from-[#8B1E1E]",
-        "to-[#3A0000]",
-        "from-[60%]",
-        "isolate",
-        "isolation-auto",
+        "float-left",
+        "clear-start",
         "float-right",
         "clear-both",
-        "break-keep",
+        "break-inside-avoid",
         "break-before-page",
         "break-after-avoid",
         "break-inside-avoid-column",
-        "origin-left",
-        "brightness-0",
-        "contrast-125",
-        "saturate-150",
-        "-hue-rotate-90",
-        "grayscale",
-        "invert-0",
-        "sepia",
+        "float-end",
         "blur-sm",
         "drop-shadow",
-        "filter-none",
-        "filter-[blur(2px)]",
-        "backdrop-filter-none",
-        "backdrop-filter-[blur(2px)]",
         "backdrop-blur-sm",
-        "backdrop-brightness-50",
-        "backdrop-opacity-70",
         "text-shadow-none",
         "text-shadow-md",
     ] {
@@ -695,23 +719,8 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
         let json = serde_json::to_value(&explanation).unwrap();
         assert_eq!(json["diagnostics"][0]["code"], "ZW014", "{text}");
         assert_eq!(json["diagnostics"][0]["candidate"], text, "{text}");
-        if text.starts_with("bg-linear")
-            || text.starts_with("bg-gradient")
-            || text.starts_with("bg-radial")
-            || text.starts_with("bg-conic")
-            || text.starts_with("from-")
-            || text.starts_with("via-")
-            || text.starts_with("to-")
-        {
-            let alternative = if text.starts_with("bg-radial") {
-                "background-image: radial-gradient(...) declaration"
-            } else if text.starts_with("bg-conic") {
-                "background-image: conic-gradient(...) declaration"
-            } else if text.starts_with("bg-linear") || text.starts_with("bg-gradient") {
-                "background-image: linear-gradient(...) declaration"
-            } else {
-                "background-image gradient declaration"
-            };
+        if text.starts_with("bg-gradient") {
+            let alternative = "background-image: linear-gradient(...) declaration";
             assert!(
                 explanation.diagnostics[0].message.contains(alternative),
                 "{}",
@@ -720,7 +729,10 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
         }
     }
     assert_eq!(
-        outcome(&compile_at("isolate", manifest(), config()), "isolate"),
+        outcome(
+            &compile_at("clear-start", manifest(), config()),
+            "clear-start"
+        ),
         Some((DiagnosticCode::Zw014, Severity::Error))
     );
     assert_eq!(
@@ -737,7 +749,85 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
 }
 
 #[test]
-fn foreign_filter_values_preserve_url_rejection() {
+fn adopted_effects_and_containers_resolve_across_origins() {
+    for text in [
+        "bg-linear-to-r",
+        "bg-linear-to-br",
+        "bg-linear-45",
+        "-bg-linear-45",
+        "bg-linear-[135deg]",
+        "bg-radial",
+        "bg-radial-[at_25%_25%]",
+        "bg-conic",
+        "bg-conic-45",
+        "-bg-conic-45",
+        "bg-conic-[from_90deg]",
+        "from-zd-white",
+        "via-zd-black",
+        "to-zd-black",
+        "to-transparent",
+        "from-zd-black/70",
+        "from-[#8B1E1E]",
+        "to-[#3A0000]",
+        "from-[60%]",
+        "from-[15%]",
+        "brightness-0",
+        "contrast-125",
+        "saturate-150",
+        "-hue-rotate-90",
+        "grayscale",
+        "invert-0",
+        "sepia",
+        "filter-none",
+        "filter-[blur(2px)]",
+        "backdrop-filter-none",
+        "backdrop-filter-[blur(2px)]",
+        "backdrop-brightness-50",
+        "backdrop-opacity-70",
+        "container",
+        "@container",
+        "ring-2",
+        "animate-none",
+        "blur-none",
+        "drop-shadow-none",
+        "backdrop-blur-none",
+    ] {
+        for strict in [false, true] {
+            let mut cfg = config();
+            cfg.strict = strict;
+            let explanation = explain(text, &cfg);
+            assert_eq!(
+                explanation.outcome,
+                ExplanationOutcome::ResolvedUtility,
+                "{text}: {:?}",
+                explanation.diagnostics
+            );
+            assert!(!explanation.declarations.is_empty(), "{text}");
+            let json = serde_json::to_value(&explanation).unwrap();
+            assert_eq!(json["outcome"], "resolved_utility", "{text}");
+            for result in [
+                compile_at(text, source(SourcePositionKind::Class), cfg.clone()),
+                compile_at(text, source(SourcePositionKind::Literal), cfg.clone()),
+                compile_at(text, manifest(), cfg.clone()),
+                safelisted(text, cfg.clone()),
+            ] {
+                assert!(
+                    result.diagnostics.is_empty(),
+                    "{text}: {:?}",
+                    result.diagnostics
+                );
+                assert!(result.rules.iter().any(|r| r.candidate == "p-2"));
+                let rule = result.rules.iter().find(|r| r.candidate == text).unwrap();
+                assert_eq!(rule.origins.len(), 1);
+                assert!(rule.resolved.is_some());
+                assert!(!is_ordinary(&result, text));
+            }
+        }
+    }
+}
+
+#[test]
+fn filter_values_preserve_url_rejection() {
     for text in ["filter-[url(#fx)]", "backdrop-filter-[url(#fx)]"] {
         let result = compile_at(text, source(SourcePositionKind::Class), config());
         assert_eq!(
@@ -828,7 +918,7 @@ fn authored_neighbors_and_successful_utilities_keep_their_meaning() {
 }
 
 #[test]
-fn successful_gradient_named_color_tokens_keep_catalog_precedence() {
+fn gradient_and_named_color_are_both_emitted() {
     let mut configured = config();
     configured
         .tokens
@@ -836,12 +926,16 @@ fn successful_gradient_named_color_tokens_keep_catalog_precedence() {
         .insert("linear-to-r".into(), "#f00".into());
     let resolved = explain("bg-linear-to-r", &configured);
     assert_eq!(resolved.outcome, ExplanationOutcome::ResolvedUtility);
-    assert_eq!(resolved.entry_identifier.as_deref(), Some("v1.background"));
-    assert_eq!(resolved.declarations[0].property, "background-color");
-    assert_eq!(
-        resolved.declarations[0].value,
-        "var(--zw-color-linear-to-r)"
-    );
+    assert!(resolved
+        .declarations
+        .iter()
+        .any(|d| d.property == "background-color" && d.value == "var(--zw-color-linear-to-r)"));
+    assert!(resolved
+        .declarations
+        .iter()
+        .any(|d| d.property == "background-image" && d.value.contains("linear-gradient(")));
+    assert_eq!(resolved.diagnostics.len(), 1);
+    assert_eq!(resolved.diagnostics[0].code, "ZW017");
 
     configured
         .tokens
@@ -851,4 +945,30 @@ fn successful_gradient_named_color_tokens_keep_catalog_precedence() {
         explain("from-shadow-only", &configured).outcome,
         ExplanationOutcome::Ordinary
     );
+}
+
+#[test]
+fn configured_filter_names_take_precedence_over_missing_preset_warnings() {
+    let mut strict = config();
+    strict.strict = true;
+    strict.tokens.blurs.insert("sm".into(), "4px".into());
+    strict
+        .tokens
+        .drop_shadows
+        .insert("sm".into(), "0 1px 2px black".into());
+    for text in ["blur-sm", "backdrop-blur-sm", "drop-shadow-sm"] {
+        let result = compile_at(text, source(SourcePositionKind::Class), strict.clone());
+        assert!(
+            result.diagnostics.is_empty(),
+            "{text}: {:?}",
+            result.diagnostics
+        );
+        assert!(
+            result
+                .rules
+                .iter()
+                .any(|rule| rule.candidate == text && rule.resolved.is_some()),
+            "{text}"
+        );
+    }
 }

@@ -30,18 +30,18 @@ const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const EXPECTED = Object.freeze({
   adjacentRoutes: 42,
   adjacentSources: 43,
-  catalogEntries: 219,
+  catalogEntries: 470,
   diagnosticExamples: 5,
-  editorialFamilies: 48,
+  editorialFamilies: 60,
   guidePages: 10,
   guideRecords: 9,
   historicalWindRoutes: 116,
   negativeExamples: 30,
-  positiveExamples: 143,
-  records: 58,
-  utilityFamilies: 48,
-  utilityPositiveExamples: 127,
-  windExamples: 173,
+  positiveExamples: 194,
+  records: 70,
+  utilityFamilies: 60,
+  utilityPositiveExamples: 178,
+  windExamples: 224,
 });
 
 const fail = (message) => {
@@ -193,7 +193,7 @@ export async function auditWindDocsCoverage(root = REPO_ROOT) {
     recordFamilies.size !== expectedRecordFamilies.size ||
     [...expectedRecordFamilies].some((family) => !recordFamilies.has(family))
   )
-    fail("Example records must be the 48 utility families, 9 guide records, and diagnostics");
+    fail("Example records must be the 60 utility families, 9 guide records, and diagnostics");
   requireCount(records, EXPECTED.records, "Example record inventory");
 
   const exampleByKey = new Map();

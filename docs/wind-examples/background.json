@@ -45,6 +45,28 @@
           }
         }
       }
+    },
+    {
+      "id": "image-boxes",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <button type=\"button\" class=\"bg-cover bg-center bg-clip-content bg-origin-content bg-no-repeat\">Cover</button>\n  <button type=\"button\" class=\"bg-size-[2rem_2rem] bg-top-right bg-repeat-x bg-scroll\">Repeat</button>\n  <button type=\"button\" class=\"bg-size-[50%_75%] bg-position-[25%_50%] bg-no-repeat\">Offset</button>\n  <button type=\"button\" class=\"hover:bg-none focus:bg-none\">Reset</button>\n</div>",
+      "utilities": [
+        "bg-center",
+        "bg-clip-content",
+        "bg-cover",
+        "bg-no-repeat",
+        "bg-origin-content",
+        "bg-position-[25%_50%]",
+        "bg-repeat-x",
+        "bg-scroll",
+        "bg-size-[2rem_2rem]",
+        "bg-size-[50%_75%]",
+        "bg-top-right",
+        "focus:bg-none",
+        "hover:bg-none"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo button { display: block; width: 100%; min-height: 5rem; padding: 1rem; border: 1px dashed #7592aa; margin-bottom: 0.5rem; background-color: #edf5fb; background-image: linear-gradient(45deg, #8fcbd3 50%, #f3d69c 50%); color: #203046; }\n"
     }
   ]
 }

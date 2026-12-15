@@ -5,7 +5,7 @@ sidebar_position: 43
 generated: true
 ---
 
-文字色とは独立して、要素の背景色を指定します。
+背景色を指定し、背景画像の配置と広がり方を調整します。
 
 ## クラスと CSS の早見表
 
@@ -13,6 +13,16 @@ generated: true
 | --- | --- |
 | `bg-panel` | `background-color: var(--zw-color-panel);` |
 | `bg-accent/18` | `background-color: color-mix(in oklab, var(--zw-color-accent) 18%, transparent);` |
+| `bg-cover` | `background-size: cover;` |
+| `bg-center` | `background-position: center;` |
+| `bg-clip-content` | `background-clip: content-box;` |
+| `bg-origin-content` | `background-origin: content-box;` |
+| `bg-repeat-x` | `background-repeat: repeat-x;` |
+| `bg-scroll` | `background-attachment: scroll;` |
+| `bg-size-[2rem_2rem]` | `background-size: 2rem 2rem;` |
+| `bg-position-[25%_50%]` | `background-position: 25% 50%;` |
+| `bg-top-right` | `background-position: right top;` |
+| `focus:bg-none` | `background-image: none;` |
 
 <Details title={"例の設定"}>
 
@@ -131,9 +141,63 @@ bg-accent/18 は背景色だけを透明色と混ぜ、text-ink は不透明の�
 
 </Details>
 
+### 背景の位置と繰り返しを決める
+
+最初の枠は内容領域を背景で覆います。次の枠は右上から小さな模様を繰り返します。3 番目は角括弧で寸法と位置を指定します。最後の枠にポインターを重ねるか focus すると、背景色を残して画像だけが消えます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cbutton type=\"button\" class=\"bg-cover bg-center bg-clip-content bg-origin-content bg-no-repeat\"\u003eCover\u003c/button\u003e\n  \u003cbutton type=\"button\" class=\"bg-size-[2rem_2rem] bg-top-right bg-repeat-x bg-scroll\"\u003eRepeat\u003c/button\u003e\n  \u003cbutton type=\"button\" class=\"bg-size-[50%_75%] bg-position-[25%_50%] bg-no-repeat\"\u003eOffset\u003c/button\u003e\n  \u003cbutton type=\"button\" class=\"hover:bg-none focus:bg-none\"\u003eReset\u003c/button\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo button {\n  display: block;\n  width: 100%;\n  min-height: 5rem;\n  padding: 1rem;\n  border: 1px dashed #7592aa;\n  margin-bottom: .5rem;\n  background-color: #edf5fb;\n  background-image: linear-gradient(45deg, #8fcbd3 50%, #f3d69c 50%);\n  color: #203046;\n}\n.bg-cover {\n  background-size: cover;\n}\n.bg-size-\\[2rem_2rem\\] {\n  background-size: 2rem 2rem;\n}\n.bg-size-\\[50\\%_75\\%\\] {\n  background-size: 50% 75%;\n}\n.bg-scroll {\n  background-attachment: scroll;\n}\n.bg-clip-content {\n  background-clip: content-box;\n}\n.bg-center {\n  background-position: center;\n}\n.bg-position-\\[25\\%_50\\%\\] {\n  background-position: 25% 50%;\n}\n.bg-top-right {\n  background-position: right top;\n}\n.bg-no-repeat {\n  background-repeat: no-repeat;\n}\n.bg-repeat-x {\n  background-repeat: repeat-x;\n}\n.bg-origin-content {\n  background-origin: content-box;\n}\n@media (hover: hover) {\n  .hover\\:bg-none:hover {\n    background-image: none;\n  }\n}\n.focus\\:bg-none:focus {\n  background-image: none;\n}\n"} title={"背景の位置と繰り返しを決める"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "bg-center",
+        "bg-clip-content",
+        "bg-cover",
+        "bg-no-repeat",
+        "bg-origin-content",
+        "bg-position-[25%_50%]",
+        "bg-repeat-x",
+        "bg-scroll",
+        "bg-size-[2rem_2rem]",
+        "bg-size-[50%_75%]",
+        "bg-top-right",
+        "focus:bg-none",
+        "hover:bg-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo button { display: block; width: 100%; min-height: 5rem; padding: 1rem; border: 1px dashed #7592aa; margin-bottom: 0.5rem; background-color: #edf5fb; background-image: linear-gradient(45deg, #8fcbd3 50%, #f3d69c 50%); color: #203046; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
-bg-panel のような名前は tokens.colors に設定します。bg-current と bg-transparent もキーワードとして使えます。bg-[#e7f0f5] のように角括弧で CSS 色を指定できます。色のスラッシュ修飾子には 0〜100 の整数を使い、背景色だけを transparent と混ぜます。要素内の文字全体が薄くなるわけではありません。Tailwind のパレットは仮定しません。
+bg-panel のような名前は tokens.colors に設定します。bg-current と bg-transparent もキーワードとして使えます。bg-[#e7f0f5] のように角括弧で CSS 色を指定できます。色のスラッシュ修飾子には 0〜100 の整数を使い、背景色だけを transparent と混ぜます。要素内の文字全体が薄くなるわけではありません。Tailwind のパレットは仮定しません。 bg-size-[V] と bg-position-[V] では空白を _ で表します。tokens.colors.cover があると bg-cover は色も設定し、ZW017 を報告します。色を独立して選ぶには token 名を hero-surface などに変更します。
 
 **関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
 
@@ -173,5 +237,362 @@ bg-panel のような名前は tokens.colors に設定します。bg-current と
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `bg-[red]/40` | `background-color: color-mix(in oklab, red 40%, transparent)` |
+
+## bg
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.background-image` |
+| クラスパターン | `bg-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-image` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"none"` | `"none"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-image` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-none` | `background-image: none` |
+
+## bg
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.background-size` |
+| クラスパターン | `bg-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `3` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-size` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"contain"` | `"contain"` |
+| `keyword` | `"cover"` | `"cover"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-size` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-auto` | `background-size: auto` |
+
+## bg-size
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.bg-size` |
+| クラスパターン | `bg-size-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary"],"arbitraryProperty":"background-size","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `3` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-size` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-size` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-size-[50%_auto]` | `background-size: 50% auto` |
+
+## bg
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.background-attachment` |
+| クラスパターン | `bg-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `3` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-attachment` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"fixed"` | `"fixed"` |
+| `keyword` | `"local"` | `"local"` |
+| `keyword` | `"scroll"` | `"scroll"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-attachment` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-fixed` | `background-attachment: fixed` |
+
+## bg
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.background-clip` |
+| クラスパターン | `bg-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `5` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-clip` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"clip-border"` | `"border-box"` |
+| `keyword` | `"clip-content"` | `"content-box"` |
+| `keyword` | `"clip-padding"` | `"padding-box"` |
+| `keyword` | `"clip-text"` | `"text"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-clip` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-clip-border` | `background-clip: border-box` |
+
+## bg
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.background-position` |
+| クラスパターン | `bg-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `5` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `6` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-position` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"bottom"` | `"bottom"` |
+| `keyword` | `"bottom-left"` | `"left bottom"` |
+| `keyword` | `"bottom-right"` | `"right bottom"` |
+| `keyword` | `"center"` | `"center"` |
+| `keyword` | `"left"` | `"left"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-position` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-bottom` | `background-position: bottom` |
+
+## bg-position
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.bg-position` |
+| クラスパターン | `bg-position-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary"],"arbitraryProperty":"background-position","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `7` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-position` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-position` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-position-[right_1rem_top_25%]` | `background-position: right 1rem top 25%` |
+
+## bg
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.background-position.after-arbitrary` |
+| クラスパターン | `bg-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `8` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-position` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"right"` | `"right"` |
+| `keyword` | `"top"` | `"top"` |
+| `keyword` | `"top-left"` | `"left top"` |
+| `keyword` | `"top-right"` | `"right top"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-position` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-right` | `background-position: right` |
+
+## bg
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.background-repeat` |
+| クラスパターン | `bg-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `6` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `9` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-repeat` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"no-repeat"` | `"no-repeat"` |
+| `keyword` | `"repeat"` | `"repeat"` |
+| `keyword` | `"repeat-round"` | `"round"` |
+| `keyword` | `"repeat-space"` | `"space"` |
+| `keyword` | `"repeat-x"` | `"repeat-x"` |
+| `keyword` | `"repeat-y"` | `"repeat-y"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-repeat` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-no-repeat` | `background-repeat: no-repeat` |
+
+## bg
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.background-origin` |
+| クラスパターン | `bg-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `3` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `background` (`23`) |
+| 並び順の順位 | `10` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-origin` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"origin-border"` | `"border-box"` |
+| `keyword` | `"origin-content"` | `"content-box"` |
+| `keyword` | `"origin-padding"` | `"padding-box"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-origin` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-origin-border` | `background-origin: border-box` |
 
 </Details>

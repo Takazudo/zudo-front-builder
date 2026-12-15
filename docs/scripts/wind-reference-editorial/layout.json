@@ -1,0 +1,77 @@
+{
+  "schemaVersion": 1,
+  "family": "layout",
+  "lookup": [
+    {
+      "entry": "v1.table-auto",
+      "candidate": "table-auto",
+      "example": "table-columns"
+    },
+    {
+      "entry": "v1.table-fixed",
+      "candidate": "table-fixed",
+      "example": "table-columns"
+    },
+    {
+      "entry": "v1.border-separate",
+      "candidate": "border-separate",
+      "example": "table-columns"
+    },
+    {
+      "entry": "v1.caption-top",
+      "candidate": "caption-top",
+      "example": "table-columns"
+    },
+    {
+      "entry": "v1.caption-bottom",
+      "candidate": "caption-bottom",
+      "example": "table-columns"
+    },
+    {
+      "entry": "v1.isolate",
+      "candidate": "isolate",
+      "example": "stacking"
+    },
+    {
+      "entry": "v1.isolation-auto",
+      "candidate": "isolation-auto",
+      "example": "stacking"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Control table layout and isolate overlapping content in its own stacking context.",
+      "setup": "These keywords work without tokens. Give the table a width for fixed layout.",
+      "customValues": "Use table-auto or table-fixed with caption-top or caption-bottom. border-separate enables cell spacing and border-collapse combines adjacent borders. isolate creates a stacking context and isolation-auto restores normal behavior.",
+      "examples": [
+        {
+          "id": "table-columns",
+          "title": "Compare table layouts",
+          "description": "The automatic table sizes columns to fit content. In the fixed table the first row sets the column widths. Compare the caption position and spacing between cell borders."
+        },
+        {
+          "id": "stacking",
+          "title": "Contain a raised label",
+          "description": "The first label stays behind its neighboring panel. The second can rise above its neighbor because isolation-auto lets it participate in the outer stacking context."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "表の配置を調整し、重なり合う要素に独立した stacking context を作ります。",
+      "setup": "token なしで使えるキーワードです。固定配置では表に幅を指定します。",
+      "customValues": "table-auto または table-fixed に caption-top や caption-bottom を組み合わせます。border-separate はセルの間隔を有効にし、border-collapse は隣の枠線をまとめます。isolate は stacking context を作り、isolation-auto は通常の動作に戻します。",
+      "examples": [
+        {
+          "id": "table-columns",
+          "title": "表の列幅を比べる",
+          "description": "自動配置の表は内容に合わせて列幅を決めます。固定配置の表では最初の行で列幅が決まります。表題の位置とセルの枠線の間隔も比べます。"
+        },
+        {
+          "id": "stacking",
+          "title": "ラベルの重なりを制限する",
+          "description": "最初のラベルは隣の枠の背面に残ります。次のラベルは isolation-auto により外側の stacking context に参加し、隣の枠の上に表示されます。"
+        }
+      ]
+    }
+  }
+}

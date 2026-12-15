@@ -1,0 +1,101 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-elevation {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-inset-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-inset-ring-layer {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-inset-ring-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-inset {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-layer {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-offset-layer {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-offset-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-width {
+  syntax: "*";
+  inherits: false;
+}
+.wind-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.5rem;
+  font: 14px / 1.4 system-ui, sans-serif;
+  color: #143453;
+  background: #f1f6fc;
+}
+
+.wind-demo-row button {
+  padding: .8rem 1rem;
+  border: 1px solid #52799b;
+  border-radius: .45rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.wind-demo-row button {
+  border: 0;
+}
+.inset-ring {
+  --zw-inset-ring-width: 1px;
+  --zw-inset-ring-layer: inset 0 0 0 var(--zw-inset-ring-width) var(--zw-inset-ring-color, currentColor);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
+}
+.ring {
+  --zw-ring-width: 1px;
+  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
+}
+.ring-2 {
+  --zw-ring-width: 2px;
+  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
+}
+.ring-\[3px\] {
+  --zw-ring-width: 3px;
+  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
+}
+.inset-ring-current {
+  --zw-inset-ring-color: currentColor;
+}
+.ring-current {
+  --zw-ring-color: currentColor;
+}
+.ring-\[\#2563eb\] {
+  --zw-ring-color: #2563eb;
+}
+.ring-inset {
+  --zw-ring-inset: inset;
+}

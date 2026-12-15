@@ -1,0 +1,1006 @@
+---
+title: フィルターと背景フィルター
+description: 要素自体と背後のコンテンツに別々の効果を設定します。
+sidebar_position: 77
+generated: true
+---
+
+要素自体、または半透明の面の背後にあるものの見え方を変えます。同じ要素に指定した効果は一定の順序で合成されます。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-blur-soft` | `--zw-backdrop-blur: blur(var(--zw-blur-soft)); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `blur-soft` | `--zw-filter-blur: blur(var(--zw-blur-soft)); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-brightness-75` | `--zw-backdrop-brightness: brightness(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `brightness-110` | `--zw-filter-brightness: brightness(110%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-contrast-75` | `--zw-backdrop-contrast: contrast(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `contrast-125` | `--zw-filter-contrast: contrast(125%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-grayscale-75` | `--zw-backdrop-grayscale: grayscale(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `grayscale` | `--zw-filter-grayscale: grayscale(100%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `-backdrop-hue-rotate-90` | `--zw-backdrop-hue-rotate: hue-rotate(-90deg); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `hue-rotate-90` | `--zw-filter-hue-rotate: hue-rotate(90deg); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-invert-75` | `--zw-backdrop-invert: invert(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `invert-75` | `--zw-filter-invert: invert(75%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-opacity-75` | `--zw-backdrop-opacity: opacity(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `saturate-75` | `--zw-filter-saturate: saturate(75%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-saturate-75` | `--zw-backdrop-saturate: saturate(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `sepia-75` | `--zw-filter-sepia: sepia(75%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-sepia-75` | `--zw-backdrop-sepia: sepia(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `drop-shadow-soft` | `--zw-filter-drop-shadow: drop-shadow(var(--zw-drop-shadow-soft)); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-filter` | `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `filter` | `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+
+<Details title={"例の設定"}>
+
+例では tokens.blurs の soft に 4px を、tokens.dropShadows の soft に縦横のずれ、ぼかし半径、色を設定しています。ぼかしや影の段階はプロジェクトで定義します。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 効果を重ねて個別に解除する
+
+縞模様のぼかしに明るさとコントラストを加えます。中央にカーソルを重ねるとぼかしだけが消え、最後のタイルでは影だけが消えます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip blur-soft\"\u003e\u003c/div\u003e\u003cfigcaption\u003e4px\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip filter blur-soft brightness-110 contrast-125 hover:blur-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003e110% · 125%\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip drop-shadow-soft hover:drop-shadow-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003eShadow\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-blur-soft: 4px;\n    --zw-drop-shadow-soft: 0 4px 4px #14285080;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-filter-blur {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-brightness {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-contrast {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-drop-shadow {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-grayscale {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-hue-rotate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-invert {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-saturate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-sepia {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n\n.wind-demo-chip {\n  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);\n}\n.blur-soft {\n  --zw-filter-blur: blur(var(--zw-blur-soft));\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.brightness-110 {\n  --zw-filter-brightness: brightness(110%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.contrast-125 {\n  --zw-filter-contrast: contrast(125%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.drop-shadow-soft {\n  --zw-filter-drop-shadow: drop-shadow(var(--zw-drop-shadow-soft));\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.filter {\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n@media (hover: hover) {\n  .hover\\:blur-none:hover {\n    --zw-filter-blur: initial;\n    filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n  }\n}\n@media (hover: hover) {\n  .hover\\:drop-shadow-none:hover {\n    --zw-filter-drop-shadow: initial;\n    filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n  }\n}\n"} title={"効果を重ねて個別に解除する"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "blurs": {
+        "soft": "4px"
+      },
+      "dropShadows": {
+        "soft": "0 4px 4px #14285080"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "blur-soft",
+        "filter",
+        "brightness-110",
+        "contrast-125",
+        "hover:blur-none",
+        "drop-shadow-soft",
+        "hover:drop-shadow-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }
+```
+
+</Details>
+
+### 色の調整を比べる
+
+同じ縞模様の色を 1 項目ずつ調整しています。最後は関数をまとめて指定し、カーソルを重ねると元の色に戻ります。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip grayscale\"\u003e\u003c/div\u003e\u003cfigcaption\u003eGray\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip hue-rotate-90\"\u003e\u003c/div\u003e\u003cfigcaption\u003eHue\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip invert-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eInvert\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip saturate-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eSaturation\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip sepia-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eSepia\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip filter-[blur(1px)_contrast(150%)] hover:filter-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003eCustom\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-filter-blur {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-brightness {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-contrast {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-drop-shadow {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-grayscale {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-hue-rotate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-invert {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-saturate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-sepia {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n\n.wind-demo-chip {\n  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);\n}\n.grayscale {\n  --zw-filter-grayscale: grayscale(100%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.hue-rotate-90 {\n  --zw-filter-hue-rotate: hue-rotate(90deg);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.invert-75 {\n  --zw-filter-invert: invert(75%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.saturate-75 {\n  --zw-filter-saturate: saturate(75%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.sepia-75 {\n  --zw-filter-sepia: sepia(75%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.filter-\\[blur\\(1px\\)_contrast\\(150\\%\\)\\] {\n  filter: blur(1px) contrast(150%);\n}\n@media (hover: hover) {\n  .hover\\:filter-none:hover {\n    filter: none;\n  }\n}\n"} title={"色の調整を比べる"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "grayscale",
+        "hue-rotate-90",
+        "invert-75",
+        "saturate-75",
+        "sepia-75",
+        "filter-[blur(1px)_contrast(150%)]",
+        "hover:filter-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }
+```
+
+</Details>
+
+### 背後の模様を調整する
+
+各模様に半透明の面を重ねています。最初の例ではぼかしと不透明度を組み合わせ、カーソルを重ねると両方を解除します。残りの 2 例では明るさとコントラストを別々に変えています。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-filter backdrop-blur-soft backdrop-opacity-75 hover:backdrop-filter-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003eGlass\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-brightness-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eBrightness\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-contrast-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eContrast\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-blur-soft: 4px;\n    --zw-drop-shadow-soft: 0 4px 4px #14285080;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-backdrop-blur {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-brightness {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-contrast {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-grayscale {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-hue-rotate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-invert {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-opacity {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-saturate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-sepia {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n\n.wind-demo-grid figure {\n  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);\n}\n\n.wind-demo-grid figcaption {\n  background: #fff;\n}\n\n.wind-demo-chip {\n  background: #ffffff26;\n}\n.backdrop-blur-soft {\n  --zw-backdrop-blur: blur(var(--zw-blur-soft));\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-brightness-75 {\n  --zw-backdrop-brightness: brightness(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-contrast-75 {\n  --zw-backdrop-contrast: contrast(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-opacity-75 {\n  --zw-backdrop-opacity: opacity(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-filter {\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n@media (hover: hover) {\n  .hover\\:backdrop-filter-none:hover {\n    -webkit-backdrop-filter: none;\n    backdrop-filter: none;\n  }\n}\n"} title={"背後の模様を調整する"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "blurs": {
+        "soft": "4px"
+      },
+      "dropShadows": {
+        "soft": "0 4px 4px #14285080"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "backdrop-filter",
+        "backdrop-blur-soft",
+        "backdrop-opacity-75",
+        "hover:backdrop-filter-none",
+        "backdrop-brightness-75",
+        "backdrop-contrast-75"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+.wind-demo-grid figure { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }
+.wind-demo-grid figcaption { background: white; }
+.wind-demo-chip { background: rgb(255 255 255 / 15%); }
+```
+
+</Details>
+
+### 半透明の面の背後に色を付ける
+
+負の角度で色相を回転した結果を、グレー、反転、彩度、セピアと比べます。説明文は効果をかけた面の外に置いています。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip -backdrop-hue-rotate-90\"\u003e\u003c/div\u003e\u003cfigcaption\u003e−90°\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-grayscale-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eGray\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-invert-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eInvert\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-saturate-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eSaturation\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-sepia-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eSepia\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-backdrop-blur {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-brightness {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-contrast {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-grayscale {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-hue-rotate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-invert {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-opacity {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-saturate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-sepia {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n\n.wind-demo-grid figure {\n  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);\n}\n\n.wind-demo-grid figcaption {\n  background: #fff;\n}\n\n.wind-demo-chip {\n  background: #ffffff26;\n}\n.backdrop-grayscale-75 {\n  --zw-backdrop-grayscale: grayscale(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.-backdrop-hue-rotate-90 {\n  --zw-backdrop-hue-rotate: hue-rotate(-90deg);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-invert-75 {\n  --zw-backdrop-invert: invert(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-saturate-75 {\n  --zw-backdrop-saturate: saturate(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-sepia-75 {\n  --zw-backdrop-sepia: sepia(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n"} title={"半透明の面の背後に色を付ける"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "-backdrop-hue-rotate-90",
+        "backdrop-grayscale-75",
+        "backdrop-invert-75",
+        "backdrop-saturate-75",
+        "backdrop-sepia-75"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+.wind-demo-grid figure { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }
+.wind-demo-grid figcaption { background: white; }
+.wind-demo-chip { background: rgb(255 255 255 / 15%); }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+数値は通常、整数のパーセントです。hue-rotate は符号付きの角度、backdrop-opacity は 0.25 刻みの数値にも対応します。角括弧には関数の引数を、filter と backdrop-filter には関数の列を指定できます。URL は使えません。blur-none と drop-shadow-none は個別の効果を、filter-none と backdrop-filter-none は効果全体を解除します。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## backdrop-blur
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-blur` |
+| クラスパターン | `backdrop-blur-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","keyword","token"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | `blurs` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-blur`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"none"` | `"initial"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-blur` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-blur-[4px]` | `--zw-backdrop-blur: blur(4px)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## blur
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.blur` |
+| クラスパターン | `blur-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","keyword","token"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | `blurs` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-blur`, `filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"none"` | `"initial"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-blur` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `blur-[4px]` | `--zw-filter-blur: blur(4px)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-brightness
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-brightness` |
+| クラスパターン | `backdrop-brightness-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-brightness`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-brightness` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-brightness-75` | `--zw-backdrop-brightness: brightness(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## brightness
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.brightness` |
+| クラスパターン | `brightness-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-brightness`, `filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-brightness` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `brightness-75` | `--zw-filter-brightness: brightness(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-contrast
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-contrast` |
+| クラスパターン | `backdrop-contrast-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-contrast`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-contrast` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-contrast-75` | `--zw-backdrop-contrast: contrast(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## contrast
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.contrast` |
+| クラスパターン | `contrast-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-contrast`, `filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-contrast` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `contrast-75` | `--zw-filter-contrast: contrast(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-grayscale
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-grayscale` |
+| クラスパターン | `backdrop-grayscale` or `backdrop-grayscale-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `3` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-grayscale`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `null` | `"grayscale(100%)"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-grayscale` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-grayscale-75` | `--zw-backdrop-grayscale: grayscale(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## grayscale
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.grayscale` |
+| クラスパターン | `grayscale` or `grayscale-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `3` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-grayscale`, `filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `null` | `"grayscale(100%)"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-grayscale` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `grayscale-75` | `--zw-filter-grayscale: grayscale(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-hue-rotate
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-hue-rotate` |
+| クラスパターン | `backdrop-hue-rotate-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-hue-rotate`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-hue-rotate` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-hue-rotate-90` | `--zw-backdrop-hue-rotate: hue-rotate(90deg)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## hue-rotate
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.hue-rotate` |
+| クラスパターン | `hue-rotate-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-hue-rotate`, `filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-hue-rotate` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `hue-rotate-90` | `--zw-filter-hue-rotate: hue-rotate(90deg)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-invert
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-invert` |
+| クラスパターン | `backdrop-invert` or `backdrop-invert-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `5` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-invert`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `null` | `"invert(100%)"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-invert` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-invert-75` | `--zw-backdrop-invert: invert(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## invert
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.invert` |
+| クラスパターン | `invert` or `invert-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `5` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-invert`, `filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `null` | `"invert(100%)"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-invert` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `invert-75` | `--zw-filter-invert: invert(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-opacity
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-opacity` |
+| クラスパターン | `backdrop-opacity-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `6` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-opacity`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-opacity` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-opacity-75` | `--zw-backdrop-opacity: opacity(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## saturate
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.saturate` |
+| クラスパターン | `saturate-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `6` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-saturate`, `filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-saturate` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `saturate-75` | `--zw-filter-saturate: saturate(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-saturate
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-saturate` |
+| クラスパターン | `backdrop-saturate-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `7` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-saturate`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-saturate` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-saturate-75` | `--zw-backdrop-saturate: saturate(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## sepia
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.sepia` |
+| クラスパターン | `sepia` or `sepia-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `7` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-sepia`, `filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `null` | `"sepia(100%)"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-sepia` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `sepia-75` | `--zw-filter-sepia: sepia(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-sepia
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-sepia` |
+| クラスパターン | `backdrop-sepia` or `backdrop-sepia-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `8` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-backdrop-sepia`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `null` | `"sepia(100%)"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-backdrop-sepia` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-sepia-75` | `--zw-backdrop-sepia: sepia(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## drop-shadow
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.drop-shadow` |
+| クラスパターン | `drop-shadow-<suffix>` |
+| 文法 | `{"acceptedKinds":["arbitrary","keyword","token"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | `dropShadows` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `8` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-filter-drop-shadow`, `filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"none"` | `"initial"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-filter-drop-shadow` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `drop-shadow-[0_1px_2px_black]` | `--zw-filter-drop-shadow: drop-shadow(0 1px 2px black)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-filter
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.backdrop-filter` |
+| クラスパターン | `backdrop-filter` or `backdrop-filter-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `10` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `null` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `keyword` | `"none"` | `"none"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `-webkit-backdrop-filter` | `resolved` | `null` |
+| `backdrop-filter` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `backdrop-filter` | `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## filter
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.filter` |
+| クラスパターン | `filter` or `filter-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `filter` (`57`) |
+| 並び順の順位 | `10` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `filter` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `null` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+| `keyword` | `"none"` | `"none"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `filter` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `filter` | `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+</Details>

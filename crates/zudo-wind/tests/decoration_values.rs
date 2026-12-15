@@ -67,7 +67,7 @@ fn thickness_and_style_values_resolve() {
 }
 
 #[test]
-fn configured_color_tokens_retain_precedence_over_style_roots() {
+fn configured_color_tokens_compose_with_exact_style_roots_only() {
     let mut config = common::config();
     for value in [
         "wavy",
@@ -82,8 +82,23 @@ fn configured_color_tokens_retain_precedence_over_style_roots() {
             .insert(value.to_owned(), "#123456".to_owned());
     }
     assert!(config.validate().is_ok());
+    let wavy = explain("decoration-wavy", &config);
+    assert_eq!(wavy.outcome, ExplanationOutcome::ResolvedUtility);
+    assert_eq!(wavy.diagnostics[0].code, "ZW017");
+    let mut declarations = wavy
+        .declarations
+        .iter()
+        .map(|d| (d.property.as_str(), d.value.as_str()))
+        .collect::<Vec<_>>();
+    declarations.sort();
+    assert_eq!(
+        declarations,
+        [
+            ("text-decoration-color", "var(--zw-color-wavy)"),
+            ("text-decoration-style", "wavy")
+        ]
+    );
     for value in [
-        "wavy",
         "solid-brand",
         "double-brand",
         "dotted-muted",

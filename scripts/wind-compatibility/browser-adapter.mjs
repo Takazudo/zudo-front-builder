@@ -40,7 +40,7 @@ export function matchesExpected(actual, expected) {
 export function resolvedWindExpectation(probe, environment, profile) {
   const override = probe.windBrowserOverride;
   if (!override) return probe.wind;
-  if (profile?.profileRevision !== 5 || !environment || !requiredMatrixMember(profile, environment))
+  if (profile?.profileRevision !== 6 || !environment || !requiredMatrixMember(profile, environment))
     throw Error(`Unreviewed browser for Wind expectation: ${probe.name}`);
   if (environment.name !== override.browser) return probe.wind;
   if (

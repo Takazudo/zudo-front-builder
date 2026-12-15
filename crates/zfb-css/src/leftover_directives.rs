@@ -32,6 +32,7 @@ pub fn check_forbidden_directives(
             scan_leftover_directives(css, FORBIDDEN_WIND_DIRECTIVES)
                 .into_iter()
                 .map(move |directive| CssDiagnostic {
+collision: None,
                     severity: CssDiagnosticSeverity::Error,
                     code: "ZW009".into(),
                     message: format!(

@@ -1,0 +1,584 @@
+---
+title: 背景グラデーション
+description: 線形・放射状・円錐形のグラデーションに色と位置を指定します。
+sidebar_position: 76
+generated: true
+---
+
+背景画像の向きや形と両端の色を決め、必要に応じて中間色を加えます。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-linear-to-r` | `background-image: linear-gradient(to right in oklab, var(--zw-gradient-stops));` |
+| `bg-conic` | `background-image: conic-gradient(in oklab, var(--zw-gradient-stops));` |
+| `bg-radial` | `background-image: radial-gradient(in oklab, var(--zw-gradient-stops));` |
+| `hover:via-none` | `--zw-gradient-middle: initial;` |
+| `from-brand` | `--zw-gradient-from: var(--zw-color-brand); --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position); --zw-gradient-append: , var(--zw-gradient-stops);` |
+| `to-sun` | `--zw-gradient-to: var(--zw-color-sun); --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position); --zw-gradient-append: , var(--zw-gradient-stops);` |
+| `via-accent` | `--zw-gradient-via: var(--zw-color-accent); --zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),; --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position); --zw-gradient-append: , var(--zw-gradient-stops);` |
+| `from-10%` | `--zw-gradient-from-position: 10%;` |
+| `to-90%` | `--zw-gradient-to-position: 90%;` |
+| `via-50%` | `--zw-gradient-via-position: 50%;` |
+
+<Details title={"例の設定"}>
+
+tokens.colors に brand、accent、sun を設定します。色は背景画像と同じ要素で指定します。current と transparent は配色の設定がなくても使えます。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 中間色の位置を決める
+
+2 色と 3 色の変化を比べます。3 番目にカーソルを重ねるとピンクの中間色だけが消え、両端の色が残ります。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-linear-to-r from-brand to-sun\"\u003e\u003c/div\u003e\u003cfigcaption\u003e2 stops\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-linear-to-r from-brand from-10% via-accent via-50% to-sun to-90%\"\u003e\u003c/div\u003e\u003cfigcaption\u003e10 · 50 · 90%\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-linear-to-r from-brand via-accent to-sun hover:via-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003eHover\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-accent: #db2777;\n    --zw-color-brand: #2563eb;\n    --zw-color-sun: #fbbf24;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-gradient-append {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-from {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-from-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 0%;\n}\n@property --zw-gradient-middle {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-stops {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-to {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-to-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --zw-gradient-via {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-via-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 50%;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n.bg-linear-to-r {\n  background-image: linear-gradient(to right in oklab, var(--zw-gradient-stops));\n}\n.from-brand {\n  --zw-gradient-from: var(--zw-color-brand);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-sun {\n  --zw-gradient-to: var(--zw-color-sun);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.via-accent {\n  --zw-gradient-via: var(--zw-color-accent);\n  --zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),;\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.from-10\\% {\n  --zw-gradient-from-position: 10%;\n}\n.to-90\\% {\n  --zw-gradient-to-position: 90%;\n}\n.via-50\\% {\n  --zw-gradient-via-position: 50%;\n}\n@media (hover: hover) {\n  .hover\\:via-none:hover {\n    --zw-gradient-middle: initial;\n  }\n}\n"} title={"中間色の位置を決める"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb",
+        "accent": "#db2777",
+        "sun": "#fbbf24"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "bg-linear-to-r",
+        "from-brand",
+        "to-sun",
+        "from-10%",
+        "via-accent",
+        "via-50%",
+        "to-90%",
+        "hover:via-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+```
+
+</Details>
+
+### 色の広がり方を変える
+
+放射状では中心から外側へ、円錐形では中心の周りで色が変わります。最後の例では中心を左上に移しています。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-radial from-sun to-accent\"\u003e\u003c/div\u003e\u003cfigcaption\u003eRadial\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-conic from-brand via-accent to-brand\"\u003e\u003c/div\u003e\u003cfigcaption\u003eConic\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-radial-[at_30%_30%] from-brand/75 to-transparent\"\u003e\u003c/div\u003e\u003cfigcaption\u003e30% · 30%\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-accent: #db2777;\n    --zw-color-brand: #2563eb;\n    --zw-color-sun: #fbbf24;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-gradient-append {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-from {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-from-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 0%;\n}\n@property --zw-gradient-middle {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-stops {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-to {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-to-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --zw-gradient-via {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-via-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 50%;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n.bg-conic {\n  background-image: conic-gradient(in oklab, var(--zw-gradient-stops));\n}\n.bg-radial {\n  background-image: radial-gradient(in oklab, var(--zw-gradient-stops));\n}\n.bg-radial-\\[at_30\\%_30\\%\\] {\n  background-image: radial-gradient(at 30% 30%, var(--zw-gradient-stops));\n}\n.from-brand {\n  --zw-gradient-from: var(--zw-color-brand);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.from-brand\\/75 {\n  --zw-gradient-from: color-mix(in oklab, var(--zw-color-brand) 75%, transparent);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.from-sun {\n  --zw-gradient-from: var(--zw-color-sun);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-accent {\n  --zw-gradient-to: var(--zw-color-accent);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-brand {\n  --zw-gradient-to: var(--zw-color-brand);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-transparent {\n  --zw-gradient-to: transparent;\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.via-accent {\n  --zw-gradient-via: var(--zw-color-accent);\n  --zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),;\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n"} title={"色の広がり方を変える"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb",
+        "accent": "#db2777",
+        "sun": "#fbbf24"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "bg-radial",
+        "from-sun",
+        "to-accent",
+        "bg-conic",
+        "from-brand",
+        "via-accent",
+        "to-brand",
+        "bg-radial-[at_30%_30%]",
+        "from-brand/75",
+        "to-transparent"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+```
+
+</Details>
+
+### 同じ両端の色で補間を比べる
+
+最初の 2 例は角度と両端の色をそろえ、補間する色空間を変えています。最後は背景画像の値をまとめて指定しています。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip -bg-linear-45/srgb from-brand to-sun\"\u003e\u003c/div\u003e\u003cfigcaption\u003esRGB\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip -bg-linear-45/oklch from-brand to-sun\"\u003e\u003c/div\u003e\u003cfigcaption\u003eOKLCH\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip bg-linear-[25deg,#2563eb,#fbbf24]\"\u003e\u003c/div\u003e\u003cfigcaption\u003e25°\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-accent: #db2777;\n    --zw-color-brand: #2563eb;\n    --zw-color-sun: #fbbf24;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-gradient-append {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-from {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-from-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 0%;\n}\n@property --zw-gradient-middle {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-stops {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-gradient-to {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-to-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 100%;\n}\n@property --zw-gradient-via {\n  syntax: \"\u003ccolor\u003e\";\n  inherits: false;\n  initial-value: transparent;\n}\n@property --zw-gradient-via-position {\n  syntax: \"\u003clength-percentage\u003e\";\n  inherits: false;\n  initial-value: 50%;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n.-bg-linear-45\\/oklch {\n  background-image: linear-gradient(-45deg in oklch, var(--zw-gradient-stops));\n}\n.-bg-linear-45\\/srgb {\n  background-image: linear-gradient(-45deg in srgb, var(--zw-gradient-stops));\n}\n.bg-linear-\\[25deg\\,\\#2563eb\\,\\#fbbf24\\] {\n  background-image: linear-gradient(25deg,#2563eb,#fbbf24 var(--zw-gradient-append, ));\n}\n.from-brand {\n  --zw-gradient-from: var(--zw-color-brand);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n.to-sun {\n  --zw-gradient-to: var(--zw-color-sun);\n  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);\n  --zw-gradient-append: , var(--zw-gradient-stops);\n}\n"} title={"同じ両端の色で補間を比べる"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb",
+        "accent": "#db2777",
+        "sun": "#fbbf24"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "-bg-linear-45/srgb",
+        "from-brand",
+        "to-sun",
+        "-bg-linear-45/oklch",
+        "bg-linear-[25deg,#2563eb,#fbbf24]"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+色の位置は割合で指定します。bg-linear-to-r は右向きです。線形と円錐形の角度には符号付き整数も使えます。/oklab、/oklch、/srgb で補間する色空間を選びます。角括弧には形状や色の列を指定できます。via-none は中間色を、bg-none は背景画像を解除します。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## bg-linear
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.bg-linear` |
+| クラスパターン | `bg-linear-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","integer","arbitrary"],"arbitraryProperty":"background-image","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `8` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-image` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"to-t"` | `"to top"` |
+| `keyword` | `"to-tr"` | `"to top right"` |
+| `keyword` | `"to-r"` | `"to right"` |
+| `keyword` | `"to-br"` | `"to bottom right"` |
+| `keyword` | `"to-b"` | `"to bottom"` |
+| `keyword` | `"to-bl"` | `"to bottom left"` |
+| `keyword` | `"to-l"` | `"to left"` |
+| `keyword` | `"to-tl"` | `"to top left"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-image` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-linear-to-r` | `background-image: linear-gradient(to right in oklab, var(--zw-gradient-stops))` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## bg-conic
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.bg-conic` |
+| クラスパターン | `bg-conic` or `bg-conic-<suffix>` |
+| 文法 | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"background-image","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-image` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"conic-gradient(in oklab, var(--zw-gradient-stops))"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-image` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-conic` | `background-image: conic-gradient(in oklab, var(--zw-gradient-stops))` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## bg-radial
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.bg-radial` |
+| クラスパターン | `bg-radial` or `bg-radial-<suffix>` |
+| 文法 | `{"acceptedKinds":["exact","arbitrary"],"arbitraryProperty":"background-image","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `background-image` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"radial-gradient(in oklab, var(--zw-gradient-stops))"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `background-image` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `bg-radial` | `background-image: radial-gradient(in oklab, var(--zw-gradient-stops))` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## via-none
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.via-none` |
+| クラスパターン | `via-none` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `3` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-gradient-middle` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"initial"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-gradient-middle` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `via-none` | `--zw-gradient-middle: initial` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## from
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.from` |
+| クラスパターン | `from-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `colors` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-gradient-from`, `--zw-gradient-stops`, `--zw-gradient-append` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-gradient-from` | `resolved` | `null` |
+| `--zw-gradient-stops` | `fixed` | `"var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"` |
+| `--zw-gradient-append` | `fixed` | `", var(--zw-gradient-stops)"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `from-current` | `--zw-gradient-from: currentColor`; `--zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)`; `--zw-gradient-append: , var(--zw-gradient-stops)` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## to
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.to` |
+| クラスパターン | `to-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `colors` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-gradient-to`, `--zw-gradient-stops`, `--zw-gradient-append` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-gradient-to` | `resolved` | `null` |
+| `--zw-gradient-stops` | `fixed` | `"var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"` |
+| `--zw-gradient-append` | `fixed` | `", var(--zw-gradient-stops)"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `to-current` | `--zw-gradient-to: currentColor`; `--zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)`; `--zw-gradient-append: , var(--zw-gradient-stops)` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## via
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.via` |
+| クラスパターン | `via-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `colors` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-gradient-via`, `--zw-gradient-middle`, `--zw-gradient-stops`, `--zw-gradient-append` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"current"` | `"currentColor"` |
+| `keyword` | `"transparent"` | `"transparent"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-gradient-via` | `resolved` | `null` |
+| `--zw-gradient-middle` | `fixed` | `"var(--zw-gradient-via) var(--zw-gradient-via-position),"` |
+| `--zw-gradient-stops` | `fixed` | `"var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"` |
+| `--zw-gradient-append` | `fixed` | `", var(--zw-gradient-stops)"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `via-current` | `--zw-gradient-via: currentColor`; `--zw-gradient-middle: var(--zw-gradient-via) var(--zw-gradient-via-position),`; `--zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)`; `--zw-gradient-append: , var(--zw-gradient-stops)` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## from
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.from.position` |
+| クラスパターン | `from-<suffix>` |
+| 文法 | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"padding-top","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `5` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-gradient-from-position` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-gradient-from-position` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `from-10%` | `--zw-gradient-from-position: 10%` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## to
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.to.position` |
+| クラスパターン | `to-<suffix>` |
+| 文法 | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"padding-top","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `5` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-gradient-to-position` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-gradient-to-position` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `to-90%` | `--zw-gradient-to-position: 90%` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+## via
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.via.position` |
+| クラスパターン | `via-<suffix>` |
+| 文法 | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"padding-top","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `gradient` (`56`) |
+| 並び順の順位 | `5` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-gradient-via-position` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-gradient-via-position` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `via-50%` | `--zw-gradient-via-position: 50%` |
+
+`{"registrations":[{"name":"--zw-gradient-stops","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-append","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-middle","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-gradient-from","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-via","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-to","syntax":"<color>","inherits":false,"initialValue":"transparent"},{"name":"--zw-gradient-from-position","syntax":"<length-percentage>","inherits":false,"initialValue":"0%"},{"name":"--zw-gradient-via-position","syntax":"<length-percentage>","inherits":false,"initialValue":"50%"},{"name":"--zw-gradient-to-position","syntax":"<length-percentage>","inherits":false,"initialValue":"100%"}]}`
+
+</Details>

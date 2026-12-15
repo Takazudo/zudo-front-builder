@@ -24,6 +24,7 @@ const NEW_EXACT_STATIC_ROOTS: &[&str] = &[
     "table-row-group",
     "appearance-auto",
     "appearance-none",
+    "animate-none",
     "fill-current",
     "fill-none",
     "stroke-current",
@@ -33,6 +34,22 @@ const NEW_EXACT_STATIC_ROOTS: &[&str] = &[
 
 fn is_new_exact_static_root(root: &str) -> bool {
     NEW_EXACT_STATIC_ROOTS.contains(&root)
+        || root.starts_with("content-")
+        || root.starts_with("touch-")
+        || matches!(
+            root,
+            "isolate"
+                | "isolation-auto"
+                | "table-auto"
+                | "table-fixed"
+                | "caption-top"
+                | "caption-bottom"
+                | "scroll-auto"
+                | "scroll-smooth"
+                | "wrap-normal"
+                | "wrap-break-word"
+                | "break-keep"
+        )
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -63,9 +80,84 @@ pub enum Resolution {
 }
 
 impl Catalog {
-    /// Resolution order is exact static, then named token, numeric scale,
-    /// fraction, and finally bracket value. Roots use longest matching spelling.
+    /// Collect valid named interpretations independently. Arbitrary values retain
+    /// the existing type-disambiguation and rejection path.
+    pub fn resolve_all(
+        &self,
+        candidate: &Candidate,
+        tokens: &ValidatedTokens,
+        origin: &Origin,
+        authored_classes: &BTreeSet<String>,
+    ) -> Result<(Vec<ResolvedRule>, Vec<ResolvedRule>), Resolution> {
+        let name = &candidate.utility.named;
+        let mut applied = Vec::new();
+        let mut ignored = Vec::new();
+        if candidate.utility.arbitrary_value.is_none() && !authored_classes.contains(&candidate.raw)
+        {
+            for entry in &self.entries {
+                let Some(suffix) = name.strip_prefix(&entry.root).and_then(|rest| {
+                    if rest.is_empty() {
+                        Some("")
+                    } else {
+                        rest.strip_prefix('-').filter(|suffix| !suffix.is_empty())
+                    }
+                }) else {
+                    continue;
+                };
+                let priority = match_priority(entry, suffix, candidate, tokens);
+                if priority > 4 {
+                    continue;
+                }
+                if entry.root == "order" && !is_order_shape(suffix) {
+                    continue;
+                }
+                if entry.root == "basis" && !is_basis_shape(suffix, candidate) {
+                    continue;
+                }
+                if entry_value(entry, suffix, candidate, tokens).is_err() {
+                    continue;
+                }
+                if let Resolution::Rule(rule) =
+                    Self::resolve_entry(entry, suffix, candidate, tokens, origin)
+                {
+                    applied.push(rule);
+                }
+            }
+            for (winner, loser) in [
+                ("v1.text.color", "v1.text.size"),
+                ("v1.font.family", "v1.font.weight"),
+            ] {
+                if applied.iter().any(|r| r.entry_id == winner) {
+                    if let Some(i) = applied.iter().position(|r| r.entry_id == loser) {
+                        ignored.push(applied.remove(i));
+                    }
+                }
+            }
+        }
+        if applied.is_empty() {
+            match self.resolve_single(candidate, tokens, origin, authored_classes) {
+                Resolution::Rule(rule) => applied.push(rule),
+                other => return Err(other),
+            }
+        }
+        Ok((applied, ignored))
+    }
+
+    /// Compatibility view for consumers requiring only the leading rule.
     pub fn resolve(
+        &self,
+        candidate: &Candidate,
+        tokens: &ValidatedTokens,
+        origin: &Origin,
+        authored_classes: &BTreeSet<String>,
+    ) -> Resolution {
+        match self.resolve_all(candidate, tokens, origin, authored_classes) {
+            Ok((mut rules, _)) => Resolution::Rule(rules.remove(0)),
+            Err(other) => other,
+        }
+    }
+
+    fn resolve_single(
         &self,
         candidate: &Candidate,
         tokens: &ValidatedTokens,
@@ -153,7 +245,7 @@ impl Catalog {
                 unknown_root(candidate, origin)
             };
         }
-        if matches!(name.as_str(), "ring" | "animate" | "scale" | "transform") {
+        if matches!(name.as_str(), "animate" | "scale" | "transform") {
             return invalid(
                 candidate,
                 origin,
@@ -169,7 +261,9 @@ impl Catalog {
                 if name == &entry.root {
                     Some((entry, ""))
                 } else {
-                    name.strip_prefix(&format!("{}-", entry.root))
+                    name.strip_prefix(&entry.root)
+                        .and_then(|s| s.strip_prefix('-'))
+                        .filter(|s| !s.is_empty())
                         .map(|suffix| (entry, suffix))
                 }
             })
@@ -178,23 +272,25 @@ impl Catalog {
             .filter(|(entry, suffix)| {
                 (!entry.id.starts_with("v1.decoration.style.") || suffix.is_empty())
                     && (!is_new_exact_static_root(&entry.root) || suffix.is_empty())
+                    && (entry.root != "container" || suffix.is_empty())
+                    && (entry.root != "mask" || full_arbitrary_suffix(suffix, candidate))
+                    && (entry.conflict_group != "mask"
+                        || entry.fixed_value.is_none()
+                        || suffix.is_empty())
+                    && (entry.conflict_group != "filter"
+                        || super::families::filter::matches(entry, suffix, candidate, tokens))
+                    && (!matches!(entry.root.as_str(), "from" | "to" | "via")
+                        || match_priority(entry, suffix, candidate, tokens) < 6)
+                    && (entry.root != "origin"
+                        || candidate.utility.arbitrary_value.is_some()
+                        || entry.grammar.keywords.iter().any(|(k, _)| k == suffix))
+                    && (!matches!(entry.root.as_str(), "start" | "end")
+                        || candidate.utility.arbitrary_value.is_some()
+                        || match_priority(entry, suffix, candidate, tokens) < 5)
                     && (entry.root != "order" || is_order_shape(suffix))
                     && (entry.root != "basis" || is_basis_shape(suffix, candidate))
             })
             .collect();
-        // Exact style roots were added after color tokens. Keep configured
-        // colors such as `wavy` and `solid-brand` on their old meaning.
-        let configured_decoration_color = name
-            .strip_prefix("decoration-")
-            .is_some_and(|suffix| tokens.contains(crate::TokenCategory::Color, suffix));
-        let matching: Vec<_> = if configured_decoration_color {
-            matching
-                .into_iter()
-                .filter(|(entry, _)| entry.id == "v1.decoration.color")
-                .collect()
-        } else {
-            matching
-        };
         let Some(longest) = matching.iter().map(|(entry, _)| entry.root.len()).max() else {
             return match super::migration::foreign_family(candidate, tokens) {
                 Some(family) => foreign(candidate, origin, family),
@@ -288,6 +384,16 @@ impl Catalog {
                 })
                 .unwrap_or(leading[0])
         });
+        Self::resolve_entry(entry, suffix, candidate, tokens, origin)
+    }
+
+    fn resolve_entry(
+        entry: &CatalogEntry,
+        suffix: &str,
+        candidate: &Candidate,
+        tokens: &ValidatedTokens,
+        origin: &Origin,
+    ) -> Resolution {
         if entry.selector_shape == SelectorShape::LaterVisibleSiblings
             && candidate
                 .variants
@@ -340,6 +446,8 @@ impl Catalog {
             };
         }
         if utility.slash_modifier.is_some()
+            && entry.root != "@container"
+            && !matches!(entry.root.as_str(), "bg-linear" | "bg-radial" | "bg-conic")
             && !entry.grammar.allows_fraction_slash
             && !entry.grammar.allows_color_opacity
         {
@@ -404,7 +512,7 @@ impl Catalog {
                 return result;
             }
         };
-        if utility.negative {
+        if utility.negative && !matches!(entry.conflict_group, "gradient" | "filter" | "mask") {
             if entry.root == "order" {
                 value = if value == "0" {
                     value
@@ -468,6 +576,12 @@ impl Catalog {
                 }
             }
         }
+        if entry.id == "v1.shadow" {
+            super::families::ring::compose_shadow(&mut declarations, tokens, suffix);
+        }
+        if entry.conflict_group == "containment" {
+            super::families::container::append_name(entry, candidate, &mut declarations);
+        }
         Resolution::Rule(ResolvedRule {
             entry_id: entry.id.clone(),
             root: entry.root.clone(),
@@ -490,7 +604,52 @@ fn entry_value(
     candidate: &Candidate,
     tokens: &ValidatedTokens,
 ) -> Result<(String, ValueStatus), ValueError> {
+    if matches!(
+        entry.root.as_str(),
+        "scale" | "scale-x" | "scale-y" | "scale-z" | "delay"
+    ) {
+        return super::families::scaling::value(entry, suffix, candidate.utility.negative)
+            .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
+    }
+    let custom = match entry.conflict_group {
+        "animation" => Some(super::families::animation::value(
+            entry, suffix, candidate, tokens,
+        )),
+        "gradient" => Some(super::families::gradient::value(
+            entry, suffix, candidate, tokens,
+        )),
+        "filter" => Some(super::families::filter::value(
+            entry, suffix, candidate, tokens,
+        )),
+        "mask" => Some(super::families::mask::value(
+            entry, suffix, candidate, tokens,
+        )),
+        "container" | "containment" => Some(super::families::container::value(
+            entry, suffix, candidate, tokens,
+        )),
+        _ => None,
+    };
+    if let Some(result) = custom {
+        return result.map_err(|message| {
+            if entry.conflict_group == "animation" && candidate.utility.arbitrary_value.is_none() {
+                (DiagnosticCode::Zw006, message, Some("R17"))
+            } else {
+                (DiagnosticCode::Zw005, message, Some("R15"))
+            }
+        });
+    }
+    if entry.root == "line-clamp" {
+        return super::families::clamp::clamp(suffix)
+            .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
+    }
     if candidate.utility.slash_modifier.is_some() && is_color_entry(entry) {
+        if entry.conflict_group == "ring" && suffix == "inherit" {
+            return Err((
+                DiagnosticCode::Zw005,
+                "inherit cannot be used in a color mix".to_owned(),
+                Some("R14"),
+            ));
+        }
         let modifier = candidate
             .utility
             .slash_modifier
@@ -518,6 +677,10 @@ fn entry_value(
                 status,
             )
         });
+    }
+    if entry.conflict_group == "ring" {
+        return super::families::ring::value(entry, suffix, candidate, tokens)
+            .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
     }
     if suffix.is_empty() && entry.grammar.accepted_kinds.contains(&ValueKind::Exact) {
         Ok((
@@ -581,13 +744,14 @@ fn match_priority(
         && grammar.accepted_kinds.contains(&ValueKind::Fraction)
     {
         4
-    } else if suffix
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || byte == b'.')
-        && grammar
-            .accepted_kinds
-            .iter()
-            .any(|kind| matches!(kind, ValueKind::Scale | ValueKind::Integer))
+    } else if (matches!(entry.conflict_group, "gradient" | "mask") && suffix.ends_with('%'))
+        || suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'.')
+            && grammar
+                .accepted_kinds
+                .iter()
+                .any(|kind| matches!(kind, ValueKind::Scale | ValueKind::Integer))
     {
         3
     } else if full_arbitrary_suffix(suffix, candidate)
@@ -828,6 +992,13 @@ fn resolve_value(
                 arbitrary::validate(property, bracket)
             }
             .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")))?;
+            if entry.conflict_group == "padding" && value.trim().eq_ignore_ascii_case("auto") {
+                return Err((
+                    DiagnosticCode::Zw005,
+                    "padding cannot be auto".to_owned(),
+                    Some("R15"),
+                ));
+            }
             if entry.root == "size" {
                 let _height_validation = arbitrary::validate("height", bracket)
                     .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")))?;
@@ -1421,5 +1592,6 @@ fn diagnostic(
         message,
         suggested_spelling: None,
         rejection_id,
+        collision: None,
     }
 }

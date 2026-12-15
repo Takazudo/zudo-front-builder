@@ -1,0 +1,93 @@
+{
+  "schemaVersion": 1,
+  "family": "animation",
+  "examples": [
+    {
+      "id": "shared-frames",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><button type=\"button\" class=\"animate-wiggle focus:animate-none\">Wiggle</button><button type=\"button\" class=\"focus:animate-[wiggle_1s_linear]\">Once</button><button type=\"button\" class=\"animate-none\">Still</button></div>",
+      "utilities": [
+        "animate-wiggle",
+        "focus:animate-none",
+        "focus:animate-[wiggle_1s_linear]",
+        "animate-none"
+      ],
+      "authoredClasses": ["wind-demo-row"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }\n@media (prefers-reduced-motion: reduce) { .wind-demo-row button { animation: none !important; transition: none !important; } }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "animations": {
+              "wiggle": "wiggle 1s infinite"
+            },
+            "keyframes": {
+              "wiggle": {
+                "0%, 100%": {
+                  "transform": "rotate(-5deg)"
+                },
+                "50%": {
+                  "transform": "rotate(5deg)"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "motion-library",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><button type=\"button\" class=\"focus:animate-spin\">spin</button><button type=\"button\" class=\"focus:animate-ping\">ping</button><button type=\"button\" class=\"focus:animate-pulse\">pulse</button><button type=\"button\" class=\"focus:animate-bounce\">bounce</button></div>",
+      "utilities": [
+        "focus:animate-spin",
+        "focus:animate-ping",
+        "focus:animate-pulse",
+        "focus:animate-bounce"
+      ],
+      "authoredClasses": ["wind-demo-row"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }\n@media (prefers-reduced-motion: reduce) { .wind-demo-row button { animation: none !important; transition: none !important; } }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "animations": {
+              "spin": "spin 1s ease-in-out 2",
+              "ping": "ping 1s ease-in-out 2",
+              "pulse": "pulse 1s ease-in-out 2",
+              "bounce": "bounce 1s ease-in-out 2"
+            },
+            "keyframes": {
+              "spin": {
+                "to": {
+                  "transform": "rotate(360deg)"
+                }
+              },
+              "ping": {
+                "0%": {
+                  "transform": "scale(1)",
+                  "opacity": "1"
+                },
+                "100%": {
+                  "transform": "scale(1.25)",
+                  "opacity": "0.3"
+                }
+              },
+              "pulse": {
+                "50%": {
+                  "opacity": "0.4"
+                }
+              },
+              "bounce": {
+                "0%, 100%": {
+                  "transform": "translateY(0)"
+                },
+                "50%": {
+                  "transform": "translateY(-8px)"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

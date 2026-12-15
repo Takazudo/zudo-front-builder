@@ -18,6 +18,20 @@ generated: true
 | `select-all` | `user-select: all;` |
 | `appearance-auto` | `appearance: auto;` |
 | `appearance-none` | `appearance: none;` |
+| `touch-pan-x` | `--zw-pan-x: pan-x; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pinch-zoom` | `--zw-pinch-zoom: pinch-zoom; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `md:touch-auto` | `touch-action: auto;` |
+| `touch-pan-y` | `--zw-pan-y: pan-y; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pan-left` | `--zw-pan-x: pan-left; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pan-right` | `--zw-pan-x: pan-right; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pan-up` | `--zw-pan-y: pan-up; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-pan-down` | `--zw-pan-y: pan-down; touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );` |
+| `touch-manipulation` | `touch-action: manipulation;` |
+| `touch-none` | `touch-action: none;` |
+| `scroll-smooth` | `scroll-behavior: smooth;` |
+| `scroll-auto` | `scroll-behavior: auto;` |
+| `will-change-auto` | `will-change: auto;` |
+| `hover:will-change-[opacity,_transform]` | `will-change: opacity, transform;` |
 
 <Details title={"例の設定"}>
 
@@ -221,9 +235,154 @@ appearance は対応済みの Wind ユーティリティクラスを使います
 
 </Details>
 
+### 小さな領域で操作を組み合わせる
+
+最初の領域では横方向の移動とピンチズームを併用できます。幅 768px からは touch-auto でブラウザの通常の操作に戻します。方向の指定は移動の開始方向を制限します。touch-none はズームも無効にするため、小さな専用領域に限定します。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cdiv class=\"touch-pan-x touch-pinch-zoom md:touch-auto\"\u003etouch-pan-x touch-pinch-zoom md:touch-auto\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-y\"\u003etouch-pan-y\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-left\"\u003etouch-pan-left\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-right\"\u003etouch-pan-right\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-up\"\u003etouch-pan-up\u003c/div\u003e\n  \u003cdiv class=\"touch-pan-down\"\u003etouch-pan-down\u003c/div\u003e\n  \u003cdiv class=\"touch-manipulation\"\u003etouch-manipulation\u003c/div\u003e\n  \u003cdiv class=\"touch-none\"\u003etouch-none\u003c/div\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-pan-x {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-pan-y {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-pinch-zoom {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo div {\n  padding: .5rem;\n  margin: .5rem;\n}\n.touch-pan-left {\n  --zw-pan-x: pan-left;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-right {\n  --zw-pan-x: pan-right;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-x {\n  --zw-pan-x: pan-x;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-down {\n  --zw-pan-y: pan-down;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-up {\n  --zw-pan-y: pan-up;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pan-y {\n  --zw-pan-y: pan-y;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-pinch-zoom {\n  --zw-pinch-zoom: pinch-zoom;\n  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );\n}\n.touch-manipulation {\n  touch-action: manipulation;\n}\n.touch-none {\n  touch-action: none;\n}\n@media (min-width: 768px) {\n  .md\\:touch-auto {\n    touch-action: auto;\n  }\n}\n"} title={"小さな領域で操作を組み合わせる"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {
+      "md": {
+        "minWidthPx": 768
+      }
+    },
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "md:touch-auto",
+        "touch-manipulation",
+        "touch-none",
+        "touch-pan-down",
+        "touch-pan-left",
+        "touch-pan-right",
+        "touch-pan-up",
+        "touch-pan-x",
+        "touch-pan-y",
+        "touch-pinch-zoom"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo div { padding: 0.5rem; margin: 0.5rem; }
+```
+
+</Details>
+
+### ページ内リンクの動きを比べる
+
+各リンクをたどり、滑らかな移動とブラウザの通常の移動を比べます。利用者の設定によって動きが変わる場合があります。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"scroll-smooth\"\u003e\u003ca href=\"#smooth\"\u003eJump · smooth\u003c/a\u003e\u003cp\u003eEarlier content\u003c/p\u003e\u003cdiv id=\"smooth\"\u003eDestination\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"scroll-auto\"\u003e\u003ca href=\"#auto\"\u003eJump · auto\u003c/a\u003e\u003cp\u003eEarlier content\u003c/p\u003e\u003cdiv id=\"auto\"\u003eDestination\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 6rem;\n  overflow: auto;\n  margin: .75rem;\n}\n\n.wind-demo p {\n  height: 16rem;\n}\n.scroll-auto {\n  scroll-behavior: auto;\n}\n.scroll-smooth {\n  scroll-behavior: smooth;\n}\n"} head={"\u003cbase href=\"about:srcdoc\"\u003e"} title={"ページ内リンクの動きを比べる"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "scroll-auto",
+        "scroll-smooth"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 6rem; overflow: auto; margin: 0.75rem; }
+.wind-demo p { height: 16rem; }
+```
+
+</Details>
+
+### 短い変化に備える
+
+ボタンにポインターを重ねてから押します。will-change で transform と opacity の変化をブラウザに予告し、操作を終えたら auto に戻してリソースを解放します。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cbutton type=\"button\" class=\"will-change-auto hover:will-change-[opacity,_transform]\"\u003ePress and hold\u003c/button\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo button {\n  transition: transform .15s, opacity .15s;\n  padding: .8rem;\n}\n\n.wind-demo button:active {\n  transform: translateY(2px);\n  opacity: .75;\n}\n.will-change-auto {\n  will-change: auto;\n}\n@media (hover: hover) {\n  .hover\\:will-change-\\[opacity\\,_transform\\]:hover {\n    will-change: opacity, transform;\n  }\n}\n"} title={"短い変化に備える"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "hover:will-change-[opacity,_transform]",
+        "will-change-auto"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo button { transition: transform 150ms, opacity 150ms; padding: 0.8rem; }
+.wind-demo button:active { transform: translateY(2px); opacity: 0.75; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
-アクセント色には accent-brand のような色トークン、固定値 transparent と current、または有効な任意色を指定できます。cursor、pointer-events、resize、select はカタログにある有限のキーワードを使い、テーマ値は継承しません。装飾用の検索アイコンに pointer-events-none を指定すると、クリックは下の入力欄に届きます。利用できないボタンでは not-allowed カーソルだけでなく、disabled も指定します。 appearance は appearance-auto と appearance-none だけで、同名の appearance 値を設定します。接尾辞、任意値、トークン、負数、スラッシュ形式はありません。ネイティブの外観を取り除く場合は、コントロールとフォーカスを見分けられる手書きスタイルを用意してください。
+アクセント色には accent-brand のような色トークン、固定値 transparent と current、または有効な任意色を指定できます。cursor、pointer-events、resize、select はカタログにある有限のキーワードを使い、テーマ値は継承しません。装飾用の検索アイコンに pointer-events-none を指定すると、クリックは下の入力欄に届きます。利用できないボタンでは not-allowed カーソルだけでなく、disabled も指定します。 appearance は appearance-auto と appearance-none だけで、同名の appearance 値を設定します。接尾辞、任意値、トークン、負数、スラッシュ形式はありません。ネイティブの外観を取り除く場合は、コントロールとフォーカスを見分けられる手書きスタイルを用意してください。 will-change-scroll は scroll-position を指定します。ほかに contents、transform、角括弧内のカンマ区切りの一覧が使えます。
 
 **関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
 
@@ -509,5 +668,471 @@ appearance は対応済みの Wind ユーティリティクラスを使います
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `select-none` | `user-select: none` |
+
+## will-change
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.will-change` |
+| クラスパターン | `will-change-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"will-change","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `will-change` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"scroll"` | `"scroll-position"` |
+| `keyword` | `"contents"` | `"contents"` |
+| `keyword` | `"transform"` | `"transform"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `will-change` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `will-change-scroll` | `will-change: scroll-position` |
+
+## touch-pan-left
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-pan-left` |
+| クラスパターン | `touch-pan-left` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-pan-x`, `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-left"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-pan-x` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-pan-left` | `--zw-pan-x: pan-left`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-right
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-pan-right` |
+| クラスパターン | `touch-pan-right` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-pan-x`, `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-right"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-pan-x` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-pan-right` | `--zw-pan-x: pan-right`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-x
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-pan-x` |
+| クラスパターン | `touch-pan-x` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-pan-x`, `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-x"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-pan-x` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-pan-x` | `--zw-pan-x: pan-x`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-down
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-pan-down` |
+| クラスパターン | `touch-pan-down` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-pan-y`, `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-down"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-pan-y` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-pan-down` | `--zw-pan-y: pan-down`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-up
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-pan-up` |
+| クラスパターン | `touch-pan-up` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-pan-y`, `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-up"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-pan-y` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-pan-up` | `--zw-pan-y: pan-up`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pan-y
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-pan-y` |
+| クラスパターン | `touch-pan-y` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-pan-y`, `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"pan-y"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-pan-y` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-pan-y` | `--zw-pan-y: pan-y`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## touch-pinch-zoom
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-pinch-zoom` |
+| クラスパターン | `touch-pinch-zoom` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `3` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `--zw-pinch-zoom`, `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"pinch-zoom"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `--zw-pinch-zoom` | `resolved` | `null` |
+| `touch-action` | `fixed` | `"var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-pinch-zoom` | `--zw-pinch-zoom: pinch-zoom`; `touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, )` |
+
+`{"registrations":[{"name":"--zw-pan-x","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pan-y","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-pinch-zoom","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## scroll-auto
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-auto` |
+| クラスパターン | `scroll-auto` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-behavior` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"auto"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-behavior` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-auto` | `scroll-behavior: auto` |
+
+## scroll-smooth
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-smooth` |
+| クラスパターン | `scroll-smooth` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-behavior` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"smooth"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-behavior` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-smooth` | `scroll-behavior: smooth` |
+
+## touch-auto
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-auto` |
+| クラスパターン | `touch-auto` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"auto"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `touch-action` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-auto` | `touch-action: auto` |
+
+## touch-manipulation
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-manipulation` |
+| クラスパターン | `touch-manipulation` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"manipulation"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `touch-action` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-manipulation` | `touch-action: manipulation` |
+
+## touch-none
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.touch-none` |
+| クラスパターン | `touch-none` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `interaction` (`40`) |
+| 並び順の順位 | `4` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `touch-action` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"none"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `touch-action` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `touch-none` | `touch-action: none` |
 
 </Details>

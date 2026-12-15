@@ -36,12 +36,6 @@
 .grid-rows-2 {
   grid-template-rows: repeat(2,minmax(0,1fr));
 }
-.justify-items-center {
-  justify-items: center;
-}
-.justify-self-end {
-  justify-self: end;
-}
 .place-content-between {
   place-content: space-between;
 }
@@ -50,6 +44,12 @@
 }
 .place-self-start {
   place-self: start;
+}
+.justify-items-center {
+  justify-items: center;
+}
+.justify-self-end {
+  justify-self: end;
 }
 .self-start {
   align-self: flex-start;

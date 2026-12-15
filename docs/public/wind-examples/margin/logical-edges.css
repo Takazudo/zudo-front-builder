@@ -1,0 +1,43 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo div {
+  background: #dfedf9;
+  outline: 1px solid #7592aa;
+}
+
+.wind-demo section {
+  display: flex;
+  background: #f7f9fc;
+  padding: .5rem;
+  margin: .5rem;
+}
+
+.wind-demo-vertical {
+  writing-mode: vertical-rl;
+  height: 9rem;
+}
+
+.wind-demo div {
+  min-inline-size: 4rem;
+}
+.mbe-px {
+  margin-block-end: 1px;
+}
+.mbs-\[1rem\] {
+  margin-block-start: 1rem;
+}
+.me-4 {
+  margin-inline-end: 1rem;
+}
+.ms-auto {
+  margin-inline-start: auto;
+}

@@ -1,0 +1,34 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo-bar {
+  box-sizing: border-box;
+  font: 15px / 3 system-ui, sans-serif;
+  color: #142e49;
+  background: #cde6ff;
+  text-align: center;
+}
+.container {
+  width: 100%;
+}
+@media (min-width: 768px) {
+  .container {
+    max-width: 768px;
+  }
+}
+@media (min-width: 1024px) {
+  .container {
+    max-width: 1024px;
+  }
+}
+.px-4 {
+  padding-left: 1rem;
+  padding-right: 1rem;
+}
+.mx-auto {
+  margin-left: auto;
+  margin-right: auto;
+}

@@ -197,10 +197,12 @@ pub fn audit_with_token_overrides(
             .diagnostics
             .iter()
             .filter(|diagnostic| {
-                matches!(diagnostic.origin.as_deref(), Some(Origin::Source { .. }))
+                diagnostic.collision.is_some()
+                    || matches!(diagnostic.origin.as_deref(), Some(Origin::Source { .. }))
             })
             .map(diagnostic_view),
     );
+    audit_collisions(&mut report, &validated, &result.rules);
     report.dead_classes = result
         .diagnostics
         .iter()
@@ -261,9 +263,112 @@ pub fn audit_with_token_overrides(
             ),
             suggestion: None,
             rejection_id: None,
+            collision: None,
         }));
     finalize_audit_report(&mut report);
     report
+}
+
+fn audit_collisions(
+    report: &mut AuditReport,
+    config: &crate::ValidatedWindConfig,
+    rules: &[RuleMetadata],
+) {
+    let mut used = BTreeMap::new();
+    for rule in rules {
+        used.entry(rule.candidate.as_str()).or_insert(rule);
+    }
+    let mut active = BTreeSet::new();
+    for diagnostic in &mut report.diagnostics {
+        let Some(collision) = &mut diagnostic.collision else {
+            continue;
+        };
+        let Some(rule) = diagnostic
+            .candidate
+            .as_deref()
+            .and_then(|key| used.get(key))
+        else {
+            continue;
+        };
+        active.insert(rule.parsed.utility.named.as_str());
+        collision.locations = rule.origins.iter().map(origin_view).collect();
+        collision.usage_count = Some(collision.locations.len());
+        diagnostic.message = format!(
+            "Used ({} occurrences). {}",
+            collision.locations.len(),
+            diagnostic.message
+        );
+    }
+    // Index shared spellings before resolving. Most tokens have no second
+    // claimant, so an audit need not compile the entire root × token product.
+    let catalog = Catalog::v1();
+    let mut claimed = BTreeSet::new();
+    let mut numeric_roots = BTreeSet::new();
+    for entry in catalog.entries() {
+        if entry
+            .grammar
+            .accepted_kinds
+            .iter()
+            .any(|kind| matches!(kind, crate::ValueKind::Integer | crate::ValueKind::Scale))
+        {
+            numeric_roots.insert(entry.root.as_str());
+        }
+        if entry
+            .grammar
+            .accepted_kinds
+            .contains(&crate::ValueKind::Exact)
+        {
+            claimed.insert(entry.root.clone());
+        }
+        for (suffix, _) in &entry.grammar.keywords {
+            claimed.insert(format!("{}-{suffix}", entry.root));
+        }
+    }
+    let mut potential = BTreeMap::new();
+    for entry in catalog.entries() {
+        for category in &entry.grammar.token_categories {
+            for name in config.tokens.names(*category) {
+                let spelling = format!("{}-{name}", entry.root);
+                // A token can also start with a longer numeric root, e.g.
+                // colors.t-2 competes with the border-t width in border-t-2.
+                let numeric = spelling.rsplit_once('-').is_some_and(|(root, suffix)| {
+                    numeric_roots.contains(root) && crate::Decimal::parse(suffix).is_ok()
+                });
+                if !active.contains(spelling.as_str())
+                    && (numeric || !claimed.insert(spelling.clone()))
+                {
+                    potential.insert(
+                        spelling,
+                        Origin::Config {
+                            key_path: format!("wind.tokens.{}.{name}", category.config_name()),
+                        },
+                    );
+                }
+            }
+        }
+    }
+    for (name, origin) in potential {
+        let Ok(candidate) = crate::parse_candidate(&name, &config.vocabulary) else {
+            continue;
+        };
+        let Ok((applied, ignored)) = catalog.resolve_all(
+            &candidate,
+            &config.tokens,
+            &origin,
+            &config.authored_classes,
+        ) else {
+            continue;
+        };
+        for diagnostic in crate::collision::warnings(&candidate, &origin, &applied, &ignored) {
+            let mut view = diagnostic_view(&diagnostic);
+            if let Some(collision) = &mut view.collision {
+                collision.potential = true;
+                collision.usage_count = Some(0);
+            }
+            view.message = format!("Potential (unused). {}", view.message);
+            report.diagnostics.push(view);
+        }
+    }
 }
 
 fn append_token_override_diagnostics(report: &mut AuditReport, token_overrides: &[TokenOverride]) {
@@ -285,6 +390,7 @@ fn append_token_override_diagnostics(report: &mut AuditReport, token_overrides: 
             ),
             suggested_spelling: None,
             rejection_id: None,
+            collision: None,
         };
         report.diagnostics.push(diagnostic_view(&diagnostic));
     }
@@ -515,7 +621,11 @@ fn grouped_diagnostics(entries: &[DiagnosticView]) -> Vec<String> {
                 count: 0,
                 first: entry,
             });
-        group.count += 1;
+        group.count += entry
+            .collision
+            .as_ref()
+            .and_then(|collision| collision.usage_count)
+            .unwrap_or(1);
         if diagnostic_precedes(entry, group.first) {
             group.first = entry;
         }
@@ -661,6 +771,7 @@ fn append_notes(source: &AuditSource, report: &mut AuditReport) {
                 message: message.to_owned(),
                 suggestion: None,
                 rejection_id: None,
+                collision: None,
             });
         }
     }
@@ -775,6 +886,43 @@ fn find_conflicts(rules: &[RuleMetadata]) -> Vec<AuditConflict> {
                     .properties
                     .intersection(&right.properties)
                     .filter(|property| {
+                        // Gradient and mask components repeat the same stack
+                        // template. Distinct writes to an input slot still conflict.
+                        let shared = |rule: &RuleMetadata| {
+                            let entry = entries.get(rule.resolved.as_ref()?.entry_id.as_str())?;
+                            if !matches!(entry.conflict_group, "gradient" | "mask") {
+                                return None;
+                            }
+                            entry.declaration_templates.iter().find_map(|template| {
+                                match template.value {
+                                    crate::catalog::EmissionValue::Fixed(value)
+                                        if template.property == property.as_str() =>
+                                    {
+                                        Some(value)
+                                    }
+                                    _ => None,
+                                }
+                            })
+                        };
+                        if shared(left.rule)
+                            .is_some_and(|template| shared(right.rule) == Some(template))
+                        {
+                            return false;
+                        }
+                        if matches!(
+                            property.as_str(),
+                            "touch-action"
+                                | "scale"
+                                | "box-shadow"
+                                | "filter"
+                                | "backdrop-filter"
+                                | "-webkit-backdrop-filter"
+                                | "background-image"
+                                | "mask-image"
+                        ) && compatible_slots(left.rule, right.rule, property)
+                        {
+                            return false;
+                        }
                         if composed_translate && property.as_str() == "translate" {
                             return false;
                         }
@@ -820,6 +968,38 @@ fn find_conflicts(rules: &[RuleMetadata]) -> Vec<AuditConflict> {
         }
     }
     conflicts
+}
+
+fn compatible_slots(left: &RuleMetadata, right: &RuleMetadata, property: &str) -> bool {
+    let (Some(a), Some(b)) = (&left.resolved, &right.resolved) else {
+        return false;
+    };
+    let writes = |rule: &crate::ResolvedRule| {
+        rule.declarations
+            .iter()
+            .filter(|d| d.property.starts_with("--zw-"))
+            .map(|d| d.property.clone())
+            .collect::<BTreeSet<_>>()
+    };
+    let (x, y) = (writes(a), writes(b));
+    if x.is_empty() && !matches!(a.root.as_str(), "scale-3d" | "filter" | "backdrop-filter")
+        || y.is_empty() && !matches!(b.root.as_str(), "scale-3d" | "filter" | "backdrop-filter")
+        || !x.is_disjoint(&y)
+    {
+        return false;
+    }
+    if property == "scale"
+        && [a, b].iter().all(|r| {
+            r.declarations.iter().any(|d| {
+                d.property == "scale" && d.value.starts_with("var(--zw-scale-x) var(--zw-scale-y)")
+            })
+        })
+    {
+        return true;
+    }
+    a.declarations.iter().any(|d| {
+        d.property == property && d.value.contains("var(--zw-") && b.declarations.contains(d)
+    })
 }
 
 /// The two owned axis utilities compose through one shared declaration. This
@@ -1380,6 +1560,11 @@ mod tests {
             ..WindConfig::default()
         };
         for markup in [
+            r#"<div class="mask-x-from-20% mask-x-to-90% mask-conic-45"></div>"#,
+            r#"<div class="filter brightness-75 backdrop-filter backdrop-contrast-75"></div>"#,
+            r#"<div class="from-current via-transparent to-current"></div>"#,
+            r#"<div class="scale-x-50 scale-z-125"></div>"#,
+            r#"<div class="scale-3d scale-y-25"></div>"#,
             r#"<div class="translate-x-1/2 translate-y-1/2"></div>"#,
             r#"<div class="translate-y-px -translate-x-px"></div>"#,
             r#"<div class="hover:translate-x-full hover:-translate-y-full"></div>"#,
@@ -1421,6 +1606,10 @@ mod tests {
                 vec!["--zw-translate-x", "translate"],
             ),
             ("w-full w-0", vec!["width"]),
+            (
+                "mask-linear-from-10% mask-linear-from-20%",
+                vec!["--zw-mask-linear-from-position"],
+            ),
             // Equal values on unrelated utilities are still overlapping writes.
             ("h-full h-[100%]", vec!["height"]),
         ] {
@@ -1684,6 +1873,7 @@ mod tests {
                 message: "later diagnostic message".to_owned(),
                 suggestion: Some("later suggestion".to_owned()),
                 rejection_id: None,
+                collision: None,
             },
             DiagnosticView {
                 severity: "error".to_owned(),
@@ -1700,6 +1890,7 @@ mod tests {
                 message: "first diagnostic message".to_owned(),
                 suggestion: Some("first suggestion".to_owned()),
                 rejection_id: None,
+                collision: None,
             },
         ];
         let provenance = render_audit_grouped(&provenance_report);

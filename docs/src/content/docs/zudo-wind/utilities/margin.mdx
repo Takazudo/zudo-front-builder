@@ -18,6 +18,10 @@ Use margin to add space outside an element’s border. It changes the space arou
 | `mr-4` | `margin-right: 1rem;` |
 | `mb-6` | `margin-bottom: 1.5rem;` |
 | `ml-8` | `margin-left: 2rem;` |
+| `ms-auto` | `margin-inline-start: auto;` |
+| `me-4` | `margin-inline-end: 1rem;` |
+| `mbs-[1rem]` | `margin-block-start: 1rem;` |
+| `mbe-px` | `margin-block-end: 1px;` |
 
 <Details title={"Example setup"}>
 
@@ -365,9 +369,58 @@ mt-[18px] sets only the physical top margin to 18px.
 
 </Details>
 
+### Space cards along the writing axes
+
+ms-auto absorbs spare inline space. me-4 keeps the opposite edge clear, while mbs and mbe control the block edges. A negative margin such as -ms-4 pulls a card toward the start.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection dir=\"ltr\"\u003e\u003cdiv class=\"ms-auto me-4 mbs-[1rem] mbe-px\"\u003eLTR\u003c/div\u003e\u003c/section\u003e\n  \u003csection dir=\"rtl\"\u003e\u003cdiv class=\"ms-auto me-4 mbs-[1rem] mbe-px\"\u003eRTL\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"wind-demo-vertical\"\u003e\u003cdiv class=\"ms-auto me-4 mbs-[1rem] mbe-px\"\u003eVertical\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  display: flex;\n  background: #f7f9fc;\n  padding: .5rem;\n  margin: .5rem;\n}\n\n.wind-demo-vertical {\n  writing-mode: vertical-rl;\n  height: 9rem;\n}\n\n.wind-demo div {\n  min-inline-size: 4rem;\n}\n.mbe-px {\n  margin-block-end: 1px;\n}\n.mbs-\\[1rem\\] {\n  margin-block-start: 1rem;\n}\n.me-4 {\n  margin-inline-end: 1rem;\n}\n.ms-auto {\n  margin-inline-start: auto;\n}\n"} title={"Space cards along the writing axes"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true,
+      "wind-demo-vertical": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "mbe-px",
+        "mbs-[1rem]",
+        "me-4",
+        "ms-auto"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }
+.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }
+.wind-demo div { min-inline-size: 4rem; }
+```
+
+</Details>
+
 ## Custom and named values
 
-m-0 removes margin and m-px uses 1px without a spacing token. Other numeric suffixes need tokens.spacingUnit. Named values such as m-section need tokens.spacing; arbitrary values such as mt-[18px] do not. Margin roots use physical sides: mx means left and right, my means top and bottom, and mt/mr/mb/ml name one edge. They do not follow writing direction. Margin accepts negative values by putting a dash before the root, such as -mt-3; padding and gap do not. It also accepts auto: mx-auto centers a fixed-width block when horizontal space is available, while vertical auto margins need a layout context that distributes free space.
+m-0 removes margin and m-px uses 1px without a spacing token. Other numeric suffixes need tokens.spacingUnit. Named values such as m-section need tokens.spacing; arbitrary values such as mt-[18px] do not. The original axis and edge roots use physical sides: mx means left and right, my means top and bottom, and mt/mr/mb/ml name one edge. They do not follow writing direction. Margin accepts negative values by putting a dash before the root, such as -mt-3; padding and gap do not. It also accepts auto: mx-auto centers a fixed-width block when horizontal space is available, while vertical auto margins need a layout context that distributes free space. The s and e suffixes follow inline start and end. The bs and be suffixes follow block start and end, including vertical writing.
 
 **Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
 
@@ -522,6 +575,114 @@ m-0 removes margin and m-px uses 1px without a spacing token. Other numeric suff
 | --- | --- |
 | `mb-0` | `margin-bottom: 0` |
 
+## mbe
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.mbe` |
+| Class pattern | `mbe-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"margin-block-end","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `3` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `margin` (`10`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `margin-block-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+| `keyword` | `"auto"` | `"auto"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `margin-block-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `mbe-0` | `margin-block-end: 0` |
+
+## mbs
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.mbs` |
+| Class pattern | `mbs-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"margin-block-start","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `3` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `margin` (`10`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `margin-block-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+| `keyword` | `"auto"` | `"auto"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `margin-block-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `mbs-0` | `margin-block-start: 0` |
+
+## me
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.me` |
+| Class pattern | `me-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"margin-inline-end","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `3` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `margin` (`10`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `margin-inline-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+| `keyword` | `"auto"` | `"auto"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `margin-inline-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `me-0` | `margin-inline-end: 0` |
+
 ## ml
 
 | Field | Value |
@@ -593,6 +754,42 @@ m-0 removes margin and m-px uses 1px without a spacing token. Other numeric suff
 | Example class | Expected declarations |
 | --- | --- |
 | `mr-0` | `margin-right: 0` |
+
+## ms
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.ms` |
+| Class pattern | `ms-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"margin-inline-start","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `3` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `margin` (`10`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `margin-inline-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+| `keyword` | `"auto"` | `"auto"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `margin-inline-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `ms-0` | `margin-inline-start: 0` |
 
 ## mt
 

@@ -237,6 +237,7 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
         ],
     );
     entries.push(truncate);
+    add_text_layout(entries);
 
     for (root, property, value, rank) in [
         ("underline", "text-decoration-line", "underline", 0),
@@ -374,4 +375,102 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
     );
     set_id(&mut underline_offset, "v1.underline-offset");
     entries.push(underline_offset);
+}
+
+fn add_text_layout(entries: &mut Vec<CatalogEntry>) {
+    for (root, property, value, rank) in [
+        ("text-balance", "text-wrap", "balance", 1),
+        ("text-nowrap", "text-wrap", "nowrap", 1),
+        ("text-pretty", "text-wrap", "pretty", 1),
+        ("text-wrap", "text-wrap", "wrap", 1),
+        ("wrap-break-word", "overflow-wrap", "break-word", 5),
+        ("wrap-normal", "overflow-wrap", "normal", 5),
+        ("break-keep", "word-break", "keep-all", 6),
+        ("text-clip", "text-overflow", "clip", 7),
+        ("text-ellipsis", "text-overflow", "ellipsis", 7),
+    ] {
+        entries.push(entry(
+            root,
+            "text-layout",
+            20,
+            rank,
+            &[property],
+            STATIC,
+            &[],
+            &[],
+            None,
+            false,
+            false,
+            OWN,
+            None,
+            value,
+        ));
+    }
+    for value in ["sub", "super", "text-bottom", "text-top"] {
+        entries.push(entry(
+            &format!("align-{value}"),
+            "miscellaneous",
+            44,
+            0,
+            &["vertical-align"],
+            STATIC,
+            &[],
+            &[],
+            None,
+            false,
+            false,
+            OWN,
+            None,
+            value,
+        ));
+    }
+
+    // Explicit display and overflow utilities follow the compound clamp in
+    // the cascade. An unclamp at a later breakpoint reverses all four writes.
+    for (root, overflow, display, orientation, lines) in [
+        ("line-clamp", "hidden", "-webkit-box", "vertical", "2"),
+        ("line-clamp-none", "visible", "block", "horizontal", "unset"),
+    ] {
+        let reset = root == "line-clamp-none";
+        let mut clamp = entry(
+            root,
+            "line-clamp",
+            0,
+            u16::from(reset),
+            &["-webkit-line-clamp"],
+            if reset {
+                STATIC
+            } else {
+                &[ValueKind::Integer, ValueKind::Arbitrary]
+            },
+            &[],
+            &[],
+            (!reset).then_some("-webkit-line-clamp"),
+            false,
+            false,
+            OWN,
+            (!reset).then_some(lines),
+            lines,
+        );
+        set_templates(
+            &mut clamp,
+            &[
+                fixed("overflow", overflow),
+                fixed("display", display),
+                fixed("-webkit-box-orient", orientation),
+                if reset {
+                    fixed("-webkit-line-clamp", lines)
+                } else {
+                    resolved("-webkit-line-clamp")
+                },
+            ],
+            &[
+                ("overflow", overflow),
+                ("display", display),
+                ("-webkit-box-orient", orientation),
+                ("-webkit-line-clamp", lines),
+            ],
+        );
+        entries.push(clamp);
+    }
 }

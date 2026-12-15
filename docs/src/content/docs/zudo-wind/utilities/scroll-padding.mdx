@@ -1,0 +1,486 @@
+---
+title: Scroll padding
+description: Reserve space for fixed headers when scrolling to a target.
+sidebar_position: 73
+generated: true
+---
+
+Set the area a scroll container keeps clear when bringing a destination into view.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-p-4` | `scroll-padding: 1rem;` |
+| `scroll-px-card` | `scroll-padding-inline: var(--zw-spacing-card);` |
+| `scroll-py-8` | `scroll-padding-block: 2rem;` |
+| `scroll-pt-4` | `scroll-padding-top: 1rem;` |
+| `scroll-pr-2` | `scroll-padding-right: 0.5rem;` |
+| `scroll-pb-0` | `scroll-padding-bottom: 0;` |
+| `scroll-pl-px` | `scroll-padding-left: 1px;` |
+| `scroll-ps-4` | `scroll-padding-inline-start: 1rem;` |
+| `scroll-pe-2` | `scroll-padding-inline-end: 0.5rem;` |
+| `scroll-pbs-[1rem]` | `scroll-padding-block-start: 1rem;` |
+| `scroll-pbe-card` | `scroll-padding-block-end: var(--zw-spacing-card);` |
+
+<Details title={"Example setup"}>
+
+The preview configures tokens.spacingUnit as 0.25rem and tokens.spacing.card as 1.25rem. Put these classes on the scrolling element.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Leave space above a destination
+
+Use each link to jump to a section. Compare uniform padding with axis, physical edge and logical edge offsets.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"scroll-p-4\"\u003e\u003ca href=\"#target-0\"\u003eJump · scroll-p-4\u003c/a\u003e\u003cp\u003eEarlier\u003c/p\u003e\u003cdiv id=\"target-0\"\u003eDestination\u003c/div\u003e\u003cp\u003eLater\u003c/p\u003e\u003c/section\u003e\n  \u003csection class=\"scroll-px-card scroll-py-8\"\u003e\u003ca href=\"#target-1\"\u003eJump · scroll-px-card scroll-py-8\u003c/a\u003e\u003cp\u003eEarlier\u003c/p\u003e\u003cdiv id=\"target-1\"\u003eDestination\u003c/div\u003e\u003cp\u003eLater\u003c/p\u003e\u003c/section\u003e\n  \u003csection class=\"scroll-pt-4 scroll-pr-2 scroll-pb-0 scroll-pl-px\"\u003e\u003ca href=\"#target-2\"\u003eJump · scroll-pt-4 scroll-pr-2 scroll-pb-0 scroll-pl-px\u003c/a\u003e\u003cp\u003eEarlier\u003c/p\u003e\u003cdiv id=\"target-2\"\u003eDestination\u003c/div\u003e\u003cp\u003eLater\u003c/p\u003e\u003c/section\u003e\n  \u003csection class=\"scroll-ps-4 scroll-pe-2 scroll-pbs-[1rem] scroll-pbe-card\"\u003e\u003ca href=\"#target-3\"\u003eJump · scroll-ps-4 scroll-pe-2 scroll-pbs-[1rem] scroll-pbe-card\u003c/a\u003e\u003cp\u003eEarlier\u003c/p\u003e\u003cdiv id=\"target-3\"\u003eDestination\u003c/div\u003e\u003cp\u003eLater\u003c/p\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-card: 1.25rem;\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 7rem;\n  overflow: auto;\n  border: 1px solid #7592aa;\n  margin-bottom: 1rem;\n}\n\n.wind-demo p {\n  min-height: 9rem;\n}\n.scroll-p-4 {\n  scroll-padding: 1rem;\n}\n.scroll-px-card {\n  scroll-padding-inline: var(--zw-spacing-card);\n}\n.scroll-py-8 {\n  scroll-padding-block: 2rem;\n}\n.scroll-pbe-card {\n  scroll-padding-block-end: var(--zw-spacing-card);\n}\n.scroll-pbs-\\[1rem\\] {\n  scroll-padding-block-start: 1rem;\n}\n.scroll-pe-2 {\n  scroll-padding-inline-end: 0.5rem;\n}\n.scroll-ps-4 {\n  scroll-padding-inline-start: 1rem;\n}\n.scroll-pb-0 {\n  scroll-padding-bottom: 0;\n}\n.scroll-pl-px {\n  scroll-padding-left: 1px;\n}\n.scroll-pr-2 {\n  scroll-padding-right: 0.5rem;\n}\n.scroll-pt-4 {\n  scroll-padding-top: 1rem;\n}\n"} head={"\u003cbase href=\"about:srcdoc\"\u003e"} title={"Leave space above a destination"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "spacing": {
+        "card": "1.25rem"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "scroll-p-4",
+        "scroll-pb-0",
+        "scroll-pbe-card",
+        "scroll-pbs-[1rem]",
+        "scroll-pe-2",
+        "scroll-pl-px",
+        "scroll-pr-2",
+        "scroll-ps-4",
+        "scroll-pt-4",
+        "scroll-px-card",
+        "scroll-py-8"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 7rem; overflow: auto; border: 1px solid #7592aa; margin-bottom: 1rem; }
+.wind-demo p { min-height: 9rem; }
+```
+
+</Details>
+
+## Custom and named values
+
+Use 0, px, nonnegative spacing values or bracketed lengths. scroll-px follows the inline axis and scroll-py follows the block axis. Use t, r, b and l for physical edges or s, e, bs and be for logical edges.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## scroll-p
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-p` |
+| Class pattern | `scroll-p-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-p-px` | `scroll-padding: 1px` |
+
+## scroll-px
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-px` |
+| Class pattern | `scroll-px-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-inline","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-inline` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-inline` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-px-px` | `scroll-padding-inline: 1px` |
+
+## scroll-py
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-py` |
+| Class pattern | `scroll-py-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-block","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-block` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-block` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-py-px` | `scroll-padding-block: 1px` |
+
+## scroll-pb
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-pb` |
+| Class pattern | `scroll-pb-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-bottom","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-bottom` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-bottom` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-pb-px` | `scroll-padding-bottom: 1px` |
+
+## scroll-pbe
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-pbe` |
+| Class pattern | `scroll-pbe-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-block-end","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-block-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-block-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-pbe-px` | `scroll-padding-block-end: 1px` |
+
+## scroll-pbs
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-pbs` |
+| Class pattern | `scroll-pbs-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-block-start","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-block-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-block-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-pbs-px` | `scroll-padding-block-start: 1px` |
+
+## scroll-pe
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-pe` |
+| Class pattern | `scroll-pe-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-inline-end","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-inline-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-inline-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-pe-px` | `scroll-padding-inline-end: 1px` |
+
+## scroll-pl
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-pl` |
+| Class pattern | `scroll-pl-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-left","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-left` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-left` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-pl-px` | `scroll-padding-left: 1px` |
+
+## scroll-pr
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-pr` |
+| Class pattern | `scroll-pr-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-right","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-right` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-right` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-pr-px` | `scroll-padding-right: 1px` |
+
+## scroll-ps
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-ps` |
+| Class pattern | `scroll-ps-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-inline-start","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-inline-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-inline-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-ps-px` | `scroll-padding-inline-start: 1px` |
+
+## scroll-pt
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.scroll-pt` |
+| Class pattern | `scroll-pt-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-top","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `scroll-padding` (`53`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `scroll-padding-top` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `scroll-padding-top` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `scroll-pt-px` | `scroll-padding-top: 1px` |
+
+</Details>

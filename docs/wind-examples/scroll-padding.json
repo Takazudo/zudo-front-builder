@@ -1,0 +1,36 @@
+{
+  "schemaVersion": 1,
+  "family": "scroll-padding",
+  "examples": [
+    {
+      "id": "jump-targets",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section class=\"scroll-p-4\"><a href=\"#target-0\">Jump · scroll-p-4</a><p>Earlier</p><div id=\"target-0\">Destination</div><p>Later</p></section>\n  <section class=\"scroll-px-card scroll-py-8\"><a href=\"#target-1\">Jump · scroll-px-card scroll-py-8</a><p>Earlier</p><div id=\"target-1\">Destination</div><p>Later</p></section>\n  <section class=\"scroll-pt-4 scroll-pr-2 scroll-pb-0 scroll-pl-px\"><a href=\"#target-2\">Jump · scroll-pt-4 scroll-pr-2 scroll-pb-0 scroll-pl-px</a><p>Earlier</p><div id=\"target-2\">Destination</div><p>Later</p></section>\n  <section class=\"scroll-ps-4 scroll-pe-2 scroll-pbs-[1rem] scroll-pbe-card\"><a href=\"#target-3\">Jump · scroll-ps-4 scroll-pe-2 scroll-pbs-[1rem] scroll-pbe-card</a><p>Earlier</p><div id=\"target-3\">Destination</div><p>Later</p></section>\n</div>",
+      "utilities": [
+        "scroll-p-4",
+        "scroll-pb-0",
+        "scroll-pbe-card",
+        "scroll-pbs-[1rem]",
+        "scroll-pe-2",
+        "scroll-pl-px",
+        "scroll-pr-2",
+        "scroll-ps-4",
+        "scroll-pt-4",
+        "scroll-px-card",
+        "scroll-py-8"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { height: 7rem; overflow: auto; border: 1px solid #7592aa; margin-bottom: 1rem; }\n.wind-demo p { min-height: 9rem; }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "spacing": {
+              "card": "1.25rem"
+            }
+          }
+        }
+      },
+      "head": "<base href=\"about:srcdoc\">"
+    }
+  ]
+}

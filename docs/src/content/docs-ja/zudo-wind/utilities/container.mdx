@@ -1,0 +1,244 @@
+---
+title: コンテナー
+description: 設定したブレークポイントで幅を制限したり、クエリーコンテナーに名前を付けたりします。
+sidebar_position: 78
+generated: true
+---
+
+ページの幅は container で指定します。コンポーネントの寸法を CSS の container query で参照するときは @container を使います。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `container` | `width: 100%;` |
+| `@container` | `container-type: inline-size;` |
+
+<Details title={"例の設定"}>
+
+設定がないと container は幅を 100% にします。wind.breakpoints の最小幅に達するたびに、その幅が max-width になります。中央寄せと余白は別に指定します。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 利用できる幅を使い切る
+
+プレビューの幅を変えてください。breakpoint が空なので常に親要素の幅に合わせて伸び縮みします。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-bar container\"\u003e100%\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-bar {\n  box-sizing: border-box;\n  font: 15px / 3 system-ui, sans-serif;\n  color: #142e49;\n  background: #cde6ff;\n  text-align: center;\n}\n.container {\n  width: 100%;\n}\n"} title={"利用できる幅を使い切る"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-bar": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "container"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-bar { box-sizing: border-box; font: 15px/3 system-ui, sans-serif; color: #142e49; background: #cde6ff; text-align: center; }
+```
+
+</Details>
+
+### 中央に置く領域の幅を制限する
+
+幅は 768px でいったん止まり、次の breakpoint で 1024px まで広がります。mx-auto で中央に寄せ、px-4 で左右に余白を加えます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-bar container mx-auto px-4\"\u003e768 / 1024\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-bar {\n  box-sizing: border-box;\n  font: 15px / 3 system-ui, sans-serif;\n  color: #142e49;\n  background: #cde6ff;\n  text-align: center;\n}\n.container {\n  width: 100%;\n}\n@media (min-width: 768px) {\n  .container {\n    max-width: 768px;\n  }\n}\n@media (min-width: 1024px) {\n  .container {\n    max-width: 1024px;\n  }\n}\n.px-4 {\n  padding-left: 1rem;\n  padding-right: 1rem;\n}\n.mx-auto {\n  margin-left: auto;\n  margin-right: auto;\n}\n"} title={"中央に置く領域の幅を制限する"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {
+      "md": {
+        "minWidthPx": 768
+      },
+      "lg": {
+        "minWidthPx": 1024
+      }
+    },
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-bar": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "container",
+        "mx-auto",
+        "px-4"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-bar { box-sizing: border-box; font: 15px/3 system-ui, sans-serif; color: #142e49; background: #cde6ff; text-align: center; }
+```
+
+</Details>
+
+### コンポーネントの幅を測る
+
+card という名前の領域だけが自作 CSS の条件に一致し、幅が 240px に達すると青くなります。他の 3 種類は CSS パネルで比較できます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-types\"\u003e\u003cdiv class=\"@container/card\"\u003e\u003cspan\u003ecard\u003c/span\u003e\u003c/div\u003e\u003cdiv class=\"@container\"\u003e\u003cspan\u003einline-size\u003c/span\u003e\u003c/div\u003e\u003cdiv class=\"@container-size\"\u003e\u003cspan\u003esize\u003c/span\u003e\u003c/div\u003e\u003cdiv class=\"@container-normal\"\u003e\u003cspan\u003enormal\u003c/span\u003e\u003c/div\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-types {\n  font: 15px / 3 system-ui, sans-serif;\n}\n\n.wind-demo-types \u003e div {\n  height: 3rem;\n  margin-bottom: .3rem;\n}\n\n.wind-demo-types span {\n  display: block;\n  text-align: center;\n  background: #e2e8f0;\n  color: #172d45;\n}\n\n@container card (width \u003e= 240px) {\n  .wind-demo-types span {\n    background: #1e40af;\n    color: #fff;\n  }\n}\n.\\@container\\/card {\n  container-type: inline-size;\n  container-name: card;\n}\n.\\@container {\n  container-type: inline-size;\n}\n.\\@container-normal {\n  container-type: normal;\n}\n.\\@container-size {\n  container-type: size;\n}\n"} title={"コンポーネントの幅を測る"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-types": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "@container/card",
+        "@container",
+        "@container-size",
+        "@container-normal"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-types { font: 15px/3 system-ui, sans-serif; }
+.wind-demo-types > div { height: 3rem; margin-bottom: 0.3rem; }
+.wind-demo-types span { display: block; text-align: center; background: #e2e8f0; color: #172d45; }
+@container card (min-width: 240px) { .wind-demo-types span { background: #1e40af; color: white; } }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+@container はインライン方向の寸法を参照できるようにします。/card で名前を付け、両軸には @container-size、解除には @container-normal を使います。条件は自作 CSS に書きます。両軸を対象にする場合は、内容に依存していた高さも指定してください。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## container
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.container` |
+| クラスパターン | `container` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `container` (`58`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `width` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"100%"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `width` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `container` | `width: 100%` |
+
+## @container
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.containment` |
+| クラスパターン | `@container` or `@container-<suffix>` |
+| 文法 | `{"acceptedKinds":["exact","keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `3` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `containment` (`58`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `container-type` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"inline-size"` |
+| `keyword` | `"normal"` | `"normal"` |
+| `keyword` | `"size"` | `"size"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `container-type` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `@container` | `container-type: inline-size` |
+| `@container/card` | `container-type: inline-size`; `container-name: card` |
+
+</Details>

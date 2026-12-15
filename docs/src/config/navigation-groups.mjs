@@ -129,6 +129,8 @@ export const WIND_UTILITY_GROUPS = [
     titleJa: "レイアウトと配置",
     members: [
       "zudo-wind/utilities/display",
+      "zudo-wind/utilities/layout",
+      "zudo-wind/utilities/container",
       "zudo-wind/utilities/position",
       "zudo-wind/utilities/inset",
       "zudo-wind/utilities/overflow",
@@ -174,6 +176,7 @@ export const WIND_UTILITY_GROUPS = [
       "zudo-wind/utilities/line-height",
       "zudo-wind/utilities/tracking",
       "zudo-wind/utilities/text-layout",
+      "zudo-wind/utilities/line-clamp",
       "zudo-wind/utilities/text-style",
       "zudo-wind/utilities/color",
       "zudo-wind/utilities/list",
@@ -188,6 +191,7 @@ export const WIND_UTILITY_GROUPS = [
     titleJa: "背景と境界線",
     members: [
       "zudo-wind/utilities/background",
+      "zudo-wind/utilities/gradient",
       "zudo-wind/utilities/border-width",
       "zudo-wind/utilities/border-color",
       "zudo-wind/utilities/border-style",
@@ -198,7 +202,10 @@ export const WIND_UTILITY_GROUPS = [
       "zudo-wind/utilities/outline-color",
       "zudo-wind/utilities/outline-style",
       "zudo-wind/utilities/shadow",
+      "zudo-wind/utilities/ring",
       "zudo-wind/utilities/opacity",
+      "zudo-wind/utilities/filter",
+      "zudo-wind/utilities/mask",
     ],
   },
   {
@@ -209,9 +216,13 @@ export const WIND_UTILITY_GROUPS = [
     members: [
       "zudo-wind/utilities/transition",
       "zudo-wind/utilities/duration",
+      "zudo-wind/utilities/transition-delay",
       "zudo-wind/utilities/easing",
       "zudo-wind/utilities/translate",
       "zudo-wind/utilities/rotate",
+      "zudo-wind/utilities/scale",
+      "zudo-wind/utilities/transform-origin",
+      "zudo-wind/utilities/animation",
     ],
   },
   {
@@ -222,6 +233,7 @@ export const WIND_UTILITY_GROUPS = [
     members: [
       "zudo-wind/utilities/interaction",
       "zudo-wind/utilities/scroll-margin",
+      "zudo-wind/utilities/scroll-padding",
       "zudo-wind/utilities/svg",
       "zudo-wind/utilities/miscellaneous",
     ],

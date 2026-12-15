@@ -63,6 +63,23 @@
           }
         }
       }
+    },
+    {
+      "id": "logical-offsets",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section class=\"relative\" dir=\"ltr\"><div class=\"absolute inset-s-2 inset-bs-2\">Start</div><div class=\"absolute start-1/2 inset-be-2\">½</div><div class=\"absolute end-2 inset-bs-2\">End</div><div class=\"absolute inset-e-2 inset-be-2\">↓</div></section>\n  <section class=\"relative\" dir=\"rtl\"><div class=\"absolute inset-s-2 inset-bs-2\">Start</div><div class=\"absolute start-1/2 inset-be-2\">½</div><div class=\"absolute end-2 inset-bs-2\">End</div><div class=\"absolute inset-e-2 inset-be-2\">↓</div></section>\n</div>",
+      "utilities": [
+        "absolute",
+        "end-2",
+        "inset-be-2",
+        "inset-bs-2",
+        "inset-e-2",
+        "inset-s-2",
+        "relative",
+        "start-1/2"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { height: 6rem; border: 1px dashed #7592aa; }\n"
     }
   ]
 }

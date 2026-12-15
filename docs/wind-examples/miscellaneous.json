@@ -52,6 +52,14 @@
       "utilities": ["sr-only", "not-sr-only"],
       "authoredClasses": ["wind-demo-new"],
       "scaffoldCss": ".wind-demo-new { color: #203046; font: 14px/1.5 system-ui, sans-serif; }\n"
+    },
+    {
+      "id": "inline-labels",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <p>H<small class=\"align-sub\">2</small>O · 10<small class=\"align-super\">3</small> · Label <small class=\"align-text-top\">Top</small> <small class=\"align-text-bottom\">Bottom</small></p>\n</div>",
+      "utilities": ["align-sub", "align-super", "align-text-bottom", "align-text-top"],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo p { font-size: 1.6rem; }\n.wind-demo small { font-size: 0.8rem; background: #dfedf9; }\n"
     }
   ]
 }

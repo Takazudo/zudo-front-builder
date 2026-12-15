@@ -3,6 +3,8 @@
 mod arbitrary;
 pub mod export;
 mod families;
+pub(crate) use families::container::append_widths;
+pub(crate) use families::filter::valid_ranges as valid_filter_ranges;
 pub mod migration;
 mod resolve;
 
@@ -104,7 +106,7 @@ impl DefaultOverride {
 }
 
 /// Registration metadata needed by the stylesheet emitter when a rule uses
-/// CSS individual translate properties.
+/// non-inheriting effect variables.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Registration {
     pub name: &'static str,
@@ -142,6 +144,7 @@ pub struct CatalogEntry {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum CatalogError {
     DuplicateIdentifier(String),
+    ConflictingRegistration(String),
     DuplicateRootKind { root: String, kind: ValueKind },
 }
 
@@ -154,7 +157,16 @@ impl Catalog {
     pub fn new(entries: Vec<CatalogEntry>) -> Result<Self, CatalogError> {
         let mut ids = BTreeSet::new();
         let mut claims = BTreeSet::new();
+        let mut slots = std::collections::BTreeMap::new();
         for entry in &entries {
+            for slot in &entry.registrations {
+                if slots
+                    .insert(slot.name, slot)
+                    .is_some_and(|previous| previous != slot)
+                {
+                    return Err(CatalogError::ConflictingRegistration(slot.name.to_owned()));
+                }
+            }
             if !ids.insert(entry.id.clone()) {
                 return Err(CatalogError::DuplicateIdentifier(entry.id.clone()));
             }
@@ -200,6 +212,15 @@ impl Catalog {
             a.conflict_group_rank
                 .cmp(&b.conflict_group_rank)
                 .then(a.order_rank.cmp(&b.order_rank))
+                .then_with(|| {
+                    let logical = |e: &CatalogEntry| {
+                        e.order_rank == 2
+                            && e.emitter
+                                .iter()
+                                .any(|p| p.contains("-inline-") || p.contains("-block-"))
+                    };
+                    logical(b).cmp(&logical(a))
+                })
                 .then(a.root.cmp(&b.root))
                 .then(a.id.cmp(&b.id))
         });
@@ -272,7 +293,7 @@ mod tests {
             .iter()
             .map(|entry| entry.conflict_group_rank)
             .collect();
-        assert_eq!(ranks, (1..=48).collect::<BTreeSet<u16>>());
+        assert_eq!(ranks, (0..=59).collect::<BTreeSet<u16>>());
     }
     #[test]
     fn duplicate_identifier_is_rejected() {
@@ -541,10 +562,15 @@ mod tests {
                 line_height: None,
             },
         );
-        let diagnostics = ambiguous.validate().unwrap_err();
-        assert!(diagnostics.iter().any(|diagnostic| {
-            diagnostic.rejection_id == Some("R18") && diagnostic.code == DiagnosticCode::Zw007
-        }));
+        let tokens = ambiguous.validate().unwrap();
+        let candidate = parse_candidate("text-shared", &VariantVocabulary::default()).unwrap();
+        let (applied, ignored) = Catalog::v1()
+            .resolve_all(&candidate, &tokens, &test_origin(), &BTreeSet::new())
+            .unwrap();
+        assert_eq!(applied.len(), 1);
+        assert_eq!(ignored.len(), 1);
+        assert_eq!(applied[0].entry_id, "v1.text.color");
+        assert_eq!(ignored[0].entry_id, "v1.text.size");
     }
 
     #[test]
@@ -611,7 +637,7 @@ mod tests {
         let width = catalog
             .entries()
             .iter()
-            .find(|entry| entry.root == "w")
+            .find(|entry| entry.id == "v1.w")
             .unwrap();
         assert!(width.grammar.allows_fraction_slash);
         assert!(!width.grammar.allows_color_opacity);
@@ -886,7 +912,7 @@ mod tests {
     #[test]
     fn recognized_unsupported_exact_families_use_r20() {
         let tokens = test_tokens();
-        for text in ["ring", "animate", "scale", "transform"] {
+        for text in ["animate", "scale", "transform"] {
             let candidate = parse_candidate(text, &VariantVocabulary::default()).unwrap();
             assert!(matches!(
                 Catalog::v1().resolve(&candidate, &tokens, &test_origin(), &BTreeSet::new()),

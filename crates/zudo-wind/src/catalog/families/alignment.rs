@@ -11,7 +11,7 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
         ("place-content", "place-content"),
         ("place-self", "place-self"),
     ] {
-        let keywords = match root {
+        let mut keywords = match root {
             // Keep the original alignment utility spellings and outputs stable.
             "items" | "self" => vec![
                 ("start", "flex-start"),
@@ -53,11 +53,26 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
             _ => unreachable!("alignment roots are listed explicitly above"),
         };
 
+        match root {
+            "self" => keywords.extend([
+                ("auto", "auto"),
+                ("baseline-last", "last baseline"),
+                ("center-safe", "safe center"),
+                ("end-safe", "safe flex-end"),
+            ]),
+            "place-self" => keywords.push(("auto", "auto")),
+            "place-items" | "place-content" => keywords.extend([
+                ("baseline", "baseline"),
+                ("center-safe", "safe center"),
+                ("end-safe", "safe end"),
+            ]),
+            _ => {}
+        }
         entries.push(entry(
             root,
             "alignment",
             7,
-            0,
+            u16::from(!root.starts_with("place-")),
             &[property],
             &[ValueKind::Keyword],
             &keywords,
@@ -68,6 +83,38 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
             OWN,
             Some("center"),
             "center",
+        ));
+    }
+
+    // Exact roots leave authored names such as content-area unclaimed.
+    for (root, value) in [
+        ("content-normal", "normal"),
+        ("content-start", "flex-start"),
+        ("content-end", "flex-end"),
+        ("content-center", "center"),
+        ("content-between", "space-between"),
+        ("content-around", "space-around"),
+        ("content-evenly", "space-evenly"),
+        ("content-stretch", "stretch"),
+        ("content-baseline", "baseline"),
+        ("content-center-safe", "safe center"),
+        ("content-end-safe", "safe flex-end"),
+    ] {
+        entries.push(entry(
+            root,
+            "alignment",
+            7,
+            1,
+            &["align-content"],
+            STATIC,
+            &[],
+            &[],
+            None,
+            false,
+            false,
+            OWN,
+            None,
+            value,
         ));
     }
 }

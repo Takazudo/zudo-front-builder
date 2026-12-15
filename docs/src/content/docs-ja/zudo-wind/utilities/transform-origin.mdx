@@ -1,0 +1,122 @@
+---
+title: 変形の原点
+description: 回転や拡大縮小の中心を指定します。
+sidebar_position: 71
+generated: true
+---
+
+パネルを回転または拡大するときの基準点を決めます。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `origin-top-right` | `transform-origin: 100% 0;` |
+
+<Details title={"例の設定"}>
+
+キーワードは設定なしで使えます。回転角度をそろえて基準点だけを変えています。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 角を基準に回転する
+
+右上、中央、左下寄りの点を比較します。フォーカスしたボタンの基準点は中央に移ります。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"origin-top-right rotate-12 focus:origin-center\"\u003e↗\u003c/button\u003e\u003cbutton type=\"button\" class=\"origin-center rotate-12\"\u003e＋\u003c/button\u003e\u003cbutton type=\"button\" class=\"origin-[25%_75%] rotate-12 focus:origin-center\"\u003e25% · 75%\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n.rotate-12 {\n  rotate: 12deg;\n}\n.origin-\\[25\\%_75\\%\\] {\n  transform-origin: 25% 75%;\n}\n.origin-center {\n  transform-origin: center;\n}\n.origin-top-right {\n  transform-origin: 100% 0;\n}\n.focus\\:origin-center:focus {\n  transform-origin: center;\n}\n"} title={"角を基準に回転する"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "origin-top-right",
+        "rotate-12",
+        "focus:origin-center",
+        "origin-center",
+        "origin-[25%_75%]"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+origin- の後に center、辺、角のいずれかを指定します。origin-[25%_75%] では左端から 25%、上端から 75% の位置が基準点になります。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## origin
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.origin` |
+| クラスパターン | `origin-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"transform-origin","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `9` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `transform-origin` (`51`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `transform-origin` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"center"` | `"center"` |
+| `keyword` | `"top"` | `"top"` |
+| `keyword` | `"right"` | `"100%"` |
+| `keyword` | `"bottom"` | `"bottom"` |
+| `keyword` | `"left"` | `"0"` |
+| `keyword` | `"top-left"` | `"0 0"` |
+| `keyword` | `"top-right"` | `"100% 0"` |
+| `keyword` | `"bottom-left"` | `"0 100%"` |
+| `keyword` | `"bottom-right"` | `"100% 100%"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `transform-origin` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `origin-top-right` | `transform-origin: 100% 0` |
+
+</Details>

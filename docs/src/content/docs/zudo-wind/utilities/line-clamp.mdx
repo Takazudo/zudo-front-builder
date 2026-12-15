@@ -1,0 +1,156 @@
+---
+title: Line clamping
+description: Limit a heading to a set number of lines and restore normal flow at wider sizes.
+sidebar_position: 20
+generated: true
+---
+
+Limit a summary to a fixed number of lines while keeping the full text in the document.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `line-clamp-2` | `overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;` |
+| `md:line-clamp-none` | `overflow: visible; display: block; -webkit-box-orient: horizontal; -webkit-line-clamp: unset;` |
+| `line-clamp-[3]` | `overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3;` |
+
+<Details title={"Example setup"}>
+
+The limit needs no tokens. This preview defines md as 768px and uses reset none.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Expand an article summary
+
+Below 768px the first summary stops after two lines. Widen the preview to read the full text. The second summary keeps its three-line limit.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cp class=\"line-clamp-2 md:line-clamp-none\"\u003eThe coastal path winds through pine trees before reaching a sheltered cove. Follow the blue markers over the hill for a view of the lighthouse.\u003c/p\u003e\n  \u003cp lang=\"ja\" class=\"line-clamp-[3]\"\u003e松林の中を抜けると、波の穏やかな入り江に出ます。青い道標をたどって丘を越えると、海に突き出た岬の先に白い灯台が見えてきます。\u003c/p\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo p {\n  max-width: 16rem;\n  background: #edf5fb;\n}\n.line-clamp-2 {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n.line-clamp-\\[3\\] {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 3;\n}\n@media (min-width: 768px) {\n  .md\\:line-clamp-none {\n    overflow: visible;\n    display: block;\n    -webkit-box-orient: horizontal;\n    -webkit-line-clamp: unset;\n  }\n}\n"} title={"Expand an article summary"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {
+      "md": {
+        "minWidthPx": 768
+      }
+    },
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "line-clamp-2",
+        "line-clamp-[3]",
+        "md:line-clamp-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo p { max-width: 16rem; background: #edf5fb; }
+```
+
+</Details>
+
+## Custom and named values
+
+line-clamp-N accepts nonnegative integers. Use a positive count for visible lines because browsers can ignore zero. Brackets accept integers, numeric calculations and custom properties such as line-clamp-[var(--lines)]. line-clamp-none restores visible overflow, block display and horizontal box orientation, and unsets the clamp.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## line-clamp
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.line-clamp` |
+| Class pattern | `line-clamp-<suffix>` |
+| Grammar | `{"acceptedKinds":["integer","arbitrary"],"arbitraryProperty":"-webkit-line-clamp","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `line-clamp` (`0`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `overflow`, `display`, `-webkit-box-orient`, `-webkit-line-clamp` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `overflow` | `fixed` | `"hidden"` |
+| `display` | `fixed` | `"-webkit-box"` |
+| `-webkit-box-orient` | `fixed` | `"vertical"` |
+| `-webkit-line-clamp` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `line-clamp-2` | `overflow: hidden`; `display: -webkit-box`; `-webkit-box-orient: vertical`; `-webkit-line-clamp: 2` |
+
+## line-clamp-none
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.line-clamp-none` |
+| Class pattern | `line-clamp-none` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `line-clamp` (`0`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `overflow`, `display`, `-webkit-box-orient`, `-webkit-line-clamp` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"unset"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `overflow` | `fixed` | `"visible"` |
+| `display` | `fixed` | `"block"` |
+| `-webkit-box-orient` | `fixed` | `"horizontal"` |
+| `-webkit-line-clamp` | `fixed` | `"unset"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `line-clamp-none` | `overflow: visible`; `display: block`; `-webkit-box-orient: horizontal`; `-webkit-line-clamp: unset` |
+
+</Details>

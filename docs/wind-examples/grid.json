@@ -53,6 +53,23 @@
       "utilities": ["gap-2", "grid", "grid-cols-[7rem_1fr]", "grid-rows-[auto_1fr]"],
       "authoredClasses": ["wind-demo", "wind-demo-frame", "wind-demo-note", "wind-demo-tile"],
       "scaffoldCss": ".wind-demo { font: 14px/1.45 system-ui, sans-serif; color: #203046; }\n.wind-demo-frame { border: 1px solid #9aaabd; background: #f8fafc; padding: 0.75rem; }\n.wind-demo-note { color: #53677f; font-size: 0.875rem; }\n.wind-demo-tile { border: 1px solid #849bb3; background: #dce8f2; color: #203046; padding: 0.5rem; text-align: center; }\n"
+    },
+    {
+      "id": "implicit-tracks",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section class=\"grid grid-flow-col grid-rows-2 auto-cols-[5rem] gap-2\"><div>A</div><div>B</div><div>C</div></section>\n  <section class=\"grid grid-flow-row-dense grid-cols-2 auto-rows-fr gap-2\"><div>1</div><div>2</div><div>3</div></section>\n</div>",
+      "utilities": [
+        "auto-cols-[5rem]",
+        "auto-rows-fr",
+        "gap-2",
+        "grid",
+        "grid-cols-2",
+        "grid-flow-col",
+        "grid-flow-row-dense",
+        "grid-rows-2"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { height: 6rem; margin: 1rem; }\n"
     }
   ]
 }

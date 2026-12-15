@@ -104,7 +104,7 @@ Expected diagnostics: `ZW002 (error)`
 
 {/* wind-preview:end */}
 
-Data-type hints are not part of the language.
+A type hint is only valid on roots that support it. The `text-*` root rejects the following hint.
 
 {/* wind-preview: guide-utility-grammar/unsupported-type-hint "Unsupported data-type hint" */}
 
@@ -194,12 +194,12 @@ Expected diagnostics: `ZW004 (error)`
 
 {/* wind-preview:end */}
 
-The catalog recognizes some familiar roots as deliberately unsupported. `ring-2` is one example.
+The catalog recognizes some familiar roots as deliberately unsupported. `transform-gpu` is one example.
 
-{/* wind-preview: guide-utility-grammar/unsupported-ring "Unsupported utility family" */}
+{/* wind-preview: guide-utility-grammar/unsupported-transform "Unsupported utility family" */}
 
 ```html
-<div class="ring-2">ring-2</div>
+<div class="transform-gpu">transform-gpu</div>
 ```
 
 Expected diagnostics: `ZW004 (error)`
@@ -220,7 +220,7 @@ Expected diagnostics: `ZW004 (error)`
     "authoredClasses": {},
     "safelist": {
       "docs-preview": [
-        "ring-2"
+        "transform-gpu"
       ]
     }
   }
@@ -334,7 +334,7 @@ A foreign utility warns at a source class position in non-strict mode and become
 {/* wind-preview: guide-utility-grammar/foreign-utility-warning "Foreign utility warning at a source position" */}
 
 ```html
-<div class="line-clamp-2">line-clamp-2</div>
+<div class="float-left">float-left</div>
 ```
 
 Expected diagnostics: `ZW014 (warning)`
@@ -373,7 +373,7 @@ Expected diagnostics: `ZW014 (warning)`
 {/* wind-preview: guide-utility-grammar/foreign-utility-strict-error "Strict source position error" */}
 
 ```html
-<div class="line-clamp-2">line-clamp-2</div>
+<div class="float-left">float-left</div>
 ```
 
 Expected diagnostics: `ZW014 (error)`
@@ -436,7 +436,7 @@ A candidate is a complete utility, optionally preceded by variants separated wit
 | G13 token name | `text-2xl` when that font-size token exists | `radii.DEFAULT` in configuration — uppercase token key, ZW007 |
 | G14 marker | `group` as a standalone marker | `hover:group` — a marker cannot have a variant, ZW004 |
 | G15 escape | `bg-[var(--brand\_color)]` | `w-[1px]\` — trailing escape, ZW001 |
-| G16 catalog root | `scroll-mt-8` with a spacing unit | `ring-2` — recognized unsupported family, ZW004 |
+| G16 catalog root | `scroll-mt-8` with a spacing unit | `transform-gpu` — recognized unsupported family, ZW004 |
 | G17 positive integer | `duration-630` | `w-0/2` — zero is not a positive fraction term, ZW005 |
 | G18 configured name | `sm:block` when `sm` is configured | `md:block` when `md` is absent, ZW002 |
 
@@ -446,9 +446,9 @@ A candidate can contain nested balanced delimiters, commas, colons, slashes, quo
 
 Numeric forms use ASCII digits. A positive fraction consists of positive integers. Sizing, translate, and inset utilities accept fractions, and the aspect utility accepts a bare positive-integer ratio; color `/N` is an opacity modifier for integer `N` from 0 through 100. It emits `color-mix(in oklab, VALUE N%, transparent)`; `/0` and `/100` keep the same function form. A bracketed color can use the same modifier. A sizing or inset slash is never interpreted as opacity.
 
-Negative prefixes are permitted only where the catalog allows them: inset and margin except `auto`, child spacing, z-index except `auto`, tracking, the outline width's offset, translate, rotate, scroll margin, and numeric order. Other families reject them, including padding. For literal dimensions or numbers, the compiler applies one leading minus and normalizes negative zero to zero; for nonliteral values it emits `calc(V * -1)`. Unsupported negatives such as `-p-2` are invalid.
+Negative prefixes are permitted only where the catalog allows them: inset and margin except `auto`, child spacing, z-index except `auto`, tracking, the outline width's offset, translate, rotate, scroll margin, numeric order, scale, hue rotation, and numeric linear or conic gradient angles for backgrounds and masks. Other families reject them, including padding. For literal dimensions or numbers, the compiler applies one leading minus and normalizes negative zero to zero; for nonliteral values it emits `calc(V * -1)`. Unsupported negatives such as `-p-2` are invalid.
 
-Sizing, translate, and the seven inset roots (`inset`, `inset-x`, `inset-y`, `top`, `right`, `bottom`, `left`) accept positive integer fractions, and `aspect-N/D` accepts a bare positive-integer aspect ratio. Each numerator and denominator must be from 1 through 1,000,000. Sizing fractions emit `calc(100% * N / D)`; a size fraction sets both width and height. Aspect ratios emit the ratio directly, so `aspect-4/3` produces `aspect-ratio: 4 / 3`. Bare aspect ratios do not accept zero or decimals; use an arbitrary ratio such as `aspect-[1.5/2.5]` for decimal parts, or `aspect-[var(--project-ratio)]` for a custom property. The opacity modifier is only for colors: `bg-panel/40` mixes the configured color at 40 percent in oklab against transparent. It is not accepted on padding or sizing values.
+Sizing, translate, and inset roots (`inset`, `inset-x`, `inset-y`, `top`, `right`, `bottom`, `left`, `start`, `end`, `inset-s`, `inset-e`, `inset-bs`, `inset-be`) accept positive integer fractions, and `aspect-N/D` accepts a bare positive-integer aspect ratio. Each numerator and denominator must be from 1 through 1,000,000. Sizing fractions emit `calc(100% * N / D)`; a size fraction sets both width and height. Aspect ratios emit the ratio directly, so `aspect-4/3` produces `aspect-ratio: 4 / 3`. Bare aspect ratios do not accept zero or decimals; use an arbitrary ratio such as `aspect-[1.5/2.5]` for decimal parts, or `aspect-[var(--project-ratio)]` for a custom property. The opacity modifier is only for colors: `bg-panel/40` mixes the configured color at 40 percent in oklab against transparent. It is not accepted on padding or sizing values.
 
 Inset fractions emit `calc(100% * N / D)` on each offset property. `left-1/2` emits `left: calc(100% * 1 / 2)`; `-top-1/2` emits `top: calc(calc(100% * 1 / 2) * -1)`. Left/right percentages use the positioned element’s containing-block width, and top/bottom its height.
 
@@ -458,7 +458,7 @@ Bracket values are nonempty, balanced CSS component values with no literal white
 
 A bracket value may reference custom properties, as in `shadow-[0_1px_3px_var(--shadow-color)]` or `ml-[calc(var(--gap)_+_1px)]`. Every `var()` must be balanced and name a custom property, and the rest of the value must still fit the property: `w-[red_var(--x)]` is rejected. A value that depends on `var()` is accepted as category-unverified, because its type is known only once the browser substitutes the variable; zfb does not check that at runtime. A named token with the same value behaves the same way. On a root shared by several families, a whole-value variable fits more than one of them, so `text-[var(--x)]` and `border-[var(--x)]` (on every side) are ambiguous; use a named token to say whether the value is a color or a size. Literal values select one family: `border-[3px]` sets the width and `border-[red]` the color. When no family accepts a value, the error names every property it was checked against.
 
-There is no data-type hint syntax: `text-[color:var(--x)]` reports that the `color:` hint is unsupported. Inside `calc()`, CSS requires spaces around `+` and `-`, written as underscores. For a value such as `w-[calc(100vw-2rem)]`, the error suggests `w-[calc(100vw_-_2rem)]` when that spelling resolves; hyphens in variable names and unary signs are left alone.
+`text-[color:var(--x)]` reports that the `color:` hint is unsupported. Inside `calc()`, CSS requires spaces around `+` and `-`, written as underscores. For a value such as `w-[calc(100vw-2rem)]`, the error suggests `w-[calc(100vw_-_2rem)]` when that spelling resolves; hyphens in variable names and unary signs are left alone.
 
 A leading or trailing `!` important spelling is rejected with ZW004. Arbitrary properties such as `[overflow-wrap:anywhere]` are also rejected with ZW004; put such declarations in authored CSS. Attribute variants such as `aria-pressed:block` and `data-[state=open]:block`, and arbitrary-selector variants such as `[&_a]:underline`, are rejected with ZW004 as well; use authored selectors for those relationships.
 
@@ -466,7 +466,28 @@ A leading or trailing `!` important spelling is rejected with ZW004. Arbitrary p
 
 V1 accepts the catalog as a finite set. Its families cover display, position, inset, flex containers and items, grid, alignment, sizing, padding, margin, gap, child spacing, overflow, z-index, font family, font weight, font size, line height, tracking, text layout and style, text and background color, border width/color/style, radius, divide width/color, outline width/color/style, shadow, opacity, transition, duration, easing, translate, rotate, interaction, list, aspect, scroll margin, miscellaneous layout helpers, text decoration color, underline offset, and visibility.
 
-Several familiar prefixes remain deliberately unsupported. Ring, animation, scale, transform, and arbitrary-property utilities must be authored as CSS. The `ring-*` and `animate-*` roots are recognized so an invalid attempt receives an unsupported-language diagnostic. zudo-wind does not synthesize animation keyframes.
+Use authored CSS for arbitrary property declarations, `transform-gpu` and custom container-query variants. Project tokens supply named effects. See [tokens](./tokens.mdx) for the configuration.
+
+### Combine utilities in revision 15
+
+Try these class lists in a project with `md.minWidthPx` set to 768 under `wind.breakpoints`. Define `colors.brand`, `colors.accent`, `spacing.card` and the effect names in [tokens](./tokens.mdx). The order of the classes in the attribute does not change the cascade.
+
+| Task | Example | Result |
+| --- | --- | --- |
+| Lay out cards | `grid grid-flow-row-dense auto-rows-fr content-center-safe` | Fill gaps and use equal implicit rows with safe centering. Use `auto-cols-[minmax(8rem,1fr)]` for custom tracks. |
+| Size a table | `isolate table-fixed border-collapse caption-bottom` | Create a stacking context, fix the column layout and place the caption below. |
+| Limit a heading | `text-balance wrap-anywhere line-clamp-2 md:line-clamp-none` | Clamp to two lines below 768px. Reset to visible overflow and block display above it. Counts accept nonnegative integers or a bracketed count such as `line-clamp-[var(--lines)]`. |
+| Position a background | `bg-cover bg-top-right bg-no-repeat bg-clip-padding` | Cover the box and clip at the padding edge. Try `bg-size-[80%_auto]` instead of `bg-cover`. |
+| Set up gestures | `touch-pan-x touch-pinch-zoom md:touch-auto` | Combine horizontal panning and pinch zoom, then restore the browser default. `will-change-scroll` means `scroll-position`. |
+| Size a scroll area | `min-h-svh max-w-lvw scroll-smooth scroll-ps-card` | Use small viewport height, large viewport width and inline-start scroll padding. `size-svw` sets both dimensions. |
+| Follow writing direction | `ms-auto pe-card border-s-2 border-s-brand` | Set logical margin, padding and border. On a positioned child, `start-1/2` offsets the inline start by half. Negative padding is invalid. |
+| Scale on hover | `origin-top-left transition-transform delay-75 hover:scale-105` | Scale to 105% after 75ms. Combine `scale-x-125 scale-y-95` for independent axes. `scale-none` resets scaling. |
+| Mark focus | `shadow-[0_2px_6px_black] focus:ring-2 focus:ring-brand/50 focus:ring-offset-2` | Keep the shadow while adding the ring. Use `inset-ring-2` for an inner ring or `ring-0` to clear the outer width. |
+| Animate a badge | `animate-wiggle md:animate-none` | Use the project shorthand below the breakpoint. `animate-[wiggle_1s_infinite]` supplies the shorthand directly. |
+| Blend a background | `bg-linear-to-r/oklch from-brand via-accent/50 via-40% to-transparent md:via-none` | Change three stops to two. Try `bg-radial/oklab` or `-bg-conic-45/srgb` for another shape, and `bg-none` to remove the image. |
+| Filter a photo | `blur-soft brightness-110 contrast-125 md:blur-none` | Reset blur independently. `backdrop-blur-soft backdrop-opacity-50` filters what shows through a translucent panel. |
+| Fade the edges | `mask-x-from-20% mask-y-to-90% md:mask-none` | Intersect two masks, then remove them. For a circular fade use `mask-circle mask-radial-at-center mask-radial-from-50%`. Supply an angle or a bracket value for `mask-linear-*` and `mask-conic-*`. Bare `mask-linear`, `mask-conic` and `mask-radial` are unsupported. |
+| Constrain a section | `container @container/card` | Set 100% width, add a max-width at each configured breakpoint and establish a named inline-size container. `@container-size` selects both axes. `@container-normal` restores normal containment. Centering and padding are separate choices. |
 
 Spec revision 4 added six small groups: `wrap-anywhere`, `decoration-<color>`, `leading-none`, the resize cursors such as `cursor-col-resize`, `visible` and `invisible`, and `underline-offset-<n>`. `leading-none` emits the constant `1` only when the project configures no `lineHeights.none` token; a configured token keeps precedence. `underline-offset-<n>` takes a whole number of pixels or an arbitrary nonnegative length, and none of these utilities accepts a negative form. Ring and animation utilities are still unsupported.
 
@@ -476,17 +497,17 @@ Revision 6 admitted `checked` for self, group, and peer states, shifting group r
 
 Revision 7 added `selection` and `pointer-coarse`/`pointer-fine`, before relation variants in canonical order.
 
-Revision 8 added `decoration-<whole integer>` as `text-decoration-thickness: <n>px`, nonnegative `decoration-[<length>]`, and exact `decoration-solid`, `decoration-double`, `decoration-dotted`, `decoration-dashed`, `decoration-wavy` as text-decoration styles. Existing decoration colors and `/N` opacity stay. `decoration-auto` and `decoration-from-font` are unsupported utility keywords; negative and slash thickness/style forms are rejected. A full configured color token wins over a style root: `colors.wavy` makes `decoration-wavy` a color. A bare `decoration-[var(--x)]` is ambiguous (ZW005); `color:` and `length:` hints are unsupported.
+Revision 8 added `decoration-<whole integer>` as `text-decoration-thickness: <n>px`, nonnegative `decoration-[<length>]`, and exact `decoration-solid`, `decoration-double`, `decoration-dotted`, `decoration-dashed`, `decoration-wavy` as text-decoration styles. Existing decoration colors and `/N` opacity stay. `decoration-auto` and `decoration-from-font` are unsupported utility keywords; negative and slash thickness/style forms are rejected. With `colors.wavy`, `decoration-wavy` sets both style and color (ZW017). A bare `decoration-[var(--x)]` is ambiguous (ZW005); `color:` and `length:` hints are unsupported.
 
 Revision 9 added 13 cursor keywords: `help`, `none`, `progress`, `crosshair`, `cell`, `copy`, `alias`, `no-drop`, `context-menu`, `vertical-text`, `all-scroll`, `zoom-in`, and `zoom-out`. Cursor remains keyword-only with no token, negative, slash, or arbitrary form.
 
-Revision 10 added fractions to all seven inset roots. Revision 11 added `justify-self`, `justify-items`, `place-self`, and `place-content` fixed keyword roots. Revision 12 added constant `translate-x-px` and `translate-y-px`, emitting 1px on their axis variables (negative forms emit -1px); `px` remains a language constant, not a theme token. The current language is spec 1, revision 14, with 219 catalog entries. The language version/revision, serialized schema version, migration vocabulary revision, and npm package version are separate identifiers. Revision 13 added 13 exact display classes (contents, flow-root, list-item, table, inline-table, and the table caption/cell/column/column-group/footer-group/header-group/row/row-group forms), bringing display to 21, plus appearance-auto and appearance-none. These statics accept no suffix, arbitrary value, token, negative, or slash form.
+Revision 10 added fractions to all seven inset roots. Revision 11 added `justify-self`, `justify-items`, `place-self`, and `place-content` fixed keyword roots. Revision 12 added constant `translate-x-px` and `translate-y-px`, emitting 1px on their axis variables (negative forms emit -1px); `px` remains a language constant, not a theme token. The current language is spec 1, revision 15. The language version/revision, serialized schema version, migration vocabulary revision, and npm package version are separate identifiers. Revision 13 added 13 exact display classes (contents, flow-root, list-item, table, inline-table, and the table caption/cell/column/column-group/footer-group/header-group/row/row-group forms), bringing display to 21, plus appearance-auto and appearance-none. These statics accept no suffix, arbitrary value, token, negative, or slash form.
 
 Revision 14 added order-first/last/none and ASCII integers 0–2147483647, with negative numeric forms such as -order-2; arbitrary order remains unsupported. Basis accepts only auto/full/px/0/min/max/fit/content and positive integer fractions whose numerator and denominator are each 1–1,000,000. Scale, token, arbitrary, and negative basis values remain unsupported. SVG paint accepts only fill-current/none and stroke-current/none; arbitrary colors, token colors, numeric stroke widths, negatives, and opacity suffixes are not added. Exact not-sr-only reverses sr-only's clipping declarations and sorts after it; it is not a universal restoration of earlier authored styles. These additions use the existing variants and deterministic catalog order, not class-list order. Order numeric magnitude does not determine the cascade winner; raw-candidate UTF-8 bytes break ties.
 
 `space-x/y` set margin-left or margin-top on each later visible direct child; `divide-x/y` set a solid left or top border on those children. The selector is `C > :not([hidden]) ~ :not([hidden])`, where `C` is the complete utility subject selector. Both siblings are filtered by the `hidden` attribute. An element with `display: none` but without that attribute is not inspected. There are no reverse flags, and visual order is not inferred. A pseudo-element variant cannot be combined with these child utilities; for example, `before:divide-y` is rejected as R23/ZW005 because its child selector would target the wrong subject.
 
-Transition utilities set a 150ms duration and use `wind.defaultTransitionTimingFunction`, which defaults to `ease`; `transition-none` sets only `transition-property: none`. The configured default is a CSS timing function value. Later-sorting duration and easing utilities can override transition declarations in the same variant bucket, so an explicit `ease-*` utility wins. Translate utilities compose through the individual `translate` property and registered `--zw-translate-x` / `--zw-translate-y` custom properties; the registrations use `<length-percentage>` syntax, do not inherit, and start at `0px`. Each axis utility sets its matching variable and the combined translate value. Rotate uses the independent `rotate` property. Ring, animation, scale, and transform-string utilities stay outside the catalog.
+Transition utilities set a 150ms duration and use `wind.defaultTransitionTimingFunction`, which defaults to `ease`; `transition-none` sets only `transition-property: none`. The configured default is a CSS timing function value. Later-sorting duration and easing utilities can override transition declarations in the same variant bucket, so an explicit `ease-*` utility wins. Translate utilities compose through the individual `translate` property and registered `--zw-translate-x` / `--zw-translate-y` custom properties; the registrations use `<length-percentage>` syntax, do not inherit, and start at `0px`. Each axis utility sets its matching variable and the combined translate value. Rotate uses the independent `rotate` property.
 
 ## See also
 

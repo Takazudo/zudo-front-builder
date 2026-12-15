@@ -2,7 +2,7 @@
 
 Ratified by [#3826](https://github.com/Takazudo/zudo-front-builder/issues/3826),
 2026-10-06. Canonical identity: [`tests/wind-compatibility/profile.json`](../tests/wind-compatibility/profile.json),
-`wind-preset-free`, **version 1, revision 5**. This is a policy commitment with
+`wind-preset-free`, **version 1, revision 6**. This is a policy commitment with
 pending evidence, not an admitted compatibility baseline.
 
 ## Product boundary and authority
@@ -33,8 +33,8 @@ collision/diagnostic review, implementation, and evidence; upstream availability
 alone does not authorize it.
 
 The current implementation source pin for this adoption is
-`76b39fbc04f5d914ddbc7278f258185c67b932a2`. Current
-`crates/zudo-wind/src/lib.rs` declares language spec **1**, revision **14**. The
+`c1df62a39cd3c70a16d189b3f7b453c6b1163962`. Current
+`crates/zudo-wind/src/lib.rs` declares language spec **1**, revision **15**. The
 historical document revision 2 is not the current implementation revision.
 Inventory separately pins the Wind source SHA, exported catalog digest, and
 language identity.
@@ -119,8 +119,28 @@ Static keywords, intrinsic constants (`0`, `px`, `auto` where supported), finite
 counts/ratios, project tokens, and optional numeric scaling are distinct inventory
 categories. Arbitrary values are bounded owned grammar, not an implicit theme.
 Variants have their own activation/specificity contracts and must not inherit a
-base utility's evidence automatically. Composed systems (ring/animation), engine
-directives and plugins are separate decisions, not unexplored token namespaces.
+base utility's evidence automatically. Engine directives and plugins remain outside this profile.
+
+## Native expansion and overlapping names (#5064)
+
+Revision 6 maps language revision 15 against the existing 4.3.2 registration
+inventory. The 4.3.5 candidate remains a separate comparison target.
+All 15 pilot IDs and the existing control, browser and difference obligations
+remain unchanged. Added registrations have source evidence only until
+independent comparison establishes their behavior.
+
+The catalog adds grid and alignment, table layout, text wrapping and clamping,
+background controls, touch and scrolling, viewport and logical sizing, scale,
+origin, delay, rings, animations, gradients, filters, masks and containers.
+Project tokens supply named colors, blur, drop shadows and animations.
+Ring and shadow composition and nested effects require cascade tests.
+
+A functional registration can map to multiple catalog entries. Named colors
+can coexist with static utilities such as `bg-cover` (ZW017). With matching
+tokens, `text-body` selects color over font size and `font-brand` selects
+font family over weight (ZW018). Rename the overlapping project token to
+disambiguate. The reverse inventory retains each eligible catalog entry.
+Neither an overlapping root nor a matching static spelling proves CSS equality.
 
 ## Display and appearance adoption (#3834)
 
@@ -130,9 +150,9 @@ The language catalog now includes the exact token-free statics `contents`,
 `table-row`, `table-row-group`, `appearance-none`, and `appearance-auto`.
 Each spelling emits one matching `display` or `appearance` declaration. Suffix,
 negative, slash and arbitrary forms remain outside this exact-static adoption;
-`table-auto` and `table-fixed` retain their migration diagnostics. The language
-spec stays version 1 and advances to revision 13; migration vocabulary advances
-to 5.
+language revision 15 separately adds `table-auto` and `table-fixed` as native
+`table-layout` utilities. The historical display adoption used language revision
+13 and migration vocabulary 5.
 
 The 15 canonical pilot IDs remain unchanged. Upstream browser corpus cases
 `native-display` and `native-appearance` exercise all 13 display statics and both
@@ -284,8 +304,8 @@ A failed supported case cannot be relabeled an exclusion or given a looser toler
 to obtain green. Deferred mandatory evidence blocks admission even if development
 integration proceeds. Artifacts remain local/ignored or normal CI artifacts; no LFS.
 
-Preserve #3372 composed ring/animation and #3386 cascade redesign as deferred,
-with no automatic adoption. #3833 reconciles existing owners before any adoption.
+The #5064 expansion covers composed rings and configured animations previously
+deferred under #3372. The #3386 cascade redesign remains deferred.
 Optional #3822 detector is implemented as dispatch-only in
 `tailwind-release-watch.yml`; no schedule is active. Existing #3696 docs ownership and
 #3328/#3329 docs-host migration stay outside this work; #3836 owns this epic's new

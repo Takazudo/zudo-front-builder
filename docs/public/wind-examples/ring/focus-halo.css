@@ -1,0 +1,112 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-color-brand: #2563eb;
+    --zw-color-paper: #fff;
+    --zw-shadow-card: 0 5px 10px #0f172a33;
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-elevation {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-inset-ring-layer {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-inset {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-layer {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-offset-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-offset-layer {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-offset-width {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-width {
+  syntax: "*";
+  inherits: false;
+}
+.wind-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.5rem;
+  font: 14px / 1.4 system-ui, sans-serif;
+  color: #143453;
+  background: #f1f6fc;
+}
+
+.wind-demo-row button {
+  padding: .8rem 1rem;
+  border: 1px solid #52799b;
+  border-radius: .45rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+.wind-demo-row button {
+  border: 0;
+}
+.shadow-card {
+  box-shadow: var(--zw-shadow-card);
+  --zw-elevation: var(--zw-shadow-card);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
+}
+.ring-4 {
+  --zw-ring-width: 4px;
+  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
+}
+.ring-offset-1 {
+  --zw-ring-offset-width: 1px;
+  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);
+}
+.ring-brand {
+  --zw-ring-color: var(--zw-color-brand);
+}
+.ring-brand\/75 {
+  --zw-ring-color: color-mix(in oklab, var(--zw-color-brand) 75%, transparent);
+}
+.ring-offset-paper {
+  --zw-ring-offset-color: var(--zw-color-paper);
+}
+.ring-offset-current {
+  --zw-ring-offset-color: currentColor;
+}
+.focus\:ring-0:focus {
+  --zw-ring-width: 0px;
+  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
+}
+.focus\:ring-2:focus {
+  --zw-ring-width: 2px;
+  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
+}
+.focus\:ring-offset-0:focus {
+  --zw-ring-offset-width: 0px;
+  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);
+}
+.focus\:ring-offset-2:focus {
+  --zw-ring-offset-width: 2px;
+  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);
+}

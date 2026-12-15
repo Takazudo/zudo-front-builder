@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "family": "transform-origin",
+  "examples": [
+    {
+      "id": "pivot",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><button type=\"button\" class=\"origin-top-right rotate-12 focus:origin-center\">↗</button><button type=\"button\" class=\"origin-center rotate-12\">＋</button><button type=\"button\" class=\"origin-[25%_75%] rotate-12 focus:origin-center\">25% · 75%</button></div>",
+      "utilities": [
+        "origin-top-right",
+        "rotate-12",
+        "focus:origin-center",
+        "origin-center",
+        "origin-[25%_75%]"
+      ],
+      "authoredClasses": ["wind-demo-row"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }\n"
+    }
+  ]
+}

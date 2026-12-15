@@ -18,6 +18,15 @@ generated: true
 | `break-words` | `overflow-wrap: break-word;` |
 | `wrap-anywhere` | `overflow-wrap: anywhere;` |
 | `truncate` | `overflow: hidden; text-overflow: ellipsis; white-space: nowrap;` |
+| `text-balance` | `text-wrap: balance;` |
+| `text-wrap` | `text-wrap: wrap;` |
+| `text-pretty` | `text-wrap: pretty;` |
+| `break-keep` | `word-break: keep-all;` |
+| `wrap-normal` | `overflow-wrap: normal;` |
+| `wrap-break-word` | `overflow-wrap: break-word;` |
+| `text-nowrap` | `text-wrap: nowrap;` |
+| `text-ellipsis` | `text-overflow: ellipsis;` |
+| `text-clip` | `text-overflow: clip;` |
 
 <Details title={"例の設定"}>
 
@@ -217,6 +226,99 @@ truncate は overflow hidden、ellipsis、nowrap を指定します。デモの�
 
 </Details>
 
+### 見出しと本文の折り返しを整える
+
+見出しの行幅をそろえる balance、通常の折り返し、本文の改行を調整する pretty を比べます。break-keep は日中韓の文字間の改行を抑えます。wrap-break-word では長い識別子を必要に応じて分割し、wrap-normal で通常の規則に戻します。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003ch3 class=\"text-balance\"\u003eA field guide to the islands of the northern coast\u003c/h3\u003e\n  \u003ch3 class=\"text-wrap\"\u003eA field guide to the islands of the northern coast\u003c/h3\u003e\n  \u003cp class=\"text-pretty break-keep\" lang=\"ja\"\u003e北の海岸を歩く旅 島々を巡る道と灯台を訪ねて\u003c/p\u003e\n  \u003cp class=\"wrap-normal\"\u003ecoastalobservationsandmeasurements\u003c/p\u003e\n  \u003cp class=\"wrap-break-word\"\u003ecoastalobservationsandmeasurements\u003c/p\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo {\n  max-width: 16rem;\n  overflow: auto;\n}\n\n.wind-demo p {\n  background: #dfedf9;\n}\n.text-balance {\n  text-wrap: balance;\n}\n.text-pretty {\n  text-wrap: pretty;\n}\n.text-wrap {\n  text-wrap: wrap;\n}\n.wrap-break-word {\n  overflow-wrap: break-word;\n}\n.wrap-normal {\n  overflow-wrap: normal;\n}\n.break-keep {\n  word-break: keep-all;\n}\n"} title={"見出しと本文の折り返しを整える"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "break-keep",
+        "text-balance",
+        "text-pretty",
+        "text-wrap",
+        "wrap-break-word",
+        "wrap-normal"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo { max-width: 16rem; overflow: auto; }
+.wind-demo p { background: #dfedf9; }
+```
+
+</Details>
+
+### はみ出した文字を切るか省略記号を付ける
+
+どちらのファイル名も 1 行に保ちます。幅を制限してはみ出す部分を隠すと、省略記号と切り取りの違いが分かります。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cp class=\"overflow-hidden text-nowrap text-ellipsis\"\u003ecoastal-observations-september.csv\u003c/p\u003e\n  \u003cp class=\"overflow-hidden text-nowrap text-clip\"\u003ecoastal-observations-september.csv\u003c/p\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo p {\n  max-width: 11rem;\n  background: #dfedf9;\n}\n.overflow-hidden {\n  overflow: hidden;\n}\n.text-nowrap {\n  text-wrap: nowrap;\n}\n.text-clip {\n  text-overflow: clip;\n}\n.text-ellipsis {\n  text-overflow: ellipsis;\n}\n"} title={"はみ出した文字を切るか省略記号を付ける"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "overflow-hidden",
+        "text-clip",
+        "text-ellipsis",
+        "text-nowrap"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo p { max-width: 11rem; background: #dfedf9; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
 text-left、text-center、text-right、text-justify、text-start、text-end は文字揃えを制御します。start と end は要素の方向に従います。whitespace-* は空白やソース内の改行を畳むか保持するか、折り返すかを選びます。break-all は任意の文字間で分割し、break-words は長い単語の緊急折り返しを許可し、wrap-anywhere は min-content の幅にも影響します。break-normal は通常の word-break と overflow-wrap に戻します。truncate は overflow hidden、ellipsis、nowrap をまとめて指定するため、切り詰めるには実際の幅制限が必要です。日本語は通常の行分割でも文字単位で折り返せるため、長い英数字の識別子と日本語の文章を合わせて確認してください。
@@ -263,6 +365,142 @@ text-left、text-center、text-right、text-justify、text-start、text-end は�
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `text-left` | `text-align: left` |
+
+## text-balance
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.text-balance` |
+| クラスパターン | `text-balance` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `text-wrap` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"balance"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `text-wrap` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `text-balance` | `text-wrap: balance` |
+
+## text-nowrap
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.text-nowrap` |
+| クラスパターン | `text-nowrap` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `text-wrap` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"nowrap"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `text-wrap` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `text-nowrap` | `text-wrap: nowrap` |
+
+## text-pretty
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.text-pretty` |
+| クラスパターン | `text-pretty` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `text-wrap` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"pretty"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `text-wrap` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `text-pretty` | `text-wrap: pretty` |
+
+## text-wrap
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.text-wrap` |
+| クラスパターン | `text-wrap` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `text-wrap` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"wrap"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `text-wrap` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `text-wrap` | `text-wrap: wrap` |
 
 ## whitespace
 
@@ -475,5 +713,175 @@ text-left、text-center、text-right、text-justify、text-start、text-end は�
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `truncate` | `overflow: hidden`; `text-overflow: ellipsis`; `white-space: nowrap` |
+
+## wrap-break-word
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.wrap-break-word` |
+| クラスパターン | `wrap-break-word` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `5` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `overflow-wrap` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"break-word"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `overflow-wrap` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `wrap-break-word` | `overflow-wrap: break-word` |
+
+## wrap-normal
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.wrap-normal` |
+| クラスパターン | `wrap-normal` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `5` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `overflow-wrap` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"normal"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `overflow-wrap` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `wrap-normal` | `overflow-wrap: normal` |
+
+## break-keep
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.break-keep` |
+| クラスパターン | `break-keep` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `6` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `word-break` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"keep-all"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `word-break` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `break-keep` | `word-break: keep-all` |
+
+## text-clip
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.text-clip` |
+| クラスパターン | `text-clip` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `7` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `text-overflow` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"clip"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `text-overflow` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `text-clip` | `text-overflow: clip` |
+
+## text-ellipsis
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.text-ellipsis` |
+| クラスパターン | `text-ellipsis` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `text-layout` (`20`) |
+| 並び順の順位 | `7` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `text-overflow` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"ellipsis"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `text-overflow` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `text-ellipsis` | `text-overflow: ellipsis` |
 
 </Details>

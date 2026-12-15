@@ -1,0 +1,372 @@
+---
+title: 重ね合わせと表
+description: 重ね合わせコンテキストを作り、表のレイアウトや境界線、キャプションの位置を設定します。
+sidebar_position: 69
+generated: true
+---
+
+表の配置を調整し、重なり合う要素に独立した stacking context を作ります。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `table-auto` | `table-layout: auto;` |
+| `table-fixed` | `table-layout: fixed;` |
+| `border-separate` | `border-collapse: separate;` |
+| `caption-top` | `caption-side: top;` |
+| `caption-bottom` | `caption-side: bottom;` |
+| `isolate` | `isolation: isolate;` |
+| `isolation-auto` | `isolation: auto;` |
+
+<Details title={"例の設定"}>
+
+token なしで使えるキーワードです。固定配置では表に幅を指定します。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 表の列幅を比べる
+
+自動配置の表は内容に合わせて列幅を決めます。固定配置の表では最初の行で列幅が決まります。表題の位置とセルの枠線の間隔も比べます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003ctable class=\"table-auto border-separate\"\u003e\u003ccaption class=\"caption-top\"\u003eauto\u003c/caption\u003e\u003ctbody\u003e\u003ctr\u003e\u003cth\u003eRoute\u003c/th\u003e\u003cth\u003eTime\u003c/th\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003eCoastal trail\u003c/td\u003e\u003ctd\u003e30 min\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n  \u003ctable class=\"table-fixed border-collapse\"\u003e\u003ccaption class=\"caption-bottom\"\u003efixed\u003c/caption\u003e\u003ctbody\u003e\u003ctr\u003e\u003cth\u003eRoute\u003c/th\u003e\u003cth\u003eTime\u003c/th\u003e\u003c/tr\u003e\u003ctr\u003e\u003ctd\u003eCoastal trail\u003c/td\u003e\u003ctd\u003e30 min\u003c/td\u003e\u003c/tr\u003e\u003c/tbody\u003e\u003c/table\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo table {\n  width: 100%;\n  margin-bottom: 1rem;\n  border-spacing: 6px;\n}\n\n.wind-demo td, .wind-demo th {\n  border: 1px solid #7592aa;\n  text-align: start;\n}\n.border-collapse {\n  border-collapse: collapse;\n}\n.border-separate {\n  border-collapse: separate;\n}\n.caption-bottom {\n  caption-side: bottom;\n}\n.caption-top {\n  caption-side: top;\n}\n.table-auto {\n  table-layout: auto;\n}\n.table-fixed {\n  table-layout: fixed;\n}\n"} title={"表の列幅を比べる"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "border-collapse",
+        "border-separate",
+        "caption-bottom",
+        "caption-top",
+        "table-auto",
+        "table-fixed"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo table { width: 100%; margin-bottom: 1rem; border-spacing: 6px; }
+.wind-demo td, .wind-demo th { border: 1px solid #7592aa; text-align: start; }
+```
+
+</Details>
+
+### ラベルの重なりを制限する
+
+最初のラベルは隣の枠の背面に残ります。次のラベルは isolation-auto により外側の stacking context に参加し、隣の枠の上に表示されます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection\u003e\u003cdiv class=\"isolate\"\u003e\u003cspan\u003eisolate\u003c/span\u003e\u003c/div\u003e\u003caside\u003ePanel\u003c/aside\u003e\u003c/section\u003e\n  \u003csection\u003e\u003cdiv class=\"isolation-auto\"\u003e\u003cspan\u003eisolation-auto\u003c/span\u003e\u003c/div\u003e\u003caside\u003ePanel\u003c/aside\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo section {\n  display: flex;\n  margin-bottom: 1rem;\n}\n\n.wind-demo div {\n  width: 7rem;\n}\n\n.wind-demo span {\n  display: block;\n  position: relative;\n  z-index: 2;\n  width: 9rem;\n  background: #c2d9ed;\n}\n\n.wind-demo aside {\n  position: relative;\n  z-index: 1;\n  background: #efdfb8;\n  padding-inline: 2rem;\n}\n.isolate {\n  isolation: isolate;\n}\n.isolation-auto {\n  isolation: auto;\n}\n"} title={"ラベルの重なりを制限する"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "isolate",
+        "isolation-auto"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo section { display: flex; margin-bottom: 1rem; }
+.wind-demo div { width: 7rem; }
+.wind-demo span { display: block; position: relative; z-index: 2; width: 9rem; background: #c2d9ed; }
+.wind-demo aside { position: relative; z-index: 1; background: #efdfb8; padding-inline: 2rem; }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+table-auto または table-fixed に caption-top や caption-bottom を組み合わせます。border-separate はセルの間隔を有効にし、border-collapse は隣の枠線をまとめます。isolate は stacking context を作り、isolation-auto は通常の動作に戻します。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## border-separate
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border-separate` |
+| クラスパターン | `border-separate` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `layout` (`49`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-collapse` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"separate"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-collapse` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-separate` | `border-collapse: separate` |
+
+## caption-bottom
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.caption-bottom` |
+| クラスパターン | `caption-bottom` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `layout` (`49`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `caption-side` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"bottom"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `caption-side` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `caption-bottom` | `caption-side: bottom` |
+
+## caption-top
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.caption-top` |
+| クラスパターン | `caption-top` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `layout` (`49`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `caption-side` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"top"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `caption-side` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `caption-top` | `caption-side: top` |
+
+## isolate
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.isolate` |
+| クラスパターン | `isolate` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `layout` (`49`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `isolation` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"isolate"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `isolation` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `isolate` | `isolation: isolate` |
+
+## isolation-auto
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.isolation-auto` |
+| クラスパターン | `isolation-auto` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `layout` (`49`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `isolation` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"auto"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `isolation` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `isolation-auto` | `isolation: auto` |
+
+## table-auto
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.table-auto` |
+| クラスパターン | `table-auto` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `layout` (`49`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `table-layout` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"auto"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `table-layout` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `table-auto` | `table-layout: auto` |
+
+## table-fixed
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.table-fixed` |
+| クラスパターン | `table-fixed` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `layout` (`49`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `table-layout` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"fixed"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `table-layout` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `table-fixed` | `table-layout: fixed` |
+
+</Details>

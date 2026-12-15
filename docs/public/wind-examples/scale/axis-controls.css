@@ -1,0 +1,75 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-scale-x {
+  syntax: "<number> | <percentage>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --zw-scale-y {
+  syntax: "<number> | <percentage>";
+  inherits: false;
+  initial-value: 1;
+}
+@property --zw-scale-z {
+  syntax: "<number> | <percentage>";
+  inherits: false;
+  initial-value: 1;
+}
+.wind-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.5rem;
+  font: 14px / 1.4 system-ui, sans-serif;
+  color: #143453;
+  background: #f1f6fc;
+}
+
+.wind-demo-row button {
+  padding: .8rem 1rem;
+  border: 1px solid #52799b;
+  border-radius: .45rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.scale-105 {
+  --zw-scale-x: 105%;
+  --zw-scale-y: 105%;
+  --zw-scale-z: 105%;
+  scale: var(--zw-scale-x) var(--zw-scale-y);
+}
+.-scale-x-100 {
+  --zw-scale-x: -100%;
+  scale: var(--zw-scale-x) var(--zw-scale-y);
+}
+.scale-x-95 {
+  --zw-scale-x: 95%;
+  scale: var(--zw-scale-x) var(--zw-scale-y);
+}
+.scale-y-95 {
+  --zw-scale-y: 95%;
+  scale: var(--zw-scale-x) var(--zw-scale-y);
+}
+@media (hover: hover) {
+  .hover\:scale-125:hover {
+    --zw-scale-x: 125%;
+    --zw-scale-y: 125%;
+    --zw-scale-z: 125%;
+    scale: var(--zw-scale-x) var(--zw-scale-y);
+  }
+}
+.focus\:scale-125:focus {
+  --zw-scale-x: 125%;
+  --zw-scale-y: 125%;
+  --zw-scale-z: 125%;
+  scale: var(--zw-scale-x) var(--zw-scale-y);
+}
+.focus\:scale-none:focus {
+  scale: none;
+}

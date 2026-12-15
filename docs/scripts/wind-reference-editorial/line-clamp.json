@@ -1,0 +1,47 @@
+{
+  "schemaVersion": 1,
+  "family": "line-clamp",
+  "lookup": [
+    {
+      "entry": "v1.line-clamp",
+      "candidate": "line-clamp-2",
+      "example": "summary"
+    },
+    {
+      "entry": "v1.line-clamp-none",
+      "candidate": "md:line-clamp-none",
+      "example": "summary"
+    },
+    {
+      "entry": "v1.line-clamp",
+      "candidate": "line-clamp-[3]",
+      "example": "summary"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Limit a summary to a fixed number of lines while keeping the full text in the document.",
+      "setup": "The limit needs no tokens. This preview defines md as 768px and uses reset none.",
+      "customValues": "line-clamp-N accepts nonnegative integers. Use a positive count for visible lines because browsers can ignore zero. Brackets accept integers, numeric calculations and custom properties such as line-clamp-[var(--lines)]. line-clamp-none restores visible overflow, block display and horizontal box orientation, and unsets the clamp.",
+      "examples": [
+        {
+          "id": "summary",
+          "title": "Expand an article summary",
+          "description": "Below 768px the first summary stops after two lines. Widen the preview to read the full text. The second summary keeps its three-line limit."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "文書に全文を残しながら、要約を指定した行数まで表示します。",
+      "setup": "行数の指定に token は不要です。この例では md を 768px に設定し、reset は none にしています。",
+      "customValues": "line-clamp-N は 0 以上の整数を受け付けます。ブラウザが 0 を無視することがあるため、表示する行数には正の整数を使います。角括弧内には整数や数値の計算式、line-clamp-[var(--lines)] のような custom property を指定できます。line-clamp-none は overflow を visible、display を block、box の向きを horizontal に戻し、行数の制限を解除します。",
+      "examples": [
+        {
+          "id": "summary",
+          "title": "記事の要約を広げる",
+          "description": "幅が 768px 未満のとき、最初の要約は 2 行まで表示されます。幅を広げると全文が読めます。次の要約は 3 行のままです。"
+        }
+      ]
+    }
+  }
+}

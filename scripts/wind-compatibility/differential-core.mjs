@@ -32,9 +32,9 @@ export function validatePilot(profile, manifest, observations) {
   if (
     profile.profileId !== "wind-preset-free" ||
     profile.profileVersion !== 1 ||
-    profile.profileRevision !== 5 ||
+    profile.profileRevision !== 6 ||
     profile.sourceBaseline?.languageSpecVersion !== 1 ||
-    profile.sourceBaseline?.languageSpecRevision !== 14
+    profile.sourceBaseline?.languageSpecRevision !== 15
   )
     throw Error("Unexpected compatibility profile");
   if (

@@ -1,0 +1,91 @@
+{
+  "schemaVersion": 1,
+  "family": "filter",
+  "examples": [
+    {
+      "id": "stack",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip blur-soft\"></div><figcaption>4px</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip filter blur-soft brightness-110 contrast-125 hover:blur-none\"></div><figcaption>110% · 125%</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip drop-shadow-soft hover:drop-shadow-none\"></div><figcaption>Shadow</figcaption></figure></div>",
+      "utilities": [
+        "blur-soft",
+        "filter",
+        "brightness-110",
+        "contrast-125",
+        "hover:blur-none",
+        "drop-shadow-soft",
+        "hover:drop-shadow-none"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "blurs": {
+              "soft": "4px"
+            },
+            "dropShadows": {
+              "soft": "0 4px 4px #14285080"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "tones",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip grayscale\"></div><figcaption>Gray</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip hue-rotate-90\"></div><figcaption>Hue</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip invert-75\"></div><figcaption>Invert</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip saturate-75\"></div><figcaption>Saturation</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip sepia-75\"></div><figcaption>Sepia</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip filter-[blur(1px)_contrast(150%)] hover:filter-none\"></div><figcaption>Custom</figcaption></figure></div>",
+      "utilities": [
+        "grayscale",
+        "hue-rotate-90",
+        "invert-75",
+        "saturate-75",
+        "sepia-75",
+        "filter-[blur(1px)_contrast(150%)]",
+        "hover:filter-none"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "glass",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip backdrop-filter backdrop-blur-soft backdrop-opacity-75 hover:backdrop-filter-none\"></div><figcaption>Glass</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip backdrop-brightness-75\"></div><figcaption>Brightness</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip backdrop-contrast-75\"></div><figcaption>Contrast</figcaption></figure></div>",
+      "utilities": [
+        "backdrop-filter",
+        "backdrop-blur-soft",
+        "backdrop-opacity-75",
+        "hover:backdrop-filter-none",
+        "backdrop-brightness-75",
+        "backdrop-contrast-75"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-grid figure { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n.wind-demo-grid figcaption { background: white; }\n.wind-demo-chip { background: rgb(255 255 255 / 15%); }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "blurs": {
+              "soft": "4px"
+            },
+            "dropShadows": {
+              "soft": "0 4px 4px #14285080"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "backdrop-color",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip -backdrop-hue-rotate-90\"></div><figcaption>−90°</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip backdrop-grayscale-75\"></div><figcaption>Gray</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip backdrop-invert-75\"></div><figcaption>Invert</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip backdrop-saturate-75\"></div><figcaption>Saturation</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip backdrop-sepia-75\"></div><figcaption>Sepia</figcaption></figure></div>",
+      "utilities": [
+        "-backdrop-hue-rotate-90",
+        "backdrop-grayscale-75",
+        "backdrop-invert-75",
+        "backdrop-saturate-75",
+        "backdrop-sepia-75"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-grid figure { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n.wind-demo-grid figcaption { background: white; }\n.wind-demo-chip { background: rgb(255 255 255 / 15%); }\n"
+    }
+  ]
+}

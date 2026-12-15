@@ -40,6 +40,7 @@ pub fn append_default_theme_var_diagnostics(
             ),
             suggestion: None,
             rejection_id: None,
+            collision: None,
         });
     }
     zudo_wind::finalize_audit_report(report);

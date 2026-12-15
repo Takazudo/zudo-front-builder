@@ -372,19 +372,23 @@ const A = () => <div class={a} />;"#,
 #[test]
 fn proven_complete_strings_error_like_direct_classes_through_audit() {
     let result = extract(
-        r#"const ringClass = "ring-2";
-const A = ({ on }) => <div class={`flex ${on ? "ring-2" : ""}`}><i class={ringClass} /></div>;"#,
+        r#"const transformClass = "transform-gpu";
+const A = ({ on }) => <div class={`flex ring-2 ${on ? "transform-gpu" : ""}`}><i class={transformClass} /></div>;"#,
     );
     let mut config = WindConfig::default();
     config.tokens.colors = BTreeMap::new();
     let report = audit(&AuditInput::single("card.tsx", result), &config);
-    let ring: Vec<_> = report
+    let unsupported: Vec<_> = report
         .diagnostics
         .iter()
-        .filter(|diagnostic| diagnostic.candidate.as_deref() == Some("ring-2"))
+        .filter(|diagnostic| diagnostic.candidate.as_deref() == Some("transform-gpu"))
         .collect();
-    assert_eq!(ring.len(), 2, "{ring:?}");
-    assert!(ring
+    assert_eq!(unsupported.len(), 2, "{unsupported:?}");
+    assert!(!report
+        .diagnostics
+        .iter()
+        .any(|d| d.candidate.as_deref() == Some("ring-2")));
+    assert!(unsupported
         .iter()
         .all(|diagnostic| diagnostic.code == "ZW004" && diagnostic.severity == "error"));
 }
@@ -487,14 +491,22 @@ fn candidate_index_uses_helper_options_for_file_extraction() {
 #[test]
 fn owned_factory_props_trace_values_and_preserve_authored_spans() {
     let source = r#"import { h as make, type h as TypeH } from "@takazudo/zfb/zudo-react";
-const saved = "ring-2";
+const saved = "ring-2 transform-gpu";
 const view = make("div", {
   class: active ? `flex ${saved}` : "gap-2",
   'className': cn("p-3", { "rounded-md": active }),
   "class": "text-ink",
 });"#;
     let result = extract_candidates(source.as_bytes(), SourceKind::Ts);
-    for value in ["ring-2", "flex", "gap-2", "p-3", "rounded-md", "text-ink"] {
+    for value in [
+        "ring-2",
+        "transform-gpu",
+        "flex",
+        "gap-2",
+        "p-3",
+        "rounded-md",
+        "text-ink",
+    ] {
         assert_class(&result, value);
         let candidate = result
             .candidates
@@ -513,11 +525,15 @@ const view = make("div", {
     let mut config = WindConfig::default();
     config.tokens.colors = BTreeMap::new();
     let report = audit(&AuditInput::single("view.ts", result), &config);
+    assert!(!report
+        .diagnostics
+        .iter()
+        .any(|d| d.candidate.as_deref() == Some("ring-2")));
     assert!(report
         .diagnostics
         .iter()
         .any(
-            |diagnostic| diagnostic.candidate.as_deref() == Some("ring-2")
+            |diagnostic| diagnostic.candidate.as_deref() == Some("transform-gpu")
                 && diagnostic.code == "ZW004"
                 && diagnostic.severity == "error"
         ));

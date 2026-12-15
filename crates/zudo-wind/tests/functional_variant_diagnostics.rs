@@ -31,11 +31,11 @@ fn source(text: &str, kind: SourcePositionKind) -> OriginCandidate {
 #[test]
 fn rejected_variants_keep_wrapped_migration_and_original_origin() {
     for text in [
-        "min-[56rem]:table-auto",
-        "max-[42rem]:table-auto",
-        "has-[:focus-visible]:filter-[blur(2px)]",
+        "min-[56rem]:float-left",
+        "max-[42rem]:float-left",
+        "has-[:focus-visible]:fill-[red]",
         "supports-[display:grid]:bg-gradient-to-b",
-        "group-data-[current=true]:table-auto",
+        "group-data-[current=true]:float-left",
     ] {
         let input = source(text, SourcePositionKind::Class);
         let result = compile(&CompileInput {
@@ -73,19 +73,23 @@ fn rejected_variants_keep_wrapped_migration_and_original_origin() {
     let mut with_safelist = config();
     with_safelist
         .safelist
-        .insert("app".to_owned(), vec!["table-auto".to_owned()]);
-    let explanation = explain("min-[56rem]:table-auto", &with_safelist);
+        .insert("app".to_owned(), vec!["float-left".to_owned()]);
+    let explanation = explain("min-[56rem]:float-left", &with_safelist);
     assert_eq!(explanation.diagnostics.len(), 2);
     assert!(explanation
         .diagnostics
         .iter()
-        .all(|diagnostic| diagnostic.candidate.as_deref() == Some("min-[56rem]:table-auto")));
+        .all(|diagnostic| diagnostic.candidate.as_deref() == Some("min-[56rem]:float-left")));
 }
 
 #[test]
 fn valid_wrapped_utility_is_only_a_variant_error_and_bad_forms_stay_syntax_errors() {
     for text in [
         "min-[56rem]:flex",
+        "has-[:focus-visible]:filter-[blur(2px)]",
+        "min-[56rem]:table-auto",
+        "max-[42rem]:table-auto",
+        "group-data-[current=true]:table-auto",
         "not-[:first-child]:block",
         "nth-[2]:block",
         "nth-last-[2]:block",
@@ -123,8 +127,8 @@ fn valid_wrapped_utility_is_only_a_variant_error_and_bad_forms_stay_syntax_error
 #[test]
 fn audit_text_json_severity_and_authored_class_behavior() {
     let classes = [
-        "min-[56rem]:table-auto",
-        "has-[:focus-visible]:filter-[blur(2px)]",
+        "min-[56rem]:float-left",
+        "has-[:focus-visible]:fill-[red]",
         "supports-[display:grid]:bg-gradient-to-b",
     ];
     let html = format!("<div class=\"{}\"></div>", classes.join(" "));

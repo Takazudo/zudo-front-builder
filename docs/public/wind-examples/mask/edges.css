@@ -1,0 +1,334 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-color-ink: #102030;
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-mask-bottom {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-bottom-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-bottom-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-bottom-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-bottom-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-mask-conic {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-left {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-left-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-left-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-left-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-left-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-mask-linear {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-radial {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-right {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-right-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-right-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-right-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-right-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-mask-top {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-top-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-top-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-top-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-top-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+
+.wind-demo-chip {
+  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);
+}
+.mask-y-from-ink {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-top: linear-gradient(to top, var(--zw-mask-top-from-color) var(--zw-mask-top-from-position), var(--zw-mask-top-to-color) var(--zw-mask-top-to-position));
+  --zw-mask-top-from-color: var(--zw-color-ink);
+  --zw-mask-bottom: linear-gradient(to bottom, var(--zw-mask-bottom-from-color) var(--zw-mask-bottom-from-position), var(--zw-mask-bottom-to-color) var(--zw-mask-bottom-to-position));
+  --zw-mask-bottom-from-color: var(--zw-color-ink);
+}
+.mask-y-from-20\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-top: linear-gradient(to top, var(--zw-mask-top-from-color) var(--zw-mask-top-from-position), var(--zw-mask-top-to-color) var(--zw-mask-top-to-position));
+  --zw-mask-top-from-position: 20%;
+  --zw-mask-bottom: linear-gradient(to bottom, var(--zw-mask-bottom-from-color) var(--zw-mask-bottom-from-position), var(--zw-mask-bottom-to-color) var(--zw-mask-bottom-to-position));
+  --zw-mask-bottom-from-position: 20%;
+}
+.mask-y-to-transparent {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-top: linear-gradient(to top, var(--zw-mask-top-from-color) var(--zw-mask-top-from-position), var(--zw-mask-top-to-color) var(--zw-mask-top-to-position));
+  --zw-mask-top-to-color: transparent;
+  --zw-mask-bottom: linear-gradient(to bottom, var(--zw-mask-bottom-from-color) var(--zw-mask-bottom-from-position), var(--zw-mask-bottom-to-color) var(--zw-mask-bottom-to-position));
+  --zw-mask-bottom-to-color: transparent;
+}
+.mask-y-to-90\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-top: linear-gradient(to top, var(--zw-mask-top-from-color) var(--zw-mask-top-from-position), var(--zw-mask-top-to-color) var(--zw-mask-top-to-position));
+  --zw-mask-top-to-position: 90%;
+  --zw-mask-bottom: linear-gradient(to bottom, var(--zw-mask-bottom-from-color) var(--zw-mask-bottom-from-position), var(--zw-mask-bottom-to-color) var(--zw-mask-bottom-to-position));
+  --zw-mask-bottom-to-position: 90%;
+}
+.mask-x-from-ink {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-from-color: var(--zw-color-ink);
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-from-color: var(--zw-color-ink);
+}
+.mask-x-from-20\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-from-position: 20%;
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-from-position: 20%;
+}
+.mask-x-to-transparent {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-to-color: transparent;
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-to-color: transparent;
+}
+.mask-x-to-90\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-to-position: 90%;
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-to-position: 90%;
+}
+.mask-t-from-ink {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-top: linear-gradient(to top, var(--zw-mask-top-from-color) var(--zw-mask-top-from-position), var(--zw-mask-top-to-color) var(--zw-mask-top-to-position));
+  --zw-mask-top-from-color: var(--zw-color-ink);
+}
+.mask-t-from-20\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-top: linear-gradient(to top, var(--zw-mask-top-from-color) var(--zw-mask-top-from-position), var(--zw-mask-top-to-color) var(--zw-mask-top-to-position));
+  --zw-mask-top-from-position: 20%;
+}
+.mask-t-to-transparent {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-top: linear-gradient(to top, var(--zw-mask-top-from-color) var(--zw-mask-top-from-position), var(--zw-mask-top-to-color) var(--zw-mask-top-to-position));
+  --zw-mask-top-to-color: transparent;
+}
+.mask-t-to-90\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-top: linear-gradient(to top, var(--zw-mask-top-from-color) var(--zw-mask-top-from-position), var(--zw-mask-top-to-color) var(--zw-mask-top-to-position));
+  --zw-mask-top-to-position: 90%;
+}
+.mask-r-from-ink {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-from-color: var(--zw-color-ink);
+}
+.mask-r-from-20\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-from-position: 20%;
+}
+.mask-r-to-transparent {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-to-color: transparent;
+}
+.mask-r-to-90\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-to-position: 90%;
+}
+.mask-b-from-ink {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-bottom: linear-gradient(to bottom, var(--zw-mask-bottom-from-color) var(--zw-mask-bottom-from-position), var(--zw-mask-bottom-to-color) var(--zw-mask-bottom-to-position));
+  --zw-mask-bottom-from-color: var(--zw-color-ink);
+}
+.mask-b-from-20\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-bottom: linear-gradient(to bottom, var(--zw-mask-bottom-from-color) var(--zw-mask-bottom-from-position), var(--zw-mask-bottom-to-color) var(--zw-mask-bottom-to-position));
+  --zw-mask-bottom-from-position: 20%;
+}
+.mask-b-to-transparent {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-bottom: linear-gradient(to bottom, var(--zw-mask-bottom-from-color) var(--zw-mask-bottom-from-position), var(--zw-mask-bottom-to-color) var(--zw-mask-bottom-to-position));
+  --zw-mask-bottom-to-color: transparent;
+}
+.mask-b-to-90\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-bottom: linear-gradient(to bottom, var(--zw-mask-bottom-from-color) var(--zw-mask-bottom-from-position), var(--zw-mask-bottom-to-color) var(--zw-mask-bottom-to-position));
+  --zw-mask-bottom-to-position: 90%;
+}
+.mask-l-from-ink {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-from-color: var(--zw-color-ink);
+}
+.mask-l-from-20\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-from-position: 20%;
+}
+.mask-l-to-transparent {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-to-color: transparent;
+}
+.mask-l-to-90\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-to-position: 90%;
+}

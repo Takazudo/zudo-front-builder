@@ -18,6 +18,10 @@ Use padding to create room between an element’s content and its border. Choose
 | `pr-4` | `padding-right: 1rem;` |
 | `pb-6` | `padding-bottom: 1.5rem;` |
 | `pl-8` | `padding-left: 2rem;` |
+| `ps-4` | `padding-inline-start: 1rem;` |
+| `pe-card` | `padding-inline-end: var(--zw-spacing-card);` |
+| `pbs-[1rem]` | `padding-block-start: 1rem;` |
+| `pbe-px` | `padding-block-end: 1px;` |
 
 <Details title={"Example setup"}>
 
@@ -261,9 +265,61 @@ p-[18px] emits 18px on all four sides.
 
 </Details>
 
+### Place padding inside a card
+
+ps and pe set inline padding. pbs and pbe set block padding. The card token adds 1.25rem at the inline end.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection dir=\"ltr\"\u003e\u003cdiv class=\"ps-4 pe-card pbs-[1rem] pbe-px\"\u003eLTR\u003c/div\u003e\u003c/section\u003e\n  \u003csection dir=\"rtl\"\u003e\u003cdiv class=\"ps-4 pe-card pbs-[1rem] pbe-px\"\u003eRTL\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"wind-demo-vertical\"\u003e\u003cdiv class=\"ps-4 pe-card pbs-[1rem] pbe-px\"\u003eVertical\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-card: 1.25rem;\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  display: flex;\n  background: #f7f9fc;\n  padding: .5rem;\n  margin: .5rem;\n}\n\n.wind-demo-vertical {\n  writing-mode: vertical-rl;\n  height: 9rem;\n}\n\n.wind-demo div {\n  min-inline-size: 4rem;\n}\n.pbe-px {\n  padding-block-end: 1px;\n}\n.pbs-\\[1rem\\] {\n  padding-block-start: 1rem;\n}\n.pe-card {\n  padding-inline-end: var(--zw-spacing-card);\n}\n.ps-4 {\n  padding-inline-start: 1rem;\n}\n"} title={"Place padding inside a card"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "spacing": {
+        "card": "1.25rem"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true,
+      "wind-demo-vertical": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "pbe-px",
+        "pbs-[1rem]",
+        "pe-card",
+        "ps-4"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }
+.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }
+.wind-demo div { min-inline-size: 4rem; }
+```
+
+</Details>
+
 ## Custom and named values
 
-p-0 removes padding and p-px uses 1px without a spacing token. Other numeric suffixes need tokens.spacingUnit. Named values such as p-card need tokens.spacing; arbitrary values such as p-[18px] do not need that scale. The same value forms work for each axis and edge. Padding uses physical sides, not logical start/end directions, and never accepts negative values or auto. Use underscore encoding for spaces in arbitrary calc values.
+p-0 removes padding and p-px uses 1px without a spacing token. Other numeric suffixes need tokens.spacingUnit. Named values such as p-card need tokens.spacing; arbitrary values such as p-[18px] do not need that scale. The same value forms work for each axis and edge. px and py keep their physical axes. Padding never accepts negative values or auto. Use underscore encoding for spaces in arbitrary calc values. The s and e suffixes follow inline start and end. The bs and be suffixes follow block start and end, including vertical writing.
 
 **Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
 
@@ -414,6 +470,111 @@ p-0 removes padding and p-px uses 1px without a spacing token. Other numeric suf
 | --- | --- |
 | `pb-0` | `padding-bottom: 0` |
 
+## pbe
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.pbe` |
+| Class pattern | `pbe-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"padding-block-end","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `padding` (`9`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `padding-block-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `padding-block-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `pbe-0` | `padding-block-end: 0` |
+
+## pbs
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.pbs` |
+| Class pattern | `pbs-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"padding-block-start","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `padding` (`9`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `padding-block-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `padding-block-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `pbs-0` | `padding-block-start: 0` |
+
+## pe
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.pe` |
+| Class pattern | `pe-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"padding-inline-end","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `padding` (`9`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `padding-inline-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `padding-inline-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `pe-0` | `padding-inline-end: 0` |
+
 ## pl
 
 | Field | Value |
@@ -483,6 +644,41 @@ p-0 removes padding and p-px uses 1px without a spacing token. Other numeric suf
 | Example class | Expected declarations |
 | --- | --- |
 | `pr-0` | `padding-right: 0` |
+
+## ps
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.ps` |
+| Class pattern | `ps-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"padding-inline-start","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | `spacing` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `padding` (`9`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `padding-inline-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `padding-inline-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `ps-0` | `padding-inline-start: 0` |
 
 ## pt
 

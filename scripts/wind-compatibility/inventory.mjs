@@ -13,7 +13,7 @@ export const PIN = Object.freeze({
   archiveSha256: "1d73680e19488b19e97ea3c96722e363cc0c4fd118af546857d8703e8f0f9be3",
   sourcePrefix: "tailwindcss-056a1550721d4bf79ff732d5ab9414fa83f7064f/packages/tailwindcss/src/",
 });
-export const WIND_SOURCE_SHA = "478bbf83e137fbdbe2f386df834839c08e884b9e";
+export const WIND_SOURCE_SHA = "c1df62a39cd3c70a16d189b3f7b453c6b1163962";
 export const digest = (data) => createHash("sha256").update(data).digest("hex");
 
 export function archiveSources(bytes) {
@@ -304,13 +304,11 @@ const nativeCandidate = (name) =>
     name,
   );
 const tracking = (name) =>
-  /^(?:ring|animate)/.test(name)
-    ? issue(3372)
-    : /^(?:space-|divide-)/.test(name)
-      ? issue(3386)
-      : /^(?:table-auto$|table-fixed$|-?order$|basis$|fill$|stroke$|fill-|stroke-)/.test(name)
-        ? issue(3812)
-        : null;
+  /^(?:space-|divide-)/.test(name)
+    ? issue(3386)
+    : /^(?:-?order$|basis$|fill$|stroke$|fill-|stroke-)/.test(name)
+      ? issue(3812)
+      : null;
 const partialNative = Object.freeze({
   order: {
     supported: "first, last, none, and ASCII integer 0..2147483647",
@@ -353,6 +351,28 @@ const partialNative = Object.freeze({
     windSyntax: "stroke-current | stroke-none",
   },
 });
+// A functional registration can overlap multiple independent value grammars.
+// Preserve catalog order for stable reverse mappings without implying precedence.
+function windFamilies(name, catalog) {
+  return catalog.entries.filter(
+    (entry) =>
+      entry.root === name ||
+      (name.startsWith("-") && entry.root === name.slice(1) && entry.negativePolicy === "allowed"),
+  );
+}
+
+function rootMapping(name, families) {
+  const ids = families.map((entry) => entry.id);
+  return {
+    kind: "root-only-unverified",
+    ...(ids.length === 1 ? { catalogId: ids[0] } : { catalogIds: ids }),
+    wind:
+      name === "@container"
+        ? "@container | @container/NAME | @container-normal | @container-size"
+        : `${name}-<value>`,
+  };
+}
+
 function windExact(name, catalog) {
   return catalog.entries.find((entry) =>
     entry.acceptedValues?.some((value) => {
@@ -484,14 +504,8 @@ export function makeInventory(
           })
         : null;
     const exact = kind === "utility-static" ? windExact(name, catalog) : null;
-    const family =
-      kind === "utility-pattern"
-        ? catalog.entries.find(
-            (e) =>
-              e.root === name ||
-              (name.startsWith("-") && e.root === name.slice(1) && e.negativePolicy === "allowed"),
-          )
-        : null;
+    const families = kind === "utility-pattern" ? windFamilies(name, catalog) : [];
+    const tokenCategories = [...new Set(families.flatMap((entry) => entry.tokenCategories))];
     const candidate = kind.startsWith("utility") && nativeCandidate(name);
     const partial = kind === "utility-pattern" ? partialNative[name] : null;
     const axisDifference = axisReview(kind, name);
@@ -503,8 +517,8 @@ export function makeInventory(
         ? { kind: "exact-catalog", catalogId: exact.id, wind: name }
         : partial
           ? { kind: "bounded-subset", catalogIds: partial.catalogIds, wind: partial.windSyntax }
-          : family
-            ? { kind: "root-only-unverified", catalogId: family.id, wind: `${name}-<value>` }
+          : families.length
+            ? rootMapping(name, families)
             : null);
     return {
       id,
@@ -528,19 +542,27 @@ export function makeInventory(
         ? `Wind supported subset: ${partial.supported}. Retained exclusions: ${partial.retained}. No token configuration expands this native subset.`
         : (variant?.requirement ??
           (kind === "utility-pattern"
-            ? constraint?.themeKeys.length
-              ? `Upstream theme keys: ${constraint.themeKeys.join(", ")}; Wind named tokens use var(--zw-...) in zw-tokens; numeric spacingUnit is optional where relevant.`
-              : "Pattern domain requires case-specific source review; no default token guarantee."
-            : family?.tokenCategories?.length
-              ? `Configure Wind ${family.tokenCategories.join(", ")} token for named values.`
-              : "No configuration established for this row.")),
+            ? [
+                constraint?.themeKeys.length
+                  ? `Upstream theme keys: ${constraint.themeKeys.join(", ")}.`
+                  : "Pattern domain requires case-specific source review.",
+                tokenCategories.length
+                  ? `Configure Wind ${tokenCategories.join(", ")} for named tokens in zw-tokens. No default theme.`
+                  : "No default token guarantee.",
+                tokenCategories.includes("spacing")
+                  ? "Numeric spacingUnit is optional where applicable."
+                  : "",
+              ]
+                .filter(Boolean)
+                .join(" ")
+            : "No configuration established for this row.")),
       implementation: partial
         ? "bounded-native-subset-source-inspected"
         : variant
           ? "source-inspected-variant-parser"
           : exact
             ? "source-inspected-exact-registration"
-            : family
+            : families.length
               ? "root-collision-unverified"
               : "not-established",
       disposition: partial
@@ -553,7 +575,7 @@ export function makeInventory(
               ? "variant-unmapped"
               : exact
                 ? "candidate-mapping-untested"
-                : family
+                : families.length
                   ? "requires-review"
                   : candidate
                     ? "native-css-review-candidate"
@@ -565,15 +587,11 @@ export function makeInventory(
         : axisDifference,
       alternative: exact
         ? null
-        : name === "table-auto"
-          ? "Author table-layout: auto in CSS and reserve the complete class with wind.authoredClasses."
-          : name === "table-fixed"
-            ? "Author table-layout: fixed in CSS and reserve the complete class with wind.authoredClasses."
-            : partial
-              ? partial.alternative
-              : candidate
-                ? "Author the retained native form in CSS and reserve its complete class with wind.authoredClasses."
-                : null,
+        : partial
+          ? partial.alternative
+          : candidate
+            ? "Author the retained native form in CSS and reserve its complete class with wind.authoredClasses."
+            : null,
       trackingIssue: exact ? null : tracking(name),
       evidence: sourceEvidence(windSha, catalog, profile, upstream),
     };
@@ -922,14 +940,10 @@ export function validateInventory(
       fail(`Incorrect exact mapping ${row.id}`);
     if (
       row.windMapping?.kind === "root-only-unverified" &&
-      !catalog.entries.some(
-        (entry) =>
-          entry.id === row.windMapping.catalogId &&
-          (entry.root === row.upstream.name ||
-            (row.upstream.name.startsWith("-") &&
-              entry.root === row.upstream.name.slice(1) &&
-              entry.negativePolicy === "allowed")),
-      )
+      (row.upstream.kind !== "utility-pattern" ||
+        !windFamilies(row.upstream.name, catalog).length ||
+        JSON.stringify(row.windMapping) !==
+          JSON.stringify(rootMapping(row.upstream.name, windFamilies(row.upstream.name, catalog))))
     )
       fail(`Incorrect root mapping ${row.id}`);
     if (

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "family": "transform-origin",
+  "lookup": [
+    {
+      "entry": "v1.origin",
+      "candidate": "origin-top-right",
+      "example": "pivot"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Choose the point around which a panel turns or expands.",
+      "setup": "Origin keywords work without configuration. Each button uses the same rotation, so the pivot is the only difference.",
+      "customValues": "Choose center, a side or a corner after origin-. In origin-[25%_75%], the first coordinate measures from the left and the second from the top.",
+      "examples": [
+        {
+          "id": "pivot",
+          "title": "Open from a corner",
+          "description": "Compare the top right corner, the center and a point near the bottom left. Focus any button to switch its origin to the center."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "パネルを回転または拡大するときの基準点を決めます。",
+      "setup": "キーワードは設定なしで使えます。回転角度をそろえて基準点だけを変えています。",
+      "customValues": "origin- の後に center、辺、角のいずれかを指定します。origin-[25%_75%] では左端から 25%、上端から 75% の位置が基準点になります。",
+      "examples": [
+        {
+          "id": "pivot",
+          "title": "角を基準に回転する",
+          "description": "右上、中央、左下寄りの点を比較します。フォーカスしたボタンの基準点は中央に移ります。"
+        }
+      ]
+    }
+  }
+}

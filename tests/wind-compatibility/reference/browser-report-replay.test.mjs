@@ -47,7 +47,7 @@ function environment(engine) {
 test("pinned native CSS control isolates WebKit resolved margins without changing geometry", () => {
   assert.equal(nativeMargin.verticalRl.length, 18);
   const probes =
-    profile.profileRevision === 5
+    profile.profileRevision === 6
       ? Object.fromEntries(observations["mx-auto"].probes.map((row) => [row.name, row]))
       : null;
   assert.ok(probes);

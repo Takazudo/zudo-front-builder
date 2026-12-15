@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "family": "line-clamp",
+  "examples": [
+    {
+      "id": "summary",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <p class=\"line-clamp-2 md:line-clamp-none\">The coastal path winds through pine trees before reaching a sheltered cove. Follow the blue markers over the hill for a view of the lighthouse.</p>\n  <p lang=\"ja\" class=\"line-clamp-[3]\">松林の中を抜けると、波の穏やかな入り江に出ます。青い道標をたどって丘を越えると、海に突き出た岬の先に白い灯台が見えてきます。</p>\n</div>",
+      "utilities": ["line-clamp-2", "line-clamp-[3]", "md:line-clamp-none"],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo p { max-width: 16rem; background: #edf5fb; }\n",
+      "config": {
+        "wind": {
+          "breakpoints": {
+            "md": {
+              "minWidthPx": 768
+            }
+          }
+        }
+      }
+    }
+  ]
+}

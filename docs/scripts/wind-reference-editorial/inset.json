@@ -46,6 +46,36 @@
       "entry": "v1.left",
       "candidate": "left-nudge",
       "example": "inset-custom"
+    },
+    {
+      "entry": "v1.start",
+      "candidate": "start-1/2",
+      "example": "logical-offsets"
+    },
+    {
+      "entry": "v1.end",
+      "candidate": "end-2",
+      "example": "logical-offsets"
+    },
+    {
+      "entry": "v1.inset-s",
+      "candidate": "inset-s-2",
+      "example": "logical-offsets"
+    },
+    {
+      "entry": "v1.inset-e",
+      "candidate": "inset-e-2",
+      "example": "logical-offsets"
+    },
+    {
+      "entry": "v1.inset-bs",
+      "candidate": "inset-bs-2",
+      "example": "logical-offsets"
+    },
+    {
+      "entry": "v1.inset-be",
+      "candidate": "inset-be-2",
+      "example": "logical-offsets"
     }
   ],
   "locales": {
@@ -73,6 +103,11 @@
           "id": "inset-custom",
           "title": "Use a negative offset and a named token",
           "description": "-top-2 moves upward by 0.5rem; left-nudge resolves the configured tokens.spacing.nudge value."
+        },
+        {
+          "id": "logical-offsets",
+          "title": "Anchor labels to logical corners",
+          "description": "start and end are aliases for inset-s and inset-e. The halfway marker moves from inline start. inset-bs and inset-be follow the block axis."
         }
       ]
     },
@@ -100,6 +135,11 @@
           "id": "inset-custom",
           "title": "負の値と名前付きトークン",
           "description": "-top-2 は上へ 0.5rem 移動し、left-nudge は設定済みの tokens.spacing.nudge を使います。"
+        },
+        {
+          "id": "logical-offsets",
+          "title": "書字方向に合わせてラベルを配置する",
+          "description": "start と end はそれぞれ inset-s と inset-e の別名です。中央の印は inline の始端から半分の位置に置きます。inset-bs と inset-be は block 方向に従います。"
         }
       ]
     }

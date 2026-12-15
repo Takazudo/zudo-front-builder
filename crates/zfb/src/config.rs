@@ -1185,6 +1185,16 @@ pub struct WindTokens {
     pub z_indices: BTreeMap<String, String>,
     #[serde(default)]
     pub easings: BTreeMap<String, String>,
+    // Published presets can pass these resolved tokens to an older zfb css
+    // with a closed schema. Only send extension fields when actually configured.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub animations: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub blurs: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub drop_shadows: BTreeMap<String, String>,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub keyframes: BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>,
 }
 
 /// A font size token and its optional paired line-height token.
@@ -3271,6 +3281,10 @@ fn validate_wind_config(wind: &WindConfig) -> Result<()> {
     check_token_names!(shadows, "wind.tokens.shadows");
     check_token_names!(z_indices, "wind.tokens.zIndices");
     check_token_names!(easings, "wind.tokens.easings");
+    check_token_names!(animations, "wind.tokens.animations");
+    check_token_names!(blurs, "wind.tokens.blurs");
+    check_token_names!(drop_shadows, "wind.tokens.dropShadows");
+    check_token_names!(keyframes, "wind.tokens.keyframes");
 
     let mut breakpoint_widths = Vec::with_capacity(wind.breakpoints.len());
     for (name, breakpoint) in &wind.breakpoints {
@@ -4206,6 +4220,60 @@ mod tests {
         assert!(
             message.contains("unknownCategory"),
             "missing unknown key: {message}"
+        );
+    }
+
+    #[test]
+    fn wind_empty_extensions_keep_the_published_preview_token_shape() {
+        let config = merge_presets_to_config(
+            vec![serde_json::json!({"wind":{"tokens":{"colors":{"brand":"red"}}}})],
+            serde_json::json!({"wind":{"tokens":{
+                "animations":{}, "keyframes":{}, "blurs":{}, "dropShadows":{}
+            }}}),
+        );
+        let Some(WindSetting::Enabled(wind)) = config.wind else {
+            panic!("preset must enable wind")
+        };
+        let tokens = serde_json::to_value(&wind.tokens).unwrap();
+        assert_eq!(tokens["colors"]["brand"], "red");
+        for key in ["animations", "keyframes", "blurs", "dropShadows"] {
+            assert!(tokens.get(key).is_none(), "unexpected {key} in {tokens}");
+        }
+    }
+
+    #[test]
+    fn wind_animation_and_filter_presets_merge_with_token_provenance() {
+        let config = merge_presets_to_config(
+            vec![serde_json::json!({"wind": {"tokens": {
+                "animations":{"wiggle":"wiggle 1s infinite"},
+                "keyframes":{"wiggle":{"from":{"opacity":"0"},"to":{"opacity":"1"}}},
+                "blurs":{"soft":"4px"},
+                "dropShadows":{"soft":"0 1px 3px black"}
+            }}})],
+            serde_json::json!({"wind":{"tokens":{
+                "animations":{"wiggle":"wiggle 2s infinite"},
+                "keyframes":{"wiggle":{"to":{"opacity":"0.7"}}}
+            }}}),
+        );
+        let Some(WindSetting::Enabled(wind)) = config.wind else {
+            panic!("preset must enable wind")
+        };
+        let encoded = serde_json::to_value(&wind.tokens).unwrap();
+        assert_eq!(encoded["animations"]["wiggle"], "wiggle 2s infinite");
+        assert_eq!(encoded["keyframes"]["wiggle"]["to"]["opacity"], "0.7");
+        assert_eq!(encoded["blurs"]["soft"], "4px");
+        assert_eq!(encoded["dropShadows"]["soft"], "0 1px 3px black");
+        assert_eq!(wind.tokens.animations["wiggle"], "wiggle 2s infinite");
+        assert_eq!(wind.tokens.keyframes["wiggle"]["from"]["opacity"], "0");
+        assert_eq!(wind.tokens.keyframes["wiggle"]["to"]["opacity"], "0.7");
+        assert_eq!(wind.tokens.blurs["soft"], "4px");
+        assert_eq!(wind.tokens.drop_shadows["soft"], "0 1px 3px black");
+        assert_eq!(
+            wind.token_overrides()
+                .iter()
+                .map(|item| item.category.config_name())
+                .collect::<Vec<_>>(),
+            ["animations", "keyframes"]
         );
     }
 

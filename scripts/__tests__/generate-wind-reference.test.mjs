@@ -332,8 +332,8 @@ const options = { editorial, preview };
 
 describe("reader-first wind pages", () => {
   it("preserves all family/entry membership, old root and nested anchors, and nonpilot bytes in both locales", () => {
-    expect(WIND_REFERENCE_FAMILIES).toHaveLength(48);
-    expect(WIND_REFERENCE_FAMILIES.flatMap((family) => family.entries)).toHaveLength(219);
+    expect(WIND_REFERENCE_FAMILIES).toHaveLength(60);
+    expect(WIND_REFERENCE_FAMILIES.flatMap((family) => family.entries)).toHaveLength(470);
     for (const [locale, localized] of [
       ["en", en],
       ["ja", ja],
@@ -343,7 +343,7 @@ describe("reader-first wind pages", () => {
         ...options,
         locale,
       });
-      expect(after.size).toBe(49);
+      expect(after.size).toBe(61);
       for (const family of WIND_REFERENCE_FAMILIES) {
         const name = `${family.id}.mdx`;
         const newIds = extractAllHeadingIds(after.get(name));
@@ -392,7 +392,7 @@ describe("reader-first wind pages", () => {
         editorial: new Map(),
         preview,
       }),
-    ).toThrow("Missing editorial family display");
+    ).toThrow("Missing editorial family line-clamp");
     const partial = new Map(editorial);
     partial.delete("padding");
     expect(() =>
@@ -622,11 +622,16 @@ describe("source-pinned compatibility pages", () => {
       expect(page.match(/coming-from-tailwind\.mdx/g)).toHaveLength(1);
     }
     expect(en.get("index.mdx")).toContain("`1288`");
-    expect(ja.get("index.mdx")).toContain("`219`");
+    expect(ja.get("index.mdx")).toContain("`470`");
     expect(en.get("index.mdx")).toContain("`line-clamp-<value>`");
     expect(en.get("index.mdx")).toContain("`mx-auto`");
     expect(ja.get("index.mdx")).toContain("`mx-auto`");
-    expect(en.get("index.mdx")).toContain("`line-clamp-2`");
+    expect(en.get("index.mdx")).toContain(
+      "Implemented examples: `line-clamp-2`, `ring-2`, `container`",
+    );
+    expect(en.get("index.mdx")).toContain(
+      "Examples with unmapped roots: `float-left`, `clear-both`, `snap-center`",
+    );
     expect(en.get("index.mdx")).toContain("`contents`");
   });
 
@@ -696,7 +701,7 @@ describe("source-pinned compatibility pages", () => {
 });
 
 describe("utility navigation membership", () => {
-  it("covers all 48 families exactly once without route collisions", () => {
+  it("covers all 60 families exactly once without route collisions", () => {
     expect(() => validateUtilityGroups(WIND_UTILITY_GROUPS, WIND_REFERENCE_FAMILIES)).not.toThrow();
     for (const mutate of [
       (groups) => {

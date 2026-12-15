@@ -132,9 +132,9 @@ fn alignment_roots_reject_unapproved_values_and_modifiers() {
         "justify-items-around",
         "place-self-flex-start",
         "place-self-around",
-        "place-content-baseline",
+        "place-content-baseline-safe",
         "justify-self-between",
-        "place-items-baseline",
+        "place-items-baseline-safe",
         "-justify-self-start",
         "-place-content-center",
         "justify-self-start/50",
@@ -548,7 +548,7 @@ fn shared_roots_choose_disjoint_categories_and_reject_ambiguous_arbitrary_values
     let mut size = source
         .entries()
         .iter()
-        .find(|entry| entry.root == "w")
+        .find(|entry| entry.id == "v1.w")
         .unwrap()
         .clone();
     size.id = "v1.probe.size".to_owned();

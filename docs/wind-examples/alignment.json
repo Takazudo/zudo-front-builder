@@ -37,6 +37,47 @@
       ],
       "authoredClasses": ["wind-demo", "wind-demo-frame", "wind-demo-note", "wind-demo-tile"],
       "scaffoldCss": ".wind-demo { font: 14px/1.45 system-ui, sans-serif; color: #203046; }\n.wind-demo-frame { border: 1px solid #9aaabd; background: #f8fafc; padding: 0.75rem; }\n.wind-demo-note { color: #53677f; font-size: 0.875rem; }\n.wind-demo-tile { border: 1px solid #849bb3; background: #dce8f2; color: #203046; padding: 0.5rem; text-align: center; }\n"
+    },
+    {
+      "id": "align-rows",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section>\n  <div class=\"grid content-normal\"><span>content-normal</span><span>2</span></div>\n  <div class=\"grid content-start\"><span>content-start</span><span>2</span></div>\n  <div class=\"grid content-end\"><span>content-end</span><span>2</span></div>\n  <div class=\"grid content-center\"><span>content-center</span><span>2</span></div>\n  <div class=\"grid content-between\"><span>content-between</span><span>2</span></div>\n  <div class=\"grid content-around\"><span>content-around</span><span>2</span></div>\n  <div class=\"grid content-evenly\"><span>content-evenly</span><span>2</span></div>\n  <div class=\"grid content-stretch\"><span>content-stretch</span><span>2</span></div>\n  <div class=\"grid content-baseline\"><span>content-baseline</span><span>2</span></div>\n  <div class=\"grid content-center-safe\"><span>content-center-safe</span><span>2</span></div>\n  <div class=\"grid content-end-safe\"><span>content-end-safe</span><span>2</span></div>\n  </section>\n</div>",
+      "utilities": [
+        "content-around",
+        "content-baseline",
+        "content-between",
+        "content-center",
+        "content-center-safe",
+        "content-end",
+        "content-end-safe",
+        "content-evenly",
+        "content-normal",
+        "content-start",
+        "content-stretch",
+        "grid"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }\n.wind-demo div { height: 6rem; }\n.wind-demo span { background: #c2d9ed; }\n"
+    },
+    {
+      "id": "item-overrides",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section class=\"grid grid-cols-2 place-items-center-safe place-content-end-safe\"><div class=\"self-baseline-last\">Last<br>baseline</div><div class=\"self-auto\">Auto</div><div class=\"self-center-safe\">Center</div><div class=\"self-end-safe\">End</div></section>\n  <section class=\"grid grid-cols-2 place-items-baseline place-content-baseline\"><div class=\"place-self-auto\">Parent</div><div>Baseline</div></section>\n</div>",
+      "utilities": [
+        "grid",
+        "grid-cols-2",
+        "place-content-baseline",
+        "place-content-end-safe",
+        "place-items-baseline",
+        "place-items-center-safe",
+        "place-self-auto",
+        "self-auto",
+        "self-baseline-last",
+        "self-center-safe",
+        "self-end-safe"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { min-height: 7rem; border: 1px dashed #7592aa; }\n"
     }
   ]
 }

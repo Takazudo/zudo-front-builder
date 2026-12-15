@@ -158,6 +158,7 @@ pub(crate) fn configuration_diagnostic(
         message: format!("{key_path}: {message}"),
         suggested_spelling: None,
         rejection_id: Some(rejection_id),
+        collision: None,
     }
 }
 
@@ -313,6 +314,8 @@ fn diagnostic_code_rank(code: DiagnosticCode) -> u8 {
         DiagnosticCode::Zw014 => 14,
         DiagnosticCode::Zw015 => 15,
         DiagnosticCode::Zw016 => 16,
+        DiagnosticCode::Zw017 => 17,
+        DiagnosticCode::Zw018 => 18,
     }
 }
 
@@ -343,6 +346,8 @@ mod tests {
             DiagnosticCode::Zw014,
             DiagnosticCode::Zw015,
             DiagnosticCode::Zw016,
+            DiagnosticCode::Zw017,
+            DiagnosticCode::Zw018,
         ];
         let ranks = codes.map(super::diagnostic_code_rank);
         let unique = ranks

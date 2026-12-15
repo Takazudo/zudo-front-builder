@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "family": "container",
+  "lookup": [
+    {
+      "entry": "v1.container",
+      "candidate": "container",
+      "example": "fluid"
+    },
+    {
+      "entry": "v1.containment",
+      "candidate": "@container",
+      "example": "named-query"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Use container for a page width and @container to make a component measurable by CSS container queries.",
+      "setup": "Without breakpoints, container sets width to 100%. Each wind.breakpoints entry adds a max-width at its minimum viewport width. Centering and padding are separate choices.",
+      "customValues": "@container sets inline-size containment. Append /card to name it, use @container-size for both axes or @container-normal to restore normal containment. Write queries in authored CSS. A size container needs a height when its content would otherwise determine that dimension.",
+      "examples": [
+        {
+          "id": "fluid",
+          "title": "Fill the available width",
+          "description": "Resize the preview. With an empty breakpoint map the bar follows its parent at every width."
+        },
+        {
+          "id": "limits",
+          "title": "Limit a centered section",
+          "description": "The bar stops growing at 768px and expands to 1024px at the next breakpoint. mx-auto centers the section and px-4 adds horizontal padding."
+        },
+        {
+          "id": "named-query",
+          "title": "Measure a component",
+          "description": "The named card turns blue when it reaches 240px wide. Only that card answers the authored query. Compare the other three container types in the CSS panel."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "ページの幅は container で指定します。コンポーネントの寸法を CSS の container query で参照するときは @container を使います。",
+      "setup": "設定がないと container は幅を 100% にします。wind.breakpoints の最小幅に達するたびに、その幅が max-width になります。中央寄せと余白は別に指定します。",
+      "customValues": "@container はインライン方向の寸法を参照できるようにします。/card で名前を付け、両軸には @container-size、解除には @container-normal を使います。条件は自作 CSS に書きます。両軸を対象にする場合は、内容に依存していた高さも指定してください。",
+      "examples": [
+        {
+          "id": "fluid",
+          "title": "利用できる幅を使い切る",
+          "description": "プレビューの幅を変えてください。breakpoint が空なので常に親要素の幅に合わせて伸び縮みします。"
+        },
+        {
+          "id": "limits",
+          "title": "中央に置く領域の幅を制限する",
+          "description": "幅は 768px でいったん止まり、次の breakpoint で 1024px まで広がります。mx-auto で中央に寄せ、px-4 で左右に余白を加えます。"
+        },
+        {
+          "id": "named-query",
+          "title": "コンポーネントの幅を測る",
+          "description": "card という名前の領域だけが自作 CSS の条件に一致し、幅が 240px に達すると青くなります。他の 3 種類は CSS パネルで比較できます。"
+        }
+      ]
+    }
+  }
+}

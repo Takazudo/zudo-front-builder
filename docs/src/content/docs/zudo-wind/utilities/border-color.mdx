@@ -18,6 +18,10 @@ Color every border, an axis, or an individual physical edge.
 | `border-l-ink` | `border-left-color: var(--zw-color-ink);` |
 | `border-r-accent` | `border-right-color: var(--zw-color-accent);` |
 | `border-t-focus` | `border-top-color: var(--zw-color-focus);` |
+| `border-s-brand` | `border-inline-start-color: var(--zw-color-brand);` |
+| `border-e-brand/50` | `border-inline-end-color: color-mix(in oklab, var(--zw-color-brand) 50%, transparent);` |
+| `border-bs-[#db2777]` | `border-block-start-color: #db2777;` |
+| `border-be-current` | `border-block-end-color: currentColor;` |
 
 <Details title={"Example setup"}>
 
@@ -140,9 +144,62 @@ The edge utilities change only the named physical side; border-4 supplies a visi
 
 </Details>
 
+### Mark the reading edge
+
+The brand color follows inline start. Compare the 50% mix at inline end and a custom color at block start. The border-4 utility supplies the visible border.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection dir=\"ltr\"\u003e\u003cdiv class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\"\u003eLTR\u003c/div\u003e\u003c/section\u003e\n  \u003csection dir=\"rtl\"\u003e\u003cdiv class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\"\u003eRTL\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"wind-demo-vertical\"\u003e\u003cdiv class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\"\u003eVertical\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-brand: #2563eb;\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  display: flex;\n  background: #f7f9fc;\n  padding: .5rem;\n  margin: .5rem;\n}\n\n.wind-demo-vertical {\n  writing-mode: vertical-rl;\n  height: 9rem;\n}\n\n.wind-demo div {\n  min-inline-size: 4rem;\n}\n.border-4 {\n  border-top-width: 4px;\n  border-top-style: solid;\n  border-right-width: 4px;\n  border-right-style: solid;\n  border-bottom-width: 4px;\n  border-bottom-style: solid;\n  border-left-width: 4px;\n  border-left-style: solid;\n}\n.border-be-current {\n  border-block-end-color: currentColor;\n}\n.border-bs-\\[\\#db2777\\] {\n  border-block-start-color: #db2777;\n}\n.border-e-brand\\/50 {\n  border-inline-end-color: color-mix(in oklab, var(--zw-color-brand) 50%, transparent);\n}\n.border-s-brand {\n  border-inline-start-color: var(--zw-color-brand);\n}\n"} title={"Mark the reading edge"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true,
+      "wind-demo-vertical": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "border-4",
+        "border-be-current",
+        "border-bs-[#db2777]",
+        "border-e-brand/50",
+        "border-s-brand"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }
+.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }
+.wind-demo div { min-inline-size: 4rem; }
+```
+
+</Details>
+
 ## Custom and named values
 
-Named colors such as border-ink must be configured in tokens.colors; there is no default palette. border-current and border-transparent are supported keywords. A color slash modifier accepts an integer from 0 through 100, such as border-x-accent/85. Bracket values accept validated CSS colors. The border, border-x, border-y, and edge forms select physical sides; combine them with a border-width utility to make the color visible. Width and color share class roots, so numeric suffixes mean width while configured color names mean color.
+Named colors such as border-ink must be configured in tokens.colors; there is no default palette. border-current and border-transparent are supported keywords. A color slash modifier accepts an integer from 0 through 100, such as border-x-accent/85. Bracket values accept validated CSS colors. The border, border-x, border-y, and edge forms select physical sides; combine them with a border-width utility to make the color visible. Width and color share class roots, so numeric suffixes mean width while configured color names mean color. The s and e suffixes follow inline start and end. The bs and be suffixes follow block start and end, including vertical writing.
 
 **Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
 
@@ -293,6 +350,111 @@ Named colors such as border-ink must be configured in tokens.colors; there is no
 | --- | --- |
 | `border-b-[red]/40` | `border-bottom-color: color-mix(in oklab, red 40%, transparent)` |
 
+## border-be
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border.color.be` |
+| Class pattern | `border-be-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"border-block-end-color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `2` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `border-color` (`25`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-block-end-color` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"current"` | `"currentColor"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-block-end-color` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-be-[red]/40` | `border-block-end-color: color-mix(in oklab, red 40%, transparent)` |
+
+## border-bs
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border.color.bs` |
+| Class pattern | `border-bs-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"border-block-start-color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `2` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `border-color` (`25`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-block-start-color` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"current"` | `"currentColor"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-block-start-color` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-bs-[red]/40` | `border-block-start-color: color-mix(in oklab, red 40%, transparent)` |
+
+## border-e
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border.color.e` |
+| Class pattern | `border-e-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"border-inline-end-color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `2` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `border-color` (`25`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-inline-end-color` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"current"` | `"currentColor"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-inline-end-color` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-e-[red]/40` | `border-inline-end-color: color-mix(in oklab, red 40%, transparent)` |
+
 ## border-l
 
 | Field | Value |
@@ -362,6 +524,41 @@ Named colors such as border-ink must be configured in tokens.colors; there is no
 | Example class | Expected declarations |
 | --- | --- |
 | `border-r-[red]/40` | `border-right-color: color-mix(in oklab, red 40%, transparent)` |
+
+## border-s
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border.color.s` |
+| Class pattern | `border-s-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"border-inline-start-color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| Accepted values | `2` |
+| Token categories | `colors` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `border-color` (`25`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-inline-start-color` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"current"` | `"currentColor"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-inline-start-color` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-s-[red]/40` | `border-inline-start-color: color-mix(in oklab, red 40%, transparent)` |
 
 ## border-t
 

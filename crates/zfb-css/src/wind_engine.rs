@@ -84,6 +84,9 @@ impl CssEngine for WindEngine {
                 .map(|diagnostic| {
                     let origin = diagnostic_origin(diagnostic.origin.as_deref());
                     CssDiagnostic {
+                        collision: diagnostic.collision.as_deref().map(|detail| {
+                            Box::new(serde_json::to_value(detail).expect("serializable collision"))
+                        }),
                         severity: if diagnostic.severity == Severity::Error {
                             CssDiagnosticSeverity::Error
                         } else {

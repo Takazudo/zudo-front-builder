@@ -1,0 +1,40 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo section {
+  display: flex;
+  margin-bottom: 1rem;
+}
+
+.wind-demo div {
+  width: 7rem;
+}
+
+.wind-demo span {
+  display: block;
+  position: relative;
+  z-index: 2;
+  width: 9rem;
+  background: #c2d9ed;
+}
+
+.wind-demo aside {
+  position: relative;
+  z-index: 1;
+  background: #efdfb8;
+  padding-inline: 2rem;
+}
+.isolate {
+  isolation: isolate;
+}
+.isolation-auto {
+  isolation: auto;
+}
