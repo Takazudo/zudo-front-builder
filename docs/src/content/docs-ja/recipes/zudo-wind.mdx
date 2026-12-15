@@ -9,12 +9,12 @@ category: Recipes
 
 ユーティリティクラス、プロジェクトのトークン、生成された CSS を見比べます。
 
-[サンプルのソース](https://github.com/Takazudo/zfb-example-zudo-wind/tree/020b7044dc1afe136b13518d1d2bb792ecb8177d) には目次と日本語のレッスン 10 件が含まれます。Node.js 24 を使ってローカルで起動します。`@takazudo/zfb` と `@takazudo/zfb-runtime` はどちらも `9.0.3` に固定されています。README の動作確認環境は pnpm 11.19.0 です。
+[サンプルのソース](https://github.com/Takazudo/zfb-example-zudo-wind/tree/e2315995709e668a1a250376674138fb29913914) には目次と日本語のレッスン 13 件が含まれます。公開サイトは上のデモで、レッスンは `/01/` から `/13/` です。Node.js 26.15.0 を使ってローカルで起動します。`@takazudo/zfb` と `@takazudo/zfb-runtime` はどちらも `9.1.0` に固定されています。公開時の環境は pnpm 12.29.0 です。
 
 ```sh
 git clone https://github.com/Takazudo/zfb-example-zudo-wind.git
 cd zfb-example-zudo-wind
-git checkout 020b7044dc1afe136b13518d1d2bb792ecb8177d
+git checkout e2315995709e668a1a250376674138fb29913914
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -27,6 +27,7 @@ pnpm dev
 2. `/02/` で色、`/03/` で余白、`/04/` で文字組みを確認します。`spacingUnit` を `0.25rem` から `0.5rem` に変えて dev を再起動します。ルートの文字サイズが 16px なら `gap-3` は 12px から 24px に倍増し、名前で指定した `gutter` は 24px のままです。テスト前に設定を戻します。
 3. `/05/` で折り返し、`/06/` でカードの配置を確認します。`/07/` でホバーとキーボードフォーカスを比較し、`/08/` でダークモードの適用範囲を調べます。
 4. `/09/` では別の設定でコンパイルした色と角丸を比較します。`/10/` ではソースや safelist の候補が CSS になる過程を追い、未定義トークンの診断を確認します。[コンパイラの概要](../zudo-wind/overview.mdx) も参照してください。
+5. `/11/` は長い案内を三行でたたみます（`line-clamp`）。`/12/` は影とフォーカスリングを重ねます（`ring`、shadow、offset）。`/13/` では画面の幅と親の幅は別ものです。container の幅制限と named container query を見比べます。
 
 Ctrl+C で dev を終了し、静的ビルドをローカルで確認します。
 
