@@ -16,6 +16,7 @@ export const EXPECTED_ISLANDS = Object.freeze([
   { route: "docs/playground/compile", marker: "CompilePlayground" },
   { route: "docs/playground/parse", marker: "ParsePlayground" },
   { route: "docs/playground/highlight", marker: "HighlightPlayground" },
+  { route: "docs/playground/wind", marker: "HtmlPreviewWrapperInner" },
   ...WIND_REFERENCE_FAMILIES.map(({ id }) => ({
     route: `docs/zudo-wind/utilities/${id}`,
     marker: "HtmlPreviewWrapperInner",

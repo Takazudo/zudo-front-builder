@@ -200,7 +200,7 @@ describe("documentation navigation contracts", () => {
         node("zudo-wind/compatibility", [node("zudo-wind/compatibility/nested")]),
         node("zudo-wind/coming-from-tailwind"),
       ]),
-      node("playground", [node("playground/design-system")]),
+      node("playground", [node("playground/design-system"), node("playground/wind")]),
     ];
   }
   // The same scope definition and forest docs/src/navigation-chrome.tsx feeds
@@ -286,6 +286,7 @@ describe("documentation navigation contracts", () => {
     expect(occurrences.get(navigation.parents[designSystem[0][0]]).slug).toBe("zudo-wind");
     expect(nativeWindTree()[2].children.map((child) => child.slug)).toEqual([
       "playground/design-system",
+      "playground/wind",
     ]);
   });
   it("starts each configured view at its linked root and broadens to its real editorial parent", () => {
@@ -339,7 +340,7 @@ describe("documentation navigation contracts", () => {
       expect(actual).toEqual(broadens);
       if (actual.length) expect(actual.at(-1)).toBe("zudo-wind");
     }
-    // Coming from Tailwind keeps Wind scope without joining its four entries.
+    // Coming from Tailwind keeps Wind scope without joining its entry cards.
     expect(WIND_ENTRY_SLUGS).not.toContain("zudo-wind/coming-from-tailwind");
     // One editorial context: stored scope survives cross-branch Wind navigation.
     expect(ids.size).toBe(1);

@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { renderGuidePreviews } from "../generate-wind-guide-previews.mjs";
+import {
+  WIND_PLAYGROUND_PAGES,
+  generateGuidePreviews,
+  renderGuidePreviews,
+} from "../generate-wind-guide-previews.mjs";
 
 const example = { id: "sample", kind: "positive", scaffoldCss: ".wind-demo { color: red; }" };
 const asset = {
@@ -38,6 +42,17 @@ test("diagnostic examples are textual and never runnable", () => {
   assert.match(rendered, /ZW005 \(error\)/);
   assert.ok(!rendered.includes("<HtmlPreview"));
   assert.ok(!rendered.includes("<WindPreviewEnhancer"));
+});
+
+test("the wind playground reuses preview generation without joining the guide inventory", () => {
+  assert.deepEqual(
+    [...WIND_PLAYGROUND_PAGES],
+    ["docs/src/content/docs/playground/wind.mdx", "docs/src/content/docs-ja/playground/wind.mdx"],
+  );
+  assert.throws(
+    () => generateGuidePreviews(["docs/src/content/docs/playground/design-system.mdx"], true),
+    /Expected a wind preview path/,
+  );
 });
 
 test("missing records and malformed markers fail closed", () => {

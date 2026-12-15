@@ -17,12 +17,14 @@ const playgroundPagePaths = [
   "../../../content/docs/playground/compile.mdx",
   "../../../content/docs/playground/parse.mdx",
   "../../../content/docs/playground/highlight.mdx",
+  "../../../content/docs/playground/wind.mdx",
   "../../../content/docs-ja/playground/index.mdx",
   "../../../content/docs-ja/playground/design-system.mdx",
   "../../../content/docs-ja/playground/render.mdx",
   "../../../content/docs-ja/playground/compile.mdx",
   "../../../content/docs-ja/playground/parse.mdx",
   "../../../content/docs-ja/playground/highlight.mdx",
+  "../../../content/docs-ja/playground/wind.mdx",
 ] as const;
 
 function readFrontmatter(path: string): string {
@@ -73,6 +75,7 @@ describe("playground page layout", () => {
       children: [
         { label: "Index", path: "/docs/playground" },
         { label: "Design system", path: "/docs/playground/design-system" },
+        { label: "Wind", path: "/docs/playground/wind" },
         { label: "renderHtml", path: "/docs/playground/render" },
         { label: "compile", path: "/docs/playground/compile" },
         { label: "parseToAst", path: "/docs/playground/parse" },
