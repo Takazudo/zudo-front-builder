@@ -26,6 +26,15 @@ export const WIND_GUIDE_PAGES = Object.freeze([
   "coming-from-tailwind",
 ]);
 
+/** Playground pages reuse guide preview generation without joining the guide inventory. */
+export const WIND_PLAYGROUND_PAGES = Object.freeze([
+  "docs/src/content/docs/playground/wind.mdx",
+  "docs/src/content/docs-ja/playground/wind.mdx",
+]);
+
+const PREVIEW_PAGE =
+  /^docs\/src\/content\/docs(?:-ja)?\/(?:zudo-wind\/[a-z0-9-]+\.mdx|playground\/wind\.mdx)$/;
+
 /** Guide prose stays authored; only marked source/preview blocks are generated. */
 export function renderGuidePreviews(source, locale, context) {
   if (!["en", "ja"].includes(locale)) throw new Error("Unsupported guide locale");
@@ -85,8 +94,7 @@ export function generateGuidePreviews(files, check = false, root = REPO_ROOT) {
   const context = loadPreviewContext(root, loadRecords(root));
   for (const file of files) {
     const path = resolve(root, file);
-    if (!/^docs\/src\/content\/docs(?:-ja)?\/zudo-wind\/[a-z0-9-]+\.mdx$/.test(file))
-      throw new Error(`Expected a wind guide path: ${file}`);
+    if (!PREVIEW_PAGE.test(file)) throw new Error(`Expected a wind preview path: ${file}`);
     const source = readFileSync(path, "utf8");
     const rendered = renderGuidePreviews(source, file.includes("/docs-ja/") ? "ja" : "en", context);
     if (check && source !== rendered) throw new Error(`Stale guide previews: ${file}`);
@@ -98,12 +106,8 @@ if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.ur
   const args = process.argv.slice(2);
   const check = args.includes("--check");
   const files = args.filter((arg) => arg !== "--check");
-  generateGuidePreviews(
-    files.length
-      ? files
-      : ["docs", "docs-ja"].flatMap((locale) =>
-          WIND_GUIDE_PAGES.map((guide) => `docs/src/content/${locale}/zudo-wind/${guide}.mdx`),
-        ),
-    check,
+  const guideFiles = ["docs", "docs-ja"].flatMap((locale) =>
+    WIND_GUIDE_PAGES.map((guide) => `docs/src/content/${locale}/zudo-wind/${guide}.mdx`),
   );
+  generateGuidePreviews(files.length ? files : [...guideFiles, ...WIND_PLAYGROUND_PAGES], check);
 }

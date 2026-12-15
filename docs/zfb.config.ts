@@ -196,6 +196,7 @@ zfb にも独自の規約はあります。ルートはファイルから決ま�
         children: [
           { label: "Index", path: "/docs/playground" },
           { label: "Design system", path: "/docs/playground/design-system" },
+          { label: "Wind", path: "/docs/playground/wind" },
           { label: "renderHtml", path: "/docs/playground/render" },
           { label: "compile", path: "/docs/playground/compile" },
           { label: "parseToAst", path: "/docs/playground/parse" },
@@ -243,6 +244,8 @@ zfb にも独自の規約はあります。ルートはファイルから決ま�
           // Preview samples compile against their own embedded Wind configs.
           "src/content/docs/zudo-wind/**",
           "src/content/docs-ja/zudo-wind/**",
+          "src/content/docs/playground/wind.mdx",
+          "src/content/docs-ja/playground/wind.mdx",
           // Generated starter code for the visitor's own design system.
           "src/components/playground/design-workshop/model.js",
         ],

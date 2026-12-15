@@ -1,0 +1,290 @@
+---
+title: Wind playground
+description: Resize three compiled zudo-wind examples. Preview width, sample state, and viewport presets are the only controls.
+sidebar_position: 5
+wide: true
+hide_sidebar: true
+hide_toc: true
+---
+
+These three examples were compiled before this page was built. The controls are the preview width, the state already in each sample, and the viewport presets Mobile, Tablet, and Full. Drag the preview edge for a width the presets do not list, including a width narrower than Mobile. When the page is narrower than a preset, the preview stops at the page width and the sample follows that used width. Tablet on a narrow page does not reach 768px. The browser width stays where you left it. You cannot type a new class or recompile.
+
+The HTML in each preview is the committed record under `docs/wind-examples/`. The configuration disclosure is that record merged with `docs/wind-examples/base-config.json`. The CSS panel is the committed stylesheet in `docs/public/wind-examples/`, emitted by the workspace compiler pinned in `docs/wind-examples/compiler.json` (version `0.0.0`, source closure `5abd42de5a9602b6fe1bcf2d83159a405eb620076aa2f79747b64d29f08b6dfa`). This site is built with the packages in `docs/package.json` (`@takazudo/zfb` and `@takazudo/zfb-runtime` at `9.0.1`). That published package did not emit these stylesheets. npm `latest` is a separate channel.
+
+Each preview is an isolated frame. It does not load this site's stylesheet, and its colors do not follow the light or dark theme of the page around it.
+
+Class behavior stays on the utility pages. This page does not repeat those tables.
+
+## Line clamp
+
+Record `line-clamp/summary`. Below a preview width of 768px the first paragraph keeps two lines. At 768px and above, `md:line-clamp-none` shows the rest. The second paragraph stays at three lines at every width. See [line-clamp](../zudo-wind/utilities/line-clamp.mdx).
+
+{/* wind-preview: line-clamp/summary "Two lines, then the rest" */}
+
+<WindPreviewEnhancer />
+
+<HtmlPreview html={"<div class=\"wind-demo\">\n  <p class=\"line-clamp-2 md:line-clamp-none\">The coastal path winds through pine trees before reaching a sheltered cove. Follow the blue markers over the hill for a view of the lighthouse.</p>\n  <p lang=\"ja\" class=\"line-clamp-[3]\">松林の中を抜けると、波の穏やかな入り江に出ます。青い道標をたどって丘を越えると、海に突き出た岬の先に白い灯台が見えてきます。</p>\n</div>\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo p {\n  max-width: 16rem;\n  background: #edf5fb;\n}\n.line-clamp-2 {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 2;\n}\n.line-clamp-\\[3\\] {\n  overflow: hidden;\n  display: -webkit-box;\n  -webkit-box-orient: vertical;\n  -webkit-line-clamp: 3;\n}\n@media (min-width: 768px) {\n  .md\\:line-clamp-none {\n    overflow: visible;\n    display: block;\n    -webkit-box-orient: horizontal;\n    -webkit-line-clamp: unset;\n  }\n}\n"} title={"Two lines, then the rest"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {
+      "md": {
+        "minWidthPx": 768
+      }
+    },
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "line-clamp-2",
+        "line-clamp-[3]",
+        "md:line-clamp-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo p { max-width: 16rem; background: #edf5fb; }
+```
+
+</Details>
+
+{/* wind-preview:end */}
+
+## Focus ring
+
+Record `ring/focus-halo`. Tab to Save: focus adds a 2px ring and a 2px offset around the resting shadow. Tab to Cancel: focus clears the ring and the offset. The colors and the shadow come from the `brand`, `paper`, and `card` tokens in this record. See [ring](../zudo-wind/utilities/ring.mdx).
+
+{/* wind-preview: ring/focus-halo "Focus changes the ring" */}
+
+<WindPreviewEnhancer />
+
+<HtmlPreview html={"<div class=\"wind-demo-row\"><button type=\"button\" class=\"shadow-card ring-brand/75 focus:ring-2 focus:ring-offset-2 ring-offset-paper\">Save</button><button type=\"button\" class=\"ring-4 ring-brand ring-offset-1 ring-offset-current focus:ring-0 focus:ring-offset-0\">Cancel</button></div>\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-brand: #2563eb;\n    --zw-color-paper: #fff;\n    --zw-shadow-card: 0 5px 10px #0f172a33;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-elevation {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-inset-ring-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-inset {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-color {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-width {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-width {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n.wind-demo-row button {\n  border: 0;\n}\n.shadow-card {\n  box-shadow: var(--zw-shadow-card);\n  --zw-elevation: var(--zw-shadow-card);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.ring-4 {\n  --zw-ring-width: 4px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.ring-offset-1 {\n  --zw-ring-offset-width: 1px;\n  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);\n}\n.ring-brand {\n  --zw-ring-color: var(--zw-color-brand);\n}\n.ring-brand\\/75 {\n  --zw-ring-color: color-mix(in oklab, var(--zw-color-brand) 75%, transparent);\n}\n.ring-offset-paper {\n  --zw-ring-offset-color: var(--zw-color-paper);\n}\n.ring-offset-current {\n  --zw-ring-offset-color: currentColor;\n}\n.focus\\:ring-0:focus {\n  --zw-ring-width: 0px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.focus\\:ring-2:focus {\n  --zw-ring-width: 2px;\n  --zw-ring-layer: var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.focus\\:ring-offset-0:focus {\n  --zw-ring-offset-width: 0px;\n  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);\n}\n.focus\\:ring-offset-2:focus {\n  --zw-ring-offset-width: 2px;\n  --zw-ring-offset-layer: var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff);\n}\n"} title={"Focus changes the ring"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb",
+        "paper": "#fff"
+      },
+      "shadows": {
+        "card": "0 5px 10px #0f172a33"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "shadow-card",
+        "ring-brand/75",
+        "focus:ring-2",
+        "focus:ring-offset-2",
+        "ring-offset-paper",
+        "ring-4",
+        "ring-brand",
+        "ring-offset-1",
+        "ring-offset-current",
+        "focus:ring-0",
+        "focus:ring-offset-0"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+.wind-demo-row button { border: 0; }
+```
+
+</Details>
+
+{/* wind-preview:end */}
+
+## Container width
+
+Three records from `container`. Fluid follows the preview width. Limits stop at the record's 768px and 1024px breakpoints. The named query measures the card container, not the browser viewport: keep the browser width still and change only the preview width. The authored scaffold paints the card label when that container is at least 240px wide. Mobile is 320px, so every preset is already on the blue side of that line. Drag the preview edge below 240px to see the gray label. See [container](../zudo-wind/utilities/container.mdx).
+
+### Fluid
+
+{/* wind-preview: container/fluid "The bar follows the preview" */}
+
+<WindPreviewEnhancer />
+
+<HtmlPreview html={"<div class=\"wind-demo-bar container\">100%</div>\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-bar {\n  box-sizing: border-box;\n  font: 15px / 3 system-ui, sans-serif;\n  color: #142e49;\n  background: #cde6ff;\n  text-align: center;\n}\n.container {\n  width: 100%;\n}\n"} title={"The bar follows the preview"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-bar": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "container"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-bar { box-sizing: border-box; font: 15px/3 system-ui, sans-serif; color: #142e49; background: #cde6ff; text-align: center; }
+```
+
+</Details>
+
+{/* wind-preview:end */}
+
+### Limits
+
+{/* wind-preview: container/limits "Stop at 768px, then 1024px" */}
+
+<WindPreviewEnhancer />
+
+<HtmlPreview html={"<div class=\"wind-demo-bar container mx-auto px-4\">768 / 1024</div>\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-bar {\n  box-sizing: border-box;\n  font: 15px / 3 system-ui, sans-serif;\n  color: #142e49;\n  background: #cde6ff;\n  text-align: center;\n}\n.container {\n  width: 100%;\n}\n@media (min-width: 768px) {\n  .container {\n    max-width: 768px;\n  }\n}\n@media (min-width: 1024px) {\n  .container {\n    max-width: 1024px;\n  }\n}\n.px-4 {\n  padding-left: 1rem;\n  padding-right: 1rem;\n}\n.mx-auto {\n  margin-left: auto;\n  margin-right: auto;\n}\n"} title={"Stop at 768px, then 1024px"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {
+      "md": {
+        "minWidthPx": 768
+      },
+      "lg": {
+        "minWidthPx": 1024
+      }
+    },
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-bar": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "container",
+        "mx-auto",
+        "px-4"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-bar { box-sizing: border-box; font: 15px/3 system-ui, sans-serif; color: #142e49; background: #cde6ff; text-align: center; }
+```
+
+</Details>
+
+{/* wind-preview:end */}
+
+### Named query
+
+{/* wind-preview: container/named-query "The card container measures itself" */}
+
+<WindPreviewEnhancer />
+
+<HtmlPreview html={"<div class=\"wind-demo-types\"><div class=\"@container/card\"><span>card</span></div><div class=\"@container\"><span>inline-size</span></div><div class=\"@container-size\"><span>size</span></div><div class=\"@container-normal\"><span>normal</span></div></div>\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-types {\n  font: 15px / 3 system-ui, sans-serif;\n}\n\n.wind-demo-types > div {\n  height: 3rem;\n  margin-bottom: .3rem;\n}\n\n.wind-demo-types span {\n  display: block;\n  text-align: center;\n  background: #e2e8f0;\n  color: #172d45;\n}\n\n@container card (width >= 240px) {\n  .wind-demo-types span {\n    background: #1e40af;\n    color: #fff;\n  }\n}\n.\\@container\\/card {\n  container-type: inline-size;\n  container-name: card;\n}\n.\\@container {\n  container-type: inline-size;\n}\n.\\@container-normal {\n  container-type: normal;\n}\n.\\@container-size {\n  container-type: size;\n}\n"} title={"The card container measures itself"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-types": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "@container/card",
+        "@container",
+        "@container-size",
+        "@container-normal"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-types { font: 15px/3 system-ui, sans-serif; }
+.wind-demo-types > div { height: 3rem; margin-bottom: 0.3rem; }
+.wind-demo-types span { display: block; text-align: center; background: #e2e8f0; color: #172d45; }
+@container card (min-width: 240px) { .wind-demo-types span { background: #1e40af; color: white; } }
+```
+
+</Details>
+
+{/* wind-preview:end */}

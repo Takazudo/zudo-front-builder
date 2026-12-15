@@ -9,12 +9,12 @@ category: Recipes
 
 Compare utility classes, project tokens and the CSS that the compiler emits.
 
-The [example source](https://github.com/Takazudo/zfb-example-zudo-wind/tree/020b7044dc1afe136b13518d1d2bb792ecb8177d) includes an index and ten lessons in Japanese. Run it locally with Node.js 24. Both `@takazudo/zfb` and `@takazudo/zfb-runtime` are pinned to `9.0.3`. The README records pnpm 11.19.0 as tested.
+The [example source](https://github.com/Takazudo/zfb-example-zudo-wind/tree/e2315995709e668a1a250376674138fb29913914) includes an index and thirteen lessons in Japanese. The published site is the live demo above, with lessons at `/01/` through `/13/`. Run it locally with Node.js 26.15.0. Both `@takazudo/zfb` and `@takazudo/zfb-runtime` are pinned to `9.1.0`. The published environment uses pnpm 12.29.0.
 
 ```sh
 git clone https://github.com/Takazudo/zfb-example-zudo-wind.git
 cd zfb-example-zudo-wind
-git checkout 020b7044dc1afe136b13518d1d2bb792ecb8177d
+git checkout e2315995709e668a1a250376674138fb29913914
 pnpm install --frozen-lockfile
 pnpm dev
 ```
@@ -27,6 +27,7 @@ Open the printed URL and choose a lesson.
 2. Explore colors on `/02/`, spacing on `/03/` and typography on `/04/`. Change `spacingUnit` from `0.25rem` to `0.5rem` and restart dev. At a 16px root size, `gap-3` doubles from 12px to 24px while the named `gutter` stays at 24px. Restore the setting before testing.
 3. Try wrapping on `/05/`, inspect the cards on `/06/`, compare hover with keyboard focus on `/07/`, then check which elements inherit dark mode on `/08/`.
 4. Compare the alternate compiled colors and radii on `/09/`. On `/10/`, trace a candidate from source or the safelist to generated CSS and inspect the missing-token diagnostic. See the [compiler overview](../zudo-wind/overview.mdx).
+5. On `/11/`, a long notice stops at three lines (`line-clamp`). On `/12/`, a shadow and a focus ring sit together (`ring`, shadow, and offset). On `/13/`, the viewport width and the parent width are separate: a container width limit versus a named container query.
 
 Stop dev with Ctrl+C, then check the static build locally.
 

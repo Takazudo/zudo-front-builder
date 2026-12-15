@@ -128,8 +128,9 @@ record reference and localized title:
 
 After the manager commits genuine assets, run
 `node docs/scripts/generate-wind-guide-previews.mjs` with the owned guide paths.
-Without paths it updates all ten guides in both locales; `--check` rejects stale
-blocks. The generated native HtmlPreview receives the verified record HTML and
+Without paths it updates all ten guides in both locales and the Wind playground
+pages; `--check` rejects stale blocks. The playground pages reuse utility
+records and stay outside the ten-guide inventory. The generated native HtmlPreview receives the verified record HTML and
 CSS, localized controls, and optional fragment base. It also shows the merged
 configuration and authored scaffold in disclosures. Diagnostic records render
 source and expected codes instead of an iframe. Do not hand-edit generated blocks

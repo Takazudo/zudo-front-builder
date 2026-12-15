@@ -256,6 +256,7 @@ export const WIND_ENTRY_SLUGS = [
   "zudo-wind/utilities",
   "zudo-wind/compatibility",
   "playground/design-system",
+  "playground/wind",
 ];
 
 export const COMPATIBILITY_BUCKETS = [
