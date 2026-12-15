@@ -71,6 +71,26 @@
       "entry": "v1.not-sr-only",
       "candidate": "not-sr-only",
       "example": "screen-reader-visibility"
+    },
+    {
+      "entry": "v1.align-sub",
+      "candidate": "align-sub",
+      "example": "inline-labels"
+    },
+    {
+      "entry": "v1.align-super",
+      "candidate": "align-super",
+      "example": "inline-labels"
+    },
+    {
+      "entry": "v1.align-text-top",
+      "candidate": "align-text-top",
+      "example": "inline-labels"
+    },
+    {
+      "entry": "v1.align-text-bottom",
+      "candidate": "align-text-bottom",
+      "example": "inline-labels"
     }
   ],
   "locales": {
@@ -103,6 +123,11 @@
           "id": "screen-reader-visibility",
           "title": "Screen reader visibility",
           "description": "screen-reader-visibility uses exact supported Wind utility classes."
+        },
+        {
+          "id": "inline-labels",
+          "title": "Shift inline annotations",
+          "description": "Compare subscript and superscript with alignment to the top or bottom of the surrounding font."
         }
       ]
     },
@@ -135,6 +160,11 @@
           "id": "screen-reader-visibility",
           "title": "スクリーンリーダーと表示",
           "description": "screen-reader-visibility は対応済みの Wind ユーティリティクラスを使います。"
+        },
+        {
+          "id": "inline-labels",
+          "title": "行内の注記の高さを変える",
+          "description": "下付きと上付きの文字を、周囲の文字の上端や下端にそろえた注記と比べます。"
         }
       ]
     }

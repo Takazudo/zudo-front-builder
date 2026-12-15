@@ -1,0 +1,30 @@
+{
+  "schemaVersion": 1,
+  "family": "scale",
+  "examples": [
+    {
+      "id": "axis-controls",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><button type=\"button\" class=\"scale-105 hover:scale-125 focus:scale-125\">105%</button><button type=\"button\" class=\"scale-x-95 scale-y-95 focus:scale-none\">95%</button><button type=\"button\" class=\"-scale-x-100\">→</button></div>",
+      "utilities": [
+        "scale-105",
+        "hover:scale-125",
+        "focus:scale-125",
+        "scale-x-95",
+        "scale-y-95",
+        "focus:scale-none",
+        "-scale-x-100"
+      ],
+      "authoredClasses": ["wind-demo-row"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }\n"
+    },
+    {
+      "id": "depth-and-ratio",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><button type=\"button\" class=\"wind-demo-depth scale-z-95 scale-3d\">Z × 0.95</button><button type=\"button\" class=\"scale-[1.25_0.5]\">1.25 × 0.5</button></div>",
+      "utilities": ["scale-z-95", "scale-3d", "scale-[1.25_0.5]"],
+      "authoredClasses": ["wind-demo-row", "wind-demo-depth"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }\n.wind-demo-row { perspective: 260px; }\n.wind-demo-depth { transform: rotateY(40deg) translateZ(20px); }\n"
+    }
+  ]
+}

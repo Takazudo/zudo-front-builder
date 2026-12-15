@@ -804,3 +804,67 @@ unchanged. Order numeric magnitude does not decide its cascade winner: the
 existing raw-candidate UTF-8 tie-break does. Migration vocabulary revision 6
 removes only implemented forms; order arbitrary, basis scale/token/arbitrary,
 SVG numeric/arbitrary and table-layout forms remain diagnostic gaps.
+
+## Spec 1 revision 15 · native utilities and overlapping interpretations
+
+This addendum supersedes earlier exclusions for the entries in the
+[revision 15 catalog](../crates/zudo-wind/catalog/zudo-wind-catalog.v1.json).
+The [delivery matrix](wind-435-delivery.json) binds named examples, required
+fixture configuration, rejection controls, emitted declarations, upstream CSS
+digests and focused tests. The catalog and compiler define accepted grammar.
+A registration or a sample does not establish browser equivalence.
+
+### Resolution and diagnostics
+
+After exact authored-class ownership, evaluate each full root and suffix against
+its own grammar. Validate signs and slash modifiers independently. Bracketed
+values belong to the immediately preceding root and require a valid CSS type.
+The same spelling can emit multiple catalog rules at their own cascade positions.
+For example, with colors.cover, bg-cover produces background-size and
+background-color. Only the color accepts /50. A state or breakpoint wraps each
+rule. When two functional namespaces compete, text selects colors before
+fontSizes and font selects fontFamilies before fontWeights. Other project
+token restrictions remain in force. Established physical x/y utilities retain
+their axes even under vertical writing modes.
+
+ZW017 reports simultaneous emission. ZW018 reports functional precedence.
+They remain warnings in strict builds and retain candidate, applied and ignored
+interpretations, rename advice and origin. Audit lists potential unused
+collisions separately. Its explicit warning threshold includes these warnings.
+Watch reports changed collisions and reports a removed collision again if it
+returns. Build warning JSON v1 has optional candidate and collision fields.
+Use transform-gpu as an unsupported-family R20 control. The old ring-2 example
+now resolves, and an unconfigured animate-spin needs a project token (ZW006).
+
+### CSS, tokens and ordering
+
+Revision 15 adds line clamping at rank 0 before display, native grid, layout,
+alignment, typography, backgrounds, scroll and interaction, logical edges,
+viewport dimensions, scale, transform origins, delay, rings, animations,
+gradients, filters, containment and masks. New ranks 49 through 59 supplement
+existing groups. Container width defaults precede explicit sizing. Gradients
+share the background cascade so bg-none can reset them. The scope key orders
+numeric scale and delay by digit count before raw spelling. Same-scope animation
+names, including none, share one catalog position. Sorting remains independent
+of extraction order.
+
+Each effect registers the custom properties that it reads, including unwritten
+axes. Registrations with the same name must agree on syntax, inheritance and
+initial value. The emitter writes each once. Universal syntax may omit the
+initial value for an empty fallback. Effect slots do not inherit. A reset
+targets its own stack. For example shadow-none removes project elevation while
+preserving focus rings. No additional reset or implicit theme is enabled.
+
+The tokens object accepts blurs, dropShadows and animations as named string
+maps. keyframes maps lowercase letter-prefixed names to nonempty step maps.
+Each step accepts from, to or percentages from 0% through 100%, including
+comma-separated selectors, and maps CSS properties to validated strings.
+Referenced project definitions emit once. Unconfigured animation names inside
+shorthands refer to external CSS. Dynamic shorthands retain configured frames
+because the names can resolve at runtime.
+
+Arbitrary URL functions remain prohibited. Bare mask-linear, mask-radial and
+mask-conic are unsupported. Explicit @container utilities set container-type
+and optionally container-name. No query variant syntax is added. The container
+utility emits width 100% and one max-width rule per configured minimum width,
+without centering, padding or default breakpoints.

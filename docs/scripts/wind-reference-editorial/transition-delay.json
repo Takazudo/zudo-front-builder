@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "family": "transition-delay",
+  "lookup": [
+    {
+      "entry": "v1.delay",
+      "candidate": "delay-150",
+      "example": "start-times"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Wait before starting a CSS transition, for example when revealing a toolbar.",
+      "setup": "Each button changes opacity over 300ms on hover or focus. The delay starts when the state changes.",
+      "customValues": "Use an unsigned integer for milliseconds or a bracketed CSS time such as delay-[0.4s]. Use delay-0 for an immediate start. A negative CSS time in brackets starts partway through the transition. The spelling -delay-75 is unsupported.",
+      "examples": [
+        {
+          "id": "start-times",
+          "title": "Compare start times",
+          "description": "Tab across the buttons. The first fades immediately, the second waits 150ms and the third waits 400ms. Reduced motion disables the transition."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "ツールバーの表示などで、状態が変わってから CSS transition を始めるまでの時間を決めます。",
+      "setup": "ボタンにカーソルを重ねるかフォーカスすると、待ち時間の後に 300ms かけて不透明度が変わります。",
+      "customValues": "整数はミリ秒として扱います。delay-[0.4s] のように単位を付けるときは角括弧で囲みます。delay-0 はすぐに開始します。角括弧内に負の時間を書くと途中から始まります。-delay-75 は使えません。",
+      "examples": [
+        {
+          "id": "start-times",
+          "title": "開始時刻を比べる",
+          "description": "Tab キーで移動すると、最初はすぐに、次は 150ms 後、最後は 400ms 後に変化が始まります。動きを減らす設定では即座に切り替わります。"
+        }
+      ]
+    }
+  }
+}

@@ -1,0 +1,237 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-mask-angle {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --zw-mask-bottom {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-conic {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-conic-active {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-mask-conic-angle {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0deg;
+}
+@property --zw-mask-conic-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-conic-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-conic-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-conic-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-mask-left {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-left-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-left-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-left-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-left-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-mask-linear {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-linear-active {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-mask-linear-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-linear-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-linear-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-linear-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-mask-radial {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-radial-active {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-mask-radial-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-radial-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-radial-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: center;
+}
+@property --zw-mask-radial-prelude {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-mask-radial-shape {
+  syntax: "*";
+  inherits: false;
+  initial-value: ellipse;
+}
+@property --zw-mask-radial-size {
+  syntax: "*";
+  inherits: false;
+  initial-value: farthest-corner;
+}
+@property --zw-mask-radial-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-radial-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-mask-right {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+@property --zw-mask-right-from-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: black;
+}
+@property --zw-mask-right-from-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-mask-right-to-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-mask-right-to-position {
+  syntax: "*";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-mask-top {
+  syntax: "*";
+  inherits: false;
+  initial-value: linear-gradient(#fff, #fff);
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+
+.wind-demo-chip {
+  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);
+}
+.mask-x-from-20\% {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: var(--zw-mask-left), var(--zw-mask-right), var(--zw-mask-bottom), var(--zw-mask-top);
+  --zw-mask-right: linear-gradient(to right, var(--zw-mask-right-from-color) var(--zw-mask-right-from-position), var(--zw-mask-right-to-color) var(--zw-mask-right-to-position));
+  --zw-mask-right-from-position: 20%;
+  --zw-mask-left: linear-gradient(to left, var(--zw-mask-left-from-color) var(--zw-mask-left-from-position), var(--zw-mask-left-to-color) var(--zw-mask-left-to-position));
+  --zw-mask-left-from-position: 20%;
+}
+.mask-linear-\[black\,transparent\] {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-linear: linear-gradient(black,transparent);
+}
+.mask-radial-\[black\,transparent\] {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-radial: radial-gradient(black,transparent);
+}
+.mask-conic-\[black\,transparent\] {
+  mask-image: var(--zw-mask-linear), var(--zw-mask-radial), var(--zw-mask-conic);
+  mask-composite: intersect;
+  --zw-mask-conic: conic-gradient(black,transparent);
+}
+.mask-none {
+  mask-image: none;
+}

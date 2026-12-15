@@ -11,8 +11,8 @@ Apply a configured box shadow, an arbitrary CSS box-shadow, or remove the shadow
 
 | Example class | Expected declarations |
 | --- | --- |
-| `shadow-panel` | `box-shadow: var(--zw-shadow-panel);` |
-| `shadow-[0_12px_24px_#16324f33]` | `box-shadow: 0 12px 24px #16324f33;` |
+| `shadow-panel` | `box-shadow: var(--zw-shadow-panel); --zw-elevation: var(--zw-shadow-panel); box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);` |
+| `shadow-[0_12px_24px_#16324f33]` | `box-shadow: 0 12px 24px #16324f33; --zw-elevation: 0 12px 24px #16324f33; box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);` |
 
 <Details title={"Example setup"}>
 
@@ -28,7 +28,7 @@ The shared preview base explicitly sets spec 1, reset: "none", strict mode, toke
 
 The first card uses the configured panel token, the second uses a validated one-off box-shadow, and shadow-none removes it.
 
-<HtmlPreview html={"\u003cdiv class=\"wind-demo-shadow-grid\"\u003e\u003cdiv class=\"wind-demo-shadow-card bg-panel text-ink p-3 shadow-panel\"\u003eConfigured panel shadow\u003c/div\u003e\u003cdiv class=\"wind-demo-shadow-card bg-panel text-ink p-3 shadow-[0_12px_24px_#16324f33]\"\u003eOne-off CSS shadow\u003c/div\u003e\u003cdiv class=\"wind-demo-shadow-card bg-panel text-ink p-3 shadow-none\"\u003eNo shadow\u003c/div\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-accent: #075985;\n    --zw-color-alert: #8b1e3f;\n    --zw-color-focus: #0f766e;\n    --zw-color-ink: #16324f;\n    --zw-color-panel: #edf4f8;\n    --zw-color-white: #fff;\n    --zw-shadow-panel: 0 6px 18px #16324f2e;\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-shadow-grid {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.1rem;\n  max-width: 36rem;\n  padding: .8rem;\n  color: #16324f;\n  font: 14px / 1.45 system-ui, sans-serif;\n}\n\n.wind-demo-shadow-card {\n  min-width: 8rem;\n}\n.p-3 {\n  padding-top: 0.75rem;\n  padding-right: 0.75rem;\n  padding-bottom: 0.75rem;\n  padding-left: 0.75rem;\n}\n.text-ink {\n  color: var(--zw-color-ink);\n}\n.bg-panel {\n  background-color: var(--zw-color-panel);\n}\n.shadow-\\[0_12px_24px_\\#16324f33\\] {\n  box-shadow: 0 12px 24px #16324f33;\n}\n.shadow-none {\n  box-shadow: none;\n}\n.shadow-panel {\n  box-shadow: var(--zw-shadow-panel);\n}\n"} title={"Compare named, custom, and absent shadows"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-shadow-grid\"\u003e\u003cdiv class=\"wind-demo-shadow-card bg-panel text-ink p-3 shadow-panel\"\u003eConfigured panel shadow\u003c/div\u003e\u003cdiv class=\"wind-demo-shadow-card bg-panel text-ink p-3 shadow-[0_12px_24px_#16324f33]\"\u003eOne-off CSS shadow\u003c/div\u003e\u003cdiv class=\"wind-demo-shadow-card bg-panel text-ink p-3 shadow-none\"\u003eNo shadow\u003c/div\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-accent: #075985;\n    --zw-color-alert: #8b1e3f;\n    --zw-color-focus: #0f766e;\n    --zw-color-ink: #16324f;\n    --zw-color-panel: #edf4f8;\n    --zw-color-white: #fff;\n    --zw-shadow-panel: 0 6px 18px #16324f2e;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-elevation {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-inset-ring-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-ring-offset-layer {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-shadow-grid {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.1rem;\n  max-width: 36rem;\n  padding: .8rem;\n  color: #16324f;\n  font: 14px / 1.45 system-ui, sans-serif;\n}\n\n.wind-demo-shadow-card {\n  min-width: 8rem;\n}\n.p-3 {\n  padding-top: 0.75rem;\n  padding-right: 0.75rem;\n  padding-bottom: 0.75rem;\n  padding-left: 0.75rem;\n}\n.text-ink {\n  color: var(--zw-color-ink);\n}\n.bg-panel {\n  background-color: var(--zw-color-panel);\n}\n.shadow-\\[0_12px_24px_\\#16324f33\\] {\n  box-shadow: 0 12px 24px #16324f33;\n  --zw-elevation: 0 12px 24px #16324f33;\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.shadow-none {\n  box-shadow: none;\n  --zw-elevation: 0 0 #0000;\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n.shadow-panel {\n  box-shadow: var(--zw-shadow-panel);\n  --zw-elevation: var(--zw-shadow-panel);\n  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);\n}\n"} title={"Compare named, custom, and absent shadows"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
 
 <Details title={"Configuration for this example"}>
 
@@ -105,7 +105,7 @@ A named value such as shadow-panel resolves only from tokens.shadows. shadow-non
 | Order rank | `0` |
 | Selector shape | `ownElement` |
 | Spec version | `1` |
-| Emitter properties | `box-shadow` |
+| Emitter properties | `box-shadow`, `--zw-elevation`, `box-shadow` |
 
 ### Accepted values
 
@@ -118,11 +118,15 @@ A named value such as shadow-panel resolves only from tokens.shadows. shadow-non
 | Property | Value kind | Fixed value |
 | --- | --- | --- |
 | `box-shadow` | `resolved` | `null` |
+| `--zw-elevation` | `resolved` | `null` |
+| `box-shadow` | `fixed` | `"var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"` |
 
 ### Catalog examples
 
 | Example class | Expected declarations |
 | --- | --- |
-| `shadow-none` | `box-shadow: none` |
+| `shadow-none` | `box-shadow: none`; `--zw-elevation: 0 0 #0000`; `box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)` |
+
+`{"registrations":[{"name":"--zw-inset-ring-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-offset-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-ring-layer","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-elevation","syntax":"*","inherits":false,"initialValue":""}]}`
 
 </Details>

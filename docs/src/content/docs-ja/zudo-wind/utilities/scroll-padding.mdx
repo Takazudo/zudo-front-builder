@@ -1,0 +1,486 @@
+---
+title: スクロールの余白
+description: スクロール先の要素が固定ヘッダーと重ならないよう余白を設けます。
+sidebar_position: 73
+generated: true
+---
+
+スクロール領域で移動先を表示するときに空けておく範囲を指定します。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-p-4` | `scroll-padding: 1rem;` |
+| `scroll-px-card` | `scroll-padding-inline: var(--zw-spacing-card);` |
+| `scroll-py-8` | `scroll-padding-block: 2rem;` |
+| `scroll-pt-4` | `scroll-padding-top: 1rem;` |
+| `scroll-pr-2` | `scroll-padding-right: 0.5rem;` |
+| `scroll-pb-0` | `scroll-padding-bottom: 0;` |
+| `scroll-pl-px` | `scroll-padding-left: 1px;` |
+| `scroll-ps-4` | `scroll-padding-inline-start: 1rem;` |
+| `scroll-pe-2` | `scroll-padding-inline-end: 0.5rem;` |
+| `scroll-pbs-[1rem]` | `scroll-padding-block-start: 1rem;` |
+| `scroll-pbe-card` | `scroll-padding-block-end: var(--zw-spacing-card);` |
+
+<Details title={"例の設定"}>
+
+この例では tokens.spacingUnit を 0.25rem、tokens.spacing.card を 1.25rem に設定します。スクロールする要素に class を付けます。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 移動先の上に余白を残す
+
+各リンクから見出しへ移動し、全辺、軸ごと、物理的な辺、論理的な辺を指定したときの余白を比べます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"scroll-p-4\"\u003e\u003ca href=\"#target-0\"\u003eJump · scroll-p-4\u003c/a\u003e\u003cp\u003eEarlier\u003c/p\u003e\u003cdiv id=\"target-0\"\u003eDestination\u003c/div\u003e\u003cp\u003eLater\u003c/p\u003e\u003c/section\u003e\n  \u003csection class=\"scroll-px-card scroll-py-8\"\u003e\u003ca href=\"#target-1\"\u003eJump · scroll-px-card scroll-py-8\u003c/a\u003e\u003cp\u003eEarlier\u003c/p\u003e\u003cdiv id=\"target-1\"\u003eDestination\u003c/div\u003e\u003cp\u003eLater\u003c/p\u003e\u003c/section\u003e\n  \u003csection class=\"scroll-pt-4 scroll-pr-2 scroll-pb-0 scroll-pl-px\"\u003e\u003ca href=\"#target-2\"\u003eJump · scroll-pt-4 scroll-pr-2 scroll-pb-0 scroll-pl-px\u003c/a\u003e\u003cp\u003eEarlier\u003c/p\u003e\u003cdiv id=\"target-2\"\u003eDestination\u003c/div\u003e\u003cp\u003eLater\u003c/p\u003e\u003c/section\u003e\n  \u003csection class=\"scroll-ps-4 scroll-pe-2 scroll-pbs-[1rem] scroll-pbe-card\"\u003e\u003ca href=\"#target-3\"\u003eJump · scroll-ps-4 scroll-pe-2 scroll-pbs-[1rem] scroll-pbe-card\u003c/a\u003e\u003cp\u003eEarlier\u003c/p\u003e\u003cdiv id=\"target-3\"\u003eDestination\u003c/div\u003e\u003cp\u003eLater\u003c/p\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-card: 1.25rem;\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 7rem;\n  overflow: auto;\n  border: 1px solid #7592aa;\n  margin-bottom: 1rem;\n}\n\n.wind-demo p {\n  min-height: 9rem;\n}\n.scroll-p-4 {\n  scroll-padding: 1rem;\n}\n.scroll-px-card {\n  scroll-padding-inline: var(--zw-spacing-card);\n}\n.scroll-py-8 {\n  scroll-padding-block: 2rem;\n}\n.scroll-pbe-card {\n  scroll-padding-block-end: var(--zw-spacing-card);\n}\n.scroll-pbs-\\[1rem\\] {\n  scroll-padding-block-start: 1rem;\n}\n.scroll-pe-2 {\n  scroll-padding-inline-end: 0.5rem;\n}\n.scroll-ps-4 {\n  scroll-padding-inline-start: 1rem;\n}\n.scroll-pb-0 {\n  scroll-padding-bottom: 0;\n}\n.scroll-pl-px {\n  scroll-padding-left: 1px;\n}\n.scroll-pr-2 {\n  scroll-padding-right: 0.5rem;\n}\n.scroll-pt-4 {\n  scroll-padding-top: 1rem;\n}\n"} head={"\u003cbase href=\"about:srcdoc\"\u003e"} title={"移動先の上に余白を残す"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "spacing": {
+        "card": "1.25rem"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "scroll-p-4",
+        "scroll-pb-0",
+        "scroll-pbe-card",
+        "scroll-pbs-[1rem]",
+        "scroll-pe-2",
+        "scroll-pl-px",
+        "scroll-pr-2",
+        "scroll-ps-4",
+        "scroll-pt-4",
+        "scroll-px-card",
+        "scroll-py-8"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 7rem; overflow: auto; border: 1px solid #7592aa; margin-bottom: 1rem; }
+.wind-demo p { min-height: 9rem; }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+0、px、負でない spacing の値、角括弧で囲んだ長さを使えます。scroll-px は inline 方向、scroll-py は block 方向です。物理的な辺には t、r、b、l、論理的な辺には s、e、bs、be を使います。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## scroll-p
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-p` |
+| クラスパターン | `scroll-p-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-p-px` | `scroll-padding: 1px` |
+
+## scroll-px
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-px` |
+| クラスパターン | `scroll-px-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-inline","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-inline` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-inline` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-px-px` | `scroll-padding-inline: 1px` |
+
+## scroll-py
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-py` |
+| クラスパターン | `scroll-py-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-block","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-block` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-block` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-py-px` | `scroll-padding-block: 1px` |
+
+## scroll-pb
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-pb` |
+| クラスパターン | `scroll-pb-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-bottom","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-bottom` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-bottom` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-pb-px` | `scroll-padding-bottom: 1px` |
+
+## scroll-pbe
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-pbe` |
+| クラスパターン | `scroll-pbe-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-block-end","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-block-end` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-block-end` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-pbe-px` | `scroll-padding-block-end: 1px` |
+
+## scroll-pbs
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-pbs` |
+| クラスパターン | `scroll-pbs-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-block-start","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-block-start` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-block-start` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-pbs-px` | `scroll-padding-block-start: 1px` |
+
+## scroll-pe
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-pe` |
+| クラスパターン | `scroll-pe-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-inline-end","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-inline-end` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-inline-end` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-pe-px` | `scroll-padding-inline-end: 1px` |
+
+## scroll-pl
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-pl` |
+| クラスパターン | `scroll-pl-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-left","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-left` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-left` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-pl-px` | `scroll-padding-left: 1px` |
+
+## scroll-pr
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-pr` |
+| クラスパターン | `scroll-pr-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-right","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-right` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-right` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-pr-px` | `scroll-padding-right: 1px` |
+
+## scroll-ps
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-ps` |
+| クラスパターン | `scroll-ps-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-inline-start","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-inline-start` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-inline-start` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-ps-px` | `scroll-padding-inline-start: 1px` |
+
+## scroll-pt
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.scroll-pt` |
+| クラスパターン | `scroll-pt-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","arbitrary"],"arbitraryProperty":"scroll-padding-top","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `scroll-padding` (`53`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `scroll-padding-top` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `scroll-padding-top` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `scroll-pt-px` | `scroll-padding-top: 1px` |
+
+</Details>

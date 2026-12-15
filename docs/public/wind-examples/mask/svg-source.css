@@ -1,0 +1,27 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.5rem;
+  font: 14px / 1.4 system-ui, sans-serif;
+  color: #143453;
+  background: #f1f6fc;
+}
+
+.wind-demo-row figure {
+  margin: 0;
+  text-align: center;
+}
+.mask-type-alpha {
+  mask-type: alpha;
+}
+.mask-type-luminance {
+  mask-type: luminance;
+}

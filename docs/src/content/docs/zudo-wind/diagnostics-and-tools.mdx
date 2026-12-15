@@ -30,7 +30,7 @@ These typed source records show the warning-to-error change:
 {/* wind-preview: guide-diagnostics-and-tools/source-warning "Non-strict source class: warning" */}
 
 ```html
-<p class="line-clamp-2">Two-line label</p>
+<p class="float-left">Floating label</p>
 ```
 
 Expected diagnostics: `ZW014 (warning)`
@@ -69,7 +69,7 @@ Expected diagnostics: `ZW014 (warning)`
 {/* wind-preview: guide-diagnostics-and-tools/source-strict "Strict source class: error" */}
 
 ```html
-<p class="line-clamp-2">Two-line label</p>
+<p class="float-left">Floating label</p>
 ```
 
 Expected diagnostics: `ZW014 (error)`
@@ -182,9 +182,11 @@ An unrelated name such as `site-header` in a class attribute remains ordinary CS
 | ZW011 | Scanned source is not UTF-8; warning, skip the file, and remove its old contribution. |
 | ZW012 | Dynamic candidate construction; audit-only information, no utility is invented. |
 | ZW013 | Property conflict inside one class-list literal; audit-only information explains the deterministic winner. |
-| ZW014 | Unsupported foreign utility from the versioned migration vocabulary, such as `line-clamp-2` or `container`. No CSS is generated. Warning at a class position, error there under `wind.strict: true`, audit-only information for other literals, and an error from a safelist or manifest. |
+| ZW014 | Unsupported foreign utility from the versioned migration vocabulary, such as `float-left` or `clear-both`. No CSS is generated. Warning at a class position, error there under `wind.strict: true`, audit-only information for other literals, and an error from a safelist or manifest. |
 | ZW015 | Audit-only information when a host color or other token value replaces a different preset value. Build remains silent. The config key path and changed old/new values identify the origin. |
 | ZW016 | Audit-only information from `zfb wind audit` when a fallback-less `var()` references a Tailwind default-theme variable that no scanned stylesheet declares; a warning under `wind.strict: true`. This heuristic scans the entry stylesheet and discovered imports only; CSS Modules, linked stylesheets, inline styles, and unresolved imports are outside its scan, and `wind: false` does not report ZW016. Any declaration in the scanned set suppresses the row. Never emitted by `zfb css` or `build`. |
+| ZW017 | Multiple interpretations apply. Wind emits all valid declarations. |
+| ZW018 | More than one token fits. The utility family selects one and reports the ignored token. |
 
 Diagnostic records retain the candidate where available, severity, code, origin, message, optional suggestion, and optional rejection ID. Origins are structured by kind:
 
@@ -221,19 +223,41 @@ Well-formed `has-[…]:`, `not-[…]:`, `nth-[…]:`, `nth-last-[…]:`, and `su
 
 `wind explain --json` optionally adds `tokenResolutions[*].hostOverride` with `presetIndex`, `previousValue`, and `finalValue` only for changed preset bindings. `wind audit --json` emits ZW015 as a standard diagnostic with `severity: "auditInfo"`, category/name candidate, config key-path origin, and old/new values in the message. Both CLI envelopes retain `schemaVersion: 1`.
 
+## Inspect a token collision
+
+Suppose `wind.tokens` contains the following values.
+
+~~~json
+{
+  "colors": { "cover": "red", "body": "purple" },
+  "fontSizes": { "body": { "size": "1rem" } }
+}
+~~~
+
+Using `bg-cover` emits `background-size: cover` and `background-color: var(--zw-color-cover)` (ZW017). Rename `colors.cover` to `colors.hero` and use `bg-hero` when you only want the color. For `text-body`, the color wins and Wind ignores `fontSizes.body` (ZW018). Rename the size to `copy` and use `text-copy` for size alone.
+
+A build warns once per distinct used collision, even with repeated source occurrences. Both warnings remain nonfatal with `wind.strict: true`. Check the reported file, line and column or the named owner for a safelist, manifest or role class.
+
+~~~sh
+zfb wind explain bg-cover --json
+zfb wind explain text-body --json
+zfb wind audit --plan build --json --fail-on warning
+zfb build --warnings-json warnings.json
+~~~
+
+Read `explanations[].diagnostics[]` for explain, `report.diagnostics[]` for audit and `diagnostics[]` in the build report. Schema version 1 adds an optional `collision` object. Read `applied` and `ignored` inside it. Audit also checks unused names (`potential: true`) and reports `usageCount` and `locations` where available. To check warnings in CI, use `--fail-on warning`. A failing audit still writes JSON to stdout and the failure summary to stderr.
+
 ## Migration warnings and strict mode
 
-zudo-wind does not implement every Tailwind utility. A bounded, versioned migration vocabulary reports retained gaps such as `container`, `line-clamp-*`, `table-auto`/`table-fixed`, arbitrary `order-*`, unsupported `basis-*` values, arbitrary `fill-*`/`stroke-*` and numeric stroke widths, `backdrop-blur-*`, `will-change-*`, and `content-*` as ZW014. The diagnostic names the declaration to author instead; no guessed CSS is emitted. The current catalog implements 21 exact display classes, `appearance-auto`/`appearance-none`, `not-sr-only`, and bounded order/basis/SVG forms; see [Utility grammar](./utility-grammar.mdx) for their limits. Names that only resemble foreign utilities, such as `table-wrapper` or `order-summary`, remain ordinary classes.
+The migration vocabulary reports `float-left`, `clear-both`, `order-[2]` and `basis-[20px]` as ZW014. Write the missing declaration in authored CSS and reserve the exact class with `wind.authoredClasses` if you keep it.
 
-Migration vocabulary v4 also recognizes logical `ms-*`/`me-*`, `ps-*`/`pe-*`, `start-*`/`end-*`, and `border-s`/`border-e` (including valid arbitrary suffixes), plus isolation, float/clear, break/word-break, transform origin, filter/backdrop-filter, and text-shadow. Author the corresponding logical margin, padding, inset, and border declarations or other CSS yourself; no composed CSS is generated. A supported configured token still resolves first. `border-s-[3px]` and `border-e-[red]` report ZW014, while unknown extra suffixes such as `ml-zzz-[3px]` report ZW005.
-
-The v4 gradient vocabulary includes v3 `bg-gradient-to-*`; `bg-linear-to-*`, integer-angle `bg-linear-*`, `bg-radial` and `bg-radial-[<value>]`, `bg-conic` and integer-angle `bg-conic-*`; and `from-*`, `via-*`, `to-*` stops using a declared color, `current`, `transparent`, or a bracketed arbitrary color or position. These produce no CSS: author `background-image` and reserve each complete class in `wind.authoredClasses`. Bare `from-10%`, `via-30%`, and `to-90%` are currently rejected by the candidate parser; bracketed `from-[60%]` reaches ZW014.
+Use `bg-linear-to-r from-current to-transparent` in place of the legacy `bg-gradient-to-r` direction. The old direction still triggers ZW014. `line-clamp-2`, `ring-2`, `table-fixed` and `container` now generate CSS.
 
 ZW014 is a warning by default, so a migrating project still builds while it lists what lost its styling. Set `wind.strict: true` to make it an error at class positions. Strict mode never promotes a lower-confidence literal: an eligible complete candidate in a constant that never reaches a class attribute or in a test title stays audit-only information. Pure URLs are skipped. To keep a name because CSS you wrote styles it, reserve the exact spelling with `wind.authoredClasses`.
 
 `zfb wind explain` reports such a name with the outcome `unsupported foreign utility`.
 
-The public Rust migration classifier is `foreign_family(candidate, tokens)`: it needs validated tokens to let a configured utility resolve before ZW014. The Rust catalog metadata also exposes `DefaultOverride` and `CatalogEntry.default_overrides` for the ZW013 implicit-default exceptions. The current language is spec 1 revision 14 with 219 catalog entries; serialized CLI schema versions remain 1, distinct from the language revision and npm package version.
+The public Rust migration classifier is `foreign_family(candidate, tokens)`: it needs validated tokens to let a configured utility resolve before ZW014. The Rust catalog metadata also exposes `DefaultOverride` and `CatalogEntry.default_overrides` for the ZW013 implicit-default exceptions. The current language is spec 1 revision 15; serialized CLI schema versions remain 1, distinct from the language revision and npm package version.
 
 ## Explain and audit
 
@@ -259,7 +283,7 @@ The standalone `zfb css` command remains the wind compiler. When generation is e
 
 ## Generated identity
 
-Every generated reset, token, registration, and utility rule uses the virtual source `zudo-wind://spec/1`. The source record identifies language version 1 and revision 14. V1 creates no generated source map and promises no line mapping. Candidate-to-source locations are retained in rule metadata and diagnostics instead.
+Every generated reset, token, registration, and utility rule uses the virtual source `zudo-wind://spec/1`. The source record identifies language version 1 and revision 15. V1 creates no generated source map and promises no line mapping. Candidate-to-source locations are retained in rule metadata and diagnostics instead.
 
 ## See also
 

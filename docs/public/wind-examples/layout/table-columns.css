@@ -1,0 +1,39 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo table {
+  width: 100%;
+  margin-bottom: 1rem;
+  border-spacing: 6px;
+}
+
+.wind-demo td, .wind-demo th {
+  border: 1px solid #7592aa;
+  text-align: start;
+}
+.border-collapse {
+  border-collapse: collapse;
+}
+.border-separate {
+  border-collapse: separate;
+}
+.caption-bottom {
+  caption-side: bottom;
+}
+.caption-top {
+  caption-side: top;
+}
+.table-auto {
+  table-layout: auto;
+}
+.table-fixed {
+  table-layout: fixed;
+}

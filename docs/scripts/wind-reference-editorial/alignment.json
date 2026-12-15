@@ -46,13 +46,113 @@
       "entry": "v1.self",
       "candidate": "self-start",
       "example": "alignment-grid"
+    },
+    {
+      "entry": "v1.content-normal",
+      "candidate": "content-normal",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-start",
+      "candidate": "content-start",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-end",
+      "candidate": "content-end",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-center",
+      "candidate": "content-center",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-between",
+      "candidate": "content-between",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-around",
+      "candidate": "content-around",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-evenly",
+      "candidate": "content-evenly",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-stretch",
+      "candidate": "content-stretch",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-baseline",
+      "candidate": "content-baseline",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-center-safe",
+      "candidate": "content-center-safe",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.content-end-safe",
+      "candidate": "content-end-safe",
+      "example": "align-rows"
+    },
+    {
+      "entry": "v1.place-items",
+      "candidate": "place-items-center-safe",
+      "example": "item-overrides"
+    },
+    {
+      "entry": "v1.place-content",
+      "candidate": "place-content-end-safe",
+      "example": "item-overrides"
+    },
+    {
+      "entry": "v1.self",
+      "candidate": "self-baseline-last",
+      "example": "item-overrides"
+    },
+    {
+      "entry": "v1.self",
+      "candidate": "self-auto",
+      "example": "item-overrides"
+    },
+    {
+      "entry": "v1.self",
+      "candidate": "self-center-safe",
+      "example": "item-overrides"
+    },
+    {
+      "entry": "v1.self",
+      "candidate": "self-end-safe",
+      "example": "item-overrides"
+    },
+    {
+      "entry": "v1.place-self",
+      "candidate": "place-self-auto",
+      "example": "item-overrides"
+    },
+    {
+      "entry": "v1.place-items",
+      "candidate": "place-items-baseline",
+      "example": "item-overrides"
+    },
+    {
+      "entry": "v1.place-content",
+      "candidate": "place-content-baseline",
+      "example": "item-overrides"
     }
   ],
   "locales": {
     "en": {
       "purpose": "Use alignment utilities on a flex or grid container to position its children. items aligns along a flex container’s cross axis and the grid block axis; justify controls the main axis in flex layouts, place-items combines both grid item axes, and self overrides one item.",
       "setup": "Every preview explicitly starts from spec 1, reset \"none\", strict mode, spacingUnit \"0.25rem\", and no breakpoints. Numeric spacing values multiply that unit; no Tailwind theme is inherited. wind-demo classes are authored presentation scaffolding, with their CSS shown beside the exact HTML source.",
-      "customValues": "These roots accept fixed keywords. Newly admitted justify-self, justify-items, and place-self use start, end, center, stretch, baseline. Place-content uses start, end, center, stretch, between (space-between), around (space-around), and evenly (space-evenly). Place-self sets align-self and justify-self; place-content sets align-content and justify-content. Existing place-items is unchanged. The new roots do not admit flex-start or flex-end as utility suffixes; CSS itself may use those values, and existing items, self, and justify retain their flex-start/flex-end emissions.",
+      "customValues": "These roots accept fixed keywords. Newly admitted justify-self, justify-items, and place-self use start, end, center, stretch, baseline. Place-content uses start, end, center, stretch, between (space-between), around (space-around), and evenly (space-evenly). Place-self sets align-self and justify-self; place-content sets align-content and justify-content. place-self also accepts auto. place-items and place-content support baseline, center-safe and end-safe. self accepts auto, baseline-last, center-safe and end-safe. The new roots do not admit flex-start or flex-end as utility suffixes; CSS itself may use those values, and existing items, self, and justify retain their flex-start/flex-end emissions.",
       "examples": [
         {
           "id": "alignment-flex",
@@ -63,13 +163,23 @@
           "id": "alignment-grid",
           "title": "Align grid items on both axes",
           "description": "place-items-center centers grid items, justify-items-center controls the inline axis, place-content-between distributes the grid tracks, and separate tiles demonstrate justify-self-end, place-self-start, and self-start."
+        },
+        {
+          "id": "align-rows",
+          "title": "Compare row distribution",
+          "description": "Each panel contains two rows. Compare the space between them and at each edge. Safe alignment falls back toward the start when the content overflows."
+        },
+        {
+          "id": "item-overrides",
+          "title": "Align individual labels",
+          "description": "Use auto to follow the parent again. Compare alignment to the last baseline with safe centering and end alignment."
         }
       ]
     },
     "ja": {
       "purpose": "flex または grid コンテナで子要素の位置を調整します。items は flex の交差軸と grid の block 軸を整列し、justify は flex レイアウトの主軸、place-items は grid item の両軸を扱います。self は個別の項目を上書きします。",
       "setup": "すべてのプレビューは spec 1、reset \"none\"、strict モード、spacingUnit \"0.25rem\"、ブレークポイントなしを明示した設定から始まります。数値の spacing はこの単位を掛けて解決し、Tailwind のテーマは継承しません。wind-demo クラスはデモ用の自作スタイルで、HTML と一緒に CSS を確認できます。",
-      "customValues": "各基部は固定キーワードを受け付けます。新しい justify-self、justify-items、place-self は start、end、center、stretch、baseline を使います。place-content は start、end、center、stretch、between（space-between）、around（space-around）、evenly（space-evenly）を使います。place-self は align-self と justify-self、place-content は align-content と justify-content を設定します。既存の place-items は変わりません。新しい基部では flex-start／flex-end をユーティリティの接尾辞として使えませんが、CSS 一般では有効で、既存の items、self、justify の出力も変わりません。",
+      "customValues": "各基部は固定キーワードを受け付けます。新しい justify-self、justify-items、place-self は start、end、center、stretch、baseline を使います。place-content は start、end、center、stretch、between（space-between）、around（space-around）、evenly（space-evenly）を使います。place-self は align-self と justify-self、place-content は align-content と justify-content を設定します。place-self は auto にも対応します。place-items と place-content には baseline、center-safe、end-safe、self には auto、baseline-last、center-safe、end-safe も指定できます。新しい基部では flex-start／flex-end をユーティリティの接尾辞として使えませんが、CSS 一般では有効で、既存の items、self、justify の出力も変わりません。",
       "examples": [
         {
           "id": "alignment-flex",
@@ -80,6 +190,16 @@
           "id": "alignment-grid",
           "title": "grid item を両軸で整列",
           "description": "place-items-center は grid item を中央に置き、justify-items-center は inline 軸を整列し、place-content-between はトラックを分配します。別々のタイルで justify-self-end、place-self-start、self-start を示します。"
+        },
+        {
+          "id": "align-rows",
+          "title": "行の間隔を比べる",
+          "description": "各枠の 2 行の間隔と両端の余白を比べます。safe を付けると、内容があふれるときに始端側に寄せます。"
+        },
+        {
+          "id": "item-overrides",
+          "title": "ラベルごとの位置を調整する",
+          "description": "auto で親の指定に戻します。最後の baseline にそろえた場合と、safe で中央や終端に寄せた場合を比べます。"
         }
       ]
     }

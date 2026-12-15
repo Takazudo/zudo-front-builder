@@ -1010,7 +1010,7 @@ async function assertGuideVariants(page, testCase) {
     .toBe("rgb(91, 91, 214)");
 }
 
-assert.equal(UTILITY_CASES.length, 96, "all 48 utility families have EN and JA browser cases");
+assert.equal(UTILITY_CASES.length, 120, "all 60 utility families have EN and JA browser cases");
 assert.equal(GUIDE_CASES.length, 20, "all ten guide pages have EN and JA browser cases");
 
 for (const testCase of CASES) {

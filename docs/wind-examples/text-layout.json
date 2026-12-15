@@ -47,6 +47,29 @@
       "utilities": ["truncate"],
       "authoredClasses": ["wind-demo-truncate"],
       "scaffoldCss": ".wind-demo-truncate { width: 15rem; color: #223247; border: 1px solid #b7c5d4; padding: 0.6rem; }\n"
+    },
+    {
+      "id": "wrap-headings",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <h3 class=\"text-balance\">A field guide to the islands of the northern coast</h3>\n  <h3 class=\"text-wrap\">A field guide to the islands of the northern coast</h3>\n  <p class=\"text-pretty break-keep\" lang=\"ja\">北の海岸を歩く旅 島々を巡る道と灯台を訪ねて</p>\n  <p class=\"wrap-normal\">coastalobservationsandmeasurements</p>\n  <p class=\"wrap-break-word\">coastalobservationsandmeasurements</p>\n</div>",
+      "utilities": [
+        "break-keep",
+        "text-balance",
+        "text-pretty",
+        "text-wrap",
+        "wrap-break-word",
+        "wrap-normal"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo { max-width: 16rem; overflow: auto; }\n.wind-demo p { background: #dfedf9; }\n"
+    },
+    {
+      "id": "single-line",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <p class=\"overflow-hidden text-nowrap text-ellipsis\">coastal-observations-september.csv</p>\n  <p class=\"overflow-hidden text-nowrap text-clip\">coastal-observations-september.csv</p>\n</div>",
+      "utilities": ["overflow-hidden", "text-clip", "text-ellipsis", "text-nowrap"],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo p { max-width: 11rem; background: #dfedf9; }\n"
     }
   ]
 }

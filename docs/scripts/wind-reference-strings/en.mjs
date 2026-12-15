@@ -61,6 +61,59 @@ export const strings = {
     browse: "Choose by task",
   },
   families: {
+    "line-clamp": {
+      title: "Line clamping",
+      description:
+        "Limit a heading to a set number of lines and restore normal flow at wider sizes.",
+    },
+    layout: {
+      title: "Isolation and tables",
+      description:
+        "Create a stacking context or control table layout, border spacing and captions.",
+    },
+    scale: {
+      title: "Scale",
+      description: "Resize an element uniformly or combine independent axis scales.",
+    },
+    "transform-origin": {
+      title: "Transform origin",
+      description: "Set the pivot point for rotations and scaling.",
+    },
+    "transition-delay": {
+      title: "Transition delay",
+      description: "Set how long a transition waits before it starts.",
+    },
+    "scroll-padding": {
+      title: "Scroll padding",
+      description: "Reserve space for fixed headers when scrolling to a target.",
+    },
+    ring: {
+      title: "Rings and offsets",
+      description:
+        "Draw focus rings alongside project shadows and control the gap around a component.",
+    },
+    animation: {
+      title: "Animation",
+      description: "Apply project animations, reference authored keyframes or turn animation off.",
+    },
+    gradient: {
+      title: "Background gradients",
+      description: "Combine a linear, radial or conic gradient with colors and stop positions.",
+    },
+    filter: {
+      title: "Filters and backdrop filters",
+      description: "Combine visual effects on an element or the content behind it.",
+    },
+    container: {
+      title: "Containers",
+      description:
+        "Constrain width at configured breakpoints or define a named CSS query container.",
+    },
+    mask: {
+      title: "Masks",
+      description:
+        "Reveal parts of an element using mask layers, gradients and compositing operators.",
+    },
     svg: {
       title: "SVG paint",
       description: "Set currentColor or none for SVG fill and stroke.",

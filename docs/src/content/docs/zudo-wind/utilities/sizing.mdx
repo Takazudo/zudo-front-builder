@@ -20,6 +20,13 @@ Use width, height and size for direct dimensions; use min- and max- constraints 
 | `max-h-32` | `max-height: 8rem;` |
 | `size-card` | `width: var(--zw-size-card); height: var(--zw-size-card);` |
 | `max-w-reading` | `max-width: var(--zw-size-reading);` |
+| `w-svw` | `width: 100svw;` |
+| `h-svh` | `height: 100svh;` |
+| `min-w-svw` | `min-width: 100svw;` |
+| `max-w-lvw` | `max-width: 100lvw;` |
+| `min-h-svh` | `min-height: 100svh;` |
+| `max-h-lvh` | `max-height: 100lvh;` |
+| `size-svh` | `width: 100svh; height: 100svh;` |
 
 <Details title={"Example setup"}>
 
@@ -193,13 +200,100 @@ size-card resolves tokens.sizes.card to 5rem; w-[18rem] is a one-off value and m
 
 </Details>
 
+### Compare viewport constraints
+
+Scroll inside each frame to inspect dimensions measured against the preview viewport. The final square uses its small viewport height for both sides.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection\u003e\u003cdiv class=\"w-svw h-svh\"\u003ew-svw h-svh\u003c/div\u003e\u003c/section\u003e\n  \u003csection\u003e\u003cdiv class=\"min-w-svw max-w-lvw min-h-svh max-h-lvh\"\u003emin-w-svw max-w-lvw min-h-svh max-h-lvh\u003c/div\u003e\u003c/section\u003e\n  \u003csection\u003e\u003cdiv class=\"size-svh\"\u003esize-svh\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 6rem;\n  overflow: auto;\n  margin: .5rem;\n}\n.size-svh {\n  width: 100svh;\n  height: 100svh;\n}\n.h-svh {\n  height: 100svh;\n}\n.max-h-lvh {\n  max-height: 100lvh;\n}\n.max-w-lvw {\n  max-width: 100lvw;\n}\n.min-h-svh {\n  min-height: 100svh;\n}\n.min-w-svw {\n  min-width: 100svw;\n}\n.w-svw {\n  width: 100svw;\n}\n"} title={"Compare viewport constraints"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "h-svh",
+        "max-h-lvh",
+        "max-w-lvw",
+        "min-h-svh",
+        "min-w-svw",
+        "size-svh",
+        "w-svw"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 6rem; overflow: auto; margin: 0.5rem; }
+```
+
+</Details>
+
 ## Custom and named values
 
-The configured spacingUnit is 0.25rem, so numeric forms such as w-16 resolve to 4rem. Values may also use fractions like w-1/2, built-in keywords such as full, min, max, fit, auto, screen or dvh, named tokens from tokens.sizes or tokens.spacing, and arbitrary CSS values like w-[18rem]. size sets width and height together. This preview explicitly configures tokens.sizes.card and tokens.sizes.reading.
+The configured spacingUnit is 0.25rem, so numeric forms such as w-16 resolve to 4rem. Values may also use fractions like w-1/2, built-in keywords such as full, min, max, fit, auto, screen or dvh, named tokens from tokens.sizes or tokens.spacing, and arbitrary CSS values like w-[18rem]. size sets width and height together. This preview explicitly configures tokens.sizes.card and tokens.sizes.reading. svh and svw use the small viewport height and width. lvh and lvw use the large viewport. Each keyword sets 100 units and works on w, h, their min/max forms and size without a token.
 
 **Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
 
 <Details title={"Catalog details"}>
+
+## size
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.dimension.viewport.size` |
+| Class pattern | `size-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `sizing` (`8`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `width`, `height` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `width` | `resolved` | `null` |
+| `height` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `size-svh` | `width: 100svh`; `height: 100svh` |
 
 ## size
 
@@ -248,6 +342,43 @@ The configured spacingUnit is 0.25rem, so numeric forms such as w-16 resolve to 
 
 | Field | Value |
 | --- | --- |
+| Catalog identifier | `v1.dimension.viewport.h` |
+| Class pattern | `h-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `sizing` (`8`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `height` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `height` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `h-svh` | `height: 100svh` |
+
+## h
+
+| Field | Value |
+| --- | --- |
 | Catalog identifier | `v1.h` |
 | Class pattern | `h-<suffix>` |
 | Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"height","allowsFractionSlash":true,"allowsColorOpacity":false}` |
@@ -286,6 +417,43 @@ The configured spacingUnit is 0.25rem, so numeric forms such as w-16 resolve to 
 | Example class | Expected declarations |
 | --- | --- |
 | `h-full` | `height: 100%` |
+
+## max-h
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.dimension.viewport.max-h` |
+| Class pattern | `max-h-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `sizing` (`8`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `max-height` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `max-height` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `max-h-svh` | `max-height: 100svh` |
 
 ## max-h
 
@@ -334,6 +502,43 @@ The configured spacingUnit is 0.25rem, so numeric forms such as w-16 resolve to 
 
 | Field | Value |
 | --- | --- |
+| Catalog identifier | `v1.dimension.viewport.max-w` |
+| Class pattern | `max-w-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `sizing` (`8`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `max-width` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `max-width` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `max-w-svh` | `max-width: 100svh` |
+
+## max-w
+
+| Field | Value |
+| --- | --- |
 | Catalog identifier | `v1.max-w` |
 | Class pattern | `max-w-<suffix>` |
 | Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"max-width","allowsFractionSlash":true,"allowsColorOpacity":false}` |
@@ -372,6 +577,43 @@ The configured spacingUnit is 0.25rem, so numeric forms such as w-16 resolve to 
 | Example class | Expected declarations |
 | --- | --- |
 | `max-w-full` | `max-width: 100%` |
+
+## min-h
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.dimension.viewport.min-h` |
+| Class pattern | `min-h-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `sizing` (`8`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `min-height` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `min-height` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `min-h-svh` | `min-height: 100svh` |
 
 ## min-h
 
@@ -419,6 +661,43 @@ The configured spacingUnit is 0.25rem, so numeric forms such as w-16 resolve to 
 
 | Field | Value |
 | --- | --- |
+| Catalog identifier | `v1.dimension.viewport.min-w` |
+| Class pattern | `min-w-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `sizing` (`8`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `min-width` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `min-width` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `min-w-svh` | `min-width: 100svh` |
+
+## min-w
+
+| Field | Value |
+| --- | --- |
 | Catalog identifier | `v1.min-w` |
 | Class pattern | `min-w-<suffix>` |
 | Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"min-width","allowsFractionSlash":true,"allowsColorOpacity":false}` |
@@ -456,6 +735,43 @@ The configured spacingUnit is 0.25rem, so numeric forms such as w-16 resolve to 
 | Example class | Expected declarations |
 | --- | --- |
 | `min-w-full` | `min-width: 100%` |
+
+## w
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.dimension.viewport.w` |
+| Class pattern | `w-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `sizing` (`8`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `width` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"svh"` | `"100svh"` |
+| `keyword` | `"lvh"` | `"100lvh"` |
+| `keyword` | `"svw"` | `"100svw"` |
+| `keyword` | `"lvw"` | `"100lvw"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `width` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `w-svh` | `width: 100svh` |
 
 ## w
 

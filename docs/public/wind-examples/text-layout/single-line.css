@@ -1,0 +1,27 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo p {
+  max-width: 11rem;
+  background: #dfedf9;
+}
+.overflow-hidden {
+  overflow: hidden;
+}
+.text-nowrap {
+  text-wrap: nowrap;
+}
+.text-clip {
+  text-overflow: clip;
+}
+.text-ellipsis {
+  text-overflow: ellipsis;
+}

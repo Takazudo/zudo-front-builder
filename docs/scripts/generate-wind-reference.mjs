@@ -197,7 +197,7 @@ export function validateCatalogFamilies(catalog, families) {
 
   const assignedTo = new Map();
   const familyIds = new Set();
-  let previousFamilyRank = 0;
+  let previousFamilyRank = -1;
   for (const family of families) {
     if (typeof family?.id !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(family.id)) {
       throw new Error(`Invalid utility family id "${family?.id}".`);
@@ -219,19 +219,27 @@ export function validateCatalogFamilies(catalog, families) {
       }
       const catalogEntry = entriesById.get(entryId);
       // The three decoration declaration groups share one existing reference page
-      // and catalog rank. Keep every other family bound to its own conflict group.
+      // and catalog rank. Container sizing and query containment also share a page.
       const sharedDecorationGroup =
         family.id === "text-decoration-color" &&
         catalogEntry.conflictGroupRank === 45 &&
         ["text-decoration-color", "text-decoration-thickness", "text-decoration-style"].includes(
           catalogEntry.conflictGroup,
         );
-      if (catalogEntry.conflictGroup !== family.id && !sharedDecorationGroup) {
+      const sharedContainerGroup =
+        family.id === "container" &&
+        catalogEntry.conflictGroupRank === 58 &&
+        catalogEntry.conflictGroup === "containment";
+      if (
+        catalogEntry.conflictGroup !== family.id &&
+        !sharedDecorationGroup &&
+        !sharedContainerGroup
+      ) {
         throw new Error(
           `Catalog entry "${entryId}" declares conflict group "${catalogEntry.conflictGroup}" but is assigned to family "${family.id}".`,
         );
       }
-      if (!Number.isInteger(catalogEntry.conflictGroupRank) || catalogEntry.conflictGroupRank < 1) {
+      if (!Number.isInteger(catalogEntry.conflictGroupRank) || catalogEntry.conflictGroupRank < 0) {
         throw new Error(`Catalog entry "${entryId}" has an invalid conflict-group rank.`);
       }
       familyOrderRanks.add(catalogEntry.conflictGroupRank);
@@ -267,8 +275,8 @@ export function validateCatalogFamilies(catalog, families) {
 }
 
 export function validateUtilityGroups(groups, families) {
-  if (groups.length !== 7 || families.length !== 48)
-    throw new Error("Expected seven utility groups and 48 families");
+  if (groups.length !== 7 || families.length !== 60)
+    throw new Error("Expected seven utility groups and 60 families");
   const familyIds = new Set(families.map(({ id }) => id));
   const groupIds = new Set();
   const members = new Set();

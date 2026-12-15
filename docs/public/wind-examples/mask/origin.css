@@ -1,0 +1,70 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+
+.wind-demo-chip {
+  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);
+}
+
+.wind-demo-chip {
+  box-sizing: border-box;
+  border: 6px solid #173864;
+  padding: 12px;
+}
+.mask-\[linear-gradient\(black\,black\)\] {
+  mask-image: linear-gradient(black,black);
+}
+.mask-size-\[45\%_45\%\] {
+  mask-size: 45% 45%;
+}
+.mask-origin-border {
+  mask-origin: border-box;
+}
+.mask-origin-content {
+  mask-origin: content-box;
+}
+.mask-origin-fill {
+  mask-origin: fill-box;
+}
+.mask-origin-padding {
+  mask-origin: padding-box;
+}
+.mask-origin-stroke {
+  mask-origin: stroke-box;
+}
+.mask-origin-view {
+  mask-origin: view-box;
+}
+.mask-top-left {
+  mask-position: left top;
+}
+.mask-no-repeat {
+  mask-repeat: no-repeat;
+}

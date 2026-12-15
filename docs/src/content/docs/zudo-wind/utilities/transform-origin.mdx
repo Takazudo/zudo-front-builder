@@ -1,0 +1,122 @@
+---
+title: Transform origin
+description: Set the pivot point for rotations and scaling.
+sidebar_position: 71
+generated: true
+---
+
+Choose the point around which a panel turns or expands.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `origin-top-right` | `transform-origin: 100% 0;` |
+
+<Details title={"Example setup"}>
+
+Origin keywords work without configuration. Each button uses the same rotation, so the pivot is the only difference.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Open from a corner
+
+Compare the top right corner, the center and a point near the bottom left. Focus any button to switch its origin to the center.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"origin-top-right rotate-12 focus:origin-center\"\u003e↗\u003c/button\u003e\u003cbutton type=\"button\" class=\"origin-center rotate-12\"\u003e＋\u003c/button\u003e\u003cbutton type=\"button\" class=\"origin-[25%_75%] rotate-12 focus:origin-center\"\u003e25% · 75%\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n.rotate-12 {\n  rotate: 12deg;\n}\n.origin-\\[25\\%_75\\%\\] {\n  transform-origin: 25% 75%;\n}\n.origin-center {\n  transform-origin: center;\n}\n.origin-top-right {\n  transform-origin: 100% 0;\n}\n.focus\\:origin-center:focus {\n  transform-origin: center;\n}\n"} title={"Open from a corner"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "origin-top-right",
+        "rotate-12",
+        "focus:origin-center",
+        "origin-center",
+        "origin-[25%_75%]"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+```
+
+</Details>
+
+## Custom and named values
+
+Choose center, a side or a corner after origin-. In origin-[25%_75%], the first coordinate measures from the left and the second from the top.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## origin
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.origin` |
+| Class pattern | `origin-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"transform-origin","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `9` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `transform-origin` (`51`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `transform-origin` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"center"` | `"center"` |
+| `keyword` | `"top"` | `"top"` |
+| `keyword` | `"right"` | `"100%"` |
+| `keyword` | `"bottom"` | `"bottom"` |
+| `keyword` | `"left"` | `"0"` |
+| `keyword` | `"top-left"` | `"0 0"` |
+| `keyword` | `"top-right"` | `"100% 0"` |
+| `keyword` | `"bottom-left"` | `"0 100%"` |
+| `keyword` | `"bottom-right"` | `"100% 100%"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `transform-origin` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `origin-top-right` | `transform-origin: 100% 0` |
+
+</Details>

@@ -62,6 +62,54 @@ export const strings = {
     browse: "用途から選ぶ",
   },
   families: {
+    "line-clamp": {
+      title: "行数の制限",
+      description: "見出しの行数を制限し、広い画面で通常の表示に戻します。",
+    },
+    layout: {
+      title: "重ね合わせと表",
+      description:
+        "重ね合わせコンテキストを作り、表のレイアウトや境界線、キャプションの位置を設定します。",
+    },
+    scale: {
+      title: "拡大と縮小",
+      description: "要素全体の倍率を変えたり、軸ごとに異なる倍率を指定したりできます。",
+    },
+    "transform-origin": { title: "変形の原点", description: "回転や拡大縮小の中心を指定します。" },
+    "transition-delay": {
+      title: "トランジションの遅延",
+      description: "トランジションが始まるまでの待ち時間を設定します。",
+    },
+    "scroll-padding": {
+      title: "スクロールの余白",
+      description: "スクロール先の要素が固定ヘッダーと重ならないよう余白を設けます。",
+    },
+    ring: {
+      title: "リングとオフセット",
+      description: "プロジェクトの影とフォーカスリングを重ね、要素との間隔を設定します。",
+    },
+    animation: {
+      title: "アニメーション",
+      description:
+        "プロジェクトで定義したアニメーションやキーフレームを適用し、必要に応じて解除します。",
+    },
+    gradient: {
+      title: "背景グラデーション",
+      description: "線形・放射状・円錐形のグラデーションに色と位置を指定します。",
+    },
+    filter: {
+      title: "フィルターと背景フィルター",
+      description: "要素自体と背後のコンテンツに別々の効果を設定します。",
+    },
+    container: {
+      title: "コンテナー",
+      description:
+        "設定したブレークポイントで幅を制限したり、クエリーコンテナーに名前を付けたりします。",
+    },
+    mask: {
+      title: "マスク",
+      description: "マスクのレイヤーやグラデーション、合成方法で要素の表示範囲を調整します。",
+    },
     svg: {
       title: "SVG の塗り",
       description: "SVG の塗りと線を currentColor または none に設定します。",

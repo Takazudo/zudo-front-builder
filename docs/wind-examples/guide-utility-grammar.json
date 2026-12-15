@@ -59,10 +59,10 @@
       ]
     },
     {
-      "id": "unsupported-ring",
+      "id": "unsupported-transform",
       "kind": "expected-diagnostic",
-      "html": "<div class=\"ring-2\">ring-2</div>",
-      "utilities": ["ring-2"],
+      "html": "<div class=\"transform-gpu\">transform-gpu</div>",
+      "utilities": ["transform-gpu"],
       "authoredClasses": [],
       "scaffoldCss": "",
       "expectedDiagnostics": [
@@ -104,8 +104,8 @@
       "id": "foreign-utility-warning",
       "kind": "expected-diagnostic",
       "candidateOrigin": "source",
-      "html": "<div class=\"line-clamp-2\">line-clamp-2</div>",
-      "utilities": ["line-clamp-2"],
+      "html": "<div class=\"float-left\">float-left</div>",
+      "utilities": ["float-left"],
       "authoredClasses": [],
       "scaffoldCss": "",
       "config": {
@@ -124,8 +124,8 @@
       "id": "foreign-utility-strict-error",
       "kind": "expected-diagnostic",
       "candidateOrigin": "source",
-      "html": "<div class=\"line-clamp-2\">line-clamp-2</div>",
-      "utilities": ["line-clamp-2"],
+      "html": "<div class=\"float-left\">float-left</div>",
+      "utilities": ["float-left"],
       "authoredClasses": [],
       "scaffoldCss": "",
       "config": {

@@ -26,7 +26,7 @@ test("pilot adapter binds the exact current profile and Rust spec revision", asy
   const profile = await json("tests/wind-compatibility/profile.json");
   const source = await readFile(new URL("crates/zudo-wind/src/lib.rs", root), "utf8");
   assert.equal(assertWindSpecIdentity(profile, source), true);
-  assert.deepEqual(currentWindSpecIdentity(profile), { windSpecVersion: 1, windSpecRevision: 14 });
+  assert.deepEqual(currentWindSpecIdentity(profile), { windSpecVersion: 1, windSpecRevision: 15 });
   const pilotManifest = await json("tests/wind-compatibility/pilot/manifest.json");
   const identity = await currentPilotIdentity({
     profile,
@@ -36,7 +36,7 @@ test("pilot adapter binds the exact current profile and Rust spec revision", asy
     scanner: { identity: { version: "4.3.2" } },
     browserEnvironment: { name: "chromium" },
   });
-  assert.equal(identity.windSpecRevision, 14);
+  assert.equal(identity.windSpecRevision, 15);
   assert.equal(identity.adapterDigest, await pilotAdapterDigest());
   assert.equal(identity.adapterDigest, await producedPilotAdapterDigest());
   assert.equal(identity.nativeMarginEvidenceDigest, await nativeMarginEvidenceDigest());
@@ -44,7 +44,7 @@ test("pilot adapter binds the exact current profile and Rust spec revision", asy
     () =>
       assertWindSpecIdentity(
         profile,
-        source.replace("SPEC_REVISION: u32 = 14", "SPEC_REVISION: u32 = 13"),
+        source.replace("SPEC_REVISION: u32 = 15", "SPEC_REVISION: u32 = 14"),
       ),
     /Wind source spec identity/,
   );

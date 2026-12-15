@@ -1,0 +1,40 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.5rem;
+  font: 14px / 1.4 system-ui, sans-serif;
+  color: #143453;
+  background: #f1f6fc;
+}
+
+.wind-demo-row button {
+  padding: .8rem 1rem;
+  border: 1px solid #52799b;
+  border-radius: .45rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+.rotate-12 {
+  rotate: 12deg;
+}
+.origin-\[25\%_75\%\] {
+  transform-origin: 25% 75%;
+}
+.origin-center {
+  transform-origin: center;
+}
+.origin-top-right {
+  transform-origin: 100% 0;
+}
+.focus\:origin-center:focus {
+  transform-origin: center;
+}

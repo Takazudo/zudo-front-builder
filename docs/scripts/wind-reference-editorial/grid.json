@@ -61,13 +61,33 @@
       "entry": "v1.row-end",
       "candidate": "row-end-auto",
       "example": "grid-placement"
+    },
+    {
+      "entry": "v1.grid-flow",
+      "candidate": "grid-flow-col",
+      "example": "implicit-tracks"
+    },
+    {
+      "entry": "v1.grid-flow",
+      "candidate": "grid-flow-row-dense",
+      "example": "implicit-tracks"
+    },
+    {
+      "entry": "v1.auto-cols",
+      "candidate": "auto-cols-[5rem]",
+      "example": "implicit-tracks"
+    },
+    {
+      "entry": "v1.auto-rows",
+      "candidate": "auto-rows-fr",
+      "example": "implicit-tracks"
     }
   ],
   "locales": {
     "en": {
       "purpose": "Use grid-template utilities to define rows and columns, then place children by spanning tracks or choosing their start and end lines. Grid works well for two-dimensional layouts where both axes matter.",
       "setup": "Every preview explicitly starts from spec 1, reset \"none\", strict mode, spacingUnit \"0.25rem\", and no breakpoints. Numeric spacing values multiply that unit; no Tailwind theme is inherited. wind-demo classes are authored presentation scaffolding, with their CSS shown beside the exact HTML source.",
-      "customValues": "grid-cols-N and grid-rows-N accept integers from 1 through 12; none and subgrid are also supported. col-span-N and row-span-N accept 1 through 12, while start/end line numbers accept 1 through 13 and auto. span-full maps to 1 / -1. Template utilities also accept arbitrary CSS track lists; encode spaces with underscores, for example grid-cols-[7rem_1fr].",
+      "customValues": "grid-cols-N and grid-rows-N accept integers from 1 through 12; none and subgrid are also supported. col-span-N and row-span-N accept 1 through 12, while start/end line numbers accept 1 through 13 and auto. span-full maps to 1 / -1. Template utilities also accept arbitrary CSS track lists; encode spaces with underscores, for example grid-cols-[7rem_1fr]. auto-cols and auto-rows accept auto, min, max, fr or bracketed track sizes. grid-flow accepts row, col, dense, row-dense and col-dense.",
       "examples": [
         {
           "id": "grid-tracks",
@@ -83,13 +103,18 @@
           "id": "grid-custom-tracks",
           "title": "Mix fixed and flexible tracks",
           "description": "The arbitrary values define a 7rem column beside a flexible track and an automatic row beside a flexible row."
+        },
+        {
+          "id": "implicit-tracks",
+          "title": "Place items in implicit tracks",
+          "description": "Column flow adds a column after two rows. The second grid flows by row and gives each new row an equal share of the height. Dense placement can fill earlier gaps and change visual order."
         }
       ]
     },
     "ja": {
       "purpose": "grid-template で列と行を定義し、子要素は複数トラックをまたがせたり、開始線と終了線を指定して配置したりします。両方の軸を扱うレイアウトには grid が向いています。",
       "setup": "すべてのプレビューは spec 1、reset \"none\"、strict モード、spacingUnit \"0.25rem\"、ブレークポイントなしを明示した設定から始まります。数値の spacing はこの単位を掛けて解決し、Tailwind のテーマは継承しません。wind-demo クラスはデモ用の自作スタイルで、HTML と一緒に CSS を確認できます。",
-      "customValues": "grid-cols-N と grid-rows-N は 1〜12 の整数を受け取り、none と subgrid も使えます。col-span-N と row-span-N は 1〜12、start/end の線番号は 1〜13 と auto に対応します。span-full は 1 / -1 です。テンプレートには CSS の任意トラックリストも指定でき、grid-cols-[7rem_1fr] のように空白をアンダースコアで表します。",
+      "customValues": "grid-cols-N と grid-rows-N は 1〜12 の整数を受け取り、none と subgrid も使えます。col-span-N と row-span-N は 1〜12、start/end の線番号は 1〜13 と auto に対応します。span-full は 1 / -1 です。テンプレートには CSS の任意トラックリストも指定でき、grid-cols-[7rem_1fr] のように空白をアンダースコアで表します。 auto-cols と auto-rows は auto、min、max、fr または角括弧で囲んだ track のサイズを受け付けます。grid-flow には row、col、dense、row-dense、col-dense を指定できます。",
       "examples": [
         {
           "id": "grid-tracks",
@@ -105,6 +130,11 @@
           "id": "grid-custom-tracks",
           "title": "固定幅と可変幅を組み合わせる",
           "description": "任意値で 7rem の列と可変列、auto の行と可変行を定義します。"
+        },
+        {
+          "id": "implicit-tracks",
+          "title": "暗黙の列と行に配置する",
+          "description": "列方向に並べると 2 行ごとに列が増えます。次の grid は行方向に並べ、追加した行に高さを均等に配分します。dense は前の隙間を埋めるため、表示順が変わることがあります。"
         }
       ]
     }

@@ -20,6 +20,12 @@ inset で、余白値や分数を使い、位置指定された箱を包含ブ�
 | `left-0` | `left: 0;` |
 | `-top-2` | `top: -0.5rem;` |
 | `left-nudge` | `left: var(--zw-spacing-nudge);` |
+| `start-1/2` | `inset-inline-start: calc(100% * 1 / 2);` |
+| `end-2` | `inset-inline-end: 0.5rem;` |
+| `inset-s-2` | `inset-inline-start: 0.5rem;` |
+| `inset-e-2` | `inset-inline-end: 0.5rem;` |
+| `inset-bs-2` | `inset-block-start: 0.5rem;` |
+| `inset-be-2` | `inset-block-end: 0.5rem;` |
 
 <Details title={"例の設定"}>
 
@@ -244,6 +250,56 @@ top-0、right-0、bottom-0、left-0 で各タイルを relative 枠の四隅に�
 
 </Details>
 
+### 書字方向に合わせてラベルを配置する
+
+start と end はそれぞれ inset-s と inset-e の別名です。中央の印は inline の始端から半分の位置に置きます。inset-bs と inset-be は block 方向に従います。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"relative\" dir=\"ltr\"\u003e\u003cdiv class=\"absolute inset-s-2 inset-bs-2\"\u003eStart\u003c/div\u003e\u003cdiv class=\"absolute start-1/2 inset-be-2\"\u003e½\u003c/div\u003e\u003cdiv class=\"absolute end-2 inset-bs-2\"\u003eEnd\u003c/div\u003e\u003cdiv class=\"absolute inset-e-2 inset-be-2\"\u003e↓\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"relative\" dir=\"rtl\"\u003e\u003cdiv class=\"absolute inset-s-2 inset-bs-2\"\u003eStart\u003c/div\u003e\u003cdiv class=\"absolute start-1/2 inset-be-2\"\u003e½\u003c/div\u003e\u003cdiv class=\"absolute end-2 inset-bs-2\"\u003eEnd\u003c/div\u003e\u003cdiv class=\"absolute inset-e-2 inset-be-2\"\u003e↓\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 6rem;\n  border: 1px dashed #7592aa;\n}\n.absolute {\n  position: absolute;\n}\n.relative {\n  position: relative;\n}\n.end-2 {\n  inset-inline-end: 0.5rem;\n}\n.inset-be-2 {\n  inset-block-end: 0.5rem;\n}\n.inset-bs-2 {\n  inset-block-start: 0.5rem;\n}\n.inset-e-2 {\n  inset-inline-end: 0.5rem;\n}\n.inset-s-2 {\n  inset-inline-start: 0.5rem;\n}\n.start-1\\/2 {\n  inset-inline-start: calc(100% * 1 / 2);\n}\n"} title={"書字方向に合わせてラベルを配置する"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "absolute",
+        "end-2",
+        "inset-be-2",
+        "inset-bs-2",
+        "inset-e-2",
+        "inset-s-2",
+        "relative",
+        "start-1/2"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 6rem; border: 1px dashed #7592aa; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
 数値オフセットは明示した spacingUnit 0.25rem を使い、4 は 1rem です。0、px、full、auto はトークン不要です。left-nudge のような名前付き値には tokens.spacing が必要です。top-[calc(100%_+_8px)] のような任意値も使えます。-top-2 のように負の値も指定できます。inset 自体は要素を位置指定しません。 left-1/2 のような分数は left: calc(100% * 1 / 2)、-top-1/2 は top: calc(calc(100% * 1 / 2) * -1) を出力します。左右のパーセンテージは包含ブロックの幅、上下は高さを基準にします。分子と分母はそれぞれ 1～1,000,000 の正の整数です。
@@ -405,6 +461,191 @@ top-0、right-0、bottom-0、left-0 で各タイルを relative 枠の四隅に�
 | --- | --- |
 | `bottom-0` | `bottom: 0` |
 
+## end
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.end` |
+| クラスパターン | `end-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `inset` (`3`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `inset-inline-end` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `inset-inline-end` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `end-0` | `inset-inline-end: 0` |
+
+## inset-be
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.inset-be` |
+| クラスパターン | `inset-be-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `inset` (`3`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `inset-block-end` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `inset-block-end` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `inset-be-0` | `inset-block-end: 0` |
+
+## inset-bs
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.inset-bs` |
+| クラスパターン | `inset-bs-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `inset` (`3`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `inset-block-start` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `inset-block-start` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `inset-bs-0` | `inset-block-start: 0` |
+
+## inset-e
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.inset-e` |
+| クラスパターン | `inset-e-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `inset` (`3`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `inset-inline-end` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `inset-inline-end` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `inset-e-0` | `inset-inline-end: 0` |
+
+## inset-s
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.inset-s` |
+| クラスパターン | `inset-s-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `inset` (`3`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `inset-inline-start` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `inset-inline-start` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `inset-s-0` | `inset-inline-start: 0` |
+
 ## left
 
 | フィールド | 値 |
@@ -478,6 +719,43 @@ top-0、right-0、bottom-0、left-0 で各タイルを relative 枠の四隅に�
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `right-0` | `right: 0` |
+
+## start
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.start` |
+| クラスパターン | `start-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| 受け入れる値 | `4` |
+| トークンカテゴリ | `spacing` |
+| 負の値の規則 | `allowed` |
+| 競合グループと順位 | `inset` (`3`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `inset-inline-start` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `inset-inline-start` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `start-0` | `inset-inline-start: 0` |
 
 ## top
 

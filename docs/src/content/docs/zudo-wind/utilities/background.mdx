@@ -5,7 +5,7 @@ sidebar_position: 43
 generated: true
 ---
 
-Set an element’s background color independently of its text color.
+Choose a background color and control how a background image fills the box.
 
 ## Quick reference
 
@@ -13,6 +13,16 @@ Set an element’s background color independently of its text color.
 | --- | --- |
 | `bg-panel` | `background-color: var(--zw-color-panel);` |
 | `bg-accent/18` | `background-color: color-mix(in oklab, var(--zw-color-accent) 18%, transparent);` |
+| `bg-cover` | `background-size: cover;` |
+| `bg-center` | `background-position: center;` |
+| `bg-clip-content` | `background-clip: content-box;` |
+| `bg-origin-content` | `background-origin: content-box;` |
+| `bg-repeat-x` | `background-repeat: repeat-x;` |
+| `bg-scroll` | `background-attachment: scroll;` |
+| `bg-size-[2rem_2rem]` | `background-size: 2rem 2rem;` |
+| `bg-position-[25%_50%]` | `background-position: 25% 50%;` |
+| `bg-top-right` | `background-position: right top;` |
+| `focus:bg-none` | `background-image: none;` |
 
 <Details title={"Example setup"}>
 
@@ -131,9 +141,63 @@ bg-accent/18 blends the background color with transparency while text-ink stays 
 
 </Details>
 
+### Position and repeat a pattern
+
+The first tile covers the content box. The next tile repeats a small pattern from the top right. The third uses bracketed sizes and offsets. Hover or focus the last tile to remove its image while retaining its color.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cbutton type=\"button\" class=\"bg-cover bg-center bg-clip-content bg-origin-content bg-no-repeat\"\u003eCover\u003c/button\u003e\n  \u003cbutton type=\"button\" class=\"bg-size-[2rem_2rem] bg-top-right bg-repeat-x bg-scroll\"\u003eRepeat\u003c/button\u003e\n  \u003cbutton type=\"button\" class=\"bg-size-[50%_75%] bg-position-[25%_50%] bg-no-repeat\"\u003eOffset\u003c/button\u003e\n  \u003cbutton type=\"button\" class=\"hover:bg-none focus:bg-none\"\u003eReset\u003c/button\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo button {\n  display: block;\n  width: 100%;\n  min-height: 5rem;\n  padding: 1rem;\n  border: 1px dashed #7592aa;\n  margin-bottom: .5rem;\n  background-color: #edf5fb;\n  background-image: linear-gradient(45deg, #8fcbd3 50%, #f3d69c 50%);\n  color: #203046;\n}\n.bg-cover {\n  background-size: cover;\n}\n.bg-size-\\[2rem_2rem\\] {\n  background-size: 2rem 2rem;\n}\n.bg-size-\\[50\\%_75\\%\\] {\n  background-size: 50% 75%;\n}\n.bg-scroll {\n  background-attachment: scroll;\n}\n.bg-clip-content {\n  background-clip: content-box;\n}\n.bg-center {\n  background-position: center;\n}\n.bg-position-\\[25\\%_50\\%\\] {\n  background-position: 25% 50%;\n}\n.bg-top-right {\n  background-position: right top;\n}\n.bg-no-repeat {\n  background-repeat: no-repeat;\n}\n.bg-repeat-x {\n  background-repeat: repeat-x;\n}\n.bg-origin-content {\n  background-origin: content-box;\n}\n@media (hover: hover) {\n  .hover\\:bg-none:hover {\n    background-image: none;\n  }\n}\n.focus\\:bg-none:focus {\n  background-image: none;\n}\n"} title={"Position and repeat a pattern"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "bg-center",
+        "bg-clip-content",
+        "bg-cover",
+        "bg-no-repeat",
+        "bg-origin-content",
+        "bg-position-[25%_50%]",
+        "bg-repeat-x",
+        "bg-scroll",
+        "bg-size-[2rem_2rem]",
+        "bg-size-[50%_75%]",
+        "bg-top-right",
+        "focus:bg-none",
+        "hover:bg-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo button { display: block; width: 100%; min-height: 5rem; padding: 1rem; border: 1px dashed #7592aa; margin-bottom: 0.5rem; background-color: #edf5fb; background-image: linear-gradient(45deg, #8fcbd3 50%, #f3d69c 50%); color: #203046; }
+```
+
+</Details>
+
 ## Custom and named values
 
-A name such as bg-panel must be declared under tokens.colors. The keywords bg-current and bg-transparent are also supported. Arbitrary CSS colors use brackets, for example bg-[#e7f0f5]. Color slash opacity accepts whole-number percentages from 0 through 100 and mixes only the background color with transparent. It does not make the element’s text transparent. No Tailwind palette is assumed.
+A name such as bg-panel must be declared under tokens.colors. The keywords bg-current and bg-transparent are also supported. Arbitrary CSS colors use brackets, for example bg-[#e7f0f5]. Color slash opacity accepts whole-number percentages from 0 through 100 and mixes only the background color with transparent. It does not make the element’s text transparent. No Tailwind palette is assumed. Use bg-size-[V] and bg-position-[V] with underscores for spaces. If tokens.colors.cover exists, bg-cover also sets the color and reports ZW017. Rename the token to hero-surface to keep those choices independent.
 
 **Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
 
@@ -173,5 +237,362 @@ A name such as bg-panel must be declared under tokens.colors. The keywords bg-cu
 | Example class | Expected declarations |
 | --- | --- |
 | `bg-[red]/40` | `background-color: color-mix(in oklab, red 40%, transparent)` |
+
+## bg
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.background-image` |
+| Class pattern | `bg-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-image` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"none"` | `"none"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-image` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-none` | `background-image: none` |
+
+## bg
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.background-size` |
+| Class pattern | `bg-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `3` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-size` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"contain"` | `"contain"` |
+| `keyword` | `"cover"` | `"cover"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-size` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-auto` | `background-size: auto` |
+
+## bg-size
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.bg-size` |
+| Class pattern | `bg-size-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary"],"arbitraryProperty":"background-size","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `3` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-size` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-size` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-size-[50%_auto]` | `background-size: 50% auto` |
+
+## bg
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.background-attachment` |
+| Class pattern | `bg-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `3` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-attachment` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"fixed"` | `"fixed"` |
+| `keyword` | `"local"` | `"local"` |
+| `keyword` | `"scroll"` | `"scroll"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-attachment` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-fixed` | `background-attachment: fixed` |
+
+## bg
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.background-clip` |
+| Class pattern | `bg-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `5` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-clip` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"clip-border"` | `"border-box"` |
+| `keyword` | `"clip-content"` | `"content-box"` |
+| `keyword` | `"clip-padding"` | `"padding-box"` |
+| `keyword` | `"clip-text"` | `"text"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-clip` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-clip-border` | `background-clip: border-box` |
+
+## bg
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.background-position` |
+| Class pattern | `bg-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `5` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `6` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-position` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"bottom"` | `"bottom"` |
+| `keyword` | `"bottom-left"` | `"left bottom"` |
+| `keyword` | `"bottom-right"` | `"right bottom"` |
+| `keyword` | `"center"` | `"center"` |
+| `keyword` | `"left"` | `"left"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-position` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-bottom` | `background-position: bottom` |
+
+## bg-position
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.bg-position` |
+| Class pattern | `bg-position-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary"],"arbitraryProperty":"background-position","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `7` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-position` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-position` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-position-[right_1rem_top_25%]` | `background-position: right 1rem top 25%` |
+
+## bg
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.background-position.after-arbitrary` |
+| Class pattern | `bg-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `8` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-position` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"right"` | `"right"` |
+| `keyword` | `"top"` | `"top"` |
+| `keyword` | `"top-left"` | `"left top"` |
+| `keyword` | `"top-right"` | `"right top"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-position` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-right` | `background-position: right` |
+
+## bg
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.background-repeat` |
+| Class pattern | `bg-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `6` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `9` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-repeat` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"no-repeat"` | `"no-repeat"` |
+| `keyword` | `"repeat"` | `"repeat"` |
+| `keyword` | `"repeat-round"` | `"round"` |
+| `keyword` | `"repeat-space"` | `"space"` |
+| `keyword` | `"repeat-x"` | `"repeat-x"` |
+| `keyword` | `"repeat-y"` | `"repeat-y"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-repeat` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-no-repeat` | `background-repeat: no-repeat` |
+
+## bg
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.background-origin` |
+| Class pattern | `bg-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `3` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `background` (`23`) |
+| Order rank | `10` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `background-origin` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"origin-border"` | `"border-box"` |
+| `keyword` | `"origin-content"` | `"content-box"` |
+| `keyword` | `"origin-padding"` | `"padding-box"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `background-origin` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `bg-origin-border` | `background-origin: border-box` |
 
 </Details>

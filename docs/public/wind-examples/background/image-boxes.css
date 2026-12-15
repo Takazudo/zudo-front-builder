@@ -1,0 +1,63 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo button {
+  display: block;
+  width: 100%;
+  min-height: 5rem;
+  padding: 1rem;
+  border: 1px dashed #7592aa;
+  margin-bottom: .5rem;
+  background-color: #edf5fb;
+  background-image: linear-gradient(45deg, #8fcbd3 50%, #f3d69c 50%);
+  color: #203046;
+}
+.bg-cover {
+  background-size: cover;
+}
+.bg-size-\[2rem_2rem\] {
+  background-size: 2rem 2rem;
+}
+.bg-size-\[50\%_75\%\] {
+  background-size: 50% 75%;
+}
+.bg-scroll {
+  background-attachment: scroll;
+}
+.bg-clip-content {
+  background-clip: content-box;
+}
+.bg-center {
+  background-position: center;
+}
+.bg-position-\[25\%_50\%\] {
+  background-position: 25% 50%;
+}
+.bg-top-right {
+  background-position: right top;
+}
+.bg-no-repeat {
+  background-repeat: no-repeat;
+}
+.bg-repeat-x {
+  background-repeat: repeat-x;
+}
+.bg-origin-content {
+  background-origin: content-box;
+}
+@media (hover: hover) {
+  .hover\:bg-none:hover {
+    background-image: none;
+  }
+}
+.focus\:bg-none:focus {
+  background-image: none;
+}

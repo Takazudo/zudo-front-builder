@@ -25,6 +25,10 @@ generated: true
 | `sr-only` | `position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0;` |
 | `sr-only` | `position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0;` |
 | `not-sr-only` | `position: static; width: auto; height: auto; padding: 0; margin: 0; overflow: visible; clip: auto; clip-path: none; white-space: normal;` |
+| `align-sub` | `vertical-align: sub;` |
+| `align-super` | `vertical-align: super;` |
+| `align-text-top` | `vertical-align: text-top;` |
+| `align-text-bottom` | `vertical-align: text-bottom;` |
 
 <Details title={"例の設定"}>
 
@@ -264,6 +268,52 @@ screen-reader-visibility は対応済みの Wind ユーティリティクラス�
 
 </Details>
 
+### 行内の注記の高さを変える
+
+下付きと上付きの文字を、周囲の文字の上端や下端にそろえた注記と比べます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cp\u003eH\u003csmall class=\"align-sub\"\u003e2\u003c/small\u003eO · 10\u003csmall class=\"align-super\"\u003e3\u003c/small\u003e · Label \u003csmall class=\"align-text-top\"\u003eTop\u003c/small\u003e \u003csmall class=\"align-text-bottom\"\u003eBottom\u003c/small\u003e\u003c/p\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo p {\n  font-size: 1.6rem;\n}\n\n.wind-demo small {\n  font-size: .8rem;\n  background: #dfedf9;\n}\n.align-sub {\n  vertical-align: sub;\n}\n.align-super {\n  vertical-align: super;\n}\n.align-text-bottom {\n  vertical-align: text-bottom;\n}\n.align-text-top {\n  vertical-align: text-top;\n}\n"} title={"行内の注記の高さを変える"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "align-sub",
+        "align-super",
+        "align-text-bottom",
+        "align-text-top"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo p { font-size: 1.6rem; }
+.wind-demo small { font-size: 0.8rem; background: #dfedf9; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
 このファミリーの項目はすべて固定キーワードで、名前付きトークンスケールや任意値形式はありません。vertical-align は行内コンテンツを行に対して配置し、flex や grid の整列には使いません。box-border は padding と border を幅に含め、box-content は内容領域の幅を指定します。object-fit は置換要素の内容を要素の枠にどう収めるかを決めます。sr-only は支援技術のツリーには残したまま視覚的に切り取ります。視覚で読む人に必要な情報を隠す用途には使わないでください。 固定形 not-sr-only は切り取り用宣言を戻し、position:static、width／height:auto、padding／margin:0、overflow:visible、clip:auto、clip-path:none、white-space:normal にします。同じバリアント区分では sr-only の後に出力され、既存のバリアントを使えますが、以前の手書きスタイルすべてを復元するものではありません。
@@ -373,6 +423,142 @@ screen-reader-visibility は対応済みの Wind ユーティリティクラス�
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `align-middle` | `vertical-align: middle` |
+
+## align-sub
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.align-sub` |
+| クラスパターン | `align-sub` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `miscellaneous` (`44`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `vertical-align` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"sub"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `vertical-align` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `align-sub` | `vertical-align: sub` |
+
+## align-super
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.align-super` |
+| クラスパターン | `align-super` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `miscellaneous` (`44`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `vertical-align` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"super"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `vertical-align` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `align-super` | `vertical-align: super` |
+
+## align-text-bottom
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.align-text-bottom` |
+| クラスパターン | `align-text-bottom` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `miscellaneous` (`44`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `vertical-align` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"text-bottom"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `vertical-align` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `align-text-bottom` | `vertical-align: text-bottom` |
+
+## align-text-top
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.align-text-top` |
+| クラスパターン | `align-text-top` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `miscellaneous` (`44`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `vertical-align` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"text-top"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `vertical-align` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `align-text-top` | `vertical-align: text-top` |
 
 ## align-top
 

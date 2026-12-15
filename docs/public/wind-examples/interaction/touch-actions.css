@@ -1,0 +1,71 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-pan-x {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-pan-y {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-pinch-zoom {
+  syntax: "*";
+  inherits: false;
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo div {
+  background: #dfedf9;
+  outline: 1px solid #7592aa;
+}
+
+.wind-demo div {
+  padding: .5rem;
+  margin: .5rem;
+}
+.touch-pan-left {
+  --zw-pan-x: pan-left;
+  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );
+}
+.touch-pan-right {
+  --zw-pan-x: pan-right;
+  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );
+}
+.touch-pan-x {
+  --zw-pan-x: pan-x;
+  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );
+}
+.touch-pan-down {
+  --zw-pan-y: pan-down;
+  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );
+}
+.touch-pan-up {
+  --zw-pan-y: pan-up;
+  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );
+}
+.touch-pan-y {
+  --zw-pan-y: pan-y;
+  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );
+}
+.touch-pinch-zoom {
+  --zw-pinch-zoom: pinch-zoom;
+  touch-action: var(--zw-pan-x, ) var(--zw-pan-y, ) var(--zw-pinch-zoom, );
+}
+.touch-manipulation {
+  touch-action: manipulation;
+}
+.touch-none {
+  touch-action: none;
+}
+@media (min-width: 768px) {
+  .md\:touch-auto {
+    touch-action: auto;
+  }
+}

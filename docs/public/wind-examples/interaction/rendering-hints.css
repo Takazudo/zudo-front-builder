@@ -1,0 +1,28 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo button {
+  transition: transform .15s, opacity .15s;
+  padding: .8rem;
+}
+
+.wind-demo button:active {
+  transform: translateY(2px);
+  opacity: .75;
+}
+.will-change-auto {
+  will-change: auto;
+}
+@media (hover: hover) {
+  .hover\:will-change-\[opacity\,_transform\]:hover {
+    will-change: opacity, transform;
+  }
+}

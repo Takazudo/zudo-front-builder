@@ -18,6 +18,10 @@ generated: true
 | `border-l-ink` | `border-left-color: var(--zw-color-ink);` |
 | `border-r-accent` | `border-right-color: var(--zw-color-accent);` |
 | `border-t-focus` | `border-top-color: var(--zw-color-focus);` |
+| `border-s-brand` | `border-inline-start-color: var(--zw-color-brand);` |
+| `border-e-brand/50` | `border-inline-end-color: color-mix(in oklab, var(--zw-color-brand) 50%, transparent);` |
+| `border-bs-[#db2777]` | `border-block-start-color: #db2777;` |
+| `border-be-current` | `border-block-end-color: currentColor;` |
 
 <Details title={"例の設定"}>
 
@@ -140,9 +144,62 @@ border-ink は四辺、border-x-accent/85 は左右、border-y-focus は上下�
 
 </Details>
 
+### 読み始めの辺に色を付ける
+
+brand は inline の始端に付きます。終端の 50% の色と block の始端の任意色を比べます。border-4 で枠の太さと線種を指定しています。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection dir=\"ltr\"\u003e\u003cdiv class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\"\u003eLTR\u003c/div\u003e\u003c/section\u003e\n  \u003csection dir=\"rtl\"\u003e\u003cdiv class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\"\u003eRTL\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"wind-demo-vertical\"\u003e\u003cdiv class=\"border-4 border-s-brand border-e-brand/50 border-bs-[#db2777] border-be-current\"\u003eVertical\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-color-brand: #2563eb;\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  display: flex;\n  background: #f7f9fc;\n  padding: .5rem;\n  margin: .5rem;\n}\n\n.wind-demo-vertical {\n  writing-mode: vertical-rl;\n  height: 9rem;\n}\n\n.wind-demo div {\n  min-inline-size: 4rem;\n}\n.border-4 {\n  border-top-width: 4px;\n  border-top-style: solid;\n  border-right-width: 4px;\n  border-right-style: solid;\n  border-bottom-width: 4px;\n  border-bottom-style: solid;\n  border-left-width: 4px;\n  border-left-style: solid;\n}\n.border-be-current {\n  border-block-end-color: currentColor;\n}\n.border-bs-\\[\\#db2777\\] {\n  border-block-start-color: #db2777;\n}\n.border-e-brand\\/50 {\n  border-inline-end-color: color-mix(in oklab, var(--zw-color-brand) 50%, transparent);\n}\n.border-s-brand {\n  border-inline-start-color: var(--zw-color-brand);\n}\n"} title={"読み始めの辺に色を付ける"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "colors": {
+        "brand": "#2563eb"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true,
+      "wind-demo-vertical": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "border-4",
+        "border-be-current",
+        "border-bs-[#db2777]",
+        "border-e-brand/50",
+        "border-s-brand"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }
+.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }
+.wind-demo div { min-inline-size: 4rem; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
-border-ink のような名前は tokens.colors に設定します。既定パレットはありません。border-current と border-transparent も使えます。border-x-accent/85 のような色のスラッシュ修飾子には 0〜100 の整数を指定します。角括弧には検証済み CSS 色を指定できます。border、border-x、border-y と辺別の形は物理辺を選びます。色を見せるには幅ユーティリティと組み合わせます。幅と色は同じクラス根を共有するため、数値の接尾辞は幅、設定済み色名は色として解釈されます。
+border-ink のような名前は tokens.colors に設定します。既定パレットはありません。border-current と border-transparent も使えます。border-x-accent/85 のような色のスラッシュ修飾子には 0〜100 の整数を指定します。角括弧には検証済み CSS 色を指定できます。border、border-x、border-y と辺別の形は物理辺を選びます。色を見せるには幅ユーティリティと組み合わせます。幅と色は同じクラス根を共有するため、数値の接尾辞は幅、設定済み色名は色として解釈されます。 s と e は inline の始端と終端、bs と be は block の始端と終端を示し、縦書きにも追従します。
 
 **関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
 
@@ -293,6 +350,111 @@ border-ink のような名前は tokens.colors に設定します。既定パレ
 | --- | --- |
 | `border-b-[red]/40` | `border-bottom-color: color-mix(in oklab, red 40%, transparent)` |
 
+## border-be
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border.color.be` |
+| クラスパターン | `border-be-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"border-block-end-color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `colors` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `border-color` (`25`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-block-end-color` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"current"` | `"currentColor"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-block-end-color` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-be-[red]/40` | `border-block-end-color: color-mix(in oklab, red 40%, transparent)` |
+
+## border-bs
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border.color.bs` |
+| クラスパターン | `border-bs-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"border-block-start-color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `colors` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `border-color` (`25`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-block-start-color` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"current"` | `"currentColor"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-block-start-color` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-bs-[red]/40` | `border-block-start-color: color-mix(in oklab, red 40%, transparent)` |
+
+## border-e
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border.color.e` |
+| クラスパターン | `border-e-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"border-inline-end-color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `colors` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `border-color` (`25`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-inline-end-color` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"current"` | `"currentColor"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-inline-end-color` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-e-[red]/40` | `border-inline-end-color: color-mix(in oklab, red 40%, transparent)` |
+
 ## border-l
 
 | フィールド | 値 |
@@ -362,6 +524,41 @@ border-ink のような名前は tokens.colors に設定します。既定パレ
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `border-r-[red]/40` | `border-right-color: color-mix(in oklab, red 40%, transparent)` |
+
+## border-s
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border.color.s` |
+| クラスパターン | `border-s-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword","token","arbitrary"],"arbitraryProperty":"border-inline-start-color","allowsFractionSlash":false,"allowsColorOpacity":true}` |
+| 受け入れる値 | `2` |
+| トークンカテゴリ | `colors` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `border-color` (`25`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-inline-start-color` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"transparent"` | `"transparent"` |
+| `keyword` | `"current"` | `"currentColor"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-inline-start-color` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-s-[red]/40` | `border-inline-start-color: color-mix(in oklab, red 40%, transparent)` |
 
 ## border-t
 

@@ -1,0 +1,57 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.5rem;
+  align-items: center;
+  padding: 1.5rem;
+  font: 14px / 1.4 system-ui, sans-serif;
+  color: #143453;
+  background: #f1f6fc;
+}
+
+.wind-demo-row button {
+  padding: .8rem 1rem;
+  border: 1px solid #52799b;
+  border-radius: .45rem;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wind-demo-row button {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+.transition-opacity {
+  transition-property: opacity;
+  transition-duration: 150ms;
+  transition-timing-function: ease;
+}
+.duration-300 {
+  transition-duration: 300ms;
+}
+.delay-0 {
+  transition-delay: 0ms;
+}
+.delay-150 {
+  transition-delay: 150ms;
+}
+.delay-\[0\.4s\] {
+  transition-delay: 0.4s;
+}
+@media (hover: hover) {
+  .hover\:opacity-50:hover {
+    opacity: 0.5;
+  }
+}
+.focus\:opacity-50:focus {
+  opacity: 0.5;
+}

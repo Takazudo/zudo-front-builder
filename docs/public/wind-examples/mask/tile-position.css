@@ -1,0 +1,73 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+
+.wind-demo-chip {
+  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);
+}
+.mask-\[linear-gradient\(black\,black\)\] {
+  mask-image: linear-gradient(black,black);
+}
+.mask-size-\[45\%_45\%\] {
+  mask-size: 45% 45%;
+}
+.mask-bottom {
+  mask-position: bottom;
+}
+.mask-bottom-left {
+  mask-position: left bottom;
+}
+.mask-bottom-right {
+  mask-position: right bottom;
+}
+.mask-center {
+  mask-position: center;
+}
+.mask-left {
+  mask-position: left;
+}
+.mask-position-\[30\%_40\%\] {
+  mask-position: 30% 40%;
+}
+.mask-right {
+  mask-position: right;
+}
+.mask-top {
+  mask-position: top;
+}
+.mask-top-left {
+  mask-position: left top;
+}
+.mask-top-right {
+  mask-position: right top;
+}
+.mask-no-repeat {
+  mask-repeat: no-repeat;
+}

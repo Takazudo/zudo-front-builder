@@ -25,6 +25,10 @@ Use these focused helpers for inline vertical alignment, box dimensions, replace
 | `sr-only` | `position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0;` |
 | `sr-only` | `position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border-width: 0;` |
 | `not-sr-only` | `position: static; width: auto; height: auto; padding: 0; margin: 0; overflow: visible; clip: auto; clip-path: none; white-space: normal;` |
+| `align-sub` | `vertical-align: sub;` |
+| `align-super` | `vertical-align: super;` |
+| `align-text-top` | `vertical-align: text-top;` |
+| `align-text-bottom` | `vertical-align: text-bottom;` |
 
 <Details title={"Example setup"}>
 
@@ -264,6 +268,52 @@ screen-reader-visibility uses exact supported Wind utility classes.
 
 </Details>
 
+### Shift inline annotations
+
+Compare subscript and superscript with alignment to the top or bottom of the surrounding font.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cp\u003eH\u003csmall class=\"align-sub\"\u003e2\u003c/small\u003eO · 10\u003csmall class=\"align-super\"\u003e3\u003c/small\u003e · Label \u003csmall class=\"align-text-top\"\u003eTop\u003c/small\u003e \u003csmall class=\"align-text-bottom\"\u003eBottom\u003c/small\u003e\u003c/p\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo p {\n  font-size: 1.6rem;\n}\n\n.wind-demo small {\n  font-size: .8rem;\n  background: #dfedf9;\n}\n.align-sub {\n  vertical-align: sub;\n}\n.align-super {\n  vertical-align: super;\n}\n.align-text-bottom {\n  vertical-align: text-bottom;\n}\n.align-text-top {\n  vertical-align: text-top;\n}\n"} title={"Shift inline annotations"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "align-sub",
+        "align-super",
+        "align-text-bottom",
+        "align-text-top"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo p { font-size: 1.6rem; }
+.wind-demo small { font-size: 0.8rem; background: #dfedf9; }
+```
+
+</Details>
+
 ## Custom and named values
 
 All entries in this family are fixed keywords with no named token scale or arbitrary value form. Vertical alignment affects inline-level content relative to a line, not flex or grid alignment. box-border includes padding and border in the declared width; box-content measures the content box. object-fit controls how replaced content fits the element’s box. sr-only clips content visually but leaves it in the accessibility tree; do not use it to hide information that sighted users need. Exact not-sr-only reverses the clipping declarations to static positioning, auto width/height, zero padding/margin, visible overflow, auto clip, no clip-path, and normal white-space. It sorts after sr-only in the same variant bucket and supports existing variants, but does not restore every prior authored style.
@@ -373,6 +423,142 @@ All entries in this family are fixed keywords with no named token scale or arbit
 | Example class | Expected declarations |
 | --- | --- |
 | `align-middle` | `vertical-align: middle` |
+
+## align-sub
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.align-sub` |
+| Class pattern | `align-sub` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `miscellaneous` (`44`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `vertical-align` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"sub"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `vertical-align` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `align-sub` | `vertical-align: sub` |
+
+## align-super
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.align-super` |
+| Class pattern | `align-super` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `miscellaneous` (`44`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `vertical-align` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"super"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `vertical-align` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `align-super` | `vertical-align: super` |
+
+## align-text-bottom
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.align-text-bottom` |
+| Class pattern | `align-text-bottom` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `miscellaneous` (`44`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `vertical-align` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"text-bottom"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `vertical-align` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `align-text-bottom` | `vertical-align: text-bottom` |
+
+## align-text-top
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.align-text-top` |
+| Class pattern | `align-text-top` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `miscellaneous` (`44`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `vertical-align` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"text-top"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `vertical-align` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `align-text-top` | `vertical-align: text-top` |
 
 ## align-top
 

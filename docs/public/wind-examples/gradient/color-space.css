@@ -1,0 +1,94 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-color-accent: #db2777;
+    --zw-color-brand: #2563eb;
+    --zw-color-sun: #fbbf24;
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-gradient-append {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-gradient-from {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-gradient-from-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
+@property --zw-gradient-middle {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-gradient-stops {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-gradient-to {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-gradient-to-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --zw-gradient-via {
+  syntax: "<color>";
+  inherits: false;
+  initial-value: transparent;
+}
+@property --zw-gradient-via-position {
+  syntax: "<length-percentage>";
+  inherits: false;
+  initial-value: 50%;
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+.-bg-linear-45\/oklch {
+  background-image: linear-gradient(-45deg in oklch, var(--zw-gradient-stops));
+}
+.-bg-linear-45\/srgb {
+  background-image: linear-gradient(-45deg in srgb, var(--zw-gradient-stops));
+}
+.bg-linear-\[25deg\,\#2563eb\,\#fbbf24\] {
+  background-image: linear-gradient(25deg,#2563eb,#fbbf24 var(--zw-gradient-append, ));
+}
+.from-brand {
+  --zw-gradient-from: var(--zw-color-brand);
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}
+.to-sun {
+  --zw-gradient-to: var(--zw-color-sun);
+  --zw-gradient-stops: var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position);
+  --zw-gradient-append: , var(--zw-gradient-stops);
+}

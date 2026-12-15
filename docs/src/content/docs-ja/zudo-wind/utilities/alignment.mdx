@@ -20,6 +20,26 @@ flex または grid コンテナで子要素の位置を調整します。items 
 | `place-content-between` | `place-content: space-between;` |
 | `place-self-start` | `place-self: start;` |
 | `self-start` | `align-self: flex-start;` |
+| `content-normal` | `align-content: normal;` |
+| `content-start` | `align-content: flex-start;` |
+| `content-end` | `align-content: flex-end;` |
+| `content-center` | `align-content: center;` |
+| `content-between` | `align-content: space-between;` |
+| `content-around` | `align-content: space-around;` |
+| `content-evenly` | `align-content: space-evenly;` |
+| `content-stretch` | `align-content: stretch;` |
+| `content-baseline` | `align-content: baseline;` |
+| `content-center-safe` | `align-content: safe center;` |
+| `content-end-safe` | `align-content: safe flex-end;` |
+| `place-items-center-safe` | `place-items: safe center;` |
+| `place-content-end-safe` | `place-content: safe end;` |
+| `self-baseline-last` | `align-self: last baseline;` |
+| `self-auto` | `align-self: auto;` |
+| `self-center-safe` | `align-self: safe center;` |
+| `self-end-safe` | `align-self: safe flex-end;` |
+| `place-self-auto` | `place-self: auto;` |
+| `place-items-baseline` | `place-items: baseline;` |
+| `place-content-baseline` | `place-content: baseline;` |
 
 <Details title={"例の設定"}>
 
@@ -88,7 +108,7 @@ justify-between は行の主軸に項目を分配し、items-center は交差軸
 
 place-items-center は grid item を中央に置き、justify-items-center は inline 軸を整列し、place-content-between はトラックを分配します。別々のタイルで justify-self-end、place-self-start、self-start を示します。
 
-<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cp class=\"wind-demo-note\"\u003eplace-items sets both axes for each grid item; self overrides one item.\u003c/p\u003e\n  \u003cdiv class=\"wind-demo-frame grid grid-cols-2 grid-rows-2 h-36 place-items-center justify-items-center place-content-between gap-2\"\u003e\n    \u003cdiv class=\"wind-demo-tile justify-self-end\"\u003eJustify self end\u003c/div\u003e\u003cdiv class=\"wind-demo-tile place-self-start\"\u003ePlace self start\u003c/div\u003e\n    \u003cdiv class=\"wind-demo-tile self-start\"\u003eSelf start\u003c/div\u003e\u003cdiv class=\"wind-demo-tile\"\u003eCentered\u003c/div\u003e\n  \u003c/div\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.45 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo-frame {\n  border: 1px solid #9aaabd;\n  background: #f8fafc;\n  padding: .75rem;\n}\n\n.wind-demo-note {\n  color: #53677f;\n  font-size: .875rem;\n}\n\n.wind-demo-tile {\n  border: 1px solid #849bb3;\n  background: #dce8f2;\n  color: #203046;\n  padding: .5rem;\n  text-align: center;\n}\n.grid {\n  display: grid;\n}\n.grid-cols-2 {\n  grid-template-columns: repeat(2,minmax(0,1fr));\n}\n.grid-rows-2 {\n  grid-template-rows: repeat(2,minmax(0,1fr));\n}\n.justify-items-center {\n  justify-items: center;\n}\n.justify-self-end {\n  justify-self: end;\n}\n.place-content-between {\n  place-content: space-between;\n}\n.place-items-center {\n  place-items: center;\n}\n.place-self-start {\n  place-self: start;\n}\n.self-start {\n  align-self: flex-start;\n}\n.h-36 {\n  height: 9rem;\n}\n.gap-2 {\n  column-gap: 0.5rem;\n  row-gap: 0.5rem;\n}\n"} title={"grid item を両軸で整列"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cp class=\"wind-demo-note\"\u003eplace-items sets both axes for each grid item; self overrides one item.\u003c/p\u003e\n  \u003cdiv class=\"wind-demo-frame grid grid-cols-2 grid-rows-2 h-36 place-items-center justify-items-center place-content-between gap-2\"\u003e\n    \u003cdiv class=\"wind-demo-tile justify-self-end\"\u003eJustify self end\u003c/div\u003e\u003cdiv class=\"wind-demo-tile place-self-start\"\u003ePlace self start\u003c/div\u003e\n    \u003cdiv class=\"wind-demo-tile self-start\"\u003eSelf start\u003c/div\u003e\u003cdiv class=\"wind-demo-tile\"\u003eCentered\u003c/div\u003e\n  \u003c/div\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.45 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo-frame {\n  border: 1px solid #9aaabd;\n  background: #f8fafc;\n  padding: .75rem;\n}\n\n.wind-demo-note {\n  color: #53677f;\n  font-size: .875rem;\n}\n\n.wind-demo-tile {\n  border: 1px solid #849bb3;\n  background: #dce8f2;\n  color: #203046;\n  padding: .5rem;\n  text-align: center;\n}\n.grid {\n  display: grid;\n}\n.grid-cols-2 {\n  grid-template-columns: repeat(2,minmax(0,1fr));\n}\n.grid-rows-2 {\n  grid-template-rows: repeat(2,minmax(0,1fr));\n}\n.place-content-between {\n  place-content: space-between;\n}\n.place-items-center {\n  place-items: center;\n}\n.place-self-start {\n  place-self: start;\n}\n.justify-items-center {\n  justify-items: center;\n}\n.justify-self-end {\n  justify-self: end;\n}\n.self-start {\n  align-self: flex-start;\n}\n.h-36 {\n  height: 9rem;\n}\n.gap-2 {\n  column-gap: 0.5rem;\n  row-gap: 0.5rem;\n}\n"} title={"grid item を両軸で整列"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
 
 <Details title={"この例の設定"}>
 
@@ -141,13 +161,618 @@ place-items-center は grid item を中央に置き、justify-items-center は i
 
 </Details>
 
+### 行の間隔を比べる
+
+各枠の 2 行の間隔と両端の余白を比べます。safe を付けると、内容があふれるときに始端側に寄せます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection\u003e\n  \u003cdiv class=\"grid content-normal\"\u003e\u003cspan\u003econtent-normal\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-start\"\u003e\u003cspan\u003econtent-start\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-end\"\u003e\u003cspan\u003econtent-end\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-center\"\u003e\u003cspan\u003econtent-center\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-between\"\u003e\u003cspan\u003econtent-between\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-around\"\u003e\u003cspan\u003econtent-around\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-evenly\"\u003e\u003cspan\u003econtent-evenly\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-stretch\"\u003e\u003cspan\u003econtent-stretch\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-baseline\"\u003e\u003cspan\u003econtent-baseline\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-center-safe\"\u003e\u003cspan\u003econtent-center-safe\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003cdiv class=\"grid content-end-safe\"\u003e\u003cspan\u003econtent-end-safe\u003c/span\u003e\u003cspan\u003e2\u003c/span\u003e\u003c/div\u003e\n  \u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));\n  gap: .75rem;\n}\n\n.wind-demo div {\n  height: 6rem;\n}\n\n.wind-demo span {\n  background: #c2d9ed;\n}\n.grid {\n  display: grid;\n}\n.content-around {\n  align-content: space-around;\n}\n.content-baseline {\n  align-content: baseline;\n}\n.content-between {\n  align-content: space-between;\n}\n.content-center {\n  align-content: center;\n}\n.content-center-safe {\n  align-content: safe center;\n}\n.content-end {\n  align-content: flex-end;\n}\n.content-end-safe {\n  align-content: safe flex-end;\n}\n.content-evenly {\n  align-content: space-evenly;\n}\n.content-normal {\n  align-content: normal;\n}\n.content-start {\n  align-content: flex-start;\n}\n.content-stretch {\n  align-content: stretch;\n}\n"} title={"行の間隔を比べる"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "content-around",
+        "content-baseline",
+        "content-between",
+        "content-center",
+        "content-center-safe",
+        "content-end",
+        "content-end-safe",
+        "content-evenly",
+        "content-normal",
+        "content-start",
+        "content-stretch",
+        "grid"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { display: grid; grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); gap: 0.75rem; }
+.wind-demo div { height: 6rem; }
+.wind-demo span { background: #c2d9ed; }
+```
+
+</Details>
+
+### ラベルごとの位置を調整する
+
+auto で親の指定に戻します。最後の baseline にそろえた場合と、safe で中央や終端に寄せた場合を比べます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"grid grid-cols-2 place-items-center-safe place-content-end-safe\"\u003e\u003cdiv class=\"self-baseline-last\"\u003eLast\u003cbr\u003ebaseline\u003c/div\u003e\u003cdiv class=\"self-auto\"\u003eAuto\u003c/div\u003e\u003cdiv class=\"self-center-safe\"\u003eCenter\u003c/div\u003e\u003cdiv class=\"self-end-safe\"\u003eEnd\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"grid grid-cols-2 place-items-baseline place-content-baseline\"\u003e\u003cdiv class=\"place-self-auto\"\u003eParent\u003c/div\u003e\u003cdiv\u003eBaseline\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  min-height: 7rem;\n  border: 1px dashed #7592aa;\n}\n.grid {\n  display: grid;\n}\n.grid-cols-2 {\n  grid-template-columns: repeat(2,minmax(0,1fr));\n}\n.place-content-baseline {\n  place-content: baseline;\n}\n.place-content-end-safe {\n  place-content: safe end;\n}\n.place-items-baseline {\n  place-items: baseline;\n}\n.place-items-center-safe {\n  place-items: safe center;\n}\n.place-self-auto {\n  place-self: auto;\n}\n.self-auto {\n  align-self: auto;\n}\n.self-baseline-last {\n  align-self: last baseline;\n}\n.self-center-safe {\n  align-self: safe center;\n}\n.self-end-safe {\n  align-self: safe flex-end;\n}\n"} title={"ラベルごとの位置を調整する"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "grid",
+        "grid-cols-2",
+        "place-content-baseline",
+        "place-content-end-safe",
+        "place-items-baseline",
+        "place-items-center-safe",
+        "place-self-auto",
+        "self-auto",
+        "self-baseline-last",
+        "self-center-safe",
+        "self-end-safe"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { min-height: 7rem; border: 1px dashed #7592aa; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
-各基部は固定キーワードを受け付けます。新しい justify-self、justify-items、place-self は start、end、center、stretch、baseline を使います。place-content は start、end、center、stretch、between（space-between）、around（space-around）、evenly（space-evenly）を使います。place-self は align-self と justify-self、place-content は align-content と justify-content を設定します。既存の place-items は変わりません。新しい基部では flex-start／flex-end をユーティリティの接尾辞として使えませんが、CSS 一般では有効で、既存の items、self、justify の出力も変わりません。
+各基部は固定キーワードを受け付けます。新しい justify-self、justify-items、place-self は start、end、center、stretch、baseline を使います。place-content は start、end、center、stretch、between（space-between）、around（space-around）、evenly（space-evenly）を使います。place-self は align-self と justify-self、place-content は align-content と justify-content を設定します。place-self は auto にも対応します。place-items と place-content には baseline、center-safe、end-safe、self には auto、baseline-last、center-safe、end-safe も指定できます。新しい基部では flex-start／flex-end をユーティリティの接尾辞として使えませんが、CSS 一般では有効で、既存の items、self、justify の出力も変わりません。
 
 **関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
 
 <Details title={"カタログの詳細"}>
+
+## place-content
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.place-content` |
+| クラスパターン | `place-content-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `10` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `place-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"start"` | `"start"` |
+| `keyword` | `"end"` | `"end"` |
+| `keyword` | `"center"` | `"center"` |
+| `keyword` | `"stretch"` | `"stretch"` |
+| `keyword` | `"between"` | `"space-between"` |
+| `keyword` | `"around"` | `"space-around"` |
+| `keyword` | `"evenly"` | `"space-evenly"` |
+| `keyword` | `"baseline"` | `"baseline"` |
+| `keyword` | `"center-safe"` | `"safe center"` |
+| `keyword` | `"end-safe"` | `"safe end"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `place-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `place-content-center` | `place-content: center` |
+
+## place-items
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.place-items` |
+| クラスパターン | `place-items-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `7` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `place-items` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"start"` | `"start"` |
+| `keyword` | `"end"` | `"end"` |
+| `keyword` | `"center"` | `"center"` |
+| `keyword` | `"stretch"` | `"stretch"` |
+| `keyword` | `"baseline"` | `"baseline"` |
+| `keyword` | `"center-safe"` | `"safe center"` |
+| `keyword` | `"end-safe"` | `"safe end"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `place-items` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `place-items-center` | `place-items: center` |
+
+## place-self
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.place-self` |
+| クラスパターン | `place-self-<suffix>` |
+| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `6` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `place-self` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `keyword` | `"start"` | `"start"` |
+| `keyword` | `"end"` | `"end"` |
+| `keyword` | `"center"` | `"center"` |
+| `keyword` | `"stretch"` | `"stretch"` |
+| `keyword` | `"baseline"` | `"baseline"` |
+| `keyword` | `"auto"` | `"auto"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `place-self` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `place-self-center` | `place-self: center` |
+
+## content-around
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-around` |
+| クラスパターン | `content-around` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"space-around"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-around` | `align-content: space-around` |
+
+## content-baseline
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-baseline` |
+| クラスパターン | `content-baseline` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"baseline"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-baseline` | `align-content: baseline` |
+
+## content-between
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-between` |
+| クラスパターン | `content-between` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"space-between"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-between` | `align-content: space-between` |
+
+## content-center
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-center` |
+| クラスパターン | `content-center` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"center"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-center` | `align-content: center` |
+
+## content-center-safe
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-center-safe` |
+| クラスパターン | `content-center-safe` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"safe center"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-center-safe` | `align-content: safe center` |
+
+## content-end
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-end` |
+| クラスパターン | `content-end` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"flex-end"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-end` | `align-content: flex-end` |
+
+## content-end-safe
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-end-safe` |
+| クラスパターン | `content-end-safe` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"safe flex-end"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-end-safe` | `align-content: safe flex-end` |
+
+## content-evenly
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-evenly` |
+| クラスパターン | `content-evenly` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"space-evenly"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-evenly` | `align-content: space-evenly` |
+
+## content-normal
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-normal` |
+| クラスパターン | `content-normal` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"normal"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-normal` | `align-content: normal` |
+
+## content-start
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-start` |
+| クラスパターン | `content-start` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"flex-start"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-start` | `align-content: flex-start` |
+
+## content-stretch
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.content-stretch` |
+| クラスパターン | `content-stretch` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `alignment` (`7`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `align-content` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"stretch"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `align-content` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `content-stretch` | `align-content: stretch` |
 
 ## items
 
@@ -160,7 +785,7 @@ place-items-center は grid item を中央に置き、justify-items-center は i
 | トークンカテゴリ | トークンカテゴリなし |
 | 負の値の規則 | `forbidden` |
 | 競合グループと順位 | `alignment` (`7`) |
-| 並び順の順位 | `0` |
+| 並び順の順位 | `1` |
 | セレクタの形 | `ownElement` |
 | 仕様バージョン | `1` |
 | 出力するプロパティ | `align-items` |
@@ -198,7 +823,7 @@ place-items-center は grid item を中央に置き、justify-items-center は i
 | トークンカテゴリ | トークンカテゴリなし |
 | 負の値の規則 | `forbidden` |
 | 競合グループと順位 | `alignment` (`7`) |
-| 並び順の順位 | `0` |
+| 並び順の順位 | `1` |
 | セレクタの形 | `ownElement` |
 | 仕様バージョン | `1` |
 | 出力するプロパティ | `justify-content` |
@@ -237,7 +862,7 @@ place-items-center は grid item を中央に置き、justify-items-center は i
 | トークンカテゴリ | トークンカテゴリなし |
 | 負の値の規則 | `forbidden` |
 | 競合グループと順位 | `alignment` (`7`) |
-| 並び順の順位 | `0` |
+| 並び順の順位 | `1` |
 | セレクタの形 | `ownElement` |
 | 仕様バージョン | `1` |
 | 出力するプロパティ | `justify-items` |
@@ -275,7 +900,7 @@ place-items-center は grid item を中央に置き、justify-items-center は i
 | トークンカテゴリ | トークンカテゴリなし |
 | 負の値の規則 | `forbidden` |
 | 競合グループと順位 | `alignment` (`7`) |
-| 並び順の順位 | `0` |
+| 並び順の順位 | `1` |
 | セレクタの形 | `ownElement` |
 | 仕様バージョン | `1` |
 | 出力するプロパティ | `justify-self` |
@@ -302,121 +927,6 @@ place-items-center は grid item を中央に置き、justify-items-center は i
 | --- | --- |
 | `justify-self-center` | `justify-self: center` |
 
-## place-content
-
-| フィールド | 値 |
-| --- | --- |
-| カタログ識別子 | `v1.place-content` |
-| クラスパターン | `place-content-<suffix>` |
-| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
-| 受け入れる値 | `7` |
-| トークンカテゴリ | トークンカテゴリなし |
-| 負の値の規則 | `forbidden` |
-| 競合グループと順位 | `alignment` (`7`) |
-| 並び順の順位 | `0` |
-| セレクタの形 | `ownElement` |
-| 仕様バージョン | `1` |
-| 出力するプロパティ | `place-content` |
-
-### 受け入れる値
-
-| 種類 | 接尾辞 | 出力される値 |
-| --- | --- | --- |
-| `keyword` | `"start"` | `"start"` |
-| `keyword` | `"end"` | `"end"` |
-| `keyword` | `"center"` | `"center"` |
-| `keyword` | `"stretch"` | `"stretch"` |
-| `keyword` | `"between"` | `"space-between"` |
-| `keyword` | `"around"` | `"space-around"` |
-| `keyword` | `"evenly"` | `"space-evenly"` |
-
-### 宣言テンプレート
-
-| プロパティ | 値の種類 | 固定値 |
-| --- | --- | --- |
-| `place-content` | `resolved` | `null` |
-
-### カタログの例
-
-| クラスの例 | 期待される宣言 |
-| --- | --- |
-| `place-content-center` | `place-content: center` |
-
-## place-items
-
-| フィールド | 値 |
-| --- | --- |
-| カタログ識別子 | `v1.place-items` |
-| クラスパターン | `place-items-<suffix>` |
-| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
-| 受け入れる値 | `4` |
-| トークンカテゴリ | トークンカテゴリなし |
-| 負の値の規則 | `forbidden` |
-| 競合グループと順位 | `alignment` (`7`) |
-| 並び順の順位 | `0` |
-| セレクタの形 | `ownElement` |
-| 仕様バージョン | `1` |
-| 出力するプロパティ | `place-items` |
-
-### 受け入れる値
-
-| 種類 | 接尾辞 | 出力される値 |
-| --- | --- | --- |
-| `keyword` | `"start"` | `"start"` |
-| `keyword` | `"end"` | `"end"` |
-| `keyword` | `"center"` | `"center"` |
-| `keyword` | `"stretch"` | `"stretch"` |
-
-### 宣言テンプレート
-
-| プロパティ | 値の種類 | 固定値 |
-| --- | --- | --- |
-| `place-items` | `resolved` | `null` |
-
-### カタログの例
-
-| クラスの例 | 期待される宣言 |
-| --- | --- |
-| `place-items-center` | `place-items: center` |
-
-## place-self
-
-| フィールド | 値 |
-| --- | --- |
-| カタログ識別子 | `v1.place-self` |
-| クラスパターン | `place-self-<suffix>` |
-| 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
-| 受け入れる値 | `5` |
-| トークンカテゴリ | トークンカテゴリなし |
-| 負の値の規則 | `forbidden` |
-| 競合グループと順位 | `alignment` (`7`) |
-| 並び順の順位 | `0` |
-| セレクタの形 | `ownElement` |
-| 仕様バージョン | `1` |
-| 出力するプロパティ | `place-self` |
-
-### 受け入れる値
-
-| 種類 | 接尾辞 | 出力される値 |
-| --- | --- | --- |
-| `keyword` | `"start"` | `"start"` |
-| `keyword` | `"end"` | `"end"` |
-| `keyword` | `"center"` | `"center"` |
-| `keyword` | `"stretch"` | `"stretch"` |
-| `keyword` | `"baseline"` | `"baseline"` |
-
-### 宣言テンプレート
-
-| プロパティ | 値の種類 | 固定値 |
-| --- | --- | --- |
-| `place-self` | `resolved` | `null` |
-
-### カタログの例
-
-| クラスの例 | 期待される宣言 |
-| --- | --- |
-| `place-self-center` | `place-self: center` |
-
 ## self
 
 | フィールド | 値 |
@@ -424,11 +934,11 @@ place-items-center は grid item を中央に置き、justify-items-center は i
 | カタログ識別子 | `v1.self` |
 | クラスパターン | `self-<suffix>` |
 | 文法 | `{"acceptedKinds":["keyword"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
-| 受け入れる値 | `5` |
+| 受け入れる値 | `9` |
 | トークンカテゴリ | トークンカテゴリなし |
 | 負の値の規則 | `forbidden` |
 | 競合グループと順位 | `alignment` (`7`) |
-| 並び順の順位 | `0` |
+| 並び順の順位 | `1` |
 | セレクタの形 | `ownElement` |
 | 仕様バージョン | `1` |
 | 出力するプロパティ | `align-self` |
@@ -442,6 +952,10 @@ place-items-center は grid item を中央に置き、justify-items-center は i
 | `keyword` | `"center"` | `"center"` |
 | `keyword` | `"baseline"` | `"baseline"` |
 | `keyword` | `"stretch"` | `"stretch"` |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"baseline-last"` | `"last baseline"` |
+| `keyword` | `"center-safe"` | `"safe center"` |
+| `keyword` | `"end-safe"` | `"safe flex-end"` |
 
 ### 宣言テンプレート
 

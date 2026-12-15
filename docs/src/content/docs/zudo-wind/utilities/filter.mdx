@@ -1,0 +1,1006 @@
+---
+title: Filters and backdrop filters
+description: Combine visual effects on an element or the content behind it.
+sidebar_position: 77
+generated: true
+---
+
+Change the appearance of an element or the scene behind a translucent surface. Effects on the same element combine in a fixed order.
+
+## Quick reference
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-blur-soft` | `--zw-backdrop-blur: blur(var(--zw-blur-soft)); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `blur-soft` | `--zw-filter-blur: blur(var(--zw-blur-soft)); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-brightness-75` | `--zw-backdrop-brightness: brightness(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `brightness-110` | `--zw-filter-brightness: brightness(110%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-contrast-75` | `--zw-backdrop-contrast: contrast(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `contrast-125` | `--zw-filter-contrast: contrast(125%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-grayscale-75` | `--zw-backdrop-grayscale: grayscale(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `grayscale` | `--zw-filter-grayscale: grayscale(100%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `-backdrop-hue-rotate-90` | `--zw-backdrop-hue-rotate: hue-rotate(-90deg); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `hue-rotate-90` | `--zw-filter-hue-rotate: hue-rotate(90deg); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-invert-75` | `--zw-backdrop-invert: invert(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `invert-75` | `--zw-filter-invert: invert(75%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-opacity-75` | `--zw-backdrop-opacity: opacity(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `saturate-75` | `--zw-filter-saturate: saturate(75%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-saturate-75` | `--zw-backdrop-saturate: saturate(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `sepia-75` | `--zw-filter-sepia: sepia(75%); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-sepia-75` | `--zw-backdrop-sepia: sepia(75%); -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `drop-shadow-soft` | `--zw-filter-drop-shadow: drop-shadow(var(--zw-drop-shadow-soft)); filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+| `backdrop-filter` | `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, ); backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );` |
+| `filter` | `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );` |
+
+<Details title={"Example setup"}>
+
+The examples define soft under tokens.blurs for a 4px blur and under tokens.dropShadows for a shadow with two offsets, a blur radius and a color. No blur or shadow scale is implicit.
+
+</Details>
+
+## Examples in use
+
+<WindPreviewEnhancer />
+
+### Build and clear a stack
+
+Compare the blurred stripes with a brighter, higher contrast version. Hover over the middle tile to clear just the blur. The last tile keeps a drop shadow until you hover.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip blur-soft\"\u003e\u003c/div\u003e\u003cfigcaption\u003e4px\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip filter blur-soft brightness-110 contrast-125 hover:blur-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003e110% · 125%\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip drop-shadow-soft hover:drop-shadow-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003eShadow\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-blur-soft: 4px;\n    --zw-drop-shadow-soft: 0 4px 4px #14285080;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-filter-blur {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-brightness {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-contrast {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-drop-shadow {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-grayscale {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-hue-rotate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-invert {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-saturate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-sepia {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n\n.wind-demo-chip {\n  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);\n}\n.blur-soft {\n  --zw-filter-blur: blur(var(--zw-blur-soft));\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.brightness-110 {\n  --zw-filter-brightness: brightness(110%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.contrast-125 {\n  --zw-filter-contrast: contrast(125%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.drop-shadow-soft {\n  --zw-filter-drop-shadow: drop-shadow(var(--zw-drop-shadow-soft));\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.filter {\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n@media (hover: hover) {\n  .hover\\:blur-none:hover {\n    --zw-filter-blur: initial;\n    filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n  }\n}\n@media (hover: hover) {\n  .hover\\:drop-shadow-none:hover {\n    --zw-filter-drop-shadow: initial;\n    filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n  }\n}\n"} title={"Build and clear a stack"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "blurs": {
+        "soft": "4px"
+      },
+      "dropShadows": {
+        "soft": "0 4px 4px #14285080"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "blur-soft",
+        "filter",
+        "brightness-110",
+        "contrast-125",
+        "hover:blur-none",
+        "drop-shadow-soft",
+        "hover:drop-shadow-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }
+```
+
+</Details>
+
+### Compare color adjustments
+
+Each swatch changes one aspect of the same stripes. The last uses a complete filter list. Hover over it to see the original.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip grayscale\"\u003e\u003c/div\u003e\u003cfigcaption\u003eGray\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip hue-rotate-90\"\u003e\u003c/div\u003e\u003cfigcaption\u003eHue\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip invert-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eInvert\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip saturate-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eSaturation\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip sepia-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eSepia\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip filter-[blur(1px)_contrast(150%)] hover:filter-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003eCustom\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-filter-blur {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-brightness {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-contrast {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-drop-shadow {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-grayscale {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-hue-rotate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-invert {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-saturate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-filter-sepia {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n\n.wind-demo-chip {\n  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);\n}\n.grayscale {\n  --zw-filter-grayscale: grayscale(100%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.hue-rotate-90 {\n  --zw-filter-hue-rotate: hue-rotate(90deg);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.invert-75 {\n  --zw-filter-invert: invert(75%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.saturate-75 {\n  --zw-filter-saturate: saturate(75%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.sepia-75 {\n  --zw-filter-sepia: sepia(75%);\n  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );\n}\n.filter-\\[blur\\(1px\\)_contrast\\(150\\%\\)\\] {\n  filter: blur(1px) contrast(150%);\n}\n@media (hover: hover) {\n  .hover\\:filter-none:hover {\n    filter: none;\n  }\n}\n"} title={"Compare color adjustments"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "grayscale",
+        "hue-rotate-90",
+        "invert-75",
+        "saturate-75",
+        "sepia-75",
+        "filter-[blur(1px)_contrast(150%)]",
+        "hover:filter-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }
+```
+
+</Details>
+
+### Adjust the backdrop
+
+A translucent tile sits above each pattern. The first combines a project blur and opacity. Hover to remove both. The other two adjust brightness and contrast separately.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-filter backdrop-blur-soft backdrop-opacity-75 hover:backdrop-filter-none\"\u003e\u003c/div\u003e\u003cfigcaption\u003eGlass\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-brightness-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eBrightness\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-contrast-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eContrast\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-blur-soft: 4px;\n    --zw-drop-shadow-soft: 0 4px 4px #14285080;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-backdrop-blur {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-brightness {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-contrast {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-grayscale {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-hue-rotate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-invert {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-opacity {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-saturate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-sepia {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n\n.wind-demo-grid figure {\n  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);\n}\n\n.wind-demo-grid figcaption {\n  background: #fff;\n}\n\n.wind-demo-chip {\n  background: #ffffff26;\n}\n.backdrop-blur-soft {\n  --zw-backdrop-blur: blur(var(--zw-blur-soft));\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-brightness-75 {\n  --zw-backdrop-brightness: brightness(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-contrast-75 {\n  --zw-backdrop-contrast: contrast(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-opacity-75 {\n  --zw-backdrop-opacity: opacity(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-filter {\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n@media (hover: hover) {\n  .hover\\:backdrop-filter-none:hover {\n    -webkit-backdrop-filter: none;\n    backdrop-filter: none;\n  }\n}\n"} title={"Adjust the backdrop"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "blurs": {
+        "soft": "4px"
+      },
+      "dropShadows": {
+        "soft": "0 4px 4px #14285080"
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "backdrop-filter",
+        "backdrop-blur-soft",
+        "backdrop-opacity-75",
+        "hover:backdrop-filter-none",
+        "backdrop-brightness-75",
+        "backdrop-contrast-75"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+.wind-demo-grid figure { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }
+.wind-demo-grid figcaption { background: white; }
+.wind-demo-chip { background: rgb(255 255 255 / 15%); }
+```
+
+</Details>
+
+### Tint the scene behind a tile
+
+Compare a negative hue rotation with grayscale, inversion, saturation and sepia. The captions remain outside the filtered surface.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-grid\"\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip -backdrop-hue-rotate-90\"\u003e\u003c/div\u003e\u003cfigcaption\u003e−90°\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-grayscale-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eGray\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-invert-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eInvert\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-saturate-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eSaturation\u003c/figcaption\u003e\u003c/figure\u003e\u003cfigure\u003e\u003cdiv aria-hidden=\"true\" class=\"wind-demo-chip backdrop-sepia-75\"\u003e\u003c/div\u003e\u003cfigcaption\u003eSepia\u003c/figcaption\u003e\u003c/figure\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n@property --zw-backdrop-blur {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-brightness {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-contrast {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-grayscale {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-hue-rotate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-invert {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-opacity {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-saturate {\n  syntax: \"*\";\n  inherits: false;\n}\n@property --zw-backdrop-sepia {\n  syntax: \"*\";\n  inherits: false;\n}\n.wind-demo-grid {\n  display: grid;\n  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));\n  gap: 1rem;\n  padding: 1rem;\n  background: #f1f6fc;\n  color: #183756;\n  font: 14px / 1.5 system-ui, sans-serif;\n}\n\n.wind-demo-grid figure {\n  min-width: 0;\n  text-align: center;\n  margin: 0;\n}\n\n.wind-demo-grid figcaption {\n  padding-top: .4rem;\n}\n\n.wind-demo-chip {\n  height: 5rem;\n  border-radius: .6rem;\n}\n\n.wind-demo-grid figure {\n  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);\n}\n\n.wind-demo-grid figcaption {\n  background: #fff;\n}\n\n.wind-demo-chip {\n  background: #ffffff26;\n}\n.backdrop-grayscale-75 {\n  --zw-backdrop-grayscale: grayscale(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.-backdrop-hue-rotate-90 {\n  --zw-backdrop-hue-rotate: hue-rotate(-90deg);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-invert-75 {\n  --zw-backdrop-invert: invert(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-saturate-75 {\n  --zw-backdrop-saturate: saturate(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n.backdrop-sepia-75 {\n  --zw-backdrop-sepia: sepia(75%);\n  -webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n  backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, );\n}\n"} title={"Tint the scene behind a tile"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-grid": true,
+      "wind-demo-chip": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "-backdrop-hue-rotate-90",
+        "backdrop-grayscale-75",
+        "backdrop-invert-75",
+        "backdrop-saturate-75",
+        "backdrop-sepia-75"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }
+.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }
+.wind-demo-grid figcaption { padding-top: 0.4rem; }
+.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }
+.wind-demo-grid figure { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }
+.wind-demo-grid figcaption { background: white; }
+.wind-demo-chip { background: rgb(255 255 255 / 15%); }
+```
+
+</Details>
+
+## Custom and named values
+
+Most numeric suffixes are whole percentages. hue-rotate takes signed degrees and backdrop-opacity also accepts quarter steps. Brackets take function arguments or, with filter and backdrop-filter, a complete list. URL filters are rejected. Use blur-none or drop-shadow-none to clear one effect and filter-none or backdrop-filter-none to clear a stack.
+
+**Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
+
+<Details title={"Catalog details"}>
+
+## backdrop-blur
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-blur` |
+| Class pattern | `backdrop-blur-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","keyword","token"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | `blurs` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-blur`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"none"` | `"initial"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-blur` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-blur-[4px]` | `--zw-backdrop-blur: blur(4px)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## blur
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.blur` |
+| Class pattern | `blur-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","keyword","token"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | `blurs` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `0` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-blur`, `filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"none"` | `"initial"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-blur` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `blur-[4px]` | `--zw-filter-blur: blur(4px)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-brightness
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-brightness` |
+| Class pattern | `backdrop-brightness-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-brightness`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-brightness` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-brightness-75` | `--zw-backdrop-brightness: brightness(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## brightness
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.brightness` |
+| Class pattern | `brightness-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-brightness`, `filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-brightness` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `brightness-75` | `--zw-filter-brightness: brightness(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-contrast
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-contrast` |
+| Class pattern | `backdrop-contrast-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-contrast`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-contrast` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-contrast-75` | `--zw-backdrop-contrast: contrast(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## contrast
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.contrast` |
+| Class pattern | `contrast-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-contrast`, `filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-contrast` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `contrast-75` | `--zw-filter-contrast: contrast(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-grayscale
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-grayscale` |
+| Class pattern | `backdrop-grayscale` or `backdrop-grayscale-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `3` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-grayscale`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `null` | `"grayscale(100%)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-grayscale` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-grayscale-75` | `--zw-backdrop-grayscale: grayscale(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## grayscale
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.grayscale` |
+| Class pattern | `grayscale` or `grayscale-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `3` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-grayscale`, `filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `null` | `"grayscale(100%)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-grayscale` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `grayscale-75` | `--zw-filter-grayscale: grayscale(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-hue-rotate
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-hue-rotate` |
+| Class pattern | `backdrop-hue-rotate-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-hue-rotate`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-hue-rotate` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-hue-rotate-90` | `--zw-backdrop-hue-rotate: hue-rotate(90deg)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## hue-rotate
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.hue-rotate` |
+| Class pattern | `hue-rotate-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `4` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-hue-rotate`, `filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-hue-rotate` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `hue-rotate-90` | `--zw-filter-hue-rotate: hue-rotate(90deg)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-invert
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-invert` |
+| Class pattern | `backdrop-invert` or `backdrop-invert-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `5` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-invert`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `null` | `"invert(100%)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-invert` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-invert-75` | `--zw-backdrop-invert: invert(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## invert
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.invert` |
+| Class pattern | `invert` or `invert-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `5` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-invert`, `filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `null` | `"invert(100%)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-invert` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `invert-75` | `--zw-filter-invert: invert(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-opacity
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-opacity` |
+| Class pattern | `backdrop-opacity-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `6` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-opacity`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-opacity` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-opacity-75` | `--zw-backdrop-opacity: opacity(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## saturate
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.saturate` |
+| Class pattern | `saturate-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `6` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-saturate`, `filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-saturate` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `saturate-75` | `--zw-filter-saturate: saturate(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-saturate
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-saturate` |
+| Class pattern | `backdrop-saturate-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | The catalog has no separate accepted-value records for this entry. |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `7` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-saturate`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+The catalog has no separate accepted-value records for this entry.
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-saturate` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-saturate-75` | `--zw-backdrop-saturate: saturate(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## sepia
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.sepia` |
+| Class pattern | `sepia` or `sepia-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `7` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-sepia`, `filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `null` | `"sepia(100%)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-sepia` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `sepia-75` | `--zw-filter-sepia: sepia(75%)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-sepia
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-sepia` |
+| Class pattern | `backdrop-sepia` or `backdrop-sepia-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","integer","keyword"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `8` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-backdrop-sepia`, `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `null` | `"sepia(100%)"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-backdrop-sepia` | `resolved` | `null` |
+| `-webkit-backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `backdrop-filter` | `fixed` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-sepia-75` | `--zw-backdrop-sepia: sepia(75%)`; `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## drop-shadow
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.drop-shadow` |
+| Class pattern | `drop-shadow-<suffix>` |
+| Grammar | `{"acceptedKinds":["arbitrary","keyword","token"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | `dropShadows` |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `8` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `--zw-filter-drop-shadow`, `filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"none"` | `"initial"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `--zw-filter-drop-shadow` | `resolved` | `null` |
+| `filter` | `fixed` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `drop-shadow-[0_1px_2px_black]` | `--zw-filter-drop-shadow: drop-shadow(0 1px 2px black)`; `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## backdrop-filter
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.backdrop-filter` |
+| Class pattern | `backdrop-filter` or `backdrop-filter-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"backdrop-filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `10` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `-webkit-backdrop-filter`, `backdrop-filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `null` | `"var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"` |
+| `keyword` | `"none"` | `"none"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `-webkit-backdrop-filter` | `resolved` | `null` |
+| `backdrop-filter` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `backdrop-filter` | `-webkit-backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )`; `backdrop-filter: var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )` |
+
+`{"registrations":[{"name":"--zw-backdrop-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-opacity","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-backdrop-sepia","syntax":"*","inherits":false,"initialValue":""}]}`
+
+## filter
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.filter` |
+| Class pattern | `filter` or `filter-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","arbitrary"],"arbitraryProperty":"filter","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `2` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `filter` (`57`) |
+| Order rank | `10` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `filter` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `null` | `"var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"` |
+| `keyword` | `"none"` | `"none"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `filter` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `filter` | `filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )` |
+
+`{"registrations":[{"name":"--zw-filter-blur","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-brightness","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-contrast","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-grayscale","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-hue-rotate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-invert","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-saturate","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-sepia","syntax":"*","inherits":false,"initialValue":""},{"name":"--zw-filter-drop-shadow","syntax":"*","inherits":false,"initialValue":""}]}`
+
+</Details>

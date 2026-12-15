@@ -36,6 +36,51 @@
       "entry": "v1.truncate",
       "candidate": "truncate",
       "example": "truncate-line"
+    },
+    {
+      "entry": "v1.text-balance",
+      "candidate": "text-balance",
+      "example": "wrap-headings"
+    },
+    {
+      "entry": "v1.text-wrap",
+      "candidate": "text-wrap",
+      "example": "wrap-headings"
+    },
+    {
+      "entry": "v1.text-pretty",
+      "candidate": "text-pretty",
+      "example": "wrap-headings"
+    },
+    {
+      "entry": "v1.break-keep",
+      "candidate": "break-keep",
+      "example": "wrap-headings"
+    },
+    {
+      "entry": "v1.wrap-normal",
+      "candidate": "wrap-normal",
+      "example": "wrap-headings"
+    },
+    {
+      "entry": "v1.wrap-break-word",
+      "candidate": "wrap-break-word",
+      "example": "wrap-headings"
+    },
+    {
+      "entry": "v1.text-nowrap",
+      "candidate": "text-nowrap",
+      "example": "single-line"
+    },
+    {
+      "entry": "v1.text-ellipsis",
+      "candidate": "text-ellipsis",
+      "example": "single-line"
+    },
+    {
+      "entry": "v1.text-clip",
+      "candidate": "text-clip",
+      "example": "single-line"
     }
   ],
   "locales": {
@@ -63,6 +108,16 @@
           "id": "truncate-line",
           "title": "Trim one line to a width",
           "description": "truncate supplies overflow hidden, ellipsis, and nowrap; the authored width makes the cutoff visible."
+        },
+        {
+          "id": "wrap-headings",
+          "title": "Balance headings and wrap prose",
+          "description": "Compare balanced headings with ordinary wrapping and pretty paragraph wrapping. break-keep keeps CJK words together. wrap-break-word lets a long identifier break in an emergency. wrap-normal restores the normal rule."
+        },
+        {
+          "id": "single-line",
+          "title": "Clip or mark overflow",
+          "description": "Both filenames stay on one line. Hide overflow and constrain the width so the ellipsis or clipped edge becomes visible."
         }
       ]
     },
@@ -90,6 +145,16 @@
           "id": "truncate-line",
           "title": "幅に合わせて1行を省略する",
           "description": "truncate は overflow hidden、ellipsis、nowrap を指定します。デモの幅制限により省略位置が見えます。"
+        },
+        {
+          "id": "wrap-headings",
+          "title": "見出しと本文の折り返しを整える",
+          "description": "見出しの行幅をそろえる balance、通常の折り返し、本文の改行を調整する pretty を比べます。break-keep は日中韓の文字間の改行を抑えます。wrap-break-word では長い識別子を必要に応じて分割し、wrap-normal で通常の規則に戻します。"
+        },
+        {
+          "id": "single-line",
+          "title": "はみ出した文字を切るか省略記号を付ける",
+          "description": "どちらのファイル名も 1 行に保ちます。幅を制限してはみ出す部分を隠すと、省略記号と切り取りの違いが分かります。"
         }
       ]
     }

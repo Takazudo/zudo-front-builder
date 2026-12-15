@@ -1,0 +1,102 @@
+{
+  "schemaVersion": 1,
+  "family": "gradient",
+  "lookup": [
+    {
+      "entry": "v1.bg-linear",
+      "candidate": "bg-linear-to-r",
+      "example": "stops"
+    },
+    {
+      "entry": "v1.bg-conic",
+      "candidate": "bg-conic",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.bg-radial",
+      "candidate": "bg-radial",
+      "example": "geometry"
+    },
+    {
+      "entry": "v1.via-none",
+      "candidate": "hover:via-none",
+      "example": "stops"
+    },
+    {
+      "entry": "v1.from",
+      "candidate": "from-brand",
+      "example": "stops"
+    },
+    {
+      "entry": "v1.to",
+      "candidate": "to-sun",
+      "example": "stops"
+    },
+    {
+      "entry": "v1.via",
+      "candidate": "via-accent",
+      "example": "stops"
+    },
+    {
+      "entry": "v1.from.position",
+      "candidate": "from-10%",
+      "example": "stops"
+    },
+    {
+      "entry": "v1.to.position",
+      "candidate": "to-90%",
+      "example": "stops"
+    },
+    {
+      "entry": "v1.via.position",
+      "candidate": "via-50%",
+      "example": "stops"
+    }
+  ],
+  "locales": {
+    "en": {
+      "purpose": "Build a background image from a direction or shape, two endpoint colors and an optional middle color.",
+      "setup": "The project declares brand, accent and sun in tokens.colors. The stops belong to the element carrying the image. Use current or transparent without configuring a palette.",
+      "customValues": "Set stop positions with percentages. Use bg-linear-to-r for a direction or signed integers for linear and conic angles. /oklab, /oklch and /srgb select the interpolation space. Brackets accept a custom geometry or a complete stop list. via-none removes the middle stop and bg-none clears the image.",
+      "examples": [
+        {
+          "id": "stops",
+          "title": "Place a middle color",
+          "description": "Compare a two-color ramp with a three-color ramp. Hover over the third swatch to remove the pink stop while keeping the endpoints."
+        },
+        {
+          "id": "geometry",
+          "title": "Change the shape of the blend",
+          "description": "Read from the center outward for radial gradients and around the center for conic gradients. The last sample shifts the center toward the top left."
+        },
+        {
+          "id": "color-space",
+          "title": "Compare the same endpoints",
+          "description": "The first two swatches use the same angle and endpoint tokens with different interpolation spaces. The last defines the complete gradient directly."
+        }
+      ]
+    },
+    "ja": {
+      "purpose": "背景画像の向きや形と両端の色を決め、必要に応じて中間色を加えます。",
+      "setup": "tokens.colors に brand、accent、sun を設定します。色は背景画像と同じ要素で指定します。current と transparent は配色の設定がなくても使えます。",
+      "customValues": "色の位置は割合で指定します。bg-linear-to-r は右向きです。線形と円錐形の角度には符号付き整数も使えます。/oklab、/oklch、/srgb で補間する色空間を選びます。角括弧には形状や色の列を指定できます。via-none は中間色を、bg-none は背景画像を解除します。",
+      "examples": [
+        {
+          "id": "stops",
+          "title": "中間色の位置を決める",
+          "description": "2 色と 3 色の変化を比べます。3 番目にカーソルを重ねるとピンクの中間色だけが消え、両端の色が残ります。"
+        },
+        {
+          "id": "geometry",
+          "title": "色の広がり方を変える",
+          "description": "放射状では中心から外側へ、円錐形では中心の周りで色が変わります。最後の例では中心を左上に移しています。"
+        },
+        {
+          "id": "color-space",
+          "title": "同じ両端の色で補間を比べる",
+          "description": "最初の 2 例は角度と両端の色をそろえ、補間する色空間を変えています。最後は背景画像の値をまとめて指定しています。"
+        }
+      ]
+    }
+  }
+}

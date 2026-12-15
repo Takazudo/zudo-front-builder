@@ -1,0 +1,60 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-card: 1.25rem;
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo {
+  font: 14px / 1.5 system-ui, sans-serif;
+  color: #203046;
+}
+
+.wind-demo div {
+  background: #dfedf9;
+  outline: 1px solid #7592aa;
+}
+
+.wind-demo section {
+  height: 7rem;
+  overflow: auto;
+  border: 1px solid #7592aa;
+  margin-bottom: 1rem;
+}
+
+.wind-demo p {
+  min-height: 9rem;
+}
+.scroll-p-4 {
+  scroll-padding: 1rem;
+}
+.scroll-px-card {
+  scroll-padding-inline: var(--zw-spacing-card);
+}
+.scroll-py-8 {
+  scroll-padding-block: 2rem;
+}
+.scroll-pbe-card {
+  scroll-padding-block-end: var(--zw-spacing-card);
+}
+.scroll-pbs-\[1rem\] {
+  scroll-padding-block-start: 1rem;
+}
+.scroll-pe-2 {
+  scroll-padding-inline-end: 0.5rem;
+}
+.scroll-ps-4 {
+  scroll-padding-inline-start: 1rem;
+}
+.scroll-pb-0 {
+  scroll-padding-bottom: 0;
+}
+.scroll-pl-px {
+  scroll-padding-left: 1px;
+}
+.scroll-pr-2 {
+  scroll-padding-right: 0.5rem;
+}
+.scroll-pt-4 {
+  scroll-padding-top: 1rem;
+}

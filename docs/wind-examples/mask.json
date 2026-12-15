@@ -1,0 +1,258 @@
+{
+  "schemaVersion": 1,
+  "family": "mask",
+  "examples": [
+    {
+      "id": "edges",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-x-from-ink mask-x-from-20% mask-x-to-transparent mask-x-to-90%\"></div><figcaption>↔</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-y-from-ink mask-y-from-20% mask-y-to-transparent mask-y-to-90%\"></div><figcaption>↕</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-t-from-ink mask-t-from-20% mask-t-to-transparent mask-t-to-90%\"></div><figcaption>↑</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-r-from-ink mask-r-from-20% mask-r-to-transparent mask-r-to-90%\"></div><figcaption>→</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-b-from-ink mask-b-from-20% mask-b-to-transparent mask-b-to-90%\"></div><figcaption>↓</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-l-from-ink mask-l-from-20% mask-l-to-transparent mask-l-to-90%\"></div><figcaption>←</figcaption></figure></div>",
+      "utilities": [
+        "mask-x-from-ink",
+        "mask-x-from-20%",
+        "mask-x-to-transparent",
+        "mask-x-to-90%",
+        "mask-y-from-ink",
+        "mask-y-from-20%",
+        "mask-y-to-transparent",
+        "mask-y-to-90%",
+        "mask-t-from-ink",
+        "mask-t-from-20%",
+        "mask-t-to-transparent",
+        "mask-t-to-90%",
+        "mask-r-from-ink",
+        "mask-r-from-20%",
+        "mask-r-to-transparent",
+        "mask-r-to-90%",
+        "mask-b-from-ink",
+        "mask-b-from-20%",
+        "mask-b-to-transparent",
+        "mask-b-to-90%",
+        "mask-l-from-ink",
+        "mask-l-from-20%",
+        "mask-l-to-transparent",
+        "mask-l-to-90%"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "colors": {
+              "ink": "#102030"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "geometry",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-linear-45 mask-linear-from-ink mask-linear-from-20% mask-linear-to-transparent mask-linear-to-90%\"></div><figcaption>45°</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-[at_center] mask-radial-from-ink mask-radial-from-20% mask-radial-to-transparent mask-radial-to-90%\"></div><figcaption>Center</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-conic-45 mask-conic-from-ink mask-conic-from-20% mask-conic-to-transparent mask-conic-to-90%\"></div><figcaption>Sweep</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-x-from-50% mask-y-from-50%\"></div><figcaption>X + Y</figcaption></figure></div>",
+      "utilities": [
+        "mask-linear-45",
+        "mask-linear-from-ink",
+        "mask-linear-from-20%",
+        "mask-linear-to-transparent",
+        "mask-linear-to-90%",
+        "mask-radial-[at_center]",
+        "mask-radial-from-ink",
+        "mask-radial-from-20%",
+        "mask-radial-to-transparent",
+        "mask-radial-to-90%",
+        "mask-conic-45",
+        "mask-conic-from-ink",
+        "mask-conic-from-20%",
+        "mask-conic-to-transparent",
+        "mask-conic-to-90%",
+        "mask-x-from-50%",
+        "mask-y-from-50%"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "colors": {
+              "ink": "#102030"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "stop-lists",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-linear-[black,transparent]\"></div><figcaption>Linear</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-[black,transparent]\"></div><figcaption>Radial</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-conic-[black,transparent]\"></div><figcaption>Conic</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-x-from-20% mask-none\"></div><figcaption>Original</figcaption></figure></div>",
+      "utilities": [
+        "mask-linear-[black,transparent]",
+        "mask-radial-[black,transparent]",
+        "mask-conic-[black,transparent]",
+        "mask-x-from-20%",
+        "mask-none"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "radial-size",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-circle mask-radial-closest-side mask-radial-at-[30%_50%] mask-radial-from-20%\"></div><figcaption>closest-side</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-circle mask-radial-closest-corner mask-radial-at-[30%_50%] mask-radial-from-20%\"></div><figcaption>closest-corner</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-ellipse mask-radial-farthest-side mask-radial-at-[30%_50%] mask-radial-from-20%\"></div><figcaption>farthest-side</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-ellipse mask-radial-farthest-corner mask-radial-at-[30%_50%] mask-radial-from-20%\"></div><figcaption>farthest-corner</figcaption></figure></div>",
+      "utilities": [
+        "mask-circle",
+        "mask-radial-closest-side",
+        "mask-radial-at-[30%_50%]",
+        "mask-radial-from-20%",
+        "mask-radial-closest-corner",
+        "mask-ellipse",
+        "mask-radial-farthest-side",
+        "mask-radial-farthest-corner"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "radial-centers",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-top-left mask-radial-from-20%\"></div><figcaption>top-left</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-top mask-radial-from-20%\"></div><figcaption>top</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-top-right mask-radial-from-20%\"></div><figcaption>top-right</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-left mask-radial-from-20%\"></div><figcaption>left</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-center mask-radial-from-20%\"></div><figcaption>center</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-right mask-radial-from-20%\"></div><figcaption>right</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-bottom-left mask-radial-from-20%\"></div><figcaption>bottom-left</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-bottom mask-radial-from-20%\"></div><figcaption>bottom</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-radial-at-bottom-right mask-radial-from-20%\"></div><figcaption>bottom-right</figcaption></figure></div>",
+      "utilities": [
+        "mask-radial-at-top-left",
+        "mask-radial-from-20%",
+        "mask-radial-at-top",
+        "mask-radial-at-top-right",
+        "mask-radial-at-left",
+        "mask-radial-at-center",
+        "mask-radial-at-right",
+        "mask-radial-at-bottom-left",
+        "mask-radial-at-bottom",
+        "mask-radial-at-bottom-right"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "layers",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-add mask-[linear-gradient(to_right,black_60%,transparent_60%),linear-gradient(black_60%,transparent_60%)]\"></div><figcaption>add</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-subtract mask-[linear-gradient(to_right,black_60%,transparent_60%),linear-gradient(black_60%,transparent_60%)]\"></div><figcaption>subtract</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-intersect mask-[linear-gradient(to_right,black_60%,transparent_60%),linear-gradient(black_60%,transparent_60%)]\"></div><figcaption>intersect</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-exclude mask-[linear-gradient(to_right,black_60%,transparent_60%),linear-gradient(black_60%,transparent_60%)]\"></div><figcaption>exclude</figcaption></figure></div>",
+      "utilities": [
+        "mask-add",
+        "mask-[linear-gradient(to_right,black_60%,transparent_60%),linear-gradient(black_60%,transparent_60%)]",
+        "mask-subtract",
+        "mask-intersect",
+        "mask-exclude"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "mode",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-alpha mask-[linear-gradient(to_right,black,white)]\"></div><figcaption>alpha</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-luminance mask-[linear-gradient(to_right,black,white)]\"></div><figcaption>luminance</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-match mask-[linear-gradient(to_right,black,white)]\"></div><figcaption>match</figcaption></figure></div>",
+      "utilities": [
+        "mask-alpha",
+        "mask-[linear-gradient(to_right,black,white)]",
+        "mask-luminance",
+        "mask-match"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "svg-source",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-row\"><figure><svg width=\"100\" height=\"64\" viewBox=\"0 0 100 64\" aria-hidden=\"true\"><defs><mask id=\"sample-alpha\" class=\"mask-type-alpha\"><rect width=\"100\" height=\"64\" fill=\"black\"/><circle cx=\"50\" cy=\"32\" r=\"28\" fill=\"white\"/></mask></defs><rect width=\"100\" height=\"64\" fill=\"#2455a8\" mask=\"url(#sample-alpha)\"/></svg><figcaption>alpha</figcaption></figure><figure><svg width=\"100\" height=\"64\" viewBox=\"0 0 100 64\" aria-hidden=\"true\"><defs><mask id=\"sample-luminance\" class=\"mask-type-luminance\"><rect width=\"100\" height=\"64\" fill=\"black\"/><circle cx=\"50\" cy=\"32\" r=\"28\" fill=\"white\"/></mask></defs><rect width=\"100\" height=\"64\" fill=\"#2455a8\" mask=\"url(#sample-luminance)\"/></svg><figcaption>luminance</figcaption></figure></div>",
+      "utilities": ["mask-type-alpha", "mask-type-luminance"],
+      "authoredClasses": ["wind-demo-row"],
+      "scaffoldCss": ".wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }\n.wind-demo-row figure { margin: 0; text-align: center; }\n",
+      "head": "<base href=\"about:srcdoc\">"
+    },
+    {
+      "id": "tile-size",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-auto\"></div><figcaption>auto</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-contain\"></div><figcaption>contain</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-cover\"></div><figcaption>cover</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-size-[2rem_3rem]\"></div><figcaption>size-[2rem_3rem]</figcaption></figure></div>",
+      "utilities": [
+        "mask-[linear-gradient(black,transparent)]",
+        "mask-auto",
+        "mask-contain",
+        "mask-cover",
+        "mask-size-[2rem_3rem]"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "tile-position",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top-left\"></div><figcaption>top-left</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top\"></div><figcaption>top</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top-right\"></div><figcaption>top-right</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-left\"></div><figcaption>left</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-center\"></div><figcaption>center</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-right\"></div><figcaption>right</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-bottom-left\"></div><figcaption>bottom-left</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-bottom\"></div><figcaption>bottom</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-bottom-right\"></div><figcaption>bottom-right</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-position-[30%_40%]\"></div><figcaption>position-[30%_40%]</figcaption></figure></div>",
+      "utilities": [
+        "mask-[linear-gradient(black,black)]",
+        "mask-size-[45%_45%]",
+        "mask-no-repeat",
+        "mask-top-left",
+        "mask-top",
+        "mask-top-right",
+        "mask-left",
+        "mask-center",
+        "mask-right",
+        "mask-bottom-left",
+        "mask-bottom",
+        "mask-bottom-right",
+        "mask-position-[30%_40%]"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "repeat",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-size-[2rem_3rem] mask-repeat\"></div><figcaption>repeat</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-size-[2rem_3rem] mask-no-repeat\"></div><figcaption>no-repeat</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-size-[2rem_3rem] mask-repeat-x\"></div><figcaption>repeat-x</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-size-[2rem_3rem] mask-repeat-y\"></div><figcaption>repeat-y</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-size-[2rem_3rem] mask-repeat-round\"></div><figcaption>repeat-round</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,transparent)] mask-size-[2rem_3rem] mask-repeat-space\"></div><figcaption>repeat-space</figcaption></figure></div>",
+      "utilities": [
+        "mask-[linear-gradient(black,transparent)]",
+        "mask-size-[2rem_3rem]",
+        "mask-repeat",
+        "mask-no-repeat",
+        "mask-repeat-x",
+        "mask-repeat-y",
+        "mask-repeat-round",
+        "mask-repeat-space"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n"
+    },
+    {
+      "id": "clip",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-clip-border\"></div><figcaption>border</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-clip-padding\"></div><figcaption>padding</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-clip-content\"></div><figcaption>content</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-clip-fill\"></div><figcaption>fill</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-clip-stroke\"></div><figcaption>stroke</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-clip-view\"></div><figcaption>view</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-no-clip\"></div><figcaption>no-clip</figcaption></figure></div>",
+      "utilities": [
+        "mask-[linear-gradient(black,black)]",
+        "mask-clip-border",
+        "mask-clip-padding",
+        "mask-clip-content",
+        "mask-clip-fill",
+        "mask-clip-stroke",
+        "mask-clip-view",
+        "mask-no-clip"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n.wind-demo-chip { box-sizing: border-box; border: 6px solid #173864; padding: 12px; }\n"
+    },
+    {
+      "id": "origin",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo-grid\"><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top-left mask-origin-border\"></div><figcaption>border</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top-left mask-origin-padding\"></div><figcaption>padding</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top-left mask-origin-content\"></div><figcaption>content</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top-left mask-origin-fill\"></div><figcaption>fill</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top-left mask-origin-stroke\"></div><figcaption>stroke</figcaption></figure><figure><div aria-hidden=\"true\" class=\"wind-demo-chip mask-[linear-gradient(black,black)] mask-size-[45%_45%] mask-no-repeat mask-top-left mask-origin-view\"></div><figcaption>view</figcaption></figure></div>",
+      "utilities": [
+        "mask-[linear-gradient(black,black)]",
+        "mask-size-[45%_45%]",
+        "mask-no-repeat",
+        "mask-top-left",
+        "mask-origin-border",
+        "mask-origin-padding",
+        "mask-origin-content",
+        "mask-origin-fill",
+        "mask-origin-stroke",
+        "mask-origin-view"
+      ],
+      "authoredClasses": ["wind-demo-grid", "wind-demo-chip"],
+      "scaffoldCss": ".wind-demo-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr)); gap: 1rem; padding: 1rem; background: #f1f6fc; color: #183756; font: 14px/1.5 system-ui, sans-serif; }\n.wind-demo-grid figure { min-width: 0; text-align: center; margin: 0; }\n.wind-demo-grid figcaption { padding-top: 0.4rem; }\n.wind-demo-chip { height: 5rem; border-radius: 0.6rem; }\n.wind-demo-chip { background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px); }\n.wind-demo-chip { box-sizing: border-box; border: 6px solid #173864; padding: 12px; }\n"
+    }
+  ]
+}

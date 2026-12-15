@@ -11,6 +11,22 @@
     --zw-spacing-unit: .25rem;
   }
 }
+@property --zw-elevation {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-inset-ring-layer {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-layer {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-ring-offset-layer {
+  syntax: "*";
+  inherits: false;
+}
 .wind-demo-shadow-grid {
   display: flex;
   flex-wrap: wrap;
@@ -38,10 +54,16 @@
 }
 .shadow-\[0_12px_24px_\#16324f33\] {
   box-shadow: 0 12px 24px #16324f33;
+  --zw-elevation: 0 12px 24px #16324f33;
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
 }
 .shadow-none {
   box-shadow: none;
+  --zw-elevation: 0 0 #0000;
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
 }
 .shadow-panel {
   box-shadow: var(--zw-shadow-panel);
+  --zw-elevation: var(--zw-shadow-panel);
+  box-shadow: var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000);
 }

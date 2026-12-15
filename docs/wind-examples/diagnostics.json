@@ -40,8 +40,8 @@
     {
       "id": "unsupported-foreign-utility",
       "kind": "expected-diagnostic",
-      "html": "<div class=\"line-clamp-2\">line-clamp-2</div>",
-      "utilities": ["line-clamp-2"],
+      "html": "<div class=\"float-left\">float-left</div>",
+      "utilities": ["float-left"],
       "authoredClasses": [],
       "scaffoldCss": "",
       "expectedDiagnostics": [
@@ -55,8 +55,8 @@
       "id": "source-foreign-warning",
       "kind": "expected-diagnostic",
       "candidateOrigin": "source",
-      "html": "<div class=\"line-clamp-2\">line-clamp-2</div>",
-      "utilities": ["line-clamp-2"],
+      "html": "<div class=\"float-left\">float-left</div>",
+      "utilities": ["float-left"],
       "authoredClasses": [],
       "scaffoldCss": "",
       "config": {
@@ -75,8 +75,8 @@
       "id": "source-foreign-strict",
       "kind": "expected-diagnostic",
       "candidateOrigin": "source",
-      "html": "<div class=\"line-clamp-2\">line-clamp-2</div>",
-      "utilities": ["line-clamp-2"],
+      "html": "<div class=\"float-left\">float-left</div>",
+      "utilities": ["float-left"],
       "authoredClasses": [],
       "scaffoldCss": "",
       "config": {

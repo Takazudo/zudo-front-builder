@@ -6,9 +6,9 @@ test("settled bilingual wind docs coverage, source syntax, and asset inventories
   assert.deepEqual(await auditWindDocsCoverage(), {
     adjacentRoutes: 42,
     adjacentSources: 43,
-    catalogEntries: 219,
-    editorialFamilies: 48,
-    examples: 173,
+    catalogEntries: 470,
+    editorialFamilies: 60,
+    examples: 224,
     guidePages: 10,
     guideRecords: 9,
     historicalWindRoutes: 116,
@@ -16,7 +16,7 @@ test("settled bilingual wind docs coverage, source syntax, and asset inventories
     parsedSources: 177,
     utilityGroups: 7,
     compatibilityPages: 2,
-    positiveExamples: 143,
-    utilityFamilies: 48,
+    positiveExamples: 194,
+    utilityFamilies: 60,
   });
 });

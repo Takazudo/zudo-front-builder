@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "family": "layout",
+  "examples": [
+    {
+      "id": "table-columns",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <table class=\"table-auto border-separate\"><caption class=\"caption-top\">auto</caption><tbody><tr><th>Route</th><th>Time</th></tr><tr><td>Coastal trail</td><td>30 min</td></tr></tbody></table>\n  <table class=\"table-fixed border-collapse\"><caption class=\"caption-bottom\">fixed</caption><tbody><tr><th>Route</th><th>Time</th></tr><tr><td>Coastal trail</td><td>30 min</td></tr></tbody></table>\n</div>",
+      "utilities": [
+        "border-collapse",
+        "border-separate",
+        "caption-bottom",
+        "caption-top",
+        "table-auto",
+        "table-fixed"
+      ],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo table { width: 100%; margin-bottom: 1rem; border-spacing: 6px; }\n.wind-demo td, .wind-demo th { border: 1px solid #7592aa; text-align: start; }\n"
+    },
+    {
+      "id": "stacking",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section><div class=\"isolate\"><span>isolate</span></div><aside>Panel</aside></section>\n  <section><div class=\"isolation-auto\"><span>isolation-auto</span></div><aside>Panel</aside></section>\n</div>",
+      "utilities": ["isolate", "isolation-auto"],
+      "authoredClasses": ["wind-demo"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo section { display: flex; margin-bottom: 1rem; }\n.wind-demo div { width: 7rem; }\n.wind-demo span { display: block; position: relative; z-index: 2; width: 9rem; background: #c2d9ed; }\n.wind-demo aside { position: relative; z-index: 1; background: #efdfb8; padding-inline: 2rem; }\n"
+    }
+  ]
+}

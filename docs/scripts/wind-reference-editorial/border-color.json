@@ -36,13 +36,33 @@
       "entry": "v1.border.color.t",
       "candidate": "border-t-focus",
       "example": "edge-colors"
+    },
+    {
+      "entry": "v1.border.color.s",
+      "candidate": "border-s-brand",
+      "example": "logical-edges"
+    },
+    {
+      "entry": "v1.border.color.e",
+      "candidate": "border-e-brand/50",
+      "example": "logical-edges"
+    },
+    {
+      "entry": "v1.border.color.bs",
+      "candidate": "border-bs-[#db2777]",
+      "example": "logical-edges"
+    },
+    {
+      "entry": "v1.border.color.be",
+      "candidate": "border-be-current",
+      "example": "logical-edges"
     }
   ],
   "locales": {
     "en": {
       "purpose": "Color every border, an axis, or an individual physical edge.",
       "setup": "The shared preview base explicitly sets spec 1, reset: \"none\", strict mode, tokens.spacingUnit: \"0.25rem\", and no breakpoints. Each named value is configured in that example; there is no inherited palette or theme. wind-demo classes are authored context styles; their CSS is shown separately from the utility declarations.",
-      "customValues": "Named colors such as border-ink must be configured in tokens.colors; there is no default palette. border-current and border-transparent are supported keywords. A color slash modifier accepts an integer from 0 through 100, such as border-x-accent/85. Bracket values accept validated CSS colors. The border, border-x, border-y, and edge forms select physical sides; combine them with a border-width utility to make the color visible. Width and color share class roots, so numeric suffixes mean width while configured color names mean color.",
+      "customValues": "Named colors such as border-ink must be configured in tokens.colors; there is no default palette. border-current and border-transparent are supported keywords. A color slash modifier accepts an integer from 0 through 100, such as border-x-accent/85. Bracket values accept validated CSS colors. The border, border-x, border-y, and edge forms select physical sides; combine them with a border-width utility to make the color visible. Width and color share class roots, so numeric suffixes mean width while configured color names mean color. The s and e suffixes follow inline start and end. The bs and be suffixes follow block start and end, including vertical writing.",
       "examples": [
         {
           "id": "whole-and-axes",
@@ -53,13 +73,18 @@
           "id": "edge-colors",
           "title": "Give individual edges separate colors",
           "description": "The edge utilities change only the named physical side; border-4 supplies a visible width."
+        },
+        {
+          "id": "logical-edges",
+          "title": "Mark the reading edge",
+          "description": "The brand color follows inline start. Compare the 50% mix at inline end and a custom color at block start. The border-4 utility supplies the visible border."
         }
       ]
     },
     "ja": {
       "purpose": "ボーダー全体、軸、または物理的な一辺に色を指定します。",
       "setup": "共通プレビュー設定では spec 1、reset: \"none\"、strict モード、tokens.spacingUnit: \"0.25rem\"、ブレークポイントなしを明示しています。名前付きの値は各例で設定し、既定のパレットやテーマは継承しません。wind-demo クラスはデモ用の自作スタイルです。各例では、その CSS とユーティリティの宣言を分けて確認できます。",
-      "customValues": "border-ink のような名前は tokens.colors に設定します。既定パレットはありません。border-current と border-transparent も使えます。border-x-accent/85 のような色のスラッシュ修飾子には 0〜100 の整数を指定します。角括弧には検証済み CSS 色を指定できます。border、border-x、border-y と辺別の形は物理辺を選びます。色を見せるには幅ユーティリティと組み合わせます。幅と色は同じクラス根を共有するため、数値の接尾辞は幅、設定済み色名は色として解釈されます。",
+      "customValues": "border-ink のような名前は tokens.colors に設定します。既定パレットはありません。border-current と border-transparent も使えます。border-x-accent/85 のような色のスラッシュ修飾子には 0〜100 の整数を指定します。角括弧には検証済み CSS 色を指定できます。border、border-x、border-y と辺別の形は物理辺を選びます。色を見せるには幅ユーティリティと組み合わせます。幅と色は同じクラス根を共有するため、数値の接尾辞は幅、設定済み色名は色として解釈されます。 s と e は inline の始端と終端、bs と be は block の始端と終端を示し、縦書きにも追従します。",
       "examples": [
         {
           "id": "whole-and-axes",
@@ -70,6 +95,11 @@
           "id": "edge-colors",
           "title": "辺ごとに色を分ける",
           "description": "辺別ユーティリティは指定した物理辺だけを変え、border-4 が見える幅を与えます。"
+        },
+        {
+          "id": "logical-edges",
+          "title": "読み始めの辺に色を付ける",
+          "description": "brand は inline の始端に付きます。終端の 50% の色と block の始端の任意色を比べます。border-4 で枠の太さと線種を指定しています。"
         }
       ]
     }

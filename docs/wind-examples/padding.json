@@ -50,6 +50,23 @@
       "utilities": ["p-[18px]"],
       "authoredClasses": ["wind-demo", "wind-demo-cell", "wind-demo-content"],
       "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo-cell { background: #dce8f2; border: 1px solid #849bb3; min-width: 3rem; text-align: center; }\n.wind-demo-content { background: #fff; border: 1px dashed #849bb3; }\n"
+    },
+    {
+      "id": "logical-edges",
+      "kind": "positive",
+      "html": "<div class=\"wind-demo\">\n  <section dir=\"ltr\"><div class=\"ps-4 pe-card pbs-[1rem] pbe-px\">LTR</div></section>\n  <section dir=\"rtl\"><div class=\"ps-4 pe-card pbs-[1rem] pbe-px\">RTL</div></section>\n  <section class=\"wind-demo-vertical\"><div class=\"ps-4 pe-card pbs-[1rem] pbe-px\">Vertical</div></section>\n</div>",
+      "utilities": ["pbe-px", "pbs-[1rem]", "pe-card", "ps-4"],
+      "authoredClasses": ["wind-demo", "wind-demo-vertical"],
+      "scaffoldCss": ".wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }\n.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }\n.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }\n.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }\n.wind-demo div { min-inline-size: 4rem; }\n",
+      "config": {
+        "wind": {
+          "tokens": {
+            "spacing": {
+              "card": "1.25rem"
+            }
+          }
+        }
+      }
     }
   ]
 }

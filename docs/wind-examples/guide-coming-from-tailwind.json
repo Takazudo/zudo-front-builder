@@ -56,8 +56,8 @@
       "id": "unsupported-utility",
       "kind": "expected-diagnostic",
       "candidateOrigin": "source",
-      "html": "<p class=\"line-clamp-2\">Two-line label</p>",
-      "utilities": ["line-clamp-2"],
+      "html": "<p class=\"float-left\">Floating label</p>",
+      "utilities": ["float-left"],
       "authoredClasses": [],
       "scaffoldCss": "",
       "config": {

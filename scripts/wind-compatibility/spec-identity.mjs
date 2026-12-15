@@ -3,9 +3,9 @@ export function currentWindSpecIdentity(profile) {
   if (
     profile?.profileId !== "wind-preset-free" ||
     profile?.profileVersion !== 1 ||
-    profile?.profileRevision !== 5 ||
+    profile?.profileRevision !== 6 ||
     baseline?.languageSpecVersion !== 1 ||
-    baseline?.languageSpecRevision !== 14
+    baseline?.languageSpecRevision !== 15
   )
     throw Error("Wind profile/spec identity differs from pilot adapter");
   return {

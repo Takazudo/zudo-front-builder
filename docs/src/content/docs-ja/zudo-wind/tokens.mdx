@@ -141,10 +141,44 @@ v1 には、色パレット、余白単位、名前付きスケール、ブレ�
 | `shadows` | `--zw-shadow-` | ボックスシャドウ |
 | `zIndices` | `--zw-z-` | 重なり順 |
 | `easings` | `--zw-ease-` | トランジションのタイミング関数 |
+| `animations` | `--zw-animation-` | animation の一括指定 |
+| `blurs` | `--zw-blur-` | filter と backdrop-filter のぼかし半径 |
+| `dropShadows` | `--zw-drop-shadow-` | 1 つの `drop-shadow()` の引数 |
+| `keyframes` | `@keyframes` | animation から参照する名前付きのステップ |
 
-別フィールドの `spacingUnit` は `--zw-spacing-unit` を出力します。ブレークポイントとダークモードの設定はバリアントに作用し、トークン変数は作りません。現在どの候補にも使われていない設定済みトークンも出力されます。名前と変数はカテゴリとトークン名の順に並びます。
+別フィールドの `spacingUnit` は `--zw-spacing-unit` を出力します。ブレークポイントとダークモードの設定はバリアントに作用し、トークン変数は作りません。現在どの候補にも使われていない設定済みのトークン変数も出力されます。名前と変数はカテゴリとトークン名の順に並びます。
 
 `tokens.easings` は明示的な `ease-*` ユーティリティで使う名前付きの値を指定します。トランジション系ユーティリティのプロジェクト共通のタイミングは、別の `wind.defaultTransitionTimingFunction` で設定します。デフォルトは `ease` で、トークン名ではなく CSS のタイミング関数を指定します。同じバリアント区画では、明示的な `ease-*` ユーティリティがこのデフォルトを上書きします。
+
+## プロジェクトで定義する animation と filter
+
+`wind.tokens` に次の項目を追加すると、`animate-spin`、`animate-ping`、`animate-pulse`、`animate-bounce`、`animate-wiggle` を使えます。空の設定にはいずれの名前も含まれません。
+
+~~~ts
+animations: {
+  spin: "spin 1s linear infinite",
+  ping: "ping 1s ease-out infinite",
+  pulse: "pulse 2s ease-in-out infinite",
+  bounce: "bounce 800ms ease-in-out infinite",
+  wiggle: "wiggle 1s infinite"
+},
+keyframes: {
+  spin: { to: { transform: "rotate(360deg)" } },
+  ping: { to: { transform: "scale(2)", opacity: "0" } },
+  pulse: { "50%": { opacity: "0.5" } },
+  bounce: { "50%": { transform: "translateY(-20%)" } },
+  wiggle: {
+    "0%, 100%": { transform: "rotate(-3deg)" },
+    "50%": { transform: "rotate(3deg)" }
+  }
+},
+blurs: { soft: "4px" },
+dropShadows: { soft: "0 2px 4px rgb(0 0 0 / 0.2)" }
+~~~
+
+`animations` の値には CSS の一括指定を文字列で書きます。`keyframes` の名前は英小文字で始め、`from`、`to`、`0%`〜`100%` のいずれかをキーにして空でないステップを指定します。各ステップには kebab-case の CSS プロパティ名と文字列の値を記述します。参照された定義はそれぞれ 1 回だけ出力されます。変数で animation 名が決まる場合は設定済みの定義がすべて残ります。外部の定義は自分のスタイルシートに書いてください。
+
+画像には `blur-soft brightness-110 drop-shadow-soft`、半透明のパネルには `backdrop-blur-soft` を試してください。`blur-none` はぼかしだけを解除します。`filter-none` は要素自体の filter を、`backdrop-filter-none` は背景の filter を解除します。animation を停止するときは `animate-none` を使います。
 
 ## 文字サイズ
 
@@ -163,21 +197,21 @@ fontSizes: {
 
 名前には小文字の ASCII 英字と数字を使い、英数字のまとまりの間を単一のハイフンで区切ります。先頭と末尾は英数字でなければなりません。数字を含む構成要素も使えるため、`neutral-50` と `2xl` は有効です。大文字の `DEFAULT` は拒否されます。許可されるカテゴリでは小文字の `default` を使ってください。
 
-`default` は `radii` と `shadows` 用に予約され、それぞれ接尾辞のない `rounded` と `shadow` に値を与えます。`rounded-default` と `shadow-default` でも明示的に参照できます。色や余白のマップで一般的なフォールバックには使えません。数値接尾辞、固定キーワード、予約済みのユーティリティ群名と衝突するキーは、言語の意味を上書きせずに拒否されます。
+`default` を指定できるのは `radii` と `shadows` です。`rounded`、`shadow` と、明示的な `rounded-default`、`shadow-default` に使われます。数字だけのキーや、`colors.transparent`、`animations.none` などカテゴリごとに予約された名前は使えません。
 
-一部のユーティリティの基部は参照先の名前空間を共有します。
+1 つの候補に複数の解釈がある場合、どれを採用するかはユーティリティの種類で決まります。
 
-- サイズのユーティリティでは、`spacing` と `sizes` の名前を重複させないでください。
-- `text-*` では、`colors` と `fontSizes` の名前を重複させないでください。
-- `font-*` では、`fontFamilies` と `fontWeights` の名前を重複させないでください。
+- `w-card` は `spacing.card` より `sizes.card` を優先します。`p-card` には `spacing.card` を使います。
+- `text-body` では `fontSizes.body` より `colors.body`、`font-brand` では `fontWeights.brand` より `fontFamilies.brand` を優先します。採用されなかったトークンは ZW018 で確認できます。
+- `colors.cover` があると、`bg-cover` は `background-size: cover` と `background-color: var(--zw-color-cover)` を両方適用し、ZW017 が出ます。`hover:bg-cover` でも両方が有効です。`bg-cover/50` は背景色だけを指定します。
 
-たとえば、`colors` と `fontSizes` に同じキーを追加すると、結び付け先が曖昧になります。別々の名前を選んで衝突を解消してください。
+`colors.cover` を `colors.hero` に変更し、`bg-cover bg-hero` と書けば 2 つの宣言を個別に制御できます。[診断とツール](./diagnostics-and-tools.mdx)も参照してください。
 
 ## 余白と数値
 
 `spacingUnit` は単一の非負の CSS ディメンションまたはゼロです。割合、`calc()`、`var()` は使えません。単位が未設定ならゼロ以外の数値余白は使えません。ゼロの単位を設定することは有効で、数値の倍数もゼロになります。単位が `0.25rem` なら、`p-4` は正確にその 4 倍、`p-1.5` は `0.375rem` になります。小数の乗算には浮動小数点数ではなく十進数字を使い、入力と結果に有効数字 18 桁の制限があります。ゼロと単位定数 `px` はスケール未設定でも使えます。
 
-`spacing` の名前付き項目はカスタムプロパティを通じて直接使われます。数値と名前付きの値は別の形式です。サイズの基部は `sizes`、次に `spacing` も参照しますが、両マップのトークン名は重複できません。`w-1/2` のような CSS の分数は独立したサイズ形式です。そのスラッシュは色の不透明度を意味しません。
+`spacing.card` はカスタムプロパティを通じて名前付きの距離を指定します。`w-1/2` のようなサイズ指定のスラッシュは分数を表します。
 
 ブレークポイントは正の整数のピクセル幅として別途設定します。たとえば `sm: ...` を使うには、`minWidthPx` を持つ `sm` 項目が必要です。幅は名前ではなく数値で比較され、重複する幅は検証エラーになります。
 
@@ -189,7 +223,7 @@ fontSizes: {
 
 ## 出力される変数
 
-設定された値はすべて `@layer zw-tokens` 内の `--zw-` 名前空間に公開されます。上の表が正確な対応を示します。`fontSizes` の値は `--zw-font-size-` に入り、設定されていれば対になる `-leading` 変数も出力されます。この対の名前を予約するため、フォントサイズのトークンキー自体を `-leading` で終わらせることはできません。手書き CSS のテーマ名前空間は消去されません。一方、Tailwind のデフォルト名前空間は提供されません（[デフォルトテーマ変数](./coming-from-tailwind.mdx#デフォルトテーマ変数)を参照）。トークン値はインライン展開されません。プロジェクトは生成されたカスタムプロパティを手書きの CSS で上書きできます。
+設定したトークン変数は `@layer zw-tokens` 内の `--zw-` 名前空間に公開されます。上の表が正確な対応を示します。`fontSizes` の値は `--zw-font-size-` に入り、設定されていれば対になる `-leading` 変数も出力されます。この対の名前を予約するため、フォントサイズのトークンキー自体を `-leading` で終わらせることはできません。手書き CSS のテーマ名前空間は消去されません。一方、Tailwind のデフォルト名前空間は提供されません（[デフォルトテーマ変数](./coming-from-tailwind.mdx#デフォルトテーマ変数)を参照）。トークン値はインライン展開されません。プロジェクトは生成されたカスタムプロパティを手書きの CSS で上書きできます。
 
 ## 関連項目
 

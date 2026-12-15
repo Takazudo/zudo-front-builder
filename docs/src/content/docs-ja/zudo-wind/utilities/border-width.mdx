@@ -18,6 +18,10 @@ generated: true
 | `border-l-4` | `border-left-width: 4px; border-left-style: solid;` |
 | `border-r-2` | `border-right-width: 2px; border-right-style: solid;` |
 | `border-t-4` | `border-top-width: 4px; border-top-style: solid;` |
+| `border-s-4` | `border-inline-start-width: 4px; border-inline-start-style: solid;` |
+| `border-e-2` | `border-inline-end-width: 2px; border-inline-end-style: solid;` |
+| `border-bs-[3px]` | `border-block-start-width: 3px; border-block-start-style: solid;` |
+| `border-be` | `border-block-end-width: 1px; border-block-end-style: solid;` |
 
 <Details title={"例の設定"}>
 
@@ -138,9 +142,58 @@ border は四辺が 1px です。x は左右、y は上下を表し、数値は�
 
 </Details>
 
+### 書字方向に沿って枠の太さを変える
+
+最も太い線が inline の始端です。値を付けない border-be は block の終端に 1px の実線を引きます。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection dir=\"ltr\"\u003e\u003cdiv class=\"border-s-4 border-e-2 border-bs-[3px] border-be\"\u003eLTR\u003c/div\u003e\u003c/section\u003e\n  \u003csection dir=\"rtl\"\u003e\u003cdiv class=\"border-s-4 border-e-2 border-bs-[3px] border-be\"\u003eRTL\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"wind-demo-vertical\"\u003e\u003cdiv class=\"border-s-4 border-e-2 border-bs-[3px] border-be\"\u003eVertical\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  display: flex;\n  background: #f7f9fc;\n  padding: .5rem;\n  margin: .5rem;\n}\n\n.wind-demo-vertical {\n  writing-mode: vertical-rl;\n  height: 9rem;\n}\n\n.wind-demo div {\n  min-inline-size: 4rem;\n}\n.border-be {\n  border-block-end-width: 1px;\n  border-block-end-style: solid;\n}\n.border-bs-\\[3px\\] {\n  border-block-start-width: 3px;\n  border-block-start-style: solid;\n}\n.border-e-2 {\n  border-inline-end-width: 2px;\n  border-inline-end-style: solid;\n}\n.border-s-4 {\n  border-inline-start-width: 4px;\n  border-inline-start-style: solid;\n}\n"} title={"書字方向に沿って枠の太さを変える"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true,
+      "wind-demo-vertical": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "border-be",
+        "border-bs-[3px]",
+        "border-e-2",
+        "border-s-4"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }
+.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }
+.wind-demo div { min-inline-size: 4rem; }
+```
+
+</Details>
+
 ## 任意値と名前付きの値
 
-引数なしの border は四辺に 1px solid を出力します。数値の接尾辞はピクセル長です。border-x-4 は左右、border-y-2 は上下に作用します。x/y は書字方向に応じて変化する論理軸ではなく物理辺です。border-t、border-r、border-b、border-l は各辺を指定します。角括弧には検証済み CSS 長さを指定できます。spacingUnit は使わず、負数も使えません。幅ユーティリティは対象辺のスタイルも solid にします。
+引数なしの border は四辺に 1px solid を出力します。数値の接尾辞はピクセル長です。border-x-4 は左右、border-y-2 は上下に作用します。x/y は書字方向に応じて変化する論理軸ではなく物理辺です。border-t、border-r、border-b、border-l は各辺を指定します。角括弧には検証済み CSS 長さを指定できます。spacingUnit は使わず、負数も使えません。幅ユーティリティは対象辺のスタイルも solid にします。 s と e は inline の始端と終端、bs と be は block の始端と終端を示し、縦書きにも追従します。
 
 **関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
 
@@ -296,6 +349,111 @@ border は四辺が 1px です。x は左右、y は上下を表し、数値は�
 | --- | --- |
 | `border-b` | `border-bottom-width: 1px`; `border-bottom-style: solid` |
 
+## border-be
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border.width.be` |
+| クラスパターン | `border-be` or `border-be-<suffix>` |
+| 文法 | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"border-block-end-width","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `border-width` (`24`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-block-end-width`, `border-block-end-style` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-block-end-width` | `resolved` | `null` |
+| `border-block-end-style` | `fixed` | `"solid"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-be` | `border-block-end-width: 1px`; `border-block-end-style: solid` |
+
+## border-bs
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border.width.bs` |
+| クラスパターン | `border-bs` or `border-bs-<suffix>` |
+| 文法 | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"border-block-start-width","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `border-width` (`24`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-block-start-width`, `border-block-start-style` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-block-start-width` | `resolved` | `null` |
+| `border-block-start-style` | `fixed` | `"solid"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-bs` | `border-block-start-width: 1px`; `border-block-start-style: solid` |
+
+## border-e
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border.width.e` |
+| クラスパターン | `border-e` or `border-e-<suffix>` |
+| 文法 | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"border-inline-end-width","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `border-width` (`24`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-inline-end-width`, `border-inline-end-style` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-inline-end-width` | `resolved` | `null` |
+| `border-inline-end-style` | `fixed` | `"solid"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-e` | `border-inline-end-width: 1px`; `border-inline-end-style: solid` |
+
 ## border-l
 
 | フィールド | 値 |
@@ -365,6 +523,41 @@ border は四辺が 1px です。x は左右、y は上下を表し、数値は�
 | クラスの例 | 期待される宣言 |
 | --- | --- |
 | `border-r` | `border-right-width: 1px`; `border-right-style: solid` |
+
+## border-s
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.border.width.s` |
+| クラスパターン | `border-s` or `border-s-<suffix>` |
+| 文法 | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"border-inline-start-width","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `border-width` (`24`) |
+| 並び順の順位 | `2` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `border-inline-start-width`, `border-inline-start-style` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `border-inline-start-width` | `resolved` | `null` |
+| `border-inline-start-style` | `fixed` | `"solid"` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `border-s` | `border-inline-start-width: 1px`; `border-inline-start-style: solid` |
 
 ## border-t
 

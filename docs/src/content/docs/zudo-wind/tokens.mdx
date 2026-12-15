@@ -141,10 +141,44 @@ A token map contains data, not executable code. The available categories and the
 | `shadows` | `--zw-shadow-` | Box shadow |
 | `zIndices` | `--zw-z-` | Z index |
 | `easings` | `--zw-ease-` | Transition timing function |
+| `animations` | `--zw-animation-` | Animation shorthand |
+| `blurs` | `--zw-blur-` | Blur radius for filter and backdrop filter |
+| `dropShadows` | `--zw-drop-shadow-` | Arguments for a single `drop-shadow()` |
+| `keyframes` | `@keyframes` | Named steps referenced by animations |
 
-The separate `spacingUnit` field emits `--zw-spacing-unit`. Breakpoints and dark-mode settings affect variants; they do not create token variables. Every configured token is emitted, even when no candidate currently uses it. Names and variables are ordered by category and token name.
+The separate `spacingUnit` field emits `--zw-spacing-unit`. Breakpoints and dark-mode settings affect variants; they do not create token variables. Every configured token variable is emitted, even when no candidate currently uses it. Names and variables are ordered by category and token name.
 
 `tokens.easings` supplies named values for explicit `ease-*` utilities. The project-wide timing used by transition utilities is configured separately with `wind.defaultTransitionTimingFunction`; its default is `ease`, and it accepts a CSS timing function value rather than a token name. An explicit `ease-*` utility overrides that default in the same variant bucket.
+
+## Project animations and filters
+
+Add the following fields to `wind.tokens`. These examples define `animate-spin`, `animate-ping`, `animate-pulse`, `animate-bounce` and `animate-wiggle` explicitly. An empty project supplies none of these names.
+
+~~~ts
+animations: {
+  spin: "spin 1s linear infinite",
+  ping: "ping 1s ease-out infinite",
+  pulse: "pulse 2s ease-in-out infinite",
+  bounce: "bounce 800ms ease-in-out infinite",
+  wiggle: "wiggle 1s infinite"
+},
+keyframes: {
+  spin: { to: { transform: "rotate(360deg)" } },
+  ping: { to: { transform: "scale(2)", opacity: "0" } },
+  pulse: { "50%": { opacity: "0.5" } },
+  bounce: { "50%": { transform: "translateY(-20%)" } },
+  wiggle: {
+    "0%, 100%": { transform: "rotate(-3deg)" },
+    "50%": { transform: "rotate(3deg)" }
+  }
+},
+blurs: { soft: "4px" },
+dropShadows: { soft: "0 2px 4px rgb(0 0 0 / 0.2)" }
+~~~
+
+Each animation value is a CSS shorthand string. Use lowercase, letter-prefixed keyframe names and nonempty steps keyed by `from`, `to` or percentages from `0%` to `100%`. Step values map kebab-case CSS property names to strings. Wind emits each referenced definition once. If a variable hides the animation name it retains all configured definitions. Supply any external definitions in your own stylesheet.
+
+Try `blur-soft brightness-110 drop-shadow-soft` on an image and `backdrop-blur-soft` on a translucent panel. `blur-none` removes just the blur. `filter-none` clears the element’s filter stack. `backdrop-filter-none` clears the separate backdrop stack. Use `animate-none` to stop an animation.
 
 ## Font sizes
 
@@ -163,21 +197,21 @@ This emits `--zw-font-size-sm`, `--zw-font-size-sm-leading`, and `--zw-font-size
 
 Names use lowercase ASCII letters and digits, with single hyphens between alphanumeric segments. Names must start and end with an alphanumeric character. Numeric components are allowed, so `neutral-50` and `2xl` are valid. Uppercase `DEFAULT` is rejected; use lowercase `default` where the category allows it.
 
-`default` is reserved for `radii` and `shadows`, where it supplies bare `rounded` and `shadow`. It also supports explicit `rounded-default` and `shadow-default`. A color or spacing map cannot use it as a general fallback. Keys that collide with numeric suffixes, fixed keywords, or a reserved family name are rejected rather than shadowing the language.
+Only `radii` and `shadows` accept `default`. It supplies `rounded` and `shadow` as well as `rounded-default` and `shadow-default`. Numeric-only keys and category-specific reserved names such as `colors.transparent` and `animations.none` remain invalid.
 
-Some utility roots share lookup namespaces:
+When two interpretations are valid, the result depends on the utility family.
 
-- `spacing` and `sizes` names must be disjoint for sizing utilities.
-- `colors` and `fontSizes` names must be disjoint for `text-*`.
-- `fontFamilies` and `fontWeights` names must be disjoint for `font-*`.
+- `w-card` checks `sizes.card` before `spacing.card`. `p-card` still uses spacing.
+- `text-body` chooses `colors.body` over `fontSizes.body`. `font-brand` chooses `fontFamilies.brand` over `fontWeights.brand`. ZW018 identifies the ignored token.
+- With `colors.cover`, `bg-cover` applies both `background-size: cover` and `background-color: var(--zw-color-cover)`. ZW017 reports both. `hover:bg-cover` retains both declarations, while `bg-cover/50` only colors the background.
 
-For example, adding the same key to `colors` and `fontSizes` makes that binding ambiguous. Resolve the collision by choosing distinct names.
+Rename `colors.cover` to `colors.hero` and use `bg-cover bg-hero` to control the two declarations separately. See [collision diagnostics](./diagnostics-and-tools.mdx).
 
 ## Spacing and numeric values
 
 `spacingUnit` is a single nonnegative CSS dimension or zero. It cannot be a percentage, `calc()`, or `var()`. Nonzero numeric spacing is unavailable when the unit is missing; a configured zero unit is valid and makes numeric multiples zero. With a unit of `0.25rem`, `p-4` is calculated exactly as four times that unit; `p-1.5` produces `0.375rem`. Decimal multiplication uses decimal digits rather than floating point, with an 18-significant-digit limit on inputs and results. Zero and the unit constant `px` remain available without a configured scale.
 
-Named entries in `spacing` are used directly through a custom property. Numeric values and named values are distinct forms. Sizing roots also consult `sizes`, then `spacing`, while the token names for both maps must remain disjoint. A CSS fraction such as `w-1/2` is a separate sizing form; its slash never means color opacity.
+`spacing.card` supplies a named distance through a custom property. A sizing fraction such as `w-1/2` uses the slash for division.
 
 Breakpoints are configured separately as positive integer pixel widths. For example, `sm: ...` requires a configured `sm` entry; the configuration supplies `minWidthPx`. Breakpoint widths are compared numerically, not by their names, and duplicate widths fail validation.
 
@@ -189,7 +223,7 @@ External custom properties may appear in values for categories other than `spaci
 
 ## Emitted variables
 
-All configured values are exposed under the `--zw-` namespace inside `@layer zw-tokens`. The category-to-prefix table gives the exact mapping, including `fontSizes` values under `--zw-font-size-` and a paired `-leading` variable when configured. The font-size token key cannot itself end in `-leading`, because that name is reserved for the paired value. No theme namespace is wiped from authored CSS; Tailwind's default namespace is simply not provided (see [Default theme variables](./coming-from-tailwind.mdx#default-theme-variables)). Token values are not substituted inline; a project may override the generated custom properties in authored CSS.
+Configured token variables are exposed under the `--zw-` namespace inside `@layer zw-tokens`. The category-to-prefix table gives the exact mapping, including `fontSizes` values under `--zw-font-size-` and a paired `-leading` variable when configured. The font-size token key cannot itself end in `-leading`, because that name is reserved for the paired value. No theme namespace is wiped from authored CSS; Tailwind's default namespace is simply not provided (see [Default theme variables](./coming-from-tailwind.mdx#default-theme-variables)). Token values are not substituted inline; a project may override the generated custom properties in authored CSS.
 
 ## See also
 

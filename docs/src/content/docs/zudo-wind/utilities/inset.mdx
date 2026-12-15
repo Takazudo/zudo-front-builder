@@ -20,6 +20,12 @@ Use inset utilities to place a positioned box against its containing block with 
 | `left-0` | `left: 0;` |
 | `-top-2` | `top: -0.5rem;` |
 | `left-nudge` | `left: var(--zw-spacing-nudge);` |
+| `start-1/2` | `inset-inline-start: calc(100% * 1 / 2);` |
+| `end-2` | `inset-inline-end: 0.5rem;` |
+| `inset-s-2` | `inset-inline-start: 0.5rem;` |
+| `inset-e-2` | `inset-inline-end: 0.5rem;` |
+| `inset-bs-2` | `inset-block-start: 0.5rem;` |
+| `inset-be-2` | `inset-block-end: 0.5rem;` |
 
 <Details title={"Example setup"}>
 
@@ -244,6 +250,56 @@ top-0, right-0, bottom-0, and left-0 align each tile with one corner of the rela
 
 </Details>
 
+### Anchor labels to logical corners
+
+start and end are aliases for inset-s and inset-e. The halfway marker moves from inline start. inset-bs and inset-be follow the block axis.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection class=\"relative\" dir=\"ltr\"\u003e\u003cdiv class=\"absolute inset-s-2 inset-bs-2\"\u003eStart\u003c/div\u003e\u003cdiv class=\"absolute start-1/2 inset-be-2\"\u003e½\u003c/div\u003e\u003cdiv class=\"absolute end-2 inset-bs-2\"\u003eEnd\u003c/div\u003e\u003cdiv class=\"absolute inset-e-2 inset-be-2\"\u003e↓\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"relative\" dir=\"rtl\"\u003e\u003cdiv class=\"absolute inset-s-2 inset-bs-2\"\u003eStart\u003c/div\u003e\u003cdiv class=\"absolute start-1/2 inset-be-2\"\u003e½\u003c/div\u003e\u003cdiv class=\"absolute end-2 inset-bs-2\"\u003eEnd\u003c/div\u003e\u003cdiv class=\"absolute inset-e-2 inset-be-2\"\u003e↓\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  height: 6rem;\n  border: 1px dashed #7592aa;\n}\n.absolute {\n  position: absolute;\n}\n.relative {\n  position: relative;\n}\n.end-2 {\n  inset-inline-end: 0.5rem;\n}\n.inset-be-2 {\n  inset-block-end: 0.5rem;\n}\n.inset-bs-2 {\n  inset-block-start: 0.5rem;\n}\n.inset-e-2 {\n  inset-inline-end: 0.5rem;\n}\n.inset-s-2 {\n  inset-inline-start: 0.5rem;\n}\n.start-1\\/2 {\n  inset-inline-start: calc(100% * 1 / 2);\n}\n"} title={"Anchor labels to logical corners"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "absolute",
+        "end-2",
+        "inset-be-2",
+        "inset-bs-2",
+        "inset-e-2",
+        "inset-s-2",
+        "relative",
+        "start-1/2"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { height: 6rem; border: 1px dashed #7592aa; }
+```
+
+</Details>
+
 ## Custom and named values
 
 Numeric offsets use the explicitly configured spacingUnit of 0.25rem; 4 is 1rem. The 0, px, full, and auto keywords need no token. Named values such as left-nudge require tokens.spacing; arbitrary values such as top-[calc(100%_+_8px)] are also supported. Negative forms are supported, for example -top-2. Offsets do not make an element positioned. Fractions such as left-1/2 emit left: calc(100% * 1 / 2); -top-1/2 emits top: calc(calc(100% * 1 / 2) * -1). Left/right percentages use containing-block width, while top/bottom use its height. Numerator and denominator are positive integers from 1 to 1,000,000.
@@ -405,6 +461,191 @@ Numeric offsets use the explicitly configured spacingUnit of 0.25rem; 4 is 1rem.
 | --- | --- |
 | `bottom-0` | `bottom: 0` |
 
+## end
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.end` |
+| Class pattern | `end-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `inset` (`3`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `inset-inline-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `inset-inline-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `end-0` | `inset-inline-end: 0` |
+
+## inset-be
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.inset-be` |
+| Class pattern | `inset-be-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `inset` (`3`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `inset-block-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `inset-block-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `inset-be-0` | `inset-block-end: 0` |
+
+## inset-bs
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.inset-bs` |
+| Class pattern | `inset-bs-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `inset` (`3`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `inset-block-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `inset-block-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `inset-bs-0` | `inset-block-start: 0` |
+
+## inset-e
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.inset-e` |
+| Class pattern | `inset-e-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `inset` (`3`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `inset-inline-end` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `inset-inline-end` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `inset-e-0` | `inset-inline-end: 0` |
+
+## inset-s
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.inset-s` |
+| Class pattern | `inset-s-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `inset` (`3`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `inset-inline-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `inset-inline-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `inset-s-0` | `inset-inline-start: 0` |
+
 ## left
 
 | Field | Value |
@@ -478,6 +719,43 @@ Numeric offsets use the explicitly configured spacingUnit of 0.25rem; 4 is 1rem.
 | Example class | Expected declarations |
 | --- | --- |
 | `right-0` | `right: 0` |
+
+## start
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.start` |
+| Class pattern | `start-<suffix>` |
+| Grammar | `{"acceptedKinds":["keyword","token","scale","fraction","arbitrary"],"arbitraryProperty":"top","allowsFractionSlash":true,"allowsColorOpacity":false}` |
+| Accepted values | `4` |
+| Token categories | `spacing` |
+| Negative-value policy | `allowed` |
+| Conflict group and rank | `inset` (`3`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `inset-inline-start` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `keyword` | `"auto"` | `"auto"` |
+| `keyword` | `"full"` | `"100%"` |
+| `keyword` | `"0"` | `"0"` |
+| `keyword` | `"px"` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `inset-inline-start` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `start-0` | `inset-inline-start: 0` |
 
 ## top
 

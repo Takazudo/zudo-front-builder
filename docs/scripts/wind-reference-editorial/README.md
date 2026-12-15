@@ -57,7 +57,7 @@ pnpm exec vp test run scripts/__tests__/generate-wind-reference.test.mjs
 ```
 
 The generator loads every family in sorted filename order and fails when any
-family lacks an editorial record. CI checks the exact 47-family and 187-entry
+family lacks an editorial record. CI checks the exact 60-family and 470-entry
 inventory, both generated locales, and the committed preview hashes. All existing catalog h2/h3 headings remain
 unchanged inside the optional technical disclosure, preserving public root,
 duplicate and nested heading IDs. New editorial headings must not collide with

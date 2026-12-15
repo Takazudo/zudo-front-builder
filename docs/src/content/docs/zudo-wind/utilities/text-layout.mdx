@@ -18,6 +18,15 @@ Control where text aligns, how spaces and line breaks behave, and how long words
 | `break-words` | `overflow-wrap: break-word;` |
 | `wrap-anywhere` | `overflow-wrap: anywhere;` |
 | `truncate` | `overflow: hidden; text-overflow: ellipsis; white-space: nowrap;` |
+| `text-balance` | `text-wrap: balance;` |
+| `text-wrap` | `text-wrap: wrap;` |
+| `text-pretty` | `text-wrap: pretty;` |
+| `break-keep` | `word-break: keep-all;` |
+| `wrap-normal` | `overflow-wrap: normal;` |
+| `wrap-break-word` | `overflow-wrap: break-word;` |
+| `text-nowrap` | `text-wrap: nowrap;` |
+| `text-ellipsis` | `text-overflow: ellipsis;` |
+| `text-clip` | `text-overflow: clip;` |
 
 <Details title={"Example setup"}>
 
@@ -217,6 +226,99 @@ truncate supplies overflow hidden, ellipsis, and nowrap; the authored width make
 
 </Details>
 
+### Balance headings and wrap prose
+
+Compare balanced headings with ordinary wrapping and pretty paragraph wrapping. break-keep keeps CJK words together. wrap-break-word lets a long identifier break in an emergency. wrap-normal restores the normal rule.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003ch3 class=\"text-balance\"\u003eA field guide to the islands of the northern coast\u003c/h3\u003e\n  \u003ch3 class=\"text-wrap\"\u003eA field guide to the islands of the northern coast\u003c/h3\u003e\n  \u003cp class=\"text-pretty break-keep\" lang=\"ja\"\u003e北の海岸を歩く旅 島々を巡る道と灯台を訪ねて\u003c/p\u003e\n  \u003cp class=\"wrap-normal\"\u003ecoastalobservationsandmeasurements\u003c/p\u003e\n  \u003cp class=\"wrap-break-word\"\u003ecoastalobservationsandmeasurements\u003c/p\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo {\n  max-width: 16rem;\n  overflow: auto;\n}\n\n.wind-demo p {\n  background: #dfedf9;\n}\n.text-balance {\n  text-wrap: balance;\n}\n.text-pretty {\n  text-wrap: pretty;\n}\n.text-wrap {\n  text-wrap: wrap;\n}\n.wrap-break-word {\n  overflow-wrap: break-word;\n}\n.wrap-normal {\n  overflow-wrap: normal;\n}\n.break-keep {\n  word-break: keep-all;\n}\n"} title={"Balance headings and wrap prose"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "break-keep",
+        "text-balance",
+        "text-pretty",
+        "text-wrap",
+        "wrap-break-word",
+        "wrap-normal"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo { max-width: 16rem; overflow: auto; }
+.wind-demo p { background: #dfedf9; }
+```
+
+</Details>
+
+### Clip or mark overflow
+
+Both filenames stay on one line. Hide overflow and constrain the width so the ellipsis or clipped edge becomes visible.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003cp class=\"overflow-hidden text-nowrap text-ellipsis\"\u003ecoastal-observations-september.csv\u003c/p\u003e\n  \u003cp class=\"overflow-hidden text-nowrap text-clip\"\u003ecoastal-observations-september.csv\u003c/p\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo p {\n  max-width: 11rem;\n  background: #dfedf9;\n}\n.overflow-hidden {\n  overflow: hidden;\n}\n.text-nowrap {\n  text-wrap: nowrap;\n}\n.text-clip {\n  text-overflow: clip;\n}\n.text-ellipsis {\n  text-overflow: ellipsis;\n}\n"} title={"Clip or mark overflow"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "overflow-hidden",
+        "text-clip",
+        "text-ellipsis",
+        "text-nowrap"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo p { max-width: 11rem; background: #dfedf9; }
+```
+
+</Details>
+
 ## Custom and named values
 
 text-left, text-center, text-right, text-justify, text-start, and text-end control alignment; start and end follow the element direction. whitespace-* chooses how spaces and source newlines collapse, stay, or wrap. break-all can split at any character, break-words allows an emergency break for a long word, and wrap-anywhere also changes min-content sizing. break-normal restores normal word-break and overflow-wrap. truncate combines hidden overflow, an ellipsis, and no wrapping; give the element a real width constraint or the effect has nothing to trim. For Japanese, normal line breaking already uses character-level opportunities, so compare these controls with long Latin identifiers as well as Japanese prose.
@@ -263,6 +365,142 @@ text-left, text-center, text-right, text-justify, text-start, and text-end contr
 | Example class | Expected declarations |
 | --- | --- |
 | `text-left` | `text-align: left` |
+
+## text-balance
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.text-balance` |
+| Class pattern | `text-balance` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `text-wrap` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"balance"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `text-wrap` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `text-balance` | `text-wrap: balance` |
+
+## text-nowrap
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.text-nowrap` |
+| Class pattern | `text-nowrap` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `text-wrap` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"nowrap"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `text-wrap` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `text-nowrap` | `text-wrap: nowrap` |
+
+## text-pretty
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.text-pretty` |
+| Class pattern | `text-pretty` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `text-wrap` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"pretty"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `text-wrap` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `text-pretty` | `text-wrap: pretty` |
+
+## text-wrap
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.text-wrap` |
+| Class pattern | `text-wrap` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `1` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `text-wrap` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"wrap"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `text-wrap` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `text-wrap` | `text-wrap: wrap` |
 
 ## whitespace
 
@@ -475,5 +713,175 @@ text-left, text-center, text-right, text-justify, text-start, and text-end contr
 | Example class | Expected declarations |
 | --- | --- |
 | `truncate` | `overflow: hidden`; `text-overflow: ellipsis`; `white-space: nowrap` |
+
+## wrap-break-word
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.wrap-break-word` |
+| Class pattern | `wrap-break-word` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `5` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `overflow-wrap` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"break-word"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `overflow-wrap` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `wrap-break-word` | `overflow-wrap: break-word` |
+
+## wrap-normal
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.wrap-normal` |
+| Class pattern | `wrap-normal` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `5` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `overflow-wrap` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"normal"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `overflow-wrap` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `wrap-normal` | `overflow-wrap: normal` |
+
+## break-keep
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.break-keep` |
+| Class pattern | `break-keep` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `6` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `word-break` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"keep-all"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `word-break` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `break-keep` | `word-break: keep-all` |
+
+## text-clip
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.text-clip` |
+| Class pattern | `text-clip` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `7` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `text-overflow` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"clip"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `text-overflow` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `text-clip` | `text-overflow: clip` |
+
+## text-ellipsis
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.text-ellipsis` |
+| Class pattern | `text-ellipsis` |
+| Grammar | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `text-layout` (`20`) |
+| Order rank | `7` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `text-overflow` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"ellipsis"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `text-overflow` | `resolved` | `null` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `text-ellipsis` | `text-overflow: ellipsis` |
 
 </Details>

@@ -83,3 +83,31 @@ behavior in browser comparisons. Upstream preflight changed its default font
 stack and excludes iframes from the Firefox focus rule. Wind retains its
 owned reset. Follow the [manual comparison procedure](../tests/wind-compatibility/reference/manual-following.md)
 with fresh identities for any admission attempt.
+
+## Revision 15 observations
+
+At the reviewed Wind source checkpoint
+`8564ec41feaa652fd0300c136b8d669197678004`, the catalog has 470 entries
+(previously 219). HTML extraction with no theme emitted 606 of the same
+890 static registrations, up from 367, without losing a previous positive.
+284 emitted no CSS, including 135 treated as ordinary authored names. All 56
+static mask registrations emitted. See [the delivery matrix](wind-435-delivery.json)
+for the new and remaining names. This includes controls and styles with
+intentional differences. For example mx and my retain Wind's physical axes.
+
+The 315 functional registrations are a separate inventory. The accepted
+reference inventory maps 239 roots without claiming full domains and five
+bounded subsets. In the supplied 506 observations over 500 distinct names,
+107 upstream root names coincide with primary Wind catalog roots in positive
+examples. This is a literal name intersection, not full functional coverage.
+Wind emitted all 493 positives and rejected all 13 negatives. 492 property sets
+matched directly. The remaining case, animate-wiggle, includes opacity inside
+the configured keyframes in addition to animation. The upstream single-class
+probe reports the utility declaration alone.
+
+Project color names can introduce previously silent effects. The collision
+fixture demonstrates simultaneous static and color rules, conditional opacity,
+and ignored font size and weight tokens. Native validation rejects malformed
+brackets, negative padding and delay, and color mixing with inherit even when
+a permissive upstream path returns text. Use the three-engine comparison and
+shipping evidence separately from this compiler inventory.

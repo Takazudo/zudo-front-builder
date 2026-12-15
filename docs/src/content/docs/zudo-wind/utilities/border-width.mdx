@@ -18,6 +18,10 @@ Set the thickness of a physical border on every side, an axis, or one edge.
 | `border-l-4` | `border-left-width: 4px; border-left-style: solid;` |
 | `border-r-2` | `border-right-width: 2px; border-right-style: solid;` |
 | `border-t-4` | `border-top-width: 4px; border-top-style: solid;` |
+| `border-s-4` | `border-inline-start-width: 4px; border-inline-start-style: solid;` |
+| `border-e-2` | `border-inline-end-width: 2px; border-inline-end-style: solid;` |
+| `border-bs-[3px]` | `border-block-start-width: 3px; border-block-start-style: solid;` |
+| `border-be` | `border-block-end-width: 1px; border-block-end-style: solid;` |
 
 <Details title={"Example setup"}>
 
@@ -138,9 +142,58 @@ The four utilities target the named physical edge; border-b-[3px] supplies a one
 
 </Details>
 
+### Vary border widths by direction
+
+The thickest rule marks inline start. The bare border-be draws a 1px solid line at block end.
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo\"\u003e\n  \u003csection dir=\"ltr\"\u003e\u003cdiv class=\"border-s-4 border-e-2 border-bs-[3px] border-be\"\u003eLTR\u003c/div\u003e\u003c/section\u003e\n  \u003csection dir=\"rtl\"\u003e\u003cdiv class=\"border-s-4 border-e-2 border-bs-[3px] border-be\"\u003eRTL\u003c/div\u003e\u003c/section\u003e\n  \u003csection class=\"wind-demo-vertical\"\u003e\u003cdiv class=\"border-s-4 border-e-2 border-bs-[3px] border-be\"\u003eVertical\u003c/div\u003e\u003c/section\u003e\n\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-spacing-unit: .25rem;\n  }\n}\n.wind-demo {\n  font: 14px / 1.5 system-ui, sans-serif;\n  color: #203046;\n}\n\n.wind-demo div {\n  background: #dfedf9;\n  outline: 1px solid #7592aa;\n}\n\n.wind-demo section {\n  display: flex;\n  background: #f7f9fc;\n  padding: .5rem;\n  margin: .5rem;\n}\n\n.wind-demo-vertical {\n  writing-mode: vertical-rl;\n  height: 9rem;\n}\n\n.wind-demo div {\n  min-inline-size: 4rem;\n}\n.border-be {\n  border-block-end-width: 1px;\n  border-block-end-style: solid;\n}\n.border-bs-\\[3px\\] {\n  border-block-start-width: 3px;\n  border-block-start-style: solid;\n}\n.border-e-2 {\n  border-inline-end-width: 2px;\n  border-inline-end-style: solid;\n}\n.border-s-4 {\n  border-inline-start-width: 4px;\n  border-inline-start-style: solid;\n}\n"} title={"Vary border widths by direction"} lang="en" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"Configuration for this example"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem"
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo": true,
+      "wind-demo-vertical": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "border-be",
+        "border-bs-[3px]",
+        "border-e-2",
+        "border-s-4"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"Authored demonstration CSS"}>
+
+```css
+.wind-demo { font: 14px/1.5 system-ui, sans-serif; color: #203046; }
+.wind-demo div { background: #dfedf9; outline: 1px solid #7592aa; }
+.wind-demo section { display: flex; background: #f7f9fc; padding: 0.5rem; margin: 0.5rem; }
+.wind-demo-vertical { writing-mode: vertical-rl; height: 9rem; }
+.wind-demo div { min-inline-size: 4rem; }
+```
+
+</Details>
+
 ## Custom and named values
 
-The bare border utility emits a 1px solid border on all four sides. Integer suffixes are pixel lengths: border-x-4 means 4px on the left and right, while border-y-2 means 2px on the top and bottom. The x/y names refer to physical sides, not writing-mode-aware logical axes. border-t, border-r, border-b, and border-l target individual edges. Bracket values accept validated CSS lengths. These widths do not use spacingUnit and cannot be negative; each width utility also sets that edge’s style to solid.
+The bare border utility emits a 1px solid border on all four sides. Integer suffixes are pixel lengths: border-x-4 means 4px on the left and right, while border-y-2 means 2px on the top and bottom. The x/y names refer to physical sides, not writing-mode-aware logical axes. border-t, border-r, border-b, and border-l target individual edges. Bracket values accept validated CSS lengths. These widths do not use spacingUnit and cannot be negative; each width utility also sets that edge’s style to solid. The s and e suffixes follow inline start and end. The bs and be suffixes follow block start and end, including vertical writing.
 
 **Related guides:** [Utility grammar](../utility-grammar.mdx) · [Variants](../variants.mdx)
 
@@ -296,6 +349,111 @@ The bare border utility emits a 1px solid border on all four sides. Integer suff
 | --- | --- |
 | `border-b` | `border-bottom-width: 1px`; `border-bottom-style: solid` |
 
+## border-be
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border.width.be` |
+| Class pattern | `border-be` or `border-be-<suffix>` |
+| Grammar | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"border-block-end-width","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `border-width` (`24`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-block-end-width`, `border-block-end-style` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-block-end-width` | `resolved` | `null` |
+| `border-block-end-style` | `fixed` | `"solid"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-be` | `border-block-end-width: 1px`; `border-block-end-style: solid` |
+
+## border-bs
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border.width.bs` |
+| Class pattern | `border-bs` or `border-bs-<suffix>` |
+| Grammar | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"border-block-start-width","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `border-width` (`24`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-block-start-width`, `border-block-start-style` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-block-start-width` | `resolved` | `null` |
+| `border-block-start-style` | `fixed` | `"solid"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-bs` | `border-block-start-width: 1px`; `border-block-start-style: solid` |
+
+## border-e
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border.width.e` |
+| Class pattern | `border-e` or `border-e-<suffix>` |
+| Grammar | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"border-inline-end-width","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `border-width` (`24`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-inline-end-width`, `border-inline-end-style` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-inline-end-width` | `resolved` | `null` |
+| `border-inline-end-style` | `fixed` | `"solid"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-e` | `border-inline-end-width: 1px`; `border-inline-end-style: solid` |
+
 ## border-l
 
 | Field | Value |
@@ -365,6 +523,41 @@ The bare border utility emits a 1px solid border on all four sides. Integer suff
 | Example class | Expected declarations |
 | --- | --- |
 | `border-r` | `border-right-width: 1px`; `border-right-style: solid` |
+
+## border-s
+
+| Field | Value |
+| --- | --- |
+| Catalog identifier | `v1.border.width.s` |
+| Class pattern | `border-s` or `border-s-<suffix>` |
+| Grammar | `{"acceptedKinds":["exact","integer","arbitrary"],"arbitraryProperty":"border-inline-start-width","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| Accepted values | `1` |
+| Token categories | No token category |
+| Negative-value policy | `forbidden` |
+| Conflict group and rank | `border-width` (`24`) |
+| Order rank | `2` |
+| Selector shape | `ownElement` |
+| Spec version | `1` |
+| Emitter properties | `border-inline-start-width`, `border-inline-start-style` |
+
+### Accepted values
+
+| Kind | Suffix | Emitted value |
+| --- | --- | --- |
+| `exact` | `null` | `"1px"` |
+
+### Declaration templates
+
+| Property | Value kind | Fixed value |
+| --- | --- | --- |
+| `border-inline-start-width` | `resolved` | `null` |
+| `border-inline-start-style` | `fixed` | `"solid"` |
+
+### Catalog examples
+
+| Example class | Expected declarations |
+| --- | --- |
+| `border-s` | `border-inline-start-width: 1px`; `border-inline-start-style: solid` |
 
 ## border-t
 

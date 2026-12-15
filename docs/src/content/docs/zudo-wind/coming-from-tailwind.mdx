@@ -10,7 +10,7 @@ Search the [class compatibility inventory](./compatibility/index.mdx) for exact 
 
 - **Absent preset value:** `bg-gray-500` needs a project color named `gray-500` if you choose to keep that spelling. Wind never supplies a palette implicitly.
 - **Configuration required:** `sm:block` needs a configured `sm` breakpoint; nonzero numeric spacing such as `p-4` needs an explicit `spacingUnit`.
-- **Missing native utility:** a `ring-2` or `line-clamp-2` root has no Wind catalog implementation. Write the needed declaration in authored CSS and reserve the complete class where necessary.
+- **Classes that now generate CSS** include `ring-2`, `line-clamp-2` and `container`. Audit matching project classes before upgrading and reserve any spelling your CSS owns.
 - **Intentional syntax exclusion:** arbitrary properties and `!important` class spellings receive diagnostics. Write those declarations in authored CSS.
 
 Structural classes such as `block`, `hidden`, `inline-flex`, and `mx-auto` work without tokens. `hidden` sets `display: none`; bare `none` is not its utility class. Spacing, colors, and named typography use project values. The exact class table records source-inspected mappings and differences; read its verification column before treating a row as tested support.
@@ -210,12 +210,12 @@ Expected diagnostics: `ZW009 (error)`
 
 {/* wind-preview:end */}
 
-An old <code>line-clamp-2</code> class is unsupported and produces ZW014. Keep it as a warning while inventorying lost styles, or make it an error at class positions with strict mode:
+`float-left` still produces ZW014. Keep the warning while checking legacy styles, then enable strict mode to make unresolved class-position uses fail.
 
 {/* wind-preview: guide-coming-from-tailwind/unsupported-utility "Unsupported class-position utility: ZW014" */}
 
 ```html
-<p class="line-clamp-2">Two-line label</p>
+<p class="float-left">Floating label</p>
 ```
 
 Expected diagnostics: `ZW014 (warning)`
@@ -456,7 +456,7 @@ The table names the v1 disposition for each construct. Supported chains use the 
 
 `pointer-coarse` and `pointer-fine` need no config. `any-pointer-*`, `motion-*`, `print`, `portrait`, and arbitrary `[@media(...)]` remain unsupported (ZW002/R04; an arbitrary selector reports ZW004/R09). `checked:`, `group-checked:`, `peer-checked:`, and `max-sm:peer-checked:visible` are admitted; `indeterminate`, `required`, and `invalid` remain unsupported. `selection:` is admitted, without creating content. The standard `focus-visible:outline focus-visible:outline-2` idiom resolves with a computed 2px outline width.
 
-Decoration thickness/style use `decoration-<integer>`, nonnegative `decoration-[<length>]`, and exact `decoration-solid|double|dotted|dashed|wavy`. Negative and slash thickness/style forms, `decoration-auto`, and `decoration-from-font` are unsupported. Configured full color tokens take precedence over style names: `colors: { wavy: "#123456", "dotted-muted": "#123456" }` makes `decoration-wavy` and `decoration-dotted-muted/40` emit text-decoration-color. Without the token, `decoration-wavy` emits text-decoration-style. The names `solid`, `double`, `dotted`, and `dashed` were already reserved as color-token names; `wavy` was not. To get both declarations under a colliding name, author `.decorated { text-decoration-style: wavy; text-decoration-color: var(--zw-color-wavy); }` and reserve `decorated` in `wind.authoredClasses` if audit diagnoses it.
+`decoration-wavy` sets `text-decoration-style: wavy`. With `colors.wavy` it also sets `text-decoration-color` and reports ZW017. `decoration-wavy/40` only applies the configured color with opacity. Use a distinct key such as `colors.wave-ink` to control the two declarations independently.
 
 The candidate grammar balances brackets, parentheses, and quotes before splitting separators, so a colon or slash inside a bracket value is not treated as a variant or modifier separator. See [Variants](./variants.mdx), [Utility grammar](./utility-grammar.mdx), and the [utility reference](./utilities/index.mdx) for the full catalog.
 
@@ -512,7 +512,7 @@ Choose one of these per rule:
 
 Not every class-shaped string is meant to create a utility rule. A project name such as `site-header` has no matching utility root, so it remains ordinary class text in markup and wind emits no rule for it. A name such as `text-link` does match the `text` root and is validated as a utility; if its required token is missing, it receives ZW006. This strict classification preserves typo detection instead of treating every unresolved name as ordinary. A standalone `group` or `peer` marker also emits no rule, while still supplying relation metadata to matching candidates.
 
-A Tailwind utility zudo-wind does not implement, such as `line-clamp-2`, `order-[2]`, `basis-[20px]`, or `container`, is not treated as ordinary text. It is reported as ZW014 with the declaration to author instead, as a warning by default and an error under `wind.strict: true`. Names with underscores, such as `card__title`, remain ordinary.
+A Tailwind utility zudo-wind does not implement, such as `float-left`, `order-[2]`, `basis-[20px]`, or `clear-both`, is not treated as ordinary text. It is reported as ZW014 with the declaration to author instead, as a warning by default and an error under `wind.strict: true`. Names with underscores, such as `card__title`, remain ordinary.
 
 | Candidate outcome | What happens |
 | --- | --- |
@@ -523,7 +523,7 @@ A Tailwind utility zudo-wind does not implement, such as `line-clamp-2`, `order-
 
 Run `zfb wind audit` to list ordinary class-position names, missing or dead utility candidates, dynamic fragments, and property conflicts within a class-list literal. Audit helps distinguish an intentionally authored class from a misspelled utility; it does not invent a replacement. To use an authored class whose name starts with a utility root, reserve the exact complete candidate spelling in `wind.authoredClasses`, for example `{ "text-link": true }`. Include the variant chain when reserving a candidate such as `hover:text-link`. A match suppresses utility validation, diagnostics, and generated CSS for that candidate at every origin. Otherwise, correct the utility spelling or declare its missing token. See [Diagnostics and tools](./diagnostics-and-tools.mdx).
 
-ZW014 vocabulary v4 identifies logical `ms-*`/`me-*`, `ps-*`/`pe-*`, `start-*`/`end-*`, `border-s`/`border-e` for authored `margin-inline-*`, `padding-inline-*`, `inset-inline-*`, and `border-inline-*` declarations. It also identifies isolation, float, clear, `word-break`/`break-*`, transform origin, filter, backdrop-filter, text-shadow, and gradient families. Use authored CSS and reserve each exact retained class in `wind.authoredClasses`; no composed CSS is generated. Names such as `origin-story`, `float-label`, and `clear-fix` stay authored. An actual catalog/token utility resolves first. Gradient spellings include `bg-gradient-to-*`, `bg-linear-to-*`, integer-angle `bg-linear-*`, `bg-radial` and bracketed values, `bg-conic` and integer angles, and `from-*`/`via-*`/`to-*` with a declared color, `current`, `transparent`, or bracketed color/position. Author `background-image`. Bare stop percentages (`from-10%`, `via-30%`, `to-90%`) are parser-rejected; bracketed `from-[60%]` reaches ZW014.
+When migrating, keep `mx-*`, `my-*`, `px-*` and `py-*` for physical axes. Use `ms-auto`, `pe-card`, `inset-bs-0` or `border-e-2` for writing-mode-aware layout. Check RTL and vertical text. Replace `bg-gradient-to-r` with `bg-linear-to-r` and supply stops. See [utility grammar](./utility-grammar.mdx) for combinations and resets.
 
 ## A worked migration
 
@@ -599,7 +599,7 @@ Merge the theme properties into the existing authored base layer, retaining its 
 
 Keep the existing base and component layers; wind's prelude establishes their order. The authored `.prose` class remains in the stylesheet and is entered exactly in `authoredClasses`. As described in [Default theme variables](#default-theme-variables), update the old authored `var(--color-neutral-900)` reference to the emitted `var(--zw-color-neutral-900)` token variable when the color token is configured. The configured `accent` token points back to the authored `--color-accent` property, so the theme toggle can continue changing that value. The scaffold reset is `owned-v1`; other projects still default to `none`.
 
-The current language is spec 1, revision 14, with 219 catalog entries. The language version/revision, serialized schema version, migration vocabulary revision, and npm package version are separate identifiers. Revision 13 added 13 exact display classes (contents, flow-root, list-item, table, inline-table, and the table caption/cell/column/column-group/footer-group/header-group/row/row-group forms), bringing display to 21, plus appearance-auto and appearance-none. These statics accept no suffix, arbitrary value, token, negative, or slash form.
+The current language is spec 1, revision 15. The language version/revision, serialized schema version, migration vocabulary revision, and npm package version are separate identifiers. Revision 13 added 13 exact display classes (contents, flow-root, list-item, table, inline-table, and the table caption/cell/column/column-group/footer-group/header-group/row/row-group forms), bringing display to 21, plus appearance-auto and appearance-none. These statics accept no suffix, arbitrary value, token, negative, or slash form.
 
 Revision 14 added order-first/last/none and ASCII integers 0–2147483647, with negative numeric forms such as -order-2; arbitrary order remains unsupported. Basis accepts only auto/full/px/0/min/max/fit/content and positive integer fractions whose numerator and denominator are each 1–1,000,000. Scale, token, arbitrary, and negative basis values remain unsupported. SVG paint accepts only fill-current/none and stroke-current/none; arbitrary colors, token colors, numeric stroke widths, negatives, and opacity suffixes are not added. Exact not-sr-only reverses sr-only's clipping declarations and sorts after it; it is not a universal restoration of earlier authored styles. These additions use the existing variants and deterministic catalog order, not class-list order. Order numeric magnitude does not determine the cascade winner; raw-candidate UTF-8 bytes break ties.
 
@@ -607,7 +607,7 @@ Revision 14 added order-first/last/none and ASCII integers 0–2147483647, with 
 
 - No implicit palette or spacing scale: declare project values under `wind.tokens`.
 - No shadow-color composition: `shadow-<color>` and valid `shadow-<color>/<opacity>` forms (`/0`–`/100`) do not apply `colors` tokens to a shadow. Fold the tint into a `shadows` token or author the complete `box-shadow` in CSS and reserve the class. A bare `shadow-<name>` with matching `colors` and `shadows` tokens resolves as the shadow token; slash modifiers remain unsupported. `shadow-none` and complete arbitrary values such as `shadow-[0_1px_2px_#000]` remain supported.
-- No ring, animation, scale, transform-string, or arbitrary-property utility: write the declarations in authored CSS or a CSS Module.
+- Author transform strings, arbitrary CSS properties, plugin rules and custom container-query variants in CSS. Wind does not import a Tailwind theme. Configure [project effects](./tokens.mdx) explicitly.
 - No attribute or arbitrary-selector variant and no named group or peer: use an authored selector.
 - No plugin-defined classes or `@apply` expansion: use catalog candidates for supported utilities and keep custom declarations in CSS.
 - No runtime-built candidate or regex safelist: write a finite literal map, an owner-keyed safelist, or a strict versioned package manifest.

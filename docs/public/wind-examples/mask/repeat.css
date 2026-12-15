@@ -1,0 +1,58 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+
+.wind-demo-chip {
+  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);
+}
+.mask-\[linear-gradient\(black\,transparent\)\] {
+  mask-image: linear-gradient(black,transparent);
+}
+.mask-size-\[2rem_3rem\] {
+  mask-size: 2rem 3rem;
+}
+.mask-no-repeat {
+  mask-repeat: no-repeat;
+}
+.mask-repeat {
+  mask-repeat: repeat;
+}
+.mask-repeat-round {
+  mask-repeat: round;
+}
+.mask-repeat-space {
+  mask-repeat: space;
+}
+.mask-repeat-x {
+  mask-repeat: repeat-x;
+}
+.mask-repeat-y {
+  mask-repeat: repeat-y;
+}

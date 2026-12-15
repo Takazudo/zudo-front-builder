@@ -1,0 +1,242 @@
+---
+title: アニメーション
+description: プロジェクトで定義したアニメーションやキーフレームを適用し、必要に応じて解除します。
+sidebar_position: 75
+generated: true
+---
+
+状態を示す印に動きを付け、animate-none で止めます。
+
+## クラスと CSS の早見表
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `animate-wiggle` | `animation: var(--zw-animation-wiggle);` |
+| `animate-none` | `animation: none;` |
+
+<Details title={"例の設定"}>
+
+wind.tokens.animations に一括指定の値を、wind.tokens.keyframes に各時点のスタイルを定義します。spin、ping、pulse、bounce もプロジェクトで設定する名前です。動きを減らす設定では各例の動きを止めます。
+
+</Details>
+
+## 使い方の例
+
+<WindPreviewEnhancer />
+
+### 同じ動きを使い回す
+
+最初のボタンは 1 秒周期で揺れ、フォーカスすると止まります。次のボタンはフォーカス時に角括弧で指定した値で同じ動きを 1 回再生します。最後は静止したままです。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"animate-wiggle focus:animate-none\"\u003eWiggle\u003c/button\u003e\u003cbutton type=\"button\" class=\"focus:animate-[wiggle_1s_linear]\"\u003eOnce\u003c/button\u003e\u003cbutton type=\"button\" class=\"animate-none\"\u003eStill\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-animation-wiggle: wiggle 1s infinite;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@keyframes wiggle {\n  0%, 100% {\n    transform: rotate(-5deg);\n  }\n  50% {\n    transform: rotate(5deg);\n  }\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .wind-demo-row button {\n    animation: none !important;\n    transition: none !important;\n  }\n}\n.animate-none {\n  animation: none;\n}\n.animate-wiggle {\n  animation: var(--zw-animation-wiggle);\n}\n.focus\\:animate-\\[wiggle_1s_linear\\]:focus {\n  animation: wiggle 1s linear;\n}\n.focus\\:animate-none:focus {\n  animation: none;\n}\n"} title={"同じ動きを使い回す"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "animations": {
+        "wiggle": "wiggle 1s infinite"
+      },
+      "keyframes": {
+        "wiggle": {
+          "0%, 100%": {
+            "transform": "rotate(-5deg)"
+          },
+          "50%": {
+            "transform": "rotate(5deg)"
+          }
+        }
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "animate-wiggle",
+        "focus:animate-none",
+        "focus:animate-[wiggle_1s_linear]",
+        "animate-none"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .wind-demo-row button { animation: none !important; transition: none !important; } }
+```
+
+</Details>
+
+### 4 種類の動きを試す
+
+順にフォーカスして、回転、拡大する印、明滅、上下移動を比べます。プロジェクトで定義した動きをそれぞれ 2 回再生します。
+
+<HtmlPreview html={"\u003cdiv class=\"wind-demo-row\"\u003e\u003cbutton type=\"button\" class=\"focus:animate-spin\"\u003espin\u003c/button\u003e\u003cbutton type=\"button\" class=\"focus:animate-ping\"\u003eping\u003c/button\u003e\u003cbutton type=\"button\" class=\"focus:animate-pulse\"\u003epulse\u003c/button\u003e\u003cbutton type=\"button\" class=\"focus:animate-bounce\"\u003ebounce\u003c/button\u003e\u003c/div\u003e\n"} css={"@layer zw-reset, zw-tokens, zfb-hi, base, components;\n@layer zw-tokens {\n  :root {\n    --zw-animation-bounce: bounce 1s ease-in-out 2;\n    --zw-animation-ping: ping 1s ease-in-out 2;\n    --zw-animation-pulse: pulse 1s ease-in-out 2;\n    --zw-animation-spin: spin 1s ease-in-out 2;\n    --zw-spacing-unit: .25rem;\n  }\n}\n@keyframes bounce {\n  0%, 100% {\n    transform: translateY(0);\n  }\n  50% {\n    transform: translateY(-8px);\n  }\n}\n@keyframes ping {\n  0% {\n    opacity: 1;\n    transform: scale(1);\n  }\n  100% {\n    opacity: 0.3;\n    transform: scale(1.25);\n  }\n}\n@keyframes pulse {\n  50% {\n    opacity: 0.4;\n  }\n}\n@keyframes spin {\n  to {\n    transform: rotate(360deg);\n  }\n}\n.wind-demo-row {\n  display: flex;\n  flex-wrap: wrap;\n  gap: 1.5rem;\n  align-items: center;\n  padding: 1.5rem;\n  font: 14px / 1.4 system-ui, sans-serif;\n  color: #143453;\n  background: #f1f6fc;\n}\n\n.wind-demo-row button {\n  padding: .8rem 1rem;\n  border: 1px solid #52799b;\n  border-radius: .45rem;\n  background: #fff;\n  color: inherit;\n  font: inherit;\n}\n\n@media (prefers-reduced-motion: reduce) {\n  .wind-demo-row button {\n    animation: none !important;\n    transition: none !important;\n  }\n}\n.focus\\:animate-bounce:focus {\n  animation: var(--zw-animation-bounce);\n}\n.focus\\:animate-ping:focus {\n  animation: var(--zw-animation-ping);\n}\n.focus\\:animate-pulse:focus {\n  animation: var(--zw-animation-pulse);\n}\n.focus\\:animate-spin:focus {\n  animation: var(--zw-animation-spin);\n}\n"} title={"4 種類の動きを試す"} lang="ja" preflight={false} defaultOpen={true} showSource={true} showViewportControls={true} />
+
+<Details title={"この例の設定"}>
+
+```json
+{
+  "wind": {
+    "spec": 1,
+    "reset": "none",
+    "strict": true,
+    "tokens": {
+      "spacingUnit": "0.25rem",
+      "animations": {
+        "spin": "spin 1s ease-in-out 2",
+        "ping": "ping 1s ease-in-out 2",
+        "pulse": "pulse 1s ease-in-out 2",
+        "bounce": "bounce 1s ease-in-out 2"
+      },
+      "keyframes": {
+        "spin": {
+          "to": {
+            "transform": "rotate(360deg)"
+          }
+        },
+        "ping": {
+          "0%": {
+            "transform": "scale(1)",
+            "opacity": "1"
+          },
+          "100%": {
+            "transform": "scale(1.25)",
+            "opacity": "0.3"
+          }
+        },
+        "pulse": {
+          "50%": {
+            "opacity": "0.4"
+          }
+        },
+        "bounce": {
+          "0%, 100%": {
+            "transform": "translateY(0)"
+          },
+          "50%": {
+            "transform": "translateY(-8px)"
+          }
+        }
+      }
+    },
+    "breakpoints": {},
+    "defaultTransitionTimingFunction": "ease",
+    "authoredClasses": {
+      "wind-demo-row": true
+    },
+    "safelist": {
+      "docs-preview": [
+        "focus:animate-spin",
+        "focus:animate-ping",
+        "focus:animate-pulse",
+        "focus:animate-bounce"
+      ]
+    }
+  }
+}
+```
+
+</Details>
+
+<Details title={"デモ用の自作 CSS"}>
+
+```css
+.wind-demo-row { display: flex; flex-wrap: wrap; gap: 1.5rem; align-items: center; padding: 1.5rem; font: 14px/1.4 system-ui, sans-serif; color: #143453; background: #f1f6fc; }
+.wind-demo-row button { padding: 0.8rem 1rem; border: 1px solid #52799b; border-radius: 0.45rem; background: #fff; color: inherit; font: inherit; }
+@media (prefers-reduced-motion: reduce) { .wind-demo-row button { animation: none !important; transition: none !important; } }
+```
+
+</Details>
+
+## 任意値と名前付きの値
+
+一度だけ使う値は空白をアンダースコアに置き換えて角括弧で囲みます。複数の指定で同じ keyframes を使っても出力は 1 回です。外部の keyframes は自作 CSS に用意します。var() で名前が動的に決まる場合は設定済みの定義を残します。
+
+**関連ガイド:** [ユーティリティの文法](../utility-grammar.mdx) · [バリアント](../variants.mdx)
+
+<Details title={"カタログの詳細"}>
+
+## animate
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.animate` |
+| クラスパターン | `animate-<suffix>` |
+| 文法 | `{"acceptedKinds":["token","arbitrary"],"arbitraryProperty":"animation","allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | この項目には独立した値の定義がありません。 |
+| トークンカテゴリ | `animations` |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `animation` (`55`) |
+| 並び順の順位 | `0` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `animation` |
+
+### 受け入れる値
+
+この項目には独立した値の定義がありません。
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `animation` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `animate-[wiggle_1s_linear]` | `animation: wiggle 1s linear` |
+
+## animate-none
+
+| フィールド | 値 |
+| --- | --- |
+| カタログ識別子 | `v1.animate-none` |
+| クラスパターン | `animate-none` |
+| 文法 | `{"acceptedKinds":["exact"],"arbitraryProperty":null,"allowsFractionSlash":false,"allowsColorOpacity":false}` |
+| 受け入れる値 | `1` |
+| トークンカテゴリ | トークンカテゴリなし |
+| 負の値の規則 | `forbidden` |
+| 競合グループと順位 | `animation` (`55`) |
+| 並び順の順位 | `1` |
+| セレクタの形 | `ownElement` |
+| 仕様バージョン | `1` |
+| 出力するプロパティ | `animation` |
+
+### 受け入れる値
+
+| 種類 | 接尾辞 | 出力される値 |
+| --- | --- | --- |
+| `exact` | `null` | `"none"` |
+
+### 宣言テンプレート
+
+| プロパティ | 値の種類 | 固定値 |
+| --- | --- | --- |
+| `animation` | `resolved` | `null` |
+
+### カタログの例
+
+| クラスの例 | 期待される宣言 |
+| --- | --- |
+| `animate-none` | `animation: none` |
+
+</Details>

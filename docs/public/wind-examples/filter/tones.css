@@ -1,0 +1,98 @@
+@layer zw-reset, zw-tokens, zfb-hi, base, components;
+@layer zw-tokens {
+  :root {
+    --zw-spacing-unit: .25rem;
+  }
+}
+@property --zw-filter-blur {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-filter-brightness {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-filter-contrast {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-filter-drop-shadow {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-filter-grayscale {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-filter-hue-rotate {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-filter-invert {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-filter-saturate {
+  syntax: "*";
+  inherits: false;
+}
+@property --zw-filter-sepia {
+  syntax: "*";
+  inherits: false;
+}
+.wind-demo-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8rem, 100%), 1fr));
+  gap: 1rem;
+  padding: 1rem;
+  background: #f1f6fc;
+  color: #183756;
+  font: 14px / 1.5 system-ui, sans-serif;
+}
+
+.wind-demo-grid figure {
+  min-width: 0;
+  text-align: center;
+  margin: 0;
+}
+
+.wind-demo-grid figcaption {
+  padding-top: .4rem;
+}
+
+.wind-demo-chip {
+  height: 5rem;
+  border-radius: .6rem;
+}
+
+.wind-demo-chip {
+  background: repeating-linear-gradient(125deg, #0d4b88 0 12px, #ffc468 12px 24px, #d32766 24px 36px);
+}
+.grayscale {
+  --zw-filter-grayscale: grayscale(100%);
+  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );
+}
+.hue-rotate-90 {
+  --zw-filter-hue-rotate: hue-rotate(90deg);
+  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );
+}
+.invert-75 {
+  --zw-filter-invert: invert(75%);
+  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );
+}
+.saturate-75 {
+  --zw-filter-saturate: saturate(75%);
+  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );
+}
+.sepia-75 {
+  --zw-filter-sepia: sepia(75%);
+  filter: var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, );
+}
+.filter-\[blur\(1px\)_contrast\(150\%\)\] {
+  filter: blur(1px) contrast(150%);
+}
+@media (hover: hover) {
+  .hover\:filter-none:hover {
+    filter: none;
+  }
+}
