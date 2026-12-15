@@ -669,6 +669,10 @@ fn token_value(tokens: &ValidatedTokens, category: TokenCategory, name: &str) ->
         TokenCategory::Shadow => &tokens.config.shadows,
         TokenCategory::ZIndex => &tokens.config.z_indices,
         TokenCategory::Easing => &tokens.config.easings,
+        TokenCategory::Animation => &tokens.config.animations,
+        TokenCategory::Blur => &tokens.config.blurs,
+        TokenCategory::DropShadow => &tokens.config.drop_shadows,
+        TokenCategory::Keyframe => return None,
         TokenCategory::FontSize => {
             return tokens
                 .config

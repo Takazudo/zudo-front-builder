@@ -3,6 +3,8 @@
 mod arbitrary;
 pub mod export;
 mod families;
+pub(crate) use families::container::append_widths;
+pub(crate) use families::filter::valid_ranges as valid_filter_ranges;
 pub mod migration;
 mod resolve;
 
@@ -291,7 +293,7 @@ mod tests {
             .iter()
             .map(|entry| entry.conflict_group_rank)
             .collect();
-        assert_eq!(ranks, (0..=53).collect::<BTreeSet<u16>>());
+        assert_eq!(ranks, (0..=58).collect::<BTreeSet<u16>>());
     }
     #[test]
     fn duplicate_identifier_is_rejected() {
@@ -910,7 +912,7 @@ mod tests {
     #[test]
     fn recognized_unsupported_exact_families_use_r20() {
         let tokens = test_tokens();
-        for text in ["ring", "animate", "scale", "transform"] {
+        for text in ["animate", "scale", "transform"] {
             let candidate = parse_candidate(text, &VariantVocabulary::default()).unwrap();
             assert!(matches!(
                 Catalog::v1().resolve(&candidate, &tokens, &test_origin(), &BTreeSet::new()),

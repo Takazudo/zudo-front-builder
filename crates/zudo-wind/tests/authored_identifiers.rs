@@ -215,31 +215,8 @@ fn exact_authored_suppression_wins_before_parsing() {
 }
 
 const FOREIGN: &[&str] = &[
-    // Consumer report #3657: real v3/v4 gradient roots and stop spellings.
-    "bg-linear-to-r",
-    "bg-linear-to-br",
-    "bg-linear-45",
-    "-bg-linear-45",
-    "bg-linear-[135deg]",
     "bg-gradient-to-b",
     "bg-gradient-to-l",
-    "bg-radial",
-    "bg-radial-[at_25%_25%]",
-    "bg-conic",
-    "bg-conic-45",
-    "-bg-conic-45",
-    "bg-conic-[from_90deg]",
-    "from-zd-white",
-    "via-zd-black",
-    "to-zd-black",
-    "to-transparent",
-    "from-zd-black/70",
-    "from-[#8B1E1E]",
-    "to-[#3A0000]",
-    "from-[60%]",
-    "from-[15%]",
-    // These share a prefix with a catalog root (`inline`, `list`, ...), so
-    // the vocabulary must win when the root cannot resolve the suffix.
     "float-left",
     "order-[2]",
     "fill-[red]",
@@ -255,7 +232,7 @@ const FOREIGN: &[&str] = &[
     "before:content-none",
     "break-inside-avoid",
     "clear-both",
-    "container",
+    "text-shadow-md",
 ];
 
 #[test]
@@ -666,15 +643,7 @@ fn low_confidence_literals_never_become_strict() {
 
 #[test]
 fn foreign_names_fail_from_manifests_and_safelists_regardless_of_strict() {
-    for text in [
-        "clear-left",
-        "container",
-        "basis-[20px]",
-        "bg-linear-to-r",
-        "bg-gradient-to-b",
-        "from-zd-black/70",
-        "from-[60%]",
-    ] {
+    for &text in FOREIGN {
         let manifest = compile_at(text, manifest(), config());
         assert_eq!(
             outcome(&manifest, text),
@@ -709,21 +678,7 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
     let mut strict = config();
     strict.strict = true;
     for text in [
-        "bg-linear-to-r",
-        "bg-linear-[135deg]",
-        "-bg-linear-45",
         "bg-gradient-to-b",
-        "bg-radial-[at_25%_25%]",
-        "bg-conic-45",
-        "-bg-conic-45",
-        "from-zd-white",
-        "via-zd-black",
-        "to-zd-black",
-        "to-transparent",
-        "from-zd-black/70",
-        "from-[#8B1E1E]",
-        "to-[#3A0000]",
-        "from-[60%]",
         "float-left",
         "clear-start",
         "float-right",
@@ -733,22 +688,9 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
         "break-after-avoid",
         "break-inside-avoid-column",
         "float-end",
-        "brightness-0",
-        "contrast-125",
-        "saturate-150",
-        "-hue-rotate-90",
-        "grayscale",
-        "invert-0",
-        "sepia",
         "blur-sm",
         "drop-shadow",
-        "filter-none",
-        "filter-[blur(2px)]",
-        "backdrop-filter-none",
-        "backdrop-filter-[blur(2px)]",
         "backdrop-blur-sm",
-        "backdrop-brightness-50",
-        "backdrop-opacity-70",
         "text-shadow-none",
         "text-shadow-md",
     ] {
@@ -777,23 +719,8 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
         let json = serde_json::to_value(&explanation).unwrap();
         assert_eq!(json["diagnostics"][0]["code"], "ZW014", "{text}");
         assert_eq!(json["diagnostics"][0]["candidate"], text, "{text}");
-        if text.starts_with("bg-linear")
-            || text.starts_with("bg-gradient")
-            || text.starts_with("bg-radial")
-            || text.starts_with("bg-conic")
-            || text.starts_with("from-")
-            || text.starts_with("via-")
-            || text.starts_with("to-")
-        {
-            let alternative = if text.starts_with("bg-radial") {
-                "background-image: radial-gradient(...) declaration"
-            } else if text.starts_with("bg-conic") {
-                "background-image: conic-gradient(...) declaration"
-            } else if text.starts_with("bg-linear") || text.starts_with("bg-gradient") {
-                "background-image: linear-gradient(...) declaration"
-            } else {
-                "background-image gradient declaration"
-            };
+        if text.starts_with("bg-gradient") {
+            let alternative = "background-image: linear-gradient(...) declaration";
             assert!(
                 explanation.diagnostics[0].message.contains(alternative),
                 "{}",
@@ -822,7 +749,85 @@ fn bounded_release_families_report_zw014_at_source_and_json_positions() {
 }
 
 #[test]
-fn foreign_filter_values_preserve_url_rejection() {
+fn adopted_effects_and_containers_resolve_across_origins() {
+    for text in [
+        "bg-linear-to-r",
+        "bg-linear-to-br",
+        "bg-linear-45",
+        "-bg-linear-45",
+        "bg-linear-[135deg]",
+        "bg-radial",
+        "bg-radial-[at_25%_25%]",
+        "bg-conic",
+        "bg-conic-45",
+        "-bg-conic-45",
+        "bg-conic-[from_90deg]",
+        "from-zd-white",
+        "via-zd-black",
+        "to-zd-black",
+        "to-transparent",
+        "from-zd-black/70",
+        "from-[#8B1E1E]",
+        "to-[#3A0000]",
+        "from-[60%]",
+        "from-[15%]",
+        "brightness-0",
+        "contrast-125",
+        "saturate-150",
+        "-hue-rotate-90",
+        "grayscale",
+        "invert-0",
+        "sepia",
+        "filter-none",
+        "filter-[blur(2px)]",
+        "backdrop-filter-none",
+        "backdrop-filter-[blur(2px)]",
+        "backdrop-brightness-50",
+        "backdrop-opacity-70",
+        "container",
+        "@container",
+        "ring-2",
+        "animate-none",
+        "blur-none",
+        "drop-shadow-none",
+        "backdrop-blur-none",
+    ] {
+        for strict in [false, true] {
+            let mut cfg = config();
+            cfg.strict = strict;
+            let explanation = explain(text, &cfg);
+            assert_eq!(
+                explanation.outcome,
+                ExplanationOutcome::ResolvedUtility,
+                "{text}: {:?}",
+                explanation.diagnostics
+            );
+            assert!(!explanation.declarations.is_empty(), "{text}");
+            let json = serde_json::to_value(&explanation).unwrap();
+            assert_eq!(json["outcome"], "resolved_utility", "{text}");
+            for result in [
+                compile_at(text, source(SourcePositionKind::Class), cfg.clone()),
+                compile_at(text, source(SourcePositionKind::Literal), cfg.clone()),
+                compile_at(text, manifest(), cfg.clone()),
+                safelisted(text, cfg.clone()),
+            ] {
+                assert!(
+                    result.diagnostics.is_empty(),
+                    "{text}: {:?}",
+                    result.diagnostics
+                );
+                assert!(result.rules.iter().any(|r| r.candidate == "p-2"));
+                let rule = result.rules.iter().find(|r| r.candidate == text).unwrap();
+                assert_eq!(rule.origins.len(), 1);
+                assert!(rule.resolved.is_some());
+                assert!(!is_ordinary(&result, text));
+            }
+        }
+    }
+}
+
+#[test]
+fn filter_values_preserve_url_rejection() {
     for text in ["filter-[url(#fx)]", "backdrop-filter-[url(#fx)]"] {
         let result = compile_at(text, source(SourcePositionKind::Class), config());
         assert_eq!(
@@ -913,7 +918,7 @@ fn authored_neighbors_and_successful_utilities_keep_their_meaning() {
 }
 
 #[test]
-fn successful_gradient_named_color_tokens_keep_catalog_precedence() {
+fn gradient_and_named_color_are_both_emitted() {
     let mut configured = config();
     configured
         .tokens
@@ -921,12 +926,16 @@ fn successful_gradient_named_color_tokens_keep_catalog_precedence() {
         .insert("linear-to-r".into(), "#f00".into());
     let resolved = explain("bg-linear-to-r", &configured);
     assert_eq!(resolved.outcome, ExplanationOutcome::ResolvedUtility);
-    assert_eq!(resolved.entry_identifier.as_deref(), Some("v1.background"));
-    assert_eq!(resolved.declarations[0].property, "background-color");
-    assert_eq!(
-        resolved.declarations[0].value,
-        "var(--zw-color-linear-to-r)"
-    );
+    assert!(resolved
+        .declarations
+        .iter()
+        .any(|d| d.property == "background-color" && d.value == "var(--zw-color-linear-to-r)"));
+    assert!(resolved
+        .declarations
+        .iter()
+        .any(|d| d.property == "background-image" && d.value.contains("linear-gradient(")));
+    assert_eq!(resolved.diagnostics.len(), 1);
+    assert_eq!(resolved.diagnostics[0].code, "ZW017");
 
     configured
         .tokens
@@ -936,4 +945,30 @@ fn successful_gradient_named_color_tokens_keep_catalog_precedence() {
         explain("from-shadow-only", &configured).outcome,
         ExplanationOutcome::Ordinary
     );
+}
+
+#[test]
+fn configured_filter_names_take_precedence_over_missing_preset_warnings() {
+    let mut strict = config();
+    strict.strict = true;
+    strict.tokens.blurs.insert("sm".into(), "4px".into());
+    strict
+        .tokens
+        .drop_shadows
+        .insert("sm".into(), "0 1px 2px black".into());
+    for text in ["blur-sm", "backdrop-blur-sm", "drop-shadow-sm"] {
+        let result = compile_at(text, source(SourcePositionKind::Class), strict.clone());
+        assert!(
+            result.diagnostics.is_empty(),
+            "{text}: {:?}",
+            result.diagnostics
+        );
+        assert!(
+            result
+                .rules
+                .iter()
+                .any(|rule| rule.candidate == text && rule.resolved.is_some()),
+            "{text}"
+        );
+    }
 }

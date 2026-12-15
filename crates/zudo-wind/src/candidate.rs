@@ -212,10 +212,7 @@ pub fn parse_candidate(
             "child utilities cannot target pseudo-elements",
         ));
     }
-    if ["ring-", "animate-", "transform-"]
-        .iter()
-        .any(|prefix| utility.starts_with(prefix))
-    {
+    if utility.starts_with("transform-") {
         return Err(unsupported(
             text,
             "R20",
@@ -226,7 +223,21 @@ pub fn parse_candidate(
     let body = utility.strip_prefix('-').unwrap_or(utility);
     let (named, slash_modifier) = if let Some((before, after)) = parts.slash {
         let before = before.strip_prefix('-').unwrap_or(before);
-        if before.is_empty() || !valid_decimal(after) {
+        let container = matches!(
+            before,
+            "@container" | "@container-normal" | "@container-size"
+        );
+        let gradient = ["bg-linear", "bg-conic", "bg-radial"]
+            .iter()
+            .any(|root| before.starts_with(root));
+        let named_modifier = (container
+            && !after.is_empty()
+            && after
+                .chars()
+                .all(|b| b.is_ascii_alphanumeric() || matches!(b, '-' | '_') || !b.is_ascii()))
+            // The gradient resolver validates interpolation color spaces and hue methods.
+            || (gradient && !after.is_empty() && after.bytes().all(|b| b.is_ascii_alphanumeric() || b==b'-'));
+        if before.is_empty() || !(valid_decimal(after) || named_modifier) {
             return Err(Diagnostic::parse(
                 text,
                 DiagnosticCode::Zw005,
@@ -268,7 +279,7 @@ pub fn parse_candidate(
     } else {
         // An underscore is valid in an authored CSS identifier (BEM, snake_case);
         // the resolver applies the utility-root boundary check that keeps `p_4` invalid.
-        if !valid_outer(named) && !valid_authored_identifier(named) {
+        if !valid_outer(named) && !valid_authored_identifier(named) && !special_name(named) {
             return Err(Diagnostic::parse(
                 text,
                 DiagnosticCode::Zw001,
@@ -294,6 +305,23 @@ pub fn parse_candidate(
 
 fn unsupported(text: &str, rejection_id: &'static str, message: &str) -> Diagnostic {
     Diagnostic::parse(text, DiagnosticCode::Zw004, rejection_id, message)
+}
+
+pub(crate) fn special_name(name: &str) -> bool {
+    if matches!(name, "@container" | "@container-size" | "@container-normal") {
+        return true;
+    }
+    let Some(stem) = name.strip_suffix('%') else {
+        return false;
+    };
+    let Some((root, n)) = stem.rsplit_once('-') else {
+        return false;
+    };
+    valid_decimal(n)
+        && (matches!(root, "from" | "via" | "to")
+            || root
+                .strip_prefix("mask-")
+                .is_some_and(|r| r.ends_with("-from") || r.ends_with("-to")))
 }
 
 fn valid_outer(value: &str) -> bool {
@@ -858,8 +886,10 @@ mod tests {
 
     #[test]
     fn r20_recognized_unsupported_families() {
-        rejected("ring-2", DiagnosticCode::Zw004, "R20");
-        rejected("animate-spin", DiagnosticCode::Zw004, "R20");
+        accepted("ring-2");
+        accepted("animate-spin");
+        rejected("transform-gpu", DiagnosticCode::Zw004, "R20");
+        rejected("transform-cpu", DiagnosticCode::Zw004, "R20");
     }
 
     #[test]

@@ -33,7 +33,7 @@ fn rejected_variants_keep_wrapped_migration_and_original_origin() {
     for text in [
         "min-[56rem]:float-left",
         "max-[42rem]:float-left",
-        "has-[:focus-visible]:filter-[blur(2px)]",
+        "has-[:focus-visible]:fill-[red]",
         "supports-[display:grid]:bg-gradient-to-b",
         "group-data-[current=true]:float-left",
     ] {
@@ -86,6 +86,7 @@ fn rejected_variants_keep_wrapped_migration_and_original_origin() {
 fn valid_wrapped_utility_is_only_a_variant_error_and_bad_forms_stay_syntax_errors() {
     for text in [
         "min-[56rem]:flex",
+        "has-[:focus-visible]:filter-[blur(2px)]",
         "min-[56rem]:table-auto",
         "max-[42rem]:table-auto",
         "group-data-[current=true]:table-auto",
@@ -127,7 +128,7 @@ fn valid_wrapped_utility_is_only_a_variant_error_and_bad_forms_stay_syntax_error
 fn audit_text_json_severity_and_authored_class_behavior() {
     let classes = [
         "min-[56rem]:float-left",
-        "has-[:focus-visible]:filter-[blur(2px)]",
+        "has-[:focus-visible]:fill-[red]",
         "supports-[display:grid]:bg-gradient-to-b",
     ];
     let html = format!("<div class=\"{}\"></div>", classes.join(" "));

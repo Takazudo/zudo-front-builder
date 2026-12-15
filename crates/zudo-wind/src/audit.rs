@@ -886,8 +886,33 @@ fn find_conflicts(rules: &[RuleMetadata]) -> Vec<AuditConflict> {
                     .properties
                     .intersection(&right.properties)
                     .filter(|property| {
-                        if matches!(property.as_str(), "touch-action" | "scale")
-                            && compatible_slots(left.rule, right.rule, property)
+                        if matches!(
+                            property.as_str(),
+                            "--zw-gradient-stops" | "--zw-gradient-append"
+                        ) && left
+                            .rule
+                            .resolved
+                            .as_ref()
+                            .is_some_and(|r| r.conflict_group == "gradient")
+                            && right
+                                .rule
+                                .resolved
+                                .as_ref()
+                                .is_some_and(|r| r.conflict_group == "gradient")
+                        {
+                            return false;
+                        }
+                        if matches!(
+                            property.as_str(),
+                            "touch-action"
+                                | "scale"
+                                | "box-shadow"
+                                | "filter"
+                                | "backdrop-filter"
+                                | "-webkit-backdrop-filter"
+                                | "background-image"
+                                | "mask-image"
+                        ) && compatible_slots(left.rule, right.rule, property)
                         {
                             return false;
                         }
@@ -950,8 +975,8 @@ fn compatible_slots(left: &RuleMetadata, right: &RuleMetadata, property: &str) -
             .collect::<BTreeSet<_>>()
     };
     let (x, y) = (writes(a), writes(b));
-    if x.is_empty() && a.root != "scale-3d"
-        || y.is_empty() && b.root != "scale-3d"
+    if x.is_empty() && !matches!(a.root.as_str(), "scale-3d" | "filter" | "backdrop-filter")
+        || y.is_empty() && !matches!(b.root.as_str(), "scale-3d" | "filter" | "backdrop-filter")
         || !x.is_disjoint(&y)
     {
         return false;
@@ -1528,6 +1553,8 @@ mod tests {
             ..WindConfig::default()
         };
         for markup in [
+            r#"<div class="filter brightness-75 backdrop-filter backdrop-contrast-75"></div>"#,
+            r#"<div class="from-current via-transparent to-current"></div>"#,
             r#"<div class="scale-x-50 scale-z-125"></div>"#,
             r#"<div class="scale-3d scale-y-25"></div>"#,
             r#"<div class="translate-x-1/2 translate-y-1/2"></div>"#,

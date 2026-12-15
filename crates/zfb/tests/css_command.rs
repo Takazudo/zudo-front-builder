@@ -2296,13 +2296,13 @@ fn css_command_multiline_jsx_invalid_class_keeps_utf8_crlf_source_position() {
 }
 
 #[test]
-fn css_command_conditional_ring_and_const_aria_fail_with_provenance() {
+fn css_command_conditional_transform_and_const_aria_fail_with_provenance() {
     let temp = wind_classification_fixture(
         r##"{"spec":1,"tokens":{"spacingUnit":"0.25rem","colors":{"accent":"#06c","muted":"#888","soft":"#eee"}}}"##,
         concat!(
             "const linkClass = \"px-3 aria-[current=page]:bg-soft\";\n",
             "export const B = ({ on }) => (\n",
-            "  <button class={`flex border ${on ? \"border-accent ring-2\" : \"border-muted\"}`}>\n",
+            "  <button class={`flex border ${on ? \"border-accent ring-2 transform-gpu\" : \"border-muted\"}`}>\n",
             "    <a class={linkClass}>x</a>\n",
             "  </button>\n",
             ");\n",
@@ -2318,8 +2318,8 @@ fn css_command_conditional_ring_and_const_aria_fail_with_provenance() {
             .any(|line| line.contains(location) && line.contains(diagnostic))
     };
     assert!(
-        diagnostic_at("card.tsx:3:", "ZW004 ring-2: "),
-        "ring-2 must name its own line:\n{stderr}"
+        diagnostic_at("card.tsx:3:", "ZW004 transform-gpu: "),
+        "transform-gpu must name its own line:\n{stderr}"
     );
     assert!(
         diagnostic_at("card.tsx:1:", "ZW004 aria-[current=page]:bg-soft: "),
@@ -2333,7 +2333,7 @@ fn css_command_conditional_ring_and_const_aria_fail_with_provenance() {
 
 #[test]
 fn css_command_foreign_names_warn_by_default_and_fail_under_strict() {
-    let source = "export const C = () => <p class=\"float-left flex line-clamp-2\" />;\n";
+    let source = "export const C = () => <p class=\"float-left flex line-clamp-2 ring-2\" />;\n";
     let temp = wind_classification_fixture(r#"{"spec":1}"#, source);
     let output = run_wind_classification_css(temp.path());
     assert_success(&output, "foreign utility at a class position, default");
@@ -2345,7 +2345,9 @@ fn css_command_foreign_names_warn_by_default_and_fail_under_strict() {
     let css = fs::read_to_string(temp.path().join("out.css")).expect("read CSS output");
     assert!(css.contains(".flex"), "{css}");
     assert!(
-        css.contains(".line-clamp-2")
+        css.contains(".ring-2")
+            && css.contains("box-shadow")
+            && css.contains(".line-clamp-2")
             && css.contains("-webkit-line-clamp")
             && !combined.contains("ZW014 line-clamp-2:"),
         "{css}\n{combined}"
@@ -2372,7 +2374,7 @@ fn css_command_unrelated_literals_never_become_strict() {
     let temp = wind_classification_fixture(
         r#"{"spec":1,"strict":true}"#,
         concat!(
-            "const unused = \"float-left ring-2\";\n",
+            "const unused = \"float-left transform-gpu ring-2\";\n",
             "it(\"renders container contents\", () => {});\n",
             "export const D = () => <div class=\"flex\" />;\n",
         ),

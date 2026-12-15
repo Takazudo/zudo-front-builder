@@ -126,6 +126,10 @@ pub(crate) fn map_wind_config(input: &crate::config::WindConfig) -> zfb_css::Win
     output.tokens.shadows = input.tokens.shadows.clone();
     output.tokens.z_indices = input.tokens.z_indices.clone();
     output.tokens.easings = input.tokens.easings.clone();
+    output.tokens.animations = input.tokens.animations.clone();
+    output.tokens.blurs = input.tokens.blurs.clone();
+    output.tokens.drop_shadows = input.tokens.drop_shadows.clone();
+    output.tokens.keyframes = input.tokens.keyframes.clone();
     output
 }
 

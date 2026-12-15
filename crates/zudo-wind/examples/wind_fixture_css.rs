@@ -37,6 +37,14 @@ struct CaseDefinition {
     #[serde(default)]
     easings: BTreeMap<String, String>,
     #[serde(default)]
+    animations: BTreeMap<String, String>,
+    #[serde(default)]
+    blurs: BTreeMap<String, String>,
+    #[serde(default)]
+    drop_shadows: BTreeMap<String, String>,
+    #[serde(default)]
+    keyframes: BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>,
+    #[serde(default)]
     breakpoints: BTreeMap<String, i64>,
     #[serde(default)]
     dark: Option<DarkChoice>,
@@ -401,6 +409,10 @@ fn make_config(definition: &CaseDefinition) -> WindConfig {
             spacing: definition.spacing.clone(),
             shadows: definition.shadows.clone(),
             easings: definition.easings.clone(),
+            animations: definition.animations.clone(),
+            blurs: definition.blurs.clone(),
+            drop_shadows: definition.drop_shadows.clone(),
+            keyframes: definition.keyframes.clone(),
             ..TokenConfig::default()
         },
         breakpoints,

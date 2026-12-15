@@ -18,6 +18,7 @@ pub(super) fn add(entries: &mut Vec<CatalogEntry>) {
         "none",
     );
     set_id(&mut shadow, "v1.shadow");
+    super::ring::register_shadow(&mut shadow);
     entries.push(shadow);
 
     let mut opacity = entry(

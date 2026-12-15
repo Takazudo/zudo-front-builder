@@ -6,18 +6,17 @@ use crate::{Candidate, TokenCategory, ValidatedTokens};
 
 /// Bump when an entry is added or removed; diagnostics name the version so a
 /// report stays interpretable after the vocabulary changes.
-pub const MIGRATION_VOCABULARY_VERSION: u32 = 9;
+pub const MIGRATION_VOCABULARY_VERSION: u32 = 10;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum ForeignValue {
-    /// The root alone, such as `container`.
+    /// The root alone, such as `blur`.
     Bare,
     Keyword(&'static str),
     Integer,
     /// A bracketed value, such as `content-[""]`.
     Arbitrary,
-    /// A configured token in the named category. Shared with gradient stops,
-    /// where arbitrary authored prefixes must not be claimed wholesale.
+    /// A configured token in the named category, e.g. a project shadow in text-shadow.
     Token(TokenCategory),
     /// Any nonempty suffix; only for roots no authored class plausibly shares.
     Any,
@@ -33,10 +32,7 @@ pub struct ForeignFamily {
 
 use ForeignValue::{Any, Arbitrary, Bare, Integer, Keyword, Token};
 
-const GRADIENT: &str = "a background-image gradient declaration";
 const LINEAR_GRADIENT: &str = "a background-image: linear-gradient(...) declaration";
-const RADIAL_GRADIENT: &str = "a background-image: radial-gradient(...) declaration";
-const CONIC_GRADIENT: &str = "a background-image: conic-gradient(...) declaration";
 
 const LEGACY_GRADIENT_DIRECTIONS: &[ForeignValue] = &[
     Keyword("to-t"),
@@ -50,61 +46,11 @@ const LEGACY_GRADIENT_DIRECTIONS: &[ForeignValue] = &[
     Arbitrary,
 ];
 
-const LINEAR_GRADIENT_DIRECTIONS: &[ForeignValue] = &[
-    Keyword("to-t"),
-    Keyword("to-tr"),
-    Keyword("to-r"),
-    Keyword("to-br"),
-    Keyword("to-b"),
-    Keyword("to-bl"),
-    Keyword("to-l"),
-    Keyword("to-tl"),
-    Integer,
-    Arbitrary,
-];
-
-const GRADIENT_STOP_VALUES: &[ForeignValue] = &[
-    Token(TokenCategory::Color),
-    Keyword("current"),
-    Keyword("transparent"),
-    Arbitrary,
-];
-
 const FAMILIES: &[ForeignFamily] = &[
-    ForeignFamily {
-        root: "bg-linear",
-        values: LINEAR_GRADIENT_DIRECTIONS,
-        alternative: LINEAR_GRADIENT,
-    },
     ForeignFamily {
         root: "bg-gradient",
         values: LEGACY_GRADIENT_DIRECTIONS,
         alternative: LINEAR_GRADIENT,
-    },
-    ForeignFamily {
-        root: "bg-radial",
-        values: &[Bare, Arbitrary],
-        alternative: RADIAL_GRADIENT,
-    },
-    ForeignFamily {
-        root: "bg-conic",
-        values: &[Bare, Integer, Arbitrary],
-        alternative: CONIC_GRADIENT,
-    },
-    ForeignFamily {
-        root: "from",
-        values: GRADIENT_STOP_VALUES,
-        alternative: GRADIENT,
-    },
-    ForeignFamily {
-        root: "via",
-        values: GRADIENT_STOP_VALUES,
-        alternative: GRADIENT,
-    },
-    ForeignFamily {
-        root: "to",
-        values: GRADIENT_STOP_VALUES,
-        alternative: GRADIENT,
     },
     ForeignFamily {
         root: "float",
@@ -171,7 +117,6 @@ const FAMILIES: &[ForeignFamily] = &[
         root: "blur",
         values: &[
             Bare,
-            Keyword("none"),
             Keyword("xs"),
             Keyword("sm"),
             Keyword("md"),
@@ -179,110 +124,21 @@ const FAMILIES: &[ForeignFamily] = &[
             Keyword("xl"),
             Keyword("2xl"),
             Keyword("3xl"),
-            Arbitrary,
         ],
-        alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "brightness",
-        values: &[Integer, Arbitrary],
-        alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "contrast",
-        values: &[Integer, Arbitrary],
-        alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "saturate",
-        values: &[Integer, Arbitrary],
-        alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "hue-rotate",
-        values: &[Integer, Arbitrary],
-        alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "grayscale",
-        values: &[Bare, Integer, Arbitrary],
-        alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "invert",
-        values: &[Bare, Integer, Arbitrary],
-        alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "sepia",
-        values: &[Bare, Integer, Arbitrary],
         alternative: "a filter declaration",
     },
     ForeignFamily {
         root: "drop-shadow",
         values: &[
             Bare,
-            Keyword("none"),
             Keyword("xs"),
             Keyword("sm"),
             Keyword("md"),
             Keyword("lg"),
             Keyword("xl"),
             Keyword("2xl"),
-            Arbitrary,
-            Token(TokenCategory::Shadow),
         ],
         alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "filter",
-        values: &[Keyword("none"), Arbitrary],
-        alternative: "a filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-filter",
-        values: &[Keyword("none"), Arbitrary],
-        alternative: "a backdrop-filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-brightness",
-        values: &[Integer, Arbitrary],
-        alternative: "a backdrop-filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-contrast",
-        values: &[Integer, Arbitrary],
-        alternative: "a backdrop-filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-saturate",
-        values: &[Integer, Arbitrary],
-        alternative: "a backdrop-filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-hue-rotate",
-        values: &[Integer, Arbitrary],
-        alternative: "a backdrop-filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-grayscale",
-        values: &[Bare, Integer, Arbitrary],
-        alternative: "a backdrop-filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-invert",
-        values: &[Bare, Integer, Arbitrary],
-        alternative: "a backdrop-filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-sepia",
-        values: &[Bare, Integer, Arbitrary],
-        alternative: "a backdrop-filter declaration",
-    },
-    ForeignFamily {
-        root: "backdrop-opacity",
-        values: &[Integer, Arbitrary],
-        alternative: "a backdrop-filter declaration",
     },
     ForeignFamily {
         root: "text-shadow",
@@ -298,11 +154,6 @@ const FAMILIES: &[ForeignFamily] = &[
             Token(TokenCategory::Shadow),
         ],
         alternative: "a text-shadow declaration",
-    },
-    ForeignFamily {
-        root: "container",
-        values: &[Bare],
-        alternative: "width and max-width declarations per breakpoint",
     },
     ForeignFamily {
         root: "order",
@@ -326,7 +177,16 @@ const FAMILIES: &[ForeignFamily] = &[
     },
     ForeignFamily {
         root: "backdrop-blur",
-        values: &[Bare, Any],
+        values: &[
+            Bare,
+            Keyword("xs"),
+            Keyword("sm"),
+            Keyword("md"),
+            Keyword("lg"),
+            Keyword("xl"),
+            Keyword("2xl"),
+            Keyword("3xl"),
+        ],
         alternative: "a backdrop-filter declaration",
     },
     ForeignFamily {
@@ -390,25 +250,13 @@ mod tests {
     #[test]
     fn listed_migration_names_match_their_family() {
         for (text, root) in [
-            ("bg-linear-to-r", "bg-linear"),
-            ("bg-linear-45", "bg-linear"),
-            ("-bg-linear-45", "bg-linear"),
-            ("bg-linear-[135deg]", "bg-linear"),
             ("bg-gradient-to-b", "bg-gradient"),
-            ("bg-radial", "bg-radial"),
-            ("bg-radial-[at_25%_25%]", "bg-radial"),
-            ("bg-conic", "bg-conic"),
-            ("bg-conic-45", "bg-conic"),
-            ("-bg-conic-45", "bg-conic"),
-            ("bg-conic-[from_90deg]", "bg-conic"),
             ("order-[2]", "order"),
             ("basis-[20px]", "basis"),
             ("fill-[red]", "fill"),
             ("stroke-2", "stroke"),
-            ("backdrop-blur-sm", "backdrop-blur"),
             ("content-[\"\"]", "content"),
             ("before:content-none", "content"),
-            ("container", "container"),
             ("float-right", "float"),
             ("lg:float-start", "float"),
             ("clear-both", "clear"),
@@ -416,23 +264,8 @@ mod tests {
             ("break-after-avoid", "break-after"),
             ("break-inside-avoid-column", "break-inside"),
             ("blur-sm", "blur"),
-            ("brightness-0", "brightness"),
-            ("contrast-125", "contrast"),
-            ("saturate-150", "saturate"),
-            ("-hue-rotate-90", "hue-rotate"),
-            ("hue-rotate-[30deg]", "hue-rotate"),
-            ("grayscale", "grayscale"),
-            ("invert-0", "invert"),
-            ("sepia", "sepia"),
             ("drop-shadow", "drop-shadow"),
-            ("filter-none", "filter"),
-            ("filter-[blur(2px)]", "filter"),
-            ("backdrop-filter-none", "backdrop-filter"),
-            ("backdrop-filter-[blur(2px)]", "backdrop-filter"),
             ("backdrop-blur-sm", "backdrop-blur"),
-            ("backdrop-brightness-50", "backdrop-brightness"),
-            ("backdrop-grayscale", "backdrop-grayscale"),
-            ("backdrop-opacity-70", "backdrop-opacity"),
             ("text-shadow-none", "text-shadow"),
             ("text-shadow-md", "text-shadow"),
         ] {
@@ -443,6 +276,49 @@ mod tests {
     #[test]
     fn adopted_native_names_are_outside_the_migration_vocabulary() {
         for text in [
+            "bg-linear-to-r",
+            "bg-linear-45",
+            "-bg-linear-45",
+            "bg-linear-[135deg]",
+            "bg-radial",
+            "bg-radial-[at_25%_25%]",
+            "bg-conic",
+            "bg-conic-45",
+            "-bg-conic-45",
+            "bg-conic-[from_90deg]",
+            "container",
+            "brightness-0",
+            "contrast-125",
+            "saturate-150",
+            "-hue-rotate-90",
+            "hue-rotate-[30deg]",
+            "grayscale",
+            "invert-0",
+            "sepia",
+            "filter-none",
+            "filter-[blur(2px)]",
+            "backdrop-filter-none",
+            "backdrop-filter-[blur(2px)]",
+            "backdrop-brightness-50",
+            "backdrop-grayscale",
+            "backdrop-opacity-70",
+            "from-zd-black",
+            "via-zd-black",
+            "to-zd-black",
+            "from-zd-black/70",
+            "to-transparent",
+            "via-current",
+            "from-[#8B1E1E]",
+            "to-[60%]",
+            "blur-none",
+            "blur-[2px]",
+            "drop-shadow-none",
+            "drop-shadow-[0_1px_2px_black]",
+            "backdrop-blur-[4px]",
+            "backdrop-blur-none",
+            "ring-2",
+            "animate-none",
+            "@container",
             "ms-auto",
             "-me-[3px]",
             "ps-hsp-md",
@@ -541,7 +417,7 @@ mod tests {
     }
 
     #[test]
-    fn gradient_stops_require_color_tokens_or_supported_value_forms() {
+    fn gradient_stops_are_never_migration_warnings() {
         let mut config = crate::TokenConfig::default();
         config.colors.insert("zd-black".into(), "#000".into());
         config
@@ -550,25 +426,10 @@ mod tests {
         let tokens = config.validate().unwrap();
         let vocabulary = VariantVocabulary::default();
 
-        for (text, root) in [
-            ("from-zd-black", "from"),
-            ("via-zd-black", "via"),
-            ("to-zd-black", "to"),
-            ("from-zd-black/70", "from"),
-            ("to-transparent", "to"),
-            ("via-current", "via"),
-            ("from-[#8B1E1E]", "from"),
-            ("to-[60%]", "to"),
-        ] {
-            let candidate = parse_candidate(text, &vocabulary).unwrap();
-            assert_eq!(
-                foreign_family(&candidate, &tokens).map(|family| family.root),
-                Some(root),
-                "{text}"
-            );
-        }
-
         for text in [
+            "from-zd-black",
+            "via-zd-black/70",
+            "to-zd-black",
             "from-missing-color",
             "from-shadow-only",
             "bg-gradient-45",

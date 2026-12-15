@@ -1,4 +1,9 @@
+pub(crate) mod animation;
 mod basic;
+pub(crate) mod container;
+pub(crate) mod filter;
+pub(crate) mod gradient;
+pub(crate) mod ring;
 pub(super) mod scaling;
 pub(super) use basic::valid_will_change;
 mod alignment;
@@ -43,6 +48,11 @@ pub(super) fn batch_v1() -> Vec<CatalogEntry> {
     effects::add(&mut entries);
     motion::add(&mut entries);
     interaction::add(&mut entries);
+    animation::add(&mut entries);
+    ring::add(&mut entries);
+    container::add(&mut entries);
+    filter::add(&mut entries);
+    gradient::add(&mut entries);
     statics::add(&mut entries);
     entries
 }

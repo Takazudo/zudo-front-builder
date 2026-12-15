@@ -244,7 +244,7 @@ impl Catalog {
                 unknown_root(candidate, origin)
             };
         }
-        if matches!(name.as_str(), "ring" | "animate" | "scale" | "transform") {
+        if matches!(name.as_str(), "animate" | "scale" | "transform") {
             return invalid(
                 candidate,
                 origin,
@@ -271,6 +271,11 @@ impl Catalog {
             .filter(|(entry, suffix)| {
                 (!entry.id.starts_with("v1.decoration.style.") || suffix.is_empty())
                     && (!is_new_exact_static_root(&entry.root) || suffix.is_empty())
+                    && (entry.root != "container" || suffix.is_empty())
+                    && (entry.conflict_group_rank != 57
+                        || super::families::filter::matches(entry, suffix, candidate, tokens))
+                    && (!matches!(entry.root.as_str(), "from" | "to" | "via")
+                        || match_priority(entry, suffix, candidate, tokens) < 6)
                     && (entry.root != "origin"
                         || candidate.utility.arbitrary_value.is_some()
                         || entry.grammar.keywords.iter().any(|(k, _)| k == suffix))
@@ -436,6 +441,8 @@ impl Catalog {
             };
         }
         if utility.slash_modifier.is_some()
+            && entry.root != "@container"
+            && !matches!(entry.root.as_str(), "bg-linear" | "bg-radial" | "bg-conic")
             && !entry.grammar.allows_fraction_slash
             && !entry.grammar.allows_color_opacity
         {
@@ -500,7 +507,7 @@ impl Catalog {
                 return result;
             }
         };
-        if utility.negative {
+        if utility.negative && !matches!(entry.conflict_group_rank, 56 | 57) {
             if entry.root == "order" {
                 value = if value == "0" {
                     value
@@ -564,6 +571,12 @@ impl Catalog {
                 }
             }
         }
+        if entry.id == "v1.shadow" {
+            super::families::ring::compose_shadow(&mut declarations, tokens, suffix);
+        }
+        if entry.conflict_group_rank == 58 {
+            super::families::container::append_name(entry, candidate, &mut declarations);
+        }
         Resolution::Rule(ResolvedRule {
             entry_id: entry.id.clone(),
             root: entry.root.clone(),
@@ -593,11 +606,42 @@ fn entry_value(
         return super::families::scaling::value(entry, suffix, candidate.utility.negative)
             .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
     }
+    let custom = match entry.conflict_group_rank {
+        55 => Some(super::families::animation::value(
+            entry, suffix, candidate, tokens,
+        )),
+        56 => Some(super::families::gradient::value(
+            entry, suffix, candidate, tokens,
+        )),
+        57 => Some(super::families::filter::value(
+            entry, suffix, candidate, tokens,
+        )),
+        58 => Some(super::families::container::value(
+            entry, suffix, candidate, tokens,
+        )),
+        _ => None,
+    };
+    if let Some(result) = custom {
+        return result.map_err(|message| {
+            if entry.conflict_group_rank == 55 && candidate.utility.arbitrary_value.is_none() {
+                (DiagnosticCode::Zw006, message, Some("R17"))
+            } else {
+                (DiagnosticCode::Zw005, message, Some("R15"))
+            }
+        });
+    }
     if entry.root == "line-clamp" {
         return super::families::clamp::clamp(suffix)
             .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
     }
     if candidate.utility.slash_modifier.is_some() && is_color_entry(entry) {
+        if entry.conflict_group_rank == 54 && suffix == "inherit" {
+            return Err((
+                DiagnosticCode::Zw005,
+                "inherit cannot be used in a color mix".to_owned(),
+                Some("R14"),
+            ));
+        }
         let modifier = candidate
             .utility
             .slash_modifier
@@ -625,6 +669,10 @@ fn entry_value(
                 status,
             )
         });
+    }
+    if entry.conflict_group_rank == 54 {
+        return super::families::ring::value(entry, suffix, candidate, tokens)
+            .map_err(|message| (DiagnosticCode::Zw005, message, Some("R15")));
     }
     if suffix.is_empty() && entry.grammar.accepted_kinds.contains(&ValueKind::Exact) {
         Ok((
@@ -688,13 +736,14 @@ fn match_priority(
         && grammar.accepted_kinds.contains(&ValueKind::Fraction)
     {
         4
-    } else if suffix
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || byte == b'.')
-        && grammar
-            .accepted_kinds
-            .iter()
-            .any(|kind| matches!(kind, ValueKind::Scale | ValueKind::Integer))
+    } else if (entry.conflict_group_rank == 56 && suffix.ends_with('%'))
+        || suffix
+            .bytes()
+            .all(|byte| byte.is_ascii_digit() || byte == b'.')
+            && grammar
+                .accepted_kinds
+                .iter()
+                .any(|kind| matches!(kind, ValueKind::Scale | ValueKind::Integer))
     {
         3
     } else if full_arbitrary_suffix(suffix, candidate)

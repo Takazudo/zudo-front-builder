@@ -12146,15 +12146,50 @@
       "conflictGroupRank": 33,
       "orderRank": 0,
       "selectorShape": "ownElement",
-      "emitter": ["box-shadow"],
+      "emitter": ["box-shadow", "--zw-elevation", "box-shadow"],
       "declarationTemplates": [
         {
           "property": "box-shadow",
           "valueKind": "resolved",
           "fixedValue": null
+        },
+        {
+          "property": "--zw-elevation",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "box-shadow",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"
         }
       ],
-      "registrations": [],
+      "registrations": [
+        {
+          "name": "--zw-inset-ring-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-offset-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-elevation",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
       "specVersion": 1,
       "examples": [
         {
@@ -12163,6 +12198,14 @@
             {
               "property": "box-shadow",
               "value": "none"
+            },
+            {
+              "property": "--zw-elevation",
+              "value": "0 0 #0000"
+            },
+            {
+              "property": "box-shadow",
+              "value": "var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"
             }
           ]
         }
@@ -17475,6 +17518,4011 @@
             {
               "property": "scroll-padding-top",
               "value": "1px"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.inset-ring.width",
+      "root": "inset-ring",
+      "grammar": {
+        "acceptedKinds": ["exact", "integer", "arbitrary"],
+        "arbitraryProperty": "letter-spacing",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "ring",
+      "conflictGroupRank": 54,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-inset-ring-width", "--zw-inset-ring-layer", "box-shadow"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-inset-ring-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "--zw-inset-ring-layer",
+          "valueKind": "fixed",
+          "fixedValue": "inset 0 0 0 var(--zw-inset-ring-width) var(--zw-inset-ring-color, currentColor)"
+        },
+        {
+          "property": "box-shadow",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-inset-ring-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-offset-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-elevation",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-inset-ring-width",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-inset-ring-color",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "inset-ring",
+          "declarations": [
+            {
+              "property": "--zw-inset-ring-width",
+              "value": "1px"
+            },
+            {
+              "property": "--zw-inset-ring-layer",
+              "value": "inset 0 0 0 var(--zw-inset-ring-width) var(--zw-inset-ring-color, currentColor)"
+            },
+            {
+              "property": "box-shadow",
+              "value": "var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.ring.width",
+      "root": "ring",
+      "grammar": {
+        "acceptedKinds": ["exact", "integer", "arbitrary"],
+        "arbitraryProperty": "letter-spacing",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "1px"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "ring",
+      "conflictGroupRank": 54,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-ring-width", "--zw-ring-layer", "box-shadow"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-ring-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "--zw-ring-layer",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor)"
+        },
+        {
+          "property": "box-shadow",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-inset-ring-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-offset-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-elevation",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-width",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-color",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-inset",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-offset-width",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "ring",
+          "declarations": [
+            {
+              "property": "--zw-ring-width",
+              "value": "1px"
+            },
+            {
+              "property": "--zw-ring-layer",
+              "value": "var(--zw-ring-inset, ) 0 0 0 calc(var(--zw-ring-width) + var(--zw-ring-offset-width, 0px)) var(--zw-ring-color, currentColor)"
+            },
+            {
+              "property": "box-shadow",
+              "value": "var(--zw-inset-ring-layer, 0 0 #0000), var(--zw-ring-offset-layer, 0 0 #0000), var(--zw-ring-layer, 0 0 #0000), var(--zw-elevation, 0 0 #0000)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.ring-offset.width",
+      "root": "ring-offset",
+      "grammar": {
+        "acceptedKinds": ["integer", "arbitrary"],
+        "arbitraryProperty": "letter-spacing",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "ring",
+      "conflictGroupRank": 54,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-ring-offset-width", "--zw-ring-offset-layer"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-ring-offset-width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "--zw-ring-offset-layer",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-inset-ring-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-offset-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-layer",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-elevation",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-offset-width",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-offset-color",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-ring-inset",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "ring-offset-1",
+          "declarations": [
+            {
+              "property": "--zw-ring-offset-width",
+              "value": "1px"
+            },
+            {
+              "property": "--zw-ring-offset-layer",
+              "value": "var(--zw-ring-inset, ) 0 0 0 var(--zw-ring-offset-width) var(--zw-ring-offset-color, #fff)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.inset-ring.color",
+      "root": "inset-ring",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "inherit",
+          "emittedValue": "inherit"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "ring",
+      "conflictGroupRank": 54,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-inset-ring-color"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-inset-ring-color",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-inset-ring-color",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "inset-ring-current",
+          "declarations": [
+            {
+              "property": "--zw-inset-ring-color",
+              "value": "currentColor"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.ring.color",
+      "root": "ring",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "inherit",
+          "emittedValue": "inherit"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "ring",
+      "conflictGroupRank": 54,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-ring-color"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-ring-color",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-ring-color",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "ring-current",
+          "declarations": [
+            {
+              "property": "--zw-ring-color",
+              "value": "currentColor"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.ring-offset.color",
+      "root": "ring-offset",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "inherit",
+          "emittedValue": "inherit"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "ring",
+      "conflictGroupRank": 54,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-ring-offset-color"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-ring-offset-color",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-ring-offset-color",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "ring-offset-current",
+          "declarations": [
+            {
+              "property": "--zw-ring-offset-color",
+              "value": "currentColor"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.ring-inset",
+      "root": "ring-inset",
+      "grammar": {
+        "acceptedKinds": ["exact"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "inset"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "ring",
+      "conflictGroupRank": 54,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-ring-inset"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-ring-inset",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-ring-inset",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "ring-inset",
+          "declarations": [
+            {
+              "property": "--zw-ring-inset",
+              "value": "inset"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.animate",
+      "root": "animate",
+      "grammar": {
+        "acceptedKinds": ["token", "arbitrary"],
+        "arbitraryProperty": "animation",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": ["animations"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "animation",
+      "conflictGroupRank": 55,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["animation"],
+      "declarationTemplates": [
+        {
+          "property": "animation",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "animate-[wiggle_1s_linear]",
+          "declarations": [
+            {
+              "property": "animation",
+              "value": "wiggle 1s linear"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.animate-none",
+      "root": "animate-none",
+      "grammar": {
+        "acceptedKinds": ["exact"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "none"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "animation",
+      "conflictGroupRank": 55,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["animation"],
+      "declarationTemplates": [
+        {
+          "property": "animation",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "animate-none",
+          "declarations": [
+            {
+              "property": "animation",
+              "value": "none"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.bg-linear",
+      "root": "bg-linear",
+      "grammar": {
+        "acceptedKinds": ["keyword", "integer", "arbitrary"],
+        "arbitraryProperty": "background-image",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "to-t",
+          "emittedValue": "to top"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "to-tr",
+          "emittedValue": "to top right"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "to-r",
+          "emittedValue": "to right"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "to-br",
+          "emittedValue": "to bottom right"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "to-b",
+          "emittedValue": "to bottom"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "to-bl",
+          "emittedValue": "to bottom left"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "to-l",
+          "emittedValue": "to left"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "to-tl",
+          "emittedValue": "to top left"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["background-image"],
+      "declarationTemplates": [
+        {
+          "property": "background-image",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "bg-linear-to-r",
+          "declarations": [
+            {
+              "property": "background-image",
+              "value": "linear-gradient(to right in oklab, var(--zw-gradient-stops))"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.bg-conic",
+      "root": "bg-conic",
+      "grammar": {
+        "acceptedKinds": ["exact", "integer", "arbitrary"],
+        "arbitraryProperty": "background-image",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "conic-gradient(in oklab, var(--zw-gradient-stops))"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["background-image"],
+      "declarationTemplates": [
+        {
+          "property": "background-image",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "bg-conic",
+          "declarations": [
+            {
+              "property": "background-image",
+              "value": "conic-gradient(in oklab, var(--zw-gradient-stops))"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.bg-radial",
+      "root": "bg-radial",
+      "grammar": {
+        "acceptedKinds": ["exact", "arbitrary"],
+        "arbitraryProperty": "background-image",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "radial-gradient(in oklab, var(--zw-gradient-stops))"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["background-image"],
+      "declarationTemplates": [
+        {
+          "property": "background-image",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "bg-radial",
+          "declarations": [
+            {
+              "property": "background-image",
+              "value": "radial-gradient(in oklab, var(--zw-gradient-stops))"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.via-none",
+      "root": "via-none",
+      "grammar": {
+        "acceptedKinds": ["exact"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "initial"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 3,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-gradient-middle"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-gradient-middle",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "via-none",
+          "declarations": [
+            {
+              "property": "--zw-gradient-middle",
+              "value": "initial"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.from",
+      "root": "from",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 4,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-gradient-from", "--zw-gradient-stops", "--zw-gradient-append"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-gradient-from",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "--zw-gradient-stops",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"
+        },
+        {
+          "property": "--zw-gradient-append",
+          "valueKind": "fixed",
+          "fixedValue": ", var(--zw-gradient-stops)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "from-current",
+          "declarations": [
+            {
+              "property": "--zw-gradient-from",
+              "value": "currentColor"
+            },
+            {
+              "property": "--zw-gradient-stops",
+              "value": "var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"
+            },
+            {
+              "property": "--zw-gradient-append",
+              "value": ", var(--zw-gradient-stops)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.to",
+      "root": "to",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 4,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-gradient-to", "--zw-gradient-stops", "--zw-gradient-append"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-gradient-to",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "--zw-gradient-stops",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"
+        },
+        {
+          "property": "--zw-gradient-append",
+          "valueKind": "fixed",
+          "fixedValue": ", var(--zw-gradient-stops)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "to-current",
+          "declarations": [
+            {
+              "property": "--zw-gradient-to",
+              "value": "currentColor"
+            },
+            {
+              "property": "--zw-gradient-stops",
+              "value": "var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"
+            },
+            {
+              "property": "--zw-gradient-append",
+              "value": ", var(--zw-gradient-stops)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.via",
+      "root": "via",
+      "grammar": {
+        "acceptedKinds": ["keyword", "token", "arbitrary"],
+        "arbitraryProperty": "color",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": true
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "current",
+          "emittedValue": "currentColor"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "transparent",
+          "emittedValue": "transparent"
+        }
+      ],
+      "tokenCategories": ["colors"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 4,
+      "selectorShape": "ownElement",
+      "emitter": [
+        "--zw-gradient-via",
+        "--zw-gradient-middle",
+        "--zw-gradient-stops",
+        "--zw-gradient-append"
+      ],
+      "declarationTemplates": [
+        {
+          "property": "--zw-gradient-via",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "--zw-gradient-middle",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-gradient-via) var(--zw-gradient-via-position),"
+        },
+        {
+          "property": "--zw-gradient-stops",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"
+        },
+        {
+          "property": "--zw-gradient-append",
+          "valueKind": "fixed",
+          "fixedValue": ", var(--zw-gradient-stops)"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "via-current",
+          "declarations": [
+            {
+              "property": "--zw-gradient-via",
+              "value": "currentColor"
+            },
+            {
+              "property": "--zw-gradient-middle",
+              "value": "var(--zw-gradient-via) var(--zw-gradient-via-position),"
+            },
+            {
+              "property": "--zw-gradient-stops",
+              "value": "var(--zw-gradient-from) var(--zw-gradient-from-position), var(--zw-gradient-middle, ) var(--zw-gradient-to) var(--zw-gradient-to-position)"
+            },
+            {
+              "property": "--zw-gradient-append",
+              "value": ", var(--zw-gradient-stops)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.from.position",
+      "root": "from",
+      "grammar": {
+        "acceptedKinds": ["integer", "arbitrary"],
+        "arbitraryProperty": "padding-top",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 5,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-gradient-from-position"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-gradient-from-position",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "from-10%",
+          "declarations": [
+            {
+              "property": "--zw-gradient-from-position",
+              "value": "10%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.to.position",
+      "root": "to",
+      "grammar": {
+        "acceptedKinds": ["integer", "arbitrary"],
+        "arbitraryProperty": "padding-top",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 5,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-gradient-to-position"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-gradient-to-position",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "to-90%",
+          "declarations": [
+            {
+              "property": "--zw-gradient-to-position",
+              "value": "90%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.via.position",
+      "root": "via",
+      "grammar": {
+        "acceptedKinds": ["integer", "arbitrary"],
+        "arbitraryProperty": "padding-top",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "gradient",
+      "conflictGroupRank": 56,
+      "orderRank": 5,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-gradient-via-position"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-gradient-via-position",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-gradient-stops",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-append",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-middle",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-gradient-from",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-via",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-to",
+          "syntax": "<color>",
+          "inherits": false,
+          "initialValue": "transparent"
+        },
+        {
+          "name": "--zw-gradient-from-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "0%"
+        },
+        {
+          "name": "--zw-gradient-via-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "50%"
+        },
+        {
+          "name": "--zw-gradient-to-position",
+          "syntax": "<length-percentage>",
+          "inherits": false,
+          "initialValue": "100%"
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "via-50%",
+          "declarations": [
+            {
+              "property": "--zw-gradient-via-position",
+              "value": "50%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-blur",
+      "root": "backdrop-blur",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "keyword", "token"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "none",
+          "emittedValue": "initial"
+        }
+      ],
+      "tokenCategories": ["blurs"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-blur", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-blur",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-blur-[4px]",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-blur",
+              "value": "blur(4px)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.blur",
+      "root": "blur",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "keyword", "token"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "none",
+          "emittedValue": "initial"
+        }
+      ],
+      "tokenCategories": ["blurs"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-blur", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-blur",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "blur-[4px]",
+          "declarations": [
+            {
+              "property": "--zw-filter-blur",
+              "value": "blur(4px)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-brightness",
+      "root": "backdrop-brightness",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-brightness", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-brightness",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-brightness-75",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-brightness",
+              "value": "brightness(75%)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.brightness",
+      "root": "brightness",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-brightness", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-brightness",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "brightness-75",
+          "declarations": [
+            {
+              "property": "--zw-filter-brightness",
+              "value": "brightness(75%)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-contrast",
+      "root": "backdrop-contrast",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-contrast", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-contrast",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-contrast-75",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-contrast",
+              "value": "contrast(75%)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.contrast",
+      "root": "contrast",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 2,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-contrast", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-contrast",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "contrast-75",
+          "declarations": [
+            {
+              "property": "--zw-filter-contrast",
+              "value": "contrast(75%)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-grayscale",
+      "root": "backdrop-grayscale",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer", "keyword"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": null,
+          "emittedValue": "grayscale(100%)"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 3,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-grayscale", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-grayscale",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-grayscale-75",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-grayscale",
+              "value": "grayscale(75%)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.grayscale",
+      "root": "grayscale",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer", "keyword"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": null,
+          "emittedValue": "grayscale(100%)"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 3,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-grayscale", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-grayscale",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "grayscale-75",
+          "declarations": [
+            {
+              "property": "--zw-filter-grayscale",
+              "value": "grayscale(75%)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-hue-rotate",
+      "root": "backdrop-hue-rotate",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 4,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-hue-rotate", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-hue-rotate",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-hue-rotate-90",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-hue-rotate",
+              "value": "hue-rotate(90deg)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.hue-rotate",
+      "root": "hue-rotate",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "allowed",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 4,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-hue-rotate", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-hue-rotate",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "hue-rotate-90",
+          "declarations": [
+            {
+              "property": "--zw-filter-hue-rotate",
+              "value": "hue-rotate(90deg)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-invert",
+      "root": "backdrop-invert",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer", "keyword"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": null,
+          "emittedValue": "invert(100%)"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 5,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-invert", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-invert",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-invert-75",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-invert",
+              "value": "invert(75%)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.invert",
+      "root": "invert",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer", "keyword"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": null,
+          "emittedValue": "invert(100%)"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 5,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-invert", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-invert",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "invert-75",
+          "declarations": [
+            {
+              "property": "--zw-filter-invert",
+              "value": "invert(75%)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-opacity",
+      "root": "backdrop-opacity",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 6,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-opacity", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-opacity",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-opacity-75",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-opacity",
+              "value": "opacity(75%)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.saturate",
+      "root": "saturate",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 6,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-saturate", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-saturate",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "saturate-75",
+          "declarations": [
+            {
+              "property": "--zw-filter-saturate",
+              "value": "saturate(75%)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-saturate",
+      "root": "backdrop-saturate",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 7,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-saturate", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-saturate",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-saturate-75",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-saturate",
+              "value": "saturate(75%)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.sepia",
+      "root": "sepia",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer", "keyword"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": null,
+          "emittedValue": "sepia(100%)"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 7,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-sepia", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-sepia",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "sepia-75",
+          "declarations": [
+            {
+              "property": "--zw-filter-sepia",
+              "value": "sepia(75%)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-sepia",
+      "root": "backdrop-sepia",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "integer", "keyword"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": null,
+          "emittedValue": "sepia(100%)"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 8,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-backdrop-sepia", "-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-backdrop-sepia",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-sepia-75",
+          "declarations": [
+            {
+              "property": "--zw-backdrop-sepia",
+              "value": "sepia(75%)"
+            },
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.drop-shadow",
+      "root": "drop-shadow",
+      "grammar": {
+        "acceptedKinds": ["arbitrary", "keyword", "token"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": "none",
+          "emittedValue": "initial"
+        }
+      ],
+      "tokenCategories": ["dropShadows"],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 8,
+      "selectorShape": "ownElement",
+      "emitter": ["--zw-filter-drop-shadow", "filter"],
+      "declarationTemplates": [
+        {
+          "property": "--zw-filter-drop-shadow",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "filter",
+          "valueKind": "fixed",
+          "fixedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "drop-shadow-[0_1px_2px_black]",
+          "declarations": [
+            {
+              "property": "--zw-filter-drop-shadow",
+              "value": "drop-shadow(0 1px 2px black)"
+            },
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.backdrop-filter",
+      "root": "backdrop-filter",
+      "grammar": {
+        "acceptedKinds": ["keyword", "arbitrary"],
+        "arbitraryProperty": "backdrop-filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": null,
+          "emittedValue": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "none",
+          "emittedValue": "none"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 10,
+      "selectorShape": "ownElement",
+      "emitter": ["-webkit-backdrop-filter", "backdrop-filter"],
+      "declarationTemplates": [
+        {
+          "property": "-webkit-backdrop-filter",
+          "valueKind": "resolved",
+          "fixedValue": null
+        },
+        {
+          "property": "backdrop-filter",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-backdrop-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-opacity",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-backdrop-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "backdrop-filter",
+          "declarations": [
+            {
+              "property": "-webkit-backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            },
+            {
+              "property": "backdrop-filter",
+              "value": "var(--zw-backdrop-blur, ) var(--zw-backdrop-brightness, ) var(--zw-backdrop-contrast, ) var(--zw-backdrop-grayscale, ) var(--zw-backdrop-hue-rotate, ) var(--zw-backdrop-invert, ) var(--zw-backdrop-opacity, ) var(--zw-backdrop-saturate, ) var(--zw-backdrop-sepia, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.filter",
+      "root": "filter",
+      "grammar": {
+        "acceptedKinds": ["keyword", "arbitrary"],
+        "arbitraryProperty": "filter",
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "keyword",
+          "suffix": null,
+          "emittedValue": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "none",
+          "emittedValue": "none"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "filter",
+      "conflictGroupRank": 57,
+      "orderRank": 10,
+      "selectorShape": "ownElement",
+      "emitter": ["filter"],
+      "declarationTemplates": [
+        {
+          "property": "filter",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [
+        {
+          "name": "--zw-filter-blur",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-brightness",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-contrast",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-grayscale",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-hue-rotate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-invert",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-saturate",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-sepia",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        },
+        {
+          "name": "--zw-filter-drop-shadow",
+          "syntax": "*",
+          "inherits": false,
+          "initialValue": ""
+        }
+      ],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "filter",
+          "declarations": [
+            {
+              "property": "filter",
+              "value": "var(--zw-filter-blur, ) var(--zw-filter-brightness, ) var(--zw-filter-contrast, ) var(--zw-filter-grayscale, ) var(--zw-filter-hue-rotate, ) var(--zw-filter-invert, ) var(--zw-filter-saturate, ) var(--zw-filter-sepia, ) var(--zw-filter-drop-shadow, )"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.container",
+      "root": "container",
+      "grammar": {
+        "acceptedKinds": ["exact"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "100%"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "container",
+      "conflictGroupRank": 58,
+      "orderRank": 0,
+      "selectorShape": "ownElement",
+      "emitter": ["width"],
+      "declarationTemplates": [
+        {
+          "property": "width",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "container",
+          "declarations": [
+            {
+              "property": "width",
+              "value": "100%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "v1.containment",
+      "root": "@container",
+      "grammar": {
+        "acceptedKinds": ["exact", "keyword"],
+        "arbitraryProperty": null,
+        "allowsFractionSlash": false,
+        "allowsColorOpacity": false
+      },
+      "acceptedValues": [
+        {
+          "kind": "exact",
+          "suffix": null,
+          "emittedValue": "inline-size"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "normal",
+          "emittedValue": "normal"
+        },
+        {
+          "kind": "keyword",
+          "suffix": "size",
+          "emittedValue": "size"
+        }
+      ],
+      "tokenCategories": [],
+      "negativePolicy": "forbidden",
+      "conflictGroup": "containment",
+      "conflictGroupRank": 58,
+      "orderRank": 1,
+      "selectorShape": "ownElement",
+      "emitter": ["container-type"],
+      "declarationTemplates": [
+        {
+          "property": "container-type",
+          "valueKind": "resolved",
+          "fixedValue": null
+        }
+      ],
+      "registrations": [],
+      "specVersion": 1,
+      "examples": [
+        {
+          "candidate": "@container",
+          "declarations": [
+            {
+              "property": "container-type",
+              "value": "inline-size"
+            }
+          ]
+        },
+        {
+          "candidate": "@container/card",
+          "declarations": [
+            {
+              "property": "container-type",
+              "value": "inline-size"
+            },
+            {
+              "property": "container-name",
+              "value": "card"
             }
           ]
         }

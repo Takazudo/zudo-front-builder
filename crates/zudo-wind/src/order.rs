@@ -46,7 +46,19 @@ pub(crate) fn sort_key(
             Some(count) => count.len() as u16,
             None => 0,
         },
-        "scale" | "transition-delay" => {
+        "containment" => u16::from(candidate.utility.slash_modifier.is_none()),
+        "background"
+            if rule
+                .declarations
+                .iter()
+                .any(|d| d.property == "background-image" && d.value == "none") =>
+        {
+            u16::MAX
+        }
+        "filter" if matches!(rule.root.as_str(), "blur" | "backdrop-blur") => {
+            rule.order_rank * 96 + 16
+        }
+        "scale" | "transition-delay" | "filter" | "ring" => {
             let axis = match rule.root.as_str() {
                 "scale-y" => 1,
                 "scale-z" => 2,
@@ -58,10 +70,12 @@ pub(crate) fn sort_key(
                 .strip_prefix(&rule.root)
                 .unwrap_or("")
                 .trim_start_matches('-');
-            let digits = if suffix.starts_with('[') {
+            let digits = if suffix == "none" {
                 15
+            } else if suffix.starts_with('[') {
+                14
             } else {
-                suffix.len().min(14) as u16
+                suffix.split('.').next().unwrap_or(suffix).len().min(13) as u16
             };
             rule.order_rank * 96
                 + axis * 32
@@ -91,7 +105,11 @@ pub(crate) fn sort_key(
         relation_rank: 0,
         state_rank: 0,
         pseudo_rank: 0,
-        conflict_group_rank: rule.conflict_group_rank,
+        conflict_group_rank: match rule.root.as_str() {
+            "container" => 7,
+            _ if rule.conflict_group_rank == 56 => 23,
+            _ => rule.conflict_group_rank,
+        },
         scope_rank,
         catalog_rank,
         raw_candidate: candidate.raw.clone(),

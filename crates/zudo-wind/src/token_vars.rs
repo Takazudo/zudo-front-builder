@@ -98,6 +98,19 @@ pub fn emit_token_variables(tokens: &ValidatedTokens) -> Vec<TokenVariable> {
         &config.easings,
         tokens,
     );
+    push_map(
+        &mut variables,
+        TokenCategory::Animation,
+        &config.animations,
+        tokens,
+    );
+    push_map(&mut variables, TokenCategory::Blur, &config.blurs, tokens);
+    push_map(
+        &mut variables,
+        TokenCategory::DropShadow,
+        &config.drop_shadows,
+        tokens,
+    );
 
     variables.sort_by(|left, right| {
         left.0

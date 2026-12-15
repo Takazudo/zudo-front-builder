@@ -24,6 +24,9 @@ pub(crate) enum ValueCategory {
     Shadow,
     ZIndex,
     Easing,
+    Animation,
+    Blur,
+    DropShadow,
 }
 
 impl ValueCategory {
@@ -42,11 +45,14 @@ impl ValueCategory {
             Self::Shadow => "box-shadow",
             Self::ZIndex => "z-index",
             Self::Easing => "transition-timing-function",
+            Self::Animation => "animation",
+            Self::Blur => "filter",
+            Self::DropShadow => "filter",
         }
     }
 }
 
-pub(crate) fn validate_value(category: ValueCategory, value: &str) -> Result<ValueStatus, String> {
+fn validate_token_syntax(value: &str) -> Result<bool, String> {
     let trimmed = value.trim();
     if trimmed.is_empty() {
         return Err("value must not be empty".to_owned());
@@ -66,6 +72,85 @@ pub(crate) fn validate_value(category: ValueCategory, value: &str) -> Result<Val
         }
     }
 
+    Ok(has_var)
+}
+
+pub(crate) fn validate_frame_property(name: &str, value: &str) -> Result<ValueStatus, String> {
+    if !crate::tokens::is_g13_name(name) || matches!(PropertyId::from(name), PropertyId::Custom(_))
+    {
+        return Err("expected a supported CSS property name in kebab-case".to_owned());
+    }
+    property_value_status(name, value, validate_token_syntax(value)?)
+}
+
+pub(crate) fn valid_filter_lengths(value: &str) -> bool {
+    scan_css_value(value).is_ok_and(|functions| {
+        functions
+            .iter()
+            .filter(|f| matches!(f.name.as_str(), "blur" | "drop-shadow"))
+            .all(|f| valid_shadow_lengths(&f.arguments))
+    })
+}
+
+/// The filter parser silently supplies px for unitless numbers. Inspect only
+/// the outer arguments, leaving numeric color channels and calc() operands alone.
+pub(crate) fn valid_shadow_lengths(value: &str) -> bool {
+    use lightningcss::properties::custom::{Token, TokenOrValue};
+    let Ok(Property::Custom(raw)) = Property::parse_string(
+        PropertyId::from("--shadow"),
+        value,
+        ParserOptions::default(),
+    ) else {
+        return false;
+    };
+    !raw.value
+        .0
+        .iter()
+        .any(|token| matches!(token,TokenOrValue::Token(Token::Number{value,..}) if *value != 0.0))
+}
+
+pub(crate) fn validate_value(category: ValueCategory, value: &str) -> Result<ValueStatus, String> {
+    let has_var = validate_token_syntax(value)?;
+    let trimmed = value.trim();
+    if category == ValueCategory::Blur {
+        if !has_var {
+            let length = DecimalDimension::parse(trimmed).map_err(|_| "blur requires a length")?;
+            if length.magnitude.is_negative()
+                || length.unit == "%"
+                || (length.unit.is_empty() && !length.magnitude.is_zero())
+            {
+                return Err("blur requires a nonnegative length".to_owned());
+            }
+        }
+        return property_value_status("filter", &format!("blur({value})"), has_var);
+    }
+    if category == ValueCategory::DropShadow {
+        let filter = format!("drop-shadow({value})");
+        if !valid_filter_lengths(&filter)
+            || (!has_var && !crate::catalog::valid_filter_ranges(&filter))
+        {
+            return Err(
+                "drop shadow requires two offsets, optional nonnegative blur and optional color"
+                    .to_owned(),
+            );
+        }
+        return property_value_status("filter", &filter, has_var);
+    }
+    if category == ValueCategory::Animation {
+        use lightningcss::properties::animation::AnimationIterationCount;
+        if let Ok(Property::Animation(items, _)) = Property::parse_string(
+            PropertyId::from("animation"),
+            value,
+            ParserOptions::default(),
+        ) {
+            if items.iter().any(|item| {
+                item.duration.to_ms() < 0.0
+                    || matches!(item.iteration_count, AnimationIterationCount::Number(n) if n<0.0)
+            }) {
+                return Err("animation duration and iteration count must be nonnegative".to_owned());
+            }
+        }
+    }
     if category == ValueCategory::SpacingUnit {
         if has_var {
             return Err("spacingUnit must be a literal dimension or zero".to_owned());
@@ -140,6 +225,10 @@ pub(crate) fn property_value_status(
     value: &str,
     has_var: bool,
 ) -> Result<ValueStatus, String> {
+    // Lightning CSS treats this valid reset keyword as unparsed.
+    if property == "box-shadow" && value.trim().eq_ignore_ascii_case("none") {
+        return Ok(ValueStatus::Verified);
+    }
     let invalid = || format!("value is not valid for {property}");
     let typed = |candidate: &str| {
         Property::parse_string(

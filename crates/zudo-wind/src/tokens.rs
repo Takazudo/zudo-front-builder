@@ -31,10 +31,14 @@ pub enum TokenCategory {
     Shadow,
     ZIndex,
     Easing,
+    Animation,
+    Blur,
+    DropShadow,
+    Keyframe,
 }
 
 impl TokenCategory {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 16] = [
         Self::Color,
         Self::Spacing,
         Self::Size,
@@ -47,6 +51,10 @@ impl TokenCategory {
         Self::Shadow,
         Self::ZIndex,
         Self::Easing,
+        Self::Animation,
+        Self::Blur,
+        Self::DropShadow,
+        Self::Keyframe,
     ];
 
     pub fn config_name(self) -> &'static str {
@@ -63,6 +71,10 @@ impl TokenCategory {
             Self::Shadow => "shadows",
             Self::ZIndex => "zIndices",
             Self::Easing => "easings",
+            Self::Animation => "animations",
+            Self::Blur => "blurs",
+            Self::DropShadow => "dropShadows",
+            Self::Keyframe => "keyframes",
         }
     }
 
@@ -80,6 +92,10 @@ impl TokenCategory {
             Self::Shadow => "shadow",
             Self::ZIndex => "z",
             Self::Easing => "ease",
+            Self::Animation => "animation",
+            Self::Blur => "blur",
+            Self::DropShadow => "drop-shadow",
+            Self::Keyframe => "keyframe",
         }
     }
 
@@ -97,6 +113,10 @@ impl TokenCategory {
             Self::Shadow => ValueCategory::Shadow,
             Self::ZIndex => ValueCategory::ZIndex,
             Self::Easing => ValueCategory::Easing,
+            Self::Animation => ValueCategory::Animation,
+            Self::Blur => ValueCategory::Blur,
+            Self::DropShadow => ValueCategory::DropShadow,
+            Self::Keyframe => unreachable!("keyframes validate each declaration separately"),
         }
     }
 }
@@ -123,6 +143,10 @@ pub struct TokenConfig {
     pub shadows: BTreeMap<String, String>,
     pub z_indices: BTreeMap<String, String>,
     pub easings: BTreeMap<String, String>,
+    pub animations: BTreeMap<String, String>,
+    pub blurs: BTreeMap<String, String>,
+    pub drop_shadows: BTreeMap<String, String>,
+    pub keyframes: BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -175,8 +199,34 @@ impl TokenConfig {
         validate_name_map(TokenCategory::Shadow, &self.shadows, &mut diagnostics);
         validate_name_map(TokenCategory::ZIndex, &self.z_indices, &mut diagnostics);
         validate_name_map(TokenCategory::Easing, &self.easings, &mut diagnostics);
+        validate_name_map(TokenCategory::Animation, &self.animations, &mut diagnostics);
+        validate_name_map(TokenCategory::Blur, &self.blurs, &mut diagnostics);
+        validate_name_map(
+            TokenCategory::DropShadow,
+            &self.drop_shadows,
+            &mut diagnostics,
+        );
 
         let mut value_statuses = BTreeMap::new();
+        validate_value_map(
+            TokenCategory::Animation,
+            &self.animations,
+            &mut value_statuses,
+            &mut diagnostics,
+        );
+        validate_value_map(
+            TokenCategory::Blur,
+            &self.blurs,
+            &mut value_statuses,
+            &mut diagnostics,
+        );
+        validate_value_map(
+            TokenCategory::DropShadow,
+            &self.drop_shadows,
+            &mut value_statuses,
+            &mut diagnostics,
+        );
+        validate_keyframes(self, &mut diagnostics);
         if let Some(spacing_unit) = &self.spacing_unit {
             record_value_status(
                 "tokens.spacingUnit",
@@ -287,6 +337,19 @@ impl TokenConfig {
         BTreeMap::from([
             (TokenCategory::Color, self.colors.keys().cloned().collect()),
             (
+                TokenCategory::Animation,
+                self.animations.keys().cloned().collect(),
+            ),
+            (TokenCategory::Blur, self.blurs.keys().cloned().collect()),
+            (
+                TokenCategory::DropShadow,
+                self.drop_shadows.keys().cloned().collect(),
+            ),
+            (
+                TokenCategory::Keyframe,
+                self.keyframes.keys().cloned().collect(),
+            ),
+            (
                 TokenCategory::Spacing,
                 self.spacing.keys().cloned().collect(),
             ),
@@ -343,6 +406,48 @@ pub(crate) fn is_g13_name(name: &str) -> bool {
         }
     }
     !previous_hyphen
+}
+
+fn valid_offset(offset: &str) -> bool {
+    let offset = offset.trim_matches([' ', '\n', '\r', '\t', '\x0c']);
+    matches!(offset, "from" | "to")
+        || offset.strip_suffix('%').is_some_and(|n| {
+            !n.ends_with('.')
+                && n.bytes().all(|b| b.is_ascii_digit() || b == b'.')
+                && n.parse::<f64>().is_ok_and(|n| (0.0..=100.0).contains(&n))
+        })
+}
+
+fn validate_keyframes(config: &TokenConfig, diagnostics: &mut Vec<Diagnostic>) {
+    for (name, steps) in &config.keyframes {
+        validate_name(TokenCategory::Keyframe, name, diagnostics);
+        let path = format!("tokens.keyframes.{name}");
+        if !name.as_bytes().first().is_some_and(u8::is_ascii_lowercase) || steps.is_empty() {
+            diagnostics.push(configuration_diagnostic(
+                &path,
+                "keyframes require a letter-prefixed name and at least one step",
+                "R19",
+            ));
+        }
+        for (step, properties) in steps {
+            if !step.split(',').all(valid_offset) || properties.is_empty() {
+                diagnostics.push(configuration_diagnostic(
+                    &format!("{path}.{step}"),
+                    "each step requires from, to or 0%-100% selectors and nonempty declarations",
+                    "R19",
+                ));
+            }
+            for (property, value) in properties {
+                if let Err(reason) = crate::value_check::validate_frame_property(property, value) {
+                    diagnostics.push(configuration_diagnostic(
+                        &format!("{path}.{step}.{property}"),
+                        &reason,
+                        "R19",
+                    ));
+                }
+            }
+        }
+    }
 }
 
 fn validate_name_map(
@@ -444,6 +549,15 @@ fn reserved_static_suffixes(category: TokenCategory) -> &'static [&'static str] 
         TokenCategory::Shadow => &["none"],
         TokenCategory::ZIndex => &["auto"],
         TokenCategory::Easing => &[],
+        TokenCategory::Animation | TokenCategory::Blur | TokenCategory::DropShadow => &["none"],
+        TokenCategory::Keyframe => &[
+            "none",
+            "initial",
+            "inherit",
+            "revert",
+            "revert-layer",
+            "unset",
+        ],
     }
 }
 
