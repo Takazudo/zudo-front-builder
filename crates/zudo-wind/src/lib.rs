@@ -4,6 +4,7 @@ mod audit;
 mod breakpoints;
 mod candidate;
 pub mod catalog;
+mod collision;
 mod compile;
 mod config;
 mod decimal;
@@ -36,6 +37,7 @@ pub use catalog::{
     Catalog, CatalogEntry, CatalogError, Declaration, Example, Resolution, ResolvedRule,
     SelectorShape, ValueGrammar, ValueKind,
 };
+pub use collision::{Collision, Interpretation};
 pub use compile::{
     compile, compile_validated, CompileInput, CompileResult, GeneratedProvenance, OriginCandidate,
     ProvenanceKind, RuleKind, RuleMetadata, StylesheetParts, UtilityPlacement,

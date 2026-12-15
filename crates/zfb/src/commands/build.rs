@@ -532,6 +532,10 @@ fn warn_build_with_file(code: &str, message: impl AsRef<str>, file: Option<&Path
 }
 
 fn emit_wind_diagnostic(diagnostic: &zfb_css::CssDiagnostic) {
+    output::build_diagnostic(&wind_diagnostic_record(diagnostic));
+}
+
+fn wind_diagnostic_record(diagnostic: &zfb_css::CssDiagnostic) -> BuildDiagnostic {
     let mut record = BuildDiagnostic::new(
         diagnostic.code.clone(),
         match diagnostic.severity {
@@ -552,7 +556,16 @@ fn emit_wind_diagnostic(diagnostic: &zfb_css::CssDiagnostic) {
         .map(|p| p.to_string_lossy().into_owned());
     record.line = diagnostic.origin.line.and_then(|n| u32::try_from(n).ok());
     record.byte_column = diagnostic.origin.column.and_then(|n| u32::try_from(n).ok());
-    output::build_diagnostic(&record);
+    if matches!(record.code.as_str(), "ZW017" | "ZW018") {
+        if let Some(label) = &diagnostic.origin.label {
+            // The renderer displays the file in preference to the source ID.
+            if record.file.is_some() || record.source_id.is_some() {
+                record.message = format!("{label}: {}", record.message);
+            }
+            record.source_id.get_or_insert_with(|| label.clone());
+        }
+    }
+    record
 }
 
 fn write_diagnostic_report(
@@ -594,6 +607,30 @@ fn write_diagnostic_report(
 mod warning_report_tests {
     use super::*;
     use zfb_types::build_diagnostics::BuildDiagnosticsReport;
+
+    #[test]
+    fn collision_records_preserve_generated_owners_and_manifest_files() {
+        for (label, path) in [
+            ("manifest library[3]", Some("classes.json")),
+            ("wind.safelist.app[1]", None),
+            ("codeHighlight.roleClasses string", None),
+        ] {
+            let record = wind_diagnostic_record(&zfb_css::CssDiagnostic {
+                code: "ZW017".to_owned(),
+                severity: zfb_css::CssDiagnosticSeverity::Warning,
+                candidate: Some("text-center".to_owned()),
+                message: "Ambiguous utility".to_owned(),
+                origin: zfb_css::CssDiagnosticOrigin {
+                    label: Some(label.to_owned()),
+                    path: path.map(PathBuf::from),
+                    ..Default::default()
+                },
+            });
+            assert_eq!(record.source_id.as_deref(), Some(label));
+            assert_eq!(record.file.as_deref(), path);
+            assert_eq!(record.render().matches(label).count(), 1);
+        }
+    }
 
     #[test]
     fn report_writes_empty_success_and_replaces_stale_failure() {

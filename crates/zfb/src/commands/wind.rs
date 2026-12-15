@@ -778,6 +778,11 @@ fn rewrite_manifest_origins(
 ) -> zfb_css::AuditReport {
     for diagnostic in &mut report.diagnostics {
         rewrite_manifest_origin(&mut diagnostic.origin, owners);
+        if let Some(collision) = &mut diagnostic.collision {
+            for location in &mut collision.locations {
+                rewrite_manifest_view(location, owners);
+            }
+        }
     }
     for unrecognized in &mut report.unrecognized_classes {
         rewrite_manifest_view(&mut unrecognized.origin, owners);
@@ -863,6 +868,11 @@ fn rewrite_role_class_origins(mut report: zfb_css::AuditReport) -> zfb_css::Audi
         if let Some(origin) = &mut diagnostic.origin {
             rewrite_role_class_view(origin, diagnostic.candidate.as_deref());
         }
+        if let Some(collision) = &mut diagnostic.collision {
+            for location in &mut collision.locations {
+                rewrite_role_class_view(location, diagnostic.candidate.as_deref());
+            }
+        }
     }
     for unrecognized in &mut report.unrecognized_classes {
         rewrite_role_class_view(&mut unrecognized.origin, Some(&unrecognized.candidate));
@@ -914,6 +924,7 @@ mod tests {
                     message: "synthetic diagnostic".into(),
                     suggestion: None,
                     rejection_id: None,
+                    collision: None,
                 })
                 .collect(),
             unrecognized_classes: Vec::new(),
@@ -1008,6 +1019,7 @@ mod tests {
                 message: "unknown".into(),
                 suggestion: None,
                 rejection_id: None,
+                collision: None,
             }],
             unrecognized_classes: Vec::new(),
             conflicts: Vec::new(),

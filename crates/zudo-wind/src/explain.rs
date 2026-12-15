@@ -100,6 +100,8 @@ pub struct DiagnosticView {
     pub message: String,
     pub suggestion: Option<String>,
     pub rejection_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub collision: Option<Box<crate::Collision>>,
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq, Serialize)]
@@ -222,49 +224,53 @@ pub fn explain_with_generation_and_token_overrides(
         }],
         &validated,
     );
-    if let Some(rule) = result.rules.iter().find(|rule| rule.candidate == candidate) {
-        if rule.kind == RuleKind::Marker {
-            output.outcome = ExplanationOutcome::Marker;
-            return output;
-        }
-        if let Some(resolved) = &rule.resolved {
-            output.outcome = ExplanationOutcome::ResolvedUtility;
-            output.entry_identifier = Some(resolved.entry_id.clone());
-            output.value_status = Some(value_status_name(resolved.value_status).to_owned());
-            output.selector = rule.selector.clone();
-            output.conditions = rule.conditions.clone();
-            output.declarations = resolved
-                .declarations
-                .iter()
-                .map(|declaration| DeclarationView {
-                    property: declaration.property.clone(),
-                    value: declaration.value.clone(),
-                })
-                .collect();
-            output.sort_tuple = rule.sort_key.as_ref().map(sort_tuple);
-            if let Some(entry) = Catalog::v1()
-                .entries()
-                .iter()
-                .find(|entry| entry.id == resolved.entry_id)
-            {
-                output.token_resolutions = token_resolutions(
-                    &parsed,
-                    entry,
-                    &validated.tokens,
-                    &resolved.declarations,
-                    token_overrides,
-                );
-            }
-            return output;
-        }
-    }
-
     output.diagnostics = result
         .diagnostics
         .iter()
         .filter(|diagnostic| diagnostic.origin.as_deref() == Some(&origin))
         .map(diagnostic_view)
         .collect();
+    let catalog = Catalog::v1();
+    for rule in result
+        .rules
+        .iter()
+        .filter(|rule| rule.candidate == candidate)
+    {
+        if rule.kind == RuleKind::Marker {
+            output.outcome = ExplanationOutcome::Marker;
+            return output;
+        }
+        if let Some(resolved) = &rule.resolved {
+            // The original scalar fields describe the first rule in cascade order.
+            if output.entry_identifier.is_none() {
+                output.outcome = ExplanationOutcome::ResolvedUtility;
+                output.entry_identifier = Some(resolved.entry_id.clone());
+                output.value_status = Some(value_status_name(resolved.value_status).to_owned());
+                output.selector = rule.selector.clone();
+                output.conditions = rule.conditions.clone();
+                output.sort_tuple = rule.sort_key.as_ref().map(sort_tuple);
+            }
+            output
+                .declarations
+                .extend(resolved.declarations.iter().map(DeclarationView::from));
+            if let Some(entry) = catalog
+                .entries()
+                .iter()
+                .find(|entry| entry.id == resolved.entry_id)
+            {
+                output.token_resolutions.extend(token_resolutions(
+                    &parsed,
+                    entry,
+                    &validated.tokens,
+                    &resolved.declarations,
+                    token_overrides,
+                ));
+            }
+        }
+    }
+    if output.entry_identifier.is_some() {
+        return output;
+    }
     output.outcome = if output.diagnostics.is_empty() {
         ExplanationOutcome::Ordinary
     } else if result
@@ -381,6 +387,15 @@ pub fn render_explanation(explanation: &Explanation) -> String {
     output
 }
 
+impl From<&crate::Declaration> for DeclarationView {
+    fn from(value: &crate::Declaration) -> Self {
+        Self {
+            property: value.property.clone(),
+            value: value.value.clone(),
+        }
+    }
+}
+
 pub fn explanation_json(explanation: &Explanation) -> Result<String, serde_json::Error> {
     serde_json::to_string_pretty(explanation)
 }
@@ -394,6 +409,7 @@ pub(crate) fn diagnostic_view(diagnostic: &Diagnostic) -> DiagnosticView {
         message: diagnostic.message.clone(),
         suggestion: diagnostic.suggested_spelling.clone(),
         rejection_id: diagnostic.rejection_id.map(str::to_owned),
+        collision: diagnostic.collision.clone(),
     }
 }
 
@@ -664,7 +680,7 @@ fn token_value(tokens: &ValidatedTokens, category: TokenCategory, name: &str) ->
     map.get(name).cloned()
 }
 
-fn variable_references(value: &str) -> Vec<String> {
+pub(crate) fn variable_references(value: &str) -> Vec<String> {
     let bytes = value.as_bytes();
     let mut found = Vec::new();
     let mut cursor = 0;
@@ -756,6 +772,8 @@ fn diagnostic_code_name(code: DiagnosticCode) -> &'static str {
         DiagnosticCode::Zw014 => "ZW014",
         DiagnosticCode::Zw015 => "ZW015",
         DiagnosticCode::Zw016 => "ZW016",
+        DiagnosticCode::Zw017 => "ZW017",
+        DiagnosticCode::Zw018 => "ZW018",
     }
 }
 
@@ -786,6 +804,8 @@ mod tests {
             DiagnosticCode::Zw014,
             DiagnosticCode::Zw015,
             DiagnosticCode::Zw016,
+            DiagnosticCode::Zw017,
+            DiagnosticCode::Zw018,
         ];
         let names = codes.map(diagnostic_code_name);
         let unique = names

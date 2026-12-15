@@ -3273,3 +3273,37 @@ fn wind_library_manifest_reaches_a_packed_consumer() {
     assert!(stderr.contains("ZW006"), "{stderr}");
     assert!(stderr.contains("manifest wind-ui"), "{stderr}");
 }
+
+#[test]
+fn wind_collision_warnings_are_nonfatal_in_strict_css_and_opt_in_audit_failures() {
+    let temp = wind_classification_fixture(
+        r#"{"spec":1,"strict":true,"tokens":{"colors":{"center":"green"},"fontFamilies":{"brand":"Arial"},"fontWeights":{"brand":"600"}}}"#,
+        "export const Card = () => <div class=\"text-center text-center\" />;\n",
+    );
+    let css = run_wind_classification_css(temp.path());
+    assert_success(&css, "collision in strict CSS");
+    let stderr = process_stderr(&css);
+    assert_eq!(stderr.matches("ZW017").count(), 1, "{stderr}");
+    assert!(stderr.contains("card.tsx:1:"), "{stderr}");
+    assert!(!stderr.contains("ZW018"));
+    assert!(!process_stdout(&css).contains("ZW017"));
+    let explained = run_wind_explain(temp.path(), "font-brand", &["--json"]);
+    assert_success(&explained, "collision explain");
+    let explanation: serde_json::Value = serde_json::from_slice(&explained.stdout).unwrap();
+    assert_eq!(explanation["schemaVersion"], 1);
+    assert_eq!(
+        explanation["explanations"][0]["diagnostics"][0]["collision"]["ignored"][0]["token"],
+        "fontWeights.brand"
+    );
+    let audit = run_wind_audit(temp.path(), &["--json", "--fail-on", "error"]);
+    assert_success(&audit, "collision audit at error threshold");
+    let failed = run_wind_audit(temp.path(), &["--json", "--fail-on", "warning"]);
+    assert_failure(&failed, "collision audit at warning threshold");
+    assert_eq!(failed.stdout, audit.stdout);
+    assert!(process_stderr(&failed).contains("--fail-on warning"));
+    let document: serde_json::Value = serde_json::from_slice(&audit.stdout).unwrap();
+    let rows = document["report"]["diagnostics"].as_array().unwrap();
+    let detail = |code: &str| &rows.iter().find(|d| d["code"] == code).unwrap()["collision"];
+    assert_eq!(detail("ZW017")["usageCount"], 2);
+    assert_eq!(detail("ZW018")["potential"], true);
+}

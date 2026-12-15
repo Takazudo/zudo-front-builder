@@ -26,6 +26,10 @@ pub enum DiagnosticCode {
     Zw015,
     /// A fallback-less reference to an undeclared Tailwind default theme variable.
     Zw016,
+    /// Multiple valid utility interpretations emit independent rules.
+    Zw017,
+    /// A token interpretation lost to a higher priority in the same family.
+    Zw018,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -77,6 +81,7 @@ pub struct Diagnostic {
     pub message: String,
     pub suggested_spelling: Option<String>,
     pub rejection_id: Option<&'static str>,
+    pub collision: Option<Box<crate::Collision>>,
 }
 
 impl Diagnostic {
@@ -94,6 +99,7 @@ impl Diagnostic {
             message: message.to_owned(),
             suggested_spelling: None,
             rejection_id: Some(rejection_id),
+            collision: None,
         }
     }
 }

@@ -276,7 +276,13 @@ pub fn compile_validated(
             &input.origin,
             &config.authored_classes,
         ) {
-            Ok((applied, _ignored)) => {
+            Ok((applied, ignored)) => {
+                result.diagnostics.extend(crate::collision::warnings(
+                    &candidate,
+                    &input.origin,
+                    &applied,
+                    &ignored,
+                ));
                 let mut entries = Vec::new();
                 for mut rule in applied {
                     let mut metadata = metadata.clone();
@@ -325,6 +331,33 @@ pub fn compile_validated(
             Err(Resolution::Failure(diagnostic)) => result.diagnostics.push(diagnostic),
             Err(Resolution::Rule(_)) => unreachable!(),
             Err(Resolution::NotUtility) => result.ordinary_classes.push(input),
+        }
+    }
+    for diagnostic in &mut result.diagnostics {
+        if diagnostic.collision.is_some() {
+            if let Some(entries) = diagnostic.candidate.as_ref().and_then(|key| rules.get(key)) {
+                let origins = &entries[0].origins;
+                // Prefer an actual class location over an earlier safelist or literal.
+                if let Some(source) = origins
+                    .iter()
+                    .find(|origin| {
+                        matches!(
+                            origin,
+                            Origin::Source {
+                                position_kind: SourcePositionKind::Class,
+                                ..
+                            }
+                        )
+                    })
+                    .or_else(|| {
+                        origins
+                            .iter()
+                            .find(|origin| matches!(origin, Origin::Source { .. }))
+                    })
+                {
+                    diagnostic.origin = Some(Box::new(source.clone()));
+                }
+            }
         }
     }
     result.rules = rules.into_values().flatten().collect();

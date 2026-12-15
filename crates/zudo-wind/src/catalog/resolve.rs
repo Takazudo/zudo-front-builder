@@ -1495,5 +1495,6 @@ fn diagnostic(
         message,
         suggested_spelling: None,
         rejection_id,
+        collision: None,
     }
 }

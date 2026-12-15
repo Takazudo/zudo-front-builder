@@ -25,6 +25,12 @@ struct CaseDefinition {
     #[serde(default)]
     colors: BTreeMap<String, String>,
     #[serde(default)]
+    font_sizes: BTreeMap<String, String>,
+    #[serde(default)]
+    font_families: BTreeMap<String, String>,
+    #[serde(default)]
+    font_weights: BTreeMap<String, String>,
+    #[serde(default)]
     spacing: BTreeMap<String, String>,
     #[serde(default)]
     shadows: BTreeMap<String, String>,
@@ -377,6 +383,21 @@ fn make_config(definition: &CaseDefinition) -> WindConfig {
         tokens: TokenConfig {
             spacing_unit: definition.spacing_unit.clone(),
             colors: definition.colors.clone(),
+            font_sizes: definition
+                .font_sizes
+                .iter()
+                .map(|(name, size)| {
+                    (
+                        name.clone(),
+                        zudo_wind::FontSizeToken {
+                            size: size.clone(),
+                            line_height: None,
+                        },
+                    )
+                })
+                .collect(),
+            font_families: definition.font_families.clone(),
+            font_weights: definition.font_weights.clone(),
             spacing: definition.spacing.clone(),
             shadows: definition.shadows.clone(),
             easings: definition.easings.clone(),
@@ -433,6 +454,8 @@ fn diagnostic_json(diagnostic: &zudo_wind::Diagnostic) -> Value {
             zudo_wind::DiagnosticCode::Zw014 => "ZW014",
             zudo_wind::DiagnosticCode::Zw015 => "ZW015",
             zudo_wind::DiagnosticCode::Zw016 => "ZW016",
+            zudo_wind::DiagnosticCode::Zw017 => "ZW017",
+            zudo_wind::DiagnosticCode::Zw018 => "ZW018",
         },
         "candidate": diagnostic.candidate,
         "origin": diagnostic.origin.as_deref().map(origin_json),
