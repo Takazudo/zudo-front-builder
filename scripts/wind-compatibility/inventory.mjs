@@ -13,7 +13,7 @@ export const PIN = Object.freeze({
   archiveSha256: "1d73680e19488b19e97ea3c96722e363cc0c4fd118af546857d8703e8f0f9be3",
   sourcePrefix: "tailwindcss-056a1550721d4bf79ff732d5ab9414fa83f7064f/packages/tailwindcss/src/",
 });
-export const WIND_SOURCE_SHA = "8564ec41feaa652fd0300c136b8d669197678004";
+export const WIND_SOURCE_SHA = "c1df62a39cd3c70a16d189b3f7b453c6b1163962";
 export const digest = (data) => createHash("sha256").update(data).digest("hex");
 
 export function archiveSources(bytes) {

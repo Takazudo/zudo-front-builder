@@ -33,7 +33,7 @@ collision/diagnostic review, implementation, and evidence; upstream availability
 alone does not authorize it.
 
 The current implementation source pin for this adoption is
-`8564ec41feaa652fd0300c136b8d669197678004`. Current
+`c1df62a39cd3c70a16d189b3f7b453c6b1163962`. Current
 `crates/zudo-wind/src/lib.rs` declares language spec **1**, revision **15**. The
 historical document revision 2 is not the current implementation revision.
 Inventory separately pins the Wind source SHA, exported catalog digest, and

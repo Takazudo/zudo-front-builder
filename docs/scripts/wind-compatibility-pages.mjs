@@ -14,7 +14,7 @@ const yamlString = (value) => {
 };
 // Complete reviewed upstream-plus-Wind rows, including unmapped registrations.
 export const REVIEWED_INVENTORY_DIGEST =
-  "1655589238009023f88ba226238fe1dd46c34934d758b3e5ee5c54a1d941a842";
+  "18dd817f1eaf22164b6423a9638db0322001ca5af2934a2d6479a24e76b623f1";
 const code = (value) => {
   const content = String(value);
   const ticks = "`".repeat(
@@ -253,9 +253,9 @@ function localizedNote(value, locale, field) {
 // Compiler sources, the utility catalog, and the reviewed support pin are
 // unchanged. The closure digest moves because it hashes every file under
 // crates/zudo-wind, including that fixture. File count stays 100.
-// Wind revision 15 at 8564ec4 includes 125 reviewed files.
+// Wind revision 15 at c1df62a includes 125 reviewed files.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "cc396d9bb47ddaef24e1f1ab0edfc4b7675d794828a0fa66666bc6de10acc9c1";
+  "43b5ae8db249ff7fe80960b05578238f9675d4c061dcf63afe25062a1f17cd0c";
 export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
   if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
   const paths = [];

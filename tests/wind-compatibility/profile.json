@@ -8,7 +8,7 @@
   "decisionIssue": "https://github.com/Takazudo/zudo-front-builder/issues/3826",
   "state": "policy-ratified-evidence-pending",
   "sourceBaseline": {
-    "gitSha": "8564ec41feaa652fd0300c136b8d669197678004",
+    "gitSha": "c1df62a39cd3c70a16d189b3f7b453c6b1163962",
     "languageSpecVersion": 1,
     "languageSpecRevision": 15,
     "catalogIdentity": "Catalog::v1",

@@ -87,7 +87,7 @@ with fresh identities for any admission attempt.
 ## Revision 15 observations
 
 At the reviewed Wind source checkpoint
-`8564ec41feaa652fd0300c136b8d669197678004`, the catalog has 470 entries
+`c1df62a39cd3c70a16d189b3f7b453c6b1163962`, the catalog has 470 entries
 (previously 219). HTML extraction with no theme emitted 606 of the same
 890 static registrations, up from 367, without losing a previous positive.
 284 emitted no CSS, including 135 treated as ordinary authored names. All 56
