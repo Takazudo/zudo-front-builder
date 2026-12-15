@@ -1185,13 +1185,15 @@ pub struct WindTokens {
     pub z_indices: BTreeMap<String, String>,
     #[serde(default)]
     pub easings: BTreeMap<String, String>,
-    #[serde(default)]
+    // Published presets can pass these resolved tokens to an older zfb css
+    // with a closed schema. Only send extension fields when actually configured.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub animations: BTreeMap<String, String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub blurs: BTreeMap<String, String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub drop_shadows: BTreeMap<String, String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub keyframes: BTreeMap<String, BTreeMap<String, BTreeMap<String, String>>>,
 }
 
@@ -4222,6 +4224,24 @@ mod tests {
     }
 
     #[test]
+    fn wind_empty_extensions_keep_the_published_preview_token_shape() {
+        let config = merge_presets_to_config(
+            vec![serde_json::json!({"wind":{"tokens":{"colors":{"brand":"red"}}}})],
+            serde_json::json!({"wind":{"tokens":{
+                "animations":{}, "keyframes":{}, "blurs":{}, "dropShadows":{}
+            }}}),
+        );
+        let Some(WindSetting::Enabled(wind)) = config.wind else {
+            panic!("preset must enable wind")
+        };
+        let tokens = serde_json::to_value(&wind.tokens).unwrap();
+        assert_eq!(tokens["colors"]["brand"], "red");
+        for key in ["animations", "keyframes", "blurs", "dropShadows"] {
+            assert!(tokens.get(key).is_none(), "unexpected {key} in {tokens}");
+        }
+    }
+
+    #[test]
     fn wind_animation_and_filter_presets_merge_with_token_provenance() {
         let config = merge_presets_to_config(
             vec![serde_json::json!({"wind": {"tokens": {
@@ -4238,6 +4258,11 @@ mod tests {
         let Some(WindSetting::Enabled(wind)) = config.wind else {
             panic!("preset must enable wind")
         };
+        let encoded = serde_json::to_value(&wind.tokens).unwrap();
+        assert_eq!(encoded["animations"]["wiggle"], "wiggle 2s infinite");
+        assert_eq!(encoded["keyframes"]["wiggle"]["to"]["opacity"], "0.7");
+        assert_eq!(encoded["blurs"]["soft"], "4px");
+        assert_eq!(encoded["dropShadows"]["soft"], "0 1px 3px black");
         assert_eq!(wind.tokens.animations["wiggle"], "wiggle 2s infinite");
         assert_eq!(wind.tokens.keyframes["wiggle"]["from"]["opacity"], "0");
         assert_eq!(wind.tokens.keyframes["wiggle"]["to"]["opacity"], "0.7");
