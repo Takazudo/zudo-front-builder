@@ -70,9 +70,10 @@
 //!
 //! ## Concurrency
 //!
-//! This file contains five spawning tests (lazy default, eager escape
+//! This file contains six spawning tests (lazy default, eager escape
 //! hatch, the boot-render-window regression test, the decoy-export SSR
-//! test, and the SIGTERM test of #5107), serialized through
+//! test, and the SIGTERM and config-warning tests of #5107), serialized
+//! through
 //! the `SERIAL` mutex per the watch_add_confirm.rs:96 pattern — two
 //! concurrent `zfb dev` boots (V8 + esbuild) would starve each other on
 //! CI. Against OTHER e2e test binaries, each spawning test also acquires
@@ -1636,6 +1637,43 @@ async fn run_lazy_scenarios(session: &DevSession, base: &str, client: &reqwest::
 /// Overall watchdog for each short test below.
 const OVERALL_DEADLINE_SHORT: Duration = Duration::from_secs(200);
 
+/// Byte length of the captured stderr, used to slice the log at a point in
+/// time so an assertion only sees what one action produced.
+fn stderr_len(session: &DevSession) -> usize {
+    read_log(&session.stderr_path).len()
+}
+
+fn stderr_since(session: &DevSession, offset: usize) -> String {
+    read_log(&session.stderr_path)
+        .get(offset..)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Poll the captured stderr (from `offset`) until it contains `needle`.
+async fn poll_stderr_contains(
+    session: &DevSession,
+    offset: usize,
+    needle: &str,
+    deadline: Duration,
+    phase: &str,
+) -> String {
+    let start = Instant::now();
+    loop {
+        let tail = stderr_since(session, offset);
+        if tail.contains(needle) {
+            return tail;
+        }
+        assert!(
+            start.elapsed() < deadline,
+            "[{phase}] stderr never contained {needle:?} within {}s.\n{}",
+            deadline.as_secs(),
+            session.logs(),
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
 /// Entries of `dir` whose names start with `zfb-` (the prefix of every
 /// temp directory `zfb dev` creates: shadow sessions, plugin hosts,
 /// package-route staging).
@@ -1712,6 +1750,69 @@ async fn dev_e2e_sigterm_exits_cleanly_and_removes_temp_dirs() {
         Ok(_) => {}
         Err(_) => panic!(
             "[watchdog] SIGTERM test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        ),
+    }
+}
+
+/// Issue #5112: most `zfb.config` settings are fixed for the dev session
+/// (only CSS engine settings are live). Editing one while dev runs must say
+/// so — naming the field and telling the user to restart — instead of
+/// silently changing nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_boot_identity_config_edit_warns_to_restart() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
+    let mut session = spawn_dev(&tmp, &[]);
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return ScenarioOutcome::Skipped;
+        };
+        let offset = stderr_len(&session);
+        fs::write(
+            session.root.join("zfb.config.json"),
+            r#"{
+  "base": "/sub/",
+  "collections": [
+    {
+      "name": "posts",
+      "path": "content/posts"
+    }
+  ]
+}
+"#,
+        )
+        .expect("edit zfb.config.json");
+        let tail = poll_stderr_contains(
+            &session,
+            offset,
+            "restart `zfb dev`",
+            SCENARIO_DEADLINE,
+            "config edit warning",
+        )
+        .await;
+        let line = tail
+            .lines()
+            .find(|l| l.contains("restart `zfb dev`"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            line.contains("base"),
+            "the restart warning must name the changed field `base`; got {line:?}.\n{}",
+            session.logs(),
+        );
+        // The running session keeps its boot identity: still served at `/`.
+        let resp = client.get(format!("{base}/")).send().await.expect("GET /");
+        assert_eq!(resp.status().as_u16(), 200, "{}", session.logs());
+        ScenarioOutcome::Completed
+    };
+    match tokio::time::timeout(OVERALL_DEADLINE_SHORT, body).await {
+        Ok(_) => {}
+        Err(_) => panic!(
+            "[watchdog] config warning test did not finish within {}s.\n{}",
             OVERALL_DEADLINE_SHORT.as_secs(),
             session.logs(),
         ),

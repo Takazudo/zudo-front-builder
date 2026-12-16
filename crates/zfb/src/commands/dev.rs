@@ -5177,6 +5177,33 @@ fn dev_shutdown_signal() -> impl std::future::Future<Output = ()> + Send + 'stat
     }
 }
 
+/// Top-level `zfb.config` fields (camelCase, as authored) whose reloaded value
+/// differs from the session's boot value, excluding the live `wind` setting
+/// (issue #5112). Everything else keeps its boot identity until `zfb dev`
+/// restarts, so a change to it would otherwise be silently ignored.
+fn boot_identity_changes(boot: &config::Config, fresh: &config::Config) -> Vec<String> {
+    let as_map = |cfg: &config::Config| match serde_json::to_value(cfg) {
+        Ok(serde_json::Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    let (boot_map, fresh_map) = (as_map(boot), as_map(fresh));
+    let mut changed: Vec<String> = boot_map
+        .keys()
+        .chain(fresh_map.keys())
+        .filter(|key| key.as_str() != "wind")
+        .filter(|key| boot_map.get(*key) != fresh_map.get(*key))
+        .cloned()
+        .collect();
+    // Runtime collections are partitioned out of `collections` and skipped
+    // by serde; a change there is still a `collections` change.
+    if boot.runtime_collections != fresh.runtime_collections {
+        changed.push("collections".to_string());
+    }
+    changed.sort();
+    changed.dedup();
+    changed
+}
+
 /// Only engine settings are live: renderer, plugin, route, output and highlight
 /// configuration must keep their boot identity until the whole server restarts.
 /// Retrying a rejected load prevents a later source tick from silently publishing
@@ -5216,6 +5243,18 @@ impl DevCssConfig {
             // config load was failing. Even restoring identical settings must
             // rescan: those intervening events never reached the CSS index.
             *session = None;
+            let fixed = boot_identity_changes(&self.config, &fresh);
+            if !fixed.is_empty() {
+                output::warn(format!(
+                    "zfb.config changed {} — only CSS engine settings (`wind`) apply live; \
+                     restart `zfb dev` to apply the rest",
+                    fixed
+                        .iter()
+                        .map(|name| format!("`{name}`"))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ));
+            }
             self.config.wind = fresh.wind;
             self.refresh_pending = false;
         }
@@ -14953,6 +14992,23 @@ mod tests {
             .unwrap()
             .unwrap();
         String::from_utf8_lossy(&payload.bytes).into_owned()
+    }
+
+    /// Issue #5112: the reload compares every boot-identity field and leaves
+    /// the live `wind` setting out.
+    #[tokio::test]
+    async fn boot_identity_changes_names_fixed_fields_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().canonicalize().unwrap();
+        let config_path = project.join("zfb.config.json");
+        std::fs::write(&config_path, r#"{"site":"A"}"#).unwrap();
+        let boot = config::load_from_dir(&project).await.unwrap();
+        std::fs::write(&config_path, r#"{"site":"A","wind":{}}"#).unwrap();
+        let wind_only = config::load_from_dir(&project).await.unwrap();
+        assert!(boot_identity_changes(&boot, &wind_only).is_empty());
+        std::fs::write(&config_path, r#"{"site":"B","base":"/sub/","wind":{}}"#).unwrap();
+        let fresh = config::load_from_dir(&project).await.unwrap();
+        assert_eq!(boot_identity_changes(&boot, &fresh), ["base", "site"]);
     }
 
     #[tokio::test]
