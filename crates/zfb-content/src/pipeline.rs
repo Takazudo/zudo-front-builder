@@ -414,6 +414,13 @@ pub struct Pipeline {
     /// This sub only wires the field and application slot; the visitor
     /// itself is a no-op stub — behavior lands in #2249.
     jsx_nested_external_links: Option<crate::plugins::external_links::JsxNestedExternalLinks>,
+    /// JSX-nested twin of the `stripMdExt` hast plugin (zfb#5127), set by
+    /// [`Pipeline::add_strip_md_ext`]. Applied in the same slot as
+    /// `jsx_nested_external_links`, just before it, on the MDX compile path
+    /// only (the HTML path is excluded for the reason `Pipeline::run`
+    /// documents). Internal and external links are disjoint, so the two
+    /// passes never touch the same link.
+    jsx_nested_strip_md_ext: Option<crate::plugins::strip_md_ext::JsxNestedStripMdExt>,
     /// Heading-ID strategy the wired `HeadingLinksPlugin` uses
     /// (`markdown.features.headingIds`, zfb#871). Read back by the
     /// JSX-emit path so `collect_headings` mirrors the same scheme.
@@ -604,6 +611,7 @@ impl Pipeline {
             jsx_nested_link_collector: None,
             jsx_nested_image_dimensions: None,
             jsx_nested_external_links: None,
+            jsx_nested_strip_md_ext: None,
             heading_id_strategy: HeadingIdStrategy::default(),
             config_fingerprint_base: Some(format!(
                 "{FINGERPRINT_VERSION};bare;{}",
@@ -863,6 +871,9 @@ impl Pipeline {
             StripMdExtensionPlugin::new()
         };
         self.push_config_derived_hast_visitor(Box::new(plugin));
+        self.jsx_nested_strip_md_ext = Some(
+            crate::plugins::strip_md_ext::JsxNestedStripMdExt::new(self.add_trailing_slash),
+        );
         self.extend_config_fingerprint(format!(
             "strip_md_ext;trailing_slash={}",
             self.add_trailing_slash
@@ -2180,6 +2191,9 @@ impl Pipeline {
         if let Some(v) = self.jsx_nested_image_dimensions.as_mut() {
             v.visit(node);
         }
+        if let Some(v) = self.jsx_nested_strip_md_ext.as_mut() {
+            v.visit(node);
+        }
         if let Some(v) = self.jsx_nested_external_links.as_mut() {
             v.visit(node);
         }
@@ -2377,6 +2391,9 @@ impl Pipeline {
         // works context-free (mirrors its hast sibling's availability).
         if let Some(v) = self.jsx_nested_image_dimensions.as_mut() {
             v.visit_with_context(node, ctx);
+        }
+        if let Some(v) = self.jsx_nested_strip_md_ext.as_mut() {
+            v.visit(node);
         }
         if let Some(v) = self.jsx_nested_external_links.as_mut() {
             v.visit(node);
