@@ -262,7 +262,10 @@ impl MdastVisitor for TranscludePlugin {
         };
         expand_includes_in_node(
             node,
-            &source_path,
+            SourceFile {
+                path: &source_path,
+                line_offset: 0,
+            },
             &source_dir,
             &env,
             &mut visited,
@@ -344,7 +347,7 @@ fn normalize_included_subtree(
 #[allow(clippy::too_many_arguments)]
 fn expand_includes_in_node(
     node: &mut MdastNode,
-    source_file: &Path,
+    source_file: SourceFile<'_>,
     source_dir: &Path,
     env: &ExpandEnv<'_>,
     visited: &mut HashSet<PathBuf>,
@@ -385,7 +388,7 @@ fn expand_includes_in_node(
 #[allow(clippy::too_many_arguments)]
 fn expand_includes_in_children(
     children: &mut Vec<MdastNode>,
-    source_file: &Path,
+    source_file: SourceFile<'_>,
     source_dir: &Path,
     env: &ExpandEnv<'_>,
     visited: &mut HashSet<PathBuf>,
@@ -398,10 +401,10 @@ fn expand_includes_in_children(
         // Where an error about this directive points (zfb#5124): the file
         // holding it and the directive paragraph's line in that file.
         let site = IncludeSite {
-            file: source_file,
+            file: source_file.path,
             line: children[i]
                 .position()
-                .and_then(|p| u32::try_from(p.start.line).ok()),
+                .and_then(|p| u32::try_from(p.start.line + source_file.line_offset).ok()),
         };
         match extract_include_attrs(&children[i]) {
             IncludeMatch::Ok(attrs) => {
@@ -609,9 +612,15 @@ fn resolve_and_expand(
     };
 
     // ── Apply line-range slice ────────────────────────────────────────────
+    // `line_offset` counts the file lines the slice cut above its first
+    // line, so a nested include's error names its line in the file.
+    let mut line_offset = 0;
     let content = if let Some(ref lines_spec) = attrs.lines {
         match parse_line_range(lines_spec) {
-            Some((start, end)) => slice_lines(&raw_content, start, end),
+            Some((start, end)) => {
+                line_offset = start - 1;
+                slice_lines(&raw_content, start, end)
+            }
             None => {
                 emit_error(
                     ctx,
@@ -689,7 +698,10 @@ fn resolve_and_expand(
 
     expand_includes_in_children(
         &mut nodes,
-        &canonical,
+        SourceFile {
+            path: &canonical,
+            line_offset,
+        },
         &included_source_dir,
         env,
         visited,
@@ -895,6 +907,15 @@ fn slice_lines(content: &str, start: usize, end: usize) -> String {
 }
 
 // ── Diagnostic helper ───────────────────────────────────────────────────────
+
+/// A file whose parsed nodes the expansion walks (zfb#5124): the compiled
+/// file, or an included file. `line_offset` is the number of file lines
+/// above the parsed text — non-zero when a `lines="N-M"` slice was parsed.
+#[derive(Clone, Copy)]
+struct SourceFile<'a> {
+    path: &'a Path,
+    line_offset: usize,
+}
 
 /// The `:::include` directive an error is about (zfb#5124).
 struct IncludeSite<'a> {

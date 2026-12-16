@@ -346,3 +346,31 @@ fn malformed_include_error_names_file_and_line() {
     assert_eq!(loc.path.as_deref(), Some(page.as_path()));
     assert_eq!(loc.line, Some(5));
 }
+
+/// A nested include inside a `lines="N-M"` slice reports its line in the
+/// included FILE, not in the slice (zfb#5124 follow-up).
+#[test]
+fn nested_include_error_in_a_line_slice_reports_the_file_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let page = root.join("page.md");
+    let input = ":::include{file=\"./part.md\" lines=\"5-7\"}\n";
+    std::fs::write(&page, input).unwrap();
+    // File lines 1-4 are cut by the slice; the nested include is on line 7
+    // of part.md (line 3 of the slice).
+    std::fs::write(
+        root.join("part.md"),
+        "Cut 1.\n\nCut 3.\n\nKept.\n\n:::include{file=\"./gone.md\"}\n",
+    )
+    .unwrap();
+
+    let diags = transclude_diagnostics(&root, &page, input);
+    assert_eq!(diags.len(), 1, "{diags:#?}");
+    let loc = location(&diags[0]).unwrap_or_else(|| panic!("no location: {diags:#?}"));
+    assert_eq!(
+        loc.path.as_deref(),
+        Some(root.join("part.md").as_path()),
+        "{diags:#?}"
+    );
+    assert_eq!(loc.line, Some(7), "{diags:#?}");
+}
