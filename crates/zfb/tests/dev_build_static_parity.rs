@@ -719,3 +719,122 @@ async fn dev_serves_with_base_prefix_static_parity() {
         session.logs(),
     );
 }
+
+// ---------------------------------------------------------------------------
+// Shared HTTP readiness helper for the tests below
+// ---------------------------------------------------------------------------
+
+/// Poll `GET {base}{ready_path}` until it answers 200.
+async fn wait_http_ready(
+    client: &reqwest::Client,
+    base: &str,
+    ready_path: &str,
+    session: &DevSession,
+) {
+    let start = Instant::now();
+    loop {
+        match client.get(format!("{base}{ready_path}")).send().await {
+            Ok(resp) if resp.status().as_u16() == 200 => return,
+            _ => {}
+        }
+        assert!(
+            start.elapsed() < BOOT_DEADLINE,
+            "GET {ready_path} never answered 200 within {}s.\n{}",
+            BOOT_DEADLINE.as_secs(),
+            session.logs(),
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .expect("reqwest client")
+}
+
+// ---------------------------------------------------------------------------
+// Test 5 — top-level error page served at its output path (issue #5108)
+// ---------------------------------------------------------------------------
+
+/// `pages/404.tsx` is written to `404.html` (not `404/index.html`), which is
+/// where `zfb build` leaves it and where static hosts look for it. Dev must
+/// serve it at `/404.html` from the very first request — without a prior
+/// `GET /404` — and must serve an edit there.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_serves_top_level_error_page_at_output_path() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("tempdir for error-page dev");
+    let mut session = spawn_dev(&tmp, None);
+    let Some(port) = boot_and_get_port(&mut session).await else {
+        return;
+    };
+    let base = format!("http://localhost:{port}");
+    let client = http_client();
+    wait_http_ready(&client, &base, "/", &session).await;
+
+    // Fresh request, no `GET /404` beforehand: a single request must render
+    // and serve the page (a known stale route renders on its first request).
+    let resp = client
+        .get(format!("{base}/404.html"))
+        .send()
+        .await
+        .expect("GET /404.html");
+    let status = resp.status().as_u16();
+    let reason = resp
+        .headers()
+        .get("x-zfb-dev-404-reason")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let body = resp.text().await.unwrap_or_default();
+    assert!(
+        status == 200 && body.contains("PARITY-404-PAGE-MARKER"),
+        "fresh GET /404.html must serve the rendered pages/404.tsx; \
+         got status {status}, x-zfb-dev-404-reason {reason:?}, body start: {}\n{}",
+        &body[..body.len().min(300)],
+        session.logs(),
+    );
+
+    // Edit the page and expect the new bytes at /404.html. The edit is
+    // re-written until it lands so the watcher-arming window after ready
+    // (a documented dev limit) cannot fail the assertion; `/404` is never
+    // requested.
+    let page = tmp.path().canonicalize().unwrap().join("pages/404.tsx");
+    let edited = fs::read_to_string(&page)
+        .unwrap()
+        .replace("PARITY-404-PAGE-MARKER", "PARITY-404-PAGE-EDITED-MARKER");
+    let start = Instant::now();
+    let mut last_write = None::<Instant>;
+    let mut last: String;
+    loop {
+        if last_write.is_none_or(|t| t.elapsed() > Duration::from_secs(3)) {
+            fs::write(&page, &edited).expect("edit pages/404.tsx");
+            last_write = Some(Instant::now());
+        }
+        match client.get(format!("{base}/404.html")).send().await {
+            Ok(resp) => {
+                let status = resp.status().as_u16();
+                let body = resp.text().await.unwrap_or_default();
+                if status == 200 && body.contains("PARITY-404-PAGE-EDITED-MARKER") {
+                    break;
+                }
+                last = format!(
+                    "status {status}, body start: {}",
+                    &body[..body.len().min(300)]
+                );
+            }
+            Err(e) => last = format!("request error: {e}"),
+        }
+        assert!(
+            start.elapsed() < SCENARIO_DEADLINE,
+            "edited pages/404.tsx never reached GET /404.html within {}s. Last: {last}\n{}",
+            SCENARIO_DEADLINE.as_secs(),
+            session.logs(),
+        );
+        tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}

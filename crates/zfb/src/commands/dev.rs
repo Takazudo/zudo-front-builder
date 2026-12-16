@@ -10830,7 +10830,20 @@ fn build_url_index(
             // through `url_index_lookup_keys` works because that function
             // re-adds the leading slash in its output.
             let url_no_leading = entry.url_path.trim_start_matches('/');
-            for key in url_index_lookup_keys(url_no_leading) {
+            let mut keys = url_index_lookup_keys(url_no_leading);
+            // Issue #5108: a route whose output file is not the
+            // directory-index form of its URL (top-level `pages/404.tsx` →
+            // `404.html` at URL `/404`) must also resolve at the URL of the
+            // file it is written to, which is where `zfb build` leaves it
+            // and where static hosts serve it.
+            let output_key = format!(
+                "/{}",
+                entry.output_path.to_string_lossy().replace('\\', "/")
+            );
+            if !keys.contains(&output_key) {
+                keys.push(output_key);
+            }
+            for key in keys {
                 if let Some(existing) = index.get(&key) {
                     if existing.url_path != entry.url_path {
                         crate::output::warn(format!(
