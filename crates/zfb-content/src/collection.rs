@@ -549,16 +549,7 @@ where
         zfb_types::build_diagnostic_sink::emit(diagnostic);
     }
 
-    // Apply include + exclude globs against POSIX-normalised relative
-    // paths. The fast-path skips the per-entry check entirely when no
-    // filtering is configured so today's byte-for-byte behaviour is
-    // preserved for every existing call site.
-    if filter.include.is_some() || filter.exclude.is_some() {
-        files.retain(|p| {
-            let rel = p.strip_prefix(dir).unwrap_or(p);
-            filter.matches(&path_to_posix_string(rel))
-        });
-    }
+    retain_filter_matches(dir, &mut files, filter);
 
     let mut entries: Vec<Entry<T>> = Vec::new();
     let mut errors: Vec<CollectionError> = Vec::new();
@@ -708,6 +699,36 @@ fn data_type_for(schema: Option<&JsonValue>, indent: usize) -> String {
 // -----------------------------------------------------------------------------
 // internals
 // -----------------------------------------------------------------------------
+
+/// The entry files the collection walker would parse under `dir`, sorted:
+/// the same dotfile / dot-directory / symlink / extension skips as
+/// [`walk_collection`] plus the `include` / `exclude` globs. Lets a
+/// consumer that validates entries without walking them (`zfb check`)
+/// stay in step with the build's membership rules. A missing `dir`
+/// yields an empty list, as in the walker.
+pub fn collection_entry_files(
+    dir: &Path,
+    filter: &CollectionFilter,
+) -> std::io::Result<Vec<PathBuf>> {
+    let mut files = Vec::new();
+    let mut skipped_data_files = Vec::new();
+    collect_collection_files(dir, &mut files, &mut skipped_data_files)?;
+    files.sort();
+    retain_filter_matches(dir, &mut files, filter);
+    Ok(files)
+}
+
+/// Apply include + exclude globs against POSIX-normalised relative
+/// paths. The fast-path skips the per-entry check entirely when no
+/// filtering is configured.
+fn retain_filter_matches(dir: &Path, files: &mut Vec<PathBuf>, filter: &CollectionFilter) {
+    if filter.include.is_some() || filter.exclude.is_some() {
+        files.retain(|p| {
+            let rel = p.strip_prefix(dir).unwrap_or(p);
+            filter.matches(&path_to_posix_string(rel))
+        });
+    }
+}
 
 pub(crate) fn collect_collection_files(
     dir: &Path,
