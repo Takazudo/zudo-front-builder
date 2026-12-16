@@ -11,14 +11,13 @@
 //! pages correctly but every internal click went to `/about` (a 404 /
 //! the wrong site) instead of `/pj/zudo-doc/about`.
 //!
-//! ## Scope (deliberately narrow)
+//! ## Scope
 //!
-//! We rewrite **only** `href` on `<a>` and `action` on `<form>`. Other
-//! navigation-shaped attributes (`<area href>`, `<form formaction>`,
-//! `<base href>`, `<link rel="alternate">`, …) are out of scope — the
-//! issue calls out the two attributes above and the prod-asset rewrite
-//! we mirror only handles `<link>` / `<script>`. Adding more later is
-//! cheap; the per-element handler shape extends naturally.
+//! `href` on `<a>`, `<area>` and `<link>`, `action` on `<form>`, `src`
+//! on any element, every `srcset` candidate, `<video poster>` and
+//! `<object data>` (#5119 widened it from the original `<a>` / `<form>`
+//! pair). The attribute table lives in
+//! [`zfb_build::link_base_rewrite::rewrite_links_in_html`].
 //!
 //! ## Skip rules
 //!
@@ -59,7 +58,7 @@ use zfb_build::link_base_rewrite::rewrite_links_in_html;
 use crate::config::asset_url_base_prefix;
 
 /// Walk every emitted SSG HTML file under `out_dir` and prefix every
-/// root-absolute `<a href>` / `<form action>` with the configured
+/// root-absolute link and resource URL (see the module Scope) with the configured
 /// `base`. Re-writes the file in-place only when the rewriter
 /// produced different bytes — projects without absolute internal
 /// links round-trip the file untouched.

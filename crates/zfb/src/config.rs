@@ -629,7 +629,7 @@ pub struct Config {
     ///
     /// **`true` (default):** files land at
     /// `<outDir>/<base-segment>/<rel>`, matching the base-prefixed URLs
-    /// that `withBase()` emits in the rendered HTML. This is the
+    /// the link rewriter writes into the rendered HTML. This is the
     /// canonical placement for projects served at their configured sub-
     /// path — a file at `public/img/logo.svg` is reachable at
     /// `/<base>/img/logo.svg` in production.
