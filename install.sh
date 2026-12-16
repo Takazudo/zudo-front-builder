@@ -44,9 +44,13 @@ need_cmd() {
 # ── Temporary directory with guaranteed cleanup ───────────────────────────────
 
 tmp=""
+staged=""
 cleanup() {
   if [ -n "$tmp" ] && [ -d "$tmp" ]; then
     rm -rf "$tmp"
+  fi
+  if [ -n "$staged" ] && [ -f "$staged" ]; then
+    rm -f "$staged"
   fi
 }
 trap cleanup EXIT INT TERM
@@ -195,9 +199,15 @@ main() {
   say "Extracting..."
   tar -C "$tmp" -xzf "${tmp}/${archive_name}"
 
+  # Stage beside the target and rename over it: writing into a running zfb in
+  # place fails on Linux with "Text file busy" (#5139), while a same-directory
+  # mv replaces the directory entry atomically and leaves the old process alone.
   mkdir -p "$bin_dir"
-  cp "${tmp}/zfb" "${bin_dir}/zfb"
-  chmod +x "${bin_dir}/zfb"
+  staged="${bin_dir}/.zfb.install.$$"
+  cp "${tmp}/zfb" "$staged"
+  chmod +x "$staged"
+  mv -f "$staged" "${bin_dir}/zfb"
+  staged=""
 
   # Clear macOS quarantine (no-op on Linux; xattr may not exist there)
   # Notarisation is deferred; this removes the download quarantine flag added by
