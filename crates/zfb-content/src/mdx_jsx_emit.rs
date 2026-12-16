@@ -853,17 +853,48 @@ fn collect_headings(children: &[MdastNode], strategy: HeadingIdStrategy) -> Coll
         nested_slugs: Vec::new(),
     };
     let mut slugs = SlugAllocator::new(strategy);
+    let mut footnotes = LazyFootnoteNumbers::new(children);
     // `in_jsx == false` at the top level; flips to true once we descend
     // into an MDX JSX element body so we can route those headings' slugs
     // into `nested_slugs` for the emitter to replay.
-    walk_collect_headings(children, &mut out, &mut slugs, false);
+    walk_collect_headings(children, &mut out, &mut slugs, &mut footnotes, false);
     out
+}
+
+/// The rendered number of each footnote, built only when a heading holds a
+/// footnote reference (zfb#5125).
+struct LazyFootnoteNumbers<'a> {
+    document: &'a [MdastNode],
+    model: Option<crate::footnotes::FootnoteModel>,
+}
+
+impl<'a> LazyFootnoteNumbers<'a> {
+    fn new(document: &'a [MdastNode]) -> Self {
+        Self {
+            document,
+            model: None,
+        }
+    }
+
+    fn number(&mut self, identifier: &str) -> Option<usize> {
+        let document = self.document;
+        self.model
+            .get_or_insert_with(|| {
+                crate::footnotes::FootnoteModel::collect(&MdastNode::Root(markdown::mdast::Root {
+                    children: document.to_vec(),
+                    position: None,
+                }))
+            })
+            .entry(identifier)
+            .map(|e| e.number)
+    }
 }
 
 fn walk_collect_headings(
     nodes: &[MdastNode],
     out: &mut CollectedHeadings,
     slugs: &mut SlugAllocator,
+    footnotes: &mut LazyFootnoteNumbers<'_>,
     in_jsx: bool,
 ) {
     for node in nodes {
@@ -871,7 +902,12 @@ fn walk_collect_headings(
             MdastNode::Heading(h) => {
                 let depth = h.depth.clamp(1, 6);
                 let text = mdast_inline_text(&h.children);
-                let base = slugify(&text);
+                // The slug comes from the heading's RENDERED text — what
+                // HeadingLinksPlugin slugifies for the `id` — not from the
+                // TOC text above, which also carries image alt text
+                // (zfb#5125). Different text would give a different slug
+                // and renumber every later duplicate.
+                let base = slugify(&rendered_heading_text(&h.children, footnotes));
                 // For h2-h6 we must mirror heading_links' SlugAllocator
                 // exactly so `headings[i].slug` matches the rendered
                 // `<hN id="…">`. h1 is left out of the allocator
@@ -896,10 +932,14 @@ fn walk_collect_headings(
             // so descend into block-level containers. We deliberately do
             // NOT descend into Paragraph/Heading children themselves —
             // headings cannot appear there.
-            MdastNode::Root(r) => walk_collect_headings(&r.children, out, slugs, in_jsx),
-            MdastNode::Blockquote(b) => walk_collect_headings(&b.children, out, slugs, in_jsx),
-            MdastNode::List(l) => walk_collect_headings(&l.children, out, slugs, in_jsx),
-            MdastNode::ListItem(li) => walk_collect_headings(&li.children, out, slugs, in_jsx),
+            MdastNode::Root(r) => walk_collect_headings(&r.children, out, slugs, footnotes, in_jsx),
+            MdastNode::Blockquote(b) => {
+                walk_collect_headings(&b.children, out, slugs, footnotes, in_jsx)
+            }
+            MdastNode::List(l) => walk_collect_headings(&l.children, out, slugs, footnotes, in_jsx),
+            MdastNode::ListItem(li) => {
+                walk_collect_headings(&li.children, out, slugs, footnotes, in_jsx)
+            }
             // Descend into MDX JSX element bodies (e.g. `<Outro>## …`).
             // Everything below here is rendered by `jsx_render_child`, so
             // flip `in_jsx` on so the slugs land in `nested_slugs`. The
@@ -908,10 +948,10 @@ fn walk_collect_headings(
             // pop order will drift from this walk (debug_assert in
             // `mdx_to_jsx_module*` guards against that).
             MdastNode::MdxJsxFlowElement(j) => {
-                walk_collect_headings(&j.children, out, slugs, true);
+                walk_collect_headings(&j.children, out, slugs, footnotes, true);
             }
             MdastNode::MdxJsxTextElement(j) => {
-                walk_collect_headings(&j.children, out, slugs, true);
+                walk_collect_headings(&j.children, out, slugs, footnotes, true);
             }
             _ => {}
         }
@@ -1111,36 +1151,62 @@ fn collect_literal_jsx_anchor_attrs(
 ///   finding on #2248).
 /// - Every other MDX text expression / JSX element → contributes
 ///   nothing (opaque to TOCs)
+///
+/// This is the TOC `text`. The heading SLUG is taken from
+/// [`rendered_heading_text`] instead, so it equals the rendered `id`.
 fn mdast_inline_text(children: &[MdastNode]) -> String {
     let mut out = String::new();
     for c in children {
-        push_inline_text(c, &mut out);
+        push_inline_text(c, &mut out, None);
     }
     out
 }
 
-fn push_inline_text(node: &MdastNode, out: &mut String) {
+/// The text a heading's inline children render to, as
+/// [`extract_text`](crate::plugins::util::hast_text::extract_text) reads it
+/// back from hast — the input `HeadingLinksPlugin` slugifies (zfb#5125).
+/// It differs from [`mdast_inline_text`] where the rendered DOM differs from
+/// the TOC text: an image contributes nothing (`<img>` has no text node), a
+/// hard break nothing (`<br>`), and a footnote reference its rendered number.
+fn rendered_heading_text(
+    children: &[MdastNode],
+    footnotes: &mut LazyFootnoteNumbers<'_>,
+) -> String {
+    let mut out = String::new();
+    for c in children {
+        push_inline_text(c, &mut out, Some(footnotes));
+    }
+    out
+}
+
+/// `rendered` is `Some` for [`rendered_heading_text`]'s DOM projection and
+/// `None` for the TOC text.
+fn push_inline_text(
+    node: &MdastNode,
+    out: &mut String,
+    mut rendered: Option<&mut LazyFootnoteNumbers<'_>>,
+) {
     match node {
         MdastNode::Text(t) => out.push_str(&t.value),
         MdastNode::InlineCode(c) => out.push_str(&c.value),
         MdastNode::Emphasis(e) => {
             for c in &e.children {
-                push_inline_text(c, out);
+                push_inline_text(c, out, rendered.as_deref_mut());
             }
         }
         MdastNode::Strong(s) => {
             for c in &s.children {
-                push_inline_text(c, out);
+                push_inline_text(c, out, rendered.as_deref_mut());
             }
         }
         MdastNode::Delete(d) => {
             for c in &d.children {
-                push_inline_text(c, out);
+                push_inline_text(c, out, rendered.as_deref_mut());
             }
         }
         MdastNode::Link(l) => {
             for c in &l.children {
-                push_inline_text(c, out);
+                push_inline_text(c, out, rendered.as_deref_mut());
             }
         }
         // A synthesized `<a>` `MdxJsxTextElement` (zfb#2249,
@@ -1155,7 +1221,13 @@ fn push_inline_text(node: &MdastNode, out: &mut String) {
         // synthesizes, not a general "JSX now contributes text" rule.
         MdastNode::MdxJsxTextElement(j) if j.name.as_deref() == Some("a") => {
             for c in &j.children {
-                push_inline_text(c, out);
+                push_inline_text(c, out, rendered.as_deref_mut());
+            }
+        }
+        MdastNode::Image(_) | MdastNode::Break(_) if rendered.is_some() => {}
+        MdastNode::FootnoteReference(r) => {
+            if let Some(number) = rendered.and_then(|f| f.number(&r.identifier)) {
+                out.push_str(&number.to_string());
             }
         }
         MdastNode::Image(i) => out.push_str(&i.alt),
@@ -1170,7 +1242,9 @@ fn push_inline_text(node: &MdastNode, out: &mut String) {
         MdastNode::InlineMath(m) => out.push_str(&m.value),
         // An `<img>`-shaped JSX element mirrors `Image`'s alt-text
         // contribution — see the fn doc.
-        MdastNode::MdxJsxTextElement(j) if j.name.as_deref() == Some("img") => {
+        MdastNode::MdxJsxTextElement(j)
+            if j.name.as_deref() == Some("img") && rendered.is_none() =>
+        {
             if let Some(alt) = jsx_literal_attr(&j.attributes, "alt") {
                 out.push_str(alt);
             }
