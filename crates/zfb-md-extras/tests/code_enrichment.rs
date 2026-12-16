@@ -311,3 +311,88 @@ fn both_disabled_is_noop() {
     // No feature at all: same expectation.
     let _ = html_nofeature;
 }
+
+// ── Diff markers keep the line text intact (zfb#5126) ────────────────────────
+
+/// The `textContent` of the rendered `<code>`: every tag removed, the
+/// entities the highlighter emits decoded.
+fn code_text_content(html: &str) -> String {
+    let start = html.find("<code").expect("code element");
+    let end = html.rfind("</code>").expect("code close");
+    let mut out = String::new();
+    let mut in_tag = false;
+    for ch in html[start..end].chars() {
+        match ch {
+            '<' => in_tag = true,
+            '>' => in_tag = false,
+            c if !in_tag => out.push(c),
+            _ => {}
+        }
+    }
+    out.replace("&quot;", "\"")
+        .replace("&#39;", "'")
+        .replace("&lt;", "<")
+        .replace("&gt;", ">")
+        .replace("&amp;", "&")
+}
+
+fn run_all_on(input: &str) -> String {
+    let mut p = pipeline_all_on();
+    serialize(&p.run(input).expect("pipeline failed"))
+}
+
+/// A marked line keeps its line break, so the lines do not run together in
+/// the copied text (`textContent`) of the block.
+#[test]
+fn diff_marked_lines_keep_their_newline() {
+    let html = run_all_on(
+        "```js\nconst old = 1; // [!code --]\nconst new_val = 2; // [!code ++]\nconst same = 3;\n```\n",
+    );
+    assert!(html.contains(r#"data-line-diff="removed""#), "{html}");
+    assert!(html.contains(r#"data-line-diff="added""#), "{html}");
+    let text = code_text_content(&html);
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    assert_eq!(
+        lines,
+        ["const old = 1;", "const new_val = 2;", "const same = 3;"],
+        "textContent: {text:?}"
+    );
+}
+
+#[test]
+fn diff_marked_lines_keep_their_newline_for_hash_comments() {
+    let html = run_all_on("```py\nx = 1  # [!code ++]\ny = 2\n```\n");
+    assert!(html.contains(r#"data-line-diff="added""#), "{html}");
+    let text = code_text_content(&html);
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    assert_eq!(lines, ["x = 1", "y = 2"], "textContent: {text:?}");
+}
+
+/// A marker inside a string literal is code, not an annotation: the line is
+/// not marked and its text is untouched.
+#[test]
+fn marker_inside_string_literal_is_not_a_diff_marker() {
+    let html = run_all_on("```js\nconst s = \"// [!code ++]\";\nconst t = 2;\n```\n");
+    assert!(!html.contains("data-line-diff"), "{html}");
+    let text = code_text_content(&html);
+    assert_eq!(
+        text.lines().collect::<Vec<_>>(),
+        ["const s = \"// [!code ++]\";", "const t = 2;"],
+        "textContent: {text:?}"
+    );
+}
+
+/// A string literal holding the marker AND a real trailing marker: the
+/// line is marked, and only the trailing annotation is removed.
+#[test]
+fn trailing_marker_after_string_literal_strips_only_the_trailing_one() {
+    let html = run_all_on("```js\nconst s = \"// [!code ++]\"; // [!code ++]\nconst t = 2;\n```\n");
+    assert!(html.contains(r#"data-line-diff="added""#), "{html}");
+    let text = code_text_content(&html);
+    let lines: Vec<&str> = text.lines().map(str::trim_end).collect();
+    assert_eq!(
+        lines,
+        ["const s = \"// [!code ++]\";", "const t = 2;"],
+        "textContent: {text:?}"
+    );
+}
