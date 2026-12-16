@@ -201,7 +201,7 @@ Only `radii` and `shadows` accept `default`. It supplies `rounded` and `shadow` 
 
 When two interpretations are valid, the result depends on the utility family.
 
-- `w-card` checks `sizes.card` before `spacing.card`. `p-card` still uses spacing.
+- `spacing` and `sizes` share one name space on sizing roots, so a name may appear in only one of them. Defining both `spacing.card` and `sizes.card` fails validation with ZW007. `w-card` uses whichever of the two defines `card`; `p-card` uses only spacing.
 - `text-body` chooses `colors.body` over `fontSizes.body`. `font-brand` chooses `fontFamilies.brand` over `fontWeights.brand`. ZW018 identifies the ignored token.
 - With `colors.cover`, `bg-cover` applies both `background-size: cover` and `background-color: var(--zw-color-cover)`. ZW017 reports both. `hover:bg-cover` retains both declarations, while `bg-cover/50` only colors the background.
 

@@ -39,9 +39,10 @@ zfb new <name> [--template <template>]
 
 ### Templates
 
-zfb ships two templates, both baked into the binary at compile time from `crates/zfb/templates/`:
+zfb ships three templates, all baked into the binary at compile time from `crates/zfb/templates/`:
 
 - `basic-blog` (default) — full-featured blog scaffold with `package.json`; `zfb new` runs `pnpm install` for it automatically when pnpm is on `PATH`.
+- `cloudflare` — Cloudflare Worker scaffold with `cloudflare.config.ts`, the `@takazudo/zfb-adapter-cloudflare` adapter and a request-time route; `zfb new` runs `pnpm install` for it like `basic-blog`. See [SSR and Cloudflare bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 - `node-free` — ships no `package.json` and skips the post-scaffold `pnpm install` step entirely, for projects run with no Node/pnpm on `PATH`. See [Markdown and HTML Pages](../build-with-zfb/pages-routes/md-html-pages.mdx) for the `.md`/`.html` page-authoring surface, and [Install without Node](../getting-started/installation.mdx) for installing the `zfb` binary itself without Node.
 
 ### Example
@@ -49,6 +50,7 @@ zfb ships two templates, both baked into the binary at compile time from `crates
 ```sh
 zfb new my-site
 zfb new my-site --template basic-blog
+zfb new my-site --template cloudflare
 zfb new my-site --template node-free
 ```
 
