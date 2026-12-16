@@ -235,6 +235,77 @@ describe("structural regions", () => {
     expect(diagnostics.some((item) => item.actual.includes("factory failed"))).toBe(true);
     handle.dispose();
   });
+  // A failed activation must not leave a dead branch or item behind: the region
+  // drops it, reports the error, and the next update renders it afresh (#5134).
+  it("drops a Show branch whose activation throws and recovers on the next toggle", async () => {
+    const when = signal(false);
+    let failing = true;
+    let started = 0;
+    function Demo() {
+      return Show({
+        when,
+        fallback: () => h("i", null, "F"),
+        children: () => {
+          getScope().onActivate(() => {
+            if (failing) throw new Error("activation failed");
+            started++;
+          });
+          return h("b", null, "B");
+        },
+      });
+    }
+    const root = server(h(Demo, null));
+    const handle = hydrate(h(Demo, null), root, options())!;
+    when.value = true;
+    await flush();
+    expect(root.querySelector("b")).toBeNull();
+    expect(root.querySelector("i")).toBeNull();
+    expect(diagnostics.some((item) => item.code === "ZR_ACTIVATION_ERROR")).toBe(true);
+    failing = false;
+    when.value = false;
+    await flush();
+    expect(root.querySelector("i")?.textContent).toBe("F");
+    when.value = true;
+    await flush();
+    expect(root.querySelector("b")?.textContent).toBe("B");
+    expect(root.querySelector("i")).toBeNull();
+    expect(started).toBe(1);
+    handle.dispose();
+  });
+  it("drops a For item whose activation throws and recreates it when re-added", async () => {
+    const each = signal(["a"]);
+    let failing = true;
+    const started: string[] = [];
+    function Demo() {
+      return For({
+        each,
+        by: (item) => item,
+        children: (item) => {
+          getScope().onActivate(() => {
+            if (item.value === "b" && failing) throw new Error("activation failed");
+            started.push(item.value);
+          });
+          return h("b", null, item.value);
+        },
+      });
+    }
+    const root = server(h(Demo, null));
+    const handle = hydrate(h(Demo, null), root, options())!;
+    const text = () => [...root.querySelectorAll("b")].map((node) => node.textContent);
+    each.value = ["a", "b", "c"];
+    await flush();
+    expect(text()).toEqual(["a", "c"]);
+    expect(diagnostics.some((item) => item.code === "ZR_ACTIVATION_ERROR")).toBe(true);
+    failing = false;
+    each.value = ["a", "c"];
+    await flush();
+    expect(text()).toEqual(["a", "c"]);
+    each.value = ["a", "b", "c"];
+    await flush();
+    expect(text()).toEqual(["a", "b", "c"]);
+    expect(started).toEqual(["a", "c", "b"]);
+    handle.dispose();
+  });
   it("fails closed when server and client list lengths differ", () => {
     const each = signal(["a", "b"]);
     function Demo() {
