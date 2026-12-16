@@ -124,7 +124,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 
 | フラグ | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。 |
+| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。ビルドは最初にこのディレクトリを空にするため、プロジェクトルートやその祖先は指定できず、`pages/`、`publicDir`、コレクションのパス、`.git` と同じディレクトリ、それらを含むディレクトリ、それらの内側のディレクトリも指定できません。指定した場合、zfb はエラーで終了します。 |
 | `--minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを有効にします。`minifyHtml: false` または設定の省略より優先されます。 |
 | `--no-minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを無効にします。config や preset の `minifyHtml: true` より優先されます。 |
 | `--strict-broken` | boolean flag | config/default | マークダウンのリンク検証が壊れたリンクを見つけたとき、このビルドを失敗させます（非ゼロ終了）。`strictBrokenLinks: false` または設定の省略より優先されます。`linkValidation` の設定がまったくないプロジェクトでは、何もしないのではなく、デフォルト設定でリンク検証を強制的に有効化します。 |
@@ -157,7 +157,7 @@ MDX コンテンツブリッジとプレーン CSS import のゲートもデフ�
 
 ```sh
 zfb build
-zfb build --outdir public
+zfb build --outdir build
 zfb build --minify-html
 zfb build --no-minify-html
 zfb build --strict-broken
@@ -393,7 +393,7 @@ zfb に送られた SIGKILL は捕捉できないため、その場合 zfb は�
 ```sh
 zfb build && zfb preview
 zfb preview --port 8080
-zfb preview --host --outdir public
+zfb preview --host --outdir build
 ```
 
 ## `zfb check`

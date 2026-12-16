@@ -141,8 +141,8 @@ struct CloudflareBuildStage {
 
 #[cfg(feature = "direct-v8")]
 impl CloudflareBuildStage {
-    fn new(root: &Path, destination: PathBuf) -> Result<Self> {
-        validate_outdir_safety(root, &destination)?;
+    fn new(root: &Path, destination: PathBuf, protected: &[PathBuf]) -> Result<Self> {
+        validate_outdir_safety(root, &destination, protected)?;
         if std::fs::symlink_metadata(&destination).is_ok_and(|meta| meta.is_symlink()) {
             anyhow::bail!(
                 "Cloudflare build output directory must not be a symlink: {}",
@@ -300,7 +300,11 @@ async fn run_inner(
     let stage = if config.adapter.as_deref() == Some("@takazudo/zfb-adapter-cloudflare")
         && project_root.join("cloudflare.config.ts").is_file()
     {
-        Some(CloudflareBuildStage::new(&project_root, outdir.clone())?)
+        Some(CloudflareBuildStage::new(
+            &project_root,
+            outdir.clone(),
+            &crate::commands::resolve::protected_source_dirs(&project_root, &config),
+        )?)
     } else {
         None
     };
@@ -372,7 +376,12 @@ async fn run_inner(
 
         // #805 — wipe outdir before preBuild so plugin-emitted files (emitted
         // after this point) always land in a clean directory.
-        validate_outdir_safety(&project_root, &outdir).context("outdir safety check failed")?;
+        validate_outdir_safety(
+            &project_root,
+            &outdir,
+            &crate::commands::resolve::protected_source_dirs(&project_root, &config),
+        )
+        .context("outdir safety check failed")?;
         wipe_outdir_contents(&outdir)
             .with_context(|| format!("failed to wipe outdir {}", outdir.display()))?;
 

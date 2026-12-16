@@ -124,7 +124,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--outdir` | path | config / `dist` | Output directory for the production build. Overrides config `outDir`; when both are absent, uses `dist`. |
+| `--outdir` | path | config / `dist` | Output directory for the production build. Overrides config `outDir`; when both are absent, uses `dist`. The build empties this directory first, so it must not be the project root or one of its ancestors, and must not be, contain or sit inside `pages/`, `publicDir`, a collection path or `.git`; zfb exits with an error instead. |
 | `--minify-html` | boolean flag | config/default | Enable production HTML minification for this build. Overrides `minifyHtml: false` or an omitted config value. |
 | `--no-minify-html` | boolean flag | config/default | Disable production HTML minification for this build. Overrides `minifyHtml: true` from config or presets. |
 | `--strict-broken` | boolean flag | config/default | Fail this build (non-zero exit) when markdown link validation finds a broken link. Overrides `strictBrokenLinks: false` or an omitted config value. On a project with no `linkValidation` config at all, it force-enables link validation with its defaults rather than doing nothing. |
@@ -157,7 +157,7 @@ Render-artifact export is likewise off by default. `--emit-render-artifacts` and
 
 ```sh
 zfb build
-zfb build --outdir public
+zfb build --outdir build
 zfb build --minify-html
 zfb build --no-minify-html
 zfb build --strict-broken
@@ -391,7 +391,7 @@ Output-directory precedence is likewise CLI `--outdir` → config `outDir` → b
 ```sh
 zfb build && zfb preview
 zfb preview --port 8080
-zfb preview --host --outdir public
+zfb preview --host --outdir build
 ```
 
 ## `zfb check`
