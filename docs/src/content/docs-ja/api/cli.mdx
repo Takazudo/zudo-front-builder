@@ -39,9 +39,10 @@ zfb new <name> [--template <template>]
 
 ### テンプレート
 
-zfb は 2 つのテンプレートを同梱しており、どちらもコンパイル時に `crates/zfb/templates/` からバイナリに焼き込まれています。
+zfb は 3 つのテンプレートを同梱しており、いずれもコンパイル時に `crates/zfb/templates/` からバイナリに焼き込まれています。
 
 - `basic-blog`（デフォルト）— `package.json` を備えたフル機能のブログスキャフォールド。pnpm が `PATH` にある場合、`zfb new` は自動的に `pnpm install` を実行します。
+- `cloudflare` — `cloudflare.config.ts`、`@takazudo/zfb-adapter-cloudflare` アダプタ、リクエスト時に描画するルートを備えた Cloudflare Worker 用スキャフォールド。`basic-blog` と同様に `zfb new` が `pnpm install` を実行します。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
 - `node-free` — `package.json` を同梱せず、スキャフォールド後の `pnpm install` ステップも完全にスキップします。`PATH` に Node / pnpm がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
 
 ### 例
@@ -49,6 +50,7 @@ zfb は 2 つのテンプレートを同梱しており、どちらもコンパ�
 ```sh
 zfb new my-site
 zfb new my-site --template basic-blog
+zfb new my-site --template cloudflare
 zfb new my-site --template node-free
 ```
 

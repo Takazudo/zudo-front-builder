@@ -576,10 +576,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       process.exit(0);
     }
   }
-  const { results, pendingResults, failed } = await retireNextDistTag({
-    dryRun,
-    packages: policyForRelease(process.env.ZFB_RELEASE_SOURCE_COMMIT).names,
-  });
+  let packages;
+  try {
+    packages = policyForRelease(process.env.ZFB_RELEASE_SOURCE_COMMIT).names;
+  } catch (error) {
+    // Always 0 (see the header): a policy load failure (gh error, bad
+    // ZFB_RELEASE_SOURCE_COMMIT) skips the sweep instead of reddening the release (#5140).
+    console.log(
+      `::warning title=npm dist-tag sweep skipped::Could not load the source publication policy (${error.message}); no 'next' or '${HOLDING_DIST_TAG}' dist-tag was touched. The sweep self-heals on the next release.`,
+    );
+    process.exit(0);
+  }
+  const { results, pendingResults, failed } = await retireNextDistTag({ dryRun, packages });
   console.log(formatSweepSummary({ results, pendingResults, failed, dryRun }));
   // Always 0: a leftover dist-tag must never redden an otherwise good release.
   // Failures are surfaced as ::warning:: (auth: ::error::) annotations above.
