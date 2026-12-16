@@ -1286,6 +1286,47 @@ impl Pipeline {
             .to_vec()
     }
 
+    /// Move every diagnostic buffered at index `from` onward that is
+    /// located in `path` down by the frontmatter's line count (zfb#5123).
+    ///
+    /// The emit path parses only the body left after frontmatter removal,
+    /// so plugin positions are body-relative. `offset` is called at most
+    /// once, and only when such a diagnostic carries a line — computing it
+    /// reads the source file.
+    pub(crate) fn offset_markdown_diagnostic_lines_since(
+        &mut self,
+        from: usize,
+        path: &std::path::Path,
+        offset: impl FnOnce() -> u32,
+    ) {
+        let located = |d: &MarkdownDiagnostic| match d {
+            MarkdownDiagnostic::BrokenLink { location, .. }
+            | MarkdownDiagnostic::Generic { location, .. } => location
+                .as_ref()
+                .is_some_and(|l| l.line.is_some() && l.path.as_deref() == Some(path)),
+        };
+        let Some(tail) = self.markdown_diagnostics.get_mut(from..) else {
+            return;
+        };
+        if !tail.iter().any(located) {
+            return;
+        }
+        let offset = offset();
+        if offset == 0 {
+            return;
+        }
+        for d in tail.iter_mut() {
+            if !located(d) {
+                continue;
+            }
+            let (MarkdownDiagnostic::BrokenLink { location, .. }
+            | MarkdownDiagnostic::Generic { location, .. }) = d;
+            if let Some(line) = location.as_mut().and_then(|l| l.line.as_mut()) {
+                *line = line.saturating_add(offset);
+            }
+        }
+    }
+
     /// Append diagnostics collected by the JSX-emit path's per-file
     /// context sink (zfb#944). Internal — the emit path flushes its
     /// `CollectingSink` here after the visitor chains run.

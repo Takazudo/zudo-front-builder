@@ -163,7 +163,70 @@ pub fn mdx_to_jsx_module_with_pipeline(
     opts: MdxJsxOptions,
     pipeline: &mut Pipeline,
 ) -> Result<String, PipelineError> {
-    mdx_to_jsx_module_inner(input, opts, Some(pipeline)).map(|(source, _)| source)
+    let diagnostics_before = pipeline.markdown_diagnostics_len();
+    let source_path = opts.source_path.clone();
+    let result = mdx_to_jsx_module_inner(input, opts, Some(pipeline)).map(|(source, _)| source);
+    if let Some(path) = source_path {
+        offset_diagnostics_to_file_lines(pipeline, diagnostics_before, &path, input);
+    }
+    result
+}
+
+/// Lines the frontmatter occupies above `body` in the file at `path`
+/// (zfb#5123): every compile site strips the frontmatter and parses only
+/// the body, so markdown-rs positions start at the body's first line.
+/// Read from disk — the same approach as `astro_client_attribute_warnings`
+/// — so the body-keyed compile cache stays offset-free. `0` when the file
+/// cannot be read or does not end with `body` (a synthesized source).
+fn body_line_offset(path: &Path, body: &str) -> u32 {
+    let Ok(source) = std::fs::read_to_string(path) else {
+        return 0;
+    };
+    source
+        .strip_suffix(body)
+        .and_then(|prefix| u32::try_from(prefix.matches('\n').count()).ok())
+        .unwrap_or(0)
+}
+
+/// Report this compile's diagnostics located in `path` at file lines.
+fn offset_diagnostics_to_file_lines(pipeline: &mut Pipeline, from: usize, path: &Path, body: &str) {
+    pipeline.offset_markdown_diagnostic_lines_since(from, path, || body_line_offset(path, body));
+}
+
+/// Move a markdown-rs parse message to file lines (zfb#5123): its place,
+/// and the `(line:column)` points markdown-rs embeds in the reason text.
+fn offset_parse_message(message: &mut markdown::message::Message, offset: u32) {
+    let offset = offset as usize;
+    match message.place.as_deref_mut() {
+        Some(markdown::message::Place::Position(p)) => {
+            p.start.line += offset;
+            p.end.line += offset;
+        }
+        Some(markdown::message::Place::Point(p)) => p.line += offset,
+        None => {}
+    }
+    let mut out = String::with_capacity(message.reason.len());
+    let mut rest = message.reason.as_str();
+    while let Some(open) = rest.find('(') {
+        out.push_str(&rest[..=open]);
+        rest = &rest[open + 1..];
+        let digits = rest.bytes().take_while(u8::is_ascii_digit).count();
+        let is_point = digits > 0
+            && rest[digits..].starts_with(':')
+            && rest[digits + 1..]
+                .bytes()
+                .take_while(u8::is_ascii_digit)
+                .count()
+                > 0;
+        if is_point {
+            if let Ok(line) = rest[..digits].parse::<usize>() {
+                out.push_str(&(line + offset).to_string());
+                rest = &rest[digits..];
+            }
+        }
+    }
+    out.push_str(rest);
+    message.reason = out;
 }
 
 /// Internal core for [`mdx_to_jsx_module`] that optionally runs the
@@ -245,7 +308,13 @@ fn mdx_to_jsx_module_inner(
         })),
         ..markdown::ParseOptions::default()
     };
-    let mut root = markdown::to_mdast(input, &parse_options).map_err(|m| {
+    let mut root = markdown::to_mdast(input, &parse_options).map_err(|mut m| {
+        if let Some(path) = opts.source_path.as_deref() {
+            let offset = body_line_offset(path, input);
+            if offset > 0 {
+                offset_parse_message(&mut m, offset);
+            }
+        }
         // markdown-rs's Display already emits "line:col-line:col: reason".
         PipelineError::Parse(format!("{}: {m}", opts.filename))
     })?;
@@ -4124,10 +4193,14 @@ pub fn compile_mdx_to_jsx_module_cached_with_deps(
                 // `take_file_headings()`) see them despite the plugins
                 // never running on this hit.
                 if let Some(p) = pipeline.as_deref_mut() {
+                    let replay_from = p.markdown_diagnostics_len();
                     p.replay_broken_links(hit.broken_links);
                     p.replay_markdown_diagnostics(hit.markdown_diagnostics);
                     p.replay_cross_file_link_candidates(hit.cross_file_links);
                     p.replay_file_headings(hit.file_headings);
+                    // Cached diagnostics are stored body-relative; this
+                    // file's frontmatter may differ from the one compiled.
+                    offset_diagnostics_to_file_lines(p, replay_from, file_path, input);
                     p.extend_markdown_diagnostics(astro_client_attribute_warnings(
                         input, file_path,
                     ));
@@ -4266,6 +4339,8 @@ pub fn compile_mdx_to_jsx_module_cached_with_deps(
     }
 
     if let Some(p) = pipeline {
+        // After the cache store above, which keeps diagnostics body-relative.
+        offset_diagnostics_to_file_lines(p, markdown_diagnostics_before, file_path, input);
         // Keep these source-dependent locations out of the body-keyed cache:
         // two documents can have the same body but different frontmatter.
         p.extend_markdown_diagnostics(astro_client_attribute_warnings(input, file_path));
