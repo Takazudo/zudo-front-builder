@@ -354,3 +354,61 @@ fn sizing_and_underline_offset_validate_against_their_own_properties() {
         "arbitrary value must be a nonnegative length"
     );
 }
+
+// #5136: a negated zero angle must keep its unit; `rotate: 0` is not a valid `<angle>`.
+#[test]
+fn negated_zero_rotation_keeps_its_angle_unit() {
+    for (text, value) in [
+        ("rotate-0", "0deg"),
+        ("-rotate-0", "0deg"),
+        ("-rotate-[0deg]", "0deg"),
+        ("-rotate-[0turn]", "0turn"),
+        ("-rotate-45", "-45deg"),
+    ] {
+        assert_rule(text, "v1.rotate", "rotate", value, ValueStatus::Verified);
+    }
+    let length = rule("-m-0");
+    assert!(
+        length
+            .declarations
+            .iter()
+            .all(|declaration| declaration.value == "0"),
+        "{length:?}"
+    );
+}
+
+// #5137: `none` is only valid alone in transition-property, and transform-origin has
+// no four-value or keyword-offset form; neither may be reported as verified.
+#[test]
+fn invalid_transition_lists_and_transform_origins_are_rejected() {
+    for text in [
+        "transition-[none,opacity]",
+        "transition-[opacity,none]",
+        "origin-[left_10px_top_5px]",
+        "origin-[left_10px_top]",
+        "origin-[10px_left]",
+        "origin-[left_top_50%]",
+        "origin-[left_top_5px_1px]",
+    ] {
+        let (code, _) = failure(text);
+        assert_eq!(code, DiagnosticCode::Zw005, "{text}");
+    }
+    for (text, property, value) in [
+        ("transition-[none]", "transition-property", "none"),
+        (
+            "transition-[opacity,transform]",
+            "transition-property",
+            "opacity,transform",
+        ),
+        ("origin-[left_top]", "transform-origin", "left top"),
+        ("origin-[top_left]", "transform-origin", "top left"),
+        ("origin-[left_10px]", "transform-origin", "left 10px"),
+        ("origin-[left_top_5px]", "transform-origin", "left top 5px"),
+        ("origin-[33%]", "transform-origin", "33%"),
+    ] {
+        let rule = rule(text);
+        assert_eq!(rule.value_status, ValueStatus::Verified, "{text}");
+        assert_eq!(rule.declarations[0].property, property, "{text}");
+        assert_eq!(rule.declarations[0].value, value, "{text}");
+    }
+}
