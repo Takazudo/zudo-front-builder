@@ -651,7 +651,7 @@ export type ZfbConfig = {
    *
    * - **`true` (default):** files land at
    *   `<outDir>/<base-segment>/<rel>`, matching the base-prefixed URLs
-   *   that `withBase()` emits in the rendered HTML. Use this for
+   *   the link rewriter writes into the rendered HTML. Use this for
    *   projects served directly at their configured sub-path.
    * - **`false`:** files land flat at `<outDir>/<rel>` regardless of
    *   `base`. Use this when the deploy pipeline relocates the entire

@@ -141,8 +141,8 @@ struct CloudflareBuildStage {
 
 #[cfg(feature = "direct-v8")]
 impl CloudflareBuildStage {
-    fn new(root: &Path, destination: PathBuf) -> Result<Self> {
-        validate_outdir_safety(root, &destination)?;
+    fn new(root: &Path, destination: PathBuf, protected: &[PathBuf]) -> Result<Self> {
+        validate_outdir_safety(root, &destination, protected)?;
         if std::fs::symlink_metadata(&destination).is_ok_and(|meta| meta.is_symlink()) {
             anyhow::bail!(
                 "Cloudflare build output directory must not be a symlink: {}",
@@ -300,7 +300,11 @@ async fn run_inner(
     let stage = if config.adapter.as_deref() == Some("@takazudo/zfb-adapter-cloudflare")
         && project_root.join("cloudflare.config.ts").is_file()
     {
-        Some(CloudflareBuildStage::new(&project_root, outdir.clone())?)
+        Some(CloudflareBuildStage::new(
+            &project_root,
+            outdir.clone(),
+            &crate::commands::resolve::protected_source_dirs(&project_root, &config),
+        )?)
     } else {
         None
     };
@@ -372,7 +376,12 @@ async fn run_inner(
 
         // #805 — wipe outdir before preBuild so plugin-emitted files (emitted
         // after this point) always land in a clean directory.
-        validate_outdir_safety(&project_root, &outdir).context("outdir safety check failed")?;
+        validate_outdir_safety(
+            &project_root,
+            &outdir,
+            &crate::commands::resolve::protected_source_dirs(&project_root, &config),
+        )
+        .context("outdir safety check failed")?;
         wipe_outdir_contents(&outdir)
             .with_context(|| format!("failed to wipe outdir {}", outdir.display()))?;
 
@@ -7379,6 +7388,10 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // route produces no pages and would silently 404 at serve time.
     let mut paths_cache = PathsCache::new();
     let expansion = expand_dynamic_routes(&ssg_deferred, project_root, &mut paths_cache)?;
+    // #5118 — a literal `paths()` the resolver rejected (missing param,
+    // duplicate URL, …) is final: runtime evaluation would return the same
+    // value, so fail now instead of dropping the route with a warning.
+    bail_on_invalid_paths(&expansion.invalid)?;
     static_routes.extend(expansion.resolved);
     let still_deferred = expansion.deferred;
 
@@ -7714,6 +7727,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     let (runtime_expansion, backend, _worker_handle) = runner
         .eval_deferred_paths(&still_deferred, &bundler_out, &mut paths_cache)
         .context("runtime paths() evaluation step failed")?;
+    bail_on_invalid_paths(&runtime_expansion.invalid)?;
     static_routes.extend(runtime_expansion.resolved);
     warn_deferred_dynamic(&runtime_expansion.deferred);
 
@@ -8363,6 +8377,28 @@ pub(crate) fn is_html_output_path(path: &Path) -> bool {
     path.extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("html") || ext.eq_ignore_ascii_case("htm"))
+}
+
+/// Fail the build when any dynamic route's `paths()` value was resolved and
+/// rejected (#5118). `dynamic-routes.mdx` documents a missing param as a
+/// build error; previously it was a ZB023 warning and the route vanished.
+fn bail_on_invalid_paths(routes: &[DeferredDynamicRoute]) -> Result<()> {
+    if routes.is_empty() {
+        return Ok(());
+    }
+    let mut msg = format!(
+        "invalid paths() result for {} dynamic route(s):\n",
+        routes.len()
+    );
+    for r in routes {
+        msg.push_str(&format!(
+            "  {} ({}): {}\n",
+            r.template,
+            r.source_path.display(),
+            r.reason
+        ));
+    }
+    anyhow::bail!(msg.trim_end().to_string())
 }
 
 fn warn_deferred_dynamic(routes: &[DeferredDynamicRoute]) {

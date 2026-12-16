@@ -15,13 +15,15 @@
 //! page that renders correctly in `zfb build` also renders correctly
 //! in `zfb dev` — no drift between modes.
 //!
-//! ## Scope (deliberately narrow)
+//! ## Scope
 //!
-//! Rewrite **only** `href` on `<a>` and `action` on `<form>`. Other
-//! navigation-shaped attributes (`<area href>`, `<form formaction>`,
-//! `<base href>`, `<link rel="alternate">`, …) are out of scope —
-//! that mirrors the asset URL rewrite that handles only `<link>` /
-//! `<script>`. Adding more later is cheap.
+//! Rewritten attributes: `href` on `<a>`, `<area>` and `<link>`,
+//! `action` on `<form>`, `src` on any element (`<img>`, `<script>`,
+//! `<source>`, `<video>`, `<iframe>`, …), `srcset` (every candidate URL),
+//! `poster` on `<video>` and `data` on `<object>` (#5119). Only `<a>` and
+//! `<area>` hrefs take the trailing-slash policy; every other attribute is
+//! a resource or endpoint URL and is prefixed verbatim. `<base href>` and
+//! `<form formaction>` stay out of scope.
 //!
 //! ## Skip rules — see [`compute_prefixed`]
 //!
@@ -36,8 +38,8 @@ use std::borrow::Cow;
 use lol_html::html_content::Element;
 use lol_html::{ElementContentHandlers, LocalHandlerTypes, RewriteStrSettings, Selector};
 
-/// Rewrite root-absolute `<a href>` / `<form action>` in `html` by
-/// prepending `prefix`. Pure function — no I/O.
+/// Rewrite root-absolute navigation and resource URLs in `html` (see the
+/// module docs' Scope) by prepending `prefix`. Pure function — no I/O.
 ///
 /// `prefix` MUST be the canonical form: empty (no rewrite), or a path
 /// with no trailing slash (`/foo`). Callers that compute the prefix
@@ -57,9 +59,9 @@ use lol_html::{ElementContentHandlers, LocalHandlerTypes, RewriteStrSettings, Se
 /// `/x?y=1` becomes `/foo/x/?y=1`. See [`compute_prefixed`] /
 /// [`compute_prefixed_with_trailing_slash`] for the full rule set.
 ///
-/// `add_trailing_slash` does NOT affect `<form action>` rewriting —
-/// form endpoints stay verbatim because they are POST/GET targets, not
-/// canonical page URLs.
+/// `add_trailing_slash` affects only `<a>` / `<area>` hrefs — form
+/// endpoints and resource URLs (`src`, `srcset`, `<link href>`, …) are not
+/// canonical page URLs and never gain a trailing slash.
 ///
 /// Absolute-URL prefixes (`https://cdn.example.com`) are accepted but
 /// callers should prefer to skip the rewrite — user navigation
@@ -69,62 +71,100 @@ pub fn rewrite_links_in_html(
     prefix: &str,
     add_trailing_slash: bool,
 ) -> Result<String, lol_html::errors::RewritingError> {
-    let a_selector: Selector = "a[href]".parse().expect("static selector is valid");
-    let form_selector: Selector = "form[action]".parse().expect("static selector is valid");
+    /// How one attribute's value is rewritten.
+    #[derive(Clone, Copy)]
+    enum Kind {
+        /// Page navigation: prefix plus the trailing-slash policy.
+        Navigation,
+        /// A single resource or endpoint URL: prefix only.
+        Url,
+        /// A `srcset` candidate list: prefix each candidate's URL.
+        SrcSet,
+    }
 
-    // Each handler is `FnMut + Send + Sync`; capture an owned `String`
-    // clone of the prefix so the closures don't borrow from the outer
-    // scope.
-    let prefix_for_a = prefix.to_string();
-    let prefix_for_form = prefix.to_string();
+    let targets: [(&str, &'static str, Kind); 8] = [
+        ("a[href]", "href", Kind::Navigation),
+        ("area[href]", "href", Kind::Navigation),
+        ("form[action]", "action", Kind::Url),
+        ("link[href]", "href", Kind::Url),
+        ("[src]", "src", Kind::Url),
+        ("[srcset]", "srcset", Kind::SrcSet),
+        ("video[poster]", "poster", Kind::Url),
+        ("object[data]", "data", Kind::Url),
+    ];
+
+    let handlers = targets
+        .into_iter()
+        .map(|(selector, attr, kind)| {
+            let selector: Selector = selector.parse().expect("static selector is valid");
+            // Each handler is `FnMut + Send + Sync`; capture an owned
+            // `String` clone of the prefix so the closures don't borrow from
+            // the outer scope.
+            let prefix = prefix.to_string();
+            (
+                Cow::Owned(selector),
+                ElementContentHandlers::default().element(move |el: &mut Element<'_, '_, _>| {
+                    if has_no_base_optout(el) {
+                        return Ok(());
+                    }
+                    let Some(value) = el.get_attribute(attr) else {
+                        return Ok(());
+                    };
+                    let rewritten = match kind {
+                        Kind::Navigation => compute_prefixed_with_trailing_slash(
+                            &value,
+                            &prefix,
+                            add_trailing_slash,
+                        ),
+                        Kind::Url => compute_prefixed(&value, &prefix),
+                        Kind::SrcSet => compute_prefixed_srcset(&value, &prefix),
+                    };
+                    if let Some(rewritten) = rewritten {
+                        el.set_attribute(attr, &rewritten)?;
+                    }
+                    Ok(())
+                }),
+            )
+        })
+        .collect();
 
     lol_html::rewrite_str(
         html,
         RewriteStrSettings {
-            element_content_handlers: vec![
-                (
-                    Cow::Owned(a_selector),
-                    ElementContentHandlers::default().element(
-                        move |el: &mut Element<'_, '_, _>| {
-                            if has_no_base_optout(el) {
-                                return Ok(());
-                            }
-                            if let Some(href) = el.get_attribute("href") {
-                                if let Some(rewritten) = compute_prefixed_with_trailing_slash(
-                                    &href,
-                                    &prefix_for_a,
-                                    add_trailing_slash,
-                                ) {
-                                    el.set_attribute("href", &rewritten)?;
-                                }
-                            }
-                            Ok(())
-                        },
-                    ),
-                ),
-                (
-                    Cow::Owned(form_selector),
-                    ElementContentHandlers::default().element(
-                        move |el: &mut Element<'_, '_, _>| {
-                            if has_no_base_optout(el) {
-                                return Ok(());
-                            }
-                            if let Some(action) = el.get_attribute("action") {
-                                // Form actions are POST/GET targets, not
-                                // page URLs — never append trailing slash.
-                                if let Some(rewritten) = compute_prefixed(&action, &prefix_for_form)
-                                {
-                                    el.set_attribute("action", &rewritten)?;
-                                }
-                            }
-                            Ok(())
-                        },
-                    ),
-                ),
-            ],
+            element_content_handlers: handlers,
             ..RewriteStrSettings::new()
         },
     )
+}
+
+/// Prefix every root-absolute candidate URL in a `srcset` value, keeping
+/// each candidate's descriptor and the list's separators. Returns `None`
+/// when nothing changes.
+///
+/// A value carrying a `data:` URL is left alone: its payload may contain
+/// commas, so splitting the list on `,` would corrupt it.
+pub fn compute_prefixed_srcset(value: &str, prefix: &str) -> Option<String> {
+    if value.contains("data:") {
+        return None;
+    }
+    let mut changed = false;
+    let candidates: Vec<String> = value
+        .split(',')
+        .map(|candidate| {
+            let leading = candidate.len() - candidate.trim_start().len();
+            let (head, rest) = candidate.split_at(leading);
+            let url_end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+            let (url, descriptor) = rest.split_at(url_end);
+            match compute_prefixed(url, prefix) {
+                Some(prefixed) => {
+                    changed = true;
+                    format!("{head}{prefixed}{descriptor}")
+                }
+                None => candidate.to_string(),
+            }
+        })
+        .collect();
+    changed.then(|| candidates.join(","))
 }
 
 /// Return the prefixed value, or `None` to leave the attribute alone.
@@ -708,5 +748,82 @@ mod tests {
             <a href="/foo/img/logo.png">i</a>"#;
         let out = rewrite_links_in_html(html, "/foo", true).unwrap();
         assert_eq!(out, html);
+    }
+
+    // --- resource attributes (#5119) -------------------------------------
+
+    /// Every root-absolute resource URL a page can carry is prefixed, so a
+    /// sub-path deploy does not 404 its images, icons, posters or embeds.
+    #[test]
+    fn rewrite_html_prefixes_resource_attributes() {
+        let cases: &[(&str, &str)] = &[
+            (r#"<img src="/img/a.png">"#, r#"<img src="/foo/img/a.png">"#),
+            (
+                r#"<img srcset="/img/a.png 1x, /img/a@2x.png 2x">"#,
+                r#"<img srcset="/foo/img/a.png 1x, /foo/img/a@2x.png 2x">"#,
+            ),
+            (
+                r#"<picture><source srcset="/img/a.webp" type="image/webp"></picture>"#,
+                r#"<picture><source srcset="/foo/img/a.webp" type="image/webp"></picture>"#,
+            ),
+            (
+                r#"<video poster="/img/p.jpg"><source src="/v/a.mp4"></video>"#,
+                r#"<video poster="/foo/img/p.jpg"><source src="/foo/v/a.mp4"></video>"#,
+            ),
+            (
+                r#"<link rel="icon" href="/favicon.svg">"#,
+                r#"<link rel="icon" href="/foo/favicon.svg">"#,
+            ),
+            (
+                r#"<map><area href="/docs/x" alt="x"></map>"#,
+                r#"<map><area href="/foo/docs/x" alt="x"></map>"#,
+            ),
+            (
+                r#"<object data="/doc.pdf"></object>"#,
+                r#"<object data="/foo/doc.pdf"></object>"#,
+            ),
+            (
+                r#"<script src="/js/app.js"></script>"#,
+                r#"<script src="/foo/js/app.js"></script>"#,
+            ),
+        ];
+        for (input, expected) in cases {
+            let out = rewrite_links_in_html(input, "/foo", false).unwrap();
+            assert_eq!(&out, expected, "input: {input}");
+            // Idempotent: a second pass is a no-op.
+            let again = rewrite_links_in_html(&out, "/foo", false).unwrap();
+            assert_eq!(again, out, "second pass changed: {out}");
+        }
+    }
+
+    /// Skip rules still hold for the resource attributes: external,
+    /// protocol-relative, relative, data: URLs and `data-no-base` opt-outs
+    /// pass through.
+    #[test]
+    fn rewrite_html_resource_attributes_keep_skip_rules() {
+        let untouched = [
+            r#"<img src="https://cdn.example.com/a.png">"#,
+            r#"<img src="//cdn.example.com/a.png">"#,
+            r#"<img src="img/a.png">"#,
+            r#"<img src="data:image/png;base64,AAAA">"#,
+            r#"<img src="/img/a.png" data-no-base>"#,
+            r#"<img srcset="data:image/png;base64,AA,BB 1x, /img/b.png 2x">"#,
+            r#"<link rel="icon" href="/foo/favicon.svg">"#,
+        ];
+        for input in untouched {
+            let out = rewrite_links_in_html(input, "/foo", false).unwrap();
+            assert_eq!(out, input, "must stay unchanged");
+        }
+    }
+
+    /// `<link href>` and resource URLs never gain the page trailing slash.
+    #[test]
+    fn rewrite_html_resource_attributes_never_add_trailing_slash() {
+        let html = r#"<link rel="canonical" href="/docs/x"><img src="/img/logo">"#;
+        let out = rewrite_links_in_html(html, "/foo", true).unwrap();
+        assert_eq!(
+            out,
+            r#"<link rel="canonical" href="/foo/docs/x"><img src="/foo/img/logo">"#
+        );
     }
 }

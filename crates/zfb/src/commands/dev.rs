@@ -11135,10 +11135,17 @@ fn build_dev_route_tables_inner(
         // successful `[]`. Publishing the table without its URLs would turn a
         // source error into "this URL was removed", so dev rejects the whole
         // candidate and keeps the last successful route table.
-        if !runtime_expansion.deferred.is_empty() {
-            let failures: Vec<String> = runtime_expansion
-                .deferred
+        // #5118 — a resolved-but-rejected `paths()` value (from either
+        // phase) is a failure too; it used to reach this point as deferred.
+        if !runtime_expansion.deferred.is_empty()
+            || !runtime_expansion.invalid.is_empty()
+            || !static_expansion.invalid.is_empty()
+        {
+            let failures: Vec<String> = static_expansion
+                .invalid
                 .iter()
+                .chain(&runtime_expansion.invalid)
+                .chain(&runtime_expansion.deferred)
                 .map(|d| format!("{}: {}", d.template, d.reason))
                 .collect();
             for failure in &failures {

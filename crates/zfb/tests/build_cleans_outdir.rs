@@ -21,6 +21,9 @@
 //!    filesystem.
 //! 6. **Output-directory precedence** — config-only `outDir` is honored and
 //!    an explicit CLI `--outdir` wins over it.
+//! 7. **Source-overlap rejection** — an outdir equal to, containing or inside
+//!    `pages/`, `publicDir`, a collection path or `.git` exits non-zero and
+//!    leaves the authored files in place (#5116).
 //!
 //! All tests drive the real `zfb` binary via `Command::new(zfb_binary!())` so
 //! the full async `pub async fn run()` path — including the new
@@ -477,4 +480,77 @@ fn outdir_as_ancestor_of_project_root_is_rejected() {
         canary.exists(),
         "canary-ancestor.txt must not be deleted when the safety check fires"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Test 7 — outdir overlapping an authored source directory is rejected (#5116)
+// ---------------------------------------------------------------------------
+
+/// Run `zfb build --outdir <outdir_arg>` against a fixture that also has a
+/// `public/` file and a `content/blog` collection, and assert the build exits
+/// non-zero and every authored file survives.
+fn assert_source_outdir_rejected(outdir_arg: &str) {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_minimal_fixture_with_config(
+        root,
+        r#"{ "collections": [{ "name": "blog", "path": "content/blog" }] }
+"#,
+    );
+    fs::create_dir_all(root.join("public")).unwrap();
+    fs::write(root.join("public/robots.txt"), b"User-agent: *\n").unwrap();
+    fs::create_dir_all(root.join("content/blog")).unwrap();
+    fs::write(
+        root.join("content/blog/hello.md"),
+        b"---\ntitle: Hello\n---\n\nbody\n",
+    )
+    .unwrap();
+
+    let out = run_zfb_build_with_outdir(root, outdir_arg);
+    assert!(
+        !out.status.success(),
+        "`zfb build --outdir {outdir_arg}` must exit non-zero; got success\n{}",
+        dump(&out)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("authored source directory"),
+        "expected a source-overlap rejection message in stderr; got:\n{stderr}"
+    );
+    for authored in [
+        "public/robots.txt",
+        "pages/index.tsx",
+        "content/blog/hello.md",
+    ] {
+        assert!(
+            root.join(authored).is_file(),
+            "{authored} must survive `zfb build --outdir {outdir_arg}`\n{}",
+            dump(&out)
+        );
+    }
+}
+
+#[test]
+fn outdir_equal_to_public_dir_is_rejected() {
+    assert_source_outdir_rejected("public");
+}
+
+#[test]
+fn outdir_equal_to_pages_dir_is_rejected() {
+    assert_source_outdir_rejected("pages");
+}
+
+#[test]
+fn outdir_equal_to_collection_dir_is_rejected() {
+    assert_source_outdir_rejected("content/blog");
+}
+
+#[test]
+fn outdir_containing_a_collection_dir_is_rejected() {
+    assert_source_outdir_rejected("content");
+}
+
+#[test]
+fn outdir_inside_public_dir_is_rejected() {
+    assert_source_outdir_rejected("public/build");
 }

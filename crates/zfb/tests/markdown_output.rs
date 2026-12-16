@@ -33,6 +33,28 @@ fn build_preserves_markdown_references_spacing_and_link_roots() {
     )
     .unwrap();
 
+    // #5119 — resource URLs written in a TSX page must follow `base` too.
+    fs::write(
+        pages.join("media.tsx"),
+        r#"export default function Media() {
+  return (
+    <html lang="en">
+      <head>
+        <title>media</title>
+        <link rel="icon" href="/favicon.svg" />
+      </head>
+      <body>
+        <img src="/img/a.png" srcset="/img/a.png 1x, /img/a@2x.png 2x" alt="a" />
+        <video poster="/img/poster.jpg"><source src="/v/clip.mp4" /></video>
+        <img src="/img/opt-out.png" data-no-base alt="b" />
+      </body>
+    </html>
+  );
+}
+"#,
+    )
+    .unwrap();
+
     for base in ["", "/prefix"] {
         let config = serde_json::json!({
             "base": base,
@@ -57,6 +79,25 @@ fn build_preserves_markdown_references_spacing_and_link_roots() {
             links.contains(&format!("href=\"{base}/section/target/\"")),
             "{links}"
         );
+        let media = read("media");
+        for expected in [
+            format!("href=\"{base}/favicon.svg\""),
+            format!("src=\"{base}/img/a.png\""),
+            format!("srcset=\"{base}/img/a.png 1x, {base}/img/a@2x.png 2x\""),
+            format!("poster=\"{base}/img/poster.jpg\""),
+            format!("src=\"{base}/v/clip.mp4\""),
+            "src=\"/img/opt-out.png\"".to_string(),
+        ] {
+            assert!(media.contains(&expected), "{expected} missing:\n{media}");
+        }
+        for route in ["refs", "mrefs"] {
+            let html = read(route);
+            assert_eq!(
+                html.matches(&format!("src=\"{base}/icon.png\"")).count(),
+                3,
+                "markdown images must carry the base prefix: {html}"
+            );
+        }
         if base.is_empty() {
             for route in ["refs", "mrefs"] {
                 let html = read(route);
