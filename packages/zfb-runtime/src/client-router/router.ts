@@ -90,6 +90,9 @@ type Navigation = {
   controller: AbortController;
   domCommitStarted: boolean;
   abortEventEmitted: boolean;
+  // The early write gave this navigation its own entry (pushed, or inherited
+  // from a superseded navigation) before its page was rendered (#5135).
+  ownsEarlyEntry: boolean;
 };
 type Transition = {
   // The view transitions object (API and simulation)
@@ -149,6 +152,11 @@ let originalLocation: URL;
 // address bar then names a page the live DOM is not, so URL equality must not be
 // taken as "already rendered" until a swap settles the location.
 let currentEntryUnrendered = false;
+// True while the current entry was pushed early by a navigation that a newer
+// one superseded before its DOM commit. The next router write replaces it, so
+// the superseded URL never stays behind as a Back stop (#5135). Any traversal
+// or committed write clears it.
+let strandedEarlyEntry = false;
 // The document the live DOM actually shows. Unlike `originalLocation`, only a
 // fresh page or a committed swap moves it: syncHistoryEntry(), raw History
 // writes and rejected/early URL writes name a URL, not a rendered document.
@@ -385,7 +393,9 @@ function runScripts() {
 type EarlyCommit = "none" | "committed" | "tolerated";
 
 type LocationWrite =
-  | { readonly status: "unchanged" | "committed" | "tolerated" }
+  // `ownsEntry`: the entry is this navigation's own (pushed, or a stranded early
+  // entry it replaced), not one that already belonged to a rendered page.
+  | { readonly status: "unchanged" | "committed" | "tolerated"; readonly ownsEntry?: boolean }
   // `replace`: a deliberate recovery load must replace the current entry
   // rather than add one. `error` is absent when no write was attempted
   // because a new entry cannot be pushed from inside a native View Transition.
@@ -415,7 +425,9 @@ const writeLocationEntry = (
   if (historyState !== undefined || early === "tolerated" || to.href === location.href) {
     return UNCHANGED;
   }
-  const replace = options.history === "replace" || early === "committed";
+  const inheritsStranded =
+    strandedEarlyEntry && options.history !== "replace" && early !== "committed";
+  const replace = options.history === "replace" || early === "committed" || strandedEarlyEntry;
   let result: HistoryWriteResult;
   if (replace) {
     // `history.state` can be null or a foreign shape (page entered without a
@@ -441,9 +453,9 @@ const writeLocationEntry = (
       onUnindexedEntry = false;
     }
   }
-  return result.outcome === "rejected"
-    ? { status: "rejected", replace, error: result.error }
-    : { status: result.outcome };
+  if (result.outcome === "rejected") return { status: "rejected", replace, error: result.error };
+  if (result.outcome === "committed") strandedEarlyEntry = false;
+  return { status: result.outcome, ownsEntry: !replace || inheritsStranded };
 };
 
 // Settle the page on its new location after the entry was written: re-point
@@ -609,7 +621,11 @@ export function syncHistoryEntry(url: string | URL, options: SyncHistoryEntryOpt
   // correct "from" URL. Skipping this is exactly what makes a raw pushState
   // desync the router (a same-page Back would miss the traverse fast path).
   // A tolerated srcdoc restriction did not move the URL, so neither does this.
-  if (write.outcome === "committed") originalLocation = to;
+  if (write.outcome === "committed") {
+    originalLocation = to;
+    // The app now owns the current entry: never replace it as a stranded one (#5135).
+    strandedEarlyEntry = false;
+  }
 }
 
 function preloadStyleLinks(newDocument: Document) {
@@ -825,11 +841,14 @@ function abortAndRecreateMostRecentNavigation(): Navigation {
     controller: new AbortController(),
     domCommitStarted: false,
     abortEventEmitted: false,
+    ownsEarlyEntry: false,
   };
   // Install the new owner before abort/event dispatch. Either operation can
   // synchronously re-enter navigate(); that newer call must remain the winner.
   mostRecentNavigation = nextNavigation;
   if (previousNavigation) {
+    if (previousNavigation.ownsEarlyEntry && !previousNavigation.domCommitStarted)
+      strandedEarlyEntry = true;
     previousNavigation.controller.abort();
     // Native View Transitions may settle updateCallbackDone without ever
     // invoking the skipped update callback. Emit here so updateDOM is not the
@@ -854,6 +873,8 @@ async function transition(
   // Invariant: all but the most recent navigation are already aborted.
 
   const currentNavigation = abortAndRecreateMostRecentNavigation();
+  // A traversal has already moved the browser off any stranded early entry.
+  if (historyState !== undefined) strandedEarlyEntry = false;
 
   // Emitting the previous navigation's abort event is synchronous. A listener
   // may have started an even newer navigation before this call resumes.
@@ -1075,6 +1096,7 @@ async function transition(
       return;
     }
     if (write.status !== "unchanged") early = write.status;
+    if (write.status === "committed" && write.ownsEntry) currentNavigation.ownsEarlyEntry = true;
   }
   const historyCommit: HistoryCommitPlan = {
     early,
@@ -1233,6 +1255,8 @@ export async function navigate(href: string, options?: Options) {
 }
 
 function onPopState(ev: PopStateEvent) {
+  // The browser moved to another entry; a stranded early entry is no longer current.
+  strandedEarlyEntry = false;
   if (!transitionEnabledOnThisPage() && ev.state) {
     // The current page doesn't have View Transitions enabled
     // but the page we navigate to does (because it set the state).
@@ -1362,6 +1386,7 @@ const onPageShow = (ev: PageTransitionEvent) => {
   // DOM and this module's state together, so it still names the shown
   // document, while the URL may be a syncHistoryEntry() alias of it.
   currentEntryUnrendered = false;
+  strandedEarlyEntry = false;
   onUnindexedEntry = false;
   const index = history.state?.index;
   if (Number.isFinite(index)) {
@@ -1920,6 +1945,7 @@ export function init(_options?: InitOptions): void {
   navigationStateSeeded = true;
   originalLocation = new URL(location.href);
   currentEntryUnrendered = false;
+  strandedEarlyEntry = false;
   onUnindexedEntry = false;
 
   registerNavigationListeners();
