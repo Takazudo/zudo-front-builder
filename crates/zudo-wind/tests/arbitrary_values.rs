@@ -369,7 +369,10 @@ fn negated_zero_rotation_keeps_its_angle_unit() {
     }
     let length = rule("-m-0");
     assert!(
-        length.declarations.iter().all(|declaration| declaration.value == "0"),
+        length
+            .declarations
+            .iter()
+            .all(|declaration| declaration.value == "0"),
         "{length:?}"
     );
 }
