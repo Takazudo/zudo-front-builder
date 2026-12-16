@@ -174,6 +174,16 @@ impl DevSession {
 /// `zfb.config.json` (pass `None` to keep the default no-base config), and
 /// spawn `zfb dev --port 0` in its own process group.
 fn spawn_dev(tmp: &tempfile::TempDir, config_override: Option<&str>) -> DevSession {
+    spawn_dev_prepared(tmp, config_override, |_| {})
+}
+
+/// [`spawn_dev`] with a `prepare` step that runs on the copied project root
+/// before the process starts (e.g. to plant a stale `dist/` seed).
+fn spawn_dev_prepared(
+    tmp: &tempfile::TempDir,
+    config_override: Option<&str>,
+    prepare: impl FnOnce(&Path),
+) -> DevSession {
     let root = tmp
         .path()
         .canonicalize()
@@ -183,6 +193,7 @@ fn spawn_dev(tmp: &tempfile::TempDir, config_override: Option<&str>) -> DevSessi
     if let Some(cfg) = config_override {
         fs::write(root.join("zfb.config.json"), cfg).expect("write zfb.config.json override");
     }
+    prepare(&root);
 
     let stdout_path = root.join(".zfb-dev-stdout.log");
     let stderr_path = root.join(".zfb-dev-stderr.log");
@@ -439,6 +450,17 @@ fn build_output_no_base_static_parity() {
         !foo_body.contains("THIS-IS-PUBLIC-FOO-NOT-A-ROUTE"),
         "dist/foo/index.html must NOT contain the public/foo raw content; got:\n{}",
         &foo_body[..foo_body.len().min(500)]
+    );
+
+    // Assertion 4 — a public directory index with no page route
+    // (`public/nested-only/index.html`) is copied verbatim, so static hosts
+    // serve it at `/nested-only/` (issue #5109; the dev half is
+    // `dev_serves_public_directory_index`).
+    let nested_only = fs::read_to_string(dist.join("nested-only/index.html"))
+        .expect("public/nested-only/index.html must be copied to dist/nested-only/index.html");
+    assert!(
+        nested_only.contains("PARITY-PUBLIC-NESTED-ONLY-INDEX"),
+        "dist/nested-only/index.html must hold the public file; got:\n{nested_only}"
     );
 
     fs::write(root.join("public/img/logo.svg"), "<svg>UPDATED</svg>").unwrap();
@@ -836,5 +858,57 @@ async fn dev_serves_top_level_error_page_at_output_path() {
             session.logs(),
         );
         tokio::time::sleep(Duration::from_millis(250)).await;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Test 6 — public directory index served at the directory URL (issue #5109)
+// ---------------------------------------------------------------------------
+
+/// `public/nested-only/index.html` (no page route at that URL) is served at
+/// `/nested-only/` by build and preview; dev must serve it there too, from
+/// the live `public/` file and not from a stale `dist/` seed of a past build.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_serves_public_directory_index() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("tempdir for public dir-index dev");
+    let mut session = spawn_dev_prepared(&tmp, None, |root| {
+        // A past build's copy of the same file with older content.
+        fs::create_dir_all(root.join("dist/nested-only")).unwrap();
+        fs::write(
+            root.join("dist/nested-only/index.html"),
+            "<html><body>STALE-DIST-SEED-NESTED-ONLY</body></html>",
+        )
+        .unwrap();
+    });
+    let Some(port) = boot_and_get_port(&mut session).await else {
+        return;
+    };
+    let base = format!("http://localhost:{port}");
+    let client = http_client();
+    wait_http_ready(&client, &base, "/", &session).await;
+
+    for path in ["/nested-only/", "/nested-only/index.html"] {
+        let resp = client
+            .get(format!("{base}{path}"))
+            .send()
+            .await
+            .expect("GET public dir index");
+        let status = resp.status().as_u16();
+        let reason = resp
+            .headers()
+            .get("x-zfb-dev-404-reason")
+            .and_then(|v| v.to_str().ok())
+            .map(str::to_owned);
+        let body = resp.text().await.unwrap_or_default();
+        assert!(
+            status == 200 && body.contains("PARITY-PUBLIC-NESTED-ONLY-INDEX"),
+            "GET {path} must serve the live public/nested-only/index.html; got status {status}, \
+             x-zfb-dev-404-reason {reason:?}, body start: {}\n{}",
+            &body[..body.len().min(300)],
+            session.logs(),
+        );
     }
 }

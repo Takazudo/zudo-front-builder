@@ -1575,6 +1575,16 @@ async fn serve_from_waterfall(
     if let Some(response) = serve_public_file(state, trimmed, lr_prefix).await {
         return response;
     }
+    // Issue #5109: `copy_public_dir` copies `public/<dir>/index.html` to
+    // `dist/<dir>/index.html`, which build and preview serve at `/<dir>/`.
+    // Probe the same directory index in `public/`, still before the
+    // `dist_root` seed below so a past build's copy never shadows it.
+    let public_index = format!("{}/index.html", trimmed.trim_end_matches('/'));
+    if let Some(response) =
+        serve_public_file(state, public_index.trim_start_matches('/'), lr_prefix).await
+    {
+        return response;
+    }
 
     // Boot-lazy prebuilt-seed fallback (issues #1057 / #1182 / #1390 —
     // restoring the pre-#534 intent). In `zfb dev` the `html_root` probe
