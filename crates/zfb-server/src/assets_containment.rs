@@ -62,7 +62,9 @@
 //!
 //! Only when the containment check passes does the request reach `ServeDir`,
 //! preserving all of its behaviour: HEAD, conditional-GET (`ETag`,
-//! `If-Modified-Since`), `Range`, MIME detection, directory redirects.
+//! `If-Modified-Since`), `Range` and MIME detection. A directory is a miss
+//! for its root (issue #5114): ServeDir would redirect it without the
+//! `/assets` mount prefix.
 //!
 //! ## TOCTOU narrowing — delegate the canonical path, not the original
 //!
@@ -405,6 +407,16 @@ impl Service<Request<ReqBody>> for ContainedAssetsService {
                     }
                 }
 
+                // Issue #5114: a directory is not an asset. ServeDir would
+                // redirect `/img` to `/img/` without the `/assets` mount it
+                // never sees; preview answers 404, so dev does too.
+                if tokio::fs::metadata(&canonical_candidate)
+                    .await
+                    .is_ok_and(|m| m.is_dir())
+                {
+                    continue;
+                }
+
                 hit = Some((canonical_candidate, canon_root, root.inner.clone()));
                 break;
             }
@@ -525,6 +537,32 @@ mod tests {
     // -----------------------------------------------------------------------
     // Normal asset — must be served (200)
     // -----------------------------------------------------------------------
+
+    /// Issue #5114: a directory under an assets root is not an asset. Left
+    /// to ServeDir, `/assets/img` answered `307` to `/img/` — a Location
+    /// missing the `/assets` mount — while preview answers 404.
+    #[tokio::test]
+    async fn directory_request_is_not_found_not_redirected() {
+        let (svc, _dir) = make_service(|root| {
+            std::fs::create_dir_all(root.join("img")).unwrap();
+            std::fs::write(root.join("img/logo.png"), b"png").unwrap();
+        });
+        for path in ["/img", "/img/"] {
+            let resp = svc
+                .clone()
+                .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(
+                resp.status(),
+                StatusCode::NOT_FOUND,
+                "{path}: a directory must be a 404; got {} with location {:?}",
+                resp.status(),
+                resp.headers().get(axum::http::header::LOCATION),
+            );
+        }
+        assert_eq!(status_for(svc, "/img/logo.png").await, StatusCode::OK);
+    }
 
     #[tokio::test]
     async fn normal_asset_serves_ok() {

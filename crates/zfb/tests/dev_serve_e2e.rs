@@ -70,8 +70,10 @@
 //!
 //! ## Concurrency
 //!
-//! This file contains THREE spawning tests (lazy default, eager escape
-//! hatch, and the boot-render-window regression test), serialized through
+//! This file contains seven spawning tests (lazy default, eager escape
+//! hatch, the boot-render-window regression test, the decoy-export SSR
+//! test, and the SIGTERM, config-warning and atomic-save tests of #5107),
+//! serialized through
 //! the `SERIAL` mutex per the watch_add_confirm.rs:96 pattern — two
 //! concurrent `zfb dev` boots (V8 + esbuild) would starve each other on
 //! CI. Against OTHER e2e test binaries, each spawning test also acquires
@@ -1625,5 +1627,307 @@ async fn run_lazy_scenarios(session: &DevSession, base: &str, client: &reqwest::
             !body.contains("DOOMED-MARKER-1"),
             "/posts/b/ must not contain the deleted post's marker; got:\n{body}",
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle and tick-shape regressions from the v9.1 defect sweep (#5107).
+// ---------------------------------------------------------------------------
+
+/// Overall watchdog for each short test below.
+const OVERALL_DEADLINE_SHORT: Duration = Duration::from_secs(200);
+
+/// Byte length of the captured stderr, used to slice the log at a point in
+/// time so an assertion only sees what one action produced.
+fn stderr_len(session: &DevSession) -> usize {
+    read_log(&session.stderr_path).len()
+}
+
+fn stderr_since(session: &DevSession, offset: usize) -> String {
+    read_log(&session.stderr_path)
+        .get(offset..)
+        .unwrap_or_default()
+        .to_string()
+}
+
+/// Poll the captured stderr (from `offset`) until it contains `needle`.
+async fn poll_stderr_contains(
+    session: &DevSession,
+    offset: usize,
+    needle: &str,
+    deadline: Duration,
+    phase: &str,
+) -> String {
+    let start = Instant::now();
+    loop {
+        let tail = stderr_since(session, offset);
+        if tail.contains(needle) {
+            return tail;
+        }
+        assert!(
+            start.elapsed() < deadline,
+            "[{phase}] stderr never contained {needle:?} within {}s.\n{}",
+            deadline.as_secs(),
+            session.logs(),
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+/// Wait (under `ZFB_DEV_TIMING=1`) for a tick whose kinds name `file` to
+/// finish writing pages, and return the stderr since `offset`. The served
+/// bytes cannot signal the tick: a static `"dev"` content document is read
+/// at request time, so the edit can be served before its tick runs.
+async fn wait_for_tick_on(session: &DevSession, offset: usize, file: &str, phase: &str) -> String {
+    let start = Instant::now();
+    loop {
+        let tail = stderr_since(session, offset);
+        if let Some(at) = tail
+            .lines()
+            .position(|l| l.contains("tick(): kinds=") && l.contains(file))
+        {
+            if tail
+                .lines()
+                .skip(at)
+                .any(|l| l.contains("tick: page write complete"))
+            {
+                return tail;
+            }
+        }
+        assert!(
+            start.elapsed() < SCENARIO_DEADLINE,
+            "[{phase}] no completed tick naming {file:?} within {}s.\n\
+             --- stderr since the edit ---\n{tail}\n{}",
+            SCENARIO_DEADLINE.as_secs(),
+            session.logs(),
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+/// Entries of `dir` whose names start with `zfb-` (the prefix of every
+/// temp directory `zfb dev` creates: shadow sessions, plugin hosts,
+/// package-route staging).
+fn zfb_temp_entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("zfb-"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+/// Issue #5111: SIGTERM (what process managers, `docker stop` and `kill`
+/// send) must shut `zfb dev` down like Ctrl+C — a clean exit and no temp
+/// directory left behind. The child gets a private `TMPDIR` so every temp
+/// entry it creates is attributable to this process.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_sigterm_exits_cleanly_and_removes_temp_dirs() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
+    let proc_tmp = tempfile::tempdir().expect("create private TMPDIR for zfb dev");
+    let proc_tmp_path = proc_tmp.path().canonicalize().unwrap();
+    let mut session = spawn_dev(
+        &tmp,
+        &[("TMPDIR", proc_tmp_path.to_str().expect("utf-8 TMPDIR"))],
+    );
+    let pgid = session.guard.pgid;
+
+    let body = async {
+        if boot_and_handshake(&mut session).await.is_none() {
+            return ScenarioOutcome::Skipped;
+        }
+        let before = zfb_temp_entries(&proc_tmp_path);
+        // SIGTERM to the dev process only (not the group): the process must
+        // handle it itself.
+        unsafe {
+            libc::kill(pgid, libc::SIGTERM);
+        }
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = session.guard.try_exit_status() {
+                break status;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "`zfb dev` did not exit within 60s of SIGTERM.\n{}",
+                session.logs(),
+            );
+            tokio::time::sleep(POLL_INTERVAL).await;
+        };
+        assert!(
+            status.success(),
+            "`zfb dev` must exit 0 on SIGTERM like on Ctrl+C; got {status:?} \
+             (temp entries while running: {before:?}).\n{}",
+            session.logs(),
+        );
+        let after = zfb_temp_entries(&proc_tmp_path);
+        assert!(
+            after.is_empty(),
+            "`zfb dev` left temp entries after SIGTERM: {after:?} \
+             (while running: {before:?}).\n{}",
+            session.logs(),
+        );
+        ScenarioOutcome::Completed
+    };
+    match tokio::time::timeout(OVERALL_DEADLINE_SHORT, body).await {
+        Ok(_) => {}
+        Err(_) => panic!(
+            "[watchdog] SIGTERM test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        ),
+    }
+}
+
+/// Issue #5112: most `zfb.config` settings are fixed for the dev session
+/// (only CSS engine settings are live). Editing one while dev runs must say
+/// so — naming the field and telling the user to restart — instead of
+/// silently changing nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_boot_identity_config_edit_warns_to_restart() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
+    let mut session = spawn_dev(&tmp, &[]);
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return ScenarioOutcome::Skipped;
+        };
+        let offset = stderr_len(&session);
+        fs::write(
+            session.root.join("zfb.config.json"),
+            r#"{
+  "base": "/sub/",
+  "collections": [
+    {
+      "name": "posts",
+      "path": "content/posts"
+    }
+  ]
+}
+"#,
+        )
+        .expect("edit zfb.config.json");
+        let tail = poll_stderr_contains(
+            &session,
+            offset,
+            "restart `zfb dev`",
+            SCENARIO_DEADLINE,
+            "config edit warning",
+        )
+        .await;
+        let line = tail
+            .lines()
+            .find(|l| l.contains("restart `zfb dev`"))
+            .unwrap_or_default()
+            .to_string();
+        assert!(
+            line.contains("base"),
+            "the restart warning must name the changed field `base`; got {line:?}.\n{}",
+            session.logs(),
+        );
+        // The running session keeps its boot identity: still served at `/`.
+        let resp = client.get(format!("{base}/")).send().await.expect("GET /");
+        assert_eq!(resp.status().as_u16(), 200, "{}", session.logs());
+        ScenarioOutcome::Completed
+    };
+    match tokio::time::timeout(OVERALL_DEADLINE_SHORT, body).await {
+        Ok(_) => {}
+        Err(_) => panic!(
+            "[watchdog] config warning test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        ),
+    }
+}
+
+/// Issue #5113: an atomic save (write a sibling temp file, rename it over
+/// the entry — what many editors and `sed -i` do) of an existing content
+/// entry must take the same content fast path as an in-place edit, not the
+/// create/remove discovery path for the vanished temp file.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_atomic_save_keeps_content_fast_path() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
+    let mut session = spawn_dev(&tmp, &[("ZFB_DEV_TIMING", "1")]);
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return ScenarioOutcome::Skipped;
+        };
+        let entry = session.root.join("content/posts/a.md");
+        let doc = |marker: &str| {
+            format!(
+                "---\ntitle: Alpha\ndate: 2026-01-01\n---\n\n{marker} body for the alpha post.\n"
+            )
+        };
+
+        // Control: an in-place edit takes the fast path.
+        let offset = stderr_len(&session);
+        fs::write(&entry, doc("INPLACE-5113-MARKER")).expect("in-place edit");
+        poll_until_contains(
+            &client,
+            &format!("{base}/posts/a/"),
+            "INPLACE-5113-MARKER",
+            SCENARIO_DEADLINE,
+            "atomic save: in-place control edit served",
+            &session,
+        )
+        .await;
+        let control = wait_for_tick_on(&session, offset, "a.md:", "in-place control").await;
+        assert!(
+            control.contains("content-fast-path: rebundle=skipped"),
+            "control: an in-place body edit must take the content fast path.\n{}",
+            session.logs(),
+        );
+
+        // Atomic save of the same file.
+        let offset = stderr_len(&session);
+        let temp = session.root.join("content/posts/a.md.tmp~");
+        fs::write(&temp, doc("ATOMIC-5113-MARKER")).expect("write temp file");
+        fs::rename(&temp, &entry).expect("rename temp over entry");
+        poll_until_contains(
+            &client,
+            &format!("{base}/posts/a/"),
+            "ATOMIC-5113-MARKER",
+            SCENARIO_DEADLINE,
+            "atomic save: edit served",
+            &session,
+        )
+        .await;
+        let tail = wait_for_tick_on(&session, offset, "a.md:", "atomic save").await;
+        assert!(
+            !tail
+                .lines()
+                .any(|l| l.contains("discovery:") && l.contains("tmp~")),
+            "the vanished temp file must not reach the tick as a created/removed source.\n\
+             --- stderr since the atomic save ---\n{tail}\n{}",
+            session.logs(),
+        );
+        assert!(
+            tail.contains("content-fast-path: rebundle=skipped"),
+            "an atomic save must take the content fast path like the in-place edit.\n\
+             --- stderr since the atomic save ---\n{tail}\n{}",
+            session.logs(),
+        );
+        ScenarioOutcome::Completed
+    };
+    match tokio::time::timeout(OVERALL_DEADLINE_SHORT, body).await {
+        Ok(_) => {}
+        Err(_) => panic!(
+            "[watchdog] atomic save test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        ),
     }
 }

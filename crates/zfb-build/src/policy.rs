@@ -1529,6 +1529,15 @@ impl KnownContentEntries {
         }
     }
 
+    /// Whether `path` is a known entry or a directory holding one.
+    pub fn contains_at_or_under(&self, path: &Path) -> bool {
+        let prefix = Self::key(path);
+        self.entries
+            .read()
+            .map(|set| set.iter().any(|known| known.starts_with(&prefix)))
+            .unwrap_or(false)
+    }
+
     /// Whether this exact path is an already-known collection entry.
     pub fn contains(&self, path: &Path) -> bool {
         let key = Self::key(path);
@@ -1560,6 +1569,16 @@ impl KnownPageSources {
             .read()
             .unwrap_or_else(|p| p.into_inner())
             .contains(&zfb_types::normalize_path_lexical(path))
+    }
+
+    /// Whether `path` is a known page source or a directory holding one.
+    pub fn contains_at_or_under(&self, path: &Path) -> bool {
+        let prefix = zfb_types::normalize_path_lexical(path);
+        self.entries
+            .read()
+            .unwrap_or_else(|p| p.into_inner())
+            .iter()
+            .any(|known| known.starts_with(&prefix))
     }
 
     pub fn remove_path_and_descendants(&self, path: &Path) {
@@ -1667,6 +1686,12 @@ impl GranularityPolicy {
     pub fn with_known_pages(mut self, known_pages: KnownPageSources) -> Self {
         self.known_pages = known_pages;
         self
+    }
+
+    /// Whether a known content entry or page source lives at or under
+    /// `path` (a removed path may have been a directory holding them).
+    pub fn knows_source_at_or_under(&self, path: &Path) -> bool {
+        self.known_content.contains_at_or_under(path) || self.known_pages.contains_at_or_under(path)
     }
 
     pub fn is_known_page_source(&self, path: &Path) -> bool {

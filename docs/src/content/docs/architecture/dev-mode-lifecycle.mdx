@@ -13,6 +13,8 @@ zfb watches source roots such as `pages/`, `content/`, `components/`, `layouts/`
 
 Files under `public/` are read on request and do not trigger live reload. Imported package stylesheets are watched through the CSS import graph. If you replace an asset referenced by a package stylesheet's `url()`, restart dev or touch the watched stylesheet to recompile the companion asset. See [Static assets](../build-with-zfb/styles-assets/static-assets.mdx).
 
+Editing `zfb.config.ts` (or `zfb.config.json`) while dev runs applies only the CSS engine setting, `wind`, live. Every other field, such as `base`, `site`, `collections`, `plugins` or `trailingSlash`, keeps the value it had when dev started. When a config edit changes one of those fields, dev prints one warning naming them; restart `zfb dev` to apply the change.
+
 An eligible static content body edit updates the content generation without rebuilding the SSR bundle. Other edits can refresh the renderer and route tables before affected pages render or become stale. [Incremental rebuild](./incremental-rebuild.mdx) describes the admission rules and invalidation.
 
 <Note title="Lazy dev rendering and boot defaults">
