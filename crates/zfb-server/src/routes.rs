@@ -1759,6 +1759,9 @@ async fn serve_public_file(state: &AppState, trimmed: &str, lr_prefix: &str) -> 
         content_type_for_extension(ext)
     };
     let is_html = content_type.to_ascii_lowercase().starts_with("text/html");
+    // Issue #5110: a `public/` file is authored and served verbatim by build
+    // and preview, so dev adds only the livereload tag — never the generated
+    // stylesheet or islands module.
     Some(page_response_bytes(
         StatusCode::OK,
         bytes,
@@ -1767,9 +1770,9 @@ async fn serve_public_file(state: &AppState, trimmed: &str, lr_prefix: &str) -> 
         lr_prefix,
         state.trailing_slash,
         state.mode,
-        true,
+        false,
         state.islands_bundle_url.as_ref(),
-        current_css_bundle_url(&state.css_bundle_url).as_deref(),
+        None,
     ))
 }
 
@@ -4623,6 +4626,63 @@ mod tests {
             "expected css link tag in response body; got:\n{body}",
         );
         // Livereload script must also still be present.
+        assert!(body.contains(LIVERELOAD_TAG));
+    }
+
+    /// Issue #5110: a hand-written `public/*.html` file is served verbatim
+    /// by `zfb build` / preview, so dev must not splice the generated
+    /// stylesheet (or islands) into it — only the livereload tag.
+    #[tokio::test]
+    async fn css_link_not_injected_into_public_html_file() {
+        let (tx, _rx) = broadcast::channel::<ReloadEvent>(16);
+        let dist = tempfile::tempdir().unwrap();
+        let public = tempfile::tempdir().unwrap();
+        let authored =
+            "<html><head><title>hand</title></head><body><p>HAND-WRITTEN</p></body></html>";
+        std::fs::write(public.path().join("hand.html"), authored).unwrap();
+        let state = AppState {
+            mode: crate::ServerMode::Dev,
+            pages: PageCache::new(),
+            broadcast: tx,
+            plugins: None,
+            injected_routes: None,
+            ssr_routes: None,
+            embed_handlers: None,
+            dist_root: dist.path().to_path_buf(),
+            html_root: dist.path().to_path_buf(),
+            public_root: public.path().to_path_buf(),
+            base_prefix: None,
+            trailing_slash: false,
+            islands_bundle_url: Some(make_islands_bundle_url("/assets/islands.js")),
+            css_bundle_url: Some(make_css_bundle_url("/assets/styles.css")),
+            host_validation: crate::host_validation::HostValidation::disabled(),
+            render_on_request_hook: None,
+            dev_route_diagnostics: None,
+            redirects: None,
+            canonical_html_root: None,
+            canonical_dist_root: None,
+            dev_assets_root: None,
+            dev_dist_seed: true,
+            canonical_public_root: None,
+        };
+        let router = test_router(state);
+
+        let resp = router
+            .oneshot(
+                Request::builder()
+                    .uri("/hand.html")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = body_string(resp).await;
+        assert!(
+            !body.contains("stylesheet") && !body.contains("/assets/islands.js"),
+            "public HTML must not get generated head assets; got:\n{body}",
+        );
+        assert!(body.contains("HAND-WRITTEN"));
         assert!(body.contains(LIVERELOAD_TAG));
     }
 
