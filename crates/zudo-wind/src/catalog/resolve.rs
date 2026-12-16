@@ -1292,9 +1292,13 @@ fn decimal_exceeds(value: &str, maximum: &str) -> bool {
 
 fn validate_transition_property_list(input: &str) -> Result<(String, ValueStatus), String> {
     let (value, status) = arbitrary::validate("transition-property", input)?;
-    for item in split_top_level_commas(&value) {
+    let items = split_top_level_commas(&value);
+    for item in &items {
         if item.trim().is_empty() {
             return Err("transition property list contains an empty item".to_owned());
+        }
+        if items.len() > 1 && item.trim().eq_ignore_ascii_case("none") {
+            return Err("`none` cannot appear in a transition property list".to_owned());
         }
         arbitrary::validate("transition-property", item.trim())?;
     }

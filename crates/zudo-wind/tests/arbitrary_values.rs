@@ -376,3 +376,39 @@ fn negated_zero_rotation_keeps_its_angle_unit() {
         "{length:?}"
     );
 }
+
+// #5137: `none` is only valid alone in transition-property, and transform-origin has
+// no four-value or keyword-offset form; neither may be reported as verified.
+#[test]
+fn invalid_transition_lists_and_transform_origins_are_rejected() {
+    for text in [
+        "transition-[none,opacity]",
+        "transition-[opacity,none]",
+        "origin-[left_10px_top_5px]",
+        "origin-[left_10px_top]",
+        "origin-[10px_left]",
+        "origin-[left_top_50%]",
+        "origin-[left_top_5px_1px]",
+    ] {
+        let (code, _) = failure(text);
+        assert_eq!(code, DiagnosticCode::Zw005, "{text}");
+    }
+    for (text, property, value) in [
+        ("transition-[none]", "transition-property", "none"),
+        (
+            "transition-[opacity,transform]",
+            "transition-property",
+            "opacity,transform",
+        ),
+        ("origin-[left_top]", "transform-origin", "left top"),
+        ("origin-[top_left]", "transform-origin", "top left"),
+        ("origin-[left_10px]", "transform-origin", "left 10px"),
+        ("origin-[left_top_5px]", "transform-origin", "left top 5px"),
+        ("origin-[33%]", "transform-origin", "33%"),
+    ] {
+        let rule = rule(text);
+        assert_eq!(rule.value_status, ValueStatus::Verified, "{text}");
+        assert_eq!(rule.declarations[0].property, property, "{text}");
+        assert_eq!(rule.declarations[0].value, value, "{text}");
+    }
+}
