@@ -2261,7 +2261,6 @@ pub async fn load_from_file_with_options(path: &Path, opts: &LoadOptions) -> Res
     if let Some(WindSetting::Enabled(wind)) = &mut cfg.wind {
         wind.config_dir = Some(dir.to_path_buf());
     }
-    cfg.partition_runtime_collections();
     Ok(cfg)
 }
 
@@ -2270,7 +2269,17 @@ async fn load_ts_config(ts_path: &Path, dir: &Path, opts: &LoadOptions) -> Resul
         .await
         .with_context(|| format!("loading {}", ts_path.display()))?;
     validate(&cfg, dir).with_context(|| format!("validating {}", ts_path.display()))?;
-    Ok(cfg)
+    Ok(finish_load(cfg))
+}
+
+/// Shared tail of every config-file load (`load_from_dir` and
+/// `load_from_file`, TS and JSON alike). Runtime collections are moved out of
+/// the snapshot `collections` here so every command sees the same split
+/// (#5117: the `load_from_dir` path used to skip it, so `lifetime: "runtime"`
+/// collections were indexed as snapshots).
+fn finish_load(mut cfg: Config) -> Config {
+    cfg.partition_runtime_collections();
+    cfg
 }
 
 async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
@@ -2386,7 +2395,7 @@ async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
     resolve_json_plugin_modules(&mut cfg, dir)
         .with_context(|| format!("resolving plugin paths for {}", json_path.display()))?;
     validate(&cfg, dir).with_context(|| format!("validating {}", json_path.display()))?;
-    Ok(cfg)
+    Ok(finish_load(cfg))
 }
 
 /// Resolve `Config.plugins[].resolved_module` for the JSON-load path.
@@ -4964,6 +4973,34 @@ mod tests {
             panic!("wind object should load")
         };
         assert_eq!(wind.breakpoints["sm"].min_width_px, 640.0);
+    }
+
+    /// #5117 — `zfb dev`, `build`, `check` and `preview` load through
+    /// `load_from_dir`; a `lifetime: "runtime"` collection must be moved
+    /// out of the snapshot `collections` there too, not only on the
+    /// explicit `--config <file>` path.
+    #[tokio::test]
+    async fn load_from_dir_partitions_runtime_collections() {
+        let tmp = TempDir::new().unwrap();
+        tokio::fs::write(
+            tmp.path().join("zfb.config.json"),
+            r#"{"collections":[
+                {"name":"blog","path":"content/blog"},
+                {"name":"notes","path":"content/notes","lifetime":"runtime"}
+            ]}"#,
+        )
+        .await
+        .unwrap();
+
+        let config = load_from_dir(tmp.path()).await.expect("JSON config loads");
+        let snapshot: Vec<&str> = config.collections.iter().map(|c| c.name.as_str()).collect();
+        let runtime: Vec<&str> = config
+            .runtime_collections
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(snapshot, vec!["blog"]);
+        assert_eq!(runtime, vec!["notes"]);
     }
 
     #[tokio::test]
