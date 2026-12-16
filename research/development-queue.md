@@ -3,6 +3,13 @@
 This ledger applies the [canonical policy](../CLAUDE.md#moving-development-and-frozen-qualification).
 It is not release approval, a scheduler, or a replacement for source-bound receipts.
 
+## Checkpoint — 2026-12-16 (v9.1 defect sweep epic #5107, started)
+
+Integration branch `base/5107-v91-defect-sweep` cut from `main` at `e3fbd4809d7d809dd44944a424d10c775b088a31`
+(v9.1.0 published). Draft aggregation PR to `main`. Live status, topic mapping and evidence are kept in epic
+[#5107](https://github.com/Takazudo/zudo-front-builder/issues/5107) and its sub-issues; this entry is a dated pointer.
+Environment-excluded follow-ups: #5142 (macOS watcher), #5143 (WebKit suites), #5144 (install.ps1). Decision: #5145.
+
 ## Observation — 2026-12-11 (remaining-issue cleanup)
 
 Starting `main`: `fa8ff595a2161cd49cbab0e3ad6862851a5d48aa`, merge of #5025. At the start there were 8 open issues and
