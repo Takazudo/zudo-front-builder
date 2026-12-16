@@ -567,6 +567,21 @@ describe("hash-only same-page navigation", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     expect(location.hash).toBe("#section-2");
   });
+
+  // An empty fragment (`<a href="#">`) is still a fragment navigation: its
+  // `URL.hash` is "" but the URL carries a "#" (#5132).
+  it("does not call fetch for an empty `#` fragment on the same page", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    history.replaceState({ index: 0, scrollX: 0, scrollY: 0 }, "");
+    const before = document.querySelector("main");
+
+    await navigate(`${location.pathname}#`);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(location.href.endsWith("#")).toBe(true);
+    expect(document.querySelector("main")).toBe(before);
+  });
 });
 
 describe("redirected fetch — res.redirected", () => {

@@ -133,6 +133,10 @@ const traverseRefetchOptedOut = () =>
 const samePage = (thisLocation: URL, otherLocation: URL) =>
   thisLocation.pathname === otherLocation.pathname && thisLocation.search === otherLocation.search;
 
+// A fragment navigation, including an empty one (`<a href="#">`): `URL.hash` is
+// "" for an empty fragment, but the serialized URL still carries the "#" (#5132).
+const hasFragment = (url: URL) => url.href.includes("#");
+
 // The previous navigation that might still be in processing
 let mostRecentNavigation: Navigation | undefined;
 // The previous transition that might still be in processing
@@ -468,7 +472,7 @@ const settleLocation = (to: URL, from: URL, historyState?: TraversedState) => {
       scrollTo(historyState.scrollX, historyState.scrollY);
     }
   } else {
-    if (to.hash) {
+    if (hasFragment(to)) {
       // because we are already on the target page ...
       // ... what comes next is an intra-page navigation
       // that won't reload the page but instead scroll to the fragment
@@ -875,8 +879,8 @@ async function transition(
       // Same-page Back/Forward: serve from the live DOM (no re-fetch/re-swap)
       // unless this page opted back into the fetch (per-request SSR). #1374/#1376.
       (navigationType === "traverse" && !traverseRefetchOptedOut()) ||
-      (direction !== "back" && to.hash) ||
-      (direction === "back" && from.hash)
+      (direction !== "back" && hasFragment(to)) ||
+      (direction === "back" && hasFragment(from))
     ) {
       const write = writeLocationEntry(to, options, historyState, "none", false);
       if (write.status === "rejected") {
