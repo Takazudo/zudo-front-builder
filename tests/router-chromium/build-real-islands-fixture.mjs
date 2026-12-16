@@ -121,3 +121,12 @@ for (const [layout, labels] of Object.entries({
 
 const { buildNativeRegions } = await import("./build-native-regions-fixture.mjs");
 buildNativeRegions({ Island, react, renderToString, fixture });
+
+const { buildPrefetchActivation } = await import("./build-prefetch-activation-fixture.mjs");
+await buildPrefetchActivation({
+  renderToString,
+  jsx,
+  Fragment: react.Fragment,
+  fixture,
+  repoRoot: join(fixture, "..", "..", ".."),
+});
