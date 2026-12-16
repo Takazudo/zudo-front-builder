@@ -1425,7 +1425,15 @@ fn positive_ratio_part(value: &str) -> Result<u32, ValueError> {
 fn negate(value: &str) -> String {
     if let Ok(dimension) = DecimalDimension::parse(value) {
         if dimension.magnitude.is_zero() {
-            "0".to_owned()
+            // Unitless zero is a valid <length> but not a valid <angle>.
+            let angle = ["deg", "grad", "rad", "turn"]
+                .iter()
+                .any(|unit| dimension.unit.eq_ignore_ascii_case(unit));
+            if angle {
+                format!("0{}", dimension.unit)
+            } else {
+                "0".to_owned()
+            }
         } else {
             format!("-{}", dimension.to_css())
         }

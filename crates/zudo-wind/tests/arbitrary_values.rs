@@ -354,3 +354,22 @@ fn sizing_and_underline_offset_validate_against_their_own_properties() {
         "arbitrary value must be a nonnegative length"
     );
 }
+
+// #5136: a negated zero angle must keep its unit; `rotate: 0` is not a valid `<angle>`.
+#[test]
+fn negated_zero_rotation_keeps_its_angle_unit() {
+    for (text, value) in [
+        ("rotate-0", "0deg"),
+        ("-rotate-0", "0deg"),
+        ("-rotate-[0deg]", "0deg"),
+        ("-rotate-[0turn]", "0turn"),
+        ("-rotate-45", "-45deg"),
+    ] {
+        assert_rule(text, "v1.rotate", "rotate", value, ValueStatus::Verified);
+    }
+    let length = rule("-m-0");
+    assert!(
+        length.declarations.iter().all(|declaration| declaration.value == "0"),
+        "{length:?}"
+    );
+}
