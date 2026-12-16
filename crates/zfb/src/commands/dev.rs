@@ -3998,8 +3998,9 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     // renderer guard tears down on drop here — the explicit `shutdown`
     // call belt-and-braces keeps the surface symmetrical (start ↔ shutdown).
     let startup_for_shutdown = Arc::clone(&startup);
+    let shutdown_signal = dev_shutdown_signal();
     let ctrl_c = async move {
-        let _ = tokio::signal::ctrl_c().await;
+        shutdown_signal.await;
         startup_for_shutdown.interrupt();
     };
     // Poll readiness alongside HTTP, never before starting the server: early
@@ -5121,6 +5122,59 @@ fn resolve_css_import_watch_targets(project_root: &Path) -> Vec<PathBuf> {
 
 fn css_pass_request_should_build(request: &CssPassRequest) -> bool {
     request.rerun_requested
+}
+
+/// Resolve when the dev session is asked to stop: Ctrl+C, or (Unix) SIGTERM
+/// or SIGHUP — the signals process managers, `kill`, `docker stop` and a
+/// closed terminal send (issue #5111). All take the same graceful path, so
+/// temp directories are removed and the process exits 0, as `zfb preview`
+/// already does for the same three signals (`process_supervisor.rs`). The
+/// handlers are registered here, before the server starts, not on first poll.
+fn dev_shutdown_signal() -> impl std::future::Future<Output = ()> + Send + 'static {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let term = signal(SignalKind::terminate());
+        let hup = signal(SignalKind::hangup());
+        if let (Err(err), _) | (_, Err(err)) = (&term, &hup) {
+            output::warn(format!(
+                "could not register SIGTERM/SIGHUP handlers; only Ctrl+C stops \
+                 `zfb dev` gracefully: {err}"
+            ));
+        }
+        async move {
+            let ctrl_c = async {
+                let _ = tokio::signal::ctrl_c().await;
+            };
+            let term = async {
+                match term {
+                    Ok(mut s) => {
+                        s.recv().await;
+                    }
+                    Err(_) => std::future::pending::<()>().await,
+                }
+            };
+            let hup = async {
+                match hup {
+                    Ok(mut s) => {
+                        s.recv().await;
+                    }
+                    Err(_) => std::future::pending::<()>().await,
+                }
+            };
+            tokio::select! {
+                () = ctrl_c => {}
+                () = term => {}
+                () = hup => {}
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        async {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    }
 }
 
 /// Only engine settings are live: renderer, plugin, route, output and highlight

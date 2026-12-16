@@ -70,8 +70,9 @@
 //!
 //! ## Concurrency
 //!
-//! This file contains THREE spawning tests (lazy default, eager escape
-//! hatch, and the boot-render-window regression test), serialized through
+//! This file contains five spawning tests (lazy default, eager escape
+//! hatch, the boot-render-window regression test, the decoy-export SSR
+//! test, and the SIGTERM test of #5107), serialized through
 //! the `SERIAL` mutex per the watch_add_confirm.rs:96 pattern — two
 //! concurrent `zfb dev` boots (V8 + esbuild) would starve each other on
 //! CI. Against OTHER e2e test binaries, each spawning test also acquires
@@ -1625,5 +1626,94 @@ async fn run_lazy_scenarios(session: &DevSession, base: &str, client: &reqwest::
             !body.contains("DOOMED-MARKER-1"),
             "/posts/b/ must not contain the deleted post's marker; got:\n{body}",
         );
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Lifecycle and tick-shape regressions from the v9.1 defect sweep (#5107).
+// ---------------------------------------------------------------------------
+
+/// Overall watchdog for each short test below.
+const OVERALL_DEADLINE_SHORT: Duration = Duration::from_secs(200);
+
+/// Entries of `dir` whose names start with `zfb-` (the prefix of every
+/// temp directory `zfb dev` creates: shadow sessions, plugin hosts,
+/// package-route staging).
+fn zfb_temp_entries(dir: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(dir)
+        .map(|entries| {
+            entries
+                .filter_map(Result::ok)
+                .map(|e| e.file_name().to_string_lossy().into_owned())
+                .filter(|name| name.starts_with("zfb-"))
+                .collect()
+        })
+        .unwrap_or_default();
+    names.sort();
+    names
+}
+
+/// Issue #5111: SIGTERM (what process managers, `docker stop` and `kill`
+/// send) must shut `zfb dev` down like Ctrl+C — a clean exit and no temp
+/// directory left behind. The child gets a private `TMPDIR` so every temp
+/// entry it creates is attributable to this process.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_sigterm_exits_cleanly_and_removes_temp_dirs() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
+    let proc_tmp = tempfile::tempdir().expect("create private TMPDIR for zfb dev");
+    let proc_tmp_path = proc_tmp.path().canonicalize().unwrap();
+    let mut session = spawn_dev(
+        &tmp,
+        &[("TMPDIR", proc_tmp_path.to_str().expect("utf-8 TMPDIR"))],
+    );
+    let pgid = session.guard.pgid;
+
+    let body = async {
+        if boot_and_handshake(&mut session).await.is_none() {
+            return ScenarioOutcome::Skipped;
+        }
+        let before = zfb_temp_entries(&proc_tmp_path);
+        // SIGTERM to the dev process only (not the group): the process must
+        // handle it itself.
+        unsafe {
+            libc::kill(pgid, libc::SIGTERM);
+        }
+        let start = Instant::now();
+        let status = loop {
+            if let Some(status) = session.guard.try_exit_status() {
+                break status;
+            }
+            assert!(
+                start.elapsed() < Duration::from_secs(60),
+                "`zfb dev` did not exit within 60s of SIGTERM.\n{}",
+                session.logs(),
+            );
+            tokio::time::sleep(POLL_INTERVAL).await;
+        };
+        assert!(
+            status.success(),
+            "`zfb dev` must exit 0 on SIGTERM like on Ctrl+C; got {status:?} \
+             (temp entries while running: {before:?}).\n{}",
+            session.logs(),
+        );
+        let after = zfb_temp_entries(&proc_tmp_path);
+        assert!(
+            after.is_empty(),
+            "`zfb dev` left temp entries after SIGTERM: {after:?} \
+             (while running: {before:?}).\n{}",
+            session.logs(),
+        );
+        ScenarioOutcome::Completed
+    };
+    match tokio::time::timeout(OVERALL_DEADLINE_SHORT, body).await {
+        Ok(_) => {}
+        Err(_) => panic!(
+            "[watchdog] SIGTERM test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        ),
     }
 }
