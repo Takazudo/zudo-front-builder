@@ -253,7 +253,8 @@ function restrictedValue(
       fail("ZR_PARSER_CONTEXT", context, `${parent} text`);
     return renderText(value, context);
   }
-  if (parent === "title" || parent === "option")
+  // textarea is RCDATA like title: region markers would be literal text (#5133).
+  if (parent === "title" || parent === "option" || parent === "textarea")
     fail("ZR_PARSER_CONTEXT", context, `${parent} requires static text`);
   if (!isDescription(value) || typeof value.type !== "string")
     fail("ZR_PARSER_CONTEXT", context, `${parent} requires intrinsic children`);
@@ -462,6 +463,7 @@ function element(
     if (hasChildren) fail("ZR_RAW_HTML", context, `${tag} requires rawHtml`);
   } else if (
     tag === "title" ||
+    tag === "textarea" ||
     tag === "option" ||
     tag === "optgroup" ||
     tag === "select" ||

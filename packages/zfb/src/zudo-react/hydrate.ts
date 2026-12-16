@@ -637,6 +637,17 @@ function element(
   ) {
     const value = String(read(props.modelValue ?? props.defaultValue));
     element.textContent = value;
+  } else if (tag === "textarea") {
+    // RCDATA, as on the server: only static text, which merges into one text node (#5133).
+    const text = (value: unknown, at: string): string => {
+      if (Array.isArray(value))
+        return value.map((item, index) => text(item, `${at}[${index}]`)).join("");
+      if (isReactive(value) || isDescription(value))
+        fail("ZR_UNSUPPORTED_POSITION", "preflight", "static text", tag, at);
+      return scalar(value, at);
+    };
+    const value = text(props.children, `${path}/${tag}`);
+    if (value) append(element, context.document.createTextNode(value));
   } else if (restricted.has(tag)) {
     if (tag === "title" || tag === "option") {
       const value = props.children;
