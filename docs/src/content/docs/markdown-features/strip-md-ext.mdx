@@ -29,6 +29,11 @@ with non-markdown file extensions are left unchanged. In trailing-slash mode,
 extensionless relative hrefs such as `./guide` and `../guide` also become
 `./guide/` and `../guide/`.
 
+Markdown links inside an MDX component, a registered directive or a GitHub
+alert (`<Note>[page](./other.md)</Note>`, `:::note … :::`, `> [!NOTE]`) are
+rewritten the same way. An `href` attribute written directly on a JSX
+element, such as `<a href="./other.md">`, is left as written.
+
 ## Config
 
 Enable it at the top level:

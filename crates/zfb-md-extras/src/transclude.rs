@@ -262,6 +262,7 @@ impl MdastVisitor for TranscludePlugin {
         };
         expand_includes_in_node(
             node,
+            &source_path,
             &source_dir,
             &env,
             &mut visited,
@@ -340,8 +341,10 @@ fn normalize_included_subtree(
 /// file's newlines on the HTML path (zfb#2402). The `ListItem` /
 /// `Blockquote` arms inherit unchanged — both render `Break` correctly on
 /// both paths, so the gate is JSX-specific, not "anything nested".
+#[allow(clippy::too_many_arguments)]
 fn expand_includes_in_node(
     node: &mut MdastNode,
+    source_file: &Path,
     source_dir: &Path,
     env: &ExpandEnv<'_>,
     visited: &mut HashSet<PathBuf>,
@@ -358,7 +361,16 @@ fn expand_includes_in_node(
         }
         _ => return,
     };
-    expand_includes_in_children(children, source_dir, env, visited, depth, placement, ctx);
+    expand_includes_in_children(
+        children,
+        source_file,
+        source_dir,
+        env,
+        visited,
+        depth,
+        placement,
+        ctx,
+    );
 }
 
 /// Scan a `Vec<MdastNode>` (the children of a container) for `:::include`
@@ -370,8 +382,10 @@ fn expand_includes_in_node(
 /// `depth` is the current nesting level; `env.max_depth` is the configured
 /// bound. `placement` is where this child vec sits in the host tree — see
 /// [`expand_includes_in_node`].
+#[allow(clippy::too_many_arguments)]
 fn expand_includes_in_children(
     children: &mut Vec<MdastNode>,
+    source_file: &Path,
     source_dir: &Path,
     env: &ExpandEnv<'_>,
     visited: &mut HashSet<PathBuf>,
@@ -381,13 +395,22 @@ fn expand_includes_in_children(
 ) {
     let mut i = 0;
     while i < children.len() {
+        // Where an error about this directive points (zfb#5124): the file
+        // holding it and the directive paragraph's line in that file.
+        let site = IncludeSite {
+            file: source_file,
+            line: children[i]
+                .position()
+                .and_then(|p| u32::try_from(p.start.line).ok()),
+        };
         match extract_include_attrs(&children[i]) {
             IncludeMatch::Ok(attrs) => {
                 // Found an `:::include` paragraph at `i`. Its replacement
                 // nodes take this vec's placement — they are spliced into
                 // exactly the slot the directive paragraph occupied.
-                let replacement =
-                    resolve_and_expand(&attrs, source_dir, env, visited, depth, placement, ctx);
+                let replacement = resolve_and_expand(
+                    &attrs, &site, source_dir, env, visited, depth, placement, ctx,
+                );
 
                 // Remove the directive paragraph.
                 children.remove(i);
@@ -411,6 +434,7 @@ fn expand_includes_in_children(
                 // diagnostic and drop the node instead (#1392).
                 emit_error(
                     ctx,
+                    &site,
                     "transclude: missing required file attribute".to_string(),
                 );
                 children.remove(i);
@@ -419,6 +443,7 @@ fn expand_includes_in_children(
                 // Not an include directive — recurse into container children.
                 expand_includes_in_node(
                     &mut children[i],
+                    source_file,
                     source_dir,
                     env,
                     visited,
@@ -446,8 +471,10 @@ fn expand_includes_in_children(
 /// touch the filesystem (depth bound, absolute-path reject, cycle
 /// detection on an already-visited — and therefore already-recorded —
 /// path) record nothing.
+#[allow(clippy::too_many_arguments)]
 fn resolve_and_expand(
     attrs: &IncludeAttrs,
+    site: &IncludeSite<'_>,
     source_dir: &Path,
     env: &ExpandEnv<'_>,
     visited: &mut HashSet<PathBuf>,
@@ -460,6 +487,7 @@ fn resolve_and_expand(
     if depth >= max_depth {
         emit_error(
             ctx,
+            site,
             format!(
                 "transclude: max depth ({max_depth}) exceeded while including \"{}\"; chain is too deep",
                 attrs.file
@@ -473,6 +501,7 @@ fn resolve_and_expand(
     if raw_path.is_absolute() {
         emit_error(
             ctx,
+            site,
             format!(
                 "transclude: absolute file paths are not allowed; got \"{}\"",
                 attrs.file
@@ -499,6 +528,7 @@ fn resolve_and_expand(
             }
             emit_error(
                 ctx,
+                site,
                 format!("transclude: cannot read \"{}\": {e}", resolved.display()),
             );
             return Vec::new();
@@ -510,6 +540,7 @@ fn resolve_and_expand(
         Err(e) => {
             emit_error(
                 ctx,
+                site,
                 format!(
                     "transclude: cannot canonicalize project root \"{}\": {e}",
                     env.project_root.display()
@@ -528,6 +559,7 @@ fn resolve_and_expand(
         }
         emit_error(
             ctx,
+            site,
             format!(
                 "transclude: \"{}\" escapes project root \"{}\"",
                 canonical.display(),
@@ -541,6 +573,7 @@ fn resolve_and_expand(
     if visited.contains(&canonical) {
         emit_error(
             ctx,
+            site,
             format!(
                 "transclude: cycle detected — \"{}\" is already in the include stack",
                 canonical.display()
@@ -568,6 +601,7 @@ fn resolve_and_expand(
             }
             emit_error(
                 ctx,
+                site,
                 format!("transclude: cannot read \"{}\": {e}", canonical.display()),
             );
             return Vec::new();
@@ -581,6 +615,7 @@ fn resolve_and_expand(
             None => {
                 emit_error(
                     ctx,
+                    site,
                     format!(
                         "transclude: invalid lines attribute \"{lines_spec}\"; expected \"N-M\" (e.g. \"10-30\")"
                     ),
@@ -622,6 +657,7 @@ fn resolve_and_expand(
         Err(e) => {
             emit_error(
                 ctx,
+                site,
                 format!(
                     "transclude: failed to parse \"{}\": {e}",
                     canonical.display()
@@ -653,6 +689,7 @@ fn resolve_and_expand(
 
     expand_includes_in_children(
         &mut nodes,
+        &canonical,
         &included_source_dir,
         env,
         visited,
@@ -859,12 +896,30 @@ fn slice_lines(content: &str, start: usize, end: usize) -> String {
 
 // ── Diagnostic helper ───────────────────────────────────────────────────────
 
-fn emit_error(ctx: &mut BuildContext<'_>, message: String) {
+/// The `:::include` directive an error is about (zfb#5124).
+struct IncludeSite<'a> {
+    /// The file holding the directive: the compiled file, or an included
+    /// file for a nested include.
+    file: &'a Path,
+    /// The directive's 1-based line within `file`, when known.
+    line: Option<u32>,
+}
+
+fn emit_error(ctx: &mut BuildContext<'_>, site: &IncludeSite<'_>, message: String) {
     if let Some(sink) = ctx.diagnostics.as_mut() {
-        sink.emit(
-            zfb_md_ast::diagnostics::MarkdownDiagnostic::error(message)
-                .with_code(zfb_md_ast::diagnostics::codes::TRANSCLUSION),
-        );
+        let mut diagnostic = zfb_md_ast::diagnostics::MarkdownDiagnostic::error(message)
+            .with_code(zfb_md_ast::diagnostics::codes::TRANSCLUSION);
+        if let zfb_md_ast::diagnostics::MarkdownDiagnostic::Generic { location, .. } =
+            &mut diagnostic
+        {
+            *location = Some(zfb_md_ast::diagnostics::SourceLocation {
+                path: Some(site.file.to_path_buf()),
+                line: site.line,
+                col: None,
+                byte_column: None,
+            });
+        }
+        sink.emit(diagnostic);
     }
 }
 
