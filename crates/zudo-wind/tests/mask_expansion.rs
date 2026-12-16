@@ -220,3 +220,51 @@ fn preludes_stay_separate_from_stops_and_opaque_fallbacks() {
         assert!(css.contains(decl), "{decl}: {css}");
     }
 }
+
+// #5138: an `angle:` hint names the composable prelude angle, never a complete gradient list.
+#[test]
+fn angle_hinted_mask_variables_set_the_prelude_angle() {
+    for (name, expected, absent) in [
+        (
+            "mask-linear-[angle:var(--a)]",
+            "--zw-mask-angle: var(--a);",
+            "linear-gradient(var(--a))",
+        ),
+        (
+            "-mask-linear-[angle:var(--a)]",
+            "--zw-mask-angle: calc(var(--a) * -1);",
+            "linear-gradient(var(--a))",
+        ),
+        (
+            "mask-conic-[angle:var(--a)]",
+            "--zw-mask-conic-angle: var(--a);",
+            "conic-gradient(var(--a))",
+        ),
+    ] {
+        let result = compile(&common::input(&[name]));
+        let css = &result.parts.utilities;
+        assert!(
+            css.contains(expected),
+            "{name}: {:?} {css}",
+            result.diagnostics
+        );
+        assert!(!css.contains(absent), "{name}: {css}");
+    }
+    let unhinted = compile(&common::input(&["mask-linear-[var(--stops)]"]));
+    assert!(
+        unhinted
+            .parts
+            .utilities
+            .contains("--zw-mask-linear: linear-gradient(var(--stops));"),
+        "{}",
+        unhinted.parts.utilities
+    );
+    for name in ["mask-radial-[angle:var(--a)]", "mask-linear-[angle:red]"] {
+        let result = compile(&common::input(&[name]));
+        assert!(
+            result.rules.is_empty(),
+            "{name}: {}",
+            result.parts.utilities
+        );
+    }
+}
