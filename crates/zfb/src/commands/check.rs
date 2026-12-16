@@ -210,7 +210,15 @@ fn validate_collection(project_root: &Path, collection: &CollectionDef) -> Resul
         };
 
         if let Some(schema) = &collection.schema {
-            for issue in zfb_schema::validate(&uf.value, schema) {
+            // No or empty frontmatter parses to null, but the content index
+            // hands pages `{}` for it (`content_index::build_content_index`), so validate
+            // what pages actually receive (#5129).
+            let data = if uf.value.is_null() {
+                serde_json::Value::Object(serde_json::Map::new())
+            } else {
+                uf.value
+            };
+            for issue in zfb_schema::validate(&data, schema) {
                 issues.push(format!(
                     "{}: collection {:?}: {}",
                     path.display(),
@@ -737,6 +745,34 @@ mod tests {
 
         let issues = validate_collection(&tmp.path, &collection).unwrap();
         assert!(issues.is_empty(), "dot entries were validated: {issues:?}");
+    }
+
+    /// #5129: an entry without frontmatter reaches pages as `{}` (the
+    /// content index normalises null), so check validates it as `{}`.
+    #[test]
+    fn validate_collection_treats_missing_or_empty_frontmatter_as_empty_object() {
+        let tmp = TmpDir::new("empty-frontmatter");
+        write(&tmp.path, "content/blog/none.md", "just a body\n");
+        write(&tmp.path, "content/blog/empty.md", "---\n---\nbody\n");
+
+        let optional = blog_collection(serde_json::json!({
+            "type": "object",
+            "properties": { "title": { "type": "string" } }
+        }));
+        let issues = validate_collection(&tmp.path, &optional).unwrap();
+        assert!(issues.is_empty(), "empty frontmatter rejected: {issues:?}");
+
+        let required = blog_collection(serde_json::json!({
+            "type": "object",
+            "properties": { "title": { "type": "string" } },
+            "required": ["title"]
+        }));
+        let issues = validate_collection(&tmp.path, &required).unwrap();
+        assert_eq!(issues.len(), 2, "issues: {issues:?}");
+        for msg in &issues {
+            assert!(msg.contains("title") && msg.contains("missing"), "{msg}");
+            assert!(!msg.contains("got null"), "{msg}");
+        }
     }
 
     // ----- SSR request-param route discovery (#2354) -----
