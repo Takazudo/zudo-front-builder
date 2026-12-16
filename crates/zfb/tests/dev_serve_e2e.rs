@@ -70,10 +70,10 @@
 //!
 //! ## Concurrency
 //!
-//! This file contains six spawning tests (lazy default, eager escape
+//! This file contains seven spawning tests (lazy default, eager escape
 //! hatch, the boot-render-window regression test, the decoy-export SSR
-//! test, and the SIGTERM and config-warning tests of #5107), serialized
-//! through
+//! test, and the SIGTERM, config-warning and atomic-save tests of #5107),
+//! serialized through
 //! the `SERIAL` mutex per the watch_add_confirm.rs:96 pattern — two
 //! concurrent `zfb dev` boots (V8 + esbuild) would starve each other on
 //! CI. Against OTHER e2e test binaries, each spawning test also acquires
@@ -1674,6 +1674,37 @@ async fn poll_stderr_contains(
     }
 }
 
+/// Wait (under `ZFB_DEV_TIMING=1`) for a tick whose kinds name `file` to
+/// finish writing pages, and return the stderr since `offset`. The served
+/// bytes cannot signal the tick: a static `"dev"` content document is read
+/// at request time, so the edit can be served before its tick runs.
+async fn wait_for_tick_on(session: &DevSession, offset: usize, file: &str, phase: &str) -> String {
+    let start = Instant::now();
+    loop {
+        let tail = stderr_since(session, offset);
+        if let Some(at) = tail
+            .lines()
+            .position(|l| l.contains("tick(): kinds=") && l.contains(file))
+        {
+            if tail
+                .lines()
+                .skip(at)
+                .any(|l| l.contains("tick: page write complete"))
+            {
+                return tail;
+            }
+        }
+        assert!(
+            start.elapsed() < SCENARIO_DEADLINE,
+            "[{phase}] no completed tick naming {file:?} within {}s.\n\
+             --- stderr since the edit ---\n{tail}\n{}",
+            SCENARIO_DEADLINE.as_secs(),
+            session.logs(),
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
 /// Entries of `dir` whose names start with `zfb-` (the prefix of every
 /// temp directory `zfb dev` creates: shadow sessions, plugin hosts,
 /// package-route staging).
@@ -1813,6 +1844,88 @@ async fn dev_e2e_boot_identity_config_edit_warns_to_restart() {
         Ok(_) => {}
         Err(_) => panic!(
             "[watchdog] config warning test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        ),
+    }
+}
+
+/// Issue #5113: an atomic save (write a sibling temp file, rename it over
+/// the entry — what many editors and `sed -i` do) of an existing content
+/// entry must take the same content fast path as an in-place edit, not the
+/// create/remove discovery path for the vanished temp file.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_atomic_save_keeps_content_fast_path() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
+    let mut session = spawn_dev(&tmp, &[("ZFB_DEV_TIMING", "1")]);
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return ScenarioOutcome::Skipped;
+        };
+        let entry = session.root.join("content/posts/a.md");
+        let doc = |marker: &str| {
+            format!(
+                "---\ntitle: Alpha\ndate: 2026-01-01\n---\n\n{marker} body for the alpha post.\n"
+            )
+        };
+
+        // Control: an in-place edit takes the fast path.
+        let offset = stderr_len(&session);
+        fs::write(&entry, doc("INPLACE-5113-MARKER")).expect("in-place edit");
+        poll_until_contains(
+            &client,
+            &format!("{base}/posts/a/"),
+            "INPLACE-5113-MARKER",
+            SCENARIO_DEADLINE,
+            "atomic save: in-place control edit served",
+            &session,
+        )
+        .await;
+        let control = wait_for_tick_on(&session, offset, "a.md:", "in-place control").await;
+        assert!(
+            control.contains("content-fast-path: rebundle=skipped"),
+            "control: an in-place body edit must take the content fast path.\n{}",
+            session.logs(),
+        );
+
+        // Atomic save of the same file.
+        let offset = stderr_len(&session);
+        let temp = session.root.join("content/posts/a.md.tmp~");
+        fs::write(&temp, doc("ATOMIC-5113-MARKER")).expect("write temp file");
+        fs::rename(&temp, &entry).expect("rename temp over entry");
+        poll_until_contains(
+            &client,
+            &format!("{base}/posts/a/"),
+            "ATOMIC-5113-MARKER",
+            SCENARIO_DEADLINE,
+            "atomic save: edit served",
+            &session,
+        )
+        .await;
+        let tail = wait_for_tick_on(&session, offset, "a.md:", "atomic save").await;
+        assert!(
+            !tail
+                .lines()
+                .any(|l| l.contains("discovery:") && l.contains("tmp~")),
+            "the vanished temp file must not reach the tick as a created/removed source.\n\
+             --- stderr since the atomic save ---\n{tail}\n{}",
+            session.logs(),
+        );
+        assert!(
+            tail.contains("content-fast-path: rebundle=skipped"),
+            "an atomic save must take the content fast path like the in-place edit.\n\
+             --- stderr since the atomic save ---\n{tail}\n{}",
+            session.logs(),
+        );
+        ScenarioOutcome::Completed
+    };
+    match tokio::time::timeout(OVERALL_DEADLINE_SHORT, body).await {
+        Ok(_) => {}
+        Err(_) => panic!(
+            "[watchdog] atomic save test did not finish within {}s.\n{}",
             OVERALL_DEADLINE_SHORT.as_secs(),
             session.logs(),
         ),
