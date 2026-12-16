@@ -18,18 +18,13 @@
 import { jsx } from "@takazudo/zfb/zudo-react/jsx-runtime";
 import type { Description } from "@takazudo/zfb/zudo-react";
 
-import { init as prefetchInit } from "./client-router/prefetch.js";
-
-// Module-level guard: prefetch bootstrap is triggered at most once per module
-// lifetime even if <ClientRouter prefetchAll /> is mounted multiple times (#276).
-let prefetchBootstrapped = false;
-
 export interface ClientRouterProps {
   /** Fallback animation strategy when native View Transitions are not supported. */
   fallback?: "none" | "animate" | "swap";
   /**
    * When true, opts every same-origin link into the default prefetch strategy
-   * (hover) by calling prefetchInit({ prefetchAll: true }) once on the client.
+   * (hover). Emitted as `<meta name="zfb-prefetch-all" content="true">`, which
+   * the activation shim (`./client-router.js`) reads when it starts prefetch.
    */
   prefetchAll?: boolean;
   /**
@@ -118,18 +113,10 @@ const announcerCss = `
  */
 export function ClientRouter({
   fallback = "animate",
-  prefetchAll: prefetchAllProp = false,
+  prefetchAll = false,
   preserveHtmlAttrs = [],
   traverseRefetch = false,
 }: ClientRouterProps = {}): readonly ClientRouterElement[] {
-  // Bootstrap prefetch exactly once on the client when prefetchAll is true.
-  // The initialized flag inside prefetchInit() provides a second safety layer
-  // in case of concurrent hydration or manual callers (#276).
-  if (typeof document !== "undefined" && prefetchAllProp && !prefetchBootstrapped) {
-    prefetchBootstrapped = true;
-    prefetchInit({ prefetchAll: true });
-  }
-
   const nodes: ClientRouterElement[] = [
     // Global styles for the ARIA route-announcer div injected into <body>.
     makeVNode("style", { rawHtml: announcerCss }, "zfb-vt-style"),
@@ -162,6 +149,16 @@ export function ClientRouter({
         { name: "zfb-prefetch-disabled", content: "true" },
         "zfb-prefetch-disabled",
       ),
+    );
+  }
+
+  // prefetchAll marker (#5131). This component renders on the server, so the
+  // browser learns about prefetchAll only through this meta, which the
+  // activation shim reads when it calls prefetchInit(). Emitted only when opted
+  // in, so non-opt-in output stays byte-identical.
+  if (prefetchAll) {
+    nodes.push(
+      makeVNode("meta", { name: "zfb-prefetch-all", content: "true" }, "zfb-prefetch-all"),
     );
   }
 

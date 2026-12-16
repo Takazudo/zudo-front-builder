@@ -185,3 +185,22 @@ describe("ClientRouter — baseline nodes are always present", () => {
     expect(fallback?.props["content"]).toBe("animate");
   });
 });
+
+// prefetchAll reaches the browser only as a meta tag: the component renders on
+// the server and the activation shim reads the marker (#5131).
+describe("ClientRouter — prefetchAll marker", () => {
+  it("emits no zfb-prefetch-all meta by default", () => {
+    const nodes = ClientRouter();
+    expect(nodes.find((n) => n.type === "meta" && n.props["name"] === "zfb-prefetch-all")).toBe(
+      undefined,
+    );
+    expect(nodes).toHaveLength(3);
+  });
+
+  it("emits zfb-prefetch-all with content true when prefetchAll is set", () => {
+    const nodes = ClientRouter({ prefetchAll: true });
+    const meta = nodes.find((n) => n.type === "meta" && n.props["name"] === "zfb-prefetch-all");
+    expect(meta?.props["content"]).toBe("true");
+    expect(nodes).toHaveLength(4);
+  });
+});

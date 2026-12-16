@@ -637,6 +637,17 @@ function element(
   ) {
     const value = String(read(props.modelValue ?? props.defaultValue));
     element.textContent = value;
+  } else if (tag === "textarea") {
+    // RCDATA, as on the server: only static text, which merges into one text node (#5133).
+    const text = (value: unknown, at: string): string => {
+      if (Array.isArray(value))
+        return value.map((item, index) => text(item, `${at}[${index}]`)).join("");
+      if (isReactive(value) || isDescription(value))
+        fail("ZR_UNSUPPORTED_POSITION", "preflight", "static text", tag, at);
+      return scalar(value, at);
+    };
+    const value = text(props.children, `${path}/${tag}`);
+    if (value) append(element, context.document.createTextNode(value));
   } else if (restricted.has(tag)) {
     if (tag === "title" || tag === "option") {
       const value = props.children;
@@ -817,7 +828,21 @@ function render(
             if (replacement) {
               end.parentNode!.insertBefore(replacement.fragment, end);
               installOwned(replacement, replacementMap!, context, "mount");
-              replacement.scope.activate();
+              try {
+                replacement.scope.activate();
+              } catch (error) {
+                // activate() already disposed the branch; drop its nodes so the region
+                // is empty and the next toggle renders afresh (#5134).
+                let node = start.nextSibling;
+                while (node && node !== end) {
+                  const following = node.nextSibling;
+                  node.parentNode?.removeChild(node);
+                  node = following;
+                }
+                current = null;
+                shown = next;
+                throw error;
+              }
             }
             current = replacement;
             shown = next;
@@ -937,6 +962,10 @@ function render(
           }
           const old = new Map(current.map((entry) => [entry.key, entry]));
           const created: Item[] = [];
+          // Committed items whose activation threw: already disposed, dropped from the
+          // DOM and from `current`, so a later update recreates them (#5134).
+          const failed = new Set<Item>();
+          let activationError: unknown;
           let rendering = true;
           try {
             const ordered = nextKeys.map((key, index) => {
@@ -995,7 +1024,14 @@ function render(
                 const itemMap = selfMap(entry.owned.fragment);
                 before.parentNode!.insertBefore(entry.owned.fragment, before);
                 installOwned(entry.owned, itemMap, context, "mount");
-                entry.owned.scope.activate();
+                try {
+                  entry.owned.scope.activate();
+                } catch (error) {
+                  removeRange(entry.start, entry.end);
+                  failed.add(entry);
+                  activationError ??= error;
+                  return before;
+                }
               } else moveRange(entry.start, entry.end, before);
               return entry.start;
             };
@@ -1012,7 +1048,7 @@ function render(
                 entry.index.write(index);
               }),
             );
-            current = ordered;
+            current = failed.size ? ordered.filter((entry) => !failed.has(entry)) : ordered;
           } catch (error) {
             for (const entry of created) entry.owned.scope.dispose();
             if (rendering) {
@@ -1020,6 +1056,7 @@ function render(
             }
             throw error;
           }
+          if (failed.size) throw activationError;
         },
         {
           active: () => owner.active,
