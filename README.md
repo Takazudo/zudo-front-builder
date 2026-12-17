@@ -23,7 +23,7 @@ No Node.js required. zfb ships as a self-contained binary: Rolldown bundles page
 curl -fsSL https://raw.githubusercontent.com/Takazudo/zudo-front-builder/main/install.sh | sh
 ```
 
-Installs `zfb` to `$HOME/.local/bin/zfb`. Set `ZFB_INSTALL=/your/path` to change the prefix. Set `ZFB_VERSION=v1.0.0` to pin a specific release, or `ZFB_VERSION=latest-prerelease` to opt into prereleases.
+Installs `zfb` to `$HOME/.local/bin/zfb`. Set `ZFB_INSTALL=/your/path` to change the prefix. Set `ZFB_VERSION=v1.0.0` to pin a specific release, `ZFB_VERSION=latest` for the default (latest stable release), or `ZFB_VERSION=latest-prerelease` to opt into prereleases.
 
 **macOS (Homebrew):**
 
@@ -37,7 +37,7 @@ brew install Takazudo/tap/zfb
 irm https://raw.githubusercontent.com/Takazudo/zudo-front-builder/main/install.ps1 | iex
 ```
 
-This downloads the `x86_64-pc-windows-msvc` binary, verifies its SHA-256 checksum, and installs `zfb.exe` to `%LOCALAPPDATA%\zfb\bin\zfb.exe`. Set `$env:ZFB_INSTALL` to change the install root. Set `$env:ZFB_VERSION` to pin a specific release tag (e.g. `v0.2.0`) or use `latest-prerelease` to opt into pre-releases.
+This downloads the `x86_64-pc-windows-msvc` binary, verifies its SHA-256 checksum, and installs `zfb.exe` to `%LOCALAPPDATA%\zfb\bin\zfb.exe`. Set `$env:ZFB_INSTALL` to change the install root. Set `$env:ZFB_VERSION` to pin a specific release tag (e.g. `v0.2.0`), use `latest` for the default (latest stable release), or use `latest-prerelease` to opt into pre-releases.
 
 ## Install via npm (Node required)
 

@@ -36,6 +36,11 @@
 # this test doesn't just pin today's failure, it also guards the eventual
 # success path from regressing.
 #
+# Further cases cover the explicit alias ZFB_VERSION=latest, which must behave
+# exactly like an unset ZFB_VERSION (resolve the stable tag, or fail loudly
+# when no stable release exists), and confirm that other non-`v` values such
+# as `stable` are still rejected.
+#
 # Requires: sh, bash (resolve_tag is sourced and called under bash — same
 # sourcing technique as tests/unit/publish-npm-packages.sh), mktemp, grep.
 # Runs entirely offline — curl is mocked; no real network call is made.
@@ -134,6 +139,54 @@ if [ "$RC_2" -eq 0 ] && [ "$OUT_2" = "v1.0.0" ]; then
   pass "resolve_tag (no ZFB_VERSION, stable release exists): resolves the correct tag"
 else
   fail "resolve_tag (no ZFB_VERSION, stable release exists): expected exit 0 + 'v1.0.0', got exit=$RC_2 stdout='${OUT_2:-}' stderr='$(cat "$STDERR_2")'"
+fi
+
+# ── Case 3: ZFB_VERSION=latest, stable release exists ───────────────────────
+
+STDERR_3="$WORK/stderr_3"
+if OUT_3=$(PATH="$MOCK_BIN:$PATH" MOCK_CURL_MODE=stable_release ZFB_VERSION=latest INSTALL_LIB="$INSTALL_LIB" \
+  bash -c '. "$INSTALL_LIB"; resolve_tag' 2>"$STDERR_3"); then
+  RC_3=0
+else
+  RC_3=$?
+fi
+
+if [ "$RC_3" -eq 0 ] && [ "$OUT_3" = "v1.0.0" ]; then
+  pass "resolve_tag (ZFB_VERSION=latest, stable release exists): resolves the correct tag"
+else
+  fail "resolve_tag (ZFB_VERSION=latest, stable release exists): expected exit 0 + 'v1.0.0', got exit=$RC_3 stdout='${OUT_3:-}' stderr='$(cat "$STDERR_3")'"
+fi
+
+# ── Case 4: ZFB_VERSION=latest, no stable release ───────────────────────────
+
+STDERR_4="$WORK/stderr_4"
+if OUT_4=$(PATH="$MOCK_BIN:$PATH" MOCK_CURL_MODE=no_stable_release ZFB_VERSION=latest INSTALL_LIB="$INSTALL_LIB" \
+  bash -c '. "$INSTALL_LIB"; resolve_tag' 2>"$STDERR_4"); then
+  RC_4=0
+else
+  RC_4=$?
+fi
+
+if [ "$RC_4" -eq 1 ] && [ -z "${OUT_4:-}" ] && grep -q "could not resolve the latest release tag from GitHub API" "$STDERR_4"; then
+  pass "resolve_tag (ZFB_VERSION=latest, no stable release): fails loudly with the expected error"
+else
+  fail "resolve_tag (ZFB_VERSION=latest, no stable release): expected exit 1 + empty stdout + fail-loud stderr, got exit=$RC_4 stdout='${OUT_4:-}' stderr='$(cat "$STDERR_4")'"
+fi
+
+# ── Case 5: other non-v values stay rejected ────────────────────────────────
+
+STDERR_5="$WORK/stderr_5"
+if OUT_5=$(PATH="$MOCK_BIN:$PATH" MOCK_CURL_MODE=stable_release ZFB_VERSION=stable INSTALL_LIB="$INSTALL_LIB" \
+  bash -c '. "$INSTALL_LIB"; resolve_tag' 2>"$STDERR_5"); then
+  RC_5=0
+else
+  RC_5=$?
+fi
+
+if [ "$RC_5" -eq 1 ] && [ -z "${OUT_5:-}" ] && grep -q "^error: " "$STDERR_5"; then
+  pass "resolve_tag (ZFB_VERSION=stable): still rejected"
+else
+  fail "resolve_tag (ZFB_VERSION=stable): expected exit 1 + empty stdout + error, got exit=$RC_5 stdout='${OUT_5:-}' stderr='$(cat "$STDERR_5")'"
 fi
 
 # ── Summary ───────────────────────────────────────────────────────────────
