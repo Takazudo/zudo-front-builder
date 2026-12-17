@@ -362,13 +362,21 @@ foreach ($c in $hCases) {
 }
 
 if ($ResultPath) {
-    [pscustomobject]@{
-        installer  = $hInstallerPath
-        psVersion  = "$($PSVersionTable.PSVersion)"
-        expectLeak = [bool]$ExpectLeak
-        selfCheck  = @($hSelfCheckFailures)
-        cases      = @($hCases)
-    } | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ResultPath -Encoding UTF8
+    try {
+        $hResultCases = [object[]]$hCases.ToArray()
+        $hResultSelfCheck = [string[]]$hSelfCheckFailures.ToArray()
+        $hResult = New-Object psobject
+        $hResult | Add-Member -NotePropertyName installer -NotePropertyValue ([string]$hInstallerPath)
+        $hResult | Add-Member -NotePropertyName psVersion -NotePropertyValue "$($PSVersionTable.PSVersion)"
+        $hResult | Add-Member -NotePropertyName expectLeak -NotePropertyValue ([bool]$ExpectLeak)
+        $hResult | Add-Member -NotePropertyName selfCheck -NotePropertyValue $hResultSelfCheck
+        $hResult | Add-Member -NotePropertyName cases -NotePropertyValue $hResultCases
+        $hResult | ConvertTo-Json -Depth 5 | Set-Content -LiteralPath $ResultPath -Encoding UTF8
+    } catch {
+        Write-Host "RESULT: FAIL - could not write $ResultPath`: $($_.Exception.Message)"
+        Write-Host $_.InvocationInfo.PositionMessage
+        exit 1
+    }
 }
 
 if ($hSelfCheckFailures.Count -gt 0) {

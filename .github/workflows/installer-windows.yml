@@ -82,6 +82,7 @@ jobs:
       # Sources the unfixed install.sh without its trailing `main` call and runs
       # resolve_tag alone, so no network request is made.
       - name: Reproduce on the unfixed base (install.sh rejects latest under Git Bash)
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           test "$(tail -n 1 .unfixed-base/install.sh)" = "main"
