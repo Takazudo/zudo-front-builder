@@ -2023,23 +2023,26 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         self.tick_with_kinds_traced(changes, ctx, discover, prov::enabled(), None)
     }
 
-    /// Drop the temp-file half of an atomic save (issue #5113). Editors and
-    /// tools save by writing a sibling temp file and renaming it over the
-    /// target (`x.md.tmp~`, `x.md~`, `.x.md.swp`, GNU `sed -i`'s
-    /// `sedXXXXXX`); the watcher then reports the vanished temp path as
-    /// created or removed. Under `content/` it classified as content, so the
-    /// tick took the discovery path and rebundled instead of the in-place
-    /// edit's content fast path.
+    /// Drop the temp-file half of an atomic save (issue #5113, macOS
+    /// `sed -i` in #5142). Editors and tools save by writing a sibling temp
+    /// file and renaming it over the target (`x.md.tmp~`, `x.md~`,
+    /// `.x.md.swp`, GNU `sed -i`'s `sedXXXXXX`, BSD `sed -i`'s
+    /// `.!<pid>!<filename>`). The watcher then reports the vanished temp
+    /// path as created or removed. Under `content/` it classified as
+    /// content, so the tick took the discovery path and rebundled instead
+    /// of the in-place edit's content fast path.
     ///
     /// A change is dropped only when all of these hold: it is a `Created` /
-    /// `Removed` of an in-root path that no longer exists; its extension is
-    /// no source the dev pipeline reads; the same tick changes an existing
-    /// file in the same directory that the temp name derives from (its name
-    /// is a prefix of the temp name, or the temp name is `sed` plus six
-    /// characters); and nothing tracks it — no graph node at or under it, no
-    /// known content entry or page, no plugin watch target, no SSR or
-    /// islands dependency. Out-of-root paths (`extraWatchPaths` opts in to
-    /// any file) and directories are never dropped.
+    /// `Removed` of an in-root path that no longer exists; the same tick
+    /// changes an existing file in the same directory that the temp name
+    /// derives from (its name is a prefix of the temp name, the temp name
+    /// is GNU `sed` plus six characters, or it is a BSD `.!<pid>!<filename>`
+    /// whose filename is that file); and nothing tracks it — no graph node
+    /// at or under it, no known content entry or page, no plugin watch
+    /// target, no SSR or islands dependency. A source extension (`md`, `ts`,
+    /// …) is not a temp, except the BSD form, which keeps the target's
+    /// extension. Out-of-root paths (`extraWatchPaths` opts in to any file)
+    /// and directories are never dropped.
     fn drop_atomic_save_temp_paths(
         &self,
         changes: Vec<(PathBuf, ChangeKind)>,
@@ -2053,12 +2056,31 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             .filter(|(path, kind)| *kind != ChangeKind::Removed && path.is_file())
             .map(|(path, _)| path.clone())
             .collect();
+        // macOS BSD sed -i writes `.!<pid>!<original filename>`, so the temp
+        // keeps the target's extension (observed `.!57540!a.md`).
+        fn bsd_sed_inplace_name(name: &str) -> Option<&str> {
+            let rest = name.strip_prefix(".!")?;
+            let (pid, embedded) = rest.split_once('!')?;
+            if pid.is_empty()
+                || embedded.is_empty()
+                || !pid.bytes().all(|byte| byte.is_ascii_digit())
+            {
+                return None;
+            }
+            Some(embedded)
+        }
         let derives_from_saved_target = |path: &Path| {
             let (Some(dir), Some(name)) =
                 (path.parent(), path.file_name().and_then(|n| n.to_str()))
             else {
                 return false;
             };
+            if let Some(embedded) = bsd_sed_inplace_name(name) {
+                return saved_targets.iter().any(|target| {
+                    target.parent() == Some(dir)
+                        && target.file_name().and_then(|n| n.to_str()) == Some(embedded)
+                });
+            }
             let bare = name.trim_start_matches('.');
             let sed_temp = name.len() == 9
                 && name.starts_with("sed")
@@ -2075,14 +2097,17 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             })
         };
         let is_candidate = |path: &Path, kind: ChangeKind| {
+            let bsd_sed = path
+                .file_name()
+                .and_then(|n| n.to_str())
+                .is_some_and(|name| bsd_sed_inplace_name(name).is_some());
+            let source_extension = path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|ext| SOURCE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()));
             matches!(kind, ChangeKind::Created | ChangeKind::Removed)
                 && path.starts_with(&self.config.project_root)
-                && !path
-                    .extension()
-                    .and_then(|e| e.to_str())
-                    .is_some_and(|ext| {
-                        SOURCE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
-                    })
+                && (bsd_sed || !source_extension)
                 && derives_from_saved_target(path)
                 && !path.exists()
         };
@@ -4685,6 +4710,59 @@ mod tests {
             (entry, ChangeKind::Modified),
         ];
         assert_eq!(orch.drop_atomic_save_temp_paths(with_dir.clone()), with_dir);
+    }
+
+    /// Issue #5142: macOS BSD `sed -i` leaves `.!<pid>!<filename>`, which
+    /// keeps the target's source extension. That temp is dropped with the
+    /// edit; a different embedded name, a non-digit pid, a temp that still
+    /// exists, and a tracked path are not.
+    #[test]
+    fn bsd_sed_inplace_temp_is_dropped_even_with_a_source_extension() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let posts = root.join("content/posts");
+        std::fs::create_dir_all(&posts).unwrap();
+        let entry = posts.join("a.md");
+        std::fs::write(&entry, "---\ntitle: A\n---\n").unwrap();
+        let bsd = posts.join(".!57540!a.md");
+        let other = posts.join(".!57540!b.md");
+        let not_pid = posts.join(".!abcd!a.md");
+        let orch = BuildOrchestrator::new(
+            OrchestratorConfig::new(root.clone(), vec![PathBuf::from("pages")]),
+            make_graph(),
+            CountingPipeline::default(),
+        );
+        let kept = orch.drop_atomic_save_temp_paths(vec![
+            (bsd.clone(), ChangeKind::Removed),
+            (other.clone(), ChangeKind::Removed),
+            (not_pid.clone(), ChangeKind::Removed),
+            (entry.clone(), ChangeKind::Modified),
+        ]);
+        assert_eq!(
+            kept,
+            vec![
+                (other.clone(), ChangeKind::Removed),
+                (not_pid.clone(), ChangeKind::Removed),
+                (entry.clone(), ChangeKind::Modified),
+            ]
+        );
+        let lone = vec![(bsd.clone(), ChangeKind::Removed)];
+        assert_eq!(orch.drop_atomic_save_temp_paths(lone.clone()), lone);
+
+        std::fs::write(&bsd, "still here").unwrap();
+        let present = vec![
+            (bsd.clone(), ChangeKind::Removed),
+            (entry.clone(), ChangeKind::Modified),
+        ];
+        assert_eq!(orch.drop_atomic_save_temp_paths(present.clone()), present);
+        std::fs::remove_file(&bsd).unwrap();
+
+        orch.config.policy.known_pages.replace([bsd.clone()]);
+        let tracked = vec![
+            (bsd.clone(), ChangeKind::Removed),
+            (entry.clone(), ChangeKind::Modified),
+        ];
+        assert_eq!(orch.drop_atomic_save_temp_paths(tracked.clone()), tracked);
     }
 
     #[test]
