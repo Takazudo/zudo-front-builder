@@ -1,0 +1,20 @@
+---
+title: v9.2.0
+sidebar_position: 81
+---
+
+# v9.2.0
+
+Released: 2026-12-18
+
+## Bug Fixes
+
+- Code enrichment keeps the newline of diff-marked lines and ignores markers inside code (066e6b03f)
+- Heading slugs derive from the rendered heading text (dc2e2842a)
+- Markdown diagnostics report file lines after the frontmatter (349f46b68)
+- Registered directives keep braced `{attrs}` under MDX (df2d6017c)
+- strip-md-ext rewrites `.md` links nested in components, directives and alerts (9f2c88741)
+
+## Other Changes
+
+- The four `.wasm` artifacts embed the release version, so all four SHA-256 digests change with this release. Read them from the GitHub Release asset `zfb-md-wasm-9.2.0-shipped-artifacts.json` or the package export `@takazudo/zfb-md-wasm/shipped-artifacts.json`

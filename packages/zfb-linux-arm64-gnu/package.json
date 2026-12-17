@@ -1,6 +1,6 @@
 {
   "name": "@takazudo/zfb-linux-arm64-gnu",
-  "version": "9.1.0",
+  "version": "9.2.0",
   "description": "Platform-specific zfb binary (linux-arm64-gnu)",
   "license": "MIT",
   "os": [

@@ -1,0 +1,43 @@
+---
+title: v9.2.0
+sidebar_position: 195
+---
+
+# v9.2.0
+
+Released: 2026-12-18
+
+## Features
+
+- `install.sh` accepts `ZFB_VERSION=latest`, matching `install.ps1` (248d68537)
+
+## Bug Fixes
+
+- `install.ps1` no longer leaks `$ErrorActionPreference` / `$ProgressPreference` into the calling session or closes it on failure when run as `irm ... | iex` (dc4c648cc)
+- `install.sh` replaces a running `zfb` binary through a staged rename (90839fe1e)
+- `zfb dev` serves `public/<dir>/index.html` at `/<dir>/` (64b6fb5a9)
+- `zfb dev` serves public HTML verbatim: no base rewrite, no injected doctype and no generated stylesheet (e6238ff48, 6ada52568)
+- `zfb dev` serves top-level error pages at their output path (7156c4937)
+- `zfb dev` answers 404 for an `/assets` directory instead of a broken redirect (03bcbd7af)
+- `zfb dev` keeps atomic saves and macOS `sed -i` edits on the content fast path (64aa19f60, 4486f6376)
+- `zfb dev` warns when a config edit changes a restart-only setting (bb00ffe85)
+- `zfb dev` shuts down cleanly on SIGTERM and SIGHUP (8029af9dd)
+- The build applies the base prefix to resource URLs, not just links (550eec72a)
+- The build keeps the space between inline elements when minifying (a798fa1ae)
+- The build fails on a resolved but invalid `paths()` result (910584b64)
+- The build refuses an `outDir` that overlaps authored source directories (3a9bcaabd)
+- Config partitions runtime collections on the `load_from_dir` path (65f119ad7)
+- Config rejects unknown schema types below the root (7f4bd71f4)
+- `zfb check` validates missing or empty frontmatter as an empty object (88918e282)
+- `zfb check` skips dot-files and dot-directories like the build walker (033483358)
+- Heading slugs derive from the rendered heading text (dc2e2842a)
+- Markdown diagnostics report file lines after the frontmatter (349f46b68)
+- Registered directives keep braced `{attrs}` under MDX (df2d6017c)
+- strip-md-ext rewrites `.md` links nested in components, directives and alerts (9f2c88741)
+- Code enrichment keeps the newline of diff-marked lines and ignores markers inside code (066e6b03f)
+- Transclusion attaches file and line to ZB011 include errors and reports nested include lines in the including file when sliced (91e861266, 589c3df17)
+- zudo-react drops a `Show` branch or `For` item whose activation throws (14dc8f70f)
+- zudo-react rejects non-static `textarea` children, like `title` and `option` (a107e9e66)
+- zudo-wind keeps the angle unit on a negated zero rotation (5f2b2d88d)
+- zudo-wind rejects invalid transition lists and transform origins (b2efa08cd)
+- zudo-wind applies an angle-hinted mask variable as the prelude angle (41e391886)
