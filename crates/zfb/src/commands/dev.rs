@@ -15013,7 +15013,11 @@ mod tests {
         std::fs::write(&config_path, r#"{"site":"https://a.example","wind":{}}"#).unwrap();
         let wind_only = config::load_from_dir(&project).await.unwrap();
         assert!(boot_identity_changes(&boot, &wind_only).is_empty());
-        std::fs::write(&config_path, r#"{"site":"https://b.example","base":"/sub/","wind":{}}"#).unwrap();
+        std::fs::write(
+            &config_path,
+            r#"{"site":"https://b.example","base":"/sub/","wind":{}}"#,
+        )
+        .unwrap();
         let fresh = config::load_from_dir(&project).await.unwrap();
         assert_eq!(boot_identity_changes(&boot, &fresh), ["base", "site"]);
     }
