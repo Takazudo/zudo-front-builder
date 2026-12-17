@@ -39,9 +39,10 @@ zfb new <name> [--template <template>]
 
 ### テンプレート
 
-zfb は 2 つのテンプレートを同梱しており、どちらもコンパイル時に `crates/zfb/templates/` からバイナリに焼き込まれています。
+zfb は 3 つのテンプレートを同梱しており、いずれもコンパイル時に `crates/zfb/templates/` からバイナリに焼き込まれています。
 
 - `basic-blog`（デフォルト）— `package.json` を備えたフル機能のブログスキャフォールド。pnpm が `PATH` にある場合、`zfb new` は自動的に `pnpm install` を実行します。
+- `cloudflare` — `cloudflare.config.ts`、`@takazudo/zfb-adapter-cloudflare` アダプタ、リクエスト時に描画するルートを備えた Cloudflare Worker 用スキャフォールド。`basic-blog` と同様に `zfb new` が `pnpm install` を実行します。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
 - `node-free` — `package.json` を同梱せず、スキャフォールド後の `pnpm install` ステップも完全にスキップします。`PATH` に Node / pnpm がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
 
 ### 例
@@ -49,6 +50,7 @@ zfb は 2 つのテンプレートを同梱しており、どちらもコンパ�
 ```sh
 zfb new my-site
 zfb new my-site --template basic-blog
+zfb new my-site --template cloudflare
 zfb new my-site --template node-free
 ```
 
@@ -124,7 +126,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 
 | フラグ | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。 |
+| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。ビルドは最初にこのディレクトリを空にするため、プロジェクトルートやその祖先は指定できず、`pages/`、`publicDir`、コレクションのパス、`.git` と同じディレクトリ、それらを含むディレクトリ、それらの内側のディレクトリも指定できません。指定した場合、zfb はエラーで終了します。 |
 | `--minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを有効にします。`minifyHtml: false` または設定の省略より優先されます。 |
 | `--no-minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを無効にします。config や preset の `minifyHtml: true` より優先されます。 |
 | `--strict-broken` | boolean flag | config/default | マークダウンのリンク検証が壊れたリンクを見つけたとき、このビルドを失敗させます（非ゼロ終了）。`strictBrokenLinks: false` または設定の省略より優先されます。`linkValidation` の設定がまったくないプロジェクトでは、何もしないのではなく、デフォルト設定でリンク検証を強制的に有効化します。 |
@@ -157,7 +159,7 @@ MDX コンテンツブリッジとプレーン CSS import のゲートもデフ�
 
 ```sh
 zfb build
-zfb build --outdir public
+zfb build --outdir build
 zfb build --minify-html
 zfb build --no-minify-html
 zfb build --strict-broken
@@ -393,7 +395,7 @@ zfb に送られた SIGKILL は捕捉できないため、その場合 zfb は�
 ```sh
 zfb build && zfb preview
 zfb preview --port 8080
-zfb preview --host --outdir public
+zfb preview --host --outdir build
 ```
 
 ## `zfb check`

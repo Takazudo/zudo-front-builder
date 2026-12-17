@@ -24,6 +24,14 @@
 //! "Hello World". On the old code (gate present), the snapshot was skipped and
 //! the output contained `post-count:0`.
 //!
+//! ## Runtime collections (#5117)
+//!
+//! Two more builds over the same fixture mark `posts` as
+//! `lifetime: "runtime"`. A prerendered page that reads it, and an adapter
+//! build that declares it, must both fail with `unsupported-source` (the
+//! contract in `content-collections.mdx`) instead of silently treating the
+//! collection as a snapshot.
+//!
 //! ## Skip behaviour
 //!
 //! The test requires the embedded esbuild and V8 runtime. These are present in
@@ -199,6 +207,75 @@ fn build_timing_opt_in_reports_snapshot_and_bundler_phase_starts() {
     assert_eq!(report["schemaVersion"], 1);
     assert_eq!(report["command"], "build");
     assert_eq!(report["status"], "success");
+}
+
+/// Build the fixture with `posts` switched to `lifetime: "runtime"` and the
+/// given extra top-level config keys; return the process output.
+fn build_with_runtime_posts(extra_config: &str, page: Option<&str>) -> std::process::Output {
+    let tmp = tempfile::tempdir().expect("create tempdir for runtime-collection fixture");
+    let root = tmp.path();
+    copy_dir(&fixture_dir(), root).expect("copy fixture into tempdir");
+    fs::write(
+        root.join("zfb.config.json"),
+        format!(
+            r#"{{ {extra_config} "collections": [{{ "name": "posts", "path": "content/posts", "lifetime": "runtime" }}] }}"#
+        ),
+    )
+    .unwrap();
+    if let Some(page) = page {
+        fs::write(root.join("pages/index.tsx"), page).unwrap();
+    }
+    Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(root)
+        .env_remove("ZFB_BUILD_TIMING")
+        .env_remove("ZFB_DEV_TIMING")
+        .env_remove("ZFB_DEBUG_SNAPSHOT")
+        .output()
+        .expect("spawn zfb binary")
+}
+
+/// A prerendered page that reads a runtime collection fails the build.
+#[test]
+fn prerendered_page_reading_runtime_collection_fails_with_unsupported_source() {
+    let output = build_with_runtime_posts("", None);
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success(),
+        "a prerendered read of a runtime collection must fail the build; stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("unsupported-source"),
+        "expected an unsupported-source error; stderr: {stderr}"
+    );
+}
+
+/// An adapter build that declares a runtime collection fails the build, even
+/// when no page reads it.
+#[test]
+fn adapter_build_with_runtime_collection_fails_with_unsupported_source() {
+    let page = r#"export default function HomePage() {
+  return (
+    <html lang="en">
+      <head><title>runtime adapter</title></head>
+      <body><p>no collection read</p></body>
+    </html>
+  );
+}
+"#;
+    let output = build_with_runtime_posts(
+        r#""adapter": "@takazudo/zfb-adapter-cloudflare","#,
+        Some(page),
+    );
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        !output.status.success(),
+        "an adapter build with a runtime collection must fail; stderr: {stderr}"
+    );
+    assert!(
+        stderr.contains("unsupported-source: runtime collections (posts)"),
+        "expected the adapter unsupported-source error; stderr: {stderr}"
+    );
 }
 
 /// Recursive directory copy (files only; creates target subdirs as needed).

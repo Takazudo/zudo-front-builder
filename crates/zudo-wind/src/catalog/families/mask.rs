@@ -432,8 +432,12 @@ type ResultValue = Result<(String, ValueStatus), String>;
 
 fn gradient_input(root: &str, raw: &str, negative: bool, list: bool) -> ResultValue {
     let kind = root.trim_start_matches("mask-");
+    let hinted = raw.starts_with("angle:");
     let raw = raw.strip_prefix("angle:").unwrap_or(raw);
-    if !list && kind != "radial" && Angle::parse_string(raw).is_ok() {
+    if hinted && (list || kind == "radial") {
+        return Err("an `angle:` hint sets the linear or conic prelude angle".into());
+    }
+    if !list && kind != "radial" && (hinted || Angle::parse_string(raw).is_ok()) {
         let (angle, status) = arbitrary::validate("rotate", raw)?;
         return Ok((
             if negative {

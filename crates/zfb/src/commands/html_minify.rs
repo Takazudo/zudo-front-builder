@@ -46,7 +46,21 @@ pub(crate) fn minify_rendered_html_bytes(html: &[u8]) -> Vec<u8> {
 /// only, so the minifier never decodes, re-encodes, quotes or splits it.
 const AMP_PLACEHOLDER: &[u8] = b"zfbAmpQ7x3kV9mPlaceholder";
 
-/// Runs the conservative minifier without letting it unescape `&amp;`.
+/// Prefix of the per-run stand-in for whitespace between two inline
+/// elements; a decimal index and [`WS_PLACEHOLDER_END`] follow it.
+const WS_PLACEHOLDER: &[u8] = b"zfbWsQ7x3kV9m";
+const WS_PLACEHOLDER_END: u8 = b'P';
+
+/// Phrasing elements whose neighbouring whitespace renders as a space.
+const INLINE_ELEMENTS: &[&[u8]] = &[
+    b"a", b"abbr", b"b", b"bdi", b"bdo", b"button", b"cite", b"code", b"data", b"del", b"dfn",
+    b"em", b"i", b"img", b"input", b"ins", b"kbd", b"label", b"mark", b"meter", b"output", b"q",
+    b"s", b"samp", b"select", b"small", b"span", b"strong", b"sub", b"sup", b"svg", b"time", b"u",
+    b"var",
+];
+
+/// Runs the conservative minifier without letting it unescape `&amp;` or
+/// drop the whitespace between two inline elements.
 ///
 /// minify-html decodes every character reference and re-encodes an `&`
 /// only where the WHATWG parser would read it as the start of a reference,
@@ -54,17 +68,128 @@ const AMP_PLACEHOLDER: &[u8] = b"zfbAmpQ7x3kV9mPlaceholder";
 /// html-validate's default `no-raw-characters` rule (#4650). The renderer
 /// escapes every literal `&` as `&amp;`, so shielding that exact sequence
 /// keeps the escape the page was rendered with.
+///
+/// minify-html also removes whitespace-only text between children of
+/// layout elements (`div`, `nav`, `header`, …). Between two inline elements
+/// that whitespace is a rendered space, so `<nav><a>Home</a> <a>Blog</a>`
+/// would read "HomeBlog" (#5120). Each such run is replaced by an indexed
+/// placeholder word before minifying and restored verbatim afterwards.
 fn minify_keeping_escaped_ampersands(html: &[u8]) -> Vec<u8> {
     const AMP: &[u8] = b"&amp;";
-    if !contains(html, AMP) || contains(html, AMP_PLACEHOLDER) {
-        return minify(html, &conservative_cfg());
+    let (shielded, whitespace) = shield_inline_whitespace(html);
+    let shield_amp = contains(&shielded, AMP) && !contains(&shielded, AMP_PLACEHOLDER);
+    let input = if shield_amp {
+        replace_all(&shielded, AMP, AMP_PLACEHOLDER)
+    } else {
+        shielded
+    };
+    let mut minified = minify(&input, &conservative_cfg());
+    if shield_amp {
+        minified = replace_all(&minified, AMP_PLACEHOLDER, AMP);
     }
-    let shielded = replace_all(html, AMP, AMP_PLACEHOLDER);
-    replace_all(
-        &minify(&shielded, &conservative_cfg()),
-        AMP_PLACEHOLDER,
-        AMP,
-    )
+    restore_inline_whitespace(&minified, &whitespace)
+}
+
+/// Replace each whitespace-only run that sits between the end of an inline
+/// element (`</a>`, or an `<img …>` / `<input …>` tag) and the start of
+/// another inline element with `WS_PLACEHOLDER<index>P`. Returns the input
+/// unchanged, with no recorded runs, when it already contains the
+/// placeholder prefix.
+fn shield_inline_whitespace(html: &[u8]) -> (Vec<u8>, Vec<Vec<u8>>) {
+    if contains(html, WS_PLACEHOLDER) {
+        return (html.to_vec(), Vec::new());
+    }
+    let mut out = Vec::with_capacity(html.len());
+    let mut runs = Vec::new();
+    let mut i = 0;
+    while i < html.len() {
+        if html[i] == b'>' && ends_inline_element(&html[..=i]) {
+            let ws_end = html[i + 1..]
+                .iter()
+                .position(|b| !b.is_ascii_whitespace())
+                .map_or(html.len(), |n| i + 1 + n);
+            if ws_end > i + 1 && starts_inline_element(&html[ws_end..]) {
+                out.push(b'>');
+                out.extend_from_slice(WS_PLACEHOLDER);
+                out.extend_from_slice(runs.len().to_string().as_bytes());
+                out.push(WS_PLACEHOLDER_END);
+                runs.push(html[i + 1..ws_end].to_vec());
+                i = ws_end;
+                continue;
+            }
+        }
+        out.push(html[i]);
+        i += 1;
+    }
+    (out, runs)
+}
+
+/// Put every recorded whitespace run back in place of its placeholder.
+fn restore_inline_whitespace(html: &[u8], runs: &[Vec<u8>]) -> Vec<u8> {
+    if runs.is_empty() {
+        return html.to_vec();
+    }
+    let mut out = Vec::with_capacity(html.len());
+    let mut rest = html;
+    while let Some(pos) = rest
+        .windows(WS_PLACEHOLDER.len())
+        .position(|w| w == WS_PLACEHOLDER)
+    {
+        out.extend_from_slice(&rest[..pos]);
+        let after = &rest[pos + WS_PLACEHOLDER.len()..];
+        let digits = after.iter().take_while(|b| b.is_ascii_digit()).count();
+        let index = std::str::from_utf8(&after[..digits])
+            .ok()
+            .and_then(|d| d.parse::<usize>().ok());
+        match (index, after.get(digits)) {
+            (Some(index), Some(&WS_PLACEHOLDER_END)) if index < runs.len() => {
+                out.extend_from_slice(&runs[index]);
+                rest = &after[digits + 1..];
+            }
+            _ => {
+                out.extend_from_slice(WS_PLACEHOLDER);
+                rest = after;
+            }
+        }
+    }
+    out.extend_from_slice(rest);
+    out
+}
+
+/// True when `upto` (ending in `>`) closes an inline element: `</name>`, or
+/// an `<img …>` / `<input …>` start tag (void inline elements).
+fn ends_inline_element(upto: &[u8]) -> bool {
+    let Some(open) = upto.iter().rposition(|&b| b == b'<') else {
+        return false;
+    };
+    let tag = &upto[open + 1..upto.len() - 1];
+    if let Some(name) = tag.strip_prefix(b"/") {
+        return is_inline_name(name.trim_ascii());
+    }
+    let name_len = tag
+        .iter()
+        .position(|b| b.is_ascii_whitespace() || *b == b'/')
+        .unwrap_or(tag.len());
+    let name = &tag[..name_len];
+    name.eq_ignore_ascii_case(b"img") || name.eq_ignore_ascii_case(b"input")
+}
+
+/// True when `rest` begins with the start tag of an inline element.
+fn starts_inline_element(rest: &[u8]) -> bool {
+    let Some(tag) = rest.strip_prefix(b"<") else {
+        return false;
+    };
+    let name_len = tag
+        .iter()
+        .position(|b| b.is_ascii_whitespace() || *b == b'>' || *b == b'/')
+        .unwrap_or(tag.len());
+    name_len < tag.len() && is_inline_name(&tag[..name_len])
+}
+
+fn is_inline_name(name: &[u8]) -> bool {
+    INLINE_ELEMENTS
+        .iter()
+        .any(|inline| name.eq_ignore_ascii_case(inline))
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
@@ -115,6 +240,68 @@ mod tests {
 
         assert!(output.len() < input.len(), "{output}");
         assert_eq!(output, "<main><h1>Hello</h1><p>Welcome home.</p></main>");
+    }
+
+    /// #5120 — whitespace between two inline elements is rendered as a
+    /// space; dropping it inside a layout container (`nav`, `div`, …) glues
+    /// the words together ("HomeBlog").
+    #[test]
+    fn html_minify_keeps_space_between_inline_elements_in_layout_containers() {
+        for container in [
+            "div",
+            "nav",
+            "header",
+            "footer",
+            "section",
+            "article",
+            "main",
+            "aside",
+            "blockquote",
+        ] {
+            let input = format!(
+                r#"<{container}><a href="/">Home</a> <a href="/blog">Blog</a></{container}>"#
+            );
+            let output = minify_rendered_html_string(&input);
+            assert!(
+                output.contains(r#"Home</a> <a href=/blog>Blog"#),
+                "{container}: {output}"
+            );
+        }
+        let output = minify_rendered_html_string(
+            "<div><span>a</span>\n  <strong>b</strong> <img src=x alt=y> <em>c</em></div>",
+        );
+        assert!(output.contains("</span>\n  <strong>"), "{output}");
+        assert!(output.contains("</strong> <img"), "{output}");
+        assert!(output.contains("src=x> <em>"), "{output}");
+    }
+
+    /// The shield leaves raw-text and preformatted content byte-identical and
+    /// never leaks a placeholder.
+    #[test]
+    fn html_minify_inline_whitespace_shield_round_trips() {
+        let input = concat!(
+            "<pre><b>x</b>\n   <i>y</i></pre>",
+            "<script>const s = \"</a> <a\";</script>",
+            "<p>a &amp; <a href=/x>b</a> <code>c</code></p>"
+        );
+        let output = minify_rendered_html_string(input);
+        assert!(
+            output.contains("<pre><b>x</b>\n   <i>y</i></pre>"),
+            "{output}"
+        );
+        assert!(output.contains(r#"const s = "</a> <a";"#), "{output}");
+        assert!(
+            output.contains("a &amp; <a href=/x>b</a> <code>c</code>"),
+            "{output}"
+        );
+        assert!(!output.contains("zfbWsQ7x3kV9m"), "{output}");
+    }
+
+    /// Whitespace between block-level children is still removed.
+    #[test]
+    fn html_minify_still_drops_whitespace_between_block_elements() {
+        let output = minify_rendered_html_string("<div>\n  <p>a</p>\n  <p>b</p>\n</div>");
+        assert_eq!(output, "<div><p>a</p><p>b</p></div>");
     }
 
     #[test]

@@ -1292,9 +1292,13 @@ fn decimal_exceeds(value: &str, maximum: &str) -> bool {
 
 fn validate_transition_property_list(input: &str) -> Result<(String, ValueStatus), String> {
     let (value, status) = arbitrary::validate("transition-property", input)?;
-    for item in split_top_level_commas(&value) {
+    let items = split_top_level_commas(&value);
+    for item in &items {
         if item.trim().is_empty() {
             return Err("transition property list contains an empty item".to_owned());
+        }
+        if items.len() > 1 && item.trim().eq_ignore_ascii_case("none") {
+            return Err("`none` cannot appear in a transition property list".to_owned());
         }
         arbitrary::validate("transition-property", item.trim())?;
     }
@@ -1425,7 +1429,15 @@ fn positive_ratio_part(value: &str) -> Result<u32, ValueError> {
 fn negate(value: &str) -> String {
     if let Ok(dimension) = DecimalDimension::parse(value) {
         if dimension.magnitude.is_zero() {
-            "0".to_owned()
+            // Unitless zero is a valid <length> but not a valid <angle>.
+            let angle = ["deg", "grad", "rad", "turn"]
+                .iter()
+                .any(|unit| dimension.unit.eq_ignore_ascii_case(unit));
+            if angle {
+                format!("0{}", dimension.unit)
+            } else {
+                "0".to_owned()
+            }
         } else {
             format!("-{}", dimension.to_css())
         }

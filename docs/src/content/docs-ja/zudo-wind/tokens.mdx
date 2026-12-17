@@ -201,7 +201,7 @@ fontSizes: {
 
 1 つの候補に複数の解釈がある場合、どれを採用するかはユーティリティの種類で決まります。
 
-- `w-card` は `spacing.card` より `sizes.card` を優先します。`p-card` には `spacing.card` を使います。
+- `spacing` と `sizes` はサイズ指定のルートで同じ名前空間を共有するため、同じ名前はどちらか一方にしか定義できません。`spacing.card` と `sizes.card` の両方を定義すると ZW007 で検証に失敗します。`w-card` は 2 つのうち `card` を定義している方を使い、`p-card` は `spacing` だけを使います。
 - `text-body` では `fontSizes.body` より `colors.body`、`font-brand` では `fontWeights.brand` より `fontFamilies.brand` を優先します。採用されなかったトークンは ZW018 で確認できます。
 - `colors.cover` があると、`bg-cover` は `background-size: cover` と `background-color: var(--zw-color-cover)` を両方適用し、ZW017 が出ます。`hover:bg-cover` でも両方が有効です。`bg-cover/50` は背景色だけを指定します。
 

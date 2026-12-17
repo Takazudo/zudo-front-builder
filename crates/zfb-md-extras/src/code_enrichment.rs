@@ -544,7 +544,9 @@ enum LineDiff {
 /// `# `, or `-- `). A bare `[!code ++]` occurrence inside a string literal
 /// such as `const s = "[!code ++]";` is NOT treated as a marker — this
 /// prevents false positives when the marker text appears as code content
-/// rather than a comment annotation.
+/// rather than a comment annotation. The prefixed marker must also END the
+/// line (only markup and whitespace after it), so `"// [!code ++]"` inside a
+/// string literal is not a marker either (zfb#5126).
 ///
 /// The strip logic removes the smallest span that contained the marker. If
 /// the marker occupies an entire `<span>…</span>` node (common when syntect
@@ -554,77 +556,106 @@ enum LineDiff {
 /// visible output does not retain a dangling `//` (or `#`, `--`) prefix.
 ///
 /// After stripping, trailing whitespace runs at the end of the line HTML
-/// are trimmed so the diff-marked line does not gain an extra blank column.
+/// are trimmed so the diff-marked line does not gain an extra blank column,
+/// and the line's trailing newline is kept.
 fn detect_and_strip_marker(raw_html: &str) -> Option<(LineDiff, String)> {
-    // Comment prefixes recognised in source code. Order matters only for the
-    // strip pass — detection treats them as alternatives.
+    // Comment prefixes recognised in source code.
     let comment_prefixes = ["// ", "# ", "-- "];
 
-    // Detect: search for any `<prefix><marker>` combination. Bare markers
-    // (without a comment prefix) are deliberately NOT treated as diff
-    // markers — see the function-level doc above.
-    let mut found: Option<(LineDiff, &'static str)> = None;
-    for &marker in &[MARKER_ADD, MARKER_DEL] {
+    // Detect: the LAST `<prefix><marker>` on the line, and only when nothing
+    // but markup and whitespace follows it. A marker followed by more code
+    // (`const s = "// [!code ++]";`) sits inside a string or other code, not
+    // in a trailing comment, and is left alone (zfb#5126).
+    let mut found: Option<(LineDiff, &'static str, usize, usize)> = None;
+    'search: for &marker in &[MARKER_ADD, MARKER_DEL] {
         for &prefix in &comment_prefixes {
-            let combined = format!("{prefix}{marker}");
-            if raw_html.contains(&combined) {
-                let diff = if marker == MARKER_ADD {
-                    LineDiff::Added
-                } else {
-                    LineDiff::Removed
-                };
-                found = Some((diff, marker));
-                break;
+            let combined_len = prefix.len() + marker.len();
+            let Some(pos) = raw_html.rfind(&format!("{prefix}{marker}")) else {
+                continue;
+            };
+            if !only_markup_and_whitespace(&raw_html[pos + combined_len..]) {
+                continue;
             }
-        }
-        if found.is_some() {
-            break;
+            let diff = if marker == MARKER_ADD {
+                LineDiff::Added
+            } else {
+                LineDiff::Removed
+            };
+            found = Some((diff, marker, pos, pos + prefix.len()));
+            break 'search;
         }
     }
-    let (diff, marker) = found?;
+    let (diff, marker, comment_start, marker_start) = found?;
 
     // Strip: prefer removing the entire `<span>PREFIX MARKER</span>` when
     // syntect tokenised the whole comment into one span. Fallback path
     // removes `PREFIX MARKER` text (preserving surrounding markup) so
     // languages with coarser tokenisation also strip cleanly.
-    //
-    // Use `rfind` (last occurrence) rather than `replace` (all occurrences)
-    // to avoid incorrectly stripping a marker that appears inside a string
-    // literal earlier on the same line when the real trailing comment marker
-    // also exists. Only the trailing comment annotation should be stripped.
-    let stripped = try_strip_whole_span(raw_html, marker, &comment_prefixes).unwrap_or_else(|| {
-        let mut out = raw_html.to_string();
-        for &prefix in &comment_prefixes {
-            let combined = format!("{prefix}{marker}");
-            if let Some(pos) = out.rfind(&combined) {
-                out.drain(pos..pos + combined.len());
-                return out.trim_end().to_string();
-            }
-        }
-        out
-    });
+    let stripped = try_strip_whole_span(raw_html, marker, marker_start, &comment_prefixes)
+        .unwrap_or_else(|| {
+            let mut out = raw_html.to_string();
+            out.drain(comment_start..marker_start + marker.len());
+            out
+        });
 
     // Trim trailing whitespace so that a line like `  x  ` after stripping
     // the trailing ` // [!code ++]` does not leave a dangling space run.
-    let stripped = stripped.trim_end().to_string();
+    let mut stripped = stripped.trim_end().to_string();
+    // The highlighter ends every line but the last with `\n`, usually
+    // inside the comment token just removed. Put it back, or the marked
+    // line runs into the next one in the block's text (zfb#5126).
+    if visible_text_ends_with_newline(raw_html) && !visible_text_ends_with_newline(&stripped) {
+        stripped.push('\n');
+    }
 
     Some((diff, stripped))
 }
 
-/// Attempt to remove an entire `<span …>PREFIX MARKER</span>` from `html`.
+/// `true` when `html` holds only tags and whitespace — no visible text.
+fn only_markup_and_whitespace(html: &str) -> bool {
+    let mut in_tag = false;
+    html.chars().all(|c| match c {
+        '<' => {
+            in_tag = true;
+            true
+        }
+        '>' => {
+            in_tag = false;
+            true
+        }
+        _ => in_tag || c.is_whitespace(),
+    })
+}
+
+/// Whether the last visible character of `html` (after its closing tags)
+/// is a newline.
+fn visible_text_ends_with_newline(html: &str) -> bool {
+    let mut rest = html;
+    while rest.ends_with('>') {
+        match rest.rfind('<') {
+            Some(open) => rest = &rest[..open],
+            None => return false,
+        }
+    }
+    rest.ends_with('\n')
+}
+
+/// Attempt to remove an entire `<span …>PREFIX MARKER</span>` from `html`,
+/// for the marker that starts at `marker_start`.
 ///
 /// Returns `Some(html_without_span)` if such a span was found and removed,
 /// or `None` otherwise.
-fn try_strip_whole_span(html: &str, marker: &str, prefixes: &[&str]) -> Option<String> {
-    // Find the marker position.
-    let marker_start = html.find(marker)?;
-
-    // Walk backwards from `marker_start` to find the opening `<span` tag.
+fn try_strip_whole_span(
+    html: &str,
+    marker: &str,
+    marker_start: usize,
+    prefixes: &[&str],
+) -> Option<String> {
+    if !html[marker_start..].starts_with(marker) {
+        return None;
+    }
     // We look for `>PREFIX` immediately before `marker_start`.
     for &prefix in prefixes {
-        if !html[marker_start..].starts_with(marker) {
-            continue;
-        }
         // Check that the text before the marker (within the same span) is
         // exactly `prefix`. `ends_with` avoids slicing at a byte offset that
         // may fall inside a multi-byte character directly before the marker

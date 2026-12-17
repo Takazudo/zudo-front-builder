@@ -21,7 +21,9 @@
 //! ends in `/`, so authors writing `[x](./guide.md)` get the same
 //! `./guide/` URL whether the link is mapped or not.
 
-use crate::pipeline::{HastNode, HastVisitor};
+use markdown::mdast::Node as MdastNode;
+
+use crate::pipeline::{HastNode, HastVisitor, MdastVisitor};
 use crate::plugins::util::url::is_external;
 
 /// Visitor that strips `.md` / `.mdx` from internal anchor hrefs.
@@ -77,6 +79,45 @@ impl HastVisitor for StripMdExtensionPlugin {
             }
             _ => {}
         }
+    }
+}
+
+/// JSX-nested twin of [`StripMdExtensionPlugin`] for the MDX compile path
+/// (zfb#5127).
+///
+/// The hast plugin cannot reach a markdown link nested in an MDX JSX
+/// element — a hand-written component, a registered directive or a GitHub
+/// alert, which all become one — because that subtree collapses to an
+/// opaque `JsxRaw` leaf before the hast visitors run. This mdast pass
+/// applies the same [`rewrite_href`] to every `Link` under a JSX ancestor,
+/// in the pipeline slot the other JSX-nested passes use (after
+/// `resolve_links`, so mapped links are already final). Author-written JSX
+/// attributes (`<a href="./x.md">`) stay out of scope, as for the other
+/// JSX-nested passes.
+#[derive(Debug, Clone, Copy)]
+pub struct JsxNestedStripMdExt {
+    add_trailing_slash: bool,
+}
+
+impl JsxNestedStripMdExt {
+    /// Twin of the [`StripMdExtensionPlugin`] built with the same
+    /// `add_trailing_slash` setting.
+    #[must_use]
+    pub fn new(add_trailing_slash: bool) -> Self {
+        Self { add_trailing_slash }
+    }
+}
+
+impl MdastVisitor for JsxNestedStripMdExt {
+    fn visit(&mut self, node: &mut MdastNode) {
+        let add_trailing_slash = self.add_trailing_slash;
+        zfb_md_ast::mdx_jsx::rewrite_jsx_nested(node, &mut |n| {
+            if let MdastNode::Link(link) = n {
+                if let Some(rewritten) = rewrite_href(&link.url, add_trailing_slash) {
+                    link.url = rewritten;
+                }
+            }
+        });
     }
 }
 

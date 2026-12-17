@@ -273,6 +273,14 @@ impl DirectiveRegistry {
 impl MdastVisitor for DirectiveRegistry {
     fn visit(&mut self, node: &mut MdastNode) {
         if let Some(children) = node.children_mut() {
+            // Fold `{attrs}` expressions back into directive heads BEFORE
+            // the block scan reads the paragraphs (zfb#5122).
+            for c in children.iter_mut() {
+                if let Some(inline) = c.children_mut() {
+                    self.fold_braced_attr_expressions(inline);
+                }
+            }
+            self.fold_braced_attr_expressions(children);
             self.transform_children(children);
             for c in children.iter_mut() {
                 self.visit(c);
@@ -324,6 +332,61 @@ impl MdastVisitor for DirectiveRegistry {
 // -- transformation -----------------------------------------------------
 
 impl DirectiveRegistry {
+    /// Re-attach braced `{attrs}` to a registered directive head.
+    ///
+    /// MDX parses `{title="Custom"}` as an `MdxTextExpression`, so the
+    /// directive `:::note{title="Custom"}` reaches this visitor as
+    /// `Text(":::note")` + `MdxTextExpression("title=\"Custom\"")` rather
+    /// than one `Text`. Left alone, the expression is emitted verbatim and
+    /// evaluates `title` as a free variable at render time (zfb#5122).
+    /// When a `Text` ends in a REGISTERED directive head (`:name`,
+    /// `::name`, `:::name`, optionally followed by `[label]`) and the next
+    /// sibling is an expression, merge `{value}` — and any directly
+    /// following `Text` — into that `Text` so the plain-text scanners see
+    /// the source shape. Expressions after anything else are untouched.
+    fn fold_braced_attr_expressions(&self, children: &mut Vec<MdastNode>) {
+        let mut i = 0;
+        while i + 1 < children.len() {
+            let mergeable = match (&children[i], &children[i + 1]) {
+                (MdastNode::Text(t), MdastNode::MdxTextExpression(_)) => {
+                    trailing_directive_head_name(&t.value)
+                        .is_some_and(|name| self.defs.contains_key(name))
+                }
+                _ => false,
+            };
+            if !mergeable {
+                i += 1;
+                continue;
+            }
+            let MdastNode::MdxTextExpression(expr) = children.remove(i + 1) else {
+                unreachable!("checked above");
+            };
+            let following = match children.get(i + 1) {
+                Some(MdastNode::Text(_)) => match children.remove(i + 1) {
+                    MdastNode::Text(t) => Some(t),
+                    _ => unreachable!("checked above"),
+                },
+                _ => None,
+            };
+            let MdastNode::Text(t) = &mut children[i] else {
+                unreachable!("checked above");
+            };
+            t.value.push('{');
+            t.value.push_str(&expr.value);
+            t.value.push('}');
+            let mut end = expr.position.map(|p| p.end);
+            if let Some(next) = following {
+                t.value.push_str(&next.value);
+                end = next.position.map(|p| p.end);
+            }
+            if let (Some(pos), Some(end)) = (t.position.as_mut(), end) {
+                pos.end = end;
+            }
+            // Re-check the same node: the merged text may now end in
+            // another head glued to a further expression.
+        }
+    }
+
     /// Rewrite `:::kind / :::` and `::name[…]` runs in `children` in
     /// place. Inline `:name[…]` rewrites are handled in the per-text
     /// scanner.
@@ -1462,6 +1525,39 @@ pub(crate) fn parse_unbraced_attrs(s: &str) -> Vec<(String, String)> {
         }
     }
     attrs
+}
+
+/// The directive name when `text` ENDS in a directive head — one or
+/// more colons at a word boundary, a name, and an optional `[label]`
+/// — with nothing after it.
+fn trailing_directive_head_name(text: &str) -> Option<&str> {
+    let bytes = text.as_bytes();
+    let mut end = bytes.len();
+    if bytes.last() == Some(&b']') {
+        let open = text[..end - 1].rfind('[')?;
+        if text[open + 1..end - 1].contains(['[', ']', '\n']) {
+            return None;
+        }
+        end = open;
+    }
+    let mut start = end;
+    while start > 0 && is_name_char(bytes[start - 1]) {
+        start -= 1;
+    }
+    if start == end || !is_name_start(bytes[start]) {
+        return None;
+    }
+    let mut colon = start;
+    while colon > 0 && bytes[colon - 1] == b':' {
+        colon -= 1;
+    }
+    if colon == start {
+        return None;
+    }
+    if colon > 0 && is_name_char(bytes[colon - 1]) {
+        return None;
+    }
+    Some(&text[start..end])
 }
 
 fn is_name_start(b: u8) -> bool {

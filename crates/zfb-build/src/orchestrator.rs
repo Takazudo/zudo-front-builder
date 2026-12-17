@@ -2023,6 +2023,98 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         self.tick_with_kinds_traced(changes, ctx, discover, prov::enabled(), None)
     }
 
+    /// Drop the temp-file half of an atomic save (issue #5113). Editors and
+    /// tools save by writing a sibling temp file and renaming it over the
+    /// target (`x.md.tmp~`, `x.md~`, `.x.md.swp`, GNU `sed -i`'s
+    /// `sedXXXXXX`); the watcher then reports the vanished temp path as
+    /// created or removed. Under `content/` it classified as content, so the
+    /// tick took the discovery path and rebundled instead of the in-place
+    /// edit's content fast path.
+    ///
+    /// A change is dropped only when all of these hold: it is a `Created` /
+    /// `Removed` of an in-root path that no longer exists; its extension is
+    /// no source the dev pipeline reads; the same tick changes an existing
+    /// file in the same directory that the temp name derives from (its name
+    /// is a prefix of the temp name, or the temp name is `sed` plus six
+    /// characters); and nothing tracks it — no graph node at or under it, no
+    /// known content entry or page, no plugin watch target, no SSR or
+    /// islands dependency. Out-of-root paths (`extraWatchPaths` opts in to
+    /// any file) and directories are never dropped.
+    fn drop_atomic_save_temp_paths(
+        &self,
+        changes: Vec<(PathBuf, ChangeKind)>,
+    ) -> Vec<(PathBuf, ChangeKind)> {
+        const SOURCE_EXTENSIONS: &[&str] = &[
+            "md", "mdx", "ts", "tsx", "mts", "cts", "js", "jsx", "mjs", "cjs", "css", "json",
+            "toml", "yaml", "yml", "html", "htm",
+        ];
+        let saved_targets: Vec<PathBuf> = changes
+            .iter()
+            .filter(|(path, kind)| *kind != ChangeKind::Removed && path.is_file())
+            .map(|(path, _)| path.clone())
+            .collect();
+        let derives_from_saved_target = |path: &Path| {
+            let (Some(dir), Some(name)) =
+                (path.parent(), path.file_name().and_then(|n| n.to_str()))
+            else {
+                return false;
+            };
+            let bare = name.trim_start_matches('.');
+            let sed_temp = name.len() == 9
+                && name.starts_with("sed")
+                && name[3..].bytes().all(|b| b.is_ascii_alphanumeric());
+            saved_targets.iter().any(|target| {
+                target.parent() == Some(dir)
+                    && target
+                        .file_name()
+                        .and_then(|n| n.to_str())
+                        .is_some_and(|target_name| {
+                            sed_temp
+                                || (bare.len() > target_name.len() && bare.starts_with(target_name))
+                        })
+            })
+        };
+        let is_candidate = |path: &Path, kind: ChangeKind| {
+            matches!(kind, ChangeKind::Created | ChangeKind::Removed)
+                && path.starts_with(&self.config.project_root)
+                && !path
+                    .extension()
+                    .and_then(|e| e.to_str())
+                    .is_some_and(|ext| {
+                        SOURCE_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str())
+                    })
+                && derives_from_saved_target(path)
+                && !path.exists()
+        };
+        if !changes.iter().any(|(p, k)| is_candidate(p, *k)) {
+            return changes;
+        }
+        let graph_paths: Vec<PathBuf> = {
+            let graph = self.graph.lock().unwrap_or_else(|p| p.into_inner());
+            graph
+                .snapshot()
+                .into_keys()
+                .chain(graph.pages().into_iter().map(PageId::into_path))
+                .collect()
+        };
+        let policy = &self.config.policy;
+        let (kept, dropped): (Vec<_>, Vec<_>) = changes.into_iter().partition(|(path, kind)| {
+            !is_candidate(path, *kind)
+                || graph_paths.iter().any(|known| known.starts_with(path))
+                || policy.knows_source_at_or_under(path)
+                || policy.is_plugin_watch_target(path)
+                || policy.is_ssr_module_dependency(path)
+                || policy.is_islands_dependency(path)
+        });
+        if dev_timing_enabled() && !dropped.is_empty() {
+            eprintln!(
+                "[zfb-timing] atomic-save temp paths ignored: {:?}",
+                dropped.iter().map(|(p, _)| p).collect::<Vec<_>>()
+            );
+        }
+        kept
+    }
+
     /// [`Self::tick_with_kinds`] with the provenance `select` verdicts
     /// collected when `tracing`; `select_out` additionally receives the
     /// final `select` fields (tests). Tracing never changes the plan.
@@ -2035,6 +2127,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         mut select_out: Option<&mut Option<serde_json::Map<String, serde_json::Value>>>,
     ) -> Result<Option<BuildOutcome>> {
         let prov_raw_changes: Option<Vec<(PathBuf, ChangeKind)>> = tracing.then(|| changes.clone());
+        let changes = self.drop_atomic_save_temp_paths(changes);
         // Issue #1581 — a `Removed` path is no longer a known collection
         // entry, so forget it (and, for a removed directory, everything
         // beneath it) BEFORE the `Created` normalization below reads the
@@ -4539,6 +4632,60 @@ mod tests {
         "/proj/pages/b.tsx",
         "/proj/pages/c.tsx",
     ];
+
+    /// Issue #5113: only the vanished temp half of an atomic save is
+    /// dropped; an unrelated vanished file, a plugin-watched one and a
+    /// directory keep their change.
+    #[test]
+    fn atomic_save_temp_paths_are_dropped_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        let posts = root.join("content/posts");
+        std::fs::create_dir_all(&posts).unwrap();
+        let entry = posts.join("a.md");
+        std::fs::write(&entry, "---\ntitle: A\n---\n").unwrap();
+        let temp = posts.join("a.md.tmp~");
+        let sed = posts.join("sedAb12Cd");
+        let swap = posts.join(".a.md.swp");
+        let unrelated = posts.join("notes.txt");
+        let watched = posts.join("a.md.watched");
+        let gone_dir = posts.join("a.md-drafts");
+        let orch = BuildOrchestrator::new(
+            OrchestratorConfig::new(root.clone(), vec![PathBuf::from("pages")])
+                .with_policy(policy_with_plugin_watch_files([watched.clone()])),
+            make_graph(),
+            CountingPipeline::default(),
+        );
+        let kept = orch.drop_atomic_save_temp_paths(vec![
+            (temp, ChangeKind::Removed),
+            (sed, ChangeKind::Removed),
+            (swap, ChangeKind::Created),
+            (unrelated.clone(), ChangeKind::Removed),
+            (watched.clone(), ChangeKind::Removed),
+            (entry.clone(), ChangeKind::Modified),
+        ]);
+        assert_eq!(
+            kept,
+            vec![
+                (unrelated, ChangeKind::Removed),
+                (watched, ChangeKind::Removed),
+                (entry.clone(), ChangeKind::Modified),
+            ]
+        );
+        // Without a saved sibling in the same tick nothing is dropped.
+        let lone = vec![(posts.join("a.md.tmp~"), ChangeKind::Removed)];
+        assert_eq!(orch.drop_atomic_save_temp_paths(lone.clone()), lone);
+        // `a.md-drafts` derives from `a.md` by name but holds a known page.
+        orch.config
+            .policy
+            .known_pages
+            .replace([gone_dir.join("x.tsx")]);
+        let with_dir = vec![
+            (gone_dir, ChangeKind::Removed),
+            (entry, ChangeKind::Modified),
+        ];
+        assert_eq!(orch.drop_atomic_save_temp_paths(with_dir.clone()), with_dir);
+    }
 
     #[test]
     fn css_changes_in_root_page_edit() {

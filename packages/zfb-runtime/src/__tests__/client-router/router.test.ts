@@ -464,6 +464,58 @@ describe("zfb:navigation-aborted — rapid-navigation race (signal-aborted branc
     expect(document.documentElement.hasAttribute("data-zfb-transition")).toBe(false);
   });
 
+  // A navigation superseded after its early history push never rendered its
+  // page: the winner replaces that entry instead of stacking a second one, so
+  // Back does not stop on the never-shown URL (#5135).
+  it("replaces a superseded navigation's early entry instead of pushing a phantom one", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: RequestInfo) =>
+        htmlResponse(pageHtml("Page", `content for ${new URL(String(url)).pathname}`)),
+      ),
+    );
+    let finishOldAnimation!: () => void;
+    const oldAnimationFinished = new Promise<void>((resolve) => {
+      finishOldAnimation = resolve;
+    });
+    const oldAnimation = { effect: null, finished: oldAnimationFinished } as unknown as Animation;
+    const animations = vi
+      .spyOn(document, "getAnimations")
+      .mockImplementation(() =>
+        document.documentElement.getAttribute("data-zfb-transition-fallback") === "old"
+          ? [oldAnimation]
+          : [],
+      );
+    let reachedBeforeSwap!: () => void;
+    const beforeSwapReached = new Promise<void>((resolve) => {
+      reachedBeforeSwap = resolve;
+    });
+    document.addEventListener("zfb:before-swap", () => reachedBeforeSwap(), { once: true });
+
+    const lengthBefore = history.length;
+    const indexBefore = history.state?.index as number;
+    const firstNavigation = navigate("/phantom-a");
+    await beforeSwapReached;
+    // The early commit already moved the URL; the page is still the old one.
+    expect(location.pathname).toBe("/phantom-a");
+    expect(history.length).toBe(lengthBefore + 1);
+    const secondNavigation = navigate("/phantom-b");
+    finishOldAnimation();
+    await firstNavigation;
+    await secondNavigation;
+    animations.mockRestore();
+
+    expect(document.querySelector("main")?.textContent).toBe("content for /phantom-b");
+    expect(location.pathname).toBe("/phantom-b");
+    expect(history.length).toBe(lengthBefore + 1);
+    expect(history.state?.index).toBe(indexBefore + 1);
+
+    // The next ordinary navigation pushes again.
+    await navigate("/phantom-c");
+    expect(history.length).toBe(lengthBefore + 2);
+    expect(history.state?.index).toBe(indexBefore + 2);
+  });
+
   it("finishes a committed navigation when its swap callback synchronously starts a newer one", async () => {
     vi.stubGlobal(
       "fetch",
@@ -566,6 +618,21 @@ describe("hash-only same-page navigation", () => {
     // No fetch should have been issued — hash-only navs skip the transition path.
     expect(fetchMock).not.toHaveBeenCalled();
     expect(location.hash).toBe("#section-2");
+  });
+
+  // An empty fragment (`<a href="#">`) is still a fragment navigation: its
+  // `URL.hash` is "" but the URL carries a "#" (#5132).
+  it("does not call fetch for an empty `#` fragment on the same page", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+    history.replaceState({ index: 0, scrollX: 0, scrollY: 0 }, "");
+    const before = document.querySelector("main");
+
+    await navigate(`${location.pathname}#`);
+
+    expect(fetchMock).not.toHaveBeenCalled();
+    expect(location.href.endsWith("#")).toBe(true);
+    expect(document.querySelector("main")).toBe(before);
   });
 });
 

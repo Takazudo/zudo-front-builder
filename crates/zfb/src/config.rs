@@ -124,7 +124,58 @@ fn validate_schema_doc(v: &serde_json::Value) -> Result<(), String> {
             ));
         }
     };
+    validate_schema_node(obj, "")
+}
 
+/// Check one object schema node, then every object sub-schema under its
+/// `properties` and `items`, so a mistyped nested `"type"` is rejected
+/// at load like a root one instead of silently matching anything in
+/// `zfb_content::schema::validate`. `location` is empty for the root and
+/// a dotted path (`properties.tags.items`) below it; non-object
+/// sub-schemas keep their accept-anything meaning and are not checked.
+fn validate_schema_node(
+    obj: &serde_json::Map<String, serde_json::Value>,
+    location: &str,
+) -> Result<(), String> {
+    validate_schema_keywords(obj).map_err(|e| {
+        if location.is_empty() {
+            e
+        } else {
+            format!("at {location}: {e}")
+        }
+    })?;
+    let child = |key: &str| {
+        if location.is_empty() {
+            key.to_string()
+        } else {
+            format!("{location}.{key}")
+        }
+    };
+    if let Some(serde_json::Value::Object(props)) = obj.get("properties") {
+        for (name, sub) in props {
+            if let serde_json::Value::Object(sub) = sub {
+                validate_schema_node(sub, &child(&format!("properties.{name}")))?;
+            }
+        }
+    }
+    match obj.get("items") {
+        Some(serde_json::Value::Object(sub)) => validate_schema_node(sub, &child("items"))?,
+        Some(serde_json::Value::Array(subs)) => {
+            for (i, sub) in subs.iter().enumerate() {
+                if let serde_json::Value::Object(sub) = sub {
+                    validate_schema_node(sub, &child(&format!("items[{i}]")))?;
+                }
+            }
+        }
+        _ => {}
+    }
+    Ok(())
+}
+
+/// The per-node checks of the minimal dialect: `"type"` and `"properties"`.
+fn validate_schema_keywords(
+    obj: &serde_json::Map<String, serde_json::Value>,
+) -> Result<(), String> {
     // Validate `"type"` when present.
     if let Some(type_val) = obj.get("type") {
         match type_val {
@@ -629,7 +680,7 @@ pub struct Config {
     ///
     /// **`true` (default):** files land at
     /// `<outDir>/<base-segment>/<rel>`, matching the base-prefixed URLs
-    /// that `withBase()` emits in the rendered HTML. This is the
+    /// the link rewriter writes into the rendered HTML. This is the
     /// canonical placement for projects served at their configured sub-
     /// path — a file at `public/img/logo.svg` is reachable at
     /// `/<base>/img/logo.svg` in production.
@@ -2261,7 +2312,6 @@ pub async fn load_from_file_with_options(path: &Path, opts: &LoadOptions) -> Res
     if let Some(WindSetting::Enabled(wind)) = &mut cfg.wind {
         wind.config_dir = Some(dir.to_path_buf());
     }
-    cfg.partition_runtime_collections();
     Ok(cfg)
 }
 
@@ -2270,7 +2320,17 @@ async fn load_ts_config(ts_path: &Path, dir: &Path, opts: &LoadOptions) -> Resul
         .await
         .with_context(|| format!("loading {}", ts_path.display()))?;
     validate(&cfg, dir).with_context(|| format!("validating {}", ts_path.display()))?;
-    Ok(cfg)
+    Ok(finish_load(cfg))
+}
+
+/// Shared tail of every config-file load (`load_from_dir` and
+/// `load_from_file`, TS and JSON alike). Runtime collections are moved out of
+/// the snapshot `collections` here so every command sees the same split
+/// (#5117: the `load_from_dir` path used to skip it, so `lifetime: "runtime"`
+/// collections were indexed as snapshots).
+fn finish_load(mut cfg: Config) -> Config {
+    cfg.partition_runtime_collections();
+    cfg
 }
 
 async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
@@ -2386,7 +2446,7 @@ async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
     resolve_json_plugin_modules(&mut cfg, dir)
         .with_context(|| format!("resolving plugin paths for {}", json_path.display()))?;
     validate(&cfg, dir).with_context(|| format!("validating {}", json_path.display()))?;
-    Ok(cfg)
+    Ok(finish_load(cfg))
 }
 
 /// Resolve `Config.plugins[].resolved_module` for the JSON-load path.
@@ -4966,6 +5026,34 @@ mod tests {
         assert_eq!(wind.breakpoints["sm"].min_width_px, 640.0);
     }
 
+    /// #5117 — `zfb dev`, `build`, `check` and `preview` load through
+    /// `load_from_dir`; a `lifetime: "runtime"` collection must be moved
+    /// out of the snapshot `collections` there too, not only on the
+    /// explicit `--config <file>` path.
+    #[tokio::test]
+    async fn load_from_dir_partitions_runtime_collections() {
+        let tmp = TempDir::new().unwrap();
+        tokio::fs::write(
+            tmp.path().join("zfb.config.json"),
+            r#"{"collections":[
+                {"name":"blog","path":"content/blog"},
+                {"name":"notes","path":"content/notes","lifetime":"runtime"}
+            ]}"#,
+        )
+        .await
+        .unwrap();
+
+        let config = load_from_dir(tmp.path()).await.expect("JSON config loads");
+        let snapshot: Vec<&str> = config.collections.iter().map(|c| c.name.as_str()).collect();
+        let runtime: Vec<&str> = config
+            .runtime_collections
+            .iter()
+            .map(|c| c.name.as_str())
+            .collect();
+        assert_eq!(snapshot, vec!["blog"]);
+        assert_eq!(runtime, vec!["notes"]);
+    }
+
     #[tokio::test]
     async fn load_from_file_records_the_config_directory() {
         let tmp = TempDir::new().unwrap();
@@ -5389,6 +5477,56 @@ mod tests {
         let v = serde_json::json!({ "type": true });
         let err = JsonSchema::try_from_value(v).expect_err("boolean type field should be rejected");
         assert!(err.contains("must be a string or array"), "err: {err}");
+    }
+
+    /// #5130: a mistyped `"type"` below the root must fail at load like
+    /// a root one; `zfb_content::schema::validate` treats an unknown type
+    /// as matching anything, which silently disabled the field's check.
+    #[test]
+    fn json_schema_rejects_unknown_type_in_nested_properties_and_items() {
+        let nested = serde_json::json!({
+            "type": "object",
+            "properties": { "title": { "type": "strnig" } }
+        });
+        let err = JsonSchema::try_from_value(nested).expect_err("nested typo accepted");
+        assert!(err.contains("\"strnig\""), "err: {err}");
+        assert!(err.contains("properties.title"), "err: {err}");
+
+        let items = serde_json::json!({
+            "type": "object",
+            "properties": {
+                "tags": { "type": "array", "items": { "type": ["string", "nmber"] } }
+            }
+        });
+        let err = JsonSchema::try_from_value(items).expect_err("items typo accepted");
+        assert!(err.contains("\"nmber\""), "err: {err}");
+        assert!(err.contains("properties.tags.items"), "err: {err}");
+
+        let deep = serde_json::json!({
+            "properties": {
+                "meta": { "properties": { "author": { "type": "objct" } } }
+            }
+        });
+        let err = JsonSchema::try_from_value(deep).expect_err("deep typo accepted");
+        assert!(
+            err.contains("properties.meta.properties.author"),
+            "err: {err}"
+        );
+    }
+
+    /// The permissive fallbacks stay: no root `type`, sub-schemas without
+    /// a `type`, and non-object sub-schemas all still load.
+    #[test]
+    fn json_schema_nested_validation_keeps_permissive_fallbacks() {
+        let v = serde_json::json!({
+            "properties": {
+                "anything": {},
+                "flag": true,
+                "list": { "type": "array", "items": [{ "type": "string" }, {}] },
+                "nested": { "properties": { "x": { "description": "untyped" } } }
+            }
+        });
+        assert!(JsonSchema::try_from_value(v).is_ok());
     }
 
     #[test]

@@ -13,7 +13,16 @@ import { policyFromSourceFiles } from "../release/npm-publication-policy.mjs";
 // publishable packages and scripts/advance-latest-dist-tag.sh's PACKAGES array.
 // The `release-pending` holding-tag sweep (#4717) is covered alongside.
 
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -903,5 +912,45 @@ describe("PUBLISHED_PACKAGES drift guard", () => {
     expect(sh).toContain("release/source-publication-policy.mjs");
     expect(sh).toContain("ZFB_RELEASE_SOURCE_COMMIT");
     expect(sh).not.toContain('"@takazudo/zfb-linux-arm64-gnu"');
+  });
+});
+
+describe("CLI exit contract when the source policy cannot be loaded (#5140)", () => {
+  // The CLI promises exit 0 so a leftover dist-tag never reddens a published
+  // release. --dry-run skips the OIDC preflight, so the run reaches
+  // policyForRelease, which shells out to the `gh` first on PATH.
+  const SCRIPT = join(REPO_ROOT, "scripts", "retire-next-dist-tag.mjs");
+
+  function runCli(env) {
+    const dir = mkdtempSync(join(tmpdir(), "retire-next-cli-"));
+    try {
+      const gh = join(dir, "gh");
+      writeFileSync(gh, '#!/bin/sh\necho "gh: HTTP 502 Bad Gateway" >&2\nexit 1\n');
+      chmodSync(gh, 0o755);
+      return spawnSync(process.execPath, [SCRIPT, "--dry-run"], {
+        encoding: "utf8",
+        timeout: 4000,
+        env: {
+          ...process.env,
+          PATH: `${dir}:${process.env.PATH}`,
+          GITHUB_STEP_SUMMARY: "",
+          ...env,
+        },
+      });
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+
+  it("exits 0 with a ::warning:: when gh fails", () => {
+    const res = runCli({ ZFB_RELEASE_SOURCE_COMMIT: "a".repeat(40) });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toMatch(/^::warning title=npm dist-tag sweep skipped::.*HTTP 502/m);
+  });
+
+  it("exits 0 with a ::warning:: when ZFB_RELEASE_SOURCE_COMMIT is not a 40-hex SHA", () => {
+    const res = runCli({ ZFB_RELEASE_SOURCE_COMMIT: "main" });
+    expect(res.status, res.stderr).toBe(0);
+    expect(res.stdout).toMatch(/^::warning title=npm dist-tag sweep skipped::.*40-hex source SHA/m);
   });
 });

@@ -416,7 +416,7 @@ fn broken_nested_link_beside_treated_nested_image_still_diagnoses() {
 
 /// A heading directly containing a JSX-nested image whose dimensions get
 /// successfully stamped must NOT lose the image's `alt` text from the
-/// heading's collected `text` (and therefore its slug) — codex review
+/// heading's collected `text` — codex review
 /// flagged that `mdx_jsx_emit::mdast_inline_text` reads `Image.alt` but,
 /// before this fix, treated ANY JSX element (including the synthesized
 /// `<img>` replacement) as contributing no text, so a heading like `##

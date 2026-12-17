@@ -256,3 +256,121 @@ fn lines_range_slices_content() {
     let diags = sink.take();
     assert!(diags.is_empty(), "no diagnostics expected: {diags:?}");
 }
+
+// ── Diagnostic location (zfb#5124) ───────────────────────────────────────────
+
+/// Run `input` as the file `source_path` and return its ZB011 diagnostics.
+fn transclude_diagnostics(
+    project_root: &Path,
+    source_path: &Path,
+    input: &str,
+) -> Vec<zfb_md_ast::diagnostics::MarkdownDiagnostic> {
+    let mut sink = CollectingSink::new();
+    let mut ctx = BuildContext {
+        source_path: Some(source_path.to_path_buf()),
+        project_root: project_root.to_path_buf(),
+        public_dir: project_root.join("public"),
+        heading_registry: None,
+        diagnostics: Some(&mut sink),
+        cross_file_links: None,
+    };
+    let mut pipeline = pipeline_with_transclude(TranscludeConfig::default());
+    let _ = pipeline.run_with_context(input, &mut ctx);
+    sink.take()
+        .into_iter()
+        .filter(|d| d.code() == zfb_md_ast::diagnostics::codes::TRANSCLUSION)
+        .collect()
+}
+
+fn location(
+    d: &zfb_md_ast::diagnostics::MarkdownDiagnostic,
+) -> Option<&zfb_md_ast::diagnostics::SourceLocation> {
+    match d {
+        zfb_md_ast::diagnostics::MarkdownDiagnostic::Generic { location, .. }
+        | zfb_md_ast::diagnostics::MarkdownDiagnostic::BrokenLink { location, .. } => {
+            location.as_ref()
+        }
+    }
+}
+
+#[test]
+fn missing_include_error_names_the_including_file_and_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let page = root.join("page.md");
+    let input = "Intro.\n\n:::include{file=\"./missing.md\"}\n";
+    std::fs::write(&page, input).unwrap();
+
+    let diags = transclude_diagnostics(&root, &page, input);
+    assert_eq!(diags.len(), 1, "{diags:#?}");
+    let loc = location(&diags[0]).unwrap_or_else(|| panic!("no location: {diags:#?}"));
+    assert_eq!(loc.path.as_deref(), Some(page.as_path()), "{diags:#?}");
+    assert_eq!(loc.line, Some(3), "{diags:#?}");
+}
+
+#[test]
+fn nested_include_error_names_the_included_file_holding_the_directive() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let page = root.join("page.md");
+    let input = ":::include{file=\"./part.md\"}\n";
+    std::fs::write(&page, input).unwrap();
+    std::fs::write(
+        root.join("part.md"),
+        "Part.\n\n:::include{file=\"./gone.md\"}\n",
+    )
+    .unwrap();
+
+    let diags = transclude_diagnostics(&root, &page, input);
+    assert_eq!(diags.len(), 1, "{diags:#?}");
+    let loc = location(&diags[0]).unwrap_or_else(|| panic!("no location: {diags:#?}"));
+    assert_eq!(
+        loc.path.as_deref(),
+        Some(root.join("part.md").as_path()),
+        "{diags:#?}"
+    );
+    assert_eq!(loc.line, Some(3), "{diags:#?}");
+}
+
+#[test]
+fn malformed_include_error_names_file_and_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let page = root.join("page.md");
+    let input = "One.\n\nTwo.\n\n:::include{fil=\"./x.md\"}\n";
+    std::fs::write(&page, input).unwrap();
+
+    let diags = transclude_diagnostics(&root, &page, input);
+    assert_eq!(diags.len(), 1, "{diags:#?}");
+    let loc = location(&diags[0]).unwrap_or_else(|| panic!("no location: {diags:#?}"));
+    assert_eq!(loc.path.as_deref(), Some(page.as_path()));
+    assert_eq!(loc.line, Some(5));
+}
+
+/// A nested include inside a `lines="N-M"` slice reports its line in the
+/// included FILE, not in the slice (zfb#5124 follow-up).
+#[test]
+fn nested_include_error_in_a_line_slice_reports_the_file_line() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().canonicalize().unwrap();
+    let page = root.join("page.md");
+    let input = ":::include{file=\"./part.md\" lines=\"5-7\"}\n";
+    std::fs::write(&page, input).unwrap();
+    // File lines 1-4 are cut by the slice; the nested include is on line 7
+    // of part.md (line 3 of the slice).
+    std::fs::write(
+        root.join("part.md"),
+        "Cut 1.\n\nCut 3.\n\nKept.\n\n:::include{file=\"./gone.md\"}\n",
+    )
+    .unwrap();
+
+    let diags = transclude_diagnostics(&root, &page, input);
+    assert_eq!(diags.len(), 1, "{diags:#?}");
+    let loc = location(&diags[0]).unwrap_or_else(|| panic!("no location: {diags:#?}"));
+    assert_eq!(
+        loc.path.as_deref(),
+        Some(root.join("part.md").as_path()),
+        "{diags:#?}"
+    );
+    assert_eq!(loc.line, Some(7), "{diags:#?}");
+}

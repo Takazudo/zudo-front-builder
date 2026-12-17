@@ -41,6 +41,15 @@ pub fn resolve_outdir(root: &Path, path: &Path) -> PathBuf {
 /// either path are resolved before comparison (mirrors the overlap check in
 /// `dev.rs` and the traversal guard in `config.rs:ensure_path_in_root`).
 ///
+/// Also hard-bails when `outdir` equals, contains or lies inside one of the
+/// `protected` authored source directories (see [`protected_source_dirs`]:
+/// `pages/`, `publicDir`, every collection path and `.git`). Equal or
+/// containing means the wipe deletes the sources (#5116); inside means the
+/// build writes its output into an authored tree, which the next build then
+/// copies or scans as source. This check runs even when `outdir` does not
+/// exist yet, because a first build into `public/build` already plants output
+/// that the next build recursively copies into itself.
+///
 /// Warns (but does not bail) when `outdir` exists and is **outside** the
 /// project root — e.g. an absolute `--outdir /tmp/build` path. The wipe is
 /// unconditional, so pointing `outdir` at an external directory deletes its
@@ -48,27 +57,23 @@ pub fn resolve_outdir(root: &Path, path: &Path) -> PathBuf {
 ///
 /// No source-marker heuristics (package.json, src/, …) — a previous valid
 /// build may have copied those from `public/` into `dist/` (#805).
-///
-/// Returns `Ok(())` when `outdir` does not yet exist (no-op wipe ahead) or
-/// when it is a safe subdirectory of `project_root`.
-pub fn validate_outdir_safety(project_root: &Path, outdir: &Path) -> Result<()> {
-    // If outdir does not exist yet there is nothing to wipe and nothing unsafe.
-    if !outdir.exists() {
-        return Ok(());
-    }
-
-    let canonical_out = outdir
-        .canonicalize()
-        .with_context(|| format!("failed to canonicalize outdir {}", outdir.display()))?;
-
+pub fn validate_outdir_safety(
+    project_root: &Path,
+    outdir: &Path,
+    protected: &[PathBuf],
+) -> Result<()> {
     let canonical_root = project_root.canonicalize().with_context(|| {
         format!(
             "failed to canonicalize project root {}",
             project_root.display()
         )
     })?;
+    let canonical_out = canonicalize_existing_prefix(outdir)
+        .with_context(|| format!("failed to canonicalize outdir {}", outdir.display()))?;
 
-    if canonical_out == canonical_root || canonical_root.starts_with(&canonical_out) {
+    if outdir.exists()
+        && (canonical_out == canonical_root || canonical_root.starts_with(&canonical_out))
+    {
         bail!(
             "outdir ({}) resolves to {} which is the project root or an ancestor of it — \
              wiping it would delete project sources. Choose an outdir inside the project \
@@ -76,6 +81,33 @@ pub fn validate_outdir_safety(project_root: &Path, outdir: &Path) -> Result<()> 
             outdir.display(),
             canonical_out.display(),
         );
+    }
+
+    for dir in protected {
+        let canonical_dir = canonicalize_existing_prefix(dir)
+            .with_context(|| format!("failed to canonicalize {}", dir.display()))?;
+        // A source directory configured as the project root itself (or an
+        // ancestor) cannot be told apart from an ordinary in-project outdir;
+        // the root check above already covers wiping it.
+        if canonical_root.starts_with(&canonical_dir) {
+            continue;
+        }
+        if canonical_out.starts_with(&canonical_dir) || canonical_dir.starts_with(&canonical_out) {
+            bail!(
+                "outdir ({}) resolves to {} which overlaps the authored source directory {} — \
+                 the build wipes its outdir, so this would delete or overwrite project sources. \
+                 Choose an outdir that is separate from pages/, publicDir, collection paths \
+                 and .git (the default `dist/` is safe).",
+                outdir.display(),
+                canonical_out.display(),
+                canonical_dir.display(),
+            );
+        }
+    }
+
+    // If outdir does not exist yet there is nothing to wipe.
+    if !outdir.exists() {
+        return Ok(());
     }
 
     // Warn when outdir exists but is outside the project root. The wipe that
@@ -92,6 +124,53 @@ pub fn validate_outdir_safety(project_root: &Path, outdir: &Path) -> Result<()> 
     }
 
     Ok(())
+}
+
+/// The authored directories an outdir must never overlap: `pages/`, the
+/// configured `publicDir`, every collection path (snapshot and runtime) and
+/// `.git`, each resolved against `project_root`.
+pub fn protected_source_dirs(project_root: &Path, config: &crate::config::Config) -> Vec<PathBuf> {
+    let mut dirs = vec![
+        project_root.join("pages"),
+        resolve_under_root(project_root, &config.public_dir),
+        project_root.join(".git"),
+    ];
+    dirs.extend(
+        config
+            .collections
+            .iter()
+            .chain(config.runtime_collections.iter())
+            .map(|collection| resolve_under_root(project_root, &collection.path)),
+    );
+    dirs
+}
+
+/// Canonicalize the longest existing ancestor of `path` and re-append the
+/// missing tail, so paths that do not exist yet compare with symlinks
+/// resolved the same way as existing ones.
+fn canonicalize_existing_prefix(path: &Path) -> io::Result<PathBuf> {
+    let normalized = zfb_types::normalize_path_lexical(path);
+    let mut existing = normalized.as_path();
+    let mut tail = Vec::new();
+    loop {
+        match existing.canonicalize() {
+            Ok(canonical) => {
+                let mut out = canonical;
+                for component in tail.iter().rev() {
+                    out.push(component);
+                }
+                return Ok(out);
+            }
+            Err(error) if error.kind() == io::ErrorKind::NotFound => {
+                let (Some(parent), Some(name)) = (existing.parent(), existing.file_name()) else {
+                    return Err(error);
+                };
+                tail.push(name.to_os_string());
+                existing = parent;
+            }
+            Err(error) => return Err(error),
+        }
+    }
 }
 
 /// Wipe the contents of `outdir` without removing `outdir` itself.
@@ -400,7 +479,7 @@ mod tests {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
         // outdir does not exist yet — safe, no-op wipe ahead.
-        assert!(validate_outdir_safety(root, &root.join("dist")).is_ok());
+        assert!(validate_outdir_safety(root, &root.join("dist"), &[]).is_ok());
     }
 
     #[cfg(unix)]
@@ -410,7 +489,7 @@ mod tests {
         let root = tmp.path();
         let outdir = root.join("dist");
         std::fs::create_dir_all(&outdir).unwrap();
-        assert!(validate_outdir_safety(root, &outdir).is_ok());
+        assert!(validate_outdir_safety(root, &outdir, &[]).is_ok());
     }
 
     #[cfg(unix)]
@@ -418,7 +497,7 @@ mod tests {
     fn validate_outdir_safety_rejects_outdir_equal_to_project_root() {
         let tmp = tempfile::tempdir().unwrap();
         let root = tmp.path();
-        let err = validate_outdir_safety(root, root).unwrap_err();
+        let err = validate_outdir_safety(root, root, &[]).unwrap_err();
         assert!(
             err.to_string().contains("project root or an ancestor"),
             "unexpected error: {err}"
@@ -433,7 +512,7 @@ mod tests {
         let root = tmp.path().join("proj");
         std::fs::create_dir_all(&root).unwrap();
         let ancestor = tmp.path();
-        let err = validate_outdir_safety(&root, ancestor).unwrap_err();
+        let err = validate_outdir_safety(&root, ancestor, &[]).unwrap_err();
         assert!(
             err.to_string().contains("project root or an ancestor"),
             "unexpected error: {err}"
@@ -453,9 +532,105 @@ mod tests {
         let outdir = tmp.path().join("other");
         std::fs::create_dir_all(&outdir).unwrap();
         assert!(
-            validate_outdir_safety(&root, &outdir).is_ok(),
+            validate_outdir_safety(&root, &outdir, &[]).is_ok(),
             "outdir outside root must return Ok (warning only, no bail)"
         );
+    }
+
+    /// #5116 — an outdir equal to, containing or inside an authored source
+    /// directory is rejected, whether or not it exists yet.
+    #[cfg(unix)]
+    #[test]
+    fn validate_outdir_safety_rejects_overlap_with_source_dirs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        for dir in ["pages", "public", "content/blog", ".git"] {
+            std::fs::create_dir_all(root.join(dir)).unwrap();
+        }
+        let protected: Vec<PathBuf> = ["pages", "public", "content/blog", ".git"]
+            .iter()
+            .map(|d| root.join(d))
+            .collect();
+        for outdir in [
+            "pages",
+            "public",
+            "public/build",
+            "content/blog",
+            "content",
+            ".git",
+            "pages/../public",
+        ] {
+            let err = validate_outdir_safety(root, &root.join(outdir), &protected)
+                .expect_err(&format!("outdir {outdir} must be rejected"));
+            assert!(
+                err.to_string().contains("authored source directory"),
+                "{outdir}: unexpected error: {err}"
+            );
+        }
+        for outdir in ["dist", "build/out", "content-dist"] {
+            assert!(
+                validate_outdir_safety(root, &root.join(outdir), &protected).is_ok(),
+                "outdir {outdir} must be accepted"
+            );
+        }
+    }
+
+    /// A symlinked outdir that resolves into an authored directory is
+    /// rejected too.
+    #[cfg(unix)]
+    #[test]
+    fn validate_outdir_safety_rejects_symlink_into_source_dir() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        std::fs::create_dir_all(root.join("public")).unwrap();
+        std::os::unix::fs::symlink(root.join("public"), root.join("dist")).unwrap();
+        let err = validate_outdir_safety(root, &root.join("dist"), &[root.join("public")])
+            .expect_err("symlink into public/ must be rejected");
+        assert!(
+            err.to_string().contains("authored source directory"),
+            "{err}"
+        );
+    }
+
+    /// A source directory configured as the project root itself does not
+    /// make every in-project outdir unsafe.
+    #[cfg(unix)]
+    #[test]
+    fn validate_outdir_safety_ignores_source_dir_equal_to_root() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        assert!(validate_outdir_safety(root, &root.join("dist"), &[root.to_path_buf()]).is_ok());
+    }
+
+    /// `protected_source_dirs` covers pages/, publicDir, every collection
+    /// (snapshot and runtime) and `.git`.
+    #[test]
+    fn protected_source_dirs_lists_authored_directories() {
+        let root = Path::new("/proj");
+        let mut config = crate::config::Config {
+            public_dir: PathBuf::from("static"),
+            ..Default::default()
+        };
+        let collection = |name: &str, path: &str| -> crate::config::CollectionDef {
+            serde_json::from_value(serde_json::json!({ "name": name, "path": path })).unwrap()
+        };
+        config.collections.push(collection("blog", "content/blog"));
+        config
+            .runtime_collections
+            .push(collection("notes", "/elsewhere/notes"));
+        let dirs = protected_source_dirs(root, &config);
+        for expected in [
+            "/proj/pages",
+            "/proj/static",
+            "/proj/.git",
+            "/proj/content/blog",
+            "/elsewhere/notes",
+        ] {
+            assert!(
+                dirs.contains(&PathBuf::from(expected)),
+                "{expected}: {dirs:?}"
+            );
+        }
     }
 
     // ---- wipe_outdir_contents -----------------------------------------------

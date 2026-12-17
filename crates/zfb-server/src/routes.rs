@@ -1575,6 +1575,16 @@ async fn serve_from_waterfall(
     if let Some(response) = serve_public_file(state, trimmed, lr_prefix).await {
         return response;
     }
+    // Issue #5109: `copy_public_dir` copies `public/<dir>/index.html` to
+    // `dist/<dir>/index.html`, which build and preview serve at `/<dir>/`.
+    // Probe the same directory index in `public/`, still before the
+    // `dist_root` seed below so a past build's copy never shadows it.
+    let public_index = format!("{}/index.html", trimmed.trim_end_matches('/'));
+    if let Some(response) =
+        serve_public_file(state, public_index.trim_start_matches('/'), lr_prefix).await
+    {
+        return response;
+    }
 
     // Boot-lazy prebuilt-seed fallback (issues #1057 / #1182 / #1390 —
     // restoring the pre-#534 intent). In `zfb dev` the `html_root` probe
@@ -1749,7 +1759,11 @@ async fn serve_public_file(state: &AppState, trimmed: &str, lr_prefix: &str) -> 
         content_type_for_extension(ext)
     };
     let is_html = content_type.to_ascii_lowercase().starts_with("text/html");
-    Some(page_response_bytes(
+    // Issues #5110 and H1: a `public/` file is copied verbatim by build and
+    // served verbatim by preview, so dev adds only the livereload tag — no
+    // generated stylesheet or islands module, no `base` link rewrite and no
+    // doctype.
+    Some(shape_response_bytes(
         StatusCode::OK,
         bytes,
         &content_type,
@@ -1757,9 +1771,10 @@ async fn serve_public_file(state: &AppState, trimmed: &str, lr_prefix: &str) -> 
         lr_prefix,
         state.trailing_slash,
         state.mode,
-        true,
+        false,
         state.islands_bundle_url.as_ref(),
-        current_css_bundle_url(&state.css_bundle_url).as_deref(),
+        None,
+        true,
     ))
 }
 
@@ -2468,6 +2483,35 @@ pub(crate) fn page_response_bytes(
     publication_handle: Option<&crate::IslandsBundleUrl>,
     css_bundle_url: Option<&str>,
 ) -> Response {
+    shape_response_bytes(
+        status,
+        body,
+        content_type,
+        inject_reload,
+        base_prefix,
+        add_trailing_slash,
+        mode,
+        inject_islands,
+        publication_handle,
+        css_bundle_url,
+        false,
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn shape_response_bytes(
+    status: StatusCode,
+    body: Vec<u8>,
+    content_type: &str,
+    inject_reload: bool,
+    base_prefix: &str,
+    add_trailing_slash: bool,
+    mode: crate::ServerMode,
+    inject_islands: bool,
+    publication_handle: Option<&crate::IslandsBundleUrl>,
+    css_bundle_url: Option<&str>,
+    verbatim_body: bool,
+) -> Response {
     // Live-reload script injection and the default `Cache-Control: no-
     // store` shaping are Dev-only — Preview and Embed callers want
     // production-shaped HTML responses (no SSE script, no aggressive
@@ -2528,7 +2572,7 @@ pub(crate) fn page_response_bytes(
                 // in-flight per response. Empty prefix is a no-op (the
                 // shared `compute_prefixed` short-circuits via idempotency)
                 // so this only changes behaviour when a base IS set.
-                let rewritten = if base_prefix.is_empty() {
+                let rewritten = if base_prefix.is_empty() || verbatim_body {
                     Cow::Borrowed(html)
                 } else {
                     match zfb_build::link_base_rewrite::rewrite_links_in_html(
@@ -2585,7 +2629,7 @@ pub(crate) fn page_response_bytes(
         .next()
         .map(|m| m.trim().eq_ignore_ascii_case("text/html"))
         .unwrap_or(false);
-    let body_out: Vec<u8> = if is_html_content_type {
+    let body_out: Vec<u8> = if is_html_content_type && !verbatim_body {
         match std::str::from_utf8(&body_out) {
             Ok(text) if zfb_build::head_inject::needs_html5_doctype(text) => {
                 format!("{}{text}", zfb_build::head_inject::HTML5_DOCTYPE_PREFIX).into_bytes()
@@ -4614,6 +4658,105 @@ mod tests {
         );
         // Livereload script must also still be present.
         assert!(body.contains(LIVERELOAD_TAG));
+    }
+
+    /// Issue #5110: a hand-written `public/*.html` file is served verbatim
+    /// by `zfb build` / preview, so dev must not splice the generated
+    /// stylesheet (or islands) into it — only the livereload tag.
+    #[tokio::test]
+    async fn css_link_not_injected_into_public_html_file() {
+        let (tx, _rx) = broadcast::channel::<ReloadEvent>(16);
+        let dist = tempfile::tempdir().unwrap();
+        let public = tempfile::tempdir().unwrap();
+        let authored =
+            "<html><head><title>hand</title></head><body><p>HAND-WRITTEN</p></body></html>";
+        std::fs::write(public.path().join("hand.html"), authored).unwrap();
+        let state = AppState {
+            mode: crate::ServerMode::Dev,
+            pages: PageCache::new(),
+            broadcast: tx,
+            plugins: None,
+            injected_routes: None,
+            ssr_routes: None,
+            embed_handlers: None,
+            dist_root: dist.path().to_path_buf(),
+            html_root: dist.path().to_path_buf(),
+            public_root: public.path().to_path_buf(),
+            base_prefix: None,
+            trailing_slash: false,
+            islands_bundle_url: Some(make_islands_bundle_url("/assets/islands.js")),
+            css_bundle_url: Some(make_css_bundle_url("/assets/styles.css")),
+            host_validation: crate::host_validation::HostValidation::disabled(),
+            render_on_request_hook: None,
+            dev_route_diagnostics: None,
+            redirects: None,
+            canonical_html_root: None,
+            canonical_dist_root: None,
+            dev_assets_root: None,
+            dev_dist_seed: true,
+            canonical_public_root: None,
+        };
+        let router = test_router(state);
+
+        let resp = router
+            .oneshot(
+                Request::builder()
+                    .uri("/hand.html")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = body_string(resp).await;
+        assert!(
+            !body.contains("stylesheet") && !body.contains("/assets/islands.js"),
+            "public HTML must not get generated head assets; got:\n{body}",
+        );
+        assert!(body.contains("HAND-WRITTEN"));
+        assert!(body.contains(LIVERELOAD_TAG));
+    }
+
+    // `zfb build` copies `public/*.html` verbatim (no `base` rewrite, no
+    // doctype), so dev must serve the same bytes plus only the livereload tag.
+    #[tokio::test]
+    async fn public_html_under_base_keeps_authored_links_and_doctype() {
+        let public = tempfile::tempdir().unwrap();
+        let authored = "<html><head><title>hand</title></head><body>\
+            <a href=\"/about/\">about</a><img src=\"/logo.svg\" \
+            srcset=\"/logo-2x.svg 2x\"></body></html>";
+        std::fs::write(public.path().join("plain.html"), authored).unwrap();
+        let mut state = test_state_with_base("/sub");
+        state.public_root = public.path().to_path_buf();
+        let router = test_router(state);
+
+        let resp = router
+            .oneshot(
+                Request::builder()
+                    .uri("/sub/plain.html")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(resp.status(), StatusCode::OK);
+        let body = body_string(resp).await;
+        assert!(
+            body.contains("href=\"/about/\"")
+                && body.contains("src=\"/logo.svg\"")
+                && body.contains("srcset=\"/logo-2x.svg 2x\"")
+                && !body.contains("/sub/about/")
+                && !body.contains("/sub/logo"),
+            "public HTML links must stay as authored; got:\n{body}",
+        );
+        assert!(
+            body.starts_with("<html>"),
+            "public HTML must not gain a doctype; got:\n{body}",
+        );
+        assert!(
+            body.contains("/sub/__zfb/livereload.js"),
+            "livereload must still be injected under the base; got:\n{body}",
+        );
     }
 
     #[tokio::test]

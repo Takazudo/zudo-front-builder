@@ -3998,8 +3998,9 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     // renderer guard tears down on drop here — the explicit `shutdown`
     // call belt-and-braces keeps the surface symmetrical (start ↔ shutdown).
     let startup_for_shutdown = Arc::clone(&startup);
+    let shutdown_signal = dev_shutdown_signal();
     let ctrl_c = async move {
-        let _ = tokio::signal::ctrl_c().await;
+        shutdown_signal.await;
         startup_for_shutdown.interrupt();
     };
     // Poll readiness alongside HTTP, never before starting the server: early
@@ -5123,6 +5124,86 @@ fn css_pass_request_should_build(request: &CssPassRequest) -> bool {
     request.rerun_requested
 }
 
+/// Resolve when the dev session is asked to stop: Ctrl+C, or (Unix) SIGTERM
+/// or SIGHUP — the signals process managers, `kill`, `docker stop` and a
+/// closed terminal send (issue #5111). All take the same graceful path, so
+/// temp directories are removed and the process exits 0, as `zfb preview`
+/// already does for the same three signals (`process_supervisor.rs`). The
+/// handlers are registered here, before the server starts, not on first poll.
+fn dev_shutdown_signal() -> impl std::future::Future<Output = ()> + Send + 'static {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        let term = signal(SignalKind::terminate());
+        let hup = signal(SignalKind::hangup());
+        if let (Err(err), _) | (_, Err(err)) = (&term, &hup) {
+            output::warn(format!(
+                "could not register SIGTERM/SIGHUP handlers; only Ctrl+C stops \
+                 `zfb dev` gracefully: {err}"
+            ));
+        }
+        async move {
+            let ctrl_c = async {
+                let _ = tokio::signal::ctrl_c().await;
+            };
+            let term = async {
+                match term {
+                    Ok(mut s) => {
+                        s.recv().await;
+                    }
+                    Err(_) => std::future::pending::<()>().await,
+                }
+            };
+            let hup = async {
+                match hup {
+                    Ok(mut s) => {
+                        s.recv().await;
+                    }
+                    Err(_) => std::future::pending::<()>().await,
+                }
+            };
+            tokio::select! {
+                () = ctrl_c => {}
+                () = term => {}
+                () = hup => {}
+            }
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        async {
+            let _ = tokio::signal::ctrl_c().await;
+        }
+    }
+}
+
+/// Top-level `zfb.config` fields (camelCase, as authored) whose reloaded value
+/// differs from the session's boot value, excluding the live `wind` setting
+/// (issue #5112). Everything else keeps its boot identity until `zfb dev`
+/// restarts, so a change to it would otherwise be silently ignored.
+fn boot_identity_changes(boot: &config::Config, fresh: &config::Config) -> Vec<String> {
+    let as_map = |cfg: &config::Config| match serde_json::to_value(cfg) {
+        Ok(serde_json::Value::Object(map)) => map,
+        _ => serde_json::Map::new(),
+    };
+    let (boot_map, fresh_map) = (as_map(boot), as_map(fresh));
+    let mut changed: Vec<String> = boot_map
+        .keys()
+        .chain(fresh_map.keys())
+        .filter(|key| key.as_str() != "wind")
+        .filter(|key| boot_map.get(*key) != fresh_map.get(*key))
+        .cloned()
+        .collect();
+    // Runtime collections are partitioned out of `collections` and skipped
+    // by serde; a change there is still a `collections` change.
+    if boot.runtime_collections != fresh.runtime_collections {
+        changed.push("collections".to_string());
+    }
+    changed.sort();
+    changed.dedup();
+    changed
+}
+
 /// Only engine settings are live: renderer, plugin, route, output and highlight
 /// configuration must keep their boot identity until the whole server restarts.
 /// Retrying a rejected load prevents a later source tick from silently publishing
@@ -5162,6 +5243,18 @@ impl DevCssConfig {
             // config load was failing. Even restoring identical settings must
             // rescan: those intervening events never reached the CSS index.
             *session = None;
+            let fixed = boot_identity_changes(&self.config, &fresh);
+            if !fixed.is_empty() {
+                output::warn(format!(
+                    "zfb.config changed {} — only CSS engine settings (`wind`) apply live; \
+                     restart `zfb dev` to apply the rest",
+                    fixed
+                        .iter()
+                        .map(|name| format!("`{name}`"))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ));
+            }
             self.config.wind = fresh.wind;
             self.refresh_pending = false;
         }
@@ -10830,7 +10923,20 @@ fn build_url_index(
             // through `url_index_lookup_keys` works because that function
             // re-adds the leading slash in its output.
             let url_no_leading = entry.url_path.trim_start_matches('/');
-            for key in url_index_lookup_keys(url_no_leading) {
+            let mut keys = url_index_lookup_keys(url_no_leading);
+            // Issue #5108: a route whose output file is not the
+            // directory-index form of its URL (top-level `pages/404.tsx` →
+            // `404.html` at URL `/404`) must also resolve at the URL of the
+            // file it is written to, which is where `zfb build` leaves it
+            // and where static hosts serve it.
+            let output_key = format!(
+                "/{}",
+                entry.output_path.to_string_lossy().replace('\\', "/")
+            );
+            if !keys.contains(&output_key) {
+                keys.push(output_key);
+            }
+            for key in keys {
                 if let Some(existing) = index.get(&key) {
                     if existing.url_path != entry.url_path {
                         crate::output::warn(format!(
@@ -11135,10 +11241,17 @@ fn build_dev_route_tables_inner(
         // successful `[]`. Publishing the table without its URLs would turn a
         // source error into "this URL was removed", so dev rejects the whole
         // candidate and keeps the last successful route table.
-        if !runtime_expansion.deferred.is_empty() {
-            let failures: Vec<String> = runtime_expansion
-                .deferred
+        // #5118 — a resolved-but-rejected `paths()` value (from either
+        // phase) is a failure too; it used to reach this point as deferred.
+        if !runtime_expansion.deferred.is_empty()
+            || !runtime_expansion.invalid.is_empty()
+            || !static_expansion.invalid.is_empty()
+        {
+            let failures: Vec<String> = static_expansion
+                .invalid
                 .iter()
+                .chain(&runtime_expansion.invalid)
+                .chain(&runtime_expansion.deferred)
                 .map(|d| format!("{}: {}", d.template, d.reason))
                 .collect();
             for failure in &failures {
@@ -14886,6 +14999,27 @@ mod tests {
             .unwrap()
             .unwrap();
         String::from_utf8_lossy(&payload.bytes).into_owned()
+    }
+
+    /// Issue #5112: the reload compares every boot-identity field and leaves
+    /// the live `wind` setting out.
+    #[tokio::test]
+    async fn boot_identity_changes_names_fixed_fields_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().canonicalize().unwrap();
+        let config_path = project.join("zfb.config.json");
+        std::fs::write(&config_path, r#"{"site":"https://a.example"}"#).unwrap();
+        let boot = config::load_from_dir(&project).await.unwrap();
+        std::fs::write(&config_path, r#"{"site":"https://a.example","wind":{}}"#).unwrap();
+        let wind_only = config::load_from_dir(&project).await.unwrap();
+        assert!(boot_identity_changes(&boot, &wind_only).is_empty());
+        std::fs::write(
+            &config_path,
+            r#"{"site":"https://b.example","base":"/sub/","wind":{}}"#,
+        )
+        .unwrap();
+        let fresh = config::load_from_dir(&project).await.unwrap();
+        assert_eq!(boot_identity_changes(&boot, &fresh), ["base", "site"]);
     }
 
     #[tokio::test]

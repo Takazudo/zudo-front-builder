@@ -336,12 +336,16 @@ pub struct DynamicExpansion {
     /// successful static `paths()` extraction. Order: input route
     /// order, then `paths()` array order within each route.
     pub resolved: Vec<RouteUniverseEntry>,
-    /// Routes whose `paths()` could not be statically expanded —
-    /// non-literal return value, missing `paths` export, source
-    /// unreadable, parse error, or [`PathsError`] from the resolver
-    /// itself (bad shape, missing param, ambiguous URL, …). Each
-    /// carries a short reason suitable for a build warning.
+    /// Routes whose `paths()` could not be expanded yet — non-literal
+    /// return value, source unreadable, parse error, or a worker dispatch
+    /// failure. Each carries a short reason suitable for a build warning.
     pub deferred: Vec<DeferredDynamicRoute>,
+    /// Routes whose `paths()` value WAS obtained (a literal array, or the
+    /// worker's JSON) but the resolver rejected it with a [`PathsError`]:
+    /// a missing or extra param, a bad param type, a malformed export, or
+    /// two entries resolving to one URL. Unlike `deferred`, another phase
+    /// cannot fix these, so `zfb build` fails on them (#5118).
+    pub invalid: Vec<DeferredDynamicRoute>,
     /// Params + metadata for each resolved URL, in the same order as
     /// [`DynamicExpansion::resolved`]. Used by the postBuild manifest
     /// builder (#262) to expose params to plugin `postBuild` callbacks.
@@ -413,6 +417,13 @@ pub fn expand_dynamic_routes(
                 output_extension: route.output_extension.clone(),
                 reason,
             }),
+            Err(TryExpandFailure::Invalid(reason)) => out.invalid.push(DeferredDynamicRoute {
+                source_path: route.source_path.clone(),
+                template: route.template.clone(),
+                segments: route.segments.clone(),
+                output_extension: route.output_extension.clone(),
+                reason,
+            }),
         }
     }
     Ok(out)
@@ -436,6 +447,10 @@ enum TryExpandFailure {
     /// (consumed by the deferred-route reason field and downstream
     /// `warn_deferred_dynamic`).
     Other(String),
+    /// The literal `paths()` value was read but the resolver rejected it
+    /// (#5118). Runtime evaluation would return the same value, so this is
+    /// final, not deferred.
+    Invalid(String),
 }
 
 /// Try to expand a single dynamic route into concrete entries. Returns
@@ -483,7 +498,7 @@ fn try_expand_one(
 
     let segs: Vec<PathsSegment> = route.segments.to_vec();
     let resolved = resolve_paths(cache, &route.template, &segs, &json).map_err(|e| {
-        TryExpandFailure::Other(format!("{}: {}", abs.display(), format_paths_error(&e)))
+        TryExpandFailure::Invalid(format!("{}: {}", abs.display(), format_paths_error(&e)))
     })?;
     Ok(expand_resolved_urls(
         &route.template,
@@ -882,13 +897,19 @@ fn eval_deferred_paths_http(
                 out.resolved.extend(entries);
                 out.resolved_with_params.extend(params_entries);
             }
-            Err(reason) => out.deferred.push(DeferredDynamicRoute {
-                source_path: route.source_path.clone(),
-                template: route.template.clone(),
-                segments: route.segments.clone(),
-                output_extension: route.output_extension.clone(),
-                reason,
-            }),
+            Err(failure) => {
+                let (bucket, reason) = match failure {
+                    PathsEvalFailure::Deferred(reason) => (&mut out.deferred, reason),
+                    PathsEvalFailure::Invalid(reason) => (&mut out.invalid, reason),
+                };
+                bucket.push(DeferredDynamicRoute {
+                    source_path: route.source_path.clone(),
+                    template: route.template.clone(),
+                    segments: route.segments.clone(),
+                    output_extension: route.output_extension.clone(),
+                    reason,
+                });
+            }
         }
     }
 
@@ -910,27 +931,47 @@ fn eval_deferred_paths_embedded(
                 out.resolved.extend(entries);
                 out.resolved_with_params.extend(params_entries);
             }
-            Err(reason) => out.deferred.push(DeferredDynamicRoute {
-                source_path: route.source_path.clone(),
-                template: route.template.clone(),
-                segments: route.segments.clone(),
-                output_extension: route.output_extension.clone(),
-                reason,
-            }),
+            Err(failure) => {
+                let (bucket, reason) = match failure {
+                    PathsEvalFailure::Deferred(reason) => (&mut out.deferred, reason),
+                    PathsEvalFailure::Invalid(reason) => (&mut out.invalid, reason),
+                };
+                bucket.push(DeferredDynamicRoute {
+                    source_path: route.source_path.clone(),
+                    template: route.template.clone(),
+                    segments: route.segments.clone(),
+                    output_extension: route.output_extension.clone(),
+                    reason,
+                });
+            }
         }
     }
 
     out
 }
 
+/// Why one route's runtime `paths()` evaluation produced no URLs.
+enum PathsEvalFailure {
+    /// The value could not be obtained (dispatch failure, non-2xx, bad JSON).
+    Deferred(String),
+    /// The value was obtained but the resolver rejected it (#5118).
+    Invalid(String),
+}
+
+impl From<String> for PathsEvalFailure {
+    fn from(reason: String) -> Self {
+        Self::Deferred(reason)
+    }
+}
+
 /// Query one route's `paths()` via HTTP and resolve it into
-/// `(universe_entries, manifest_entries)`. Returns a one-line reason string on any failure.
+/// `(universe_entries, manifest_entries)`. Returns a [`PathsEvalFailure`] on any failure.
 fn eval_one_deferred_path_http(
     client: &reqwest::blocking::Client,
     base: &str,
     route: &DeferredDynamicRoute,
     cache: &mut PathsCache,
-) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), String> {
+) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), PathsEvalFailure> {
     // Percent-encode the route key. The worker's `/__paths__/:routeKey{.+}`
     // pattern captures the rest of the path (including encoded slashes),
     // and the TS side does `decodeURIComponent` on it. We must encode `/`
@@ -947,12 +988,12 @@ fn eval_one_deferred_path_http(
     let status = resp.status();
     if !status.is_success() {
         let body = resp.text().unwrap_or_default();
-        return Err(format!(
+        return Err(PathsEvalFailure::Deferred(format!(
             "worker returned {} for /__paths__/{}: {}",
             status.as_u16(),
             route.template,
             body.trim()
-        ));
+        )));
     }
 
     let json: serde_json::Value = resp.json().map_err(|e| {
@@ -966,13 +1007,13 @@ fn eval_one_deferred_path_http(
 }
 
 /// Query one route's `paths()` via the embedded V8 host and resolve it.
-/// Returns `(universe_entries, manifest_entries)`, or a one-line reason string on any failure.
+/// Returns `(universe_entries, manifest_entries)`, or a [`PathsEvalFailure`] on any failure.
 #[cfg(feature = "direct-v8")]
 fn eval_one_deferred_path_embedded(
     host: &mut dyn EmbeddedV8Host,
     route: &DeferredDynamicRoute,
     cache: &mut PathsCache,
-) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), String> {
+) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), PathsEvalFailure> {
     let encoded = encode_route_key(&route.template);
     let url_path = format!("/__paths__/{encoded}");
 
@@ -985,12 +1026,12 @@ fn eval_one_deferred_path_embedded(
 
     if !(200..300).contains(&resp.status) {
         let body = String::from_utf8_lossy(&resp.body).into_owned();
-        return Err(format!(
+        return Err(PathsEvalFailure::Deferred(format!(
             "worker returned {} for /__paths__/{}: {}",
             resp.status,
             route.template,
             body.trim()
-        ));
+        )));
     }
 
     let json: serde_json::Value = serde_json::from_slice(&resp.body).map_err(|e| {
@@ -1010,10 +1051,11 @@ fn resolve_json_paths(
     json: serde_json::Value,
     route: &DeferredDynamicRoute,
     cache: &mut PathsCache,
-) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), String> {
+) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), PathsEvalFailure> {
     let segs: Vec<PathsSegment> = route.segments.to_vec();
-    let resolved = resolve_paths(cache, &route.template, &segs, &json)
-        .map_err(|e| format!("{}: {}", route.template, format_paths_error(&e)))?;
+    let resolved = resolve_paths(cache, &route.template, &segs, &json).map_err(|e| {
+        PathsEvalFailure::Invalid(format!("{}: {}", route.template, format_paths_error(&e)))
+    })?;
     Ok(expand_resolved_urls(
         &route.template,
         &route.segments,
@@ -1033,7 +1075,7 @@ fn eval_one_deferred_path(
     base: &str,
     route: &DeferredDynamicRoute,
     cache: &mut PathsCache,
-) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), String> {
+) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), PathsEvalFailure> {
     eval_one_deferred_path_http(client, base, route, cache)
 }
 
@@ -2640,11 +2682,12 @@ mod tests {
     }
 
     #[test]
-    fn expand_dynamic_routes_defers_with_resolver_error_when_param_missing() {
+    fn expand_dynamic_routes_reports_resolver_error_as_invalid_when_param_missing() {
         // Literal extraction succeeds — but the entry's `params` is
         // missing the required `slug` key. The resolver returns
-        // MissingParam; we surface that as a deferred entry with the
-        // user-facing reason.
+        // MissingParam. Runtime evaluation would see the same value, so
+        // the route is reported as `invalid` (a build error, #5118), not
+        // deferred to Phase 2.
         let body = r#"
             export function paths() {
                 return [{ params: { wrong: "x" } }];
@@ -2658,15 +2701,40 @@ mod tests {
         );
         let mut cache = PathsCache::new();
         let out = expand_dynamic_routes(&[pending], dir.path(), &mut cache)
-            .expect("resolver error (wrong param name) should defer, not hard-error");
+            .expect("resolver error is reported in the expansion, not as Err");
         assert_eq!(out.resolved.len(), 0);
-        assert_eq!(out.deferred.len(), 1);
+        assert_eq!(out.deferred.len(), 0, "deferred: {:?}", out.deferred);
+        assert_eq!(out.invalid.len(), 1);
         assert!(
-            out.deferred[0]
+            out.invalid[0]
                 .reason
                 .contains("missing required param `slug`"),
             "reason: {}",
-            out.deferred[0].reason,
+            out.invalid[0].reason,
+        );
+    }
+
+    #[test]
+    fn expand_dynamic_routes_reports_duplicate_urls_as_invalid() {
+        let body = r#"
+            export function paths() {
+                return [{ params: { slug: "a" } }, { params: { slug: "a" } }];
+            }
+        "#;
+        let (dir, pending) = stage_dynamic_page(
+            "pages/[slug].tsx",
+            vec![Segment::Dynamic("slug".into())],
+            "/:slug",
+            body,
+        );
+        let mut cache = PathsCache::new();
+        let out = expand_dynamic_routes(&[pending], dir.path(), &mut cache).unwrap();
+        assert_eq!(out.deferred.len(), 0, "deferred: {:?}", out.deferred);
+        assert_eq!(out.invalid.len(), 1);
+        assert!(
+            out.invalid[0].reason.contains("ambiguous"),
+            "reason: {}",
+            out.invalid[0].reason
         );
     }
 

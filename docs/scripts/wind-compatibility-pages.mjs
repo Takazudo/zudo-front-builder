@@ -253,9 +253,13 @@ function localizedNote(value, locale, field) {
 // Compiler sources, the utility catalog, and the reviewed support pin are
 // unchanged. The closure digest moves because it hashes every file under
 // crates/zudo-wind, including that fixture. File count stays 100.
+// #5136/#5137/#5138 value validation (v9.1 defect sweep #5107): a negated zero
+// angle keeps its unit, invalid transition lists and transform origins are
+// rejected, and an `angle:` mask hint sets the prelude angle. Catalog entries,
+// file count and the reviewed support pin are unchanged.
 // Wind revision 15 at c1df62a includes 125 reviewed files.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "43b5ae8db249ff7fe80960b05578238f9675d4c061dcf63afe25062a1f17cd0c";
+  "d9ced6f6461f97b34e90fbf68ec4036adbed638ef6d531ed77c243b5ecfcabd9";
 export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
   if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
   const paths = [];

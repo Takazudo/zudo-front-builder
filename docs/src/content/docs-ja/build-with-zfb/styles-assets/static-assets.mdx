@@ -196,7 +196,7 @@ public/logo.svg  →  /pj/site/logo.svg   （dev と prod）
 public/assets/x.png  →  /pj/site/assets/x.png   （dev と prod）
 ```
 
-dev サーバーの `serve_page` フォールバックも、ビルド時の `copy_public_dir` も、このプレフィックスを尊重します。プロジェクトの他の部分と同じやり方で HTML 内のアセット URL を書いている限り（通常は markdown / TSX パイプラインがすでに実行しているリンクリライターを経由して）、プレフィックスは自動的に適用されます。
+dev サーバーの `serve_page` フォールバックも、ビルド時の `copy_public_dir` も、このプレフィックスを尊重します。ルートからの絶対 URL（`/logo.svg`）を書けば、zfb のリンクリライターが `zfb build` と `zfb dev` の両方でプレフィックスを付けます。書き換えの対象は、`<a>`・`<area>`・`<link>`（アイコン、canonical や alternate のリンク）の `href`、`<form>` の `action`、あらゆる要素の `src`（`<img>`、`<script>`、`<source>`、`<video>`、`<iframe>`、Markdown の画像）、`srcset` 内のすべての URL、`<video>` の `poster`、`<object>` の `data` です。外部 URL、プロトコル相対 URL、相対 URL、すでにプレフィックスが付いた URL はそのまま残り、`data-no-base` 属性を付けた要素は対象外になります。CSS 内、インラインスクリプト内、その他の属性にある URL は書き換えません。
 
 ## `_redirects` — リダイレクト／リライトルール
 
@@ -253,7 +253,7 @@ export default defineConfig({
 });
 ```
 
-この設定では `public/img/logo.svg` は `dist/img/logo.svg` に配置されます。`cp -a dist/. deploy-root/pj/site/` のあとは `deploy-root/pj/site/img/logo.svg` に到達し、`/pj/site/img/logo.svg` として配信されます — これはページが `withBase()` 経由で参照するのと同じ URL で、二重ネストは起きません。
+この設定では `public/img/logo.svg` は `dist/img/logo.svg` に配置されます。`cp -a dist/. deploy-root/pj/site/` のあとは `deploy-root/pj/site/img/logo.svg` に到達し、`/pj/site/img/logo.svg` として配信されます — これはリンクリライターがページに書き込む base 付きの URL と同じで、二重ネストは起きません。
 
 **`zfb preview` の注意点:** `copyPublicWithBase: false` の場合、`zfb preview` では base プレフィックス付きの public アセット URL が 404 になります。フラットコピーは dist のルートに存在し、`zfb preview` はデプロイ側の再配置をシミュレートしないためです。これはフラットコピー方式が持つ想定内のトレードオフであり、本番デプロイには影響しません。
 

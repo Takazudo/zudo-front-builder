@@ -65,7 +65,72 @@ pub(super) fn validate(property: &str, input: &str) -> Result<(String, ValueStat
         ));
     }
     let status = crate::value_check::property_value_status(property, &value, has_var)?;
+    if property == "transform-origin" && !has_var && !valid_transform_origin(&value) {
+        return Err("value is not valid for transform-origin".to_owned());
+    }
     Ok((value, status))
+}
+
+/// Lightning CSS parses transform-origin as a background-style position, which
+/// also admits four-value and keyword-offset forms the property does not have.
+fn valid_transform_origin(value: &str) -> bool {
+    #[derive(Clone, Copy, PartialEq)]
+    enum Part {
+        Horizontal,
+        Vertical,
+        Center,
+        LengthPercentage,
+    }
+    let parts: Vec<&str> = split_top_level_whitespace(value);
+    let kind = |part: &str| match part.to_ascii_lowercase().as_str() {
+        "left" | "right" => Part::Horizontal,
+        "top" | "bottom" => Part::Vertical,
+        "center" => Part::Center,
+        _ => Part::LengthPercentage,
+    };
+    let pair = |x: Part, y: Part| {
+        let offsets = matches!(x, Part::Horizontal | Part::Center | Part::LengthPercentage)
+            && matches!(y, Part::Vertical | Part::Center | Part::LengthPercentage);
+        let keywords = matches!(
+            (x, y),
+            (Part::Vertical, Part::Horizontal | Part::Center) | (Part::Center, Part::Horizontal)
+        );
+        offsets || keywords
+    };
+    match parts.as_slice() {
+        [_] => true,
+        [x, y] => pair(kind(x), kind(y)),
+        [x, y, z] => {
+            pair(kind(x), kind(y))
+                && kind(z) == Part::LengthPercentage
+                && !z.trim_end().ends_with('%')
+        }
+        _ => false,
+    }
+}
+
+fn split_top_level_whitespace(value: &str) -> Vec<&str> {
+    let mut parts = Vec::new();
+    let mut depth = 0_u32;
+    let mut start = None;
+    for (index, character) in value.char_indices() {
+        match character {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            _ => {}
+        }
+        if character.is_ascii_whitespace() && depth == 0 {
+            if let Some(begin) = start.take() {
+                parts.push(&value[begin..index]);
+            }
+        } else if start.is_none() {
+            start = Some(index);
+        }
+    }
+    if let Some(begin) = start {
+        parts.push(&value[begin..]);
+    }
+    parts
 }
 
 /// A Tailwind-style leading `ident:` such as `color:` or `length:`.

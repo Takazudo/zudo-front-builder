@@ -169,8 +169,17 @@ fn validate_collection(project_root: &Path, collection: &CollectionDef) -> Resul
         return Ok(Vec::new());
     }
 
-    let mut files: Vec<PathBuf> = Vec::new();
-    collect_entry_files(&dir, &mut files).map_err(|e| {
+    // Same membership rules as the build's collection walker: dotfiles,
+    // dot-directories and symlinks are skipped and the include / exclude
+    // globs apply (#5128). Without the shared list, check validated (and
+    // failed on) `.trash/old.md` or `.wip.md` that the build never sees.
+    let filter = zfb_content::collection::CollectionFilter::new(
+        collection.include.as_deref(),
+        collection.exclude.as_deref(),
+        collection.id_strip_suffix.as_deref(),
+    )
+    .with_context(|| format!("collection {:?}: invalid filter glob", collection.name))?;
+    let files = zfb_content::collection::collection_entry_files(&dir, &filter).map_err(|e| {
         anyhow!(
             "reading collection {:?} at {}: {}",
             collection.name,
@@ -178,33 +187,6 @@ fn validate_collection(project_root: &Path, collection: &CollectionDef) -> Resul
             e
         )
     })?;
-    files.sort();
-
-    // Honour the same include / exclude filter the walker / bundler
-    // apply so a frontmatter check doesn't fire schema errors against
-    // sibling files that wouldn't have made it into the collection in
-    // the first place (e.g. EN siblings under a JA collection with an
-    // `*.en.mdx` exclude pattern).
-    let filter = zfb_content::collection::CollectionFilter::new(
-        collection.include.as_deref(),
-        collection.exclude.as_deref(),
-        collection.id_strip_suffix.as_deref(),
-    )
-    .with_context(|| format!("collection {:?}: invalid filter glob", collection.name))?;
-    if !filter.is_noop() {
-        files.retain(|p| {
-            let rel = p.strip_prefix(&dir).unwrap_or(p);
-            // Render to forward-slash form because the filter
-            // patterns are authored against POSIX paths.
-            let rel_posix = if std::path::MAIN_SEPARATOR == '/' {
-                rel.to_string_lossy().into_owned()
-            } else {
-                rel.to_string_lossy()
-                    .replace(std::path::MAIN_SEPARATOR, "/")
-            };
-            filter.matches_relative(&rel_posix)
-        });
-    }
 
     let mut issues = Vec::new();
     for path in &files {
@@ -228,7 +210,15 @@ fn validate_collection(project_root: &Path, collection: &CollectionDef) -> Resul
         };
 
         if let Some(schema) = &collection.schema {
-            for issue in zfb_schema::validate(&uf.value, schema) {
+            // No or empty frontmatter parses to null, but the content index
+            // hands pages `{}` for it (`content_index::build_content_index`), so validate
+            // what pages actually receive (#5129).
+            let data = if uf.value.is_null() {
+                serde_json::Value::Object(serde_json::Map::new())
+            } else {
+                uf.value
+            };
+            for issue in zfb_schema::validate(&data, schema) {
                 issues.push(format!(
                     "{}: collection {:?}: {}",
                     path.display(),
@@ -275,28 +265,6 @@ fn collect_ssr_request_param_findings(
     let (_prerender_map, findings) =
         build_prerender_map(router.routes(), project_root, |msg| output::warn(msg));
     Ok(findings)
-}
-
-fn collect_entry_files(dir: &Path, out: &mut Vec<PathBuf>) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let p = entry.path();
-        // Use the raw file_type (does not follow symlinks) so that a symlink
-        // to a directory is seen as a symlink, not a dir. Recursing through
-        // symlinked directories can produce infinite loops when a symlink
-        // points at an ancestor directory. Skipping symlinks entirely is the
-        // safe bound: entry files should not live behind a symlink in a
-        // standard zfb project layout.
-        let ft = entry.file_type()?;
-        if ft.is_symlink() {
-            continue;
-        } else if ft.is_dir() {
-            collect_entry_files(&p, out)?;
-        } else if ft.is_file() && is_entry_file(&p) {
-            out.push(p);
-        }
-    }
-    Ok(())
 }
 
 fn collect_authored_pragma_warnings(
@@ -377,13 +345,6 @@ fn collect_authored_pragma_warnings(
             Some(diagnostic)
         })
         .collect()
-}
-
-fn is_entry_file(path: &Path) -> bool {
-    matches!(
-        path.extension().and_then(|s| s.to_str()),
-        Some("md") | Some("mdx") | Some("tsx")
-    )
 }
 
 /// Run `tsc --noEmit` as a subprocess. Returns `true` if tsc reported
@@ -738,6 +699,80 @@ mod tests {
             "{}",
             issues[0]
         );
+    }
+
+    fn blog_collection(schema: serde_json::Value) -> CollectionDef {
+        CollectionDef {
+            name: "blog".into(),
+            path: PathBuf::from("content/blog"),
+            schema: Some(JsonSchema::try_from_value(schema).unwrap()),
+            include: None,
+            exclude: None,
+            id_strip_suffix: None,
+            allow_outside_root: false,
+            lifetime: Default::default(),
+        }
+    }
+
+    /// #5128: the build's collection walker skips dotfiles and never
+    /// descends into dot-directories, so `zfb check` must not validate
+    /// (and fail on) entries the build never sees.
+    #[test]
+    fn validate_collection_skips_dot_files_and_dot_directories_like_the_build() {
+        let tmp = TmpDir::new("dot-entries");
+        write(&tmp.path, "content/blog/a.md", "---\ntitle: A\n---\nbody\n");
+        write(
+            &tmp.path,
+            "content/blog/.wip.md",
+            "---\ntitle: 7\n---\nbody\n",
+        );
+        write(
+            &tmp.path,
+            "content/blog/.trash/old.md",
+            "---\ndate: x\n---\nbody\n",
+        );
+        write(
+            &tmp.path,
+            "content/blog/sub/.hidden/deep.mdx",
+            "---\n---\nbody\n",
+        );
+
+        let collection = blog_collection(serde_json::json!({
+            "type": "object",
+            "properties": { "title": { "type": "string" } },
+            "required": ["title"]
+        }));
+
+        let issues = validate_collection(&tmp.path, &collection).unwrap();
+        assert!(issues.is_empty(), "dot entries were validated: {issues:?}");
+    }
+
+    /// #5129: an entry without frontmatter reaches pages as `{}` (the
+    /// content index normalises null), so check validates it as `{}`.
+    #[test]
+    fn validate_collection_treats_missing_or_empty_frontmatter_as_empty_object() {
+        let tmp = TmpDir::new("empty-frontmatter");
+        write(&tmp.path, "content/blog/none.md", "just a body\n");
+        write(&tmp.path, "content/blog/empty.md", "---\n---\nbody\n");
+
+        let optional = blog_collection(serde_json::json!({
+            "type": "object",
+            "properties": { "title": { "type": "string" } }
+        }));
+        let issues = validate_collection(&tmp.path, &optional).unwrap();
+        assert!(issues.is_empty(), "empty frontmatter rejected: {issues:?}");
+
+        let required = blog_collection(serde_json::json!({
+            "type": "object",
+            "properties": { "title": { "type": "string" } },
+            "required": ["title"]
+        }));
+        let issues = validate_collection(&tmp.path, &required).unwrap();
+        assert_eq!(issues.len(), 2, "issues: {issues:?}");
+        for msg in &issues {
+            assert!(msg.contains("title") && msg.contains("missing"), "{msg}");
+            assert!(!msg.contains("got null"), "{msg}");
+        }
     }
 
     // ----- SSR request-param route discovery (#2354) -----

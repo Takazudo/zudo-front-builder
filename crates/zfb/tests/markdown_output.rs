@@ -33,6 +33,28 @@ fn build_preserves_markdown_references_spacing_and_link_roots() {
     )
     .unwrap();
 
+    // #5119 — resource URLs written in a TSX page must follow `base` too.
+    fs::write(
+        pages.join("media.tsx"),
+        r#"export default function Media() {
+  return (
+    <html lang="en">
+      <head>
+        <title>media</title>
+        <link rel="icon" href="/favicon.svg" />
+      </head>
+      <body>
+        <img src="/img/a.png" srcset="/img/a.png 1x, /img/a@2x.png 2x" alt="a" />
+        <video poster="/img/poster.jpg"><source src="/v/clip.mp4" /></video>
+        <img src="/img/opt-out.png" data-no-base alt="b" />
+      </body>
+    </html>
+  );
+}
+"#,
+    )
+    .unwrap();
+
     for base in ["", "/prefix"] {
         let config = serde_json::json!({
             "base": base,
@@ -57,6 +79,25 @@ fn build_preserves_markdown_references_spacing_and_link_roots() {
             links.contains(&format!("href=\"{base}/section/target/\"")),
             "{links}"
         );
+        let media = read("media");
+        for expected in [
+            format!("href=\"{base}/favicon.svg\""),
+            format!("src=\"{base}/img/a.png\""),
+            format!("srcset=\"{base}/img/a.png 1x, {base}/img/a@2x.png 2x\""),
+            format!("poster=\"{base}/img/poster.jpg\""),
+            format!("src=\"{base}/v/clip.mp4\""),
+            "src=\"/img/opt-out.png\"".to_string(),
+        ] {
+            assert!(media.contains(&expected), "{expected} missing:\n{media}");
+        }
+        for route in ["refs", "mrefs"] {
+            let html = read(route);
+            assert_eq!(
+                html.matches(&format!("src=\"{base}/icon.png\"")).count(),
+                3,
+                "markdown images must carry the base prefix: {html}"
+            );
+        }
         if base.is_empty() {
             for route in ["refs", "mrefs"] {
                 let html = read(route);
@@ -85,5 +126,95 @@ fn build_preserves_markdown_references_spacing_and_link_roots() {
             let expected = "<p>as a <strong>distinct Worker</strong> and <code>code</code> after;tight<strong>bold</strong>!</p>";
             assert_eq!(spaced.matches(expected).count(), 2, "{spaced}");
         }
+    }
+}
+
+/// zfb#5122: the three documented braced-attribute directive shapes
+/// (`docs/.../custom-directives.mdx`) build and render their attributes.
+/// Before the fix the build failed with `ReferenceError: title is not
+/// defined`, because MDX parsed `{title="Custom"}` as an expression.
+#[test]
+fn build_renders_braced_directive_attributes() {
+    let site = tempfile::tempdir().unwrap();
+    let root = site.path();
+    fs::write(
+        root.join("zfb.config.json"),
+        serde_json::json!({
+            "collections": [{ "name": "docs", "path": "content/docs" }],
+            "markdown": { "features": { "directives": {
+                "note": "Note",
+                "youtube": { "component": "Youtube", "kind": "leaf" },
+                "badge": { "component": "Badge", "kind": "text", "titleFromLabel": false }
+            } } }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("content/docs")).unwrap();
+    fs::create_dir_all(root.join("pages/docs")).unwrap();
+    let body = ":::note{title=\"Custom\"}\n\nNote body.\n\n:::\n\n\
+                ::youtube[Intro to zfb]{id=\"abc123\" start=\"42\"}\n\n\
+                The new feature is :badge[new]{tone=\"green\"} now in beta.\n";
+    fs::write(root.join("content/docs/attrs.mdx"), body).unwrap();
+    fs::write(root.join("content/docs/attrs-md.md"), body).unwrap();
+    fs::write(
+        root.join("pages/docs/[slug].tsx"),
+        r#"function Note({ title, children }) {
+  return <aside data-note-title={title}>{children}</aside>;
+}
+function Youtube({ title, id, start }) {
+  return <figure data-yt-title={title} data-yt-id={id} data-yt-start={start} />;
+}
+function Badge({ tone, children }) {
+  return <span data-badge-tone={tone}>{children}</span>;
+}
+
+export async function paths({ content }) {
+  const docs = await content.list("docs");
+  return docs.map((d) => ({ params: { slug: d.id }, props: { doc: d } }));
+}
+
+export async function getStaticProps({ content, props }) {
+  return { props: { prepared: await content.prepare(props.doc.ref) } };
+}
+
+export default function DocPage({ prepared }) {
+  return (
+    <main>
+      <prepared.Content components={{ Note, Youtube, Badge }} />
+    </main>
+  );
+}
+"#,
+    )
+    .unwrap();
+
+    let result = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "zfb build failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    for route in ["docs/attrs", "docs/attrs-md"] {
+        let path = root.join("dist").join(route).join("index.html");
+        let html = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+        for needle in [
+            "<aside data-note-title=\"Custom\"><p>Note body.</p></aside>",
+            "data-yt-title=\"Intro to zfb\"",
+            "data-yt-id=\"abc123\"",
+            "data-yt-start=\"42\"",
+            "<span data-badge-tone=\"green\">new</span> now in beta.",
+        ] {
+            assert!(html.contains(needle), "{route} lacks {needle}: {html}");
+        }
+        assert!(
+            !html.contains(":::") && !html.contains("::youtube"),
+            "{html}"
+        );
     }
 }

@@ -132,8 +132,9 @@ export default function Layout({ children }) {
 
 - `fallback?: "none" | "animate" | "swap"` controls the fallback strategy
   when native View Transitions are unavailable. The default is `"animate"`.
-- `prefetchAll?: boolean` bootstraps same-origin link prefetching with the
-  default hover strategy. Treat this as a site-wide router policy and mount
+- `prefetchAll?: boolean` emits `<meta name="zfb-prefetch-all">`, which the
+  activation shim reads to opt same-origin links into the default hover
+  prefetch strategy. Treat this as a site-wide router policy and mount
   the same value on every page that participates in SPA navigation.
 - `preserveHtmlAttrs?: string[]` emits
   `<meta name="zfb-preserve-html-attrs">` so the swap step preserves
