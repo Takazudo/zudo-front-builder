@@ -1,0 +1,103 @@
+# pin-update: every `uses: <action>@<sha>` line is pinned to the same SHAs as
+# windows-lib-tests.yml (which follows health.yml); bump them together.
+#
+# Windows installer lane (#5151). Runs tests/windows/install-ps1-scope.ps1, an
+# offline harness that pipes install.ps1 to Invoke-Expression the way
+# `irm ... | iex` does, under Windows PowerShell 5.1 (`powershell`) and
+# PowerShell 7 (`pwsh`). It first reproduces the #5144 audit observations on
+# the unfixed installers from 1e4acbbe5, then checks the current install.ps1.
+# It is path-filtered, so it is not a required check and stays out of
+# scripts/apply-main-ruleset.sh; a red result still needs triage like any other check.
+
+name: installer-windows
+
+on:
+  pull_request:
+    branches: [main, "base/**"]
+    paths:
+      - "install.ps1"
+      - "install.sh"
+      - "tests/windows/**"
+      - ".github/workflows/installer-windows.yml"
+  push:
+    branches: [main]
+    paths:
+      - "install.ps1"
+      - "install.sh"
+      - "tests/windows/**"
+      - ".github/workflows/installer-windows.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: installer-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  installer:
+    name: Installer (${{ matrix.shell }})
+    runs-on: windows-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        shell: [powershell, pwsh]
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    steps:
+      # Full depth: the reproduction step reads the unfixed installers at 1e4acbbe5.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Host version
+        run: $PSVersionTable | Format-Table -AutoSize | Out-String -Width 200
+
+      # bash, not PowerShell redirection: Windows PowerShell 5.1's `>` re-encodes
+      # native output as UTF-16, and the unfixed install.ps1 contains UTF-8 bytes.
+      - name: Fetch the unfixed base installers (1e4acbbe5)
+        shell: bash
+        run: |
+          mkdir -p .unfixed-base
+          git show 1e4acbbe5:install.ps1 > .unfixed-base/install.ps1
+          git show 1e4acbbe5:install.sh > .unfixed-base/install.sh
+
+      - name: Reproduce on the unfixed base (install.ps1 leaks preferences, accepts latest)
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $results = Join-Path $env:RUNNER_TEMP 'unfixed-install-ps1.json'
+          & ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File tests/windows/install-ps1-scope.ps1 -InstallerPath .unfixed-base/install.ps1 -ExpectLeak -ResultPath $results
+          if ($LASTEXITCODE -ne 0) { throw "the harness did not report a preference leak in the unfixed install.ps1 (exit $LASTEXITCODE)" }
+          $latest = @((Get-Content -LiteralPath $results -Raw | ConvertFrom-Json).cases | Where-Object { $_.name -eq 'success-latest' })
+          if ($latest.Count -ne 1 -or -not $latest[0].installed -or $latest[0].error) {
+            throw "expected the unfixed install.ps1 to accept ZFB_VERSION=latest: $($latest | ConvertTo-Json -Depth 5)"
+          }
+          Write-Host "observed: the unfixed install.ps1 leaks caller preferences under iex"
+          Write-Host "observed: the unfixed install.ps1 accepts ZFB_VERSION=latest"
+
+      # Sources the unfixed install.sh without its trailing `main` call and runs
+      # resolve_tag alone, so no network request is made.
+      - name: Reproduce on the unfixed base (install.sh rejects latest under Git Bash)
+        shell: bash
+        run: |
+          test "$(tail -n 1 .unfixed-base/install.sh)" = "main"
+          sed '$d' .unfixed-base/install.sh > .unfixed-base/install-lib.sh
+          status=0
+          out=$(ZFB_VERSION=latest sh -c '. "$1"; resolve_tag' sh .unfixed-base/install-lib.sh 2>&1) || status=$?
+          printf 'exit=%s\n%s\n' "$status" "$out"
+          test "$status" -eq 1
+          printf '%s' "$out" | grep -F "ZFB_VERSION must start with 'v' (e.g. v0.2.0). Got: latest"
+          echo "observed: the unfixed install.sh resolve_tag rejects ZFB_VERSION=latest"
+
+      - name: Current installer (install.ps1 keeps the caller's session intact)
+        if: ${{ !cancelled() }}
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $false
+          $nonAscii = @([IO.File]::ReadAllBytes((Resolve-Path install.ps1).ProviderPath) | Where-Object { $_ -gt 127 })
+          if ($nonAscii.Count -ne 0) { throw "install.ps1 contains $($nonAscii.Count) non-ASCII byte(s)" }
+          & ${{ matrix.shell }} -NoProfile -ExecutionPolicy Bypass -File tests/windows/install-ps1-scope.ps1 -InstallerPath install.ps1
+          if ($LASTEXITCODE -ne 0) { throw "install-ps1-scope harness failed for install.ps1 (exit $LASTEXITCODE)" }
