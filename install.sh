@@ -10,6 +10,7 @@
 #   ZFB_VERSION    Pin a release.  Formats accepted:
 #                    v0.X.Y              — specific stable or prerelease tag
 #                    latest-prerelease  — most recent prerelease
+#                    latest             — latest non-prerelease (same as unset)
 #                    (unset)            — latest non-prerelease (default)
 #   ZFB_INSTALL    Installation prefix. Binary lands at $ZFB_INSTALL/bin/zfb.
 #                    Default: $HOME/.local
@@ -89,8 +90,8 @@ detect_target() {
 resolve_tag() {
   _version="${ZFB_VERSION:-}"
 
-  if [ -z "$_version" ]; then
-    # Default: latest non-prerelease GitHub Release (prereleases are excluded automatically)
+  if [ -z "$_version" ] || [ "$_version" = "latest" ]; then
+    # Default (unset, or the explicit alias "latest"): latest non-prerelease GitHub Release (prereleases are excluded automatically)
     _tag=$(curl -fsSL "${API_BASE}/latest" \
            | grep -m1 '"tag_name":' \
            | sed -E 's/.*"tag_name":[[:space:]]*"([^"]+)".*/\1/')
