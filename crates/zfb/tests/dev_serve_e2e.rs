@@ -1850,10 +1850,24 @@ async fn dev_e2e_boot_identity_config_edit_warns_to_restart() {
     }
 }
 
-/// Issue #5113: an atomic save (write a sibling temp file, rename it over
-/// the entry — what many editors and `sed -i` do) of an existing content
-/// entry must take the same content fast path as an in-place edit, not the
-/// create/remove discovery path for the vanished temp file.
+/// BSD `sed -i` requires a backup suffix (`-i ''`). GNU `sed -i` takes none;
+/// a separate empty argument would be read as the script.
+fn sed_inplace(path: &Path, from: &str, to: &str) {
+    let script = format!("s/{from}/{to}/");
+    let mut cmd = Command::new("sed");
+    if cfg!(target_os = "macos") {
+        cmd.args(["-i", "", &script]);
+    } else {
+        cmd.args(["-i", &script]);
+    }
+    let status = cmd.arg(path).status().expect("spawn sed");
+    assert!(status.success(), "sed -i exited {status}");
+}
+
+/// Issue #5113 / #5142: an atomic save (write a sibling temp file, rename
+/// it over the entry, or `sed -i`) of an existing content entry must take
+/// the same content fast path as an in-place edit, not the create/remove
+/// discovery path for the vanished temp file.
 #[tokio::test(flavor = "multi_thread")]
 async fn dev_e2e_atomic_save_keeps_content_fast_path() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
@@ -1918,6 +1932,33 @@ async fn dev_e2e_atomic_save_keeps_content_fast_path() {
             tail.contains("content-fast-path: rebundle=skipped"),
             "an atomic save must take the content fast path like the in-place edit.\n\
              --- stderr since the atomic save ---\n{tail}\n{}",
+            session.logs(),
+        );
+
+        // Real `sed -i`. BSD sed (macOS) writes `.!<pid>!<filename>` and
+        // keeps the `.md` extension; GNU sed writes `sedXXXXXX`.
+        let offset = stderr_len(&session);
+        sed_inplace(&entry, "ATOMIC-5113-MARKER", "SED-5113-MARKER");
+        poll_until_contains(
+            &client,
+            &format!("{base}/posts/a/"),
+            "SED-5113-MARKER",
+            SCENARIO_DEADLINE,
+            "sed -i edit served",
+            &session,
+        )
+        .await;
+        let tail = wait_for_tick_on(&session, offset, "a.md:", "sed -i").await;
+        assert!(
+            !tail.lines().any(|line| line.contains("discovery:")),
+            "sed -i must not take the discovery path for its vanished temp file.\n\
+             --- stderr since sed -i ---\n{tail}\n{}",
+            session.logs(),
+        );
+        assert!(
+            tail.contains("content-fast-path: rebundle=skipped"),
+            "sed -i must take the content fast path like the in-place edit.\n\
+             --- stderr since sed -i ---\n{tail}\n{}",
             session.logs(),
         );
         ScenarioOutcome::Completed
