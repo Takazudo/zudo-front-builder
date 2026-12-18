@@ -70,9 +70,10 @@
 //!
 //! ## Concurrency
 //!
-//! This file contains seven spawning tests (lazy default, eager escape
+//! This file contains eight spawning tests (lazy default, eager escape
 //! hatch, the boot-render-window regression test, the decoy-export SSR
-//! test, and the SIGTERM, config-warning and atomic-save tests of #5107),
+//! test, the reserved-punctuation route test of #5162, and the SIGTERM,
+//! config-warning and atomic-save tests of #5107),
 //! serialized through
 //! the `SERIAL` mutex per the watch_add_confirm.rs:96 pattern — two
 //! concurrent `zfb dev` boots (V8 + esbuild) would starve each other on
@@ -267,6 +268,16 @@ impl DevSession {
 /// pipes: a piped child that outgrows the ~64KB OS pipe buffer blocks
 /// on write and masquerades as a hang — build_terminates.rs pattern).
 fn spawn_dev(tmp: &tempfile::TempDir, extra_env: &[(&str, &str)]) -> DevSession {
+    spawn_dev_with_setup(tmp, extra_env, |_| {})
+}
+
+/// [`spawn_dev`] plus a hook that runs on the copied fixture root before the
+/// server boots, so a test can add pages the server must see at startup.
+fn spawn_dev_with_setup(
+    tmp: &tempfile::TempDir,
+    extra_env: &[(&str, &str)],
+    setup: impl FnOnce(&Path),
+) -> DevSession {
     // macOS /tmp is a symlink to /private/tmp; notify reports canonical
     // paths, so every path the dev process and this test compare must
     // agree on the canonical form (watch_add_confirm.rs:266-271).
@@ -275,6 +286,7 @@ fn spawn_dev(tmp: &tempfile::TempDir, extra_env: &[(&str, &str)]) -> DevSession 
         .canonicalize()
         .expect("canonicalize fixture root");
     copy_dir(&fixture_dir(), &root).expect("copy fixture into tempdir");
+    setup(&root);
 
     let stdout_path = root.join(".zfb-dev-stdout.log");
     let stderr_path = root.join(".zfb-dev-stderr.log");
@@ -866,6 +878,101 @@ async fn dev_e2e_decoy_export_syntax_strings_in_ssr_body_do_not_confuse_wrapper(
         Err(_) => {
             panic!(
                 "[watchdog] dev E2E (decoy export-syntax strings) did not finish within {}s — \
+                 this indicates a hang. Process group {pgid} will be killed.\n{}",
+                OVERALL_DEADLINE_EAGER.as_secs(),
+                session.logs(),
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Test 5 — static and SSR routes whose filenames carry reserved punctuation
+// (#5162). The page router matches the canonically encoded spelling (#5161);
+// the dev static waterfall and the SSR admission (which matches the decoded
+// path against the raw template) must both reach the page for either
+// spelling of the request.
+// ---------------------------------------------------------------------------
+
+fn write_marker_page(path: &Path, marker: &str, ssr: bool) {
+    fs::create_dir_all(path.parent().unwrap()).expect("create page dir");
+    let prerender = if ssr {
+        "export const prerender = false;\n"
+    } else {
+        ""
+    };
+    fs::write(
+        path,
+        format!(
+            "{prerender}export default function Page() {{\n  return (\n    <html lang=\"en\">\n      \
+             <head><meta charset=\"utf-8\" /><title>{marker}</title></head>\n      \
+             <body><p>{marker}</p></body>\n    </html>\n  );\n}}\n"
+        ),
+    )
+    .expect("write marker page");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_reserved_punctuation_static_and_ssr_routes() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
+    let mut session = spawn_dev_with_setup(&tmp, &[], |root| {
+        let pages = root.join("pages");
+        for (file, marker) in [
+            ("a+b.tsx", "PUNCT_PLUS"),
+            ("a,b.tsx", "PUNCT_COMMA"),
+            ("a b+.tsx", "PUNCT_SPACE_PLUS"),
+        ] {
+            write_marker_page(&pages.join(file), marker, false);
+        }
+        write_marker_page(&pages.join("ssr-punct/a+b.tsx"), "PUNCT_SSR_PLUS", true);
+    });
+    let pgid = session.guard.pgid;
+
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return ScenarioOutcome::Skipped;
+        };
+        for (url, marker) in [
+            ("/a+b/", "PUNCT_PLUS"),
+            ("/a%2Bb/", "PUNCT_PLUS"),
+            ("/a,b/", "PUNCT_COMMA"),
+            ("/a%2Cb/", "PUNCT_COMMA"),
+            ("/a%20b%2B/", "PUNCT_SPACE_PLUS"),
+            ("/a b+/", "PUNCT_SPACE_PLUS"),
+        ] {
+            poll_until_contains(
+                &client,
+                &format!("{base}{url}"),
+                marker,
+                SCENARIO_DEADLINE,
+                &format!("static route {url}"),
+                &session,
+            )
+            .await;
+        }
+        for url in ["/ssr-punct/a+b", "/ssr-punct/a%2Bb"] {
+            poll_until_contains(
+                &client,
+                &format!("{base}{url}"),
+                "PUNCT_SSR_PLUS",
+                SCENARIO_DEADLINE,
+                &format!("dev SSR route {url}"),
+                &session,
+            )
+            .await;
+        }
+        ScenarioOutcome::Completed
+    };
+
+    let outcome = tokio::time::timeout(OVERALL_DEADLINE_EAGER, body).await;
+    match outcome {
+        Ok(ScenarioOutcome::Completed) | Ok(ScenarioOutcome::Skipped) => {}
+        Err(_) => {
+            panic!(
+                "[watchdog] dev E2E (reserved punctuation routes) did not finish within {}s — \
                  this indicates a hang. Process group {pgid} will be killed.\n{}",
                 OVERALL_DEADLINE_EAGER.as_secs(),
                 session.logs(),
