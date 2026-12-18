@@ -335,6 +335,8 @@ interface ZfbRouteEntry {
 }
 ```
 
+静的ルートでも動的ルートでも、`url` は常にパーセントエンコードされた正規の URL で、`output` はビルドが書き出したデコード済みのパスです。たとえば `pages/café.tsx` は `url: "/caf%C3%A9"`、`output: "café/index.html"` として現れます。
+
 ルートは、実行をまたいでバイト単位で安定した出力にするため `url` でソートされます。HTML 以外のルート（`sitemap.xml.tsx`、`feed.rss.tsx`、`llms.txt.tsx`）は、実際の拡張子と出力パスで現れます。
 
 マニフェストには SSG ルート（`prerender: true`）と SSR ルート（`prerender: false`）の **両方** が含まれます。SSR ルートはアダプタが提供する有効な実行時 URL ですが、`outDir` の下にディスク上のアーティファクトを持ちません。「ビルドがディスクに書き出した URL」を列挙するインデックス（sitemap.xml、search-index.json など）は、それらを表面化させないために `r.prerender !== false` でフィルタすべきです。
