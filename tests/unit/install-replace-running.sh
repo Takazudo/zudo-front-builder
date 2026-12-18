@@ -119,7 +119,9 @@ PREFIX_1="$WORK/prefix1"
 mkdir -p "$PREFIX_1/bin"
 cp "$SLEEP_BIN" "$PREFIX_1/bin/zfb"
 chmod +x "$PREFIX_1/bin/zfb"
-"$PREFIX_1/bin/zfb" 60 &
+# argv[0] stays "sleep": a multicall coreutils (ubuntu-26.04) dispatches on it
+# and exits for "zfb". exec keeps the PID and runs the copied inode (#5157).
+bash -c 'exec -a sleep "$0" 60' "$PREFIX_1/bin/zfb" &
 RUNNING_PID=$!
 # Give execve a moment to map the image before the installer writes.
 "$SLEEP_BIN" 0.2 2>/dev/null || "$SLEEP_BIN" 1
