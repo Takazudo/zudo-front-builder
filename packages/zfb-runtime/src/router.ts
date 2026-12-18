@@ -838,8 +838,8 @@ function routeShadowsPathsEndpoint(route: string): boolean {
  * RFC 3986 unreserved (`A-Z a-z 0-9 - . _ ~`) percent-encoded as UTF-8 with
  * uppercase hex, which is the spelling the Rust build, dev server and
  * `zfb preview` request. The one exception is `*`, kept raw: it is Hono
- * wildcard syntax, so route segments containing it are registered verbatim
- * and must keep seeing the `*` that Hono's default `decodeURI` lookup gave them.
+ * wildcard syntax, so a wildcard keeps working in an encoded pattern and a
+ * request's `*` stays the literal character the wildcard pattern expects.
  */
 function canonicalEncodeSegment(segment: string): string {
   return encodeURIComponent(segment).replace(
@@ -886,7 +886,7 @@ function canonicalLookupPath(request: Request): string {
  * The pattern a page is registered under in Hono: `route` with each static
  * segment in the spelling [`canonicalLookupPath`] produces. Param segments
  * (`:name`, `:name{.+}`, `:name{.+}?`, including a `{...}` regex containing
- * `/`) and segments with a Hono `*` wildcard are kept verbatim. `route` itself
+ * `/`) are kept verbatim; a Hono `*` wildcard survives encoding as-is. `route` itself
  * stays the key everywhere else (`pagesByRoute`, `/__paths__`, memo, errors).
  */
 function honoRoutePattern(route: string): string {
@@ -896,8 +896,6 @@ function honoRoutePattern(route: string): string {
     let segment = pieces[i]!;
     if (segment.startsWith(":")) {
       while (braceDepth(segment) > 0 && i + 1 < pieces.length) segment += `/${pieces[++i]}`;
-      out.push(segment);
-    } else if (segment.includes("*")) {
       out.push(segment);
     } else {
       out.push(canonicalEncodeSegment(segment));

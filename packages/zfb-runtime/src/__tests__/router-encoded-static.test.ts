@@ -148,6 +148,16 @@ describe("static routes with reserved punctuation (#5161)", () => {
     expect(await hit(fetch, "/%2Ab")).toEqual({ status: 200, body: "/*b|{}" });
   });
 
+  it("matches a wildcard segment that also carries reserved punctuation", async () => {
+    const fetch = router(["/files/a+*"]);
+    for (const path of ["/files/a+xyz", "/files/a%2Bxyz", "/files/a%2bxyz"]) {
+      expect(await hit(fetch, path)).toEqual({
+        status: 200,
+        body: "/files/a+*|{}",
+      });
+    }
+  });
+
   it("matches a static reserved directory segment inside a dynamic route", async () => {
     const fetch = router(["/a+b/:slug"]);
     for (const path of ["/a+b/x", "/a%2Bb/x", "/a%2bb/x"]) {
