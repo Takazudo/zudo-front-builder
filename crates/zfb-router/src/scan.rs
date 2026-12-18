@@ -540,6 +540,11 @@ fn validate_static_segment(source: &Path, raw: &str) -> Result<(), RouterError> 
         Some((':', "a leading `:` is read as a route parameter"))
     } else if raw.contains('*') {
         Some(('*', "`*` is read as a route wildcard"))
+    } else if raw.contains('?') {
+        Some((
+            '?',
+            "the bundler reads `?` in a module path as a query suffix",
+        ))
     } else {
         None
     };
@@ -972,6 +977,13 @@ mod tests {
     }
 
     #[test]
+    fn rejects_question_mark_in_static_segment() {
+        assert_static_segment_rejected("ab?.tsx", '?');
+        assert_static_segment_rejected("a?b.tsx", '?');
+        assert_static_segment_rejected("a?/page.tsx", '?');
+    }
+
+    #[test]
     fn accepts_punctuation_that_matches_literally() {
         for name in [
             "a+b.tsx",
@@ -984,7 +996,6 @@ mod tests {
             "a:b.tsx",
             "a b.tsx",
             "a{b}.tsx",
-            "ab?.tsx",
             "caf\u{e9}.tsx",
         ] {
             let r = route_from(name);

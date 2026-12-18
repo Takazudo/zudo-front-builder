@@ -229,12 +229,10 @@ fn reserved_punctuation_pages_build_to_encoded_output_paths() {
     );
 }
 
-/// #5162: `{`, `}` and a trailing `?` match literally once canonically
-/// encoded, so they build like any other punctuation. `?` is not a legal
-/// Windows filename character, hence the tempdir fixture and the gate.
-#[cfg(not(windows))]
+/// #5162: `{` and `}` match literally once canonically
+/// encoded, so they build like any other punctuation.
 #[test]
-fn braces_and_trailing_question_mark_pages_build_to_encoded_output_paths() {
+fn brace_pages_build_to_encoded_output_paths() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path();
     write_project(
@@ -245,16 +243,14 @@ fn braces_and_trailing_question_mark_pages_build_to_encoded_output_paths() {
 }"#,
         ),
     );
-    for (file, marker) in [("a{b}.tsx", "page-braces"), ("ab?.tsx", "page-question")] {
-        fs::write(root.join("pages").join(file), marker_page(marker)).unwrap();
-    }
+    fs::write(
+        root.join("pages").join("a{b}.tsx"),
+        marker_page("page-braces"),
+    )
+    .unwrap();
 
     let out = build(root);
-    assert_build_output(
-        root,
-        &out,
-        &[("a%7Bb%7D", "page-braces"), ("ab%3F", "page-question")],
-    );
+    assert_build_output(root, &out, &[("a%7Bb%7D", "page-braces")]);
 }
 
 /// #5162: a static segment that would be read as route syntax fails the
@@ -262,7 +258,7 @@ fn braces_and_trailing_question_mark_pages_build_to_encoded_output_paths() {
 #[cfg(not(windows))]
 #[test]
 fn route_syntax_in_a_static_filename_fails_the_build_naming_file_and_char() {
-    for (file, ch) in [(":id.tsx", "':'"), ("a*b.tsx", "'*'")] {
+    for (file, ch) in [(":id.tsx", "':'"), ("a*b.tsx", "'*'"), ("ab?.tsx", "'?'")] {
         let tmp = tempfile::tempdir().expect("tempdir");
         let root = tmp.path();
         write_project(
