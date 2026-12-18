@@ -906,9 +906,10 @@ interface DecodedConstraint {
  * Lookup stays encoded, so a regex Hono ran on the path would see `foo%20bar`
  * instead of `foo bar`. A `:name{re}` (or `:name{re}?`) whose regex stays
  * inside one segment is therefore registered as a plain `:name` and `re` is
- * tested in the handler. A regex that can span segments (it contains `/` or an
- * unescaped `.` outside a character class, which covers `{.+}` and `{.+}?`)
- * is kept verbatim with Hono's existing semantics; a Hono `*` wildcard
+ * tested in the handler. A regex that can match `/` (a `/` or `\/`, an
+ * unescaped `.`, `\S`/`\W`/`\D`, or a character class that admits `/`,
+ * which covers `{.+}` and `{.+}?`) is kept verbatim with Hono's existing
+ * semantics; a Hono `*` wildcard
  * survives encoding as-is. `route` itself stays the key everywhere else
  * (`pagesByRoute`, `/__paths__`, memo, errors).
  */
@@ -953,19 +954,29 @@ function liftSingleSegmentConstraint(
 }
 
 function regexCanSpanSegments(source: string): boolean {
-  let inClass = false;
   for (let i = 0; i < source.length; i++) {
     const c = source[i];
     if (c === "\\") {
+      // `\/`, and the shorthand classes that match `/`.
+      if ("/SWD".includes(source[i + 1] ?? "")) return true;
       i++;
-    } else if (c === "/") {
+    } else if (c === "/" || c === ".") {
       return true;
-    } else if (inClass) {
-      if (c === "]") inClass = false;
     } else if (c === "[") {
-      inClass = true;
-    } else if (c === ".") {
-      return true;
+      const negated = source[i + 1] === "^";
+      // Whether a member of the class matches `/`.
+      let listsSlash = false;
+      for (i += negated ? 2 : 1; i < source.length && source[i] !== "]"; i++) {
+        if (source[i] === "\\") {
+          if ("/SWD".includes(source[i + 1] ?? "")) listsSlash = true;
+          i++;
+        } else if (source[i] === "/") {
+          listsSlash = true;
+        }
+      }
+      // A positive class that lists `/` (or `\S`, `\W`, `\D`), or a negated
+      // class that does not exclude `/`, can match a slash.
+      if (negated ? !listsSlash : listsSlash) return true;
     }
   }
   return false;

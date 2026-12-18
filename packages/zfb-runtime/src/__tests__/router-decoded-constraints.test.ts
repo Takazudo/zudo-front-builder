@@ -93,20 +93,28 @@ describe("regex constraints see the decoded segment (#5163)", () => {
   });
 
   it("keeps a constrained param inside one segment", async () => {
-    const fetch = router(["/tag/:name{[^-]+}", "/a/b"]);
+    const fetch = router(["/tag/:name{[^/]+}", "/a/b"]);
     expect((await hit(fetch, "/a%2Fb")).status).toBe(404);
-    expect(await hit(fetch, "/tag/a%2Fb")).toEqual({
+    expect(await hit(fetch, "/tag/a%20b")).toEqual({
       status: 200,
-      body: '/tag/:name{[^-]+}|{"params":{"name":"a/b"}}',
+      body: '/tag/:name{[^/]+}|{"params":{"name":"a b"}}',
     });
+    expect((await hit(fetch, "/tag/a%2Fb")).status).toBe(404);
     expect((await hit(fetch, "/tag/a/b")).status).toBe(404);
   });
 
-  it("keeps Hono's path matching for a regex that can span segments", async () => {
-    const fetch = router(["/f/:p{[a-z/]+}"]);
+  it.each([
+    ["/f/:p{[a-z/]+}"],
+    ["/f/:p{\\S+}"],
+    ["/f/:p{\\W*[a-z/]+}"],
+    ["/f/:p{[^-]+}"],
+    ["/f/:p{[^\\s]+}"],
+    ["/f/:p{[a-z\\/]+}"],
+  ])("keeps Hono's path matching for %s, which can match a slash", async (route) => {
+    const fetch = router([route]);
     expect(await hit(fetch, "/f/a/b")).toEqual({
       status: 200,
-      body: '/f/:p{[a-z/]+}|{"params":{"p":"a/b"}}',
+      body: `${route}|{"params":{"p":"a/b"}}`,
     });
   });
 
