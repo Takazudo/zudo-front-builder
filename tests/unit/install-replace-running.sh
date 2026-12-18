@@ -14,8 +14,9 @@
 # main() from a throwaway copy with only the trailing `main` line stripped,
 # and mocks `curl` at the network boundary: the mock serves a locally built
 # release archive and its .sha256 for whatever file name main() asks for.
-# The "running zfb" is a copy of the system `sleep` binary (a real ELF on
-# Linux, so the kernel enforces ETXTBSY). On macOS the kernel does not refuse
+# The "running zfb" is a copy of the system `bash` binary blocked on a builtin
+# `read` (a real ELF on Linux, so the kernel enforces ETXTBSY). Not `sleep`:
+# a multicall coreutils (ubuntu-26.04) refuses to run under another name (#5157). On macOS the kernel does not refuse
 # the in-place write, so case 1 there only checks the result, not the bug.
 #
 # Requires: sh, bash, tar, mktemp, sha256sum or shasum. Offline.
@@ -117,11 +118,12 @@ leftovers() {
 
 PREFIX_1="$WORK/prefix1"
 mkdir -p "$PREFIX_1/bin"
-cp "$SLEEP_BIN" "$PREFIX_1/bin/zfb"
+cp "$(command -v bash)" "$PREFIX_1/bin/zfb"
 chmod +x "$PREFIX_1/bin/zfb"
-# argv[0] stays "sleep": a multicall coreutils (ubuntu-26.04) dispatches on it
-# and exits for "zfb". exec keeps the PID and runs the copied inode (#5157).
-bash -c 'exec -a sleep "$0" 60' "$PREFIX_1/bin/zfb" &
+# Builtins only, so the copied image itself stays alive; a FIFO opened
+# read-write never delivers data and never blocks the open.
+mkfifo "$WORK/hold"
+"$PREFIX_1/bin/zfb" -c 'exec 3<>"$1"; read -r -t 60 -u 3 _' zfb "$WORK/hold" &
 RUNNING_PID=$!
 # Give execve a moment to map the image before the installer writes.
 "$SLEEP_BIN" 0.2 2>/dev/null || "$SLEEP_BIN" 1
