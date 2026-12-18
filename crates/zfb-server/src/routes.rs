@@ -1318,7 +1318,7 @@ async fn serve_page(
             if !alias_claimed
                 && set.find_match(admission).is_some()
                 && !(probe_static
-                    && (set.owns_prerendered_output(&canonical_encode_path(&path_only))
+                    && (set.owns_prerendered_output(&path_only)
                         || owns_injected_prerendered_url(state, raw_path).await))
             {
                 if probe_static {
@@ -1457,11 +1457,10 @@ async fn serve_from_waterfall(
     entry: WaterfallEntry,
 ) -> Response {
     // Boundary re-canonicalization (issue #1768): `trimmed` is the axum-decoded
-    // request path, but the page cache and rendered-output dirs (`html_root`,
-    // `dist_root`) key on the encoded canonical `url_path`/`output_path`. Encode
-    // per component so the lookup matches what the renderer wrote. A no-op for
-    // ordinary unreserved paths (`/blog/hello`); only special-char slugs differ.
-    // `public/` stays on the raw `trimmed` — those are authored file names.
+    // request path, but the page cache keys on the encoded canonical
+    // `url_path`. Encode per component so the lookup matches. The rendered
+    // output dirs (`html_root`, `dist_root`) and `public/` hold decoded
+    // filesystem names (#5154), so the disk legs read `trimmed` directly.
     let canonical = canonical_encode_path(trimmed);
     let candidates = lookup_keys(&canonical);
     for key in &candidates {
@@ -1531,7 +1530,7 @@ async fn serve_from_waterfall(
     // unchanged there.
     if let Some(bytes) = read_from_dist(
         &state.html_root,
-        &canonical,
+        trimmed,
         state.canonical_html_root.as_deref(),
     )
     .await
@@ -1621,7 +1620,7 @@ async fn serve_from_waterfall(
     if matches!(state.mode, crate::ServerMode::Dev) && state.dev_dist_seed {
         if let Some(bytes) = read_from_dist(
             &state.dist_root,
-            &canonical,
+            trimmed,
             state.canonical_dist_root.as_deref(),
         )
         .await
@@ -3231,23 +3230,18 @@ mod tests {
         );
     }
 
-    /// Boundary round-trip (issue #1768) through the REAL serve waterfall: a
-    /// slug carrying `?`, a space, and a non-ASCII char is stored on disk at
-    /// its canonical encoded output path (`blog/a%3Fb%20c%C3%A9/index.html`),
-    /// exactly as the renderer would write it. A request for the percent-
-    /// encoded URL must dispatch through the waterfall, re-canonicalize the
-    /// axum-decoded path, and serve those bytes.
-    ///
-    /// Falsifiability: dropping the `canonical_encode_path(trimmed)` step in
-    /// `serve_from_waterfall` makes the waterfall probe the decoded
-    /// `blog/a?b c\u{e9}` path, which does not exist on disk → dev 404.
+    /// Boundary round-trip (issues #1768, #5154) through the REAL serve
+    /// waterfall: a slug carrying `?`, a space, and a non-ASCII char is
+    /// stored on disk under its decoded name (`blog/a?b c\u{e9}/index.html`),
+    /// exactly as the renderer writes it. A request for the percent-encoded
+    /// URL must dispatch through the waterfall and serve those bytes.
     #[tokio::test]
     async fn serve_waterfall_round_trips_special_char_slug() {
         use tempfile::TempDir;
 
         let html_dir = TempDir::new().expect("html tempdir");
-        // Canonical output path for slug `a?b c\u{e9}` (`?`+space+non-ASCII).
-        let page_dir = html_dir.path().join("blog").join("a%3Fb%20c%C3%A9");
+        // Decoded output path for slug `a?b c\u{e9}` (`?`+space+non-ASCII).
+        let page_dir = html_dir.path().join("blog").join("a?b c\u{e9}");
         std::fs::create_dir_all(&page_dir).expect("mk canonical page dir");
         std::fs::write(
             page_dir.join("index.html"),
@@ -3277,10 +3271,9 @@ mod tests {
         );
     }
 
-    /// EXACTLY ONE decode through the waterfall (issue #1768): a `%252F`
-    /// request decodes a single level to the literal `%2F`, which
-    /// re-canonicalizes to `%252F` and resolves the on-disk
-    /// `blog/a%252Fb/index.html`. A `%2F` (single-encoded slash) request is
+    /// EXACTLY ONE decode through the waterfall (issues #1768, #5154): a
+    /// `%252F` request decodes a single level to the literal `%2F` and
+    /// resolves the on-disk `blog/a%2Fb/index.html`. A `%2F` (single-encoded slash) request is
     /// decoded by axum into a real `/`, becomes the two-segment `blog/a/b`,
     /// and must NOT resolve the single-segment page — proving no second decode
     /// collapses the encoded slash.
@@ -3289,7 +3282,7 @@ mod tests {
         use tempfile::TempDir;
 
         let html_dir = TempDir::new().expect("html tempdir");
-        let page_dir = html_dir.path().join("blog").join("a%252Fb");
+        let page_dir = html_dir.path().join("blog").join("a%2Fb");
         std::fs::create_dir_all(&page_dir).expect("mk canonical page dir");
         std::fs::write(
             page_dir.join("index.html"),

@@ -261,17 +261,17 @@ pub fn build_route_universe(routes: &[Route]) -> RouteUniversePlan {
         match route.kind {
             RouteKind::Static => {
                 let template = route.template();
-                // Canonical encoding (#1768): a static route whose filename
-                // carries a non-unreserved byte (e.g. `pages/café.tsx`) must
-                // land in the SAME encoded namespace the dynamic choke point
-                // (#1767) and the serve/lookup boundary use — otherwise the
-                // boundary re-encodes a request to `/caf%C3%A9` and misses the
-                // verbatim `/café` entry. `route_key` stays the RAW template
-                // (the prerender map + SSR detection key on it, matching how
+                // The URL is canonically encoded (#1768) so it lands in the
+                // same namespace as dynamic URLs (#1767) and the serve/lookup
+                // boundary. The output path is the decoded filesystem name
+                // (#5154): a static filename is already the once-decoded form
+                // of its canonical URL, so `pages/café.tsx` writes
+                // `café/index.html`. `route_key` stays the RAW template (the
+                // prerender map + SSR detection key on it, matching how
                 // dynamic entries keep their raw `[slug]` pattern as route_key).
                 plan.static_routes.push(RouteUniverseEntry {
                     url_path: zfb_render::paths::canonical_encode_path(&template),
-                    output_path: canonical_encode_output_path(&route.output_filename(None)),
+                    output_path: route.output_filename(None),
                     route_key: template,
                     static_html: route.static_html,
                     source_path: if route.static_html {
@@ -500,13 +500,14 @@ fn try_expand_one(
     let resolved = resolve_paths(cache, &route.template, &segs, &json).map_err(|e| {
         TryExpandFailure::Invalid(format!("{}: {}", abs.display(), format_paths_error(&e)))
     })?;
-    Ok(expand_resolved_urls(
+    expand_resolved_urls(
         &route.template,
         &route.segments,
         route.output_extension.as_deref(),
         &route.source_path,
         resolved,
-    ))
+    )
+    .map_err(TryExpandFailure::Invalid)
 }
 
 /// Shared post-`resolve_paths` tail: build `RouteUniverseEntry` and
@@ -524,7 +525,7 @@ fn expand_resolved_urls(
     output_extension: Option<&str>,
     source_path: &Path,
     resolved: Vec<zfb_render::paths::ResolvedPath>,
-) -> (Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>) {
+) -> Result<(Vec<RouteUniverseEntry>, Vec<DynamicResolvedEntry>), String> {
     // Pre-compute which param names are catchall so we can split the
     // joined string back into a `Vec<String>` for the manifest (#262).
     let catchall_names: std::collections::HashSet<&str> = segments
@@ -542,7 +543,8 @@ fn expand_resolved_urls(
     let mut universe_out = Vec::with_capacity(resolved.len());
     let mut manifest_out = Vec::with_capacity(resolved.len());
     for r in resolved {
-        let output_path = build_output_path_for_resolved_url(&r.url, output_extension);
+        // Callers prefix the source file and route template.
+        let output_path = build_output_path_for_resolved_url(&r.url, output_extension)?;
         universe_out.push(RouteUniverseEntry {
             url_path: r.url.clone(),
             output_path: output_path.clone(),
@@ -581,52 +583,39 @@ fn expand_resolved_urls(
             params: ResolvedRouteParams { scalars, arrays },
         });
     }
-    (universe_out, manifest_out)
+    Ok((universe_out, manifest_out))
 }
 
-/// Compute the on-disk output path for a resolved dynamic URL, mirroring
-/// the [`zfb_router::Route::output_filename`] contract:
+/// Compute the on-disk output path for a canonical (percent-encoded) URL,
+/// mirroring the [`zfb_router::Route::output_filename`] contract:
 ///
 /// - HTML pages render to `…/index.html` (so `/blog/hello` →
 ///   `blog/hello/index.html` and the index `/` → `index.html`).
 /// - Non-HTML pages render to the bare URL path (so `/feed.xml` →
 ///   `feed.xml`); the URL itself already carries the extension because
 ///   the catchall reassembly preserves it.
-pub(crate) fn build_output_path_for_resolved_url(url: &str, extension: Option<&str>) -> PathBuf {
+///
+/// Each URL segment is decoded exactly once into its literal filesystem name
+/// (#5154): `/caf%C3%A9` → `café/index.html`, `/blog/%2541` →
+/// `blog/%41/index.html`. A segment that would decode into an unsafe name
+/// (separator, dot-segment, control character, or a name the host OS cannot
+/// store) is an error naming that component.
+pub(crate) fn build_output_path_for_resolved_url(
+    url: &str,
+    extension: Option<&str>,
+) -> Result<PathBuf, String> {
     let ext = extension.unwrap_or("html");
-    let trimmed = url.trim_start_matches('/');
+    let components = zfb_render::paths::decoded_output_components(url, cfg!(windows))
+        .map_err(|e| format!("cannot write URL {url:?} to disk: {e}"))?;
+    let mut path: PathBuf = components.iter().collect();
     if ext == "html" {
-        if trimmed.is_empty() {
-            PathBuf::from("index.html")
-        } else {
-            PathBuf::from(trimmed).join("index.html")
-        }
-    } else {
-        // Non-HTML: emit the URL path as-is. If, somehow, the resolved
-        // URL is the bare root, fall back to `index.<ext>` so we never
+        path.push("index.html");
+    } else if components.is_empty() {
+        // Non-HTML at the bare root: fall back to `index.<ext>` so we never
         // emit an empty path.
-        if trimmed.is_empty() {
-            PathBuf::from(format!("index.{ext}"))
-        } else {
-            PathBuf::from(trimmed)
-        }
+        path.push(format!("index.{ext}"));
     }
-}
-
-/// Canonically encode each component of an on-disk output path (#1768) so a
-/// static route's file lives under the same encoded spelling the serve/disk
-/// boundary re-encodes a request to. Each path component is run through the
-/// canonical segment codec (a component has no internal `/`, so this is the
-/// per-segment encode); the trailing filename's `.`/extension bytes are
-/// unreserved and pass through unchanged (`index.html` stays `index.html`).
-fn canonical_encode_output_path(path: &Path) -> PathBuf {
-    path.iter()
-        .map(|comp| {
-            PathBuf::from(zfb_render::paths::canonical_encode_path(
-                &comp.to_string_lossy(),
-            ))
-        })
-        .collect()
+    Ok(path)
 }
 
 /// Describe a route for a collision diagnostic: prefer the concrete source
@@ -639,25 +628,57 @@ fn describe_route_source(entry: &RouteUniverseEntry) -> String {
     }
 }
 
-/// Validate that no two routes in the combined universe claim the same
-/// canonical `url_path` or write the same on-disk `output_path` (issue #1768).
+/// A file copied from `public/` into the output directory, for the
+/// route-vs-public collision check (#5154).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PublicOutputFile {
+    /// Destination relative to the output directory.
+    pub output_path: PathBuf,
+    /// Source file under `public/`.
+    pub source_path: PathBuf,
+}
+
+/// The key two output paths collide under: NFC-normalized and Unicode
+/// case-folded, with `/` separators. Bytes on disk are never normalized; this
+/// only catches names a case- or normalization-insensitive filesystem (APFS,
+/// NTFS) would store as one file.
+fn output_collision_key(path: &Path) -> unicase::UniCase<String> {
+    let joined = path
+        .iter()
+        .map(|c| c.to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/");
+    let nfc = icu_normalizer::ComposingNormalizerBorrowed::new_nfc().normalize(&joined);
+    unicase::UniCase::new(nfc.into_owned())
+}
+
+/// Validate the combined route universe before anything is written
+/// (issues #1768, #5154):
 ///
-/// Both halves matter because the canonical codec is many-to-one at the
-/// *author* level: a static page authored at `pages/blog/a%3Fb.tsx` and a
-/// dynamic slug `a?b` both canonicalize to `url_path` `/blog/a%3Fb` and to the
-/// same `output_path`, so whichever renders last silently clobbers the other
-/// and one route vanishes from the build with no error. Failing here — after
-/// the static and dynamic universes are combined — surfaces the clash at build
-/// time, naming both sources, instead of as a mysteriously missing page in
-/// production.
+/// - no two routes claim the same canonical `url_path`;
+/// - every component of every `output_path` is a safe decoded filesystem
+///   name ([`zfb_render::paths::validate_output_component`], with the
+///   Windows rules on a Windows host);
+/// - no two routes, and no route and `public/` file, write output paths that
+///   are equal after NFC normalization and Unicode case folding.
+///
+/// The canonical codec is many-to-one at the *author* level: a static page
+/// authored at `pages/blog/a%3Fb.tsx` and a dynamic slug `a?b` both
+/// canonicalize to `url_path` `/blog/a%3Fb`, so whichever renders last would
+/// silently clobber the other. Failing here surfaces the clash at build time,
+/// naming both sources.
 ///
 /// SSR-only entries have an empty `output_path` (no disk output); they are
-/// skipped for the output-path check so two runtime routes never false-positive
+/// skipped for the output checks so two runtime routes never false-positive
 /// on the empty path. Their `url_path` is still checked.
-pub(crate) fn validate_no_route_collisions(routes: &[RouteUniverseEntry]) -> Result<(), String> {
+pub(crate) fn validate_no_route_collisions(
+    routes: &[RouteUniverseEntry],
+    public_files: &[PublicOutputFile],
+) -> Result<(), String> {
     use std::collections::HashMap;
     let mut by_url: HashMap<&str, &RouteUniverseEntry> = HashMap::with_capacity(routes.len());
-    let mut by_output: HashMap<&Path, &RouteUniverseEntry> = HashMap::with_capacity(routes.len());
+    let mut by_output: HashMap<unicase::UniCase<String>, (&Path, String)> =
+        HashMap::with_capacity(routes.len() + public_files.len());
     for entry in routes {
         if let Some(prev) = by_url.insert(entry.url_path.as_str(), entry) {
             return Err(format!(
@@ -669,20 +690,69 @@ pub(crate) fn validate_no_route_collisions(routes: &[RouteUniverseEntry]) -> Res
                 describe_route_source(entry),
             ));
         }
-        if !entry.output_path.as_os_str().is_empty() {
-            if let Some(prev) = by_output.insert(entry.output_path.as_path(), entry) {
+        if entry.output_path.as_os_str().is_empty() {
+            continue;
+        }
+        for component in entry.output_path.iter() {
+            let component = component.to_string_lossy();
+            if let Err(reason) =
+                zfb_render::paths::validate_output_component(&component, cfg!(windows))
+            {
                 return Err(format!(
-                    "route output-path collision: {} is written by both {} and {}. \
-                     Two routes render to the same file — rename one so their \
-                     output paths differ.",
+                    "route output path {} from {} cannot be written: component {:?} {reason}. \
+                     Rename the page or change the paths() value.",
                     entry.output_path.display(),
-                    describe_route_source(prev),
                     describe_route_source(entry),
+                    component,
                 ));
             }
         }
+        let source = describe_route_source(entry);
+        if let Some((prev_path, prev)) = by_output.insert(
+            output_collision_key(&entry.output_path),
+            (entry.output_path.as_path(), source.clone()),
+        ) {
+            return Err(output_collision_message(
+                prev_path,
+                &prev,
+                &entry.output_path,
+                &source,
+            ));
+        }
+    }
+    for file in public_files {
+        if let Some((prev_path, prev)) = by_output.get(&output_collision_key(&file.output_path)) {
+            return Err(output_collision_message(
+                prev_path,
+                prev,
+                &file.output_path,
+                &format!("public file {}", file.source_path.display()),
+            ));
+        }
     }
     Ok(())
+}
+
+fn output_collision_message(
+    first: &Path,
+    first_source: &str,
+    second: &Path,
+    second_source: &str,
+) -> String {
+    let paths = if first == second {
+        first.display().to_string()
+    } else {
+        format!(
+            "{} and {} (equal after Unicode normalization and case folding)",
+            first.display(),
+            second.display()
+        )
+    };
+    format!(
+        "route output-path collision: {paths} is written by both {first_source} and \
+         {second_source}. Two outputs land on the same file on case- or \
+         normalization-insensitive filesystems — rename one so their output paths differ."
+    )
 }
 
 /// Render a [`PathsError`] without the long `Display` prefixes, since
@@ -1056,13 +1126,14 @@ fn resolve_json_paths(
     let resolved = resolve_paths(cache, &route.template, &segs, &json).map_err(|e| {
         PathsEvalFailure::Invalid(format!("{}: {}", route.template, format_paths_error(&e)))
     })?;
-    Ok(expand_resolved_urls(
+    expand_resolved_urls(
         &route.template,
         &route.segments,
         route.output_extension.as_deref(),
         &route.source_path,
         resolved,
-    ))
+    )
+    .map_err(PathsEvalFailure::Invalid)
 }
 
 // Keep the old `eval_one_deferred_path` name as a private alias so any
@@ -1503,7 +1574,7 @@ mod tests {
             universe_entry("/about", "about/index.html", "/about"),
             universe_entry("/blog/hello", "blog/hello/index.html", "/blog/:slug"),
         ];
-        assert!(validate_no_route_collisions(&routes).is_ok());
+        assert!(validate_no_route_collisions(&routes, &[]).is_ok());
     }
 
     /// A static `/blog/a%3Fb` and a dynamic slug `a?b` canonicalize to the
@@ -1511,10 +1582,10 @@ mod tests {
     #[test]
     fn validate_no_route_collisions_rejects_duplicate_url() {
         let routes = vec![
-            universe_entry("/blog/a%3Fb", "blog/a%3Fb/index.html", "/blog/a%3Fb"),
-            universe_entry("/blog/a%3Fb", "blog/a%3Fb/index.html", "/blog/:slug"),
+            universe_entry("/blog/a%3Fb", "blog/a?b/index.html", "/blog/a%3Fb"),
+            universe_entry("/blog/a%3Fb", "blog/a?b/index.html", "/blog/:slug"),
         ];
-        let err = validate_no_route_collisions(&routes).unwrap_err();
+        let err = validate_no_route_collisions(&routes, &[]).unwrap_err();
         assert!(err.contains("collision"), "got: {err}");
         assert!(
             err.contains("/blog/a%3Fb"),
@@ -1534,7 +1605,7 @@ mod tests {
             universe_entry("/a", "shared/index.html", "/a"),
             universe_entry("/b", "shared/index.html", "/b"),
         ];
-        let err = validate_no_route_collisions(&routes).unwrap_err();
+        let err = validate_no_route_collisions(&routes, &[]).unwrap_err();
         assert!(err.contains("output-path collision"), "got: {err}");
         assert!(err.contains("shared/index.html"), "got: {err}");
     }
@@ -1547,7 +1618,99 @@ mod tests {
             universe_entry("/ssr-a", "", "/ssr-a"),
             universe_entry("/ssr-b", "", "/ssr-b"),
         ];
-        assert!(validate_no_route_collisions(&routes).is_ok());
+        assert!(validate_no_route_collisions(&routes, &[]).is_ok());
+    }
+
+    /// #5154: output paths that differ only by case or Unicode normalization
+    /// collide on APFS/NTFS, so they fail the build on every host.
+    #[test]
+    fn validate_no_route_collisions_folds_case_and_normalization() {
+        let routes = vec![
+            universe_entry("/Caf%C3%A9", "Café/index.html", "/Café"),
+            universe_entry("/cafe%CC%81", "cafe\u{301}/index.html", "/:slug"),
+        ];
+        let err = validate_no_route_collisions(&routes, &[]).unwrap_err();
+        assert!(err.contains("output-path collision"), "got: {err}");
+        assert!(err.contains("normalization and case folding"), "got: {err}");
+        assert!(
+            err.contains("/Café") && err.contains("/:slug"),
+            "both sources: {err}"
+        );
+
+        let routes = vec![
+            universe_entry("/About", "About/index.html", "/About"),
+            universe_entry("/about", "about/index.html", "/about"),
+        ];
+        assert!(validate_no_route_collisions(&routes, &[]).is_err());
+    }
+
+    /// #5154: a route and a public/ file that land on the same output fail
+    /// the build, naming the public file.
+    #[test]
+    fn validate_no_route_collisions_rejects_route_vs_public_file() {
+        let routes = vec![universe_entry("/%E6%97%A5", "日/index.html", "/日")];
+        let public = vec![PublicOutputFile {
+            output_path: PathBuf::from("日/INDEX.html"),
+            source_path: PathBuf::from("public/日/INDEX.html"),
+        }];
+        let err = validate_no_route_collisions(&routes, &public).unwrap_err();
+        assert!(
+            err.contains("public file public/日/INDEX.html"),
+            "got: {err}"
+        );
+        assert!(err.contains("route /日"), "got: {err}");
+
+        let public = vec![PublicOutputFile {
+            output_path: PathBuf::from("日.txt"),
+            source_path: PathBuf::from("public/日.txt"),
+        }];
+        assert!(validate_no_route_collisions(&routes, &public).is_ok());
+    }
+
+    /// #5154: unsafe decoded components are rejected before any write,
+    /// naming the route.
+    #[test]
+    fn validate_no_route_collisions_rejects_unsafe_output_components() {
+        for output in ["a\\b/index.html", "a\u{1}b/index.html", "./index.html"] {
+            let routes = vec![universe_entry("/x", output, "/:slug")];
+            let err = validate_no_route_collisions(&routes, &[]).unwrap_err();
+            assert!(err.contains("cannot be written"), "{output}: {err}");
+            assert!(err.contains("route /:slug"), "{output}: {err}");
+        }
+        let routes = vec![universe_entry("/a%3Ab", "a:b/index.html", "/a:b")];
+        assert_eq!(
+            validate_no_route_collisions(&routes, &[]).is_err(),
+            cfg!(windows),
+            "`:` is rejected only on Windows"
+        );
+    }
+
+    /// #5154: dynamic URLs decode once into the output path for HTML,
+    /// non-HTML, nested and catch-all shapes; a literal percent stays literal.
+    #[test]
+    fn build_output_path_for_resolved_url_decodes_once() {
+        let cases: &[(&str, Option<&str>, &str)] = &[
+            ("/", None, "index.html"),
+            ("/", Some("xml"), "index.xml"),
+            ("/blog/hello", None, "blog/hello/index.html"),
+            ("/blog/%E6%9D%B1%E4%BA%AC", None, "blog/東京/index.html"),
+            ("/blog/a%20b", None, "blog/a b/index.html"),
+            ("/blog/%2541", None, "blog/%41/index.html"),
+            ("/blog/%25E6%2597%25A5", None, "blog/%E6%97%A5/index.html"),
+            ("/docs/a/b%2Bc/d", None, "docs/a/b+c/d/index.html"),
+            ("/feeds/caf%C3%A9.xml", Some("xml"), "feeds/café.xml"),
+        ];
+        for (url, ext, want) in cases {
+            assert_eq!(
+                build_output_path_for_resolved_url(url, *ext).unwrap(),
+                PathBuf::from(want),
+                "{url}"
+            );
+        }
+        for url in ["/a%2Fb", "/%2E%2E", "/a%00"] {
+            let err = build_output_path_for_resolved_url(url, None).unwrap_err();
+            assert!(err.contains(url), "error names the URL: {err}");
+        }
     }
 
     fn static_route(segments: Vec<&str>, source: &str) -> Route {
@@ -1604,18 +1767,25 @@ mod tests {
         }
     }
 
-    /// #1768: a static route whose filename carries a non-ASCII byte is
-    /// stored in the canonical encoded namespace (both `url_path` and
-    /// `output_path`) so the serve/lookup boundary — which re-encodes a
-    /// decoded request — resolves it. `route_key` stays the RAW template.
+    /// #1768 / #5154: a static route whose filename carries a non-ASCII byte
+    /// keeps its canonical encoded `url_path`, while its `output_path` is the
+    /// decoded filesystem name a conventional static server finds.
+    /// `route_key` stays the RAW template.
     #[test]
     fn build_route_universe_canonicalizes_static_non_ascii_route() {
         let routes = vec![static_route(vec!["café"], "pages/café.tsx")];
         let plan = build_route_universe(&routes);
         assert_eq!(plan.static_routes.len(), 1);
         let entry = &plan.static_routes[0];
-        assert_eq!(entry.url_path, "/caf%C3%A9");
-        assert_eq!(entry.output_path, PathBuf::from("caf%C3%A9/index.html"));
+        assert_eq!(
+            entry.url_path, "/caf%C3%A9",
+            "URL stays canonically encoded"
+        );
+        assert_eq!(
+            entry.output_path,
+            PathBuf::from("café/index.html"),
+            "output path is the decoded name"
+        );
         assert_eq!(
             entry.route_key, "/café",
             "route_key must stay the raw template (prerender map keys on it)"
@@ -1644,9 +1814,9 @@ mod tests {
         assert_eq!(
             got,
             vec![
-                ("/a%2Bb", PathBuf::from("a%2Bb/index.html"), "/a+b"),
-                ("/a%2Cb", PathBuf::from("a%2Cb/index.html"), "/a,b"),
-                ("/a%20b%2B", PathBuf::from("a%20b%2B/index.html"), "/a b+"),
+                ("/a%2Bb", PathBuf::from("a+b/index.html"), "/a+b"),
+                ("/a%2Cb", PathBuf::from("a,b/index.html"), "/a,b"),
+                ("/a%20b%2B", PathBuf::from("a b+/index.html"), "/a b+"),
             ]
         );
     }

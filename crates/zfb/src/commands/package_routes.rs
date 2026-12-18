@@ -194,7 +194,7 @@ pub(crate) fn static_injected_seeds(
         // — same as a `pages/` page exporting `prerender = false`. They are
         // the disjoint [`ssr_injected_seeds`] partition instead (#4935).
         .filter(|mr| !ssr_only.contains(mr.pattern.as_str()))
-        .map(|mr| {
+        .filter_map(|mr| {
             // A static injected route's concrete URL IS its pattern; the
             // extension is derived from the pattern's final segment exactly
             // as the normal dynamic-route path does (`/feed.xml` keeps its
@@ -211,11 +211,21 @@ pub(crate) fn static_injected_seeds(
             // key on it). The extension is detected on the raw pattern (its `.`
             // is unreserved, so encoding is a no-op there anyway).
             let canonical_url = zfb_render::paths::canonical_encode_path(&mr.pattern);
-            let output_path = crate::render_pipeline::build_output_path_for_resolved_url(
+            let output_path = match crate::render_pipeline::build_output_path_for_resolved_url(
                 &canonical_url,
                 extension.as_deref(),
-            );
-            StaticInjectedSeed {
+            ) {
+                Ok(path) => path,
+                Err(error) => {
+                    tracing::warn!(
+                        target: "zfb_plugin",
+                        "injected route {} is not prerendered: {error}",
+                        mr.pattern
+                    );
+                    return None;
+                }
+            };
+            Some(StaticInjectedSeed {
                 pattern: mr.pattern.clone(),
                 seed_entry: zfb_build::renderer::RouteUniverseEntry {
                     url_path: canonical_url,
@@ -224,7 +234,7 @@ pub(crate) fn static_injected_seeds(
                     static_html: false,
                     source_path: None,
                 },
-            }
+            })
         })
         .collect()
 }
@@ -2434,7 +2444,7 @@ export default function Page() { return null; }
         );
         assert_eq!(
             s.output_path(),
-            Path::new("preset-caf%C3%A9/index.html"),
+            Path::new("preset-café/index.html"),
             "the on-disk file lands under the encoded directory"
         );
     }

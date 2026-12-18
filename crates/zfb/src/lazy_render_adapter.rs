@@ -419,7 +419,14 @@ impl LazyRenderAdapter {
                         // parity is automatic (design record §3/§5).
                         // Injected routes are always HTML pages → extension
                         // `None` (defaults to "html").
-                        let output_path = build_output_path_for_resolved_url(&canonical_url, None);
+                        let output_path =
+                            match build_output_path_for_resolved_url(&canonical_url, None) {
+                                Ok(path) => path,
+                                Err(error) => {
+                                    tracing::warn!(target: "zfb_dev", "{error}");
+                                    return LazyRenderOutcome::NoRoute;
+                                }
+                            };
                         // Record this as a known dynamic injected output so a
                         // later content-edit tick can re-stale it (epic #1228,
                         // S5 #1233 / #1227 item (h)). Done UNCONDITIONALLY —
@@ -693,10 +700,9 @@ fn decode_and_trim_injected_url(url_path: &str) -> String {
 /// Canonicalize an injected dynamic-route request into the ENCODED boundary
 /// namespace: decode exactly once, strip trailing slashes, then re-encode via
 /// the canonical segment codec (issue #1768). The synthesized entry's
-/// `output_path` is derived from this URL and written to disk, and the serve
-/// waterfall re-canonicalizes the request before reading that file — so the
-/// rendered output MUST live in the encoded namespace
-/// (`preset-docs/caf%C3%A9/index.html`), matching every other route entry.
+/// `output_path` is derived from this URL by decoding each segment once, so
+/// the rendered output lives under its decoded name
+/// (`preset-docs/café/index.html`, #5154), matching every other route entry.
 /// Decoding first (exactly once) then re-encoding also collapses a
 /// double-encoded request to its single canonical spelling.
 ///
@@ -1070,7 +1076,7 @@ mod tests {
     /// directory (`pages/café/[slug].tsx`) resolves — through the `paths()`
     /// URL choke point (`build_url`) — to the ENCODED canonical `url_path`
     /// `/caf%C3%A9/x`, is served via that percent-encoded request path, and
-    /// materializes the canonical output file `caf%C3%A9/x/index.html`. Before
+    /// materializes the decoded output file `café/x/index.html` (#5154). Before
     /// the fix `build_url` left the literal `café` raw, so the entry served at
     /// `/café/x` while the boundary re-canonicalized the request to
     /// `/caf%C3%A9/x` and 404'd.
@@ -1088,8 +1094,8 @@ mod tests {
         let resolved = resolve_paths(&mut cache, "café/[slug].tsx", &segs, &export).unwrap();
         assert_eq!(resolved[0].url, "/caf%C3%A9/x");
 
-        let output_path = build_output_path_for_resolved_url(&resolved[0].url, None);
-        assert_eq!(output_path, PathBuf::from("caf%C3%A9/x/index.html"));
+        let output_path = build_output_path_for_resolved_url(&resolved[0].url, None).unwrap();
+        assert_eq!(output_path, PathBuf::from("café/x/index.html"));
 
         let route_entry = RouteUniverseEntry {
             url_path: resolved[0].url.clone(),
@@ -1838,7 +1844,7 @@ mod tests {
         let expected = h
             .html_root
             .path()
-            .join("preset-caf%C3%A9/getting-started/index.html");
+            .join("preset-café/getting-started/index.html");
         assert!(
             expected.exists(),
             "output must land under the encoded literal directory: {expected:?}"
