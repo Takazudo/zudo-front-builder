@@ -127,6 +127,12 @@ per-request rendering with `export const prerender = false`. Either
 way, the URL parameter always arrives under `params` — it is never
 destructured at the top level.
 
+### Regex constraints on hand-built routes
+
+File-based routes only produce `:name`, `:name{.+}` and `:name{.+}?`. A route you pass to `createPageRouter` yourself can also carry a regex constraint such as `/tag/:name{[a-z ]+}`. The constraint is tested against the **decoded** segment, the same value the page receives in `params`: `/tag/foo%20bar` matches with `name = "foo bar"`, and a constraint that lists non-ASCII characters matches the characters themselves. The regex must match the whole value. When it does not, the request falls through to the next route that matches, or to a 404.
+
+A constrained param still captures exactly one segment, so an encoded `%2F` stays inside the value and never splits the path. A regex that can cross segments (it contains `/`, or an unescaped `.` outside a character class, as in `{.+}`) keeps Hono's path matching instead.
+
 ## The `paths()` export
 
 Dynamic and catchall routes need to know which concrete URLs to render at build time. This is done by exporting a `paths()` function from the same file:
