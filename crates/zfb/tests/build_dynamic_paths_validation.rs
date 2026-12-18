@@ -418,8 +418,9 @@ fn case_and_normalization_collisions_fail_the_build() {
     }
 }
 
-/// #5154: a route and a `public/` file that would be the same file fail the
-/// build, naming the public file.
+/// #5154: a route and a differently spelled `public/` file that would be the
+/// same file on APFS/NTFS fail the build, naming the public file.
+#[cfg(target_os = "linux")]
 #[test]
 fn route_vs_public_file_collision_fails_the_build() {
     let tmp = tempfile::tempdir().expect("tempdir");
@@ -433,8 +434,8 @@ fn route_vs_public_file_collision_fails_the_build() {
         ),
     );
     fs::write(root.join("pages/café.tsx"), marker_page("page-cafe")).unwrap();
-    fs::create_dir_all(root.join("public/café")).unwrap();
-    fs::write(root.join("public/café/index.html"), "public copy").unwrap();
+    fs::create_dir_all(root.join("public/CAFÉ")).unwrap();
+    fs::write(root.join("public/CAFÉ/index.html"), "public copy").unwrap();
     let out = build(root);
     assert!(!out.status.success(), "{}", dump(&out));
     let stderr = String::from_utf8_lossy(&out.stderr);

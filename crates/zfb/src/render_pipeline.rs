@@ -659,8 +659,10 @@ fn output_collision_key(path: &Path) -> unicase::UniCase<String> {
 /// - every component of every `output_path` is a safe decoded filesystem
 ///   name ([`zfb_render::paths::validate_output_component`], with the
 ///   Windows rules on a Windows host);
-/// - no two routes, and no route and `public/` file, write output paths that
-///   are equal after NFC normalization and Unicode case folding.
+/// - no two routes write output paths that are equal after NFC normalization
+///   and Unicode case folding, and no `public/` file writes a differently
+///   spelled path that folds to a route's output. A public file at exactly a
+///   route's output path keeps the existing precedence (the page wins).
 ///
 /// The canonical codec is many-to-one at the *author* level: a static page
 /// authored at `pages/blog/a%3Fb.tsx` and a dynamic slug `a?b` both
@@ -722,6 +724,12 @@ pub(crate) fn validate_no_route_collisions(
     }
     for file in public_files {
         if let Some((prev_path, prev)) = by_output.get(&output_collision_key(&file.output_path)) {
+            // The same spelling keeps the existing precedence: the public
+            // copy is skipped with a warning and the page wins. Only a
+            // different spelling of one file is ambiguous.
+            if *prev_path == file.output_path.as_path() {
+                continue;
+            }
             return Err(output_collision_message(
                 prev_path,
                 prev,
@@ -1659,6 +1667,15 @@ mod tests {
             "got: {err}"
         );
         assert!(err.contains("route /日"), "got: {err}");
+
+        let public = vec![PublicOutputFile {
+            output_path: PathBuf::from("日/index.html"),
+            source_path: PathBuf::from("public/日/index.html"),
+        }];
+        assert!(
+            validate_no_route_collisions(&routes, &public).is_ok(),
+            "the same spelling keeps the page-wins precedence"
+        );
 
         let public = vec![PublicOutputFile {
             output_path: PathBuf::from("日.txt"),

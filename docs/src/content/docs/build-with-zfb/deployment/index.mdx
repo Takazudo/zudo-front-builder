@@ -49,7 +49,7 @@ The build fails before it writes anything when a decoded name cannot be stored s
 
 - an empty name, `.` or `..`, a name that contains `/` or `\`, or NUL or another control character;
 - on Windows only, a name that contains `< > : " | ? *`, ends with a dot or a space, or is a reserved device name such as `CON`, `NUL` or `COM1` (with or without an extension). These names build normally on macOS and Linux;
-- two routes, or a route and a `public/` file, whose output paths are equal after Unicode normalization (NFC) and case folding, such as `About` and `about`, or `é` written as one code point and as `e` plus a combining accent. macOS and Windows store such names as one file, so the build rejects them on every host. zfb writes the bytes it is given and never normalizes a name.
+- two routes, or a route and a differently spelled `public/` file, whose output paths are equal after Unicode normalization (NFC) and case folding, such as `About` and `about`, or `é` written as one code point and as `e` plus a combining accent. macOS and Windows store such names as one file, so the build rejects them on every host. zfb writes the bytes it is given and never normalizes a name. A `public/` file at exactly a page's output path is still skipped with a warning, and the page wins.
 
 #### Migrating from zfb 9.x
 
