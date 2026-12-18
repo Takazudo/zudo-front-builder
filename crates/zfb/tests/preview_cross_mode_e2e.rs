@@ -668,6 +668,70 @@ async fn run_shared_get_scenarios(client: &reqwest::Client, base: &str, session:
     assert_echo_urls(client, base, "/api/echo", "/api/echo").await;
 }
 
+/// Reserved-punctuation page filenames (#5162) under `zfb preview`. The
+/// 9.x output keeps the canonically encoded directory name on disk, so
+/// preview serves the encoded spelling and applies its usual
+/// trailing-slash redirect to it. The raw spelling is #5154's scope.
+async fn run_preview_reserved_punctuation_scenarios(
+    client: &reqwest::Client,
+    base: &str,
+    session: &ServerSession,
+) {
+    poll_get_redirect(
+        client,
+        &format!("{base}/a%2Bb"),
+        301,
+        "/a%2Bb/",
+        SCENARIO_DEADLINE,
+        "reserved-punctuation page /a%2Bb redirects to its trailing slash",
+        session,
+    )
+    .await;
+    for (path, marker) in [
+        ("/a%2Bb/", "CROSS_MODE_PUNCT_PLUS_MARKER"),
+        ("/a%2Cb/", "CROSS_MODE_PUNCT_COMMA_MARKER"),
+        ("/a%20b%2B/", "CROSS_MODE_PUNCT_SPACE_PLUS_MARKER"),
+    ] {
+        poll_get_contains(
+            client,
+            &format!("{base}{path}"),
+            200,
+            marker,
+            SCENARIO_DEADLINE,
+            &format!("reserved-punctuation page {path}"),
+            session,
+        )
+        .await;
+    }
+}
+
+/// Reserved-punctuation page filenames (#5162) under `zfb dev`: the
+/// canonically encoded spelling and the raw spelling both reach the page.
+async fn run_dev_reserved_punctuation_scenarios(
+    client: &reqwest::Client,
+    base: &str,
+    session: &ServerSession,
+) {
+    for (path, marker) in [
+        ("/a%2Bb", "CROSS_MODE_PUNCT_PLUS_MARKER"),
+        ("/a+b", "CROSS_MODE_PUNCT_PLUS_MARKER"),
+        ("/a%2Cb", "CROSS_MODE_PUNCT_COMMA_MARKER"),
+        ("/a,b", "CROSS_MODE_PUNCT_COMMA_MARKER"),
+        ("/a%20b%2B", "CROSS_MODE_PUNCT_SPACE_PLUS_MARKER"),
+    ] {
+        poll_get_contains(
+            client,
+            &format!("{base}{path}"),
+            200,
+            marker,
+            SCENARIO_DEADLINE,
+            &format!("reserved-punctuation page {path}"),
+            session,
+        )
+        .await;
+    }
+}
+
 /// Routing sees the pathname, while the hook receives the exact wire query.
 async fn assert_echo_urls(client: &reqwest::Client, base: &str, path: &str, expected_path: &str) {
     for suffix in ["", "?key=one&key=two&empty=&jp=%E6%97%A5%E6%9C%AC"] {
@@ -816,6 +880,8 @@ async fn run_cross_mode_case(case: CrossModeCase, client: &reqwest::Client) -> b
     match case {
         CrossModeCase::Default => {
             run_shared_get_scenarios(client, &preview_base, &preview_session).await;
+            run_preview_reserved_punctuation_scenarios(client, &preview_base, &preview_session)
+                .await;
             run_shared_post_scenarios(client, &preview_base, &preview_session).await;
 
             for (url, original) in [
@@ -877,6 +943,7 @@ async fn run_cross_mode_case(case: CrossModeCase, client: &reqwest::Client) -> b
     match case {
         CrossModeCase::Default => {
             run_shared_get_scenarios(client, &dev_base, &dev_session).await;
+            run_dev_reserved_punctuation_scenarios(client, &dev_base, &dev_session).await;
             run_shared_post_scenarios(client, &dev_base, &dev_session).await;
         }
         CrossModeCase::CustomBase => {

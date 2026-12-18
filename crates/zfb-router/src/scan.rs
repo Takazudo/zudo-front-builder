@@ -475,6 +475,7 @@ fn parse_segment(source: &Path, raw: &str) -> Result<Segment, RouterError> {
     }
 
     if !starts {
+        validate_static_segment(source, raw)?;
         return Ok(Segment::Static(raw.to_string()));
     }
 
@@ -526,6 +527,38 @@ fn parse_segment(source: &Path, raw: &str) -> Result<Segment, RouterError> {
 
     validate_param_name(source, raw, inner)?;
     Ok(Segment::Dynamic(inner.to_string()))
+}
+
+/// Reject a static segment the page router would read as route syntax.
+///
+/// The route template is handed to Hono, where a leading `:` opens a named
+/// param (`pages/:id.tsx` collides with `pages/[id].tsx` on `/:id`) and `*`
+/// is a wildcard (`/a*b` matches `/aXYZb`). Neither can be matched literally,
+/// so they fail here instead of surfacing as a render 404 or a collision.
+fn validate_static_segment(source: &Path, raw: &str) -> Result<(), RouterError> {
+    let offending = if raw.starts_with(':') {
+        Some((':', "a leading `:` is read as a route parameter"))
+    } else if raw.contains('*') {
+        Some(('*', "`*` is read as a route wildcard"))
+    } else if raw.contains('?') {
+        Some((
+            '?',
+            "the bundler reads `?` in a module path as a query suffix",
+        ))
+    } else {
+        None
+    };
+    match offending {
+        Some((ch, reason)) => Err(RouterError::InvalidSegment {
+            path: source.to_path_buf(),
+            segment: raw.to_string(),
+            message: format!(
+                "character {ch:?} cannot appear in a static page filename or directory name \
+                 ({reason}); rename the file or use a `[param]` segment"
+            ),
+        }),
+        None => Ok(()),
+    }
 }
 
 fn validate_param_name(source: &Path, raw: &str, name: &str) -> Result<(), RouterError> {
@@ -916,6 +949,66 @@ mod tests {
         let p = PathBuf::from("docs/[[...1slug]].tsx");
         let err = parse_route(&p, &p).unwrap_err();
         assert!(matches!(err, RouterError::InvalidSegment { .. }));
+    }
+
+    fn assert_static_segment_rejected(path: &str, ch: char) {
+        let p = PathBuf::from(path);
+        let err = parse_route(&p, &p).unwrap_err();
+        assert!(matches!(err, RouterError::InvalidSegment { .. }), "{err:?}");
+        let msg = err.to_string();
+        assert!(msg.contains(path), "message must name the file: {msg}");
+        assert!(
+            msg.contains(&format!("{ch:?}")),
+            "message must name the character {ch:?}: {msg}"
+        );
+    }
+
+    #[test]
+    fn rejects_leading_colon_in_static_segment() {
+        assert_static_segment_rejected(":id.tsx", ':');
+        assert_static_segment_rejected("docs/:id/index.tsx", ':');
+    }
+
+    #[test]
+    fn rejects_star_in_static_segment() {
+        assert_static_segment_rejected("a*b.tsx", '*');
+        assert_static_segment_rejected("*.tsx", '*');
+        assert_static_segment_rejected("a*/page.tsx", '*');
+    }
+
+    #[test]
+    fn rejects_question_mark_in_static_segment() {
+        assert_static_segment_rejected("ab?.tsx", '?');
+        assert_static_segment_rejected("a?b.tsx", '?');
+        assert_static_segment_rejected("a?/page.tsx", '?');
+    }
+
+    #[test]
+    fn accepts_punctuation_that_matches_literally() {
+        for name in [
+            "a+b.tsx",
+            "a,b.tsx",
+            "a;b.tsx",
+            "a@b.tsx",
+            "a&b.tsx",
+            "a=b.tsx",
+            "a$b.tsx",
+            "a:b.tsx",
+            "a b.tsx",
+            "a{b}.tsx",
+            "caf\u{e9}.tsx",
+        ] {
+            let r = route_from(name);
+            assert_eq!(r.kind, RouteKind::Static, "{name}");
+        }
+    }
+
+    #[cfg(not(windows))]
+    #[test]
+    fn scan_pages_rejects_leading_colon_file_naming_it() {
+        let err = scan_tree(&[":id.tsx"]).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains(":id.tsx") && msg.contains("':'"), "{msg}");
     }
 
     fn scan_tree(files: &[&str]) -> Result<Vec<Route>, RouterError> {
