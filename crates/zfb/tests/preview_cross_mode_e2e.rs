@@ -666,6 +666,27 @@ async fn run_shared_get_scenarios(client: &reqwest::Client, base: &str, session:
     .await;
 
     assert_echo_urls(client, base, "/api/echo", "/api/echo").await;
+
+    // Reserved-punctuation page filenames (#5162): the canonically encoded
+    // spelling and the decoded spelling must both reach the page.
+    for (path, marker) in [
+        ("/a%2Bb", "CROSS_MODE_PUNCT_PLUS_MARKER"),
+        ("/a+b", "CROSS_MODE_PUNCT_PLUS_MARKER"),
+        ("/a%2Cb", "CROSS_MODE_PUNCT_COMMA_MARKER"),
+        ("/a,b", "CROSS_MODE_PUNCT_COMMA_MARKER"),
+        ("/a%20b%2B", "CROSS_MODE_PUNCT_SPACE_PLUS_MARKER"),
+    ] {
+        poll_get_contains(
+            client,
+            &format!("{base}{path}"),
+            200,
+            marker,
+            SCENARIO_DEADLINE,
+            &format!("reserved-punctuation page {path}"),
+            session,
+        )
+        .await;
+    }
 }
 
 /// Routing sees the pathname, while the hook receives the exact wire query.

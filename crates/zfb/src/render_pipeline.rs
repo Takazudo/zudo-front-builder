@@ -1623,6 +1623,35 @@ mod tests {
     }
 
     #[test]
+    fn build_route_universe_encodes_reserved_punctuation_in_static_routes() {
+        let routes = vec![
+            static_route(vec!["a+b"], "pages/a+b.tsx"),
+            static_route(vec!["a,b"], "pages/a,b.tsx"),
+            static_route(vec!["a b+"], "pages/a b+.tsx"),
+        ];
+        let plan = build_route_universe(&routes);
+        let got: Vec<(&str, PathBuf, &str)> = plan
+            .static_routes
+            .iter()
+            .map(|e| {
+                (
+                    e.url_path.as_str(),
+                    e.output_path.clone(),
+                    e.route_key.as_str(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            got,
+            vec![
+                ("/a%2Bb", PathBuf::from("a%2Bb/index.html"), "/a+b"),
+                ("/a%2Cb", PathBuf::from("a%2Cb/index.html"), "/a,b"),
+                ("/a%20b%2B", PathBuf::from("a%20b%2B/index.html"), "/a b+"),
+            ]
+        );
+    }
+
+    #[test]
     fn build_route_universe_partitions_static_and_dynamic() {
         let routes = vec![
             static_route(vec![], "pages/index.tsx"),
