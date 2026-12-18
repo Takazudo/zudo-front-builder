@@ -39,7 +39,6 @@
 // that hand-build `pages` and therefore bypass the scanner.
 
 import { Hono } from "hono";
-import { getPath as honoDefaultGetPath } from "hono/utils/url";
 import type {
   ContentRuntime,
   ContentView,
@@ -325,9 +324,11 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       ? html
       : finalizeAssets(html, { injectHeadTags: mod.injectHeadAssets !== false });
 
-  const app = opts.devTrailingSlashDispatch
-    ? new Hono({ getPath: (request) => devTrailingSlashLookupPath(honoDefaultGetPath(request)) })
-    : new Hono();
+  const app = new Hono({
+    getPath: opts.devTrailingSlashDispatch
+      ? (request) => devTrailingSlashLookupPath(canonicalLookupPath(request))
+      : canonicalLookupPath,
+  });
   const nativeSsrRoutes = opts.nativeSsrRoutes && new Set(opts.nativeSsrRoutes);
 
   // Build a lookup map: Hono route pattern → PageDefinition, for the
@@ -435,7 +436,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
     // an unsupported verb). With `app.get` the inner router would 404
     // before the handler ever ran, leaving e.g. `POST /api/foo` looking
     // identical to a missing route.
-    app.all(page.route, async (c, next) => {
+    app.all(honoRoutePattern(page.route), async (c, next) => {
       // The native host shares this router between prerendering and dev SSR.
       // Only CLI-generated native bundles opt in to mode-specific dispatch.
       const mode = nativeSsrRoutes
@@ -833,15 +834,96 @@ function routeShadowsPathsEndpoint(route: string): boolean {
 }
 
 /**
+ * Spell one path segment the way the router matches it: every byte outside
+ * RFC 3986 unreserved (`A-Z a-z 0-9 - . _ ~`) percent-encoded as UTF-8 with
+ * uppercase hex, which is the spelling the Rust build, dev server and
+ * `zfb preview` request. The one exception is `*`, kept raw: it is Hono
+ * wildcard syntax, so route segments containing it are registered verbatim
+ * and must keep seeing the `*` that Hono's default `decodeURI` lookup gave them.
+ */
+function canonicalEncodeSegment(segment: string): string {
+  return encodeURIComponent(segment).replace(
+    /[!'()]/g,
+    (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  );
+}
+
+const UNRESERVED_SEGMENT = /^[A-Za-z0-9\-._~*]*$/;
+
+/**
+ * Normalize one request path segment to its canonical spelling, so `/a+b`,
+ * `/a%2Bb` and `/a%2bb` all become `/a%2Bb`. The result stays encoded, so
+ * Hono decodes a captured param exactly once (`%2541` → `%41`) and an encoded
+ * `%2F` never splits the segment. A segment that is not valid percent-encoded
+ * UTF-8 (a bare `%`) is kept as sent.
+ */
+function canonicalLookupSegment(segment: string): string {
+  if (UNRESERVED_SEGMENT.test(segment)) return segment;
+  let decoded: string;
+  try {
+    decoded = decodeURIComponent(segment);
+  } catch {
+    return segment;
+  }
+  return canonicalEncodeSegment(decoded);
+}
+
+/**
+ * The router's Hono `getPath`: the request pathname (query and fragment
+ * dropped) with each segment in canonical spelling. Replaces Hono's default,
+ * whose `decodeURI` never decodes `; / ? : @ & = + $ , #`, so a static route
+ * containing one of them could never match its canonically encoded URL.
+ */
+function canonicalLookupPath(request: Request): string {
+  const url = request.url;
+  const start = url.indexOf("/", url.indexOf(":") + 4);
+  let end = start;
+  while (end < url.length && url[end] !== "?" && url[end] !== "#") end++;
+  return url.slice(start, end).split("/").map(canonicalLookupSegment).join("/");
+}
+
+/**
+ * The pattern a page is registered under in Hono: `route` with each static
+ * segment in the spelling [`canonicalLookupPath`] produces. Param segments
+ * (`:name`, `:name{.+}`, `:name{.+}?`, including a `{...}` regex containing
+ * `/`) and segments with a Hono `*` wildcard are kept verbatim. `route` itself
+ * stays the key everywhere else (`pagesByRoute`, `/__paths__`, memo, errors).
+ */
+function honoRoutePattern(route: string): string {
+  const pieces = route.split("/");
+  const out: string[] = [];
+  for (let i = 0; i < pieces.length; i++) {
+    let segment = pieces[i]!;
+    if (segment.startsWith(":")) {
+      while (braceDepth(segment) > 0 && i + 1 < pieces.length) segment += `/${pieces[++i]}`;
+      out.push(segment);
+    } else if (segment.includes("*")) {
+      out.push(segment);
+    } else {
+      out.push(canonicalEncodeSegment(segment));
+    }
+  }
+  return out.join("/");
+}
+
+function braceDepth(segment: string): number {
+  let depth = 0;
+  for (const c of segment) {
+    if (c === "{") depth++;
+    else if (c === "}") depth--;
+  }
+  return depth;
+}
+
+/**
  * Route-selection path for [`CreatePageRouterOptions.devTrailingSlashDispatch`]
- * (#4750). `path` is Hono's default decoded lookup path. Removes exactly one
- * trailing `/` when the path is not the root, does not end in `//`, is not under
+ * (#4750). `path` is the router's canonical, still percent-encoded lookup
+ * path from [`canonicalLookupPath`]. Removes exactly one trailing `/` when the path is not the root, does not end in `//`, is not under
  * the synthetic `/__paths__/` endpoint, and its last segment has no `.`
  * extension. Every other path is returned unchanged.
  *
- * Hono decodes with `decodeURI`, which never turns `%2F` into `/`, so an
- * encoded slash cannot become an eligible trailing slash. The Rust dev server
- * admits SSR requests with the same rule (`ssr_admission_path` in
+ * The lookup path keeps `%2F` encoded, so an encoded slash cannot become an
+ * eligible trailing slash. The Rust dev server admits SSR requests with the same rule (`ssr_admission_path` in
  * `crates/zfb-server/src/routes.rs`); keep the two in step.
  */
 export function devTrailingSlashLookupPath(path: string): string {
