@@ -6,7 +6,7 @@ sidebar_position: 7
 
 ## Choose a destination
 
-- **Static hosting** — upload the output of `zfb build` (default `dist/`) to a static host. Inspect the built output with `zfb preview`, then test it on the target host when route paths contain characters that need percent-encoding. For a subpath, configure `base`, rebuild, and verify links and assets at that prefix. The steps are on this page.
+- **Static hosting** — upload the output of `zfb build` (default `dist/`) to a static host. Inspect the built output with `zfb preview`. For a subpath, configure `base`, rebuild, and verify links and assets at that prefix. The steps are on this page.
 - **Cloudflare Workers** — use the Cloudflare adapter and `prerender = false` for request-time routes. Build the Cloudflare package and preview it locally with Workerd. Deploy the validated output with `cf`. See [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx).
 - **Local server** — see [Desktop deployment](./desktop-deployment.mdx) for an application that spawns the CLI.
 - **Library embedding** — see [Embed as library](./embed-as-library.mdx) for the host-controlled integration boundary and its limits.
@@ -30,28 +30,35 @@ zfb preview
 
 Publish by uploading that directory with the host's tools. zfb does not copy the output to a host.
 
-### Route paths that need percent-encoding
+### Route paths with non-ASCII text, spaces or punctuation
 
-Through zfb 9.x, a generated route's directory name in the output is the route's percent-encoded URL path, not the decoded text. Every character outside `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `.`, `_` and `~` is encoded: non-ASCII text, spaces, and ASCII punctuation such as `+` (a `paths()` slug `x+y` under `pages/blog/[slug].tsx` is written to `dist/blog/x%2By/index.html`). This applies to static pages and to dynamic and catch-all routes produced by `paths()`:
+A route's URL stays percent-encoded, but its file in the output is written under the decoded name. Every character outside `A`–`Z`, `a`–`z`, `0`–`9`, `-`, `.`, `_` and `~` is encoded in the URL: non-ASCII text, spaces, and ASCII punctuation such as `+`. The directory on disk uses the text itself. This applies to static pages and to dynamic and catch-all routes produced by `paths()`:
 
 | Page or slug | URL | Written to |
 | --- | --- | --- |
 | `pages/about.tsx` | `/about` | `dist/about/index.html` |
-| `pages/café.tsx` | `/caf%C3%A9` | `dist/caf%C3%A9/index.html` |
-| `pages/日本語.tsx` | `/%E6%97%A5%E6%9C%AC%E8%AA%9E` | `dist/%E6%97%A5%E6%9C%AC%E8%AA%9E/index.html` |
-| `pages/hello world.tsx` | `/hello%20world` | `dist/hello%20world/index.html` |
+| `pages/café.tsx` | `/caf%C3%A9` | `dist/café/index.html` |
+| `pages/日本語.tsx` | `/%E6%97%A5%E6%9C%AC%E8%AA%9E` | `dist/日本語/index.html` |
+| `pages/hello world.tsx` | `/hello%20world` | `dist/hello world/index.html` |
+| `paths()` slug `x+y` under `pages/blog/[slug].tsx` | `/blog/x%2By` | `dist/blog/x+y/index.html` |
+| `paths()` slug `%41` under `pages/blog/[slug].tsx` | `/blog/%2541` | `dist/blog/%41/index.html` |
 
-The `%` characters are part of the directory names on disk.
+Each URL segment is decoded exactly once, so a slug that contains a literal `%` keeps it on disk. A static server that decodes the request path before it looks for the file, such as `python3 -m http.server`, finds these pages. `zfb preview` looks files up the same way. Links that zfb generates and `dist/__zfb/routes.json` keep the encoded URL in `url`; the manifest's `output` field is the decoded path on disk. Files copied from `public/` keep their own filenames, as before.
 
-Some static servers decode the request path before they look for the file. For `/caf%C3%A9`, such a server looks for a directory named `café`, does not find it next to `caf%C3%A9`, and answers 404. `python3 -m http.server` is one such server. Paths that need no encoding, such as `/about`, are unaffected.
+The build fails before it writes anything when a decoded name cannot be stored safely. It names the route and its source file:
 
-`zfb preview` serves these pages because it looks up the encoded spelling first, then falls back to a single decode for `public/` files. A page that loads in `zfb preview` does not show that the production host finds the same file. Before publishing, deploy the built output to the actual host, or a staging copy of it, and request the affected pages there.
+- an empty name, `.` or `..`, a name that contains `/` or `\`, or NUL or another control character;
+- on Windows only, a name that contains `< > : " | ? *`, ends with a dot or a space, or is a reserved device name such as `CON`, `NUL` or `COM1` (with or without an extension). These names build normally on macOS and Linux;
+- two routes, or a route and a differently spelled `public/` file, whose output paths are equal after Unicode normalization (NFC) and case folding, such as `About` and `about`, or `é` written as one code point and as `e` plus a combining accent. macOS and Windows store such names as one file, so the build rejects them on every host. zfb writes the bytes it is given and never normalizes a name. A `public/` file at exactly a page's output path is still skipped with a warning, and the page wins.
 
-If the host needs decoded directory names, use page names and slugs made only of those URL-unreserved ASCII characters. Their URL and directory names are identical. Display titles can still use any text. Do not work around the mismatch with server rules that decode request paths again or rewrite every request to another spelling. Such rules can decode a path more than once and reach files the site did not publish.
+#### Migrating from zfb 9.x
 
-Files copied from `public/` keep their own filenames. `public/画像 メモ.txt` is written as `dist/画像 メモ.txt`, so the encoding difference applies to generated routes only.
+zfb 9.x wrote these directories under their encoded names (`dist/caf%C3%A9/index.html`). From this version on:
 
-zfb 10.0 is planned to write decoded directory names while keeping the encoded URLs ([#5154](https://github.com/Takazudo/zudo-front-builder/issues/5154)).
+- Rebuild. `zfb build` empties the output directory before it writes, so the old encoded directories leave `dist/` on the first build.
+- Remove the stale percent-encoded directories from existing deploy targets, or upload with a sync that deletes files missing from the build.
+- Remove any host rule that rewrote requests to the encoded directory names. The decoded names are what a standard static server looks up.
+- Rename any pair of routes, or route and public file, that the build now reports as a collision, and any name it rejects on Windows if you build there.
 
 ## Publish under a subpath
 

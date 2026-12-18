@@ -335,6 +335,8 @@ interface ZfbRouteEntry {
 }
 ```
 
+`url` is always the canonical percent-encoded URL and `output` the decoded path the build wrote, for static and dynamic routes alike: `pages/café.tsx` appears as `url: "/caf%C3%A9"` with `output: "café/index.html"`.
+
 Routes are sorted by `url` for byte-stable output across runs. Non-HTML routes (`sitemap.xml.tsx`, `feed.rss.tsx`, `llms.txt.tsx`) appear with their actual extension and output path.
 
 The manifest includes **both** SSG routes (`prerender: true`) and SSR routes (`prerender: false`). SSR routes are valid runtime URLs served by the adapter — but they have no on-disk artifact under `outDir`. Indexes that enumerate "URLs the build wrote to disk" (sitemap.xml, search-index.json, …) should filter `r.prerender !== false` to avoid surfacing those.

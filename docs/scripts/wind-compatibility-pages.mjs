@@ -257,9 +257,12 @@ function localizedNote(value, locale, field) {
 // angle keeps its unit, invalid transition lists and transform origins are
 // rejected, and an `angle:` mask hint sets the prelude angle. Catalog entries,
 // file count and the reviewed support pin are unchanged.
+// #5154 decoded output paths: Cargo.lock only. The zfb package record gains
+// icu_normalizer and unicase (both already locked); neither edge is reachable
+// from zudo-wind. File count, catalog and the reviewed support pin are unchanged.
 // Wind revision 15 at c1df62a includes 125 reviewed files.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "d9ced6f6461f97b34e90fbf68ec4036adbed638ef6d531ed77c243b5ecfcabd9";
+  "9724d8f9495613d83695d5ac2b94472271a0fcdaeb672ee9244e74cc4e03863b";
 export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
   if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
   const paths = [];

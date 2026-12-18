@@ -177,10 +177,11 @@ fn assert_build_output(root: &Path, out: &Output, expected: &[(&str, &str)]) {
     }
 }
 
-/// #5162: `+`, `,` and `+` after a space in a static filename, a dynamic
-/// `paths()` slug with `+`, and non-ASCII / space controls.
+/// #5162 / #5154: `+`, `,` and `+` after a space in a static filename, a
+/// dynamic `paths()` slug with `+`, and non-ASCII / space controls all build
+/// to their decoded names.
 #[test]
-fn reserved_punctuation_pages_build_to_encoded_output_paths() {
+fn reserved_punctuation_pages_build_to_decoded_output_paths() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path();
     write_project(
@@ -218,21 +219,27 @@ fn reserved_punctuation_pages_build_to_encoded_output_paths() {
         root,
         &out,
         &[
-            ("a%2Bb", "page-plus"),
-            ("a%2Cb", "page-comma"),
-            ("a%20b%2B", "page-space-plus"),
-            ("caf%C3%A9", "page-cafe"),
-            ("%E6%97%A5%E6%9C%AC%E8%AA%9E", "page-nihongo"),
-            ("hello%20world", "page-hello-world"),
-            ("blog/x%2By", "post-x+y"),
+            ("a+b", "page-plus"),
+            ("a,b", "page-comma"),
+            ("a b+", "page-space-plus"),
+            ("café", "page-cafe"),
+            ("日本語", "page-nihongo"),
+            ("hello world", "page-hello-world"),
+            ("blog/x+y", "post-x+y"),
         ],
     );
+    for encoded in ["a%2Bb", "caf%C3%A9", "hello%20world", "blog/x%2By"] {
+        assert!(
+            !root.join("dist").join(encoded).exists(),
+            "no encoded duplicate dist/{encoded}"
+        );
+    }
 }
 
 /// #5162: `{` and `}` match literally once canonically
 /// encoded, so they build like any other punctuation.
 #[test]
-fn brace_pages_build_to_encoded_output_paths() {
+fn brace_pages_build_to_decoded_output_paths() {
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = tmp.path();
     write_project(
@@ -250,7 +257,7 @@ fn brace_pages_build_to_encoded_output_paths() {
     .unwrap();
 
     let out = build(root);
-    assert_build_output(root, &out, &[("a%7Bb%7D", "page-braces")]);
+    assert_build_output(root, &out, &[("a{b}", "page-braces")]);
 }
 
 /// #5162: a static segment that would be read as route syntax fails the
@@ -279,4 +286,162 @@ fn route_syntax_in_a_static_filename_fails_the_build_naming_file_and_char() {
             dump(&out)
         );
     }
+}
+
+/// #5154: a `paths()` value is decoded exactly once on disk, so a literal
+/// percent and an encoded-looking value keep their text, and a rebuild over
+/// an old 9.x tree leaves no encoded directory behind.
+#[test]
+fn paths_values_build_to_decoded_names_and_rebuild_drops_encoded_dirs() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_project(
+        root,
+        &page_with_paths(
+            r#"export function paths() {
+  return [
+    { params: { slug: "%41" } },
+    { params: { slug: "%E6%97%A5" } },
+    { params: { slug: "東京" } },
+    { params: { slug: "a b" } },
+    { params: { slug: "x;y=z@w" } },
+  ];
+}"#,
+        ),
+    );
+    let stale = root.join("dist/%E6%9D%B1%E4%BA%AC");
+    fs::create_dir_all(&stale).unwrap();
+    fs::write(stale.join("index.html"), "stale 9.x output").unwrap();
+
+    let out = build(root);
+    assert_build_output(
+        root,
+        &out,
+        &[
+            ("%41", "post-%41"),
+            ("%E6%97%A5", "post-%E6%97%A5"),
+            ("東京", "post-東京"),
+            ("a b", "post-a b"),
+            ("x;y=z@w", "post-x;y=z@w"),
+        ],
+    );
+    assert!(!stale.exists(), "the build wipes the old encoded directory");
+    let manifest = fs::read_to_string(root.join("dist/__zfb/routes.json")).unwrap();
+    for needle in [
+        r#""url": "/%2541""#,
+        r#""output": "%41/index.html""#,
+        r#""url": "/%E6%9D%B1%E4%BA%AC""#,
+        r#""output": "東京/index.html""#,
+    ] {
+        assert!(manifest.contains(needle), "{needle} in {manifest}");
+    }
+}
+
+/// #5154: a static page's manifest entry uses the canonical URL like a
+/// paths() route, and its output is the decoded path on disk.
+#[test]
+fn static_page_manifest_entry_uses_encoded_url_and_decoded_output() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_project(
+        root,
+        &page_with_paths(
+            r#"export function paths() {
+  return [{ params: { slug: "x" } }];
+}"#,
+        ),
+    );
+    fs::write(root.join("pages/café.tsx"), marker_page("page-cafe")).unwrap();
+    let out = build(root);
+    assert_build_output(root, &out, &[("café", "page-cafe")]);
+    let manifest = fs::read_to_string(root.join("dist/__zfb/routes.json")).unwrap();
+    assert!(
+        manifest.contains(r#""url": "/caf%C3%A9""#)
+            && manifest.contains(r#""output": "café/index.html""#),
+        "{manifest}"
+    );
+}
+
+/// #5154: a decoded value that cannot be a file name fails the build before
+/// anything is written, naming the route.
+#[test]
+fn unsafe_decoded_paths_values_fail_the_build() {
+    for (slug, reason) in [
+        (r#""a\\b""#, "path separator"),
+        (r#""ab""#, "control character"),
+    ] {
+        assert_build_fails_with(
+            &format!(
+                "export function paths() {{\n  return [{{ params: {{ slug: {slug} }} }}];\n}}"
+            ),
+            reason,
+        );
+    }
+}
+
+/// #5154: two output paths that differ only by case or Unicode
+/// normalization collide on APFS/NTFS, so the build fails on every host,
+/// naming both sources. Linux can hold both source files to prove it.
+#[cfg(target_os = "linux")]
+#[test]
+fn case_and_normalization_collisions_fail_the_build() {
+    for (a, b, values) in [
+        ("About.tsx", "about.tsx", None),
+        ("caf\u{e9}.tsx", "cafe\u{301}.tsx", None),
+        ("slug Tokyo", "slug tokyo", Some(r#"["Tokyo", "tokyo"]"#)),
+    ] {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        let paths_body = match values {
+            Some(list) => format!(
+                "export function paths() {{\n  return {list}.map((slug) => ({{ params: {{ slug }} }}));\n}}"
+            ),
+            None => "export function paths() {\n  return [{ params: { slug: \"x\" } }];\n}".to_string(),
+        };
+        write_project(root, &page_with_paths(&paths_body));
+        if values.is_none() {
+            fs::write(root.join("pages").join(a), marker_page("one")).unwrap();
+            fs::write(root.join("pages").join(b), marker_page("two")).unwrap();
+        }
+        let out = build(root);
+        assert!(
+            !out.status.success(),
+            "{a}/{b} must collide\n{}",
+            dump(&out)
+        );
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains("output-path collision"),
+            "{a}/{b}: expected a collision diagnostic\n{}",
+            dump(&out)
+        );
+    }
+}
+
+/// #5154: a route and a differently spelled `public/` file that would be the
+/// same file on APFS/NTFS fail the build, naming the public file.
+#[cfg(target_os = "linux")]
+#[test]
+fn route_vs_public_file_collision_fails_the_build() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_project(
+        root,
+        &page_with_paths(
+            r#"export function paths() {
+  return [{ params: { slug: "x" } }];
+}"#,
+        ),
+    );
+    fs::write(root.join("pages/café.tsx"), marker_page("page-cafe")).unwrap();
+    fs::create_dir_all(root.join("public/CAFÉ")).unwrap();
+    fs::write(root.join("public/CAFÉ/index.html"), "public copy").unwrap();
+    let out = build(root);
+    assert!(!out.status.success(), "{}", dump(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains("output-path collision") && stderr.contains("public file"),
+        "{}",
+        dump(&out)
+    );
 }

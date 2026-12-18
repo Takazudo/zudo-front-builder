@@ -7735,7 +7735,19 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // dynamic-expansion phases are folded into one universe, fail the build if
     // any two routes share a canonical `url_path` or an `output_path` — one
     // would otherwise silently clobber the other on disk.
-    if let Err(msg) = crate::render_pipeline::validate_no_route_collisions(&static_routes) {
+    // #5154: decoded output names are also checked against public/ files.
+    let public_outputs = collect_public_output_files(
+        project_root,
+        &config.public_dir,
+        if config.copy_public_with_base {
+            config.base.as_deref()
+        } else {
+            None
+        },
+    );
+    if let Err(msg) =
+        crate::render_pipeline::validate_no_route_collisions(&static_routes, &public_outputs)
+    {
         anyhow::bail!(msg);
     }
 
@@ -8145,8 +8157,11 @@ fn build_post_build_manifest(
         // matches the rest of the build's interpretation of a missing
         // `export const prerender` (e.g. lines 1001 / 1019 above).
         let prerender = prerender_map.get(&template).copied().unwrap_or(true);
+        // One spelling per field for every route kind (#5154): `url` is the
+        // canonical encoded URL (as for paths() routes), `output` the decoded
+        // on-disk path the build writes.
         entries.push(PostBuildRouteEntry {
-            url: template,
+            url: zfb_render::paths::canonical_encode_path(&template),
             output: output_path.to_string_lossy().into_owned(),
             extension: ext,
             source,
@@ -8901,6 +8916,51 @@ fn maybe_probe_content_snapshot(project_root: &Path, config: &Config) {
             format!("ZFB_DEBUG_SNAPSHOT: snapshot probe failed: {err}"),
         );
     }
+}
+
+/// The files [`copy_public_dir`] would copy, as paths relative to the output
+/// directory, for the route-vs-public collision check (#5154). Mirrors its
+/// placement rules: `base` segment, top-level `_redirects` skipped, top-level
+/// `.assetsignore` at the output root. Unreadable entries are skipped here;
+/// the copy step reports them.
+fn collect_public_output_files(
+    project_root: &Path,
+    public_dir: &std::path::Path,
+    base: Option<&str>,
+) -> Vec<crate::render_pipeline::PublicOutputFile> {
+    let src = if public_dir.is_absolute() {
+        public_dir.to_path_buf()
+    } else {
+        project_root.join(public_dir)
+    };
+    if !src.is_dir() {
+        return Vec::new();
+    }
+    let base_segment = PathBuf::from(
+        base.filter(|b| !b.contains("://"))
+            .map(|b| b.trim_matches('/'))
+            .unwrap_or(""),
+    );
+    walkdir::WalkDir::new(&src)
+        .into_iter()
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_file())
+        .filter_map(|entry| {
+            let rel = entry.path().strip_prefix(&src).ok()?.to_path_buf();
+            if rel == Path::new("_redirects") {
+                return None;
+            }
+            let output_path = if rel == Path::new(".assetsignore") {
+                rel
+            } else {
+                base_segment.join(rel)
+            };
+            Some(crate::render_pipeline::PublicOutputFile {
+                output_path,
+                source_path: entry.path().to_path_buf(),
+            })
+        })
+        .collect()
 }
 
 /// Copy `<project_root>/<public_dir>` recursively into

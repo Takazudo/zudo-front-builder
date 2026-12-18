@@ -489,14 +489,13 @@ fn resolve_static(dist_root: &Path, url_path: &str) -> Resolution {
 
     let clean = url_path.trim_matches('/');
     let has_trailing = url_path.is_empty() || url_path.ends_with('/');
-    // Generated routes can already use the URL spelling on disk.
-    let raw = probe_static(dist_root, clean, has_trailing, url_path);
-    if raw != Resolution::NotFound || !clean.contains('%') {
-        return raw;
+    if clean.is_empty() {
+        return probe_static(dist_root, clean, has_trailing, url_path);
     }
 
-    // Public filenames use their filesystem spelling. Decode each component
-    // once, keeping URL separators and the existing containment rules intact.
+    // Generated pages and public files both use their decoded filesystem
+    // names (#5154). Decode each URL component exactly once, so `%2F` stays
+    // inside its component (and is rejected) instead of becoming a separator.
     let mut decoded = PathBuf::new();
     for segment in clean.split('/') {
         let bytes = super::dev::percent_decode_bytes(segment.as_bytes());
@@ -886,25 +885,51 @@ mod tests {
         assert_eq!(res, Resolution::File(dist.path().join("index.html")));
     }
 
+    /// #5154: output lives under decoded names; the request is decoded once
+    /// per component. The encoded spelling on disk is never consulted, and
+    /// `%2F` never becomes a separator.
     #[test]
-    fn prefers_generated_route_spelling_and_preserves_redirect_url() {
+    fn resolves_decoded_names_and_preserves_redirect_url() {
         let dist = tempfile::tempdir().unwrap();
         for (directory, contents) in [
-            ("a%20b", "generated"),
-            ("a b", "public"),
-            ("only public", "public"),
+            ("a%20b", "stale encoded"),
+            ("a b", "decoded"),
+            ("café", "accented"),
+            ("%41", "literal percent"),
+            ("a", "parent"),
         ] {
             let directory = dist.path().join(directory);
-            fs::create_dir(&directory).unwrap();
+            fs::create_dir_all(&directory).unwrap();
             fs::write(directory.join("index.html"), contents).unwrap();
         }
+        fs::create_dir_all(dist.path().join("a/b")).unwrap();
+        fs::write(dist.path().join("a/b/index.html"), "nested").unwrap();
         assert_eq!(
             resolve_static(dist.path(), "/a%20b/"),
-            Resolution::File(dist.path().join("a%20b/index.html"))
+            Resolution::File(dist.path().join("a b/index.html"))
         );
         assert_eq!(
-            resolve_static(dist.path(), "/only%20public"),
-            Resolution::Redirect("/only%20public/".into())
+            resolve_static(dist.path(), "/caf%C3%A9/"),
+            Resolution::File(dist.path().join("café/index.html"))
+        );
+        assert_eq!(
+            resolve_static(dist.path(), "/%2541/"),
+            Resolution::File(dist.path().join("%41/index.html"))
+        );
+        assert_eq!(
+            resolve_static(dist.path(), "/a%2520b/"),
+            Resolution::File(dist.path().join("a%20b/index.html")),
+            "only a literal-percent name matches the double-encoded spelling"
+        );
+        assert_eq!(
+            resolve_static(dist.path(), "/caf%25C3%25A9/"),
+            Resolution::NotFound,
+            "the double-encoded spelling no longer reaches the page"
+        );
+        assert_eq!(resolve_static(dist.path(), "/a%2Fb/"), Resolution::NotFound);
+        assert_eq!(
+            resolve_static(dist.path(), "/a%20b"),
+            Resolution::Redirect("/a%20b/".into())
         );
         fs::write(dist.path().join("_redirects"), "reserved").unwrap();
         assert_eq!(

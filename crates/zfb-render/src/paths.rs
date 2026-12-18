@@ -525,6 +525,106 @@ pub fn canonical_encode_path(decoded_path: &str) -> String {
         .join("/")
 }
 
+/// Why a decoded static output path component cannot be written (#5154).
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
+pub enum OutputComponentError {
+    #[error("segment {segment:?} is not valid percent-encoded UTF-8")]
+    InvalidEncoding { segment: String },
+    #[error("output path component {component:?} {reason}")]
+    Unsafe {
+        component: String,
+        reason: &'static str,
+    },
+}
+
+const WINDOWS_RESERVED_CHARS: &[char] = &['<', '>', ':', '"', '|', '?', '*'];
+
+const WINDOWS_RESERVED_NAMES: &[&str] = &[
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
+    "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+];
+
+/// Check one decoded output path component before it is written to disk.
+///
+/// Every host rejects an empty component, `.`/`..`, a `/` or `\`, and NUL or
+/// any other control character. With `windows` set it also rejects what a
+/// Windows filesystem cannot store: `< > : " | ? *`, a trailing `.` or space,
+/// and the reserved device names (`CON`, `NUL`, `COM1`, … with any extension).
+pub fn validate_output_component(component: &str, windows: bool) -> Result<(), &'static str> {
+    if component.is_empty() {
+        return Err("is empty");
+    }
+    if is_dot_segment(component) {
+        return Err("is a dot-segment (`.` or `..`)");
+    }
+    if component.contains(['/', '\\']) {
+        return Err("contains a path separator (`/` or `\\`)");
+    }
+    if component.chars().any(char::is_control) {
+        return Err("contains NUL or another control character");
+    }
+    if windows {
+        if component.contains(WINDOWS_RESERVED_CHARS) {
+            return Err(
+                "contains a character Windows cannot store in a file name (`< > : \" | ? *`)",
+            );
+        }
+        if component.ends_with(['.', ' ']) {
+            return Err("ends with a dot or space, which Windows cannot store");
+        }
+        let stem = component
+            .split('.')
+            .next()
+            .unwrap_or(component)
+            .trim_end_matches(' ');
+        if WINDOWS_RESERVED_NAMES
+            .iter()
+            .any(|name| stem.eq_ignore_ascii_case(name))
+        {
+            return Err("is a reserved Windows device name");
+        }
+    }
+    Ok(())
+}
+
+/// Decode one canonical URL segment exactly once into the literal name it
+/// has on disk: `caf%C3%A9` → `café`, `%2541` → `%41`.
+pub fn decode_canonical_segment(segment: &str) -> Result<String, OutputComponentError> {
+    percent_encoding::percent_decode_str(segment)
+        .decode_utf8()
+        .map(|s| s.into_owned())
+        .map_err(|_| OutputComponentError::InvalidEncoding {
+            segment: segment.to_string(),
+        })
+}
+
+/// The decoded on-disk components of a canonical URL path (#5154). Each
+/// `/`-separated segment is decoded once and validated with
+/// [`validate_output_component`]; `windows` selects the Windows rules. A
+/// leading or trailing `/` is ignored; the root yields no components.
+pub fn decoded_output_components(
+    canonical_path: &str,
+    windows: bool,
+) -> Result<Vec<String>, OutputComponentError> {
+    let trimmed = canonical_path.trim_matches('/');
+    if trimmed.is_empty() {
+        return Ok(Vec::new());
+    }
+    trimmed
+        .split('/')
+        .map(|segment| {
+            let decoded = decode_canonical_segment(segment)?;
+            validate_output_component(&decoded, windows).map_err(|reason| {
+                OutputComponentError::Unsafe {
+                    component: decoded.clone(),
+                    reason,
+                }
+            })?;
+            Ok(decoded)
+        })
+        .collect()
+}
+
 /// Percent-encode a catch-all value **per component**, then rejoin with `/`.
 /// The joined string is never encoded as a whole — that would percent-encode
 /// the separating `/` itself and collapse every segment into one.
@@ -1436,5 +1536,90 @@ mod tests {
             canonical_encode_path("/blog/Hello-World_v1.2~3"),
             "/blog/Hello-World_v1.2~3"
         );
+    }
+
+    // ---- decoded output components (#5154) -----------------------------
+
+    #[test]
+    fn decoded_output_components_decode_each_segment_once() {
+        let cases: &[(&str, &[&str])] = &[
+            ("/", &[]),
+            ("/about", &["about"]),
+            ("/caf%C3%A9", &["café"]),
+            ("/%E6%97%A5%E6%9C%AC%E8%AA%9E", &["日本語"]),
+            ("/blog/a%20b", &["blog", "a b"]),
+            ("/blog/%2541", &["blog", "%41"]),
+            ("/blog/%252F", &["blog", "%2F"]),
+            ("/a%2Bb/x%2Cy%3Bz", &["a+b", "x,y;z"]),
+            ("/docs/a/b%20c/", &["docs", "a", "b c"]),
+        ];
+        for (url, want) in cases {
+            assert_eq!(
+                decoded_output_components(url, false).unwrap(),
+                want.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+                "{url}"
+            );
+        }
+    }
+
+    #[test]
+    fn decoded_output_components_round_trip_the_canonical_codec() {
+        for raw in ["café", "a b", "%41", "a+b", "日本語", "x@y=z&$", "a%2Fb"] {
+            let url = canonical_encode_path(&format!("/p/{raw}"));
+            assert_eq!(
+                decoded_output_components(&url, false).unwrap(),
+                vec!["p", raw]
+            );
+        }
+    }
+
+    #[test]
+    fn decoded_output_components_reject_unsafe_components() {
+        for (url, needle) in [
+            ("/a/%2E%2E/b", "dot-segment"),
+            ("/a/%2E", "dot-segment"),
+            ("/a%2Fb", "path separator"),
+            ("/a%5Cb", "path separator"),
+            ("/a%00b", "control character"),
+            ("/a%0Ab", "control character"),
+            ("/a/%C3", "valid percent-encoded UTF-8"),
+        ] {
+            let err = decoded_output_components(url, false)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains(needle), "{url}: {err}");
+        }
+    }
+
+    #[test]
+    fn validate_output_component_applies_windows_rules_only_on_windows() {
+        for name in [
+            "a:b",
+            "a<b",
+            "a>b",
+            "a\"b",
+            "a|b",
+            "a?b",
+            "a*b",
+            "dot.",
+            "space ",
+            "CON",
+            "nul.txt",
+            "Com1",
+            "LPT9.html",
+        ] {
+            assert!(
+                validate_output_component(name, true).is_err(),
+                "{name} on windows"
+            );
+            assert!(
+                validate_output_component(name, false).is_ok(),
+                "{name} elsewhere"
+            );
+        }
+        for name in ["console", "a.b", "café", "%41", "COM10"] {
+            assert!(validate_output_component(name, true).is_ok(), "{name}");
+        }
+        assert!(validate_output_component("", false).is_err());
     }
 }

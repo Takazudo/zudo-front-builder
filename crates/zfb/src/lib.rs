@@ -8,6 +8,7 @@ pub mod cli;
 pub mod commands;
 pub mod config;
 pub mod diagnostics;
+pub mod malloc_arena;
 pub(crate) mod output;
 pub mod process_supervisor;
 pub mod render_pipeline;

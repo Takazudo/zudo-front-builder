@@ -436,7 +436,14 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
     // an unsupported verb). With `app.get` the inner router would 404
     // before the handler ever ran, leaving e.g. `POST /api/foo` looking
     // identical to a missing route.
-    app.all(honoRoutePattern(page.route), async (c, next) => {
+    const hono = honoRoute(page.route);
+    app.all(hono.pattern, async (c, next) => {
+      // #5163: a single-segment `{...}` constraint is tested against the
+      // once-decoded param value; a mismatch falls through to the next route.
+      for (const { name, test } of hono.constraints) {
+        const value = c.req.param(name);
+        if (value !== undefined && !test.test(value)) return next();
+      }
       // The native host shares this router between prerendering and dev SSR.
       // Only CLI-generated native bundles opt in to mode-specific dispatch.
       const mode = nativeSsrRoutes
@@ -883,25 +890,96 @@ function canonicalLookupPath(request: Request): string {
 }
 
 /**
- * The pattern a page is registered under in Hono: `route` with each static
- * segment in the spelling [`canonicalLookupPath`] produces. Param segments
- * (`:name`, `:name{.+}`, `:name{.+}?`, including a `{...}` regex containing
- * `/`) are kept verbatim; a Hono `*` wildcard survives encoding as-is. `route` itself
- * stays the key everywhere else (`pagesByRoute`, `/__paths__`, memo, errors).
+ * A single-segment param constraint lifted out of a route pattern (#5163).
+ * `test` is the author's regex anchored to the whole once-decoded value.
  */
-function honoRoutePattern(route: string): string {
+interface DecodedConstraint {
+  readonly name: string;
+  readonly test: RegExp;
+}
+
+/**
+ * How a page is registered in Hono: `pattern` is `route` with each static
+ * segment in the spelling [`canonicalLookupPath`] produces, and `constraints`
+ * are the single-segment `{...}` regexes checked against decoded param values.
+ *
+ * Lookup stays encoded, so a regex Hono ran on the path would see `foo%20bar`
+ * instead of `foo bar`. A `:name{re}` (or `:name{re}?`) whose regex stays
+ * inside one segment is therefore registered as a plain `:name` and `re` is
+ * tested in the handler. A regex that can match `/` (a `/` or `\/`, an
+ * unescaped `.`, `\S`/`\W`/`\D`, or a character class that admits `/`,
+ * which covers `{.+}` and `{.+}?`) is kept verbatim with Hono's existing
+ * semantics; a Hono `*` wildcard
+ * survives encoding as-is. `route` itself stays the key everywhere else
+ * (`pagesByRoute`, `/__paths__`, memo, errors).
+ */
+function honoRoute(route: string): {
+  readonly pattern: string;
+  readonly constraints: readonly DecodedConstraint[];
+} {
   const pieces = route.split("/");
   const out: string[] = [];
+  const constraints: DecodedConstraint[] = [];
   for (let i = 0; i < pieces.length; i++) {
     let segment = pieces[i]!;
     if (segment.startsWith(":")) {
       while (braceDepth(segment) > 0 && i + 1 < pieces.length) segment += `/${pieces[++i]}`;
-      out.push(segment);
+      const lifted = liftSingleSegmentConstraint(segment);
+      if (lifted) {
+        out.push(lifted.segment);
+        constraints.push(lifted.constraint);
+      } else {
+        out.push(segment);
+      }
     } else {
       out.push(canonicalEncodeSegment(segment));
     }
   }
-  return out.join("/");
+  return { pattern: out.join("/"), constraints };
+}
+
+const CONSTRAINED_PARAM = /^:([^{}?]+)\{([\s\S]*)\}(\?)?$/;
+
+function liftSingleSegmentConstraint(
+  segment: string,
+): { segment: string; constraint: DecodedConstraint } | undefined {
+  const m = CONSTRAINED_PARAM.exec(segment);
+  if (!m) return undefined;
+  const [, name, source, optional] = m as unknown as [string, string, string, string | undefined];
+  if (regexCanSpanSegments(source)) return undefined;
+  return {
+    segment: `:${name}${optional ?? ""}`,
+    constraint: { name, test: new RegExp(`^(?:${source})$`) },
+  };
+}
+
+function regexCanSpanSegments(source: string): boolean {
+  for (let i = 0; i < source.length; i++) {
+    const c = source[i];
+    if (c === "\\") {
+      // `\/`, and the shorthand classes that match `/`.
+      if ("/SWD".includes(source[i + 1] ?? "")) return true;
+      i++;
+    } else if (c === "/" || c === ".") {
+      return true;
+    } else if (c === "[") {
+      const negated = source[i + 1] === "^";
+      // Whether a member of the class matches `/`.
+      let listsSlash = false;
+      for (i += negated ? 2 : 1; i < source.length && source[i] !== "]"; i++) {
+        if (source[i] === "\\") {
+          if ("/SWD".includes(source[i + 1] ?? "")) listsSlash = true;
+          i++;
+        } else if (source[i] === "/") {
+          listsSlash = true;
+        }
+      }
+      // A positive class that lists `/` (or `\S`, `\W`, `\D`), or a negated
+      // class that does not exclude `/`, can match a slash.
+      if (negated ? !listsSlash : listsSlash) return true;
+    }
+  }
+  return false;
 }
 
 function braceDepth(segment: string): number {

@@ -26,6 +26,11 @@
 //!   rule with `:splat` substitution — see that file for the exact rules.
 //! - `pages/new-page.tsx` / `pages/rewritten.tsx` are the redirect/rewrite
 //!   targets; `pages/index.tsx` is a plain home page.
+//! - `pages/café.tsx`, `pages/日本語.tsx`, `pages/hello world.tsx`,
+//!   `pages/posts/[slug].tsx` and `pages/docs/[...rest].tsx` need
+//!   percent-encoded URLs (#5154). The build writes them under decoded
+//!   names; preview, dev and an independent decoding static server
+//!   (`python3 -m http.server`) must each serve them by canonical URL.
 //!
 //! ## Scope decision — the dev-only SSR-route POST leg
 //!
@@ -668,10 +673,151 @@ async fn run_shared_get_scenarios(client: &reqwest::Client, base: &str, session:
     assert_echo_urls(client, base, "/api/echo", "/api/echo").await;
 }
 
-/// Reserved-punctuation page filenames (#5162) under `zfb preview`. The
-/// 9.x output keeps the canonically encoded directory name on disk, so
-/// preview serves the encoded spelling and applies its usual
-/// trailing-slash redirect to it. The raw spelling is #5154's scope.
+/// Pages whose URL needs percent-encoding (#5154), by canonical URL with a
+/// trailing slash, and the marker each must serve.
+const DECODED_ROUTE_CASES: &[(&str, &str)] = &[
+    ("/a%2Bb/", "CROSS_MODE_PUNCT_PLUS_MARKER"),
+    ("/a%2Cb/", "CROSS_MODE_PUNCT_COMMA_MARKER"),
+    ("/a%20b%2B/", "CROSS_MODE_PUNCT_SPACE_PLUS_MARKER"),
+    ("/caf%C3%A9/", "CROSS_MODE_DECODED_CAFE_MARKER"),
+    (
+        "/%E6%97%A5%E6%9C%AC%E8%AA%9E/",
+        "CROSS_MODE_DECODED_JA_MARKER",
+    ),
+    ("/hello%20world/", "CROSS_MODE_DECODED_SPACE_MARKER"),
+    ("/posts/%E6%9D%B1%E4%BA%AC/", "CROSS_MODE_BLOG_SLUG[東京]"),
+    ("/posts/a%20b/", "CROSS_MODE_BLOG_SLUG[a b]"),
+    ("/posts/%2541/", "CROSS_MODE_BLOG_SLUG[%41]"),
+    ("/posts/x%2By/", "CROSS_MODE_BLOG_SLUG[x+y]"),
+    ("/posts/a%2Cb/", "CROSS_MODE_BLOG_SLUG[a,b]"),
+    (
+        "/docs/%E3%82%AC%E3%82%A4%E3%83%89/a%20b/",
+        "CROSS_MODE_DOCS_REST[ガイド|a b]",
+    ),
+    ("/docs/plain/page/", "CROSS_MODE_DOCS_REST[plain|page]"),
+];
+
+/// Double-encoded spellings that must not reach a page (#5154).
+const DOUBLE_ENCODED_MISSES: &[&str] = &["/caf%25C3%25A9/", "/posts/a%2520b/", "/a%252Bb/"];
+
+/// The decoded output tree `zfb build` writes for [`DECODED_ROUTE_CASES`],
+/// and no encoded duplicate of it (#5154).
+fn assert_decoded_output_tree(dist: &Path) {
+    for rel in [
+        "a+b/index.html",
+        "a,b/index.html",
+        "a b+/index.html",
+        "café/index.html",
+        "日本語/index.html",
+        "hello world/index.html",
+        "posts/東京/index.html",
+        "posts/a b/index.html",
+        "posts/%41/index.html",
+        "posts/x+y/index.html",
+        "posts/a,b/index.html",
+        "docs/ガイド/a b/index.html",
+        "docs/plain/page/index.html",
+    ] {
+        assert!(dist.join(rel).is_file(), "dist/{rel} must be written");
+    }
+    for rel in [
+        "caf%C3%A9",
+        "a%2Bb",
+        "hello%20world",
+        "posts/a%20b",
+        "posts/%2541",
+        "posts/%E6%9D%B1%E4%BA%AC",
+    ] {
+        assert!(!dist.join(rel).exists(), "no encoded duplicate dist/{rel}");
+    }
+    let manifest: serde_json::Value =
+        serde_json::from_slice(&fs::read(dist.join("__zfb/routes.json")).unwrap()).unwrap();
+    let routes = manifest["routes"].as_array().expect("routes array");
+    for (url, output) in [
+        ("/caf%C3%A9", "café/index.html"),
+        ("/hello%20world", "hello world/index.html"),
+        ("/posts/a%20b", "posts/a b/index.html"),
+        ("/posts/%2541", "posts/%41/index.html"),
+    ] {
+        assert!(
+            routes
+                .iter()
+                .any(|r| r["url"] == url && r["output"] == output),
+            "routes.json must list url={url} output={output}: {manifest}"
+        );
+    }
+}
+
+/// Serve `dist` with `python3 -m http.server`, which decodes the request
+/// path once before its filesystem lookup, and assert every decoded route
+/// answers 200 with its own body by canonical URL (#5154). Skipped with a
+/// note when `python3` is unavailable.
+async fn assert_decoding_static_server_serves(client: &reqwest::Client, dist: &Path) {
+    let log_dir = tempfile::tempdir().expect("python log dir");
+    let log_path = log_dir.path().join("http-server.log");
+    let log = fs::File::create(&log_path).unwrap();
+    let child = Command::new("python3")
+        .args([
+            "-u",
+            "-m",
+            "http.server",
+            "0",
+            "--bind",
+            "127.0.0.1",
+            "--directory",
+        ])
+        .arg(dist)
+        .stdout(log.try_clone().unwrap())
+        .stderr(log)
+        .process_group(0)
+        .spawn();
+    let Ok(child) = child else {
+        eprintln!(
+            "[preview_cross_mode_e2e] python3 unavailable; skipping decoding static server leg"
+        );
+        return;
+    };
+    struct Kill(std::process::Child);
+    impl Drop for Kill {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+    let _child = Kill(child);
+    let start = Instant::now();
+    let port = loop {
+        let text = fs::read_to_string(&log_path).unwrap_or_default();
+        if let Some(port) = text
+            .split(" port ")
+            .nth(1)
+            .and_then(|rest| rest.split_whitespace().next())
+            .and_then(|p| p.parse::<u16>().ok())
+        {
+            break port;
+        }
+        assert!(
+            start.elapsed() < PREVIEW_BOOT_DEADLINE,
+            "python3 http.server did not report a port: {text}"
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    };
+    let base = format!("http://127.0.0.1:{port}");
+    for (path, marker) in DECODED_ROUTE_CASES {
+        let response = client.get(format!("{base}{path}")).send().await.unwrap();
+        assert_eq!(response.status(), 200, "python3 http.server {path}");
+        let body = response.text().await.unwrap();
+        assert!(body.contains(marker), "python3 http.server {path}: {body}");
+    }
+    for path in DOUBLE_ENCODED_MISSES {
+        let response = client.get(format!("{base}{path}")).send().await.unwrap();
+        assert_eq!(response.status(), 404, "python3 http.server {path}");
+    }
+}
+
+/// Pages whose URLs need percent-encoding (#5154) under `zfb preview`:
+/// served by canonical URL from their decoded directories, with the usual
+/// trailing-slash redirect, and never by a double-encoded spelling.
 async fn run_preview_reserved_punctuation_scenarios(
     client: &reqwest::Client,
     base: &str,
@@ -687,18 +833,25 @@ async fn run_preview_reserved_punctuation_scenarios(
         session,
     )
     .await;
-    for (path, marker) in [
-        ("/a%2Bb/", "CROSS_MODE_PUNCT_PLUS_MARKER"),
-        ("/a%2Cb/", "CROSS_MODE_PUNCT_COMMA_MARKER"),
-        ("/a%20b%2B/", "CROSS_MODE_PUNCT_SPACE_PLUS_MARKER"),
-    ] {
+    for (path, marker) in DECODED_ROUTE_CASES {
         poll_get_contains(
             client,
             &format!("{base}{path}"),
             200,
             marker,
             SCENARIO_DEADLINE,
-            &format!("reserved-punctuation page {path}"),
+            &format!("decoded-output page {path}"),
+            session,
+        )
+        .await;
+    }
+    for path in DOUBLE_ENCODED_MISSES {
+        poll_get_status(
+            client,
+            &format!("{base}{path}"),
+            404,
+            SCENARIO_DEADLINE,
+            &format!("double-encoded spelling {path} misses"),
             session,
         )
         .await;
@@ -718,6 +871,15 @@ async fn run_dev_reserved_punctuation_scenarios(
         ("/a%2Cb", "CROSS_MODE_PUNCT_COMMA_MARKER"),
         ("/a,b", "CROSS_MODE_PUNCT_COMMA_MARKER"),
         ("/a%20b%2B", "CROSS_MODE_PUNCT_SPACE_PLUS_MARKER"),
+        ("/caf%C3%A9", "CROSS_MODE_DECODED_CAFE_MARKER"),
+        ("/hello%20world", "CROSS_MODE_DECODED_SPACE_MARKER"),
+        ("/posts/a%20b", "CROSS_MODE_BLOG_SLUG[a b]"),
+        ("/posts/%2541", "CROSS_MODE_BLOG_SLUG[%41]"),
+        ("/posts/%E6%9D%B1%E4%BA%AC", "CROSS_MODE_BLOG_SLUG[東京]"),
+        (
+            "/docs/%E3%82%AC%E3%82%A4%E3%83%89/a%20b",
+            "CROSS_MODE_DOCS_REST[ガイド|a b]",
+        ),
     ] {
         poll_get_contains(
             client,
@@ -850,6 +1012,11 @@ async fn run_cross_mode_case(case: CrossModeCase, client: &reqwest::Client) -> b
     };
     if !build_ok {
         return false; // known-skip, already logged by run_build
+    }
+    if matches!(case, CrossModeCase::Default) {
+        let dist = preview_root.join("dist");
+        assert_decoded_output_tree(&dist);
+        assert_decoding_static_server_serves(client, &dist).await;
     }
 
     // ── Dev gets its OWN fresh, unbuilt copy of the fixture ───────

@@ -38,6 +38,11 @@ default = ["direct-v8"]
 renderer-memory-observe = ["direct-v8", "zfb-build/renderer-memory-observe", "zfb-render/renderer-memory-observe"]
 
 [dependencies]
+# Output-path collision key (#5154): NFC normalization + Unicode case folding,
+# so names a case- or normalization-insensitive filesystem stores as one file
+# fail the build on every host. Both are already in the lockfile (via url/idna).
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
+unicase = "2"
 zfb-diagnostics = { path = "../zfb-diagnostics" }
 # `zfb --version` reports the native bundler backend identity.
 zfb-bundler = { path = "../zfb-bundler", features = ["native"] }
