@@ -57,7 +57,7 @@ describe("docs-only path filter", () => {
       expect(pattern).not.toContain("fixtures");
     }
     for (const locale of ["docs", "docs-ja"]) {
-      for (const recipe of ["admonitions", "enlargeable-images"]) {
+      for (const recipe of ["admonitions", "enlargeable-images", "page-transitions"]) {
         expect(testInputs.inputs).toContain(
           "docs/src/content/" + locale + "/recipes/" + recipe + ".mdx",
         );

@@ -33,7 +33,9 @@ pnpm --dir apps/content preview
 
 ## ヘッダーを動かさない
 
-[Shell.tsx](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content/components/Shell.tsx) を開きます。**すべてのルート**の head に、`@takazudo/zfb-runtime` の `<ClientRouter fallback="swap" />` を置きます。main 要素に `tabindex={-1}` を指定し、その隣に `@takazudo/zfb` の Island を使って `<Island persist="navigation"><Navigation /></Island>` を置きます。Island のキーと props は全ページでそろえます。
+[Shell.tsx](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content/components/Shell.tsx) を開きます。**すべてのルート**の head に、`@takazudo/zfb-runtime` の `<ClientRouter fallback="swap" />` を置きます。main 要素に `tabindex={-1}` を指定し、その隣に `<Island persist="navigation"><Navigation /></Island>` を置きます。`Island` は `@takazudo/zfb` から、`Navigation` は `./Navigation` から読み込みます。Island のキーと props は全ページでそろえます。
+
+このコンポーネントでは、ページを移動しても残す画像を `.brand img` で指定しています。初期化の前に、自分のサイトに合わせてセレクターを書き換えてください。文字だけのヘッダーなら画像の URL を解決する 2 行を削除し、ダイアログ用のアセットの基準 URL を `preview.ts` で別途指定します。
 
 次のクライアントコンポーネントは DOM の入れ替えだけを担当します。型ガードを通すと、遷移先の文書と実行中の View Transition を参照できます。スナップショットのアニメーションを止めると、前の見出しが透けません。新しい本文は最初のフレームから文字が見えるように、不透明度を 20% から上げます。
 

@@ -1,8 +1,9 @@
 # Examples Workspace Contract
 
 > **Looking for a standalone project?** The [examples guide](https://zfb.zudolab.dev/docs/recipes/examples/)
-> compares 12 repositories. Nine have Cloudflare demos. Run the zudo-react
-> lessons, zudo-wind CSS experiments and Agent Conversations locally.
+> compares the standalone repositories and links to their demos and source.
+> Try the [page transition patterns](https://zfb.zudolab.dev/docs/recipes/page-transitions/)
+> for persistent headers, delayed loading feedback and dialog previews.
 > This workspace contains scratch projects for testing published packages.
 
 The `examples/*` workspace is for copyable, runnable examples that exercise

@@ -33,7 +33,9 @@ Open the printed URL. Copy one directory's `pages/`, `components/`, `styles/`, `
 
 ## Keep the masthead in place
 
-Start with [Shell.tsx](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content/components/Shell.tsx). Put `<ClientRouter fallback="swap" />` from `@takazudo/zfb-runtime` in the head of **every** route. Give the main element `tabindex={-1}` and place `<Island persist="navigation"><Navigation /></Island>` from `@takazudo/zfb` beside it. Keep the Island key and props identical.
+Start with [Shell.tsx](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content/components/Shell.tsx). Put `<ClientRouter fallback="swap" />` from `@takazudo/zfb-runtime` in the head of **every** route. Give the main element `tabindex={-1}` and put `<Island persist="navigation"><Navigation /></Island>` beside it. Import `Island` from `@takazudo/zfb` and `Navigation` from `./Navigation`. Keep the Island key and props identical.
+
+The component expects a persistent image matching `.brand img`. Adapt the selector to your layout before activation. For a text-only masthead, remove the two lines that resolve the image and give the dialog its own asset base in `preview.ts`.
 
 The following client component takes over just the DOM swap. The type guard exposes the incoming document and the current View Transition. Skipping its snapshots prevents the outgoing title from showing through. The entering pane starts partly visible so even its first frame has text.
 

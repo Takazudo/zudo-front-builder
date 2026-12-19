@@ -7,5 +7,7 @@ inputs:
   - "docs/src/content/docs/build-with-zfb/components-interactivity/mdx-components.mdx"
   - "docs/src/content/docs/recipes/admonitions.mdx"
   - "docs/src/content/docs/recipes/enlargeable-images.mdx"
+  - "docs/src/content/docs/recipes/page-transitions.mdx"
   - "docs/src/content/docs-ja/recipes/admonitions.mdx"
   - "docs/src/content/docs-ja/recipes/enlargeable-images.mdx"
+  - "docs/src/content/docs-ja/recipes/page-transitions.mdx"
