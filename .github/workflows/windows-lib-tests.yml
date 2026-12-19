@@ -134,6 +134,29 @@ jobs:
           mkdir -p e2e-logs
           cargo test --locked -p zfb --test scanner_boundary_acceptance --test build_reproducibility_e2e --test scratch_dir_concurrent_e2e --no-fail-fast -- --test-threads=1 --nocapture 2>&1 | tee e2e-logs/zfb-e2e.log
 
+      # #5171: use the Cargo integration binary's own debug zfb.exe.
+      - name: Decoded output paths (build, preview and Windows rejections)
+        if: ${{ !cancelled() }}
+        env:
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          mkdir -p e2e-logs
+          log=e2e-logs/decoded-output.log
+          {
+            echo "image=${ImageOS:?} version=${ImageVersion:?} arch=$RUNNER_ARCH source=$SOURCE_SHA checkout=$(git rev-parse HEAD) ref=$GITHUB_REF"
+            echo "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID job=$GITHUB_JOB attempt=$GITHUB_RUN_ATTEMPT"
+            rustc -Vv
+            cargo -V
+            cargo test --locked -p zfb --test build_dynamic_paths_validation --no-run
+            exe="$PWD/target/debug/zfb.exe"
+            "$exe" --version
+            sha256sum "$exe"
+            cargo test --locked -p zfb --test build_dynamic_paths_validation decoded_native_ -- --test-threads=1 --nocapture
+          } 2>&1 | tee "$log"
+          # Guard against an empty filter or one of the two tests disappearing.
+          grep -Fq 'test result: ok. 2 passed; 0 failed; 0 ignored;' "$log"
+
       - name: Upload e2e logs
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
