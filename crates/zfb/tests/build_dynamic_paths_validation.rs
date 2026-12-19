@@ -9,7 +9,7 @@
 //! embedded V8 host in Phase 2) and assert a non-zero exit naming the cause.
 //!
 //! It also carries the #5162 build-output coverage for page filenames with
-//! reserved punctuation: each page must land at its canonically percent-encoded
+//! reserved punctuation: each page must land at its decoded
 //! `dist/` path with its own body, with no `render failed ... 404`.
 //!
 //! Registered in `.config/nextest.toml`'s `e2e-heavy-unlocked` group: each
@@ -445,3 +445,13 @@ fn route_vs_public_file_collision_fails_the_build() {
         dump(&out)
     );
 }
+
+#[path = "support/native_collisions.rs"]
+mod native_collisions;
+#[path = "support/native_preview.rs"]
+mod native_preview;
+#[cfg(windows)]
+#[path = "support/native_windows.rs"]
+mod native_windows;
+#[path = "support/process_guard.rs"]
+mod process_guard;
