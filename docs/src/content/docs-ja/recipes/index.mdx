@@ -1,6 +1,6 @@
 ---
 title: レシピと実例
-description: 小さな実装を取り込むか、12 件の完成プロジェクトを比較表から選ぶか。zfb のレシピと実例への入口です。
+description: 小さな実装を取り込むか、13 件の完成プロジェクトを比較表から選ぶか。zfb のレシピと実例への入口です。
 sidebar_position: 60
 category: Recipes
 ---
@@ -29,14 +29,15 @@ category: Recipes
 
 ## 小さな実装を取り込む
 
-すでに持っているプロジェクトへ、パターンを 1 つコピーします。次の 2 ページはスタンドアロンなリポジトリではありません。
+すでに持っているプロジェクトへ、パターンを 1 つコピーします。ページ遷移のレシピでは、各パターンを独立したサイトでも試せます。
 
 - [Enlargeable Images](/ja/docs/recipes/enlargeable-images) — かつての組み込み機能 `imageEnlarge` を、`img` コンポーネントのオーバーライドを使ってユーザーランドで再現します。サーバー描画版（共有レイアウトの JS を使い、Island ランタイムや画像ごとのバンドルは不要）と Island 版の両方、そして `no-enlarge` によるオプトアウトを扱います。
 - [Admonitions](/ja/docs/recipes/admonitions) — `directives` 機能を使い、最小限のコンポーネントスタブと CSS フックで `:::note`、`:::tip`、`:::info`、`:::warning`、`:::danger`、`:::caution`、`:::details` を登録します。
+- [ページ遷移](./page-transitions.mdx) — ヘッダーの固定、読み込みが遅い場合の待機表示、ダイアログ内の画像の切り替えを扱います。
 
 ## 完成プロジェクトから選ぶ
 
-[サンプル](./examples.mdx) では 12 件の独立したリポジトリを比較できます。11 件はデモを公開しています。次の 3 件はクラウドの認証情報なしで試せます。
+[サンプル](./examples.mdx) では 13 件の独立したリポジトリを比較できます。12 件はデモを公開しています。次の 3 件はクラウドの認証情報なしで試せます。
 
 - [zudo-react](./zudo-react.mdx) — ボタン操作で signal が変化し、DOM が更新される流れを追い、独立した Island の動きを確認します。
 - [zudo-wind](./zudo-wind.mdx) — トークンを変更し、生成された CSS を調べます。
