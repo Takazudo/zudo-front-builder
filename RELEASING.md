@@ -42,8 +42,8 @@ Development integration, a merged PR or a green CI run never implies release aut
 
 An agent following this file **stops and reports** (never works around) when:
 
-- the release needs Darwin inputs that are missing or fail admission (only the owner's Mac can
-  produce them — see [Phase M](#phase-m-darwin-inputs-on-the-owners-mac));
+- the release needs Darwin inputs that are missing or fail admission (a Phase M host produces
+  them — see [Phase M](#phase-m-darwin-inputs-on-the-owners-mac));
 - the provenance preflight reports a trust downgrade that the owner has not acknowledged (see
   [Provenance contract](#provenance-contract-and-the-downgrade-blocker));
 - a recovery dispatch would need `allow_provenance_downgrade=true`;
@@ -61,31 +61,53 @@ pass-on-retry as passed.
 
 | Phase | Where | Who | What |
 | --- | --- | --- | --- |
-| **A — any environment** | owner's Mac, any Linux host, or Codex Cloud | human or agent | version, changelog, measurements, bump commit, CI, draft Release, admission, publish, watch, verify, promote, Homebrew |
-| **M — Mac only** | the owner's Apple Silicon Mac | owner (or the owner's local agent session) | build and qualify both Darwin targets with `scripts/build-darwin-local.sh` and upload them to the draft Release |
+| **A — any environment** | owner's Mac, Grok Build Cloud macOS VM, any Linux host, or Codex Cloud | human or agent | version, changelog, measurements, bump commit, CI, draft Release, admission, publish, watch, verify, promote, Homebrew |
+| **M — Mac only** | the owner's Apple Silicon Mac, or an Apple Silicon Grok Build Cloud macOS VM | owner (or an agent session on that host) | build and qualify both Darwin targets with `scripts/build-darwin-local.sh` and upload them to the draft Release |
 
 There is **no hosted macOS runner** in the release. Both Darwin platform packages are built on
-the owner's Mac from the exact release source and admitted in CI from the draft Release's assets.
+a Phase M host from the exact release source and admitted in CI from the draft Release's assets.
 `x86_64-apple-darwin` is qualified under Rosetta 2 and is labelled **Rosetta-translated** — never
 "native Intel"; it is functional evidence only (no performance, timing or CPU-feature claim).
 
-A Cloud or Linux session can only **consume** Darwin inputs that the Mac already uploaded. When
-they are missing, the release is blocked: hand the owner the
-[paste-ready Mac prompt](#paste-ready-mac-prompt) and stop. A Mac-only test never counts as Cloud
-acceptance, and a Cloud run never creates Mac evidence.
+A Linux or Codex Cloud session can only **consume** Darwin inputs that a Phase M host already
+uploaded. When they are missing, the release is blocked: hand the owner the
+[paste-ready Mac prompt](#paste-ready-mac-prompt) and stop. A Mac-only test never counts as
+Linux/Codex Cloud acceptance, and a Linux or Codex Cloud run never creates Mac evidence.
 
-**Moving tag creation to Actions does not move the whole release to the Cloud.** A session that
-cannot push tags, such as Claude Code Cloud, can start publication through the
-[Actions route](#a12-actions-route-release-coordinator). Cloud still cannot do these steps:
+**Moving tag creation to Actions does not move the whole release to a Linux or Codex Cloud
+session.** A session that cannot push tags, such as Claude Code Cloud, can start publication
+through the [Actions route](#a12-actions-route-release-coordinator). Linux or Codex Cloud still
+cannot do these steps:
 
 | Step | Who can do it |
 | --- | --- |
-| Phase M (Darwin build and receipts) | Only the owner's Mac. |
+| Phase M (Darwin build and receipts) | The owner's Mac, or an Apple Silicon Grok Build Cloud macOS VM. |
 | A provenance-downgrade acknowledgement | Only the owner. |
 | The A8 push to `main` | Needs the ruleset's admin bypass. A session without it prepares the bump as a PR the owner merges. |
 | The A15 Homebrew push | Needs tap credentials. |
 
-The owner's Mac and the owner still finish every release that needs these steps.
+The owner still finishes every release that needs a downgrade acknowledgement, an A8 merge
+without admin bypass, or a Homebrew tap update the session cannot push.
+
+### Grok Build Cloud macOS VM
+
+Validated on the `v10.0.0` release: an Apple Silicon Grok Build Cloud macOS VM is a valid Phase M
+host. It can run `scripts/build-darwin-local.sh` for both `aarch64-apple-darwin` (native) and
+`x86_64-apple-darwin` (Rosetta 2), then admission, publish, delivery verification and Latest
+promotion. Setup notes for that host:
+
+- **Fresh VM prerequisites** (worth baking into the cloud macOS environment setup or snapshot):
+  Rosetta 2 is not preinstalled; install it with
+  `softwareupdate --install-rosetta --agree-to-license` for the `x86_64-apple-darwin` Rosetta
+  qualification. Default Node may be 24.x while this repo requires Node `>=26.13.1`. Enable
+  `corepack` for `pnpm` (`packageManager` in `package.json`), and provide a darwin-x64 Node
+  `>=24` binary for `ZFB_X64_NODE`.
+- **Permissions.** Without the `main` ruleset admin bypass (for example `cursor[bot]`), the
+  version bump commit goes through a PR. The owner merges it; [A9](#a9-required-ci-on-the-source-sha)
+  then runs on the merged `main` SHA. Pushing to `Takazudo/homebrew-tap`
+  ([A15](#a15-promote-homebrew-read-back-stable-only-after-exit-0)) returns 403 unless that tap
+  repo is attached to the environment. Otherwise run the Homebrew tap update in a separate
+  session on `Takazudo/homebrew-tap`, or on the owner's Mac.
 
 ### Heavy local commands
 
@@ -160,7 +182,7 @@ downloaded assets, per-package npm state, dist-tags, the latest `release.yml` ru
 
 | Recommendation | Go to |
 | --- | --- |
-| `prepare-darwin` | [Phase M](#phase-m-darwin-inputs-on-the-owners-mac) (Cloud: hand off and stop) |
+| `prepare-darwin` | [Phase M](#phase-m-darwin-inputs-on-the-owners-mac) (Linux or Codex Cloud: hand off and stop) |
 | `publish-draft` | [A11](#a11-admission-and-provenance-preflight) then [A12](#a12-publish-the-draft), or its [Actions route](#a12-actions-route-release-coordinator) when the session cannot push tags |
 | `wait-npm-processing` | [npm is still processing a package](#npm-is-still-processing-a-package): stop and report |
 | `dispatch-recovery` | [Recovery](#recovery-a-published-release-whose-build-or-publish-failed) |
@@ -491,7 +513,8 @@ workflow; GitHub creates the tag ref only when the draft is published.
 
 ## Phase M: Darwin inputs on the owner's Mac
 
-Only the owner's Apple Silicon Mac (Rosetta 2 installed) runs this phase. It builds
+A Phase M host is the owner's Apple Silicon Mac, or an Apple Silicon Grok Build Cloud macOS VM
+([setup notes](#grok-build-cloud-macos-vm)). Rosetta 2 must be installed. It builds
 `aarch64-apple-darwin` natively and `x86_64-apple-darwin` for Rosetta-translated qualification,
 from the exact source SHA, and uploads ten assets to the draft: per target the CLI archive and its
 `.sha256`, the `zfb-css` addon and its `.sha256`, and `zfb-<version>-<triple>.qualification.json`.
@@ -1208,7 +1231,7 @@ For an abandoned release (draft created, never published) or an orphan found in 
 | Lockfile drift beyond version lines | stop, surface the diff |
 | A7 focused check fails | stop before committing; fix and restart |
 | Required CI not passed on the source SHA | fix on `main` → new source SHA → redo from A4/A8 |
-| Darwin inputs missing/rejected | Phase M (Cloud: hand off and stop) |
+| Darwin inputs missing/rejected | Phase M (Linux or Codex Cloud: hand off and stop) |
 | Preflight downgrade, no acknowledgement | stop; owner decision |
 | Preflight registry error | retry later; fail closed |
 | Draft targets a stale commit | delete and recreate; rebuild Darwin inputs |
