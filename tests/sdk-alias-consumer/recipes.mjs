@@ -6,7 +6,7 @@ const kinds = ["note", "tip", "info", "warning", "danger", "caution"];
 
 export async function writeRecipes(root, alias, consumer, parseFencedBlocks) {
   const files = new Map();
-  for (const recipe of ["admonitions", "enlargeable-images"]) {
+  for (const recipe of ["admonitions", "enlargeable-images", "page-transitions"]) {
     const blocks = async (locale) =>
       parseFencedBlocks(
         await readFile(join(root, "docs/src/content", locale, "recipes", recipe + ".mdx"), "utf8"),
@@ -54,6 +54,27 @@ export async function writeRecipes(root, alias, consumer, parseFencedBlocks) {
     "public/test.svg",
     '<svg xmlns="http://www.w3.org/2000/svg" width="640" height="320"><rect width="640" height="320" fill="teal"/></svg>',
   );
+  // Exercise the actual bilingual transition fences in an otherwise static shell.
+  await put("components/Navigation.tsx", example("apps/content/components/Navigation.tsx"));
+  await put("styles/global.css", example("apps/content/styles/global.css"));
+  for (const slug of ["first", "second"]) {
+    await put(
+      "pages/" + slug + ".tsx",
+      `import { Island } from "@takazudo/zfb";
+import { ClientRouter } from "@takazudo/zfb-runtime";
+import Navigation from "../components/Navigation";
+export default function Page() {
+  return <html lang="en">
+    <head><title>${slug}</title><ClientRouter fallback="swap" /></head>
+    <body>
+      <a class="brand" href="/first/"><img alt="Home" src="/test.svg" /></a>
+      <main tabindex={-1}><h1>${slug}</h1><a href="/second/">Next</a></main>
+      <Island persist="navigation"><Navigation /></Island>
+    </body>
+  </html>;
+}`,
+    );
+  }
   const directives = [...kinds, "details"].flatMap((kind) =>
     ["[Title]", ""].map((label) => ":::" + kind + label + "\n\n" + kind + " body\n\n:::"),
   );
@@ -130,5 +151,22 @@ export async function verifyRecipes(browser, origin, consumer) {
       await dialog.waitFor({ state: "hidden" });
     }
   }
+  assert.equal((await page.goto(origin + "/first/"))?.status(), 200);
+  await page.locator('[data-zfb-island="Navigation"][data-zfb-island-mounted]').waitFor({
+    state: "attached",
+  });
+  const logo = await page.locator(".brand img").elementHandle();
+  const outgoing = await page.locator("main").elementHandle();
+  await page.getByRole("link", { name: "Next" }).press("Enter");
+  await page.locator("main.arrive:focus").waitFor();
+  assert.equal(await page.title(), "second");
+  assert.equal(await page.locator("main h1").textContent(), "second");
+  assert(await outgoing.evaluate((el) => !el.isConnected));
+  assert.equal(new URL(page.url()).pathname, "/second/");
+  assert(await logo.evaluate((el) => el === document.querySelector(".brand img")));
+  assert.equal(
+    await page.locator("main").evaluate((el) => getComputedStyle(el).animationName),
+    "enter",
+  );
   assert.deepEqual(errors, []);
 }

@@ -1,6 +1,6 @@
 ---
 title: Recipes & examples
-description: Adopt a small implementation, or choose a finished zfb project from the comparison of twelve repositories.
+description: Adopt a small implementation, or choose a finished zfb project from the comparison of thirteen repositories.
 sidebar_position: 60
 category: Recipes
 ---
@@ -31,14 +31,15 @@ that write-up is the source.
 
 ## Adopt a small implementation
 
-Copy one pattern into a project you already have. These two pages are not standalone repositories.
+Copy one pattern into a project you already have. The page transition recipe also includes a standalone site for each pattern.
 
 - [Enlargeable Images](./enlargeable-images.mdx) — reproduce the old `imageEnlarge` built-in in userland using the `img` component override. Covers the server-rendered variant (shared layout JS, no island runtime or per-image bundle) and islands variant, plus the `no-enlarge` opt-out.
 - [Admonitions](./admonitions.mdx) — register `:::note`, `:::tip`, `:::info`, `:::warning`, `:::danger`, `:::caution`, and `:::details` using the `directives` feature with minimal component stubs and CSS hooks.
+- [Page transitions](./page-transitions.mdx) — keep a masthead steady, wait before showing loading feedback or change an image inside an open dialog.
 
 ## Choose from a finished project
 
-[Examples](./examples.mdx) compares twelve standalone repositories. Eleven have live demos. Try these three projects without cloud credentials.
+[Examples](./examples.mdx) compares thirteen standalone repositories. Twelve have live demos. Try these three projects without cloud credentials.
 
 - [zudo-react](./zudo-react.mdx) — follow a signal from a button click to a DOM update, then explore independent Islands.
 - [zudo-wind](./zudo-wind.mdx) — change a design token and inspect the generated CSS.

@@ -7,6 +7,8 @@ category: Concepts
 
 zfb pages are static HTML by default. **`<ClientRouter />`** opts them into SPA-style navigation: clicking a same-origin link fetches the next page in the background, swaps only the `<body>` (and the changed `<head>` nodes), and plays a View Transition animation — without a full browser reload.
 
+For a working example of keeping the header still, delaying a loading indicator or switching a dialog preview, follow the [page transitions recipe](../../recipes/page-transitions.mdx).
+
 ## Islands with and without ClientRouter
 
 ClientRouter is optional, and it is separate from both server routing and hydration. [Server routing](../pages-routes/routing.mdx) decides which page file produces the HTML for a URL. ClientRouter only changes how the browser moves between those HTML pages: it fetches the next page, swaps its content into the current document, and manages history and scroll. [Hydration](./islands.mdx) attaches island behavior to HTML that is already on screen, and it works on every page whether or not ClientRouter is mounted.

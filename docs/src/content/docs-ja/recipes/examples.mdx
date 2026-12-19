@@ -1,15 +1,13 @@
 ---
 title: サンプル
-description: 独立した zfb リポジトリ 12 件を比較します。11 件はデモを公開し、1 件はローカル専用です。
+description: 独立した zfb リポジトリ 13 件を比較します。12 件はデモを公開し、1 件はローカル専用です。
 sidebar_position: 5
 category: Recipes
 ---
 
-[レシピと実例](./index.mdx) の独立したリポジトリ 12 件を比較できます。11 件はデモを公開しています。Agent Conversations のみローカル専用です。各解説に対象のコミット、パッケージのバージョン、必要なツールを記載しています。
+[レシピと実例](./index.mdx) の独立したリポジトリ 13 件を比較できます。12 件はデモを公開しています。Agent Conversations のみローカル専用です。各解説に対象のコミット、パッケージのバージョン、必要なツールを記載しています。
 
-Cloudflare の 9 つのサンプルは **Cloudflare Workers** として `zudolab.dev` のサブドメインに
-デプロイされています。7 つはサーバーコードを持ち、残り 2 つは Worker スクリプトを
-まったく持たないアセットのみの Worker です。
+次の 2 つの表にある 10 件は、`zudolab.dev` 配下で **Cloudflare Workers** を使います。7 件はサーバーコードを実行し、3 件は静的ファイルを配信します。ページ遷移の実例は 1 つのリポジトリに 3 サイトを収録しています。
 
 <Note title="password-gate は意図的に 401 を返す">
 
@@ -40,15 +38,13 @@ Cloudflare の 9 つのサンプルは **Cloudflare Workers** として `zudolab
 
 ## 静的なサンプル
 
-以下の 2 つは、Worker スクリプトを持たずに `dist/` を **Workers Static Assets** として
-デプロイします。`wrangler.toml` には `[assets]` テーブルがあるだけで `main` キーは意図的に
-なく、`@takazudo/zfb-adapter-cloudflare` も依存に含まれていません。サーバーコードが
-まったく不要なサイトでは、この形をまねてください。
+以下の 3 件は `dist/` を **Workers Static Assets** として配信します。Worker スクリプトも `@takazudo/zfb-adapter-cloudflare` も不要です。
 
 | サンプル | レンダリング | バインディングとシークレット | スタイリング | リンク |
 | --- | --- | --- | --- | --- |
 | [Blog](/ja/docs/recipes/blog) | 純粋 SSG、アセットのみの Worker | なし | CSS を記述、zudo-wind はリセットのみ | [リポジトリ](https://github.com/Takazudo/zfb-example-blog) · [デモ](https://zfb-example-blog.zudolab.dev/) |
 | [Corporate Website](/ja/docs/recipes/corporate-website) | 純粋 SSG、アセットのみの Worker | なし | CSS Modules、zudo-wind は無効 | [リポジトリ](https://github.com/Takazudo/zfb-example-corporate-website) · [デモ](https://zfb-example-corporate-website.zudolab.dev/) |
+| [ページ遷移](./page-transitions.mdx) | 永続化した Island を使う 3 つの SSG サイト | なし | 独自 CSS | [リポジトリ](https://github.com/Takazudo/zfb-example-page-transition) · [実例集](https://zfb-example-page-transition.zudolab.dev/) |
 
 **操作と CSS を学ぶ教材**
 

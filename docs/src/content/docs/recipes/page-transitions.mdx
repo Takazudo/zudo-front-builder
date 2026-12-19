@@ -1,0 +1,134 @@
+---
+title: "Recipe: Page transitions"
+description: Keep the masthead still, explain a slow route or switch previews inside one addressable dialog.
+sidebar_position: 4
+category: Recipes
+---
+
+## Choose what changes
+
+A new article needs a document, a title and a scroll position. A new symbol in an open dialog only needs an image and a shareable URL. Decide which change the reader expects before choosing an animation.
+
+| When | Try it | Copy from |
+| --- | --- | --- |
+| The reader is following links through a guide | [Field notes](https://zfb-example-page-transition.zudolab.dev/) → Read the field notes | [Content](https://github.com/Takazudo/zfb-example-page-transition/tree/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content) |
+| A document sometimes takes long enough to leave the reader wondering | [Trail journal](https://zfb-example-page-transition-overlay.zudolab.dev/) → Simulate 1.5 s delay | [Overlay](https://github.com/Takazudo/zfb-example-page-transition/tree/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/overlay) |
+| The reader is comparing symbols in place | [Sun](https://zfb-example-page-transition-dialog.zudolab.dev/#sun) → Peak | [Dialog](https://github.com/Takazudo/zfb-example-page-transition/tree/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/dialog) |
+
+## Run one site
+
+Use Node.js 26.15.0 and pnpm 12.26.0. These examples pin both `@takazudo/zfb` and `@takazudo/zfb-runtime` to **10.0.0**. The JSX runtime comes from `@takazudo/zfb/zudo-react`. Replace `content` with `overlay` or `dialog` to change sites.
+
+```sh
+git clone https://github.com/Takazudo/zfb-example-page-transition.git
+cd zfb-example-page-transition
+git checkout --detach 650b47ab144c407f895abcb6340dee2d0c6987fd
+pnpm install --frozen-lockfile
+pnpm --dir apps/content check
+pnpm --dir apps/content build
+pnpm --dir apps/content preview
+```
+
+Open the printed URL. Copy one directory's `pages/`, `components/`, `styles/`, `public/`, `package.json`, `tsconfig.json` and `zfb.config.json`. In an independent project, run `pnpm install` to create its lockfile. No Cloudflare credentials are needed to run the examples.
+
+## Keep the masthead in place
+
+Start with [Shell.tsx](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content/components/Shell.tsx). Put `<ClientRouter fallback="swap" />` from `@takazudo/zfb-runtime` in the head of **every** route. Give the main element `tabindex={-1}` and put `<Island persist="navigation"><Navigation /></Island>` beside it. Import `Island` from `@takazudo/zfb` and `Navigation` from `./Navigation`. Keep the Island key and props identical.
+
+The component expects a persistent image matching `.brand img`. Adapt the selector to your layout before activation. For a text-only masthead, remove the two lines that resolve the image and give the dialog its own asset base in `preview.ts`.
+
+The following client component takes over just the DOM swap. The type guard exposes the incoming document and the current View Transition. Skipping its snapshots prevents the outgoing title from showing through. The entering pane starts partly visible so even its first frame has text.
+
+```tsx title="apps/content/components/Navigation.tsx"
+"use client";
+import { getScope } from "@takazudo/zfb/zudo-react";
+import { isTransitionBeforeSwapEvent } from "@takazudo/zfb-runtime";
+
+export default function Navigation() {
+  getScope().onActivate(() => {
+    const lifetime = new AbortController();
+    const { signal } = lifetime;
+    // Resolve before history changes the document base. Never detach this image.
+    const mark = document.querySelector<HTMLImageElement>(".brand img")!;
+    if (mark.getAttribute("src") !== mark.src) mark.src = mark.src;
+    document.addEventListener(
+      "zfb:before-swap",
+      (event) => {
+        if (!isTransitionBeforeSwapEvent(event)) return;
+        event.viewTransition.skipTransition();
+        const incoming = event.newDocument.querySelector("main");
+        if (!incoming) return; // Let ZFB handle an unfamiliar shell.
+        // This site has identical assets and chrome on every route.
+        event.swap = () => {
+          document.title = event.newDocument.title;
+          if (typeof document.startViewTransition === "function")
+            incoming.classList.add("arrive");
+          document.querySelector("main")!.replaceWith(incoming);
+        };
+      },
+      { signal },
+    );
+    document.addEventListener(
+      "zfb:after-swap",
+      () => {
+        const target =
+          document.getElementById(location.hash.slice(1)) ??
+          document.querySelector("main")!;
+        target.focus({ preventScroll: true });
+      },
+      { signal },
+    );
+    return () => lifetime.abort();
+  });
+  return <span hidden></span>;
+}
+```
+
+```css title="apps/content/styles/global.css"
+@keyframes enter {
+  from {
+    opacity: 0.2;
+    transform: translateY(-0.75rem);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrive {
+    animation: enter 300ms ease-out;
+  }
+}
+```
+
+This small swap assumes the same head assets, language, header and scripts everywhere. It updates only the title and main. If a page needs different metadata or assets, keep the default swap or explicitly reconcile those differences. A plain link works with JavaScript disabled. The router's swap fallback is instantaneous here because the component adds the animation class only when the native API exists.
+
+## Keep feedback until the new page is present
+
+Copy [feedback.ts](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/overlay/components/feedback.ts), the status markup and activation in `apps/overlay/components/Navigation.tsx`, and both files under `apps/overlay/styles/`.
+
+1. Start a 120 ms timer at `zfb:before-preparation`. Use `isTransitionBeforePreparationEvent` to read the request's `AbortSignal`. A fast swap cancels the timer before the reader sees anything.
+2. Keep the scrim through `zfb:before-swap`. Clearing it at the end of preparation can expose the old page for one frame. Clear it at `zfb:after-swap`, on cancellation or when leaving the page. An old timer must never clear feedback for a later request.
+3. Remove the example's `data-slow` link and its loader wrapper when adapting the code. That one link delays the default loader. A failed GET can still fall back to a document load.
+
+## Keep the dialog open
+
+Copy [preview.ts](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/dialog/components/preview.ts), `Gallery.tsx`, the dialog in `Navigation.tsx`, the stage styles and the SVGs beside `mark.svg`. Keep the tile ids, choice names and asset paths in sync.
+
+- Open with `navigate` to a same-page fragment. This also cancels a pending request for `/guide/`. Switch with `syncHistoryEntry` and `replace: true`. That helper writes history without rendering, so restore the selection after writing and on traversal. See [Client-Side Routing & View Transitions](../build-with-zfb/components-interactivity/client-side-routing.mdx) for the API contract.
+- Clear the previous image immediately. Set `aria-busy` on the stage, show delayed progress there and let only the current request append a decoded image. On failure, offer Retry inside the same dialog.
+- From the grid, Back or Escape restores focus to the opener. Forward reopens the last choice. Escape on a direct link removes its fragment. Without JavaScript, the fragment reveals a server-rendered section.
+
+## Verify the result
+
+Stop preview and run these commands at the repository root. The first verification packs each starter into a fresh directory and tests a nested base. The [browser suite](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/tests/transitions.spec.mjs) records frames in `test-results/`.
+
+```sh
+pnpm exec playwright install --with-deps chromium webkit
+pnpm check
+pnpm build
+pnpm verify
+pnpm test
+```
+
+- Hold the response and follow a different link. Only the latest choice should appear. Test Back, Forward, reload, same-page fragments and Enter from the foot of a long page. Focus should follow the new reading position without overriding scroll restoration.
+- If the wordmark survives but the mark flashes, check the actual image node, its resolved URL and its request count. Resolve the asset before the base changes and leave its subtree connected.
+- Test reduced motion and forced colors. Keep a textual status, hide a decorative ring from assistive technology and cut a geometric gap so the spin remains visible when colors are replaced.
+- Leave modified clicks, downloads, other targets and external links to the browser. Add `data-zfb-reload` to forms that need native submission.

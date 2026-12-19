@@ -1,15 +1,13 @@
 ---
 title: Examples
-description: Compare twelve standalone zfb repositories, including eleven live demos and one local project.
+description: Compare thirteen standalone zfb repositories, including twelve projects with live demos and one local project.
 sidebar_position: 5
 category: Recipes
 ---
 
-Choose from twelve standalone repositories in [Recipes & examples](./index.mdx). Eleven have live demos. Agent Conversations runs locally only. Each write-up links to the source revision and lists its package versions and tools.
+Choose from thirteen standalone repositories in [Recipes & examples](./index.mdx). Twelve have live demos. Agent Conversations runs locally only. Each write-up links to the source revision and lists its package versions and tools.
 
-The nine Cloudflare recipes below run on **Cloudflare Workers** under `zudolab.dev`.
-Seven ship server code; two are assets-only Workers that serve a static build
-and run no Worker script at all.
+Ten projects in the two tables below use **Cloudflare Workers** on `zudolab.dev`. Seven run server code. Three serve static builds, with three separate sites in the page transition collection.
 
 <Note title="password-gate answers 401 by design">
 
@@ -41,15 +39,13 @@ static build.
 
 ## Static examples
 
-These two deploy the `dist/` directory as **Workers Static Assets** with no
-Worker script: `wrangler.toml` carries an `[assets]` table and deliberately no
-`main` key, and `@takazudo/zfb-adapter-cloudflare` is not a dependency. They are
-the shape to copy when a site needs no server code at all.
+These three projects serve `dist/` as **Workers Static Assets**. They need neither a Worker script nor `@takazudo/zfb-adapter-cloudflare`.
 
 | Example | Rendering | Bindings and secrets | Styling | Links |
 | --- | --- | --- | --- | --- |
 | [Blog](./blog.mdx) | Pure SSG, assets-only Worker | none | Authored CSS; zudo-wind reset only | [repo](https://github.com/Takazudo/zfb-example-blog) · [demo](https://zfb-example-blog.zudolab.dev/) |
 | [Corporate Website](./corporate-website.mdx) | Pure SSG, assets-only Worker | none | CSS Modules; zudo-wind disabled | [repo](https://github.com/Takazudo/zfb-example-corporate-website) · [demo](https://zfb-example-corporate-website.zudolab.dev/) |
+| [Page transitions](./page-transitions.mdx) | Three SSG sites with a persistent Island | none | Authored CSS | [repo](https://github.com/Takazudo/zfb-example-page-transition) · [collection](https://zfb-example-page-transition.zudolab.dev/) |
 
 **Interactive and CSS lessons**
 

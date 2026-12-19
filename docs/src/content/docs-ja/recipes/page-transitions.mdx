@@ -1,0 +1,134 @@
+---
+title: "レシピ: ページ遷移"
+description: ヘッダーを動かさずに本文を切り替える方法、読み込みが遅いときの表示、URL で開けるダイアログの作り方を紹介します。
+sidebar_position: 4
+category: Recipes
+---
+
+## どこを切り替えるか
+
+別の記事を開くときは、文書とタイトルを更新し、読む位置も移します。一方、ダイアログ内で記号を見比べるときは、画像と共有用の URL を更新すれば十分です。アニメーションを選ぶ前に、操作に応じて何を変えるかを決めます。
+
+| 目的 | 試す操作 | コピー元 |
+| --- | --- | --- |
+| ガイドを次々に読み進める | [Field notes](https://zfb-example-page-transition.zudolab.dev/) で Read the field notes を選ぶ | [本文](https://github.com/Takazudo/zfb-example-page-transition/tree/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content) |
+| 文書の取得に時間がかかるときだけ知らせる | [Trail journal](https://zfb-example-page-transition-overlay.zudolab.dev/) で Simulate 1.5 s delay を選ぶ | [オーバーレイ](https://github.com/Takazudo/zfb-example-page-transition/tree/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/overlay) |
+| 同じ場所で記号を見比べる | [Sun](https://zfb-example-page-transition-dialog.zudolab.dev/#sun) を開いて Peak に切り替える | [ダイアログ](https://github.com/Takazudo/zfb-example-page-transition/tree/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/dialog) |
+
+## 1 サイトを動かす
+
+Node.js 26.15.0 と pnpm 12.26.0 を使います。各実例では `@takazudo/zfb` と `@takazudo/zfb-runtime` をともに **10.0.0** に固定しています。JSX ランタイムは `@takazudo/zfb/zudo-react` です。別のサイトを試すには、`content` を `overlay` または `dialog` に置き換えます。
+
+```sh
+git clone https://github.com/Takazudo/zfb-example-page-transition.git
+cd zfb-example-page-transition
+git checkout --detach 650b47ab144c407f895abcb6340dee2d0c6987fd
+pnpm install --frozen-lockfile
+pnpm --dir apps/content check
+pnpm --dir apps/content build
+pnpm --dir apps/content preview
+```
+
+表示された URL を開きます。移植するときは、選んだディレクトリの `pages/`、`components/`、`styles/`、`public/`、`package.json`、`tsconfig.json`、`zfb.config.json` をコピーします。独立したプロジェクトでは `pnpm install` で lockfile を作成します。ローカルで動かすのに Cloudflare の認証情報は不要です。
+
+## ヘッダーを動かさない
+
+[Shell.tsx](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/content/components/Shell.tsx) を開きます。**すべてのルート**の head に、`@takazudo/zfb-runtime` の `<ClientRouter fallback="swap" />` を置きます。main 要素に `tabindex={-1}` を指定し、その隣に `<Island persist="navigation"><Navigation /></Island>` を置きます。`Island` は `@takazudo/zfb` から、`Navigation` は `./Navigation` から読み込みます。Island のキーと props は全ページでそろえます。
+
+このコンポーネントでは、ページを移動しても残す画像を `.brand img` で指定しています。初期化の前に、自分のサイトに合わせてセレクターを書き換えてください。文字だけのヘッダーなら画像の URL を解決する 2 行を削除し、ダイアログ用のアセットの基準 URL を `preview.ts` で別途指定します。
+
+次のクライアントコンポーネントは DOM の入れ替えだけを担当します。型ガードを通すと、遷移先の文書と実行中の View Transition を参照できます。スナップショットのアニメーションを止めると、前の見出しが透けません。新しい本文は最初のフレームから文字が見えるように、不透明度を 20% から上げます。
+
+```tsx title="apps/content/components/Navigation.tsx"
+"use client";
+import { getScope } from "@takazudo/zfb/zudo-react";
+import { isTransitionBeforeSwapEvent } from "@takazudo/zfb-runtime";
+
+export default function Navigation() {
+  getScope().onActivate(() => {
+    const lifetime = new AbortController();
+    const { signal } = lifetime;
+    // Resolve before history changes the document base. Never detach this image.
+    const mark = document.querySelector<HTMLImageElement>(".brand img")!;
+    if (mark.getAttribute("src") !== mark.src) mark.src = mark.src;
+    document.addEventListener(
+      "zfb:before-swap",
+      (event) => {
+        if (!isTransitionBeforeSwapEvent(event)) return;
+        event.viewTransition.skipTransition();
+        const incoming = event.newDocument.querySelector("main");
+        if (!incoming) return; // Let ZFB handle an unfamiliar shell.
+        // This site has identical assets and chrome on every route.
+        event.swap = () => {
+          document.title = event.newDocument.title;
+          if (typeof document.startViewTransition === "function")
+            incoming.classList.add("arrive");
+          document.querySelector("main")!.replaceWith(incoming);
+        };
+      },
+      { signal },
+    );
+    document.addEventListener(
+      "zfb:after-swap",
+      () => {
+        const target =
+          document.getElementById(location.hash.slice(1)) ??
+          document.querySelector("main")!;
+        target.focus({ preventScroll: true });
+      },
+      { signal },
+    );
+    return () => lifetime.abort();
+  });
+  return <span hidden></span>;
+}
+```
+
+```css title="apps/content/styles/global.css"
+@keyframes enter {
+  from {
+    opacity: 0.2;
+    transform: translateY(-0.75rem);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .arrive {
+    animation: enter 300ms ease-out;
+  }
+}
+```
+
+この実装は head のアセット、言語、ヘッダー、スクリプトがどのページでも同じことを前提に、タイトルと main だけを更新します。ページごとにメタデータやアセットが異なる場合は、標準の swap を使うか、差分も明示的に反映してください。JavaScript が無効でも通常のリンクをたどれます。ネイティブ API がある場合だけアニメーション用のクラスを付けるため、fallback ではすぐに切り替わります。
+
+## 新しい本文が表示されるまで待機表示を保つ
+
+[feedback.ts](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/overlay/components/feedback.ts)、`apps/overlay/components/Navigation.tsx` のステータス表示と初期化処理、`apps/overlay/styles/` の 2 ファイルを使います。
+
+1. `zfb:before-preparation` で 120 ms のタイマーを開始します。`isTransitionBeforePreparationEvent` で型を絞り、リクエストの `AbortSignal` を取得します。すぐに切り替われば、表示する前にタイマーを止めます。
+2. `zfb:before-swap` の時点では暗い幕を残します。準備が終わった時点で消すと、前のページが 1 フレーム見えることがあります。`zfb:after-swap`、キャンセル、ページを離れるタイミングで解除します。古いタイマーが次のリクエストの表示を消さないようにします。
+3. 移植時には `data-slow` 付きのリンクと、そのリンク専用の loader ラッパーを外します。このリンクだけが標準の loader の開始を遅らせます。GET が失敗したときはブラウザによる文書の読み込みに戻れます。
+
+## ダイアログを開いたままにする
+
+[preview.ts](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/apps/dialog/components/preview.ts)、`Gallery.tsx`、`Navigation.tsx` 内のダイアログ、プレビュー領域のスタイル、`mark.svg` と同じ場所にある SVG を使います。タイルの ID、選択肢の名前、アセットのパスを対応させてください。
+
+- 開くときは `navigate` で同一ページ内のフラグメントに移動します。これで処理中の `/guide/` への遷移も中止できます。切り替えには `syncHistoryEntry` と `replace: true` を使います。この関数は履歴を更新するだけなので、書き込み直後と履歴をたどったときに表示を復元します。API の詳細は[クライアントサイドルーティングと View Transitions](../build-with-zfb/components-interactivity/client-side-routing.mdx)を参照してください。
+- 前の画像はすぐに消します。プレビュー領域に `aria-busy` を設定し、時間がかかるときだけその領域に待機表示を出します。デコード済みの画像を挿入できるのは最新のリクエストだけです。失敗したら同じダイアログ内に Retry を表示します。
+- 一覧から開いた場合は、戻る操作または Escape で元のタイルにフォーカスを戻します。進む操作で最後の選択を復元します。直リンクから開いた場合は Escape でフラグメントを取り除きます。JavaScript が無効なら、フラグメントに対応するサーバー描画済みのセクションが開きます。
+
+## 動作を確かめる
+
+プレビューを停止し、リポジトリのルートで次のコマンドを実行します。`pnpm verify` は各サイトをパッケージ化し、新しいディレクトリに展開してサブパスでの動作を確かめます。[ブラウザテスト](https://github.com/Takazudo/zfb-example-page-transition/blob/650b47ab144c407f895abcb6340dee2d0c6987fd/tests/transitions.spec.mjs) は `test-results/` にフレームを保存します。
+
+```sh
+pnpm exec playwright install --with-deps chromium webkit
+pnpm check
+pnpm build
+pnpm verify
+pnpm test
+```
+
+- 応答を保留して別のリンクを選び、最後の選択だけが反映されるか確認します。戻る、進む、再読み込み、同一ページ内のリンク、長いページの末尾からの Enter を試します。フォーカスの移動がスクロール位置の復元を妨げていないか確認してください。
+- ロゴの文字だけが残り、マークが一瞬消える場合は、画像ノード自体、解決後の URL、リクエスト数を確認します。基準 URL が変わる前にアセットの URL を確定し、ロゴの部分木を DOM から切り離さないようにします。
+- 動きを減らす設定と強制カラーを試します。状況はテキストでも伝え、装飾用のリングは支援技術から隠します。色が置き換わっても回転が分かるように、リングの一部を形状で切り抜きます。
+- 修飾キー付きのクリック、ダウンロード、別タブ、外部リンクはブラウザに任せます。通常の送信が必要なフォームには `data-zfb-reload` を付けます。
