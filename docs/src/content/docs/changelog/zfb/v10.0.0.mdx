@@ -1,0 +1,27 @@
+---
+title: v10.0.0
+sidebar_position: 196
+---
+
+# v10.0.0
+
+Released: 2026-12-19
+
+## Breaking Changes
+
+- `zfb build` writes static output under decoded UTF-8 paths. Route URLs, `route_key` and generated links keep the canonical percent-encoded form, but each URL segment is decoded once for its on-disk name: `pages/café.tsx` writes `dist/café/index.html`. Rebuild, remove stale percent-encoded directories from existing deploy targets, and drop host rules that rewrote requests to the encoded names. See [Deploy & Embed](../../build-with-zfb/deployment/index.mdx) (8f0862db3)
+
+## Features
+
+- `zfb dev` caps glibc malloc arenas on Linux unless `MALLOC_ARENA_MAX` is set (e54312cdd)
+
+## Bug Fixes
+
+- A `public/` file at exactly a page's output path is skipped with a warning and the page wins; only a differently spelled public file that folds to a route's output fails the build (11f3aa31f)
+- Static page filenames containing `?` are rejected (8f791d4dc)
+- Static page filenames with a leading `:` or any `*` are rejected as route syntax (6034d6326)
+
+## Other Changes
+
+- Deployment docs describe decoded output paths and the 9.x migration (3979cb55d)
+- CLI docs document the `zfb dev` malloc arena cap and the `MALLOC_ARENA_MAX` override (64fe04837)
