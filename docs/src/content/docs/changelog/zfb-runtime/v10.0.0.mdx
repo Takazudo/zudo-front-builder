@@ -1,0 +1,18 @@
+---
+title: v10.0.0
+sidebar_position: 82
+---
+
+# v10.0.0
+
+Released: 2026-12-19
+
+## Features
+
+- A single-segment route regex constraint is tested against the decoded param value (18b2ab0ce)
+
+## Bug Fixes
+
+- Route constraints that can match `/` keep Hono path matching across segments (20b691ba4)
+- Wildcard segments mixed with reserved or non-ASCII text are canonically encoded in page route patterns (b2b26866e)
+- Static route segments match the canonical percent-encoded spelling (a90ab8c3a)
