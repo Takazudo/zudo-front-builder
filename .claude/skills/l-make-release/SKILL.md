@@ -33,9 +33,11 @@ rebaseline the island-size decision. Artifact, packing, and digest checks stay m
   (`run_in_background: true`, or `/watch-ci` for the bump commit); never end the turn waiting.
 - Heavy local commands go through `$HOME/.claude/scripts/heavy-guard.sh` when present (see
   `RELEASING.md` "Heavy local commands").
-- **Phase M is Mac-only.** If this session runs on the owner's Mac, you may run
-  `scripts/build-darwin-local.sh` as written there. On any other host, print the paste-ready Mac
-  prompt from `RELEASING.md` and stop. Never fabricate or copy Darwin receipts.
+- **Phase M is Mac-only.** If this session runs on the owner's Mac, or on an Apple Silicon Grok
+  Build Cloud macOS VM, you may run `scripts/build-darwin-local.sh` as written in `RELEASING.md`.
+  On any other host, print the paste-ready Mac prompt from `RELEASING.md` and stop. Never
+  fabricate or copy Darwin receipts. Fresh Grok Build Cloud macOS VM prerequisites and permission
+  limits are in `RELEASING.md` "Grok Build Cloud macOS VM".
 - On a provenance-downgrade preflight result, stop and report; never edit the Release body to add
   `<!-- zfb-release: allow-provenance-downgrade -->`, and never create or edit
   `release/provenance-policy.json` — both are owner-only. Every local-Darwin release is a
@@ -49,15 +51,15 @@ rebaseline the island-size decision. Artifact, packing, and digest checks stay m
   `release.yml` runs by their exact name `Release v<version>[ (finalize only)][ (dry run)]`; the
   delivery verifier requires the `Pack npm tarballs` and `Upload MD/WASM digest asset` jobs.
 - **A12 has two routes with the same gate (`publish-draft` + clear/owner-acknowledged A11).** On
-  the owner's Mac with tag rights, use the local PATCH. In a Cloud session that cannot push tags
+  a Phase M host with tag rights, use the local PATCH. In a Cloud session that cannot push tags
   (or whose `gh` is unauthenticated), use the Actions route: dispatch `release-coordinator.yml`
   from `main` with the frozen `version` + `sha`, first with `dry_run=true`. Use the GitHub MCP
   server's workflow dispatch if `gh` is unavailable, and read the run back. Never push a tag from
   another checkout, add a PAT or bypass protection to get around a refusal. A `TAG_CREATE_FAILED`
   is reported with its recorded diagnostics, not explained. Re-sending identical inputs resumes.
   The coordinator never re-runs a failed release; follow Step 0. Moving tag creation to Actions is
-  not the whole release in the Cloud: Phase M, the downgrade decision and Homebrew stay with the
-  owner and the Mac.
+  not the whole release in a Linux or Codex Cloud session: Phase M needs a Phase M host, and the
+  downgrade decision stays with the owner. Homebrew stays with a session that can push the tap.
 - A coordinated (`workflow_dispatch`) `release.yml` run has no `workflow_run` installer smoke: its
   `installer-smoke-dispatch` job starts or reuses one and prints the run ID in its summary. Use that
   ID. Only if that job failed or was skipped, dispatch `node-free-smoke.yml` at the tag once
