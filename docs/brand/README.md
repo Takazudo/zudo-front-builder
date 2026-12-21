@@ -15,14 +15,16 @@ it to `create-zfb` templates, examples or generated downstream projects.
 
 | Variant | Seam | Use |
 | --- | --- | --- |
-| Standard | 8/512 units | Hero (`img/logo.svg`), README lockups, social card, large standalone marks |
-| Compact | 32/512 units, head tips at y=220 and y=302 instead of 238 and 284 | Header icon and favicons (16–32 px) |
+| Standard | 8/512 units | Hero (`img/logo.svg`), README lockups, social card, favicons, large standalone marks |
+| Compact | 32/512 units, head tips at y=220 and y=302 instead of 238 and 284 | Header icon (16–32 px) |
 
-The standard seam disappears at header and favicon sizes. The compact variant
+The standard seam disappears at header sizes. The compact variant
 widens it to 1 px at 16 px and pulls back the two inward-facing head tips, so
 the receiving piece stays one connected shape. The outer square (radius 48),
 neck positions, tail direction and tail count are the same in both. All
 numbers live in [`source/c01-geometry.json`](source/c01-geometry.json).
+
+The approved favicon uses the standard mark so it matches the social card.
 
 ## Files
 
@@ -37,9 +39,9 @@ All paths are under `docs/public/`.
 | `img/brand/zfb-symbol-white.svg` | Standard | Fixed `#ffffff` |
 | `img/brand/zfb-lockup.svg` | Standard | Black mark and outlined `zfb`, transparent; README light mode |
 | `img/brand/zfb-lockup-white.svg` | Standard | White mark and outlined `zfb`, transparent; README dark mode |
-| `img/ogp.png` | Standard | 1200 × 630 social card, opaque white |
-| `favicon.svg` | Compact | `#111111`, or `#ffffff` under `prefers-color-scheme: dark` |
-| `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png` | Compact | Black mark on a white backing (ICO frames 16/32/48) |
+| `img/social-card.png` | Standard | 1200 × 630 opaque social card (`og:image`, `twitter:image`) |
+| `favicon.svg` | Standard | `#111111`, or `#ffffff` under `prefers-color-scheme: dark` |
+| `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png` | Standard | Black mark on a white backing (ICO frames 16/32/48) |
 | `fonts/jost-600.woff2`, `fonts/OFL.txt` | — | Brand font and its license |
 
 Colors: monochrome `#000000` / `#ffffff`. The favicon SVG uses `#111111` on
@@ -49,31 +51,59 @@ add a background or a painted seam to a mask SVG.
 Live site text is never outlined. Only the README lockups and the social card
 contain outlined lettering.
 
+## Social card
+
+[`source/social-card.svg`](source/social-card.svg) owns the approved 06-scaffold-truss
+composition. It contains editable vector paths, including the centered white
+standard C01 symbol and the outlined lowercase `zudo-front-builder` wordmark.
+It is self-contained and renders without fonts or external assets.
+
+The background is charcoal `#191b1d`. The decorative scaffold uses pale
+`#dfd3c3`, warm `#cfb0a4` and muted `#6d615c` connectors. Both site locales
+share the same PNG.
+
 ## Rebuilding
 
 Normal docs builds use the committed files and need none of these tools.
 
 `source/build-c01-svg.py` (Python standard library) rewrites the five symbol
-SVGs and `favicon.svg` from `c01-geometry.json`:
+SVGs from `c01-geometry.json`. It does not rewrite `favicon.svg`.
 
 ```sh
 python3 docs/brand/source/build-c01-svg.py
 ```
 
-`source/build-c01-brand-assets.py` rewrites the lockups, the editable social
-composition (`source/ogp.svg`) and `img/ogp.png`. Labels and spacing come from
+`source/build-c01-brand-assets.py` rewrites the lockups. Labels and spacing come from
 `source/brand-layout.json`. It needs fontTools and Pillow, plus Inkscape for
 PNG export. WOFF2 decoding uses Python Brotli or, failing that, Node's
 built-in zlib.
 
 ```sh
-python3 docs/brand/source/build-c01-brand-assets.py                  # SVGs and img/ogp.png
+python3 docs/brand/source/build-c01-brand-assets.py                  # lockup SVGs
 python3 docs/brand/source/build-c01-brand-assets.py --svg-only       # no Inkscape
 python3 docs/brand/source/build-c01-brand-assets.py --preview-dir /tmp/zfb-brand  # plus review PNGs
 ```
 
-Both scripts reproduce the committed files byte for byte. The raster favicons
-have no generator here: re-export them from `favicon.svg`'s compact paths in
+### Social-card PNG
+
+Install the optional rendering tools into a temporary directory:
+
+```sh
+zfb_social_tools="$(mktemp -d)"
+npm install --prefix "$zfb_social_tools" --no-save --package-lock=false \
+  @resvg/resvg-js@2.6.2 sharp@0.35.6
+NODE_PATH="$zfb_social_tools/node_modules" node docs/brand/source/render-social-card.cjs
+git diff --exit-code -- docs/public/img/social-card.png
+```
+
+The renderer reads the SVG, rasterizes it at 3600 px wide with resvg, then
+uses sharp to remove the alpha channel, resize to 1200 px wide and encode
+the opaque PNG at compression level 9. Rendering writes only
+`docs/public/img/social-card.png`. Regenerating the approved SVG should
+match the committed PNG byte for byte.
+
+Both Python scripts reproduce their committed outputs byte for byte. The raster favicons
+have no generator here: re-export them from `favicon.svg`'s standard paths in
 black on white at 16, 32 and 48 px, and pack the three PNGs into
 `favicon.ico`.
 

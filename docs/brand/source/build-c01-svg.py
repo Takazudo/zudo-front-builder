@@ -1,10 +1,11 @@
-"""Build the C01 symbol and favicon SVGs from the editable numeric geometry.
+"""Build the C01 symbol SVGs from the editable numeric geometry.
 
 Python stdlib only. Run from any directory:
 
     python3 docs/brand/source/build-c01-svg.py
 
 Outputs are written into docs/public/ (see docs/brand/README.md).
+`favicon.svg` is the approved social-card mark and is not rewritten here.
 """
 from pathlib import Path
 import json
@@ -72,7 +73,6 @@ def main():
         brand / 'zfb-symbol-small.svg': svg(G['smallSeamWidth'], points=small_points),
         brand / 'zfb-symbol-black.svg': svg(G['standardSeamWidth'], (colors['black'],) * 2),
         brand / 'zfb-symbol-white.svg': svg(G['standardSeamWidth'], (colors['white'],) * 2),
-        PUBLIC / 'favicon.svg': svg(G['smallSeamWidth'], adaptive=True, points=small_points),
     }
     for path, text in outputs.items():
         path.write_text(text)
