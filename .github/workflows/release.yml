@@ -553,7 +553,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           cache: "pnpm"
 
       # Install node_modules before cargo build so that build.rs can read
@@ -830,7 +830,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           cache: "pnpm"
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
@@ -1000,7 +1000,7 @@ jobs:
       # zlib.crc32 (zip verification) needs a current Node; nothing is installed.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           package-manager-cache: false
 
       - name: Download this run's hosted archives
@@ -1087,7 +1087,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           package-manager-cache: false
 
       - name: Download hosted CLI identity and its bytes
@@ -1219,7 +1219,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           # Automatic packageManager cache stays off. v5 cached it by default and
           # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
@@ -1385,7 +1385,7 @@ jobs:
       # npm 12.2.1. No cache: nothing is installed here.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           # Automatic packageManager cache stays off. v5 cached it by default and
           # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
@@ -1643,7 +1643,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           # Automatic packageManager cache stays off. v5 cached it by default and
           # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
@@ -1709,7 +1709,7 @@ jobs:
       # No registry-url (see the publish job): OIDC only, no token slot.
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           # Automatic packageManager cache stays off. v5 cached it by default and
           # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
@@ -1824,7 +1824,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           # Automatic packageManager cache stays off. v5 cached it by default and
           # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
@@ -1905,7 +1905,7 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 26.13.1
+          node-version: 26.15.1
           package-manager-cache: false
 
       - name: Reuse or dispatch the released-installer smoke

@@ -53,7 +53,7 @@ trap finish EXIT
 check snapshot "$out/source-files.json"
 test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
 test "$(git -C "$tooling/.." rev-parse HEAD)" = "$WORKFLOW_SHA"
-node -e 'if (process.version !== "v26.13.1") throw Error("build/packing requires Node 26.13.1")'
+node -e 'if (process.version !== "v26.15.1") throw Error("build/packing requires Node 26.15.1")'
 test "$(pnpm --version)" = 12.26.0
 node --input-type=module - "$out" "$tooling" <<'JS'
 import fs from 'node:fs';
