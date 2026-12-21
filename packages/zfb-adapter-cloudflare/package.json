@@ -83,12 +83,12 @@
     "@cloudflare/build-output-utils": "1.0.2",
     "@cloudflare/config": "1.1.1",
     "@cloudflare/vite-plugin": "2.0.3",
-    "ignore": "7.0.5",
+    "ignore": "7.0.18",
     "vite": "8.4.2"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "7.0.2",
+    "typescript": "7.1.2",
     "typescript-5.9": "npm:typescript@5.9.3",
     "typescript-6.0": "npm:typescript@6.0.3",
     "vite-plus": "catalog:"

@@ -99,7 +99,7 @@ promotion. Setup notes for that host:
 - **Fresh VM prerequisites** (worth baking into the cloud macOS environment setup or snapshot):
   Rosetta 2 is not preinstalled; install it with
   `softwareupdate --install-rosetta --agree-to-license` for the `x86_64-apple-darwin` Rosetta
-  qualification. Default Node may be 24.x while this repo requires Node `>=26.13.1`. Enable
+  qualification. Default Node may be 24.x while this repo requires Node `>=26.15.1`. Enable
   `corepack` for `pnpm` (`packageManager` in `package.json`), and provide a darwin-x64 Node
   `>=24` binary for `ZFB_X64_NODE`.
 - **Permissions.** Without the `main` ruleset admin bypass (for example `cursor[bot]`), the

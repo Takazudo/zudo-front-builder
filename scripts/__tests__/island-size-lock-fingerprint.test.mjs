@@ -53,14 +53,14 @@ const PLATFORM_IMPORTERS = [
   "packages/zfb-linux-x64-gnu",
   "packages/zfb-win32-x64-msvc",
 ];
-// The packages' importers resolve vite-plus against typescript@7.0.2 and the
+// The packages' importers resolve vite-plus against typescript@7.1.2 and the
 // excluded root importer against typescript@6.0.3, so each peer variant has
 // snapshots only one side reaches. The suffixes follow the current lock
-// (esbuild 0.28.2, tsx 4.23.15, vite-plus-core peer closure, yaml@2.9.0).
+// (esbuild 0.28.2, tsx 4.23.16, vite-plus-core 8.4.4001 peer closure, yaml@2.9.0).
 const PACKAGE_MOCKER =
-  "@vitest/mocker@5.0.1(@voidzero-dev/vite-plus-core@1.0.0(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.15)(typescript@7.0.2)(yaml@2.9.0))";
+  "@vitest/mocker@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.16)(typescript@7.1.2)(yaml@2.9.0))";
 const ROOT_VITE_PLUS =
-  "vite-plus@1.0.0(@types/node@22.19.17)(@vitest/browser-preview@5.0.1)(@vitest/ui@5.0.1)(@voidzero-dev/vite-plus-core@1.0.0(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.15)(typescript@6.0.3)(yaml@2.9.0))(esbuild@0.28.2)(happy-dom@15.11.7)(tsx@4.23.15)(typescript@6.0.3)(vitest@5.0.1)(yaml@2.9.0)";
+  "vite-plus@1.11.1(@types/node@22.19.17)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.16)(typescript@6.0.3)(yaml@2.9.0))(esbuild@0.28.2)(happy-dom@15.11.7)(playwright@1.61.0)(tsx@4.23.16)(typescript@6.0.3)(vitest@5.1.2)(yaml@2.9.0)";
 const tempRoots = [];
 
 afterEach(() => {
@@ -278,11 +278,11 @@ describe("sensitivity: every included input moves the fingerprint", () => {
     );
   });
 
-  it("typescript@7.0.2 to another version", () => {
+  it("typescript@7.1.2 to another version", () => {
     expectSensitive(
       realLock,
       mutate(realLock, (_environment, project) =>
-        renameVersion(project, "typescript", "7.0.2", "7.0.3"),
+        renameVersion(project, "typescript", "7.1.2", "7.1.3"),
       ),
       realHash,
     );
@@ -651,7 +651,7 @@ describe("real pnpm-lock.yaml", () => {
     expect(second).toEqual(first);
     expect(first.inventory.snapshots).toEqual(
       expect.arrayContaining([
-        "typescript@7.0.2",
+        "typescript@7.1.2",
         "typescript@6.0.3",
         "typescript@5.9.3",
         "hono@4.12.25",
