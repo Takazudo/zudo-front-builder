@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Rebuild the C01 portable lockups, social card, and inspection sheet.
+"""Rebuild the C01 portable lockups and inspection sheet.
 
 This is optional design tooling, not a project-build dependency. Run from any
 directory with Python 3, fontTools, Pillow, and Inkscape installed. WOFF2 decoding
@@ -12,8 +12,11 @@ writes the lockup PNG previews and the inspection sheet to DIR, outside the repo
 
 The two approved C01 SVG inputs are read verbatim. This script never rewrites
 them. Live official-site product text should remain live; only these portable
-README/social-artwork exports contain outlined Jost 600 text. Edit the strings
+README lockup exports contain outlined Jost 600 text. Edit the strings
 and layout in brand-layout.json to regenerate them.
+
+The social card is owned by source/social-card.svg and rendered with
+source/render-social-card.cjs. This script never rewrites those files.
 """
 
 from __future__ import annotations
@@ -260,44 +263,14 @@ def main():
         if args.preview_dir:
             export_png(output, args.preview_dir / f"zfb-lockup{suffix}.png", width=714)
 
-    social = LAYOUT["social"]
-    width, height, lockup_contents = lockup(font, black, social["ink"])
-    scale = social["symbolSize"] / height
-    social_x = (social["width"] - width * scale) / 2
-    contents = (
-        f'<rect id="background" width="{social["width"]}" height="{social["height"]}" '
-        f'fill="{social["background"]}"/>\n'
-        f'<g id="brand-lockup" transform="translate({decimal(social_x)} '
-        f'{decimal(social["lockupTop"])}) scale({decimal(scale)})">\n'
-        + lockup_contents + "\n</g>\n"
-    )
-    path, bounds = outline_text(font, LAYOUT["projectName"])
-    text_scale = social["projectNameSize"] / font["head"].unitsPerEm
-    text_width = (bounds[2] - bounds[0]) * text_scale
-    contents += outline_group(
-        path, bounds, (social["width"] - text_width) / 2,
-        social["projectNameTop"], text_scale,
-        social["secondaryInk"], "project-name", LAYOUT["projectName"],
-    )
-    social_svg = SOURCE / "ogp.svg"
-    social_svg.write_text(svg_document(
-        social["width"], social["height"], "zfb — zudo-front-builder", contents,
-        "Editable vector social composition. C01 Twin Joint and outlined Jost 600 lettering. "
-        "White background; no slogan. Edit brand-layout.json to change text or spacing.",
-    ))
-    outputs.append(social_svg)
-    if not args.svg_only:
-        social_png = PUBLIC / "img/ogp.png"
-        export_png(social_svg, social_png)
-        # The social image has a deliberate opaque white background.
-        with Image.open(social_png) as rendered:
-            rendered.convert("RGB").save(social_png)
-        outputs.append(social_png)
-        if args.preview_dir:
-            make_inspection(
-                args.preview_dir / "zfb-lockup.png", args.preview_dir / "zfb-lockup-white.png",
-                social_png, args.preview_dir / "c01-brand-exports-inspection.png",
-            )
+    if args.preview_dir:
+        social_png = PUBLIC / "img/social-card.png"
+        if not social_png.is_file():
+            raise RuntimeError("Render docs/public/img/social-card.png before writing a preview sheet")
+        make_inspection(
+            args.preview_dir / "zfb-lockup.png", args.preview_dir / "zfb-lockup-white.png",
+            social_png, args.preview_dir / "c01-brand-exports-inspection.png",
+        )
     print(json.dumps({
         "font": str(font_path), "fontWeight": font["OS/2"].usWeightClass,
         "woff2Decoder": decoder,

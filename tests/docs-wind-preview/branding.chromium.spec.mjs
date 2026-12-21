@@ -393,12 +393,12 @@ test("favicons, social card and brand SVGs are served under the base", async ({
   );
   expect(head.card).toBe("summary_large_image");
   for (const url of [head.og, head.twitter]) {
-    expect(new URL(url).pathname).toBe(`${prefix}img/ogp.png`);
+    expect(new URL(url).pathname).toBe(`${prefix}img/social-card.png`);
   }
 
   const pngSize = (body) => [body.readUInt32BE(16), body.readUInt32BE(20)];
   for (const [file, size] of [
-    ["img/ogp.png", [1200, 630]],
+    ["img/social-card.png", [1200, 630]],
     ["favicon-16x16.png", [16, 16]],
     ["favicon-32x32.png", [32, 32]],
   ]) {
