@@ -34,8 +34,8 @@ pub use client_scripts::{
 };
 pub use first_party::{claimed_workspace_member_names, first_party_root_for};
 pub use helpers::{
-    canonicalize_existing_prefix, escape_html, has_node_modules_segment, json_string,
-    normalize_path_lexical, path_to_posix_string,
+    ancestor_node_modules_dirs, canonicalize_existing_prefix, escape_html,
+    has_node_modules_segment, json_string, normalize_path_lexical, path_to_posix_string,
 };
 pub use long_path::{current_dir_long, long_path_spelling};
 pub use module_workers::{

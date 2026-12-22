@@ -121,6 +121,34 @@ pub fn has_node_modules_segment(path: &Path) -> bool {
         .any(|c| matches!(c, Component::Normal(name) if name == "node_modules"))
 }
 
+/// Ancestor `node_modules` directories to search after the project's own install.
+///
+/// Node resolves a bare specifier by walking `node_modules` from the importer
+/// upward. zfb stages an isolated shadow whose `node_modules` link points at a
+/// single directory, so a project install that exists but does not contain a
+/// package cannot see a hoisted ancestor install. npm workspaces commonly leave
+/// only `node_modules/.bin` beside that project while `@takazudo/zfb-runtime`
+/// lives at the workspace root (#5182).
+///
+/// Returns existing `node_modules` directories strictly above `project_root`,
+/// nearest first. Returns an empty list when `project_root/node_modules` is not
+/// a directory, preserving the no-install embedded-runtime fallback.
+pub fn ancestor_node_modules_dirs(project_root: &Path) -> Vec<PathBuf> {
+    if !project_root.join("node_modules").is_dir() {
+        return Vec::new();
+    }
+    let mut dirs = Vec::new();
+    let mut current = project_root.parent();
+    while let Some(dir) = current {
+        let candidate = dir.join("node_modules");
+        if candidate.is_dir() {
+            dirs.push(candidate);
+        }
+        current = dir.parent();
+    }
+    dirs
+}
+
 // ── Lexical path normalization ────────────────────────────────────────────────
 
 /// Lexically normalise a path: collapse `.` and `..` segments without
@@ -387,5 +415,30 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let got = canonicalize_existing_prefix(&dir.path().join("a/../b")).unwrap();
         assert_eq!(got, dir.path().canonicalize().unwrap().join("b"));
+    }
+
+    #[test]
+    fn ancestor_node_modules_dirs_empty_without_project_install() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("apps/site");
+        std::fs::create_dir_all(&project).unwrap();
+        std::fs::create_dir_all(dir.path().join("node_modules")).unwrap();
+        assert!(ancestor_node_modules_dirs(&project).is_empty());
+    }
+
+    #[test]
+    fn ancestor_node_modules_dirs_walks_up_when_project_install_exists() {
+        let dir = tempfile::tempdir().unwrap();
+        let project = dir.path().join("apps/site");
+        std::fs::create_dir_all(project.join("node_modules/.bin")).unwrap();
+        std::fs::create_dir_all(dir.path().join("apps/node_modules")).unwrap();
+        std::fs::create_dir_all(dir.path().join("node_modules")).unwrap();
+        assert_eq!(
+            ancestor_node_modules_dirs(&project),
+            vec![
+                dir.path().join("apps/node_modules"),
+                dir.path().join("node_modules"),
+            ]
+        );
     }
 }

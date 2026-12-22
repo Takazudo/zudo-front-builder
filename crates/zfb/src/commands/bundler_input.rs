@@ -307,6 +307,10 @@ pub(crate) fn assemble_bundler_input(
         crate::render_pipeline::embedded_node_modules_cache::EmbeddedNodeModulesLease,
     >;
     if let Some(nm) = crate::commands::build::detect_project_node_modules(project_root) {
+        // Keep the project's own install as the primary root so a local
+        // package still wins. The bundler then searches ancestor
+        // `node_modules` directories for packages this install does not
+        // contain, matching Node's upward walk (#5182).
         bundler_input.node_modules_dir = Some(nm);
         _node_modules_handle = None;
     } else {
