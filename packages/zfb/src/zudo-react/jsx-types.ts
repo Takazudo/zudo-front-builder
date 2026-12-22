@@ -73,6 +73,7 @@ interface HtmlBaseAttributes<T extends HTMLElement = HTMLElement> extends Common
   fetchpriority?: StringAttribute;
   inputmode?: StringAttribute;
   autocapitalize?: StringAttribute;
+  enterkeyhint?: StringAttribute;
   form?: StringAttribute;
   label?: StringAttribute;
   preload?: StringAttribute;

@@ -68,7 +68,7 @@ sidebar_position: 15
 | 名前の集合 | 件数 | 名前 |
 | --- | ---: | --- |
 | HTML と SVG の共通 | 19 | `accesskey`, `class`, `contenteditable`, `dir`, `draggable`, `hidden`, `id`, `inert`<br />`lang`, `onclick`, `onerror`, `onload`, `role`, `slot`, `spellcheck`, `style`<br />`tabindex`, `title`, `translate` |
-| HTML 名前空間 | 83 | `accept`, `accept-charset`, `action`, `allow`, `allowfullscreen`, `alt`, `as`, `async`<br />`autocapitalize`, `autocomplete`, `autofocus`, `autoplay`, `charset`, `checked`, `cite`, `closedby`<br />`cols`, `colspan`, `content`, `controls`, `crossorigin`, `datetime`, `decoding`, `defer`<br />`disabled`, `download`, `enctype`, `fetchpriority`, `for`, `form`, `formnovalidate`, `height`<br />`href`, `hreflang`, `http-equiv`, `inputmode`, `integrity`, `itemprop`, `label`, `loading`<br />`loop`, `max`, `maxlength`, `media`, `method`, `min`, `minlength`, `multiple`<br />`muted`, `name`, `nonce`, `novalidate`, `open`, `pattern`, `placeholder`, `playsinline`<br />`popover`, `popovertarget`, `popovertargetaction`, `poster`, `preload`, `property`, `readonly`, `referrerpolicy`<br />`rel`, `required`, `reversed`, `rows`, `rowspan`, `sandbox`, `scope`, `selected`<br />`sizes`, `src`, `srcdoc`, `srcset`, `start`, `step`, `target`, `type`<br />`value`, `width`, `wrap` |
+| HTML 名前空間 | 84 | `accept`, `accept-charset`, `action`, `allow`, `allowfullscreen`, `alt`, `as`, `async`<br />`autocapitalize`, `autocomplete`, `autofocus`, `autoplay`, `charset`, `checked`, `cite`, `closedby`<br />`cols`, `colspan`, `content`, `controls`, `crossorigin`, `datetime`, `decoding`, `defer`<br />`disabled`, `download`, `enctype`, `enterkeyhint`, `fetchpriority`, `for`, `form`, `formnovalidate`<br />`height`, `href`, `hreflang`, `http-equiv`, `inputmode`, `integrity`, `itemprop`, `label`<br />`loading`, `loop`, `max`, `maxlength`, `media`, `method`, `min`, `minlength`<br />`multiple`, `muted`, `name`, `nonce`, `novalidate`, `open`, `pattern`, `placeholder`<br />`playsinline`, `popover`, `popovertarget`, `popovertargetaction`, `poster`, `preload`, `property`, `readonly`<br />`referrerpolicy`, `rel`, `required`, `reversed`, `rows`, `rowspan`, `sandbox`, `scope`<br />`selected`, `sizes`, `src`, `srcdoc`, `srcset`, `start`, `step`, `target`<br />`type`, `value`, `width`, `wrap` |
 | SVG 名前空間 | 44 | `clip-rule`, `cx`, `cy`, `d`, `fill`, `fill-opacity`, `fill-rule`, `focusable`<br />`gradientTransform`, `gradientUnits`, `height`, `href`, `markerHeight`, `markerWidth`, `offset`, `opacity`<br />`points`, `preserveAspectRatio`, `r`, `refX`, `refY`, `rx`, `ry`, `stop-color`<br />`stop-opacity`, `stroke`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `stroke-width`, `text-anchor`, `transform`<br />`viewBox`, `width`, `x`, `x1`, `x2`, `xlink:href`, `xml:lang`, `xmlns`<br />`xmlns:xlink`, `y`, `y1`, `y2` |
 
 次の名前パターンは標準の HTML 要素と SVG 要素で使えます。
@@ -92,7 +92,7 @@ sidebar_position: 15
 | 列挙型の真偽値 | 3 | `contenteditable`, `draggable`, `spellcheck` | 文字列または真偽値です。真偽値は `true` または `false` の文字列として出力します。 |
 | オーバーロード真偽値 | 1 | `download` | 文字列または真偽値です。true は空の値を出力し、false は省略します。 |
 | 数値 | 1 | `start` | 文字列または有限数です。 |
-| 文字列のみ | 24 | `as`, `autocapitalize`, `closedby`, `fetchpriority`, `focusable`, `form`<br />`href`, `hreflang`, `inputmode`, `integrity`, `itemprop`, `label`<br />`nonce`, `popover`, `popovertarget`, `popovertargetaction`, `preload`, `property`<br />`srcdoc`, `stroke-dasharray`, `text-anchor`, `wrap`, `xmlns`, `xmlns:xlink` | 文字列のみです。数値と真偽値は拒否されます。 |
+| 文字列のみ | 25 | `as`, `autocapitalize`, `closedby`, `enterkeyhint`, `fetchpriority`, `focusable`<br />`form`, `href`, `hreflang`, `inputmode`, `integrity`, `itemprop`<br />`label`, `nonce`, `popover`, `popovertarget`, `popovertargetaction`, `preload`<br />`property`, `srcdoc`, `stroke-dasharray`, `text-anchor`, `wrap`, `xmlns`<br />`xmlns:xlink` | 文字列のみです。数値と真偽値は拒否されます。 |
 
 `style` は両方の名前空間で使える共通 prop ですが、専用のハンドラーで処理します。CSS 文字列はそのまま通し、プレーンオブジェクト形式は検証します。標準要素では文字列のみの属性ではありません。カスタム要素では標準属性の分類よりカスタム要素の規則が優先され、属性値は文字列のみです。リアクティブな文字列値も使え、null と undefined は省略します。
 
@@ -154,7 +154,7 @@ sidebar_position: 15
 
 ~~~text
 ZR_TAG: madeuptag at root in static render
-ZR_ATTRIBUTE: input.enterkeyhint at root in static render
+ZR_ATTRIBUTE: input.unknownattribute at root in static render
 ~~~
 
 詳しい診断形式は[サーバーレンダリング](./server-rendering.mdx)を参照してください。

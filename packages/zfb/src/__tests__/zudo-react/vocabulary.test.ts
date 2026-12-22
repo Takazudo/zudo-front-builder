@@ -115,8 +115,18 @@ const cases: Array<[string, Record<string, unknown>, string]> = [
   ["img", { fetchpriority: "high" }, '<img fetchpriority="high">'],
   [
     "input",
-    { inputmode: "numeric", autocapitalize: "off", form: "other" },
-    '<input inputmode="numeric" autocapitalize="off" form="other">',
+    { inputmode: "numeric", autocapitalize: "off", enterkeyhint: "go", form: "other" },
+    '<input inputmode="numeric" autocapitalize="off" enterkeyhint="go" form="other">',
+  ],
+  [
+    "textarea",
+    { enterkeyhint: "send", wrap: "soft" },
+    '<textarea enterkeyhint="send" wrap="soft"></textarea>',
+  ],
+  [
+    "div",
+    { contenteditable: true, enterkeyhint: "done" },
+    '<div contenteditable="true" enterkeyhint="done"></div>',
   ],
   ["option", { label: "One" }, '<option label="One"></option>'],
   [
@@ -262,6 +272,21 @@ describe("finite HTML/SVG vocabulary", () => {
     expect(diagnostics).toEqual([]);
     handle?.dispose();
   });
+
+  it.each(["enter", "done", "go", "next", "previous", "search", "send"] as const)(
+    "serializes enterkeyhint=%s on text-taking elements",
+    (value) => {
+      expect(renderToString(h("input", { enterkeyhint: value }))).toBe(
+        `<input enterkeyhint="${value}">`,
+      );
+      expect(renderToString(h("textarea", { enterkeyhint: value }))).toBe(
+        `<textarea enterkeyhint="${value}"></textarea>`,
+      );
+      expect(renderToString(h("div", { contenteditable: true, enterkeyhint: value }))).toBe(
+        `<div contenteditable="true" enterkeyhint="${value}"></div>`,
+      );
+    },
+  );
 
   it("serializes categorized values and omissions", () => {
     expect(renderToString(h("a", { download: true }))).toBe('<a download=""></a>');
@@ -477,6 +502,8 @@ describe("finite HTML/SVG vocabulary", () => {
     ["svg", { focusable: true }],
     ["svg", { focusable: 1 }],
     ["div", { unknownattribute: "x" }],
+    ["input", { enterkeyhint: 1 }],
+    ["input", { enterkeyhint: true }],
     ["div", { className: "x" }],
     ["div", { onclick: () => {} }],
     ["site-card", { hidden: true }],

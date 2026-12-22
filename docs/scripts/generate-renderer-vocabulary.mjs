@@ -435,7 +435,7 @@ An unsupported attribute name or value reports \`ZR_ATTRIBUTE\`; an unsupported 
 
 ~~~text
 ZR_TAG: madeuptag at root in static render
-ZR_ATTRIBUTE: input.enterkeyhint at root in static render
+ZR_ATTRIBUTE: input.unknownattribute at root in static render
 ~~~
 
 See [server rendering](./server-rendering.mdx#read-a-render-failure) for the full diagnostic format.
@@ -518,7 +518,7 @@ ${aliasRows(v, "ja")}
 
 ~~~text
 ZR_TAG: madeuptag at root in static render
-ZR_ATTRIBUTE: input.enterkeyhint at root in static render
+ZR_ATTRIBUTE: input.unknownattribute at root in static render
 ~~~
 
 詳しい診断形式は[サーバーレンダリング](./server-rendering.mdx)を参照してください。
