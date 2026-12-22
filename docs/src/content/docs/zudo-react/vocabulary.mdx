@@ -68,7 +68,7 @@ The lists below are flat name sets, not per-tag HTML tables. A name in the HTML 
 | Name group | Count | Names |
 | --- | ---: | --- |
 | Common on HTML and SVG | 19 | `accesskey`, `class`, `contenteditable`, `dir`, `draggable`, `hidden`, `id`, `inert`<br />`lang`, `onclick`, `onerror`, `onload`, `role`, `slot`, `spellcheck`, `style`<br />`tabindex`, `title`, `translate` |
-| HTML namespace | 83 | `accept`, `accept-charset`, `action`, `allow`, `allowfullscreen`, `alt`, `as`, `async`<br />`autocapitalize`, `autocomplete`, `autofocus`, `autoplay`, `charset`, `checked`, `cite`, `closedby`<br />`cols`, `colspan`, `content`, `controls`, `crossorigin`, `datetime`, `decoding`, `defer`<br />`disabled`, `download`, `enctype`, `fetchpriority`, `for`, `form`, `formnovalidate`, `height`<br />`href`, `hreflang`, `http-equiv`, `inputmode`, `integrity`, `itemprop`, `label`, `loading`<br />`loop`, `max`, `maxlength`, `media`, `method`, `min`, `minlength`, `multiple`<br />`muted`, `name`, `nonce`, `novalidate`, `open`, `pattern`, `placeholder`, `playsinline`<br />`popover`, `popovertarget`, `popovertargetaction`, `poster`, `preload`, `property`, `readonly`, `referrerpolicy`<br />`rel`, `required`, `reversed`, `rows`, `rowspan`, `sandbox`, `scope`, `selected`<br />`sizes`, `src`, `srcdoc`, `srcset`, `start`, `step`, `target`, `type`<br />`value`, `width`, `wrap` |
+| HTML namespace | 84 | `accept`, `accept-charset`, `action`, `allow`, `allowfullscreen`, `alt`, `as`, `async`<br />`autocapitalize`, `autocomplete`, `autofocus`, `autoplay`, `charset`, `checked`, `cite`, `closedby`<br />`cols`, `colspan`, `content`, `controls`, `crossorigin`, `datetime`, `decoding`, `defer`<br />`disabled`, `download`, `enctype`, `enterkeyhint`, `fetchpriority`, `for`, `form`, `formnovalidate`<br />`height`, `href`, `hreflang`, `http-equiv`, `inputmode`, `integrity`, `itemprop`, `label`<br />`loading`, `loop`, `max`, `maxlength`, `media`, `method`, `min`, `minlength`<br />`multiple`, `muted`, `name`, `nonce`, `novalidate`, `open`, `pattern`, `placeholder`<br />`playsinline`, `popover`, `popovertarget`, `popovertargetaction`, `poster`, `preload`, `property`, `readonly`<br />`referrerpolicy`, `rel`, `required`, `reversed`, `rows`, `rowspan`, `sandbox`, `scope`<br />`selected`, `sizes`, `src`, `srcdoc`, `srcset`, `start`, `step`, `target`<br />`type`, `value`, `width`, `wrap` |
 | SVG namespace | 44 | `clip-rule`, `cx`, `cy`, `d`, `fill`, `fill-opacity`, `fill-rule`, `focusable`<br />`gradientTransform`, `gradientUnits`, `height`, `href`, `markerHeight`, `markerWidth`, `offset`, `opacity`<br />`points`, `preserveAspectRatio`, `r`, `refX`, `refY`, `rx`, `ry`, `stop-color`<br />`stop-opacity`, `stroke`, `stroke-dasharray`, `stroke-linecap`, `stroke-linejoin`, `stroke-width`, `text-anchor`, `transform`<br />`viewBox`, `width`, `x`, `x1`, `x2`, `xlink:href`, `xml:lang`, `xmlns`<br />`xmlns:xlink`, `y`, `y1`, `y2` |
 
 These families are accepted on standard HTML and SVG elements:
@@ -92,7 +92,7 @@ The following value rules apply to the names shown whenever those names are acce
 | Enumerated boolean | 3 | `contenteditable`, `draggable`, `spellcheck` | String or boolean; booleans serialize as the strings `true` or `false`. |
 | Overloaded boolean | 1 | `download` | String or boolean; true emits an empty value, false is omitted. |
 | Numeric | 1 | `start` | String or finite number. |
-| String only | 24 | `as`, `autocapitalize`, `closedby`, `fetchpriority`, `focusable`, `form`<br />`href`, `hreflang`, `inputmode`, `integrity`, `itemprop`, `label`<br />`nonce`, `popover`, `popovertarget`, `popovertargetaction`, `preload`, `property`<br />`srcdoc`, `stroke-dasharray`, `text-anchor`, `wrap`, `xmlns`, `xmlns:xlink` | A string; numbers and booleans are rejected. |
+| String only | 25 | `as`, `autocapitalize`, `closedby`, `enterkeyhint`, `fetchpriority`, `focusable`<br />`form`, `href`, `hreflang`, `inputmode`, `integrity`, `itemprop`<br />`label`, `nonce`, `popover`, `popovertarget`, `popovertargetaction`, `preload`<br />`property`, `srcdoc`, `stroke-dasharray`, `text-anchor`, `wrap`, `xmlns`<br />`xmlns:xlink` | A string; numbers and booleans are rejected. |
 
 `style` is common to both namespaces but has a dedicated handler: CSS strings pass through, while plain object styles are validated. It is not a string-only standard attribute. Custom element attributes take precedence over these standard categories and must be strings; reactive string values are supported, and null and undefined are omitted.
 
@@ -154,7 +154,7 @@ An unsupported attribute name or value reports `ZR_ATTRIBUTE`; an unsupported ta
 
 ~~~text
 ZR_TAG: madeuptag at root in static render
-ZR_ATTRIBUTE: input.enterkeyhint at root in static render
+ZR_ATTRIBUTE: input.unknownattribute at root in static render
 ~~~
 
 See [server rendering](./server-rendering.mdx#read-a-render-failure) for the full diagnostic format.

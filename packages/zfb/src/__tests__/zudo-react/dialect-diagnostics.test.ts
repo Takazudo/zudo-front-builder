@@ -159,6 +159,17 @@ const cases: readonly Case[] = [
     },
   },
   {
+    name: "enterKeyHint remains an unknown attribute without a suggestion",
+    build: () => h("input", { enterKeyHint: "go" }),
+    error: {
+      code: "ZR_ATTRIBUTE",
+      authored: "enterKeyHint",
+      serverDetail: "input.enterKeyHint",
+      clientExpected: "supported attribute",
+      clientActual: "enterKeyHint",
+    },
+  },
+  {
     name: "custom elements continue to accept arbitrary prop names",
     build: () => h("my-el", { someProp: "kept" }),
     html: '<my-el someProp="kept"></my-el>',

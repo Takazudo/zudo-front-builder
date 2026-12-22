@@ -9,6 +9,12 @@ const preload: JSX.IntrinsicElements["link"] = {
 const script: JSX.IntrinsicElements["script"] = { async: true, defer: false, nonce: "x" };
 const video: JSX.IntrinsicElements["video"] = { preload: "metadata", playsinline: true };
 const download: JSX.IntrinsicElements["a"] = { download: true, spellcheck: false };
+const enterKeyHintInput: JSX.IntrinsicElements["input"] = { enterkeyhint: "go" };
+const enterKeyHintTextarea: JSX.IntrinsicElements["textarea"] = { enterkeyhint: "send" };
+const enterKeyHintEditable: JSX.IntrinsicElements["div"] = {
+  contenteditable: true,
+  enterkeyhint: "done",
+};
 const ordered: JSX.IntrinsicElements["ol"] = { start: 3, reversed: true };
 const svg: JSX.IntrinsicElements["svg"] = {
   xmlns: "http://www.w3.org/2000/svg",
@@ -33,6 +39,15 @@ const tags = [
     <rb>base</rb>
     <rt>reading</rt>
   </ruby>,
+  <input enterkeyhint="enter" />,
+  <input enterkeyhint="done" />,
+  <input enterkeyhint="go" />,
+  <input enterkeyhint="next" />,
+  <input enterkeyhint="previous" />,
+  <input enterkeyhint="search" />,
+  <input enterkeyhint="send" />,
+  <textarea enterkeyhint="send" />,
+  <div contenteditable enterkeyhint="done" />,
 ];
 
 export function StandardMarkupPage() {
@@ -52,14 +67,32 @@ export function StandardMarkupPage() {
   );
 }
 
-void [metadata, preload, script, video, download, ordered, svg, use, tags, StandardMarkupPage];
+void [
+  metadata,
+  preload,
+  script,
+  video,
+  download,
+  enterKeyHintInput,
+  enterKeyHintTextarea,
+  enterKeyHintEditable,
+  ordered,
+  svg,
+  use,
+  tags,
+  StandardMarkupPage,
+];
 
 // @ts-expect-error true boolean attributes reject strings.
 const badAsync: JSX.IntrinsicElements["script"] = { async: "true" };
 // @ts-expect-error enumerated booleans reject numbers.
 const badSpellcheck: JSX.IntrinsicElements["input"] = { spellcheck: 1 };
+// @ts-expect-error string-only enterkeyhint rejects numbers.
+const badEnterKeyHint: JSX.IntrinsicElements["input"] = { enterkeyhint: 1 };
+// @ts-expect-error React camelCase enterKeyHint remains outside the HTML vocabulary.
+const reactEnterKeyHint: JSX.IntrinsicElements["input"] = { enterKeyHint: "go" };
 // @ts-expect-error arbitrary attribute names remain rejected.
 const unknown: JSX.IntrinsicElements["meta"] = { unknownattribute: "x" };
 // @ts-expect-error unknown standard element names remain outside the finite vocabulary.
 const unknownTag = <madeuptag />;
-void [badAsync, badSpellcheck, unknown, unknownTag];
+void [badAsync, badSpellcheck, badEnterKeyHint, reactEnterKeyHint, unknown, unknownTag];
