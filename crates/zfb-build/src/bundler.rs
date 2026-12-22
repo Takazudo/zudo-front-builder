@@ -13778,14 +13778,25 @@ fn extend_node_modules_dependency_staging(
     let workspace_node_modules_dir = (first_party_root != project_root)
         .then(|| first_party_root.join("node_modules"))
         .filter(|candidate| candidate.is_dir());
+    // npm workspaces are invisible to `first_party_root_for` (pnpm marker
+    // only). When the project has its own install, still walk ancestor
+    // `node_modules` directories so a hoisted package remains stageable
+    // (#5182). Local and pnpm-workspace roots stay ahead of that walk.
+    let ancestor_node_modules = zfb_types::ancestor_node_modules_dirs(project_root);
     // Preserve package-local precedence, then consult the same workspace
     // install root that the WORK mirror exposes to esbuild. This second tier
     // is what makes a nested host's hoisted workspace:* link stageable even
     // when it has no project-local node_modules entry.
     let resolve_configured_package = |package_name: &str| {
-        resolve_vendored_package_dir(node_modules_dir, package_name).or_else(|| {
-            resolve_vendored_package_dir(workspace_node_modules_dir.as_deref(), package_name)
-        })
+        resolve_vendored_package_dir(node_modules_dir, package_name)
+            .or_else(|| {
+                resolve_vendored_package_dir(workspace_node_modules_dir.as_deref(), package_name)
+            })
+            .or_else(|| {
+                ancestor_node_modules
+                    .iter()
+                    .find_map(|dir| resolve_vendored_package_dir(Some(dir.as_path()), package_name))
+            })
     };
     // Staged-dependency-view contract seed set: every package root already
     // staged as an exact target whose own bare dependencies must therefore be
@@ -16209,7 +16220,7 @@ fn run_native_bundle(
         bundle_path,
         metafile_path,
         extra_aliases,
-        inherited_node_path_dirs(),
+        ssr_extra_module_dirs(&input.project_root),
     )?;
     let result = zfb_bundler::bundle(&request);
     // The virtual-module `.mjs` temp files are no longer needed once the
@@ -16247,6 +16258,15 @@ fn inherited_node_path_dirs() -> Vec<PathBuf> {
         .filter(|value| !value.is_empty())
         .map(|value| std::env::split_paths(&value).collect())
         .unwrap_or_default()
+}
+
+/// Extra module directories for the SSR pass: ancestor installs first
+/// (Node nearest-package order after the shadow's own `node_modules`),
+/// then inherited `NODE_PATH`.
+fn ssr_extra_module_dirs(project_root: &Path) -> Vec<PathBuf> {
+    let mut dirs = zfb_types::ancestor_node_modules_dirs(project_root);
+    dirs.extend(inherited_node_path_dirs());
+    dirs
 }
 
 /// The typed SSR/page bundle job for one shadow: everything [`bundle`]

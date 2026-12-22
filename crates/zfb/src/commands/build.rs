@@ -5336,6 +5336,7 @@ pub(crate) fn prepare_default_islands_payload(
             }
         }
     }
+    esbuild_cfg = append_ancestor_node_modules_search(esbuild_cfg, project_root);
     // #261 — wire alias + virtual-module registries from the plugin setup
     // hook into the islands esbuild config. When both are empty (no plugin
     // registrations) no `--alias` flags are added and the bundle output is
@@ -6591,6 +6592,7 @@ pub(crate) fn build_default_client_scripts_payloads_with_plugin_config(
             }
         }
     }
+    esbuild_cfg = append_ancestor_node_modules_search(esbuild_cfg, project_root);
 
     let bundler = IslandsBundler::new(esbuild_cfg);
     // JSX is harmless for plain .ts files; reuse the islands JSX import
@@ -7265,6 +7267,7 @@ pub(crate) fn build_dev_client_scripts_to_disk_with_plugin_config(
             }
         }
     }
+    esbuild_cfg = append_ancestor_node_modules_search(esbuild_cfg, project_root);
 
     let bundler = IslandsBundler::new(esbuild_cfg);
     let bundle_cfg = BundleConfig::dev()
@@ -8437,10 +8440,10 @@ fn warn_deferred_dynamic(routes: &[DeferredDynamicRoute]) {
 /// — the build proceeds and esbuild will surface a clear "Could not
 /// resolve" error if the user's pages import any third-party packages.
 ///
-/// Today only the `<project_root>/node_modules` slot is checked. pnpm
-/// monorepos with hoisted root-level `node_modules/` are typically
-/// flat enough that this single-level lookup suffices; users with
-/// deeper layouts can pre-stage a `node_modules` symlink at the root.
+/// Only the `<project_root>/node_modules` slot is returned. A missing
+/// project install keeps the embedded-runtime fallback. When the project
+/// install exists, ancestor `node_modules` directories are searched
+/// separately so a hoisted workspace package still resolves (#5182).
 pub(crate) fn detect_project_node_modules(project_root: &Path) -> Option<std::path::PathBuf> {
     let candidate = project_root.join("node_modules");
     if candidate.is_dir() {
@@ -8448,6 +8451,32 @@ pub(crate) fn detect_project_node_modules(project_root: &Path) -> Option<std::pa
     } else {
         None
     }
+}
+
+/// Append hoisted ancestor installs to an islands/client bundler's
+/// `NODE_PATH` search list. Local packages stay first because the shadow
+/// still links the project's own `node_modules`.
+fn append_ancestor_node_modules_search(
+    mut cfg: IslandsBundlerConfig,
+    project_root: &Path,
+) -> IslandsBundlerConfig {
+    let ancestors = zfb_types::ancestor_node_modules_dirs(project_root);
+    if ancestors.is_empty() {
+        return cfg;
+    }
+    let mut dirs = ancestors;
+    let inherited = cfg
+        .node_path
+        .clone()
+        .or_else(|| std::env::var_os("NODE_PATH"))
+        .filter(|value| !value.is_empty());
+    if let Some(value) = inherited {
+        dirs.extend(std::env::split_paths(&value));
+    }
+    if let Ok(joined) = std::env::join_paths(dirs) {
+        cfg = cfg.with_node_path(joined);
+    }
+    cfg
 }
 
 /// Discover the Next-style root `mdx-components.tsx` convention (#616): a
