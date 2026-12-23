@@ -105,9 +105,14 @@ cargo deny check
 
 ## Known moderate / low findings
 
-_None currently recorded in this document. Update this section whenever a non-gated npm
-finding or warning-only Rust finding is observed, with the advisory ID, affected package or
-crate, severity, and the tracking issue number._
+Update this section whenever a non-gated npm finding or warning-only Rust finding is observed.
+Observed with `pnpm audit` on 2026-12-23:
+
+| Package | Severity | Advisories | Status |
+| --- | --- | --- | --- |
+| `hono` 4.12.25 | moderate, low | 18, listed in the issue; the last fix is in 4.13.26 | The island-size contracts pin this version, so a bump needs a reviewed re-pin ([#5187](https://github.com/Takazudo/zudo-front-builder/issues/5187)). |
+| `happy-dom` 15.11.7 (test-only) | critical, high, moderate | 5, listed in the issue; the last fix is in 21.0.0 | Outside the production graph. Patched versions fail 11 tests ([#5188](https://github.com/Takazudo/zudo-front-builder/issues/5188)). |
+| `esbuild` 0.27.3 (dev-only, through `wrangler` 4.85.0) | low | GHSA-g7r4-m6w7-qqqr, fixed in 0.28.1 | Clears when the `wrangler` pin moves. |
 
 ## Accepted cargo-deny exceptions
 
