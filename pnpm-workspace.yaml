@@ -53,6 +53,8 @@ overrides:
   "fast-uri@>=3.0.0 <3.1.7": "3.1.9"
   "ws@>=8.0.0 <8.23.0": "8.23.4"
   "undici@>=7.0.0 <7.30.1": "7.30.5"
+  "sharp@<0.35.5": "0.35.6"
+  "semver@>=7.0.0 <7.8.6": "7.8.6"
   # Vite+ (#3557): every `vite` in the graph resolves to the Vite+ core alias
   # from the catalog below, so the bundled Vitest and any Vite consumer share
   # one copy. Written by `vp migrate`; the `@*` key form is its pnpm rule.

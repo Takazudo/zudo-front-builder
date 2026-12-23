@@ -60,6 +60,7 @@ const LOCALES = {
     full: "Full",
     showCode: "Show code",
     hideCode: "Hide code",
+    copyCode: "Copy code",
     dark: "Dark",
     oldHashes: { gap: "gap-accepted-values", padding: "p-accepted-values" },
   },
@@ -72,6 +73,7 @@ const LOCALES = {
     full: "フル",
     showCode: "コードを表示",
     hideCode: "コードを非表示",
+    copyCode: "コードをコピー",
     dark: "ダーク",
     oldHashes: { gap: "gap-受け入れる値", padding: "p-受け入れる値" },
   },
@@ -579,7 +581,7 @@ async function checkPreviewSource(page, preview, example, index, labels) {
       await code.hover();
       const copy = preview.locator(".code-btn-copy").nth(codeIndex);
       await expect(copy).toBeVisible();
-      await expect(copy).toHaveAttribute("aria-label", "Copy code");
+      await expect(copy).toHaveAttribute("aria-label", labels.copyCode);
       await copy.click();
       await expect
         .poll(() => page.evaluate(() => navigator.clipboard.readText()))

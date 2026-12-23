@@ -8,6 +8,21 @@ const route = (slug, ja = false) => `${prefix}${ja ? "ja/" : ""}docs/${slug}`;
 // Built hrefs carry a trailing slash; accept either spelling.
 const linkTo = (slug, ja) => `a[href="${route(slug, ja)}/"], a[href="${route(slug, ja)}"]`;
 const strip = (href) => href.replace(/\/$/, "");
+// Package chrome labels, localized by @takazudo/zudo-doc.
+const chromeLabels = (ja) =>
+  ja
+    ? {
+        breadcrumb: "パンくずリスト",
+        filter: "ナビゲーションを絞り込む",
+        expand: /^「.+」を展開$/,
+        collapse: /^「.+」を折りたたむ$/,
+      }
+    : {
+        breadcrumb: "Breadcrumb",
+        filter: "Filter navigation",
+        expand: /^Expand .+/,
+        collapse: /^Collapse .+/,
+      };
 const DEPLOYMENT = BUILD_GROUPS.find((group) => group.id === "deployment");
 
 // Open the visible navigation surface for this width: the desktop sidebar or
@@ -129,7 +144,7 @@ for (const width of [1440, 390]) {
           location.hash = "sidebar-hash-check";
         });
         await expanded(fundamentals, "false");
-        const filter = side.getByRole("textbox", { name: "Filter navigation" });
+        const filter = side.getByRole("textbox", { name: chromeLabels(ja).filter, exact: true });
         await filter.fill("zz-no-such-article-zz");
         await expect(treeOf(side).locator("a[href]")).toHaveCount(0);
         await filter.fill("");
@@ -157,13 +172,16 @@ for (const width of [1440, 390]) {
         await expanded(buildRuntime, "true");
         await expanded(fundamentals, "false");
         // Keyboard: the disclosure is a focusable button with an accessible name.
-        await expect(toggleOf(side, fundamentals.slug, ja)).toHaveAttribute("aria-label", /Expand/);
+        await expect(toggleOf(side, fundamentals.slug, ja)).toHaveAttribute(
+          "aria-label",
+          chromeLabels(ja).expand,
+        );
         await toggleOf(side, fundamentals.slug, ja).focus();
         await page.keyboard.press("Enter");
         await expanded(fundamentals, "true");
         await expect(toggleOf(side, fundamentals.slug, ja)).toHaveAttribute(
           "aria-label",
-          /Collapse/,
+          chromeLabels(ja).collapse,
         );
       }
 
@@ -211,7 +229,8 @@ for (const ja of [false, true]) {
       await expect(treeOf(side).locator(linkTo("build-with-zfb", ja))).toHaveCount(0);
       await expect(treeOf(side).locator(linkTo("deploy-embed", ja))).toHaveCount(0);
     };
-    const crumbs = () => page.getByRole("navigation", { name: "Breadcrumb", exact: true });
+    const crumbs = () =>
+      page.getByRole("navigation", { name: chromeLabels(ja).breadcrumb, exact: true });
 
     await page.goto(route(routing, ja));
     await expectBuild(routing, pagesRoutes);
@@ -364,7 +383,7 @@ for (const width of [1440, 390]) {
           location.hash = "sidebar-hash-check";
         });
         await expanded("false");
-        const filter = side.getByRole("textbox", { name: "Filter navigation" });
+        const filter = side.getByRole("textbox", { name: chromeLabels(ja).filter, exact: true });
         await filter.fill("zz-no-such-article-zz");
         await expect(treeOf(side).locator("a[href]")).toHaveCount(0);
         await filter.fill("");
@@ -377,11 +396,17 @@ for (const width of [1440, 390]) {
           treeOf(side).locator(linkTo("build-with-zfb/deployment/desktop-deployment", ja)),
         ).toHaveCount(1);
         await filter.fill("");
-        await expect(toggleOf(side, DEPLOYMENT.slug, ja)).toHaveAttribute("aria-label", /Expand/);
+        await expect(toggleOf(side, DEPLOYMENT.slug, ja)).toHaveAttribute(
+          "aria-label",
+          chromeLabels(ja).expand,
+        );
         await toggleOf(side, DEPLOYMENT.slug, ja).focus();
         await page.keyboard.press("Enter");
         await expanded("true");
-        await expect(toggleOf(side, DEPLOYMENT.slug, ja)).toHaveAttribute("aria-label", /Collapse/);
+        await expect(toggleOf(side, DEPLOYMENT.slug, ja)).toHaveAttribute(
+          "aria-label",
+          chromeLabels(ja).collapse,
+        );
         await page
           .locator(`main :is(${linkTo("build-with-zfb/deployment/embed-as-library", ja)})`)
           .first()
@@ -544,7 +569,9 @@ test("breadcrumbs, pagers and links stay valid on Architecture, Build and Deploy
       ...DEPLOYMENT.members.filter((slug) => slug.startsWith("build-with-zfb/")),
     ]) {
       await page.goto(route(slug, ja));
-      await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true })).toBeVisible();
+      await expect(
+        page.getByRole("navigation", { name: chromeLabels(ja).breadcrumb, exact: true }),
+      ).toBeVisible();
       const hrefs = await page
         .locator("main nav a[href], #desktop-sidebar [data-sidebar-tree-root] a[href]")
         .evaluateAll((links) => [...new Set(links.map((a) => a.getAttribute("href")))]);

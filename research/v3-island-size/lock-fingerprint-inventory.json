@@ -2,7 +2,7 @@
   "policyVersion": 1,
   "parser": "yaml@2.9.0",
   "helperSha256": "c1cec11ab7e7d0ea5d5a9548a871dfb886bc05ebbb2ff513d13332429632d787",
-  "sha256": "ecd9f70a163670af5f797ef706b31625af86d28fa29f5f911e74aa717e49be37",
+  "sha256": "524da7356258f431197cfd9db326a39d6c6f543949b75e06d3bd9fd09f2ae914",
   "inventory": {
     "importers": [
       "packages/zfb",
