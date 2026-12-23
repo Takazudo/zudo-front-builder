@@ -28,8 +28,8 @@
     "@takazudo/zfb-runtime": "10.1.0",
     "@takazudo/zfb-md-wasm": "10.1.0",
     "@takazudo/zfb-adapter-cloudflare": "workspace:*",
-    "@takazudo/zudo-doc": "19.1.1",
-    "@takazudo/zudo-doc-history-server": "19.1.1",
+    "@takazudo/zudo-doc": "19.2.0",
+    "@takazudo/zudo-doc-history-server": "19.2.0",
     "zod": "^4.6.6",
     "katex": "^0.19.1",
     "diff": "^8.0.3"
