@@ -51,7 +51,6 @@ const contractFilesByPlatform = {
   "linux-x64": "decision-linux-x64.json",
 };
 const expectedToolchain = {
-  honoVersion: "4.12.25",
   nodeVersion: "v24.14.0",
   zlibVersion: "1.3.1-e00f703",
 };
@@ -63,6 +62,13 @@ export const LEGACY_ESBUILD_VERSION = "0.25.12";
 export const EXPECTED_BUNDLER_IDENTITY = "rolldown-24bc2d0";
 export const BUNDLER_IDENTITY_SOURCE = "crates/zfb-bundler/src/request.rs";
 export const BUNDLER_SCHEMA_VERSION = 4;
+// The Hono version the reviewed contracts were measured with. The contracts are
+// frozen evidence, so a Hono bump leaves this alone: a run must use the exact
+// version the checkout embeds, and only its distance from this one is a warning
+// (#5187).
+export const CONTRACT_HONO_VERSION = "4.12.25";
+export const HONO_VERSION_SOURCE = "crates/zfb/build.rs";
+const HONO_VERSION_PATTERN = /^const HONO_VERSION: &str = "([^"]+)";$/gm;
 const BACKEND_IDENTITY_PATTERN = /^pub const BACKEND_IDENTITY: &str = "([^"]+)";$/gm;
 
 // The embedded bundler identity the checkout at `root` compiles into zfb, or
@@ -72,6 +78,17 @@ export function readBundlerIdentity(root = repoRoot) {
   const found = [...source.matchAll(BACKEND_IDENTITY_PATTERN)].map((match) => match[1]);
   if (found.length !== 1) {
     throw new Error(BUNDLER_IDENTITY_SOURCE + " must declare exactly one BACKEND_IDENTITY");
+  }
+  return found[0];
+}
+
+// The Hono version the checkout at `root` embeds in zfb, or throws when the
+// source does not declare exactly one.
+export function readHonoVersion(root = repoRoot) {
+  const source = readFileSync(resolve(root, HONO_VERSION_SOURCE), "utf8");
+  const found = [...source.matchAll(HONO_VERSION_PATTERN)].map((match) => match[1]);
+  if (found.length !== 1) {
+    throw new Error(HONO_VERSION_SOURCE + " must declare exactly one HONO_VERSION");
   }
   return found[0];
 }
@@ -392,6 +409,9 @@ function validateContract(contract, localInputs, runningPlatform, errors, warnin
       if (contract.toolchain[key] !== expected)
         errors.push("contract: unsupported toolchain " + key);
     }
+    if (contract.toolchain.honoVersion !== CONTRACT_HONO_VERSION) {
+      errors.push("contract: unsupported toolchain honoVersion");
+    }
     if (bundlerSchema(contract)) {
       if (contract.toolchain.bundlerIdentity !== EXPECTED_BUNDLER_IDENTITY) {
         errors.push("contract: unsupported toolchain bundlerIdentity");
@@ -482,6 +502,11 @@ function validateContract(contract, localInputs, runningPlatform, errors, warnin
   }
   if (contract.toolchain?.cargoLockSha256 !== localInputs.cargoLockSha256) {
     warnings.push("local Cargo.lock: SHA-256 differs from the reviewed contract");
+  }
+  if (contract.toolchain?.honoVersion !== localInputs.honoVersion) {
+    warnings.push(
+      "local " + HONO_VERSION_SOURCE + ": HONO_VERSION differs from the reviewed contract",
+    );
   }
   if (
     bundlerSchema(contract) &&
@@ -622,8 +647,10 @@ function validateProvenance(
   if (provenance.runtimePackageVersion !== packageVersion) {
     errors.push(label + ": unsupported @takazudo/zfb-runtime version");
   }
-  if (provenance.honoPackageVersion !== expectedToolchain.honoVersion) {
-    errors.push(label + ": unsupported Hono version");
+  if (provenance.honoPackageVersion !== localInputs.honoVersion) {
+    errors.push(label + ": Hono version differs from the current checkout");
+  } else if (provenance.honoPackageVersion !== contract.toolchain?.honoVersion) {
+    warnings.push(label + ": Hono version differs from the reviewed contract");
   }
   const esbuildFree = Object.hasOwn(provenance, "bundlerIdentity");
   if (bundlerSchema(contract)) {
@@ -706,13 +733,10 @@ function validateProvenance(
     if (actualInputs.runtimePackageManifest?.version !== packageVersion) {
       errors.push(label + ": actual @takazudo/zfb-runtime manifest has an unsupported version");
     }
-    if (actualInputs.honoPackageManifest?.version !== expectedToolchain.honoVersion) {
-      errors.push(label + ": actual Hono manifest has an unsupported version");
+    if (actualInputs.honoPackageManifest?.version !== localInputs.honoVersion) {
+      errors.push(label + ": actual Hono manifest differs from the current checkout");
     }
-    if (
-      actualInputs.runtimePackageManifest?.dependencies?.hono !==
-      "^" + expectedToolchain.honoVersion
-    ) {
+    if (actualInputs.runtimePackageManifest?.dependencies?.hono !== "^" + localInputs.honoVersion) {
       errors.push(label + ": actual runtime manifest does not declare pinned Hono");
     }
     if (
@@ -1462,6 +1486,7 @@ function currentLocalInputs(contract) {
     pnpmLockActualSha256: sha256(pnpmLockText),
     cargoLockSha256: hashFile(resolve(repoRoot, "Cargo.lock")),
     bundlerIdentity: readBundlerIdentity(repoRoot),
+    honoVersion: readHonoVersion(repoRoot),
     normalizerSha256: normalizerSha256(),
     dependencyFingerprint,
     dependencyFingerprintError,

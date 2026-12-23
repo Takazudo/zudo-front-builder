@@ -29,23 +29,13 @@ overrides:
   # The Cloudflare preview toolchain makes the PostCSS dependency reachable
   # in production installs. Keep its source-map reader above GHSA-68fv-2mgg-jv7q.
   "source-map-js@>=1.0.0 <1.2.2": "1.2.2"
-  # Defensive floor for GHSA-88fw-hqm2-52qc (hono CORS advisory, vulnerable
-  # <4.12.25), kept so `pnpm audit --prod --audit-level=high` stays green.
-  #
-  # No path in the tree requests an older hono today: the published
-  # @takazudo/zfb-runtime has declared `hono: ^4.12.25` since 0.1.0-next.51,
-  # and first-party packages/zfb-runtime declares the same. So this override
-  # is currently a no-op, retained only to fail closed if a transitive
-  # consumer ever regresses below the patched version. Safe to delete once
-  # that risk is accepted. The open-ended `>=` is deliberate for this
-  # fail-closed floor: every current requester already selects Hono 4, and no
-  # later Hono major exists at this writing. Revisit the range before a future
-  # major enters resolution.
-  #
-  # (This comment was accurate when written — zfb-runtime shipped ^4.12.23 at
-  # the time — and decayed when next.51 published the patched range hours
-  # later. Keep it in sync with reality per SECURITY-DEPS.md.)
-  hono: ">=4.12.25"
+  # Defensive floor above the Hono 4 advisories, the last of which is fixed in
+  # 4.13.26 (#5187). First-party packages/zfb-runtime declares the same range;
+  # the published zfb-runtime that docs/ installs still declares ^4.12.25, so
+  # this also keeps that path on the patched copy. The caret keeps resolution on
+  # Hono 4, because Hono 5 is a separate migration. Move it together with
+  # HONO_VERSION in crates/zfb/build.rs and the zfb-runtime range.
+  hono: "^4.13.28"
   # Full-tree audit floors for transitive tooling that still resolves below the
   # patched releases. Production `pnpm audit --prod --audit-level=high` is
   # already green; these keep the same patched copies in the workspace graph.

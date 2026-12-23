@@ -92,7 +92,7 @@ jobs:
           pnpm -C packages/zfb-runtime build
           pnpm -C packages/zfb build
           # 1.61.0 matches the workspace lock. 1.58.2 hangs extracting Chromium on Node 26 (microsoft/playwright#40724).
-          npm install --prefix "$PWD/target/rolldown-tools" --no-audit --no-fund hono@4.12.25 @playwright/test@1.61.0
+          npm install --prefix "$PWD/target/rolldown-tools" --no-audit --no-fund hono@4.13.28 @playwright/test@1.61.0
           "$PWD/target/rolldown-tools/node_modules/.bin/playwright" install --with-deps chromium
           echo "ZFB_PROTOTYPE_TOOLS=$PWD/target/rolldown-tools" >> "$GITHUB_ENV"
       - name: Verify native integration and ordinary configurations

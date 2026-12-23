@@ -9,10 +9,12 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 import {
+  CONTRACT_HONO_VERSION,
   contractPathForPlatform,
   loadRun,
   pnpmLockHashForContract,
   readBundlerIdentity,
+  readHonoVersion,
   sameHashMaps,
   validateIslandSizeBudget,
 } from "../../research/v3-island-size/check-budget.mjs";
@@ -143,6 +145,9 @@ function currentLocalInputs(
       packageVersion === contract.toolchain.packageVersion ? contractLockHash : sha(lockText),
     cargoLockSha256: sha(readFileSync(join(repoRoot, "Cargo.lock"))),
     bundlerIdentity: readBundlerIdentity(repoRoot),
+    // The synthetic producer models the reviewed one, like packageVersion. The
+    // checkout's own Hono is covered by the "follows a Hono bump" case.
+    honoVersion: CONTRACT_HONO_VERSION,
     normalizerSha256: normalizerSha256(),
     dependencyFingerprint: checkoutFingerprint(lockText),
     dependencyFingerprintError: null,
@@ -911,6 +916,75 @@ describe("island shipped-size budget", () => {
     expect(budgetAllowsRetention(checkerResult(result))).toBe(true);
     state.packed.measurement.provenance.sourceSha = "2".repeat(40);
     expect(budgetAllowsRetention(checkerResult(validate(state)))).toBe(false);
+  });
+
+  it("follows a Hono bump from the checkout and still refuses any other Hono", () => {
+    const bumped = "4.99.0";
+    const bump = (state) => {
+      state.localInputs.honoVersion = bumped;
+      for (const mode of ["workspace", "packed"]) {
+        state[mode].measurement.provenance.honoPackageVersion = bumped;
+        state[mode].actualInputs.honoPackageManifest.version = bumped;
+        state[mode].actualInputs.runtimePackageManifest.dependencies.hono = "^" + bumped;
+      }
+      return state;
+    };
+    const drift = [
+      "local crates/zfb/build.rs: HONO_VERSION differs from the reviewed contract",
+      "workspace provenance: Hono version differs from the reviewed contract",
+      "packed provenance: Hono version differs from the reviewed contract",
+    ];
+    const hono = (findings) => findings.filter((finding) => /hono/i.test(finding));
+    const accepted = validate(bump(makeState()));
+    expect(hono(accepted.errors)).toEqual([]);
+    expect(accepted.passed).toBe(true);
+    expect(hono(accepted.warnings).sort()).toEqual([...drift].sort());
+
+    // A run still measured with the previous Hono after the checkout moved.
+    const stale = makeState();
+    stale.localInputs.honoVersion = bumped;
+    const staleResult = validate(stale);
+    expect(staleResult.passed).toBe(false);
+    expect(hono(staleResult.errors)).toEqual(
+      ["workspace", "packed"].flatMap((mode) => [
+        mode + " provenance: Hono version differs from the current checkout",
+        mode + " provenance: actual Hono manifest differs from the current checkout",
+        mode + " provenance: actual runtime manifest does not declare pinned Hono",
+      ]),
+    );
+
+    // Each independent source of the version must agree with the checkout.
+    const wrongManifest = bump(makeState());
+    wrongManifest.packed.actualInputs.honoPackageManifest.version = CONTRACT_HONO_VERSION;
+    expect(validate(wrongManifest).errors).toContain(
+      "packed provenance: actual Hono manifest differs from the current checkout",
+    );
+    const oldRange = bump(makeState());
+    oldRange.packed.actualInputs.runtimePackageManifest.dependencies.hono =
+      "^" + CONTRACT_HONO_VERSION;
+    expect(validate(oldRange).errors).toContain(
+      "packed provenance: actual runtime manifest does not declare pinned Hono",
+    );
+
+    // The frozen contract itself cannot be relabelled to the new version.
+    const relabelled = bump(makeState());
+    relabelled.contract.toolchain.honoVersion = bumped;
+    expect(validate(relabelled).errors).toContain("contract: unsupported toolchain honoVersion");
+  });
+
+  it("keeps every Hono pin in the repository on one version", () => {
+    const version = readHonoVersion(repoRoot);
+    const read = (path) => readFileSync(join(repoRoot, path), "utf8");
+    expect(JSON.parse(read("packages/zfb-runtime/package.json")).dependencies.hono).toBe(
+      "^" + version,
+    );
+    expect(read("pnpm-workspace.yaml")).toContain(`\n  hono: "^${version}"\n`);
+    expect([...read("pnpm-lock.yaml").matchAll(/^  hono@([^:]+):$/gm)].map((m) => m[1])).toEqual([
+      version,
+    ]);
+    for (const workflow of ["rolldown-plugin-publication", "rolldown-probes-linux"]) {
+      expect(read(`.github/workflows/${workflow}.yml`)).toContain(` hono@${version} `);
+    }
   });
 
   it("accepts an esbuild-free run under a schemaVersion-4 contract and refuses mixed backends", () => {

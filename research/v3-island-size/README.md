@@ -194,6 +194,22 @@ The SWC 74 migration changed `Cargo.lock`, so both platform contracts needed fre
 
 The guard records and validates `process.platform` and `process.arch` along with Node, zlib, esbuild, Hono, package, fixture, runner, and lockfile provenance. It supports only Darwin arm64 and Linux x64. The CI health job runs the strict gate on Linux x64 after the pinned Node 24.14.0 setup and both complete real matrices. Linux evidence covers the pinned hosted-runner lane; it does not establish parity for other Linux architectures or different toolchains. Modeled sidecar output remains diagnostic and is not part of CI enforcement.
 
+## Hono bumps (#5187)
+
+A Hono bump does not re-pin the contracts. They are frozen evidence (Linux v6.1.4, Darwin v6.0.0) measured with Hono 4.12.25 (`CONTRACT_HONO_VERSION` in `check-budget.mjs`), and rewriting `toolchain.honoVersion` without a new measurement would misstate them. As with the bundler identity, every run is checked against the checkout and its distance from the contract is a warning:
+
+- **Failure:** the run's recorded Hono version, or the measured Hono manifest, is not the `HONO_VERSION` in `crates/zfb/build.rs`; the runtime manifest does not declare exactly `^<HONO_VERSION>`; or a contract's `honoVersion` was edited.
+- **Warning:** the checkout's Hono differs from the contract's.
+
+To bump Hono within the same major:
+
+1. Move these together: `HONO_VERSION` in `crates/zfb/build.rs`, `dependencies.hono` in `packages/zfb-runtime/package.json`, the `hono` override in `pnpm-workspace.yaml`, and the `hono@` install in `rolldown-plugin-publication.yml` and `rolldown-probes-linux.yml`. A test in `island-size-budget.test.mjs` requires them to agree.
+2. Run `pnpm install`, then regenerate the inventory: `node research/v3-island-size/lock-fingerprint.mjs --explain > research/v3-island-size/lock-fingerprint-inventory.json`.
+3. Leave `decision.json` and `decision-linux-x64.json` unchanged.
+4. Read the totals the `health` job measures. A changed raw or `gzipNormalized` total is only a warning, so state it in the PR. Non-zero JavaScript from `no-island` still fails.
+
+No Darwin measurement is required, because no Darwin contract moves. The Hono runtime range is published, so the bump belongs in the next release's `zfb` and `zfb-runtime` changelogs.
+
 ## Dependency fingerprint (schemaVersion 3)
 
 A schemaVersion 2 contract pins the whole-file `toolchain.pnpmLockSha256`, so a docs-only or root-tooling lock bump fails both native checks although no measured byte can move. A schemaVersion 3 contract keeps the schemaVersion 2 metric, normalizer, allowance and ceilings and adds, immediately after `normalizerSha256`:
@@ -247,7 +263,7 @@ A reachable change to the pnpm dependency graph — a moved snapshot, package or
 
 - The totals refusal comes first: any raw or `gzipNormalized` change, or a fixture-set difference, is refused, exactly as for every other reason.
 - Exactly `sha256` must move between the contract and the checkout's fingerprint. A moved `policyVersion`, `parser` or `helperSha256` is refused (`fingerprint-helper` for a helper-only edit, `fingerprint-policy` for a policy change, #4218); an unchanged `sha256` is refused as a no-op.
-- `Cargo.lock`, the package version, the normalizer, the fixture and runner digests, the toolchain (Hono, esbuild, Node, zlib), the metric, the normalization version and the allowance must equal the contract. A Hono bump moves `toolchain.honoVersion` and is refused here; it needs its own reviewed procedure.
+- `Cargo.lock`, the package version, the normalizer, the fixture and runner digests, the toolchain (Hono, esbuild, Node, zlib), the metric, the normalization version and the allowance must equal the contract. A Hono bump is refused here; it needs no re-pin at all, see [Hono bumps](#hono-bumps-5187).
 - Only `dependencyFingerprint.sha256`, `toolchain.pnpmLockSha256`, `outcome`, `baselineSourceSha`, `platformStatus` and `baselineEvidence` may move; an exact-key diff of the old and new contract enforces it. `baselineEvidence` records the flat `repinnedFrom` predecessor and `fingerprintTransition: {policyVersion, oldSha256, newSha256}`.
 - `lock-fingerprint-inventory.json` is regenerated from the checkout's own `lock-fingerprint.mjs --explain`, whose bytes must agree with the in-process proof of the re-pinned fingerprint.
 
