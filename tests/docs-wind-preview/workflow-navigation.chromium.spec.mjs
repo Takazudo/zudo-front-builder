@@ -13,7 +13,9 @@ for (const width of [1440, 390]) {
       page.on("pageerror", (error) => failures.push(error.message));
       await page.goto(route("build-with-zfb", ja));
       await expect(page.locator("main h1")).toHaveText(ja ? "zfb で作る" : "Build with zfb");
-      await expect(page.getByRole("navigation", { name: "Breadcrumb", exact: true })).toBeVisible();
+      await expect(
+        page.getByRole("navigation", { name: ja ? "パンくずリスト" : "Breadcrumb", exact: true }),
+      ).toBeVisible();
       const pages = page
         .locator(`main a[href="${route("build-with-zfb/pages-routes", ja)}"]`)
         .first();
