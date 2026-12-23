@@ -96,7 +96,7 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.type-tests.json"
   },
   "dependencies": {
-    "hono": "^4.12.25"
+    "hono": "^4.13.28"
   },
   "peerDependencies": {
     "@takazudo/zfb": "workspace:*"

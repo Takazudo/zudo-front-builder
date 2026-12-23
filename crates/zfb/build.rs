@@ -25,7 +25,7 @@ use std::path::{Path, PathBuf};
 // ---------------------------------------------------------------------------
 
 /// Pinned `hono` version (transitive dep of `@takazudo/zfb-runtime`).
-const HONO_VERSION: &str = "4.12.25";
+const HONO_VERSION: &str = "4.13.28";
 
 fn main() {
     // Re-run this build script (and thus recompile the binary) whenever the

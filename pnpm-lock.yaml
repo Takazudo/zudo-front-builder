@@ -190,7 +190,7 @@ catalogs:
 overrides:
   devalue: ^5.8.1
   source-map-js@>=1.0.0 <1.2.2: 1.2.2
-  hono: '>=4.12.25'
+  hono: ^4.13.28
   brace-expansion@>=5.0.0 <5.0.11: 5.1.6
   fast-uri@>=3.0.0 <3.1.7: 3.1.9
   ws@>=8.0.0 <8.23.0: 8.23.4
@@ -443,8 +443,8 @@ importers:
   packages/zfb-runtime:
     dependencies:
       hono:
-        specifier: '>=4.12.25'
-        version: 4.12.25
+        specifier: ^4.13.28
+        version: 4.13.28
     devDependencies:
       '@takazudo/zfb':
         specifier: workspace:*
@@ -2606,8 +2606,8 @@ packages:
     resolution: {integrity: sha512-KyrFvnl+J9US63TEzwoiJOQzZBJY7KgBushJA8X61DMbNsH+2ONkDuLDnCnwUiPTF42tLoEmrPyoqbenVA5zrg==}
     engines: {node: '>=18.0.0'}
 
-  hono@4.12.25:
-    resolution: {integrity: sha512-2NFaIyNVgJmBs/ecmtGzlmluTFs5cHEWGTdu0t1HBwYzoGXOL5nUQBRMXsXWla5i4KkG//QMzVP88m1+I3fdAQ==}
+  hono@4.13.28:
+    resolution: {integrity: sha512-LasKPaq2ZPkVTAOZj374th7lD1UXJx3Pl6dBmGzMi1KAoLd9JIiRABP8mlA3oKKF5JQmVD3EtBMUjVY6CtCwtw==}
     engines: {node: '>=16.9.0'}
 
   html-validate@11.30.0:
@@ -4470,7 +4470,7 @@ snapshots:
   '@takazudo/zfb-runtime@10.1.0(@takazudo/zfb@10.1.0)':
     dependencies:
       '@takazudo/zfb': 10.1.0
-      hono: 4.12.25
+      hono: 4.13.28
 
   '@takazudo/zfb-slugify@10.1.0': {}
 
@@ -5136,7 +5136,7 @@ snapshots:
       webidl-conversions: 7.0.0
       whatwg-mimetype: 3.0.0
 
-  hono@4.12.25: {}
+  hono@4.13.28: {}
 
   html-validate@11.30.0(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.16)(typescript@6.0.3)(yaml@2.9.0))(vitest@5.1.2):
     dependencies:

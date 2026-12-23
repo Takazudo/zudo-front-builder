@@ -31,6 +31,7 @@ import {
   computeLockFingerprint,
   fingerprintHelperSha256,
 } from "../../research/v3-island-size/lock-fingerprint.mjs";
+import { readHonoVersion } from "../../research/v3-island-size/check-budget.mjs";
 import { computeWithHelperSource } from "../rebaseline-island-size-linux.mjs";
 import { addPackage, mutate, renameVersion } from "./fixtures/island-size-lock-mutations.mjs";
 
@@ -42,6 +43,7 @@ const repoRoot = resolve(testDir, "../..");
 const helperPath = join(repoRoot, "research/v3-island-size/lock-fingerprint.mjs");
 const fixtureLock = readFileSync(join(testDir, "fixtures/island-size-lock/pnpm-lock.yaml"), "utf8");
 const FIXTURE_VERSION = "1.0.0";
+const REAL_HONO = "hono@" + readHonoVersion(repoRoot);
 const realLock = readFileSync(join(repoRoot, "pnpm-lock.yaml"), "utf8");
 const REAL_VERSION = JSON.parse(
   readFileSync(join(repoRoot, "packages/zfb/package.json"), "utf8"),
@@ -265,14 +267,14 @@ describe("sensitivity: every included input moves the fingerprint", () => {
     expectSensitive(
       realLock,
       mutate(realLock, (_environment, project) =>
-        renameVersion(project, "hono", "4.12.25", "4.12.26"),
+        renameVersion(project, "hono", readHonoVersion(repoRoot), "4.99.0"),
       ),
       realHash,
     );
     expectSensitive(
       realLock,
       mutate(realLock, (_environment, project) => {
-        project.packages["hono@4.12.25"].resolution.integrity = "sha512-tampered==";
+        project.packages[REAL_HONO].resolution.integrity = "sha512-tampered==";
       }),
       realHash,
     );
@@ -350,7 +352,7 @@ describe("sensitivity: every included input moves the fingerprint", () => {
           version: "1.0.0",
         };
         addPackage(project, "shared-new@1.0.0");
-        if (linkShared) project.snapshots["hono@4.12.25"].dependencies = { "shared-new": "1.0.0" };
+        if (linkShared) project.snapshots[REAL_HONO].dependencies = { "shared-new": "1.0.0" };
       });
     expectInvariant(realLock, introduce(false), realHash);
     expectSensitive(realLock, introduce(true), realHash);
@@ -654,7 +656,7 @@ describe("real pnpm-lock.yaml", () => {
         "typescript@7.1.2",
         "typescript@6.0.3",
         "typescript@5.9.3",
-        "hono@4.12.25",
+        REAL_HONO,
         "yaml@2.9.0",
       ]),
     );
