@@ -164,7 +164,7 @@ Island がアンマウントされると、マーカーは削除されます。�
 - **Island を含むビルドでは、Island を含まないページもバンドルを読み込みます。** islands の `<script>` は、Island マーカーを含まないページも含め、プリレンダリングされるすべてのページの `<head>` に注入されます。そのページではバンドルがマウントするラッパーを見つけないだけです。Island がまったくないビルドでは、islands バンドルもタグも出力されません。これは `zfb build` が書き出す HTML についての説明であり、リクエスト時の SSR レスポンスはこのように後処理されません（[Worker 上の SSR](../../architecture/ssr-on-a-worker.mdx)を参照）。使われている場合、他の client-script 仕組みは引き続き JavaScript を追加できます。
 - **キャッシュの更新は出力バイト列に従います。** エントリのバイト列が変わると、すべてのページが共有する `islands-<hash>.js` の URL が変わります。追加チャンクは独自のコンテンツハッシュとキャッシュエントリを持ち、出力が常に単一ファイルになるわけではありません。
 
-Island のビルドサイズはプラットフォームごとのフィクスチャで検証します。契約、過去の測定値、再現手順は [サイズ検証の記録](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/README.md)にあります。
+zfb は islands バンドルのサイズに上限を設けていません。Island がまったくないビルドで JavaScript のファイルも `<script>` タグも出力されないことは、テストで確かめています。
 
 ## 単一のランタイム
 

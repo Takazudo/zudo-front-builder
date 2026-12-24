@@ -243,10 +243,9 @@ Print the proposal (current → new version, categorized commits, the five lane 
 
 ### A4. Artifact reports (not a rebaseline)
 
-A version bump never rebaselines sizes. Do not edit `shipped-sizes.json` or
-`decision-linux-x64.json` for it, and never refresh them from a Mac. CI's md-wasm, island-size and
-Wind checks report size differences as information and still fail a missing artifact, a failed
-build, a hash mismatch or a real CSS/HTML change.
+A version bump never rebaselines sizes. Do not edit `shipped-sizes.json` for it, and never refresh
+it from a Mac. CI's md-wasm and Wind checks report size differences as information and still fail a
+missing artifact, a failed build, a hash mismatch or a real CSS/HTML change.
 
 ### A5. Bump, sync, lockfile
 
@@ -343,8 +342,7 @@ the bump commit at A9. Run it locally only when the release has Rust changes CI 
 ### A8. Commit and push (freezes the source SHA)
 
 One atomic commit: the lockstep `package.json` files, `pnpm-lock.yaml` and the pages A6 created.
-Do not edit historical size tables, `shipped-sizes.json` or the island-size decision to match the
-new version.
+Do not edit historical size tables or `shipped-sizes.json` to match the new version.
 
 ```sh
 git add packages/*/package.json crates/zfb-md-wasm/npm/package.json pnpm-lock.yaml \

@@ -8,7 +8,7 @@ more, so zfb owns each item below directly (#4398, epic #4386).
 
 - `crates/zfb-js-host/Cargo.toml` pins `v8 = "=147.4.0"`, with no default
   features plus `use_custom_libcxx`. The exact pin is deliberate. Every
-  graph, size and closure gate is keyed to this one `v8` row, and
+  graph and closure gate is keyed to this one `v8` row, and
   `record-graph.py` requires exactly one `v8 v147.4.0` in every selection on
   all five targets.
 - An upgrade is a reviewed Cargo transition, not a routine `cargo update`.
@@ -19,7 +19,6 @@ more, so zfb owns each item below directly (#4398, epic #4386).
   3. The ICU refresh when the ICU version moves.
   4. The `direct-v8.yml` rows (`selection=default`).
   5. The owner-run Darwin rows (`PLATFORMS.md`).
-  6. A paired island-size re-pin through its Cargo-transition reason.
 - Upstream advisories reach zfb through `cargo deny` and `security-audit.yml`.
   `deny.toml` keeps RUSTSEC-2024-0436 (`paste`, reached only through `v8`).
   Re-check that exception on every V8 bump.

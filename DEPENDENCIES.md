@@ -14,7 +14,7 @@ Write here only what the code and the manifests cannot show: why a dependency st
 - `serde_yaml` in the root `Cargo.toml` is `noyalib-serde-yaml`, pinned exactly. It replaced the unmaintained `serde_yaml` without a change to production code.
 - zfb uses it for one thing: front matter into `serde_json::Value`. The contract is the 18 frozen observations in `yaml_differential_harness.rs`, plus `frontmatter_resource_budgets.rs` and `error_messages.rs`. Never edit the corpus or its baseline to make a version pass.
 - Look at a new version only when it fixes something zfb needs, the pinned version is yanked, or an advisory names it. 0.0.53 is the floor for RUSTSEC-2026-0333. 0.0.60 and 0.0.62 to 0.0.65 were compared and brought nothing zfb needs.
-- Moving the pin also moves `CURRENT_ADAPTER_NAME` and its fixture, and, while the island-size lane exists, its Cargo lock transition record.
+- Moving the pin also moves `CURRENT_ADAPTER_NAME` and its fixture.
 - Rejected: `serde_yaml_ng` (no sign of maintenance), `serde_yml` (deprecated, RUSTSEC-2025-0068), `saphyr` (not a Serde deserializer), `serde_norway` (inactive), `serde-saphyr` (differs on 11 of the 18 observations).
 
 ## syntect: wait for 6.0

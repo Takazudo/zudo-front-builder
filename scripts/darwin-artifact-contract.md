@@ -146,8 +146,7 @@ it is rejected rather than warned about. Non-Darwin assets of the Release are ig
 ## What Linux admission cannot prove
 
 Hashes bind bytes; they do not authenticate the operator or prove execution. A
-self-consistent invented receipt is indistinguishable from an honest one, as in
-[`LOCAL-NATIVE-EVIDENCE.md`](../research/v3-island-size/LOCAL-NATIVE-EVIDENCE.md).
+self-consistent invented receipt is indistinguishable from an honest one.
 Linux cannot run either Mach-O, so the qualification results are the owner's
 attested record. The x86_64 result is Rosetta-translated functional evidence only;
 it makes no native Intel performance, timing or CPU-feature claim, and a bug from
