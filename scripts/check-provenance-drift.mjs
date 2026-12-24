@@ -275,7 +275,7 @@ export function report(results, { log = console.log } = {}) {
   }
   for (const r of regressions) {
     log(
-      `::error title=npm provenance trust downgrade::${r.name}@${r.latest} was published WITHOUT provenance, but ${r.priorAttested} carried one. Consumers using pnpm's trustPolicy=no-downgrade cannot install it (ERR_PNPM_TRUST_DOWNGRADE). npm versions are immutable — the only remedy is a follow-up release through the normal tag/release path. See RELEASE_DAY_CHECKLIST.md and issue #2623.`,
+      `::error title=npm provenance trust downgrade::${r.name}@${r.latest} was published WITHOUT provenance, but ${r.priorAttested} carried one. Consumers using pnpm's trustPolicy=no-downgrade cannot install it (ERR_PNPM_TRUST_DOWNGRADE). npm versions are immutable — the only remedy is a follow-up release through the normal tag/release path. See RELEASING.md (provenance contract) and issue #2623.`,
     );
   }
   for (const r of errors) {

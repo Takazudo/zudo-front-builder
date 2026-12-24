@@ -18,4 +18,5 @@ Verify offline with `python3 prototypes/direct-v8/prepare-icu.py --verify`; the
 
 Refresh only together with a V8 upgrade that changes the ICU version: update
 the pins in `prototypes/direct-v8/prepare-icu.py`, run it without `--verify`,
-and update the length and digest in `src/process.rs` and this file.
+and update the length and digest in `src/process.rs` and this file. The rest of a
+V8 upgrade is listed in [`../README.md`](../README.md).

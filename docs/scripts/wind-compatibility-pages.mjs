@@ -182,96 +182,12 @@ function localizedNote(value, locale, field) {
 }
 
 // Fingerprint of the reviewed Wind source closure, independent of shallow CI Git history.
-// The zfb/zudo-react h-import alias changes extraction entry matching without
-// changing the pinned utility compatibility catalog. MDX ignored-attribute
-// context boundaries likewise do not change utility compatibility rows (#3721).
-// The noyalib 0.0.53 and 0.0.55 pins (#4159, #4173) move only Cargo.toml/Cargo.lock.
-// The CSS addon (#4149) adds only disjoint Cargo.lock entries; reviewed Wind
-// sources, resolved dependency graph, support pin and utility catalog are unchanged.
-// #4120 post-sync: unchanged Wind sources/catalog; shared-lock dependency changes
-// verified by 117 library tests and 173 regenerated previews (no CSS byte changes).
-// Exact source/CI/artifact provenance: prototypes/rolldown/POST-SYNC.md.
-// #4120 plugin probe: only the prototype root lock edge to the existing pinned
-// resolver changes this closure. Wind sources/catalog and locked subgraph stay
-// unchanged; replay evidence: prototypes/rolldown/PLUGIN-ALIAS-VERIFICATION.md.
-// #4242 reconciliation: the 99 non-lock fingerprint inputs and all 164 lock
-// records reachable from zudo-wind (including dev/optional/platform edges) are
-// unchanged versus accepted main b8a2a9d0. The shared-host extraction only moves
-// other workspace lock records; see prototypes/direct-v8/evidence/reconcile-main-2026-10-15/.
-// #4301 + #4314 combined: all 164 Wind lock records remain unchanged; the lock differs
-// from main's reviewed rustls lock only in zfb-js-host's deno_core edge (#4301).
-// #4314 webpki replacement: rustls-webpki and webpki-roots are unreachable from
-// zudo-wind (normal/build/dev, all targets); only their two lock records move.
-// #4268 noyalib 0.0.58: Cargo.toml/Cargo.lock only; the YAML pair is unreachable from zudo-wind.
-// #4395/#4396 Deno exit: Cargo.lock only (21 deno_core-only records leave); crates/zudo-wind
-// and Cargo.toml are unchanged and all 164 lock records reachable from zudo-wind (every
-// edge kind) are byte-identical versus main 2abb238.
-// #4429 Rolldown handled import(): Cargo.lock only (zfb-rolldown-prototype gains an edge to the
-// already-locked oxc 0.153.0); zudo-wind depends on no zfb-* crate, and all 164 lock records
-// reachable from it (every edge kind) are byte-identical versus main 7b06241.
-// #4569 tokio 1.54.1 (RUSTSEC-2026-0386): Cargo.lock only (tokio version + checksum); tokio is
-// unreachable from zudo-wind (every edge kind, all targets).
-// #4629 typed bundler API: Cargo.lock only (zfb-rolldown-prototype gains an edge to the
-// already-locked serde); zudo-wind depends on no zfb-* crate and crates/zudo-wind and
-// Cargo.toml are unchanged versus main 0e6f9ca. #4630 compiler worker adds the zfb-compiler-worker
-// lock record (already-locked hex/libc/serde/serde_json/sha2/tokio) and its edge from zfb.
-// #4631/#4633 native bundling: Cargo.lock dependency lists only (zfb gains a dev edge to
-// zfb-rolldown-prototype, zfb-build to zfb-compiler-worker, and zfb-islands drops zfb-test-utils
-// and zfb-toolchain-pins); no record is added or removed and none is reachable from zudo-wind.
-// #4632 config compilation: dependency lists only (zfb-config-loader swaps zfb-build for
-// zfb-compiler-worker + zfb-rolldown-prototype; zfb-server gains zfb-compiler-worker).
-// #4635 esbuild removal: Cargo.lock only (tar, xattr and zfb-binfetch leave with zfb's esbuild
-// staging, zfb-rolldown-prototype is renamed zfb-bundler); none is reachable from zudo-wind, and
-// crates/zudo-wind and Cargo.toml are unchanged.
-// #4647 extraction only: `${...}` in a class value inside a <script> of JS-carried markup
-// splits as interpolation (crates/zudo-wind/src/extract/*); the utility catalog is unchanged.
-// #4658 extraction only: standalone script templates retain class context across interpolation,
-// including attribute-position expressions and escaped backslashes; the utility catalog is unchanged.
-// #4730 maintenance: the selected serde/serde_json and ignore/globset patches change
-// lock records reachable from zudo-wind. The 99 non-lock inputs and reviewed support
-// pin remain unchanged; refresh this closure digest after Wind checks pass.
-// Rust 1.100.0 clippy (needless_bool): the JSX attribute-name check in
-// crates/zudo-wind/src/extract/script.rs returns its condition directly; behavior and catalog unchanged.
-// #4795 url 2.5.9 (RUSTSEC-2026-0592): Cargo.lock only (url and its required form_urlencoded
-// 1.2.3, version + checksum); neither is reachable from zudo-wind (every edge kind, all targets).
-// #4977 pin-project-lite 0.2.19 (yanked 0.2.17) and serde_json 1.0.157
-// (RUSTSEC-2026-0649, RUSTSEC-2026-0650): Cargo.lock only (version + checksum).
-// pin-project-lite is unreachable from zudo-wind (every edge kind, all targets).
-// serde_json is reachable via lightningcss -> parcel_sourcemap. The 99 non-lock
-// inputs and reviewed support pin stay unchanged.
-// Compatible dependency refresh: Cargo.toml moves lightningcss 1.0.0-alpha.71 to
-// 1.0.0-alpha.72 and the dev cssparser oracle from 0.33 to 0.37 so it matches
-// that printer. Cargo.lock follows. lightningcss is a direct zudo-wind
-// dependency, so its lock record is in this closure. crates/zudo-wind and the
-// reviewed support pin stay unchanged; this digest is the new Cargo.toml and
-// Cargo.lock bytes.
-// wasm-bindgen stays =0.2.121 (with its js-sys, web-sys, and
-// wasm-bindgen-futures pair). That family is not reachable from zudo-wind.
-// The exact pin still changes Cargo.lock bytes, so this closure digest moves
-// with it. The 99 non-lock inputs and the support pin stay unchanged.
-// Docs host: tests/fixtures/extract/layout.tsx now links to zfb.zudolab.dev.
-// Compiler sources, the utility catalog, and the reviewed support pin are
-// unchanged. The closure digest moves because it hashes every file under
-// crates/zudo-wind, including that fixture. File count stays 100.
-// #5136/#5137/#5138 value validation (v9.1 defect sweep #5107): a negated zero
-// angle keeps its unit, invalid transition lists and transform origins are
-// rejected, and an `angle:` mask hint sets the prelude angle. Catalog entries,
-// file count and the reviewed support pin are unchanged.
-// #5154 decoded output paths: Cargo.lock only. The zfb package record gains
-// icu_normalizer and unicase (both already locked); neither edge is reachable
-// from zudo-wind. File count, catalog and the reviewed support pin are unchanged.
-// Wind revision 15 at c1df62a includes 123 reviewed files under crates/zudo-wind.
-// Since #5210 the digest covers only what can change Wind: those files, the root
+// Since #5210 it covers only what can change Wind: the reviewed files under
+// crates/zudo-wind (123 at Wind revision 15, c1df62a), the root
 // [workspace.dependencies] entries zudo-wind inherits, and the Cargo.lock records
 // reachable from zudo-wind (every edge kind and target, as the lock records them).
-// A lock or manifest change outside that closure no longer needs a refresh.
-// #5228 workspace tables: crates/zudo-wind/Cargo.toml inherits edition, license,
-// publish, rust-version and lints from [workspace.package]/[workspace.lints]. No
-// dependency, source file, catalog entry or the reviewed support pin changes.
-// #5228 compatible Cargo updates: Cargo.lock only (33 semver-compatible bumps).
-// ahash, indexmap, libc, rustc-hash, rustix, siphasher and smallvec are reachable
-// from zudo-wind; crates/zudo-wind, the catalog and the reviewed support pin are
-// unchanged, and zudo-wind's 391 tests pass on the updated lock.
+// Refresh it after the Wind checks pass, and only when one of those inputs changes;
+// say in the PR which input moved. A change outside that closure needs no refresh.
 export const REVIEWED_WIND_SOURCE_DIGEST =
   "4b33c03d966f3646030523468e3e019621ccb93f161d87aa3aa438cde5b7c565";
 const WIND_PACKAGE = "zudo-wind";

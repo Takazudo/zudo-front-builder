@@ -203,7 +203,7 @@ A Hono bump does not re-pin the contracts. They are frozen evidence (Linux v6.1.
 
 To bump Hono within the same major:
 
-1. Move these together: `HONO_VERSION` in `crates/zfb/build.rs`, `dependencies.hono` in `packages/zfb-runtime/package.json`, the `hono` override in `pnpm-workspace.yaml`, and the `hono@` install in `rolldown-plugin-publication.yml` and `rolldown-probes-linux.yml`. A test in `island-size-budget.test.mjs` requires them to agree.
+1. Move these together: `HONO_VERSION` in `crates/zfb/build.rs`, `dependencies.hono` in `packages/zfb-runtime/package.json`, the `hono` override in `pnpm-workspace.yaml`, and the `hono@` install in `rolldown-probes-linux.yml`. A test in `island-size-budget.test.mjs` requires them to agree.
 2. Run `pnpm install`, then regenerate the inventory: `node research/v3-island-size/lock-fingerprint.mjs --explain > research/v3-island-size/lock-fingerprint-inventory.json`.
 3. Leave `decision.json` and `decision-linux-x64.json` unchanged.
 4. Read the totals the `health` job measures. A changed raw or `gzipNormalized` total is only a warning, so state it in the PR. Non-zero JavaScript from `no-island` still fails.

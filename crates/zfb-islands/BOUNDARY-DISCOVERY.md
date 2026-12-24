@@ -8,6 +8,9 @@ This document is the normative scanner contract. The implementation landed in
 #3507; #3508 adds real production and packed-consumer acceptance, browser
 hydration checks, and migration guidance.
 
+Non-goals (#3992): functions never cross JSON island props, no arbitrary factory
+execution, and not every client export is registered.
+
 ## 1. Register boundary targets; preserve the module graph
 
 A `"use client"` directive marks a client module. It does **not** register every

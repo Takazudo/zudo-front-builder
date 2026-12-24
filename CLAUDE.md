@@ -146,9 +146,8 @@ This is the normal workflow, including while slow native Mac qualification is ru
    their existing gates. Never use the release workflow as a test shortcut: its dispatch
    `dry_run` defaults to false.
 
-Use the [development queue and evidence record](research/development-queue.md) for the current
-checkpoint, qualification owners, holds and next ready topics. The record is a ledger, not a
-second scheduler; use existing workflows/scripts and preserve original receipts.
+Track the current checkpoint, qualification owners, holds and next ready topics in the
+issues and PRs; use existing workflows/scripts and preserve original receipts.
 
 ### Platform-bound verification on GitHub-hosted runners
 
@@ -175,7 +174,7 @@ second scheduler; use existing workflows/scripts and preserve original receipts.
 
 Inspect free disk and estimate the target footprint from profile, features and caches before a full workspace build. Use the heavy guard for local compilation. Its memory admission does not establish disk capacity. Preserve the first resource failure and logs. Build failure before test execution means **zero tests executed**. Change the resource plan before retrying, reclaim only your own disposable outputs, and continue independent work subject to the affected-chain holds.
 
-Prefer an existing, authorized standard Linux Actions lane for broad verification. A size-measurement lane is not a Rust test lane. A Linux-only request does not authorize a workflow that also dispatches macOS. Preserve the source/control SHAs and first results, and keep unavailable or unrun coverage explicit. The [development evidence record](research/development-queue.md) and [capacity incident](https://github.com/Takazudo/zudo-front-builder/issues/4314#issuecomment-6266488465) preserve prior qualification and disk-limit receipts.
+Prefer an existing, authorized standard Linux Actions lane for broad verification. A size-measurement lane is not a Rust test lane. A Linux-only request does not authorize a workflow that also dispatches macOS. Preserve the source/control SHAs and first results, and keep unavailable or unrun coverage explicit. The [capacity incident](https://github.com/Takazudo/zudo-front-builder/issues/4314#issuecomment-6266488465) preserves prior qualification and disk-limit receipts.
 
 Keep toolchain selection process-local: `rust-toolchain.toml` selects stable in the checkout,
 and a recorded qualification toolchain is named on the command (`cargo +1.99.1 ...` or
@@ -334,7 +333,7 @@ The axes are independent. "Too heavy for the PR gate" is a **tier** question, ne
 | 1 — Unit/logic | pure functions, transforms | `cargo test` unit tests; vitest unit tests |
 | 2 — DOM component | DOM structure, no CSS engine | `zfb-runtime` happy-dom vitest (the client router) |
 | 3 — Build output | emitted files **and emitted code that runs** | reading built `dist/`; the *dynamic-import-the-emitted-`_worker.js`* pattern in `zfb-adapter-cloudflare` (zfb is a code generator — string-equality proves the template was written, executing the artifact proves it threads `env`/`ctx`) |
-| 4 — E2E browser | real process / browser | `crates/zfb/tests/dev_serve_e2e.rs` (dev server, Rust process-level e2e); `pnpm test:router-chromium` (`tests/router-chromium/`, real Chromium via Playwright — CI-gated by `.github/workflows/router-chromium.yml`, path-filtered to `packages/zfb-runtime/**` + `packages/zfb/src/runtime.ts` (the islands runtime — #1399) so it is NOT a required check); `pnpm test:webkit-back` (`tests/webkit-back-history/`, real WebKit back/forward-cache nav via Playwright — T4 local-heavy, Mac only, never runs in CI; see the release-day hook in RELEASE_DAY_CHECKLIST.md); `pnpm test:webkit-token` (`tests/webkit-token/`, the island build-token specs `sdk-persist` and `r-a08-mismatch` re-run unchanged in WebKit via `ZFB_BROWSER_ENGINE=webkit`; same T4 Mac-only status, exact selected counts enforced, 0 selected is a failure; #4231 item 2) |
+| 4 — E2E browser | real process / browser | `crates/zfb/tests/dev_serve_e2e.rs` (dev server, Rust process-level e2e); `pnpm test:router-chromium` (`tests/router-chromium/`, real Chromium via Playwright — CI-gated by `.github/workflows/router-chromium.yml`, path-filtered to `packages/zfb-runtime/**` + `packages/zfb/src/runtime.ts` (the islands runtime — #1399) so it is NOT a required check); `pnpm test:webkit-back` (`tests/webkit-back-history/`, real WebKit back/forward-cache nav via Playwright — T4 local-heavy, Mac only, never runs in CI; see the WebKit rule in RELEASING.md A7); `pnpm test:webkit-token` (`tests/webkit-token/`, the island build-token specs `sdk-persist` and `r-a08-mismatch` re-run unchanged in WebKit via `ZFB_BROWSER_ENGINE=webkit`; same T4 Mac-only status, exact selected counts enforced, 0 selected is a failure; #4231 item 2) |
 | 5 — Visual | computed styles + pixels | the docs site / any UI — use `/verify-ui` + `/headless-browser` |
 | 6 — AI-based | final resort, **not for CI** | not used; only for canvas/zoom surfaces L4+L5 cannot reach |
 
