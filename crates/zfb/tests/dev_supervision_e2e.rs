@@ -1012,6 +1012,74 @@ async fn build_with_closed_stdout_and_stderr_exits_zero() {
     );
 }
 
+/// The native bundler prints `Rolldown warning:` lines itself (#5215 R16
+/// follow-up): a direct `eval` makes Rolldown warn, and that line must not
+/// fail the build when stderr is a closed pipe (10.1.0 exited 1).
+#[tokio::test(flavor = "multi_thread")]
+async fn build_with_a_rolldown_warning_and_closed_output_pipes_exits_zero() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let root = tmp.path().canonicalize().expect("canonicalize");
+    std::fs::create_dir_all(root.join("pages")).unwrap();
+    std::fs::write(
+        root.join("package.json"),
+        r#"{ "name": "rolldown-warning", "private": true, "type": "module" }"#,
+    )
+    .unwrap();
+    std::fs::write(root.join("zfb.config.json"), r#"{ "wind": false }"#).unwrap();
+    std::fs::write(
+        root.join("pages/index.tsx"),
+        "const answer = eval(\"42\");\nexport default function Home() {\n  return <html><body><main>{String(answer)}</main></body></html>;\n}\n",
+    )
+    .unwrap();
+
+    // The fixture must really make Rolldown warn, or the closed-pipe run
+    // below proves nothing.
+    let seen = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .output()
+        .expect("run `zfb build`");
+    let log = String::from_utf8_lossy(&seen.stderr);
+    assert!(seen.status.success(), "{log}");
+    assert!(log.contains("Rolldown warning: [EVAL]"), "{log}");
+    std::fs::remove_dir_all(root.join("dist")).unwrap();
+
+    let mut child = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .stdout(Stdio::from(closed_pipe()))
+        .stderr(Stdio::from(closed_pipe()))
+        .process_group(0)
+        .spawn()
+        .expect("spawn `zfb build`");
+    let pgid = child.id() as libc::pid_t;
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            break status;
+        }
+        if start.elapsed() > OVERALL_DEADLINE {
+            unsafe {
+                libc::kill(-pgid, libc::SIGKILL);
+            }
+            let _ = child.wait();
+            panic!("`zfb build` did not exit within {OVERALL_DEADLINE:?}");
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    };
+    assert!(
+        status.success(),
+        "`zfb build` with a Rolldown warning and closed output pipes must exit 0: {status:?}"
+    );
+    assert!(
+        std::fs::read_to_string(root.join("dist/index.html")).is_ok_and(|html| html.contains("42")),
+        "build output missing"
+    );
+}
+
 #[tokio::test(flavor = "multi_thread")]
 async fn dev_keeps_serving_after_its_output_reader_exits() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
