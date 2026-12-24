@@ -31,7 +31,7 @@ export interface Ref<T> {
   current: T | null;
 }
 export type Style = string | import("./jsx-types.js").CSSProperties;
-export type Listener<E extends Event = Event> = (event: E) => void | Promise<void>;
+export type Listener<E extends Event = Event> = (event: E) => unknown;
 export interface IslandIdentity {
   readonly component: string;
   readonly build: string;
