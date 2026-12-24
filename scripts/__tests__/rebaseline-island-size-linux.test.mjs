@@ -52,6 +52,7 @@ import {
   proveCargoInternalRewire,
   proveFingerprintHelper,
   readManifestPackage,
+  unpublishedProblem,
   readmeSection,
   rebaselineContract,
   repinFingerprintHelper,
@@ -3628,6 +3629,45 @@ describe("cargo-internal-rewire (#4258)", () => {
     ).toBeNull();
   });
 
+  it("resolves an inherited publish against the root [workspace.package] table", () => {
+    const root = (publish) =>
+      '[workspace]\nmembers = ["crates/*"]\n\n[workspace.package]\nedition = "2021"\n' +
+      publish +
+      '\n\n[workspace.dependencies]\npublish = "1"\n';
+    const dotted = readManifestPackage(
+      '[package]\nname = "x"\nversion = "0.0.0"\npublish.workspace = true\n',
+    );
+    const inline = readManifestPackage(
+      '[package]\nname = "x"\nversion = "0.0.0"\npublish = { workspace = true }\n',
+    );
+    expect(dotted.publish).toEqual({ workspace: true });
+    expect(inline.publish).toEqual({ workspace: true });
+
+    expect(unpublishedProblem(false, "")).toBeNull();
+    expect(unpublishedProblem(dotted.publish, root("publish = false"))).toBeNull();
+    expect(unpublishedProblem(inline.publish, root("publish = false"))).toBeNull();
+
+    expect(unpublishedProblem(dotted.publish, root("publish = true"))).toMatch(/is not false/);
+    expect(unpublishedProblem(dotted.publish, root('publish = ["crates-io"]'))).toMatch(
+      /is not false/,
+    );
+    expect(unpublishedProblem(dotted.publish, root(""))).toMatch(/does not set it/);
+    expect(unpublishedProblem(dotted.publish, '[workspace]\nmembers = ["crates/*"]\n')).toMatch(
+      /does not set it/,
+    );
+
+    expect(unpublishedProblem(true, root("publish = false"))).toBe("does not set publish = false");
+    expect(unpublishedProblem(undefined, root("publish = false"))).toBe(
+      "does not set publish = false",
+    );
+    expect(unpublishedProblem({ unsupported: "[]" }, root("publish = false"))).toBe(
+      "does not set publish = false",
+    );
+    expect(unpublishedProblem({ workspace: false }, root("publish = false"))).toBe(
+      "does not set publish = false",
+    );
+  });
+
   it("reads the [package] table and workspace membership from manifests", () => {
     expect(readManifestPackage(REWIRE_MANIFESTS["crates/zfb-js-host/Cargo.toml"])).toEqual({
       name: "zfb-js-host",
@@ -3638,7 +3678,7 @@ describe("cargo-internal-rewire (#4258)", () => {
     expect(readManifestPackage('[dependencies]\nserde = "1"\n')).toBeNull();
     expect(
       readManifestPackage('[package]\nname = "x" # comment\nversion.workspace = true\n[lib]\n'),
-    ).toEqual({ name: "x" });
+    ).toEqual({ name: "x", version: { workspace: true } });
     expect(
       workspaceMemberProblem(REWIRE_MANIFESTS["Cargo.toml"], "crates/zfb-render/Cargo.toml"),
     ).toBeNull();
