@@ -5993,6 +5993,18 @@ pub fn bundle_with_session(
         }
     }
 
+    // `linkValidation` and `resolveMarkdownLinks` both report an unresolved
+    // link; report each link once, with the stricter severity (#5198).
+    merge_double_link_reports(
+        &mut all_markdown_diagnostics,
+        &mut all_broken_links,
+        input
+            .resolve_markdown_links
+            .as_ref()
+            .map(|s| s.on_broken_links)
+            .unwrap_or(OnBrokenLinks::Warn),
+    );
+
     // 2c. Handle markdown diagnostics (transclude errors, imageDimensions
     // warnings, linkValidation findings) collected across all materialise calls.
     //
@@ -6023,17 +6035,6 @@ pub fn bundle_with_session(
     // so a build with both failure classes surfaces the full set in one
     // pass instead of revealing the second class only after the first is
     // fixed.
-    // `linkValidation` and `resolveMarkdownLinks` both report an unresolved
-    // link; report each link once, with the stricter severity (#5198).
-    merge_double_link_reports(
-        &mut all_markdown_diagnostics,
-        &mut all_broken_links,
-        input
-            .resolve_markdown_links
-            .as_ref()
-            .map(|s| s.on_broken_links)
-            .unwrap_or(OnBrokenLinks::Warn),
-    );
     let mut fatal_findings: Vec<String> = Vec::new();
     if !all_markdown_diagnostics.is_empty() {
         // Format a location prefix: "path" or "path:line" when available.
