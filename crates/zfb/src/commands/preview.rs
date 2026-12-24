@@ -1366,7 +1366,7 @@ mod tests {
         )
         .unwrap();
         fs::write(package.join("bin/cli.mjs"), "").unwrap();
-        let script = package.join("./bin/cli.mjs");
+        let script = package.join("bin").join("cli.mjs");
         for (host, ip) in [(DEFAULT_PREVIEW_HOST, "127.0.0.1"), ("0.0.0.0", "0.0.0.0")] {
             let command = build_cloudflare_command(root, host, 8788).unwrap();
             assert_eq!(command.as_std().get_program(), node_program().as_os_str());

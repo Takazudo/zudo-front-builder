@@ -16,7 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use zfb_test_utils::zfb_binary;
+use zfb_test_utils::{require_node, zfb_binary};
 
 use zfb_toolchain_pins::EXPECTED_WRANGLER_VERSION;
 const SSG_WASM_VALUE: u8 = 17;
@@ -136,14 +136,6 @@ fn copy_fixture(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn pnpm_available() -> bool {
-    Command::new("pnpm")
-        .arg("--version")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
-}
-
 fn workspace_adapter_package() -> PathBuf {
     let adapter = workspace_root().join("packages/zfb-adapter-cloudflare");
     assert!(
@@ -170,21 +162,14 @@ fn scaffold_fixture(adapter_package: &Path) -> (tempfile::TempDir, tempfile::Tem
 
     // Use the same embedded framework tree that the binary uses for a
     // consumer without a local install, then add the actual workspace adapter
-    // as a fixture-local package. The `.bin` link is what `pnpm exec` resolves
-    // during the production adapter dispatch; no PATH substitution is used.
+    // as a fixture-local package. The production adapter dispatch reads its
+    // `bin` from that package and starts it with `node`.
     let (node_modules_handle, node_modules) =
         zfb::render_pipeline::embedded_node_modules().expect("extract embedded node_modules");
     let scope = node_modules.join("@takazudo");
     fs::create_dir_all(&scope).expect("create adapter scope directory");
     std::os::unix::fs::symlink(adapter_package, scope.join("zfb-adapter-cloudflare"))
         .expect("link workspace adapter package into fixture node_modules");
-    let bin_dir = node_modules.join(".bin");
-    fs::create_dir_all(&bin_dir).expect("create fixture node_modules bin directory");
-    std::os::unix::fs::symlink(
-        "../@takazudo/zfb-adapter-cloudflare/bin/cli.mjs",
-        bin_dir.join("zfb-adapter-cloudflare"),
-    )
-    .expect("link fixture-local adapter bin");
     std::os::unix::fs::symlink(&node_modules, root.join("node_modules"))
         .expect("symlink fixture node_modules");
 
@@ -192,11 +177,14 @@ fn scaffold_fixture(adapter_package: &Path) -> (tempfile::TempDir, tempfile::Tem
 }
 
 fn run_build(root: &Path) {
-    let output = Command::new(zfb_binary!())
-        .arg("build")
-        .current_dir(root)
-        .output()
-        .expect("spawn `zfb build`");
+    run_build_with(root, |_| {});
+}
+
+fn run_build_with(root: &Path, configure: impl FnOnce(&mut Command)) {
+    let mut command = Command::new(zfb_binary!());
+    command.arg("build").current_dir(root);
+    configure(&mut command);
+    let output = command.output().expect("spawn `zfb build`");
 
     assert!(
         output.status.success(),
@@ -349,8 +337,7 @@ fn assert_pinned_wrangler_version(wrangler: &Path) {
 /// the runtime module through its bundle and static-assets exclusion list.
 #[test]
 fn build_keeps_ssg_and_ssr_wasm_assets_in_their_respective_passes() {
-    if !pnpm_available() {
-        eprintln!("[wasm_ssr_adapter_e2e] pnpm is not available; skipping.");
+    if !require_node("wasm_ssr_adapter_e2e") {
         return;
     }
 
@@ -402,6 +389,29 @@ fn git_ignored_paths(policy: &str, paths: &[&str]) -> Vec<String> {
         .collect()
 }
 
+/// #5208: the adapter step starts the adapter's declared bin with `node`, so
+/// an adapter build needs no package manager. PATH holds only `node`.
+#[test]
+fn adapter_build_passes_without_pnpm_on_path() {
+    if !require_node("wasm_ssr_adapter_e2e") {
+        return;
+    }
+    let node = zfb_build::find_program_on_path("node").expect("node resolved on PATH");
+    let tools = tempfile::tempdir().expect("create node-only PATH directory");
+    std::os::unix::fs::symlink(&node, tools.path().join("node")).expect("link node");
+    assert!(
+        !tools.path().join("pnpm").exists(),
+        "the PATH under test must not provide pnpm"
+    );
+
+    let adapter = workspace_adapter_package();
+    let (_temp, _node_modules, root) = scaffold_fixture(&adapter);
+    run_build_with(&root, |command| {
+        command.env("PATH", tools.path());
+    });
+    assert_wasm_two_pass_contract(&root);
+}
+
 /// Combined acceptance for #4681 + #4682: a subpath build places the user's
 /// public policy at `dist/.assetsignore` (Wrangler's only reading location)
 /// before adapter emission, and the final root file preserves it unchanged
@@ -409,8 +419,7 @@ fn git_ignored_paths(policy: &str, paths: &[&str]) -> Vec<String> {
 /// patterns stay relative to the upload root; nothing is rebased under `base`.
 #[test]
 fn subpath_build_keeps_public_assetsignore_at_root_with_generated_exclusions_last() {
-    if !pnpm_available() {
-        eprintln!("[wasm_ssr_adapter_e2e] pnpm is not available; skipping.");
+    if !require_node("wasm_ssr_adapter_e2e") {
         return;
     }
 
@@ -493,8 +502,7 @@ fn wrangler_dry_run_attaches_runtime_wasm_as_compiled_module() {
         );
         return;
     };
-    if !pnpm_available() {
-        eprintln!("[wasm_ssr_adapter_e2e] pnpm is not available; skipping wrangler env-gate.");
+    if !require_node("wasm_ssr_adapter_e2e") {
         return;
     }
 

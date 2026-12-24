@@ -482,6 +482,8 @@ Start with `zfb new my-site --template cloudflare`, or add the adapter and Cloud
 pnpm add -D @takazudo/zfb-adapter-cloudflare cf
 ```
 
+`zfb build` and `zfb preview` start the adapter's `bin` from `node_modules` with Node.js, so any package manager that writes `node_modules` works and pnpm does not need to be on `PATH`. zfb 10.1.0 and earlier ran the adapter through `pnpm exec` and failed when pnpm was missing.
+
 Set `"adapter": "@takazudo/zfb-adapter-cloudflare"` in your ZFB config. Add `cloudflare.config.ts` at the project root:
 
 ```ts

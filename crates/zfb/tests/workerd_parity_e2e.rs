@@ -96,7 +96,7 @@ use std::time::{Duration, Instant};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpListener;
 
-use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
+use zfb_test_utils::{require_node, zfb_binary, CrossBinaryE2eLock};
 
 use zfb_toolchain_pins::EXPECTED_WRANGLER_VERSION;
 const BOOT_DEADLINE: Duration = Duration::from_secs(90);
@@ -207,14 +207,6 @@ fn copy_dir(src: &Path, dst: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-fn pnpm_available() -> bool {
-    Command::new("pnpm")
-        .arg("--version")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
-}
-
 fn workspace_adapter_package() -> PathBuf {
     let adapter = workspace_root().join("packages/zfb-adapter-cloudflare");
     assert!(
@@ -244,9 +236,9 @@ fn stage_fixture(root: &Path, loopback_port: u16) {
 /// `wasm_ssr_adapter_e2e.rs`'s `scaffold_fixture` does: the embedded
 /// runtime dependency tree plus the actual
 /// workspace Cloudflare adapter package linked in as a fixture-local
-/// dependency, so `zfb build`'s adapter dispatch (`pnpm exec
-/// zfb-adapter-cloudflare`) resolves the real, unpublished workspace
-/// code under test rather than any registry version.
+/// dependency, so `zfb build`'s adapter dispatch (`node <adapter bin>`)
+/// resolves the real, unpublished workspace code under test rather than
+/// any registry version.
 fn wire_adapter_node_modules(root: &Path, adapter_package: &Path) -> tempfile::TempDir {
     let (node_modules_handle, node_modules) =
         zfb::render_pipeline::embedded_node_modules().expect("extract embedded node_modules");
@@ -254,13 +246,6 @@ fn wire_adapter_node_modules(root: &Path, adapter_package: &Path) -> tempfile::T
     fs::create_dir_all(&scope).expect("create adapter scope directory");
     std::os::unix::fs::symlink(adapter_package, scope.join("zfb-adapter-cloudflare"))
         .expect("link workspace adapter package into fixture node_modules");
-    let bin_dir = node_modules.join(".bin");
-    fs::create_dir_all(&bin_dir).expect("create fixture node_modules bin directory");
-    std::os::unix::fs::symlink(
-        "../@takazudo/zfb-adapter-cloudflare/bin/cli.mjs",
-        bin_dir.join("zfb-adapter-cloudflare"),
-    )
-    .expect("link fixture-local adapter bin");
     std::os::unix::fs::symlink(&node_modules, root.join("node_modules"))
         .expect("symlink fixture node_modules");
     node_modules_handle
@@ -567,8 +552,7 @@ fn assert_valid_v4_uuid(uuid: &str, runtime_label: &str) {
 async fn embedded_host_matches_real_workerd_for_supported_rows_and_documented_divergences() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
 
-    if !pnpm_available() {
-        eprintln!("[workerd_parity_e2e] pnpm is not available; skipping.");
+    if !require_node("workerd_parity_e2e") {
         return;
     }
     let Some(wrangler) = locate_pinned_wrangler() else {

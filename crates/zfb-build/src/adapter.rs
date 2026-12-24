@@ -348,7 +348,10 @@ pub fn resolve_package_bin(package: &str, project_root: &Path) -> Result<PathBuf
             manifest_path.display()
         )
     })?;
-    let script = package_dir.join(relative);
+    let script = Path::new(relative)
+        .components()
+        .filter(|part| !matches!(part, std::path::Component::CurDir))
+        .fold(package_dir.clone(), |path, part| path.join(part));
     if !script.is_file() {
         bail!(
             "the adapter `{package}` declares bin `{relative}`, but {} does not exist. \
@@ -851,7 +854,7 @@ mod tests {
         );
         std::fs::write(dir.join("bin/other.mjs"), "").unwrap();
         let script = resolve_package_bin("@takazudo/zfb-adapter-cloudflare", tmp.path()).unwrap();
-        assert_eq!(script, dir.join("./bin/cli.mjs"));
+        assert_eq!(script, dir.join("bin").join("cli.mjs"));
     }
 
     #[test]
