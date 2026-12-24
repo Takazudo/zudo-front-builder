@@ -118,7 +118,7 @@ error: could not resolve the latest prerelease tag from GitHub API (no prereleas
       Use a glibc-based Linux image (e.g. Debian/Ubuntu) instead of Alpine.
 ```
 
-**原因:** zfb は glibc にリンクされたプリビルドのプラットフォームバイナリしか配布しておらず、`@takazudo/zfb-linux-*-musl` パッケージは存在しません。npm ラッパー（`packages/zfb/bin/detect-musl.mjs`）は musl ランタイム（Alpine の `/lib/ld-musl-*` 動的ローダー、あるいは Node 自身のランタイムレポートに glibc バージョンが存在しないこと）を検出し、glibc バイナリを不透明な動的ローダーエラーでクラッシュさせる代わりに、この親切なメッセージで失敗します。スタンドアロンの curl/PowerShell インストーラはこの方法で musl を検出できず（OS/CPU しかチェックしません）、glibc バイナリをダウンロードしてしまい、それが実行時にそのまま失敗します。
+**原因:** zfb は glibc にリンクされたプリビルドのプラットフォームバイナリしか配布しておらず、`@takazudo/zfb-linux-*-musl` パッケージは存在しません。npm ラッパー（`packages/zfb/bin/detect-musl.mjs`）は musl ランタイム（Alpine の `/lib/ld-musl-*` 動的ローダー、あるいは Node 自身のランタイムレポートに glibc バージョンが存在しないこと）を検出し、glibc バイナリを不透明な動的ローダーエラーでクラッシュさせる代わりに、この親切なメッセージで失敗します。curl のインストーラ（`install.sh`）も同じ規則で判定し、何もダウンロードせずに `error: musl/Alpine is not supported yet — zfb has no musl build.` で止まります。
 
 **対処:** Alpine の代わりに glibc ベースの Linux ベースイメージ（Debian、Ubuntu）を使ってください。Dockerfile でも、CI ランナーでも、任意のコンテナイメージでも同様です。今日、musl 上でネイティブに zfb を動かす回避策はありません。サポートされるプラットフォームのマトリクスは [インストール](../../getting-started/installation.mdx#サポートされているプラットフォーム) と [Node なしでインストール](../../getting-started/installation.mdx#サポートされているプラットフォーム) を参照してください。
 

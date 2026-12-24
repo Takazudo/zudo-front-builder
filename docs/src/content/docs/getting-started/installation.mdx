@@ -215,13 +215,11 @@ Releases up to and including 3.1.0 required glibc 2.35 instead — see
 
 <Note title="musl/Alpine Linux is not supported">
 
-There is no musl-linked binary. `install.sh` detects OS and CPU architecture
-only — it cannot tell glibc from musl — so on Alpine (or another musl-based
-distro) it downloads the glibc `x86_64-unknown-linux-gnu` binary, which then
-fails to execute with a raw dynamic-loader error rather than a clear message.
-Use a glibc-based Linux image (e.g. Debian/Ubuntu) instead. (The npm install
-path detects musl and fails with a friendlier message — see
-[Installation](../getting-started/installation.mdx#supported-platforms).)
+There is no musl-linked binary. On Alpine (or another musl-based distro),
+`install.sh` stops before downloading anything, with
+`musl/Alpine is not supported yet`, the same explanation the npm package gives.
+A glibc host that also has a musl loader installed is not affected. Use a
+glibc-based Linux image (e.g. Debian/Ubuntu) instead.
 
 </Note>
 

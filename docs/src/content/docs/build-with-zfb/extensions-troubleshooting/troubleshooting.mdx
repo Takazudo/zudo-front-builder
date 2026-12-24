@@ -121,7 +121,7 @@ error: could not resolve the latest prerelease tag from GitHub API (no prereleas
       Use a glibc-based Linux image (e.g. Debian/Ubuntu) instead of Alpine.
 ```
 
-**Cause:** zfb ships prebuilt, glibc-linked platform binaries only — no `@takazudo/zfb-linux-*-musl` package exists. The npm wrapper (`packages/zfb/bin/detect-musl.mjs`) detects a musl runtime (Alpine's `/lib/ld-musl-*` dynamic loader, or the absence of a glibc version in Node's own runtime report) and fails with this friendly message instead of letting the glibc binary crash with an opaque dynamic-loader error. The standalone curl/PowerShell installers can't detect musl this way (they only check OS/CPU) and will download a glibc binary that then fails to execute outright.
+**Cause:** zfb ships prebuilt, glibc-linked platform binaries only — no `@takazudo/zfb-linux-*-musl` package exists. The npm wrapper (`packages/zfb/bin/detect-musl.mjs`) detects a musl runtime (Alpine's `/lib/ld-musl-*` dynamic loader, or the absence of a glibc version in Node's own runtime report) and fails with this friendly message instead of letting the glibc binary crash with an opaque dynamic-loader error. The curl installer (`install.sh`) applies the same rule and stops with `error: musl/Alpine is not supported yet — zfb has no musl build.` before downloading anything.
 
 **Fix:** use a glibc-based Linux base image (Debian, Ubuntu) instead of Alpine — in a Dockerfile, a CI runner, or any container image. There is no workaround that runs zfb natively on musl today; see [Installation](../../getting-started/installation.mdx#supported-platforms) and [Install without Node](../../getting-started/installation.mdx#supported-platforms) for the supported platform matrix.
 
