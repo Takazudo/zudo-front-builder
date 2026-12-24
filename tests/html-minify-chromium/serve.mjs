@@ -1,10 +1,15 @@
 // Static server for one preserved build: node serve.mjs <port> <on|off>
 import { createServer } from "node:http";
+import { existsSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import { join, normalize } from "node:path";
 
 const [port, name] = process.argv.slice(2);
 const root = join(process.cwd(), "target", "html-minify-chromium", name);
+if (!existsSync(join(root, "index.html"))) {
+  console.error(`${root}/index.html is missing; run html_minify_build first`);
+  process.exit(1);
+}
 
 createServer(async (req, res) => {
   const path = normalize(decodeURIComponent(new URL(req.url, "http://x").pathname));
