@@ -7494,15 +7494,25 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     let mdx_module_cache = std::sync::Arc::new(zfb_content::MdxModuleCache::for_build());
     let phase_started = build_phase_start("content-snapshot", runner.timing_enabled());
     let mut render_metadata = crate::commands::render_artifact::RenderMetadataIndex::default();
+    // The ZB024 warning waits for the content index and the bundle step:
+    // when the same file fails one of them, the build stops with that one
+    // error instead of also promising empty collections.
+    let mut snapshot_error = None;
     let content_snapshot_json = {
-        let mut snapshot = build_content_snapshot_with_cache(
+        let mut snapshot = match try_build_content_snapshot_with_cache(
             project_root,
             config,
             zfb_content::SnapshotOptions {
                 render_metadata: config.emit_render_artifacts,
             },
             &mdx_module_cache,
-        );
+        ) {
+            Ok(snapshot) => snapshot,
+            Err(e) => {
+                snapshot_error = Some(e);
+                None
+            }
+        };
         if config.emit_render_artifacts {
             if let Some(snap) = snapshot.as_mut() {
                 render_metadata.drain_snapshot(snap);
@@ -7520,8 +7530,9 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // #4900 — a content index that cannot be built fails the build: pages
     // read collections only through it, so an empty fallback would publish
     // silently wrong pages.
-    let content_index_json = try_build_content_index_json(project_root, config)
-        .map_err(|e| anyhow::anyhow!("content index build failed: {e}"))?;
+    let content_index_json =
+        try_build_content_index_json(project_root, config).context("content index build failed")?;
+
     // #4900 — runtime collections are served by the native `zfb dev` host;
     // a deployed Worker has no local content provider to back them.
     if config.adapter.is_some() && !config.runtime_collections.is_empty() {
@@ -7728,6 +7739,9 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     let bundler_out = runner
         .bundle(bundler_input)
         .context("bundler step failed")?;
+    if let Some(e) = snapshot_error {
+        warn_content_snapshot_failed(&e);
+    }
 
     // #2220 — strict-content-bridge. `bundler_out.content_bridge_fallback_pages`
     // is populated UNCONDITIONALLY by the bundler (it never itself decides to
@@ -8776,6 +8790,7 @@ pub(crate) fn build_content_snapshot(
     )
 }
 
+#[cfg(test)]
 fn build_content_snapshot_with_cache(
     project_root: &Path,
     config: &Config,
@@ -8785,15 +8800,17 @@ fn build_content_snapshot_with_cache(
     match try_build_content_snapshot_with_cache(project_root, config, options, cache) {
         Ok(snapshot) => snapshot,
         Err(e) => {
-            warn_build(
-                codes::CONTENT_SNAPSHOT,
-                format!(
-                "content snapshot build failed ({e}); the content view will see empty collections"
-            ),
-            );
+            warn_content_snapshot_failed(&e);
             None
         }
     }
+}
+
+fn warn_content_snapshot_failed(error: &str) {
+    warn_build(
+        codes::CONTENT_SNAPSHOT,
+        format!("content snapshot build failed ({error}); the content view will see empty collections"),
+    );
 }
 
 /// The collection configs a project declares, resolved against its root.
@@ -8820,16 +8837,15 @@ pub(crate) fn content_collection_configs(
 pub(crate) fn try_build_content_index_json(
     project_root: &Path,
     config: &Config,
-) -> Result<Option<String>, String> {
+) -> anyhow::Result<Option<String>> {
     if config.collections.is_empty() {
         return Ok(None);
     }
     let index = zfb_content::content_index::build_content_index(&content_collection_configs(
         project_root,
         config,
-    ))
-    .map_err(|e| e.to_string())?;
-    index.to_json().map(Some).map_err(|e| e.to_string())
+    ))?;
+    Ok(Some(index.to_json()?))
 }
 
 /// `Ok(None)` when the project declares no collections.

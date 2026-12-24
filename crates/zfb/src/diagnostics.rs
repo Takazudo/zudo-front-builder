@@ -63,13 +63,7 @@ pub fn from_frontmatter_error(
                 Some(loc) => (loc.line() + 1, loc.column()),
                 None => (1, 1),
             };
-            Diagnostic::with_source(
-                file,
-                line,
-                col,
-                format!("invalid YAML in frontmatter: {yaml_err}"),
-                source,
-            )
+            Diagnostic::with_source(file, line, col, err.to_string(), source)
         }
         FrontmatterError::Unterminated => Diagnostic::with_source(
             file,
@@ -327,6 +321,27 @@ pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
         if let Some(framed) = cause.downcast_ref::<FramedError>() {
             return Some(framed.0.clone());
         }
+        if let Some(zfb_islands::ScanError::Parse { path, message }) =
+            cause.downcast_ref::<zfb_islands::ScanError>()
+        {
+            if let Some(diag) = from_swc_parse_message(path, message) {
+                return Some(diag);
+            }
+        }
+        if let Some(zfb_content::pipeline::PipelineError::Parse(text)) =
+            cause.downcast_ref::<zfb_content::pipeline::PipelineError>()
+        {
+            if let Some(diag) = from_markdown_parse_message(text) {
+                return Some(diag);
+            }
+        }
+        if let Some(zfb_content::content_index::IndexError::Frontmatter { path, .. }) =
+            cause.downcast_ref::<zfb_content::content_index::IndexError>()
+        {
+            if let Some(diag) = frontmatter_diagnostic_from_disk(path) {
+                return Some(diag);
+            }
+        }
         if let Some(eval) = cause.downcast_ref::<zfb_config_loader::ConfigEvalError>() {
             return Some(from_config_eval_error(eval));
         }
@@ -405,11 +420,86 @@ fn from_bundle_load_failure(message: &str, user_location: &str) -> Diagnostic {
     diag
 }
 
+/// Frame `line L, column C: <message>` (from
+/// `zfb_content::swc_parse_error::describe_parse_error`) in `path`.
+pub fn from_swc_parse_message(path: &Path, message: &str) -> Option<Diagnostic> {
+    let rest = message.strip_prefix("line ")?;
+    let (line, rest) = rest.split_once(", column ")?;
+    let (col, text) = rest.split_once(": ")?;
+    Some(
+        Diagnostic::new(
+            display_path(path),
+            line.parse().ok()?,
+            col.parse().ok()?,
+            format!("syntax error: {text}"),
+        )
+        .try_attach_source_from_disk(path),
+    )
+}
+
+/// Re-read `path` and frame its frontmatter error, for errors that carry
+/// only the message.
+pub fn frontmatter_diagnostic_from_disk(path: &Path) -> Option<Diagnostic> {
+    let source = std::fs::read_to_string(path).ok()?;
+    let err = zfb_content::frontmatter::extract(path, &source).err()?;
+    let mut diag = from_frontmatter_error(path, &source, &err);
+    diag.file = display_path(path);
+    Some(diag)
+}
+
+/// Frame `<path>: L:C[-L:C]: <reason> (<source>:<rule>)`, the shape of a
+/// markdown-rs parse error that the MDX compiler prefixes with the file.
+pub fn from_markdown_parse_message(text: &str) -> Option<Diagnostic> {
+    let mut search = 0;
+    while let Some(found) = text[search..].find(": ") {
+        let split = search + found;
+        let rest = &text[split + 2..];
+        let (point, reason) = match rest.split_once(": ") {
+            Some(parts) => parts,
+            None => break,
+        };
+        let start = point.split('-').next().unwrap_or(point);
+        if let Some((line, col)) = start.split_once(':') {
+            if let (Ok(line), Ok(col)) = (line.parse::<usize>(), col.parse::<usize>()) {
+                let path = Path::new(&text[..split]);
+                let reason = match reason.rfind(" (") {
+                    Some(at) if reason.ends_with(')') && reason[at..].contains(':') => {
+                        &reason[..at]
+                    }
+                    _ => reason,
+                };
+                let mut diag = Diagnostic::new(display_path(path), line, col, reason.to_string())
+                    .try_attach_source_from_disk(path);
+                if reason.starts_with("Could not parse expression") {
+                    diag.help = Some(
+                        "MDX reads `{…}` as a JavaScript expression; write `\\{` for a literal brace"
+                            .to_string(),
+                    );
+                }
+                return Some(diag);
+            }
+        }
+        search = split + 2;
+    }
+    None
+}
+
+/// `path` relative to the working directory (the project root for every
+/// command) when it lies inside it.
+pub fn display_path(path: &Path) -> String {
+    let cwd = std::env::current_dir().ok();
+    let canonical_cwd = cwd.as_deref().and_then(|c| c.canonicalize().ok());
+    for root in [cwd.as_deref(), canonical_cwd.as_deref()].into_iter().flatten() {
+        if path.starts_with(root) {
+            return project_relative(path, Some(root));
+        }
+    }
+    project_relative(path, None)
+}
+
 fn from_config_eval_error(err: &zfb_config_loader::ConfigEvalError) -> Diagnostic {
-    let root = std::env::current_dir().ok();
-    let root = root.as_deref().and_then(|r| r.canonicalize().ok());
     Diagnostic::new(
-        project_relative(&err.file, root.as_deref()),
+        display_path(&err.file),
         err.line,
         err.col,
         err.message.clone(),

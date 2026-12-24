@@ -2231,6 +2231,28 @@ fn default_compiler_worker() -> Result<zfb_config_loader::WorkerLauncher> {
 /// test executable sits at `<profile>/deps/zfb-<hash>` up to Cargo 1.99 and at
 /// `<profile>/build/zfb/<hash>/out/zfb-<hash>` under Cargo 1.100's build-dir
 /// layout, so search the nearest few ancestors.
+
+/// A framed `invalid config JSON` error at serde_json's line and column.
+fn config_json_error(
+    json_path: &Path,
+    text: &str,
+    error: &serde_json::Error,
+    key_path: &str,
+) -> anyhow::Error {
+    let full = error.to_string();
+    let reason = full
+        .rsplit_once(" at line ")
+        .map_or(full.as_str(), |(reason, _)| reason);
+    crate::diagnostics::FramedError(crate::diagnostics::Diagnostic::with_source(
+        crate::diagnostics::display_path(json_path),
+        error.line(),
+        error.column(),
+        format!("invalid config JSON: {key_path}{reason}"),
+        text,
+    ))
+    .into_anyhow()
+}
+
 #[cfg(test)]
 fn default_compiler_worker() -> Result<zfb_config_loader::WorkerLauncher> {
     let exe = std::env::current_exe().context("locate the unit-test executable")?;
@@ -2342,15 +2364,8 @@ async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
     // who explicitly sets a scalar to its type default still beats a
     // preset, and the merge recurses to arbitrary depth. The syntax error
     // here keeps the line/column message.
-    let mut user_value: serde_json::Value = serde_json::from_str(&text).map_err(|e| {
-        anyhow!(
-            "{}: invalid config JSON at line {}, column {}: {}",
-            json_path.display(),
-            e.line(),
-            e.column(),
-            e
-        )
-    })?;
+    let mut user_value: serde_json::Value = serde_json::from_str(&text)
+        .map_err(|e| config_json_error(json_path, &text, &e, ""))?;
     // #1196 — split out `presets`. When there are none, deserialize from
     // the original `text` so a TYPE/schema error keeps the line/column
     // message (`from_value` on a merged Value loses position info). Only
@@ -2424,14 +2439,7 @@ async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
             } else {
                 format!("{path}: ")
             };
-            anyhow!(
-                "{}: invalid config JSON at line {}, column {}: {}{}",
-                json_path.display(),
-                inner.line(),
-                inner.column(),
-                path_context,
-                inner
-            )
+            config_json_error(json_path, &text, &inner, &path_context)
         })?
     };
     // Issue #211: the JSON config path used to leave every
@@ -6572,8 +6580,9 @@ mod tests {
         .unwrap();
         let err = load_from_dir(tmp.path()).await.expect_err("should reject");
         let msg = format!("{err:#}");
-        assert!(msg.contains("zfb.config.json"), "msg: {msg}");
-        assert!(msg.contains("line"), "msg: {msg}");
+        // Framed as `<file>:<line>:<column>: …`.
+        assert!(msg.contains("zfb.config.json:1:"), "msg: {msg}");
+        assert!(msg.contains("invalid config JSON"), "msg: {msg}");
     }
 
     #[tokio::test]
