@@ -9,13 +9,11 @@ This document covers the toolchain and one-time setup needed to build, test, and
 | Tool   | Version            | Notes                                             |
 | ------ | ------------------ | ------------------------------------------------- |
 | Rust   | stable             | Selected by [`rust-toolchain.toml`](./rust-toolchain.toml) (`channel = "stable"`, with `rustfmt` and `clippy`); `rustup` installs it on first use. Do not change the machine default to build zfb; see [Selecting a toolchain per command](#selecting-a-toolchain-per-command). |
-| Node   | `^24.11.0 \|\| >=26.0.0` | The fetch script and Node-side glue use ESM + `fetch`; `engineStrict: true` is set in `pnpm-workspace.yaml`. The root `engines.node` is the range Vite+ (`vp test`, the contributor test runner) supports. CI pins **26.15.1**. The 24 line stays supported. Other versions fail `pnpm install`. |
-| pnpm   | as pinned          | The repo declares `packageManager` in `package.json`; use Corepack (`corepack enable`) or install the matching pnpm version directly. |
+| Node   | `>=26.15.1`        | Pinned in [`mise.toml`](./mise.toml) (`mise install`), `.node-version` and `.nvmrc`. `engineStrict: true` in `pnpm-workspace.yaml` makes `pnpm install` fail on any other version. |
+| pnpm   | as pinned          | `packageManager` in `package.json`; an installed pnpm 11 or 12, or Corepack, switches to it. |
 | Python | >=3.11 as `python3` | Not used to build or run the CLI. The offline `tests/unit/*.sh` suite run by `pnpm b4push` and `health.yml` calls `python3` on [`scripts/capture-nextest-evidence.py`](./scripts/capture-nextest-evidence.py), which imports `tomllib` (3.11+). The [direct-V8 prototype](prototypes/direct-v8/README.md) scripts also need 3.11+ (`hashlib.file_digest`). |
 
-Development and CI use **Node 26.15.1** and Rust stable on `ubuntu-latest`. The root engines range still admits Node `^24.11.0`. The island-size byte oracle stays on Node 24.14.0 (zlib `1.3.1-e00f703`). `@takazudo/zudo-doc` requires Node `>=24`. With `engineStrict: true`, a full `pnpm install` (and so `pnpm b4push`) needs a Node version inside the root engines range.
-
-The published packages declare `engines.node >=24.0.0`; the CSS carrier checks load the native addon on the exact Node 24.0.0 floor.
+The published packages declare `engines.node >=24.0.0`, a different floor from the contributor one; the CSS carrier checks load the native addon on exactly Node 24.0.0.
 
 ### Selecting a toolchain per command
 
@@ -52,8 +50,6 @@ cargo build --workspace
 
 zfb downloads, stages and runs no external bundler binary. Pages and the SSR bundle, islands, client scripts and module workers, TS-family plugins and `zfb.config.ts` are all bundled natively with Rolldown, which [`crates/zfb-bundler`](./crates/zfb-bundler) pins to a fixed upstream revision. `zfb --version` prints the embedded bundler identity on its `embedded bundler:` line. The CSS pipeline compiles utility classes with zudo-wind in-process and does not need a separate CSS CLI binary either.
 
-The `ZFB_BUNDLER` and `ZFB_ROLLDOWN_PROTOTYPE` selectors, which once chose the esbuild backend, were removed: setting either one, to any value, fails before any command runs. `ZFB_ESBUILD_BIN` no longer exists.
-
 ## Embedded npm packages
 
 `crates/zfb/build.rs` snapshots a small set of npm packages into `$OUT_DIR/vendor/` at compile time, then `crates/zfb/src/render_pipeline.rs` embeds the snapshot into the binary via `include_dir!`. At `zfb build` / `zfb dev` time, when the consumer has no `node_modules/`, the snapshot is extracted to a tempdir and the bundler resolves bare imports against it. Two groups of packages live in the snapshot:
@@ -63,26 +59,17 @@ The `ZFB_BUNDLER` and `ZFB_ROLLDOWN_PROTOTYPE` selectors, which once chose the e
 | `@takazudo/*` (sub #198) | `@takazudo/zfb`, `@takazudo/zfb-runtime` | `packages/<name>/src/` (TypeScript source) | the workspace itself — versions follow `packages/<name>/package.json` |
 | Router runtime | `hono` | `node_modules/.pnpm/hono@<ver>/node_modules/hono/` (published tree) | `pnpm-lock.yaml`; mirrored by `HONO_VERSION` in `crates/zfb/build.rs` |
 
-To bump Hono:
-
-1. Update the dependency in `packages/zfb-runtime/package.json`.
-2. Run `pnpm install` so `pnpm-lock.yaml` re-resolves.
-3. Update `HONO_VERSION` in `crates/zfb/build.rs` to match the new lockfile entry.
-4. Rebuild — the build script re-snapshots the new tree.
+To bump Hono, change it in `packages/zfb-runtime/package.json`, run `pnpm install`, and move `HONO_VERSION` in `crates/zfb/build.rs` to the new lockfile entry in the same commit.
 
 `pnpm install --frozen-lockfile` is a hard prerequisite for `cargo build` because the build script reads Hono from `node_modules/.pnpm/`. The smoke test `embedded_node_modules_extracts_runtime_layout` (in `crates/zfb/src/render_pipeline.rs`) and the integration test `framework_packages_no_pnpm` (in `crates/zfb/tests/`) verify the embedded owned runtime and Hono layout.
 
 ## Running tests
 
 ```sh
-# Default — non-ignored workspace suite; Cargo provisions host binaries as needed
-cargo test --workspace
-
-# Heavyweight — runs the previously-`#[ignore]`-gated real zudo-wind tests.
-cargo test -p zudo-wind --tests -- --ignored
+cargo test --workspace     # or: cargo nextest run --workspace, then cargo test --workspace --doc
 ```
 
-The zudo-wind engine runs in-process and does not require a staged CLI binary.
+Ignored tests and where they run are covered in [`crates/CLAUDE.md`](./crates/CLAUDE.md).
 
 ## Format / lint
 
@@ -156,16 +143,11 @@ the first-run translation again; keep timeout evidence as it came.
 
 ### Rosetta worker-host qualification
 
-For #4654, `scripts/run-rosetta-nextest.py` discovers binaries once, runs the exact
-`compiler-worker-test-host` without arguments (expected usage exit 64), then runs
-nextest using saved Cargo/binary metadata. Nextest 0.9.140 has no `--no-build`;
-metadata reuse prevents Cargo from copying the warmed host to a new inode.
-The helper resolves the thin x86_64 `cargo-nextest` from `PATH` and invokes its
-absolute path directly for version, discovery and execution. `cargo nextest` can
-prefer a different binary in `CARGO_HOME/bin`, even when `PATH` selects x86_64.
-The helper requires Apple Silicon with Rosetta, x86_64 Rust on `PATH`, nextest
-0.9.140, Python 3.11+, a clean exact source SHA, and a fresh external evidence
-folder. Use an exclusive `CARGO_TARGET_DIR` and command-scoped build parallelism.
+`scripts/run-rosetta-nextest.py` runs a filtered nextest selection under Rosetta from saved
+Cargo metadata, so the warmed worker host keeps its inode, and refuses a wrong test count or
+a non-Rosetta host. Its requirements and options are in the script. One isolated test does not
+establish workspace acceptance, and the result is **Rosetta-translated**: it says nothing about
+native Intel speed.
 
 ```sh
 bash "$HOME/.codex/scripts/heavy-guard.sh" -- python3 scripts/run-rosetta-nextest.py \
@@ -174,14 +156,3 @@ bash "$HOME/.codex/scripts/heavy-guard.sh" -- python3 scripts/run-rosetta-nextes
   --expected-tests 1 --expected-test-name unconfirmed_shutdown_retains_the_private_dir \
   --filter 'package(zfb-compiler-worker) & binary(=lifecycle) & test(=unconfirmed_shutdown_retains_the_private_dir)'
 ```
-
-The helper checks the host inode/hash before and after warming and execution,
-retains first build/test outputs and JUnit, and refuses missing or wrong test
-counts. For a full lifecycle or workspace run, supply the corresponding filter
-and independently determined expected JUnit count (`--workspace` discovers the
-whole workspace). These are separate qualification runs, each with fresh evidence.
-A successful isolated test does not establish workspace acceptance. Native arm64
-checks keep their normal procedure; this helper refuses non-Rosetta hosts.
-It does not change test deadlines, retries, assertions, or the general capture
-helper's rejection of build-reuse options. Records are local evidence, not owner
-attestations or proof of native Intel timing/performance.
