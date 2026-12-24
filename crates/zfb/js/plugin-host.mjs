@@ -96,19 +96,38 @@
 //              "message": "<text>", "code"?: "plugin/class", "sourceId"?: "<id>",
 //              "file"?: "<source>", "line"?: <1-based>, "byteColumn"?: <1-based UTF-8> } }
 //
+// An error reply (#5196) also carries `"expected": true` plus optional
+// `file`, `line`, `byteColumn` and `cause` for an error branded with
+// `Symbol.for("zfb.pluginUserError")`, and otherwise optional `stack`
+// (the plugin's own frames) and `location` ({ file, line, column }) for a
+// bug. `message` never contains the stack.
+//
+// When plugin code crashes the host (an uncaught exception, an unhandled
+// rejection or `process.exit()`), the host writes one last envelope and
+// exits; nothing follows it:
+//
+//   { "fatal": { "plugin": "<name>", "hook": "<hook>", "message": "<text>", ... } }
+//
 // All envelopes are line-delimited; the Rust side splits on `\n`. We
 // take pains never to embed a literal newline in a payload (JSON
-// stringification escapes them as `\n` inside strings).
+// stringification escapes them as `\n` inside strings). Each envelope
+// also starts with a `\n`, so a partial line from a child process that
+// inherited stdout cannot swallow it; the Rust side skips blank lines.
 
 import { AsyncLocalStorage } from "node:async_hooks";
 import { Console } from "node:console";
+import { spawnSync } from "node:child_process";
 import { statSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import process from "node:process";
 import readline from "node:readline";
 import { Writable } from "node:stream";
+import { fileURLToPath } from "node:url";
 
 const { stdin, stdout, exit } = process;
+// The protocol writes go through this captured function: plugin writes to
+// `process.stdout` are turned into log envelopes below (#5196).
+const writeProtocol = stdout.write.bind(stdout);
 const initTraceEnabled = process.env.ZFB_PLUGIN_INIT_TRACE === "1";
 const initTraceHostId = process.env.ZFB_PLUGIN_INIT_HOST_ID ?? "standalone";
 const initTraceStart = performance.now();
@@ -155,17 +174,143 @@ let nextLoaderId = 0;
 // reset alongside `virtualLoaders`/`virtualCache` in `handleSetup`.
 const virtualLoadQueues = new Map(); // loaderId -> Promise<void>, the queue tail
 
+// Set once the host has reported a crash and is exiting: nothing may follow
+// the `fatal` envelope (see `sendFatal`).
+let fatalSent = false;
+
 function send(envelope, callback) {
-  stdout.write(JSON.stringify(envelope) + "\n", callback);
+  if (fatalSent) return;
+  // The leading newline ends any partial line a child process that inherited
+  // our stdout left behind, so the envelope still parses on its own line
+  // (#5196). The Rust reader skips blank lines.
+  writeProtocol("\n" + JSON.stringify(envelope) + "\n", callback);
 }
 
 function sendOk(id, result) {
   send({ id, ok: true, result });
 }
 
+// Expected user errors carry this registered symbol (`PluginUserError` in
+// `@takazudo/zfb/plugins`, or any error a plugin brands itself). A brand
+// rather than `instanceof`, because a bundled plugin has its own class copy.
+const USER_ERROR_BRAND = Symbol.for("zfb.pluginUserError");
+const HOST_FILE = fileURLToPath(import.meta.url);
+
+function safeString(value) {
+  try {
+    return String(value);
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
+}
+
+function isBranded(err) {
+  try {
+    return (
+      err !== null &&
+      (typeof err === "object" || typeof err === "function") &&
+      err[USER_ERROR_BRAND] === true
+    );
+  } catch {
+    return false;
+  }
+}
+
+function positiveInt(value) {
+  return Number.isInteger(value) && value > 0 && value <= 0xffffffff ? value : undefined;
+}
+
+// One stack frame of a plugin or of its dependencies. Frames of this host
+// and of Node itself never point at code the user can change.
+function isPluginFrame(line) {
+  if (!/^\s+at /.test(line)) return false;
+  return !line.includes(HOST_FILE) && !line.includes("plugin-host.mjs") && !/[( ]node:/.test(line);
+}
+
+function frameLocation(line) {
+  const match = /\(?((?:file:\/\/)?[^()\s]+):(\d+):(\d+)\)?$/.exec(line.trim());
+  if (!match) return undefined;
+  let file = match[1];
+  if (file.startsWith("file://")) {
+    try {
+      file = fileURLToPath(file);
+    } catch {
+      return undefined;
+    }
+  }
+  if (!isAbsolute(file)) return undefined;
+  return { file, line: Number(match[2]), column: Number(match[3]) };
+}
+
+function frameText(line) {
+  return line.trim().replace(/file:\/\/[^()\s]+?(?=:\d+:\d+)/g, (url) => {
+    try {
+      return fileURLToPath(url);
+    } catch {
+      return url;
+    }
+  });
+}
+
+function describeCause(cause) {
+  if (cause instanceof Error || (cause && typeof cause.message === "string")) {
+    try {
+      return `${cause.name ?? "Error"}: ${cause.message}`;
+    } catch {
+      return safeString(cause);
+    }
+  }
+  return safeString(cause);
+}
+
+// The `error` object of a failed reply. A branded user error sends its
+// message and location only. Anything else is a bug in the plugin: it sends
+// the message, the plugin's own stack frames, and the first of them as the
+// location (#5196).
+function errorPayload(plugin, hook, err) {
+  if (isBranded(err)) {
+    const payload = { plugin, hook, message: safeString(err.message ?? ""), expected: true };
+    if (typeof err.file === "string" && err.file.length > 0) payload.file = err.file;
+    const line = positiveInt(err.line);
+    if (line !== undefined) payload.line = line;
+    const byteColumn = positiveInt(err.byteColumn);
+    if (byteColumn !== undefined) payload.byteColumn = byteColumn;
+    if (err.cause !== undefined) payload.cause = describeCause(err.cause);
+    return payload;
+  }
+  let stack;
+  try {
+    stack = err && typeof err.stack === "string" ? err.stack : undefined;
+  } catch {
+    stack = undefined;
+  }
+  let message;
+  const frames = [];
+  if (stack) {
+    const lines = stack.split("\n");
+    const firstFrame = lines.findIndex((line) => /^\s+at /.test(line));
+    const header = firstFrame === -1 ? lines : lines.slice(0, firstFrame);
+    message = header.join("\n");
+    if (firstFrame !== -1) {
+      for (const line of lines.slice(firstFrame)) {
+        if (isPluginFrame(line)) frames.push(line);
+      }
+    }
+  }
+  if (!message) {
+    message = err && typeof err.message === "string" ? err.message : safeString(err);
+  }
+  const payload = { plugin, hook, message };
+  if (frames.length > 0) {
+    payload.stack = frames.map(frameText);
+    const location = frameLocation(frames[0]);
+    if (location !== undefined) payload.location = location;
+  }
+  return payload;
+}
+
 function sendErr(id, plugin, hook, err) {
-  const message = err && err.stack ? err.stack : err && err.message ? err.message : String(err);
-  const reply = { id, ok: false, error: { plugin, hook, message } };
+  const reply = { id, ok: false, error: errorPayload(plugin, hook, err) };
   if (hook === "init" && initTraceEnabled) {
     initTrace(id, "reply_write_start");
     send(reply, () => initTrace(id, "reply_write_complete"));
@@ -187,14 +332,20 @@ function sendErr(id, plugin, hook, err) {
 const pluginContext = new AsyncLocalStorage();
 
 function currentPluginLabel() {
-  return pluginContext.getStore() ?? "plugin-host";
+  return pluginContext.getStore()?.plugin ?? "plugin-host";
 }
+
+// The plugin code that ran last, for a crash whose async context is lost.
+let lastPluginContext;
 
 // Runs `fn` with `pluginName` attributed to any `console.*` call it (or
 // anything it awaits) makes. `fn` may be sync or async; its return
-// value (including a pending Promise) passes through unchanged.
-function runAsPlugin(pluginName, fn) {
-  return pluginContext.run(pluginName, fn);
+// value (including a pending Promise) passes through unchanged. `hook`
+// names the hook for a later crash report (#5196).
+function runAsPlugin(pluginName, hook, fn) {
+  const store = { plugin: pluginName, hook };
+  lastPluginContext = store;
+  return pluginContext.run(store, fn);
 }
 
 // Backs the `Console` instance below: one `Writable` per stream side,
@@ -229,6 +380,74 @@ globalThis.console = new Console({
   stdout: makeEnvelopeStream("info"),
   stderr: makeEnvelopeStream("error"),
 });
+
+// #5196: a raw `process.stdout.write` from a plugin would land in the
+// middle of the protocol and corrupt the next reply. Send it as the same
+// ZB006 `plugin-host:stdout` warning a complete stray line has always been.
+process.stdout.write = function writePluginStdout(chunk, encoding, callback) {
+  const done = typeof encoding === "function" ? encoding : callback;
+  let text;
+  if (typeof chunk === "string") {
+    text = chunk;
+  } else {
+    try {
+      text = Buffer.from(chunk).toString(typeof encoding === "string" ? encoding : "utf8");
+    } catch {
+      text = safeString(chunk);
+    }
+  }
+  const message = text.endsWith("\n") ? text.slice(0, -1) : text;
+  if (message.length > 0) {
+    send({
+      log: {
+        level: "warn",
+        plugin: currentPluginLabel(),
+        message,
+        code: "ZB006",
+        sourceId: "plugin-host:stdout",
+      },
+    });
+  }
+  if (typeof done === "function") process.nextTick(done);
+  return true;
+};
+
+// #5196: a crash outside a hook's promise (a late throw in a timer, an
+// unhandled rejection, or `process.exit()` in plugin code) still names the
+// plugin and the hook. The host sends one `fatal` envelope and exits; the
+// Rust side uses it for every reply that will now never come.
+function sendFatal(error, code) {
+  if (fatalSent) return;
+  fatalSent = true;
+  writeProtocol("\n" + JSON.stringify({ fatal: error }) + "\n", () => exit(code));
+}
+
+function crashContext() {
+  return pluginContext.getStore() ?? lastPluginContext ?? { plugin: "plugin-host", hook: "(none)" };
+}
+
+process.on("uncaughtException", (err) => {
+  const { plugin, hook } = crashContext();
+  sendFatal(errorPayload(plugin, hook, err), 1);
+});
+process.on("unhandledRejection", (reason) => {
+  const { plugin, hook } = crashContext();
+  sendFatal(errorPayload(plugin, hook, reason), 1);
+});
+
+process.exit = function exitFromPlugin(code) {
+  const store = pluginContext.getStore();
+  if (store === undefined) return exit(code);
+  const call = new Error("process.exit");
+  const payload = errorPayload(store.plugin, store.hook, call);
+  payload.message =
+    `the plugin called process.exit(${code === undefined ? "" : safeString(code)}); ` +
+    "throw an error to stop the build instead";
+  const exitCode = Number.isInteger(code) && code !== 0 ? code : 1;
+  sendFatal(payload, exitCode);
+  // Plugin code after the call must not keep running while the reply flushes.
+  throw new Error("process.exit() was called by a plugin");
+};
 
 // #4894: validate and deep-copy `addVirtualModule`'s `watchDirectories`.
 // Each root must exist as an absolute directory when `setup` runs; globs
@@ -364,6 +583,62 @@ function makeLogger(pluginName) {
   };
 }
 
+// #5196: an ESM SyntaxError from `import()` has no file or line. For a
+// plain JS plugin file, `node --check` reports both (it parses only).
+function syntaxErrorLocation(specifier, err) {
+  if (!(err instanceof SyntaxError) || typeof specifier !== "string") return undefined;
+  if (!specifier.startsWith("file:") || !/\.[cm]?js$/.test(specifier)) return undefined;
+  let file;
+  try {
+    file = fileURLToPath(specifier);
+  } catch {
+    return undefined;
+  }
+  const check = spawnSync(process.execPath, ["--check", file], { encoding: "utf8" });
+  if (check.status === 0 || typeof check.stderr !== "string") return undefined;
+  const lines = check.stderr.split(/\r?\n/);
+  const head = /^(.*):(\d+)$/.exec(lines[0] ?? "");
+  if (!head || head[1] !== file) return undefined;
+  const caret = (lines[2] ?? "").indexOf("^");
+  return { file, line: Number(head[2]), column: caret === -1 ? 1 : caret + 1 };
+}
+
+const HOOK_NAMES = ["setup", "preBuild", "postBuild", "devMiddleware", "previewMiddleware"];
+
+function editDistance(a, b) {
+  const row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const next = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = next;
+    }
+  }
+  return row[b.length];
+}
+
+// #5196: a misspelled hook would never run. Warn about a function whose
+// name is close to a hook name; other helper methods stay quiet.
+function warnUnknownHooks(pluginName, def) {
+  for (const key of Object.keys(def)) {
+    if (HOOK_NAMES.includes(key) || typeof def[key] !== "function") continue;
+    const hook = HOOK_NAMES.find(
+      (name) => name.toLowerCase() === key.toLowerCase() || editDistance(name, key) <= 2,
+    );
+    if (hook === undefined) continue;
+    send({
+      log: {
+        level: "warn",
+        plugin: pluginName,
+        code: "ZB034",
+        message: `\`${key}\` is not a plugin hook and is never called; did you mean \`${hook}\`?`,
+      },
+    });
+  }
+}
+
 async function handleInit(id, msg) {
   // Load every plugin module up front. A failure on any one is fatal —
   // the build cannot run with a partially-initialised plugin set.
@@ -372,11 +647,23 @@ async function handleInit(id, msg) {
     let mod;
     try {
       initTrace(id, `import_${index}_start`);
-      mod = await runAsPlugin(entry.name ?? entry.module, () => import(entry.module));
+      mod = await runAsPlugin(entry.name ?? entry.module, "init", () => import(entry.module));
       initTrace(id, `import_${index}_end`);
     } catch (err) {
       initTrace(id, `import_${index}_failed`);
-      sendErr(id, entry.name ?? entry.module, "init", err);
+      const reply = {
+        id,
+        ok: false,
+        error: errorPayload(entry.name ?? entry.module, "init", err),
+      };
+      const location = syntaxErrorLocation(entry.module, err);
+      if (location !== undefined) reply.error.location = location;
+      if (initTraceEnabled) {
+        initTrace(id, "reply_write_start");
+        send(reply, () => initTrace(id, "reply_write_complete"));
+      } else {
+        send(reply);
+      }
       return;
     }
     const def = mod && mod.default;
@@ -391,6 +678,7 @@ async function handleInit(id, msg) {
       );
       return;
     }
+    warnUnknownHooks(def.name ?? entry.name ?? entry.module, def);
     plugins.push({
       module: entry.module,
       // Prefer the plugin's self-declared name; fall back to the
@@ -427,7 +715,7 @@ async function runBuildHook(id, hookName, ctx) {
       hookCtx.routes = ctx.routes;
     }
     try {
-      await runAsPlugin(p.name, () => fn.call(p.mod, hookCtx));
+      await runAsPlugin(p.name, hookName, () => fn.call(p.mod, hookCtx));
     } catch (err) {
       sendErr(id, p.name, hookName, err);
       return;
@@ -583,7 +871,7 @@ async function handleSetup(id, msg) {
           }
         }
         const loaderId = `v${nextLoaderId++}`;
-        virtualLoaders.set(loaderId, { plugin: p.name, loader });
+        virtualLoaders.set(loaderId, { plugin: p.name, specifier, loader });
         registrations.push({
           kind: "virtualModule",
           specifier,
@@ -675,7 +963,7 @@ async function handleSetup(id, msg) {
       },
     };
     try {
-      await runAsPlugin(p.name, () => fn.call(p.mod, ctx));
+      await runAsPlugin(p.name, "setup", () => fn.call(p.mod, ctx));
     } catch (err) {
       sendErr(id, p.name, "setup", err);
       return;
@@ -709,6 +997,10 @@ async function handleVirtualLoad(id, msg) {
   await next;
 }
 
+function loaderHook(entry) {
+  return `virtual module ${JSON.stringify(entry.specifier)}`;
+}
+
 async function runVirtualLoad(id, msg, entry) {
   // First-call wins: subsequent invocations return the memoised
   // source string verbatim. Matches the "loader runs exactly once
@@ -729,16 +1021,16 @@ async function runVirtualLoad(id, msg, entry) {
   }
   let source;
   try {
-    source = await runAsPlugin(entry.plugin, () => entry.loader());
+    source = await runAsPlugin(entry.plugin, loaderHook(entry), () => entry.loader());
   } catch (err) {
-    sendErr(id, entry.plugin, "setup", err);
+    sendErr(id, entry.plugin, loaderHook(entry), err);
     return;
   }
   if (typeof source !== "string") {
     sendErr(
       id,
       entry.plugin,
-      "setup",
+      loaderHook(entry),
       new Error(`virtual module loader must return a string (got ${typeof source})`),
     );
     return;
@@ -797,7 +1089,7 @@ async function registerMiddleware(id, msg, { hookName, handlers, idPrefix }) {
       },
     };
     try {
-      await runAsPlugin(p.name, () => fn.call(p.mod, ctx));
+      await runAsPlugin(p.name, hookName, () => fn.call(p.mod, ctx));
     } catch (err) {
       sendErr(id, p.name, hookName, err);
       return;
@@ -824,7 +1116,7 @@ async function invokeMiddleware(id, msg, { hookName, handlers }) {
   const { plugin, handler } = entry;
   let resp;
   try {
-    resp = await runAsPlugin(plugin, () => handler(msg.request));
+    resp = await runAsPlugin(plugin, hookName, () => handler(msg.request));
   } catch (err) {
     sendErr(id, plugin, hookName, err);
     return;

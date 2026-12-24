@@ -267,17 +267,27 @@ fn format_error_with(err: &anyhow::Error, verbose: bool) -> String {
         let mut out = crate::diagnostics::render_framed(&diag);
         if verbose {
             let header = format!("{}:{}:{}: {}", diag.file, diag.line, diag.col, diag.message);
-            for cause in err.chain() {
-                let msg = cause.to_string();
-                if msg == header || msg == diag.message {
-                    continue;
-                }
-                for (i, line) in msg.lines().enumerate() {
-                    out.push_str(if i == 0 { "  caused by: " } else { "    " });
-                    out.push_str(line);
-                    out.push('\n');
+            push_verbose_chain(&mut out, err, &[&header, &diag.message]);
+        }
+        return out;
+    }
+    // A plugin failure without a location (#5196): its headline and notes
+    // replace the chain the same way, without a frame.
+    if let Some((headline, notes)) = crate::diagnostics::plain_plugin_report(err) {
+        let label = "error".if_supports_color(Stream::Stderr, |t| t.red().bold().to_string());
+        let eq = "=".if_supports_color(Stream::Stderr, |t| t.cyan().to_string());
+        let mut out = format!("{label}: {headline}\n");
+        for note in &notes {
+            for (i, line) in note.lines().enumerate() {
+                if i == 0 {
+                    out.push_str(&format!("  {eq} {line}\n"));
+                } else {
+                    out.push_str(&format!("    {line}\n"));
                 }
             }
+        }
+        if verbose {
+            push_verbose_chain(&mut out, err, &[&headline]);
         }
         return out;
     }
@@ -314,6 +324,22 @@ fn format_error_with(err: &anyhow::Error, verbose: bool) -> String {
         out.push_str("  (run with `zfb --verbose` to see the internal stack)\n");
     }
     out
+}
+
+/// `--verbose`: append every cause of `err` that the diagnostic above did
+/// not already print.
+fn push_verbose_chain(out: &mut String, err: &anyhow::Error, shown: &[&str]) {
+    for cause in err.chain() {
+        let msg = cause.to_string();
+        if shown.contains(&msg.as_str()) {
+            continue;
+        }
+        for (i, line) in msg.lines().enumerate() {
+            out.push_str(if i == 0 { "  caused by: " } else { "    " });
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
 }
 
 /// A JS stack frame inside zfb's own generated bundles or hosts

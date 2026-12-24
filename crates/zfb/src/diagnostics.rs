@@ -318,6 +318,9 @@ pub fn from_js_runtime_error(
 /// cannot depend on this crate.
 pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
     for cause in err.chain() {
+        if let Some(plugin) = cause.downcast_ref::<zfb_build::plugin_runner::PluginError>() {
+            return plugin_diagnostic(plugin);
+        }
         if let Some(framed) = cause.downcast_ref::<FramedError>() {
             return Some(framed.0.clone());
         }
@@ -591,6 +594,118 @@ fn from_config_eval_error(err: &zfb_config_loader::ConfigEvalError) -> Diagnosti
 
 /// `text` with the working directory's absolute prefix removed from every
 /// path in it, so a message names files the way the frame does.
+/// The first line of a plugin failure. A user error is only its message;
+/// a bug names the plugin and the hook (#5196).
+fn plugin_headline(err: &zfb_build::plugin_runner::PluginError) -> String {
+    if err.expected {
+        err.message.clone()
+    } else if err.hook == "init" {
+        format!(
+            "plugin `{}` could not be loaded: {}",
+            err.plugin, err.message
+        )
+    } else {
+        format!(
+            "plugin `{}` failed in hook `{}`: {}",
+            err.plugin, err.hook, err.message
+        )
+    }
+}
+
+/// The lines under a plugin failure's headline: the user error's cause and
+/// origin, or the bug's plugin stack frames.
+fn plugin_notes(err: &zfb_build::plugin_runner::PluginError) -> Vec<String> {
+    let mut notes = Vec::new();
+    if err.expected {
+        if let Some(cause) = &err.cause {
+            notes.push(format!("caused by: {}", relative_paths_in(cause)));
+        }
+        notes.push(format!(
+            "reported by plugin `{}` in hook `{}`",
+            err.plugin, err.hook
+        ));
+    } else if !err.stack.is_empty() {
+        let mut note = String::from("plugin stack:");
+        for frame in &err.stack {
+            note.push('\n');
+            note.push_str(&relative_paths_in(frame));
+        }
+        notes.push(note);
+    }
+    notes
+}
+
+/// A framed diagnostic for a plugin failure that has a full location: the
+/// user error's `file`/`line`/`byteColumn`, or the bug's first plugin frame.
+fn plugin_diagnostic(err: &zfb_build::plugin_runner::PluginError) -> Option<Diagnostic> {
+    let mut diag = if err.expected {
+        let (file, line, byte_column) = (err.file.as_deref()?, err.line?, err.byte_column?);
+        let path = Path::new(file);
+        let source = std::fs::read_to_string(path).ok();
+        let col = source
+            .as_deref()
+            .and_then(|src| {
+                src.split('\n')
+                    .nth(usize::try_from(line).ok()?.checked_sub(1)?)
+            })
+            .map(|text| {
+                let mut end = usize::try_from(byte_column)
+                    .unwrap_or(usize::MAX)
+                    .saturating_sub(1)
+                    .min(text.len());
+                while !text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                text[..end].chars().count() + 1
+            })
+            .unwrap_or(byte_column as usize);
+        let shown = if path.is_absolute() {
+            display_path(path)
+        } else {
+            file.to_string()
+        };
+        let diag = Diagnostic::new(shown, line as usize, col, plugin_headline(err));
+        match source {
+            Some(src) => Diagnostic {
+                source: Some(src),
+                ..diag
+            },
+            None => diag,
+        }
+    } else {
+        let location = err.location.as_ref()?;
+        let path = Path::new(&location.file);
+        Diagnostic::new(
+            display_path(path),
+            location.line as usize,
+            location.column as usize,
+            plugin_headline(err),
+        )
+        .try_attach_source_from_disk(path)
+    };
+    diag.notes = plugin_notes(err);
+    Some(diag)
+}
+
+/// The output for a plugin failure without a full location, which has no
+/// frame: the headline (prefixed with the partial location of a user
+/// error) and the same notes as the framed form.
+pub fn plain_plugin_report(err: &anyhow::Error) -> Option<(String, Vec<String>)> {
+    let plugin = err
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<zfb_build::plugin_runner::PluginError>())?;
+    let mut headline = plugin_headline(plugin);
+    if plugin.expected {
+        if let Some(file) = &plugin.file {
+            headline = match plugin.line {
+                Some(line) => format!("{file}:{line}: {headline}"),
+                None => format!("{file}: {headline}"),
+            };
+        }
+    }
+    Some((headline, plugin_notes(plugin)))
+}
+
 fn relative_paths_in(text: &str) -> String {
     let mut out = text.to_string();
     let cwd = std::env::current_dir().ok();
@@ -873,6 +988,79 @@ mod tests {
         assert!(
             out.contains(" --> .zfb/build/ssg-render.js:2:7\n"),
             "got:\n{out}"
+        );
+    }
+
+    fn plugin_error(expected: bool) -> zfb_build::plugin_runner::PluginError {
+        zfb_build::plugin_runner::PluginError {
+            plugin: "demo".into(),
+            hook: "setup".into(),
+            message: "name is missing".into(),
+            expected,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn plugin_user_error_converts_its_byte_column_through_the_source_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("data.json");
+        std::fs::write(&file, "{\n  \"名\": 1\n}\n").unwrap();
+        let err = zfb_build::plugin_runner::PluginError {
+            file: Some(file.to_string_lossy().into_owned()),
+            line: Some(2),
+            // Byte 6 is the closing quote after the three-byte `名`.
+            byte_column: Some(7),
+            cause: Some("SyntaxError: bad".into()),
+            ..plugin_error(true)
+        };
+        let diag =
+            diagnostic_for(&anyhow::Error::new(err).context("setup lifecycle hook")).unwrap();
+        assert_eq!((diag.line, diag.col), (2, 5));
+        assert_eq!(diag.message, "name is missing");
+        assert_eq!(
+            diag.notes,
+            vec![
+                "caused by: SyntaxError: bad".to_string(),
+                "reported by plugin `demo` in hook `setup`".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn plugin_failures_without_a_location_have_a_plain_report() {
+        let user = anyhow::Error::new(zfb_build::plugin_runner::PluginError {
+            file: Some("planner.json".into()),
+            line: Some(3),
+            ..plugin_error(true)
+        });
+        assert!(diagnostic_for(&user).is_none());
+        let (headline, _) = plain_plugin_report(&user).unwrap();
+        assert_eq!(headline, "planner.json:3: name is missing");
+
+        let bug = anyhow::Error::new(zfb_build::plugin_runner::PluginError {
+            message: "TypeError: x is not a function".into(),
+            stack: vec!["at Object.setup (/abs/plugin.mjs:1:2)".into()],
+            ..plugin_error(false)
+        });
+        let (headline, notes) = plain_plugin_report(&bug).unwrap();
+        assert_eq!(
+            headline,
+            "plugin `demo` failed in hook `setup`: TypeError: x is not a function"
+        );
+        assert_eq!(
+            notes,
+            vec!["plugin stack:\nat Object.setup (/abs/plugin.mjs:1:2)"]
+        );
+
+        let load = anyhow::Error::new(zfb_build::plugin_runner::PluginError {
+            hook: "init".into(),
+            message: "Error: Cannot find module".into(),
+            ..plugin_error(false)
+        });
+        assert_eq!(
+            plain_plugin_report(&load).unwrap().0,
+            "plugin `demo` could not be loaded: Error: Cannot find module"
         );
     }
 }

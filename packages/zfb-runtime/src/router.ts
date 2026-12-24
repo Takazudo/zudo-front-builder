@@ -416,7 +416,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       const view = await content.view({ allowRuntime: mod.prerender === false });
       result = await getOrEvalPaths(pathsMemo, routeKey, view, mod.paths);
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      const msg = err instanceof Error ? err.message : safeString(err);
       return c.body(`[zfb-runtime] /__paths__: paths() threw for "${routeKey}": ${msg}`, 500, {
         "Content-Type": "text/plain; charset=utf-8",
       });
@@ -496,7 +496,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       try {
         view = await content.view({ allowRuntime: mod.prerender === false });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = err instanceof Error ? err.message : safeString(err);
         return c.body(`[zfb-runtime] content view failed for "${page.route}": ${msg}`, 500, {
           "Content-Type": "text/plain; charset=utf-8",
         });
@@ -514,7 +514,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         try {
           pathsResult = await getOrEvalPaths(pathsMemo, page.route, view, mod.paths);
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = err instanceof Error ? err.message : safeString(err);
           return c.body(`[zfb-runtime] paths() threw for "${page.route}": ${msg}`, 500, {
             "Content-Type": "text/plain; charset=utf-8",
           });
@@ -608,7 +608,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
             Object.freeze({ ...pageContext, props: Object.freeze({ ...componentInput }) }),
           );
         } catch (err) {
-          const msg = err instanceof Error ? err.message : String(err);
+          const msg = err instanceof Error ? err.message : safeString(err);
           const detail = includeErrorDetail(opts) ? describeThrown(err) : "";
           return c.body(
             `[zfb-runtime] getStaticProps() threw for "${page.route}": ${msg}${detail}`,
@@ -687,7 +687,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         if (mediaType(contentType) === "text/html") html = finalizeManagedHtml(html, mod);
         return c.body(html, 200, { "Content-Type": contentType });
       } catch (err) {
-        const msg = err instanceof Error ? err.message : String(err);
+        const msg = err instanceof Error ? err.message : safeString(err);
         const includeStack = includeErrorDetail(opts);
         const stack = includeStack ? describeThrown(err) : "";
         const diagnostic = includeStack ? await locateRenderFailure(err, renderPage) : undefined;
@@ -1020,6 +1020,17 @@ function includeErrorDetail(opts: { readonly includeErrorStack?: boolean }): boo
   );
 }
 
+// `String(value)` for a thrown value or cause, which never throws itself: a
+// value without `toString` (`Object.create(null)`) would otherwise replace
+// the original error with a TypeError.
+function safeString(value: unknown): string {
+  try {
+    return String(value);
+  } catch {
+    return Object.prototype.toString.call(value);
+  }
+}
+
 // The stack plus one `Caused by:` line per `cause`, which the CLI turns into
 // notes below its framed error.
 function describeThrown(err: unknown): string {
@@ -1028,7 +1039,7 @@ function describeThrown(err: unknown): string {
   let cause = err instanceof Error ? err.cause : undefined;
   while (cause !== undefined && !seen.has(cause) && seen.size < 10) {
     seen.add(cause);
-    const text = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+    const text = cause instanceof Error ? `${cause.name}: ${cause.message}` : safeString(cause);
     out += `\nCaused by: ${text}`;
     cause = cause instanceof Error ? cause.cause : undefined;
   }

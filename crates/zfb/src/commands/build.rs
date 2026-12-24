@@ -615,8 +615,30 @@ fn wind_diagnostic_record(diagnostic: &zfb_css::CssDiagnostic) -> BuildDiagnosti
 /// ZB033: the error that stopped the build, located at the authored source
 /// when the error output shows a frame.
 fn build_failure_record(err: &anyhow::Error) -> BuildDiagnostic {
+    let mut record = build_failure_record_located(err);
+    // A plugin failure names its plugin, and a user error keeps the exact
+    // file and UTF-8 byte column the plugin gave (#5196).
+    if let Some(plugin) = err
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<zfb_build::plugin_runner::PluginError>())
+    {
+        record.source_id = Some(format!("plugin:{}", plugin.plugin));
+        if plugin.expected {
+            record.message = plugin.message.clone();
+            record.file = plugin.file.clone();
+            record.line = plugin.line;
+            record.byte_column = plugin.byte_column;
+        }
+    }
+    record
+}
+
+fn build_failure_record_located(err: &anyhow::Error) -> BuildDiagnostic {
     let Some(diag) = crate::diagnostics::diagnostic_for(err) else {
-        let message = format!("{err:#}");
+        let message = match crate::diagnostics::plain_plugin_report(err) {
+            Some((headline, _)) => headline,
+            None => format!("{err:#}"),
+        };
         let message = output::strip_ansi(message.lines().next().unwrap_or_default());
         return BuildDiagnostic::new(codes::BUILD_FAILURE, DiagnosticSeverity::Error, message);
     };

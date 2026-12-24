@@ -599,3 +599,57 @@ export type ZfbPlugin = {
 export function definePlugin(plugin: ZfbPlugin): ZfbPlugin {
   return plugin;
 }
+
+/**
+ * Brand that marks an error as an expected user error. The plugin host
+ * checks this registered symbol, not `instanceof`, so a bundled plugin's
+ * own copy of {@link PluginUserError} works, and a plugin that supports
+ * zfb versions without the class can set it on a plain `Error`:
+ *
+ * ```js
+ * const err = new Error("name is missing");
+ * err[Symbol.for("zfb.pluginUserError")] = true;
+ * Object.assign(err, { file: "planner.json", line: 3, byteColumn: 5 });
+ * throw err;
+ * ```
+ */
+export const PLUGIN_USER_ERROR_BRAND: unique symbol = Symbol.for("zfb.pluginUserError");
+
+/** Where an expected user error points; the same names `ctx.logger` accepts. */
+export type PluginUserErrorOptions = {
+  /** Authored source path, relative to the project root or absolute. */
+  file?: string;
+  /** One-based line in `file`. */
+  line?: number;
+  /** One-based UTF-8 byte column in `line`. Do not pass a character or UTF-16 column. */
+  byteColumn?: number;
+  /** The underlying error; its message is shown below the user error. */
+  cause?: unknown;
+};
+
+/**
+ * An expected error caused by the person using the plugin, such as a
+ * mistake in a data file. When a hook throws one, `zfb` prints the
+ * message and its location without a stack trace. Any other thrown value
+ * is treated as a bug in the plugin and keeps the plugin's own stack.
+ *
+ * ```ts
+ * import { PluginUserError } from "@takazudo/zfb/plugins";
+ *
+ * throw new PluginUserError("name is missing", { file: "planner.json", line: 3, byteColumn: 5 });
+ * ```
+ */
+export class PluginUserError extends Error {
+  readonly [PLUGIN_USER_ERROR_BRAND] = true;
+  readonly file?: string;
+  readonly line?: number;
+  readonly byteColumn?: number;
+
+  constructor(message: string, options: PluginUserErrorOptions = {}) {
+    super(message, "cause" in options ? { cause: options.cause } : undefined);
+    this.name = "PluginUserError";
+    if (options.file !== undefined) this.file = options.file;
+    if (options.line !== undefined) this.line = options.line;
+    if (options.byteColumn !== undefined) this.byteColumn = options.byteColumn;
+  }
+}
