@@ -96,7 +96,7 @@
     "pretest": "node scripts/assert-consumer-artifacts.mjs",
     "prepublishOnly": "pnpm build && pnpm test",
     "test": "pnpm typecheck:consumer && vp test run",
-    "test:watch": "vp test",
+    "test:watch": "vp test watch",
     "typecheck": "tsc --noEmit",
     "typecheck:consumer": "tsc --project test/tsconfig.consumer.json"
   },
