@@ -1,10 +1,11 @@
 [package]
 name = "zfb-config-loader"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "zfb TS-config evaluator: bundle zfb.config.ts through the supervised native compiler worker and evaluate it (in-process V8 on default builds, node subprocess on slim builds)."
-publish = false
 
 [lib]
 
@@ -48,12 +49,12 @@ anyhow = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
-tokio = { version = "1", features = ["macros", "fs", "process", "time", "rt"] }
+tokio = { workspace = true, features = ["macros", "fs", "process", "time", "rt"] }
 # Node ESM bare-specifier resolver — replaces createRequire().resolve /
 # import.meta.resolve in config-loader.mjs (issue #416 / epic #414).
 # Exact: rolldown rev 24bc2d0 constructs ResolveOptions, and 11.25 added
 # required fields that revision does not set.
-oxc_resolver = "=11.24.3"
+oxc_resolver = { workspace = true }
 # Plugin path → file:// URL conversion (relative/absolute plugin entries).
 url = "2"
 
@@ -61,4 +62,7 @@ url = "2"
 tempfile = { workspace = true }
 # `test-util` enables `start_paused` on `#[tokio::test]` for virtual-time
 # ETXTBSY backoff tests (moved from zfb#1014 alongside the loader).
-tokio = { version = "1", features = ["macros", "fs", "process", "time", "rt", "rt-multi-thread", "test-util"] }
+tokio = { workspace = true, features = ["macros", "fs", "process", "time", "rt", "rt-multi-thread", "test-util"] }
+
+[lints]
+workspace = true

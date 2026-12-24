@@ -1,10 +1,11 @@
 [package]
 name = "zfb"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "zudo-front-builder — frontend build orchestrator (placeholder)."
-publish = false
 
 [[bin]]
 name = "zfb"
@@ -61,7 +62,7 @@ axum = "0.8"
 clap = { version = "4", features = ["derive"] }
 # HTTP deferred-path evaluation in render_pipeline.rs uses reqwest's blocking
 # client and Response::json() to parse /__paths__ responses.
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls", "json"] }
+reqwest = { workspace = true, features = ["blocking", "rustls-tls", "json"] }
 include_dir = "0.7"
 # Gitignore-aware directory walker (issue #1696): wholesale-walks a
 # claimed sibling mirror root for CSS Modules scan sources, mirroring
@@ -79,7 +80,7 @@ ignore = { workspace = true }
 # Issue #990 re-introduces a direct `lol_html` usage for the read-only
 # island-marker-check pass (`commands/island_marker_check.rs`).  Same
 # workspace pin as the existing users (`zfb-build`, `zfb-islands`).
-lol_html = "2.8.1"
+lol_html = { workspace = true }
 minify-html = "0.18.1"
 owo-colors = { version = "4", features = ["supports-colors"] }
 serde = { workspace = true }
@@ -89,8 +90,8 @@ serde_json = { workspace = true }
 serde_path_to_error = { workspace = true }
 tempfile = { workspace = true }
 unicode-id-start = "1.4.0"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal", "fs", "process", "sync"] }
-tracing = "0.1"
+tokio = { workspace = true, features = ["rt-multi-thread", "macros", "net", "signal", "fs", "process", "sync"] }
+tracing = { workspace = true }
 # Sub 211: convert relative/absolute plugin paths in zfb.config.json
 # into file:// URLs that match the resolved_module shape produced by
 # the TS-config path (config-loader.mjs returns Node-style file URLs).
@@ -133,7 +134,7 @@ zfb-watcher = { path = "../zfb-watcher" }
 # SHA-256 for the Phase-B bundle-skip key (issue #940). The same version is
 # already used by zfb-graph for its ManifestDigest; adding it here avoids
 # pulling a new crate.
-sha2 = "0.10"
+sha2 = { workspace = true }
 # KEEP: bind-all ready URLs enumerate every non-loopback IPv4 interface; UDP connect selects only one egress address (#487/#499).
 local-ip-address = "0.6"
 
@@ -148,11 +149,11 @@ tower = { version = "0.5", features = ["util"] }
 # marker polling + SSE event-stream reads against a live `zfb dev`.
 # Plain-HTTP loopback only, so no TLS backend; `stream` enables
 # `bytes_stream()` for the SSE reader in zfb-test-utils.
-reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+reqwest = { workspace = true, features = ["stream"] }
 # `test-util` enables `start_paused` on `#[tokio::test]` for virtual-time
 # backoff in the ETXTBSY retry tests (zfb#1014). Dev-only — production
 # feature set (`rt-multi-thread`, `macros`, …) is unchanged.
-tokio = { version = "1", features = ["test-util"] }
+tokio = { workspace = true, features = ["test-util"] }
 zfb-test-utils = { path = "../zfb-test-utils" }
 # Process-group kill for build_terminates e2e (#654).
 # libc is already a transitive dep (via wait-timeout); adding it here
@@ -160,3 +161,6 @@ zfb-test-utils = { path = "../zfb-test-utils" }
 # Unix-only; the test is #[cfg(unix)]-gated.
 [target.'cfg(unix)'.dev-dependencies]
 libc = "0.2"
+
+[lints]
+workspace = true
