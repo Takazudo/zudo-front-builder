@@ -26,7 +26,7 @@ rows and the owner-run Darwin steps are in
 ## V8 pin and upgrade path
 
 `Cargo.toml` pins `v8` exactly (`=147.4.0`, no default features, plus
-`use_custom_libcxx`). The exact pin is deliberate: every graph, size and closure
+`use_custom_libcxx`). The exact pin is deliberate: every graph and closure
 check is keyed to this one `v8` row, and `record-graph.py` requires exactly one
 `v8 v147.4.0` in every selection on all five targets.
 

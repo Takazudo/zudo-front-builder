@@ -1,4 +1,5 @@
 import { execFileSync, spawn } from "node:child_process";
+import { createHash } from "node:crypto";
 import {
   existsSync,
   mkdtempSync,
@@ -12,13 +13,26 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
-import {
-  REPORTED_ENV_KEYS,
-  STEERING_ENV_KEYS,
-  VOLATILE_ENV_KEYS,
-  digestOf,
-  steeringEnvIdentity,
-} from "../supervisor-env-identity.mjs";
+
+// Environment keys that steer how run-parallel resolves and runs the package
+// manager, printed by value in the failure evidence.
+const STEERING_ENV_KEYS = [
+  "npm_execpath",
+  "npm_config_user_agent",
+  "NODE_OPTIONS",
+  "NODE_ENV",
+  "CI",
+  "PNPM_HOME",
+  "TMPDIR",
+];
+// Per-worker vitest keys: reported, but left out of the environment digest.
+const VOLATILE_ENV_KEY_LIST = ["VITEST_POOL_ID", "VITEST_WORKER_ID", "TINYPOOL_WORKER_ID"];
+const VOLATILE_ENV_KEYS = new Set(VOLATILE_ENV_KEY_LIST);
+const REPORTED_ENV_KEYS = [...STEERING_ENV_KEYS, ...VOLATILE_ENV_KEY_LIST];
+
+function digestOf(text) {
+  return `sha256:${createHash("sha256").update(text).digest("hex").slice(0, 16)}`;
+}
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DOCS_PACKAGE_PATH = join(REPO_ROOT, "docs", "package.json");
@@ -39,10 +53,10 @@ const RUN_PARALLEL_PATH = join(
   "bin",
   "run-parallel.mjs",
 );
-// Budget calibrated 2026-09-07 (#2887, R-C) against measured pre-UP (spawn -> UP), case=up+boom:
+// Budget calibrated 2026-09-07 (#2887) against measured pre-UP (spawn -> UP), case=up+boom:
 // ubuntu health.yml n=2 max=1757ms; macOS arm64 6-core/8GB real-condition replay n=20 max=2425ms.
-// R-B line = 0.75 x budget = 7500ms; observed max = 24% of budget. Change only by measurement.
-// 2026-09 concurrent-workspace re-measure (#3067): K=1..4, 42 batches, 81 up+boom records (79 observed UP, 2 censored), max pre-UP=7553ms at K=4 (75.53% of old 10s; 47.21% of 16s); current R-B=12000ms.
+// Observed max = 24% of the then 10s budget (warning line at 75% = 7500ms). Change only by measurement.
+// 2026-09 concurrent-workspace re-measure (#3067): K=1..4, 42 batches, 81 up+boom records (79 observed UP, 2 censored), max pre-UP=7553ms at K=4 (75.53% of old 10s; 47.21% of 16s); 75% of the current budget is 12000ms.
 const PROCESS_TIMEOUT_MS = 16_000;
 const POLL_INTERVAL_MS = 20;
 
@@ -51,23 +65,6 @@ const POLL_INTERVAL_MS = 20;
 // the budget for proving a negative rather than the budget for a wait that is
 // expected to succeed.
 const PRE_UP_FAILURE_TIMEOUT_MS = 250;
-
-/**
- * Narrow predicate for the ONE deliberate throw the pre-UP regression test
- * (#2894) induces: the "hidden" case's wait for a "UP hidden ..." line that is
- * designed never to arrive. Matched on the exact wait label and timeout
- * message -- never a blanket "the hidden case threw" -- so a genuine
- * regression in that test (a bad assertion, a setup failure) still reports
- * outcome=failed instead of re-poisoning the field this fix exists to clean
- * up (#2904).
- */
-function isExpectedHiddenTimeout(error) {
-  return (
-    error instanceof Error &&
-    error.message.includes("Timed out waiting for child output") &&
-    error.message.includes("UP hidden <port> pid=<pid>")
-  );
-}
 
 // Cleanup signals the private group and re-collects known descendant trees this
 // many times. The group reaches children whose ancestry disappeared; the tree
@@ -220,7 +217,6 @@ function envSlice(env) {
   });
   const skipped = Object.keys(env).length - comparedKeys.length;
   return {
-    digest: steeringEnvIdentity(env),
     fullDigest: `${digestOf(serialized)} over ${comparedKeys.length} vars (${skipped} volatile excluded)`,
     reported,
   };
@@ -232,12 +228,9 @@ function envSlice(env) {
  * never starts still has to produce this, because "no child appeared" is an
  * outcome, not evidence that the input differed.
  *
- * - env: `envSlice(env)` carries two digests -- `digest` is the versioned
- *   steering-only identity (`scripts/supervisor-env-identity.mjs`'s
- *   `steeringEnvIdentity`, `v<N>:sha256:…`) that becomes the timeline's
- *   `env=` token verbatim, and `fullDigest` is the full-environment digest,
- *   printed in the failure-evidence block for a human comparing two evidence
- *   blocks by eye. Nothing parses it.
+ * - env: `envSlice(env)` carries the reported keys and `fullDigest`, the
+ *   full-environment digest printed in the failure-evidence block for a human
+ *   comparing two evidence blocks by eye. Nothing parses it.
  */
 function captureSpawnInput(directory, scripts, env) {
   const fixtureSource = readFileSync(join(directory, "package.json"), "utf8");
@@ -293,7 +286,6 @@ function formatInput(input) {
     `  @takazudo/zudo-doc: ${input.zudoDocVersion}`,
     `  run-parallel.mjs: ${input.runParallel}`,
     `  env: ${input.env.reported.join(" ")}`,
-    `  env identity (steering keys; = timeline env=): ${input.env.digest} over ${STEERING_ENV_KEYS.length} keys`,
     `  env digest (full environment): ${input.env.fullDigest}`,
     `  fixture package.json: ${input.fixture.digest} (path-independent shape ${input.fixture.shapeDigest})`,
     indent(truncateHead(input.fixture.source, EVIDENCE_FIXTURE_CHARS), "    "),
@@ -379,34 +371,6 @@ function createDiagnostics(input) {
       ].join("\n");
     },
     mark,
-    /**
-     * One machine-parseable line per supervisor run: the identity of the INPUT
-     * alongside the phase timings, so a sampled distribution can be checked for
-     * input drift instead of assuming there was none. `env=` is the
-     * versioned steering-only digest (`scripts/supervisor-env-identity.mjs`'s
-     * `steeringEnvIdentity`, `v<N>:sha256:…`) -- stable across CI runs and
-     * shell sessions, unlike the full-environment digest kept only in the
-     * failure-evidence block, and comparable only under the same `v<N>`.
-     */
-    timelineLine(label, outcome) {
-      // Every value has to stay one whitespace-free token: the consumer
-      // (scripts/supervisor-timeline-summary.mjs) splits the line on
-      // whitespace, so a single embedded space makes the whole line -- and
-      // therefore the whole log it sits in -- a parse error instead of a
-      // sample. `zudoDocVersion` is the one field that can carry one: its
-      // read-failure fallback is `unreadable (ENOENT)`.
-      const token = (value) => String(value).replace(/\s+/g, "_");
-      const identity = [
-        `runner=${token(input.runner.command)}`,
-        `zudoDoc=${token(input.zudoDocVersion)}`,
-        `runParallel=${token(input.runParallel.split(" ").pop())}`,
-        `fixtureShape=${token(input.fixture.shapeDigest)}`,
-        `env=${token(input.env.digest)}`,
-      ].join(" ");
-      return `[supervisor-timeline] case=${token(label)} outcome=${outcome} total=${elapsedMs()} ${identity} ${marks
-        .map((entry) => `${entry.phase}=${entry.atMs}`)
-        .join(" ")}`;
-    },
   };
 }
 
@@ -779,33 +743,15 @@ if (process.env.CI && !runParallelAvailable) {
   );
 }
 
-/**
- * @param {object} [options]
- * @param {(error: unknown) => boolean} [options.isExpectedFailure] Narrow
- *   predicate identifying the ONE deliberately induced throw a caller
- *   declared in advance -- never a blanket "this case threw". Any throw that
- *   does not match (including no predicate at all) reports outcome=failed,
- *   which is the only value #2887's rule R-A should ever match.
- */
-async function withSupervisor(scripts, run, { isExpectedFailure } = {}) {
+async function withSupervisor(scripts, run) {
   const fixture = createFixture();
   const supervisor = spawnSupervisor(fixture.directory, scripts);
   const stopMarkerWatch = watchForMarker(supervisor.diagnostics, fixture.markerPath);
   const childPids = supervisor.diagnostics.childPids;
-  let outcome = "ok";
   try {
     await run(supervisor, childPids, fixture);
-  } catch (error) {
-    outcome = isExpectedFailure?.(error) ? "expected-failure" : "failed";
-    throw error;
   } finally {
     stopMarkerWatch();
-    // Opt-in so the phase distribution can be sampled across many runs (the
-    // matched baseline-vs-load experiment of #2889) without adding noise to an
-    // ordinary green run.
-    if (process.env.ZFB_SUPERVISOR_TIMELINE) {
-      process.stderr.write(`${supervisor.diagnostics.timelineLine(scripts.join("+"), outcome)}\n`);
-    }
     await terminateForCleanup(supervisor, childPids);
     // maxRetries, because this runs in a `finally` that a `catch` above has
     // already re-thrown from: an ENOTEMPTY here REPLACES the test's real error.
@@ -889,22 +835,18 @@ describe("docs dev supervisor", () => {
       let surfaced = null;
 
       try {
-        await withSupervisor(
-          ["hidden"],
-          async (supervisor, childPids, fixture) => {
-            observed.leafPid = await waitForHiddenLeafPid(supervisor, fixture);
-            observed.tree = collectTree(supervisor.child.pid);
-            observed.childPidsAtFailure = [...childPids];
-            // `hidden` never prints an UP line, so this wait is guaranteed to be
-            // the pre-UP failure #2887 hit.
-            await supervisor.stdout.waitFor(
-              (line) => line.startsWith("UP hidden "),
-              "UP hidden <port> pid=<pid>",
-              PRE_UP_FAILURE_TIMEOUT_MS,
-            );
-          },
-          { isExpectedFailure: isExpectedHiddenTimeout },
-        );
+        await withSupervisor(["hidden"], async (supervisor, childPids, fixture) => {
+          observed.leafPid = await waitForHiddenLeafPid(supervisor, fixture);
+          observed.tree = collectTree(supervisor.child.pid);
+          observed.childPidsAtFailure = [...childPids];
+          // `hidden` never prints an UP line, so this wait is guaranteed to be
+          // the pre-UP failure #2887 hit.
+          await supervisor.stdout.waitFor(
+            (line) => line.startsWith("UP hidden "),
+            "UP hidden <port> pid=<pid>",
+            PRE_UP_FAILURE_TIMEOUT_MS,
+          );
+        });
       } catch (error) {
         surfaced = error;
       }
@@ -927,74 +869,38 @@ describe("docs dev supervisor", () => {
       expect(survivors).toEqual([]);
     });
 
-    // The narrowness guarantee for #2904: isExpectedHiddenTimeout must match
-    // ONLY the specific pre-UP timeout above, never "the hidden case threw"
-    // in general. An unrelated throw from inside the same ["hidden"] case has
-    // to keep reporting outcome=failed -- otherwise the fix here would just
-    // move the false positive from "always failed" to "always
-    // expected-failure", re-poisoning the exact field rule R-A reads.
+    // An unrelated throw from inside the ["hidden"] case must surface as
+    // itself and still reap every descendant, including one whose parent was
+    // already reaped (#3070).
     it.each(["immediate throw", "throw after supervisor exit"])(
-      "reports outcome=failed and reaps descendants for an unrelated hidden-case error (%s)",
+      "surfaces an unrelated hidden-case error and reaps descendants (%s)",
       async (scenario) => {
-        const timelineLines = [];
         const observed = { supervisor: null, childPidsAtFailure: null, tree: [] };
         const originalError = new Error("unrelated assertion failure, not the pre-UP timeout");
-        const originalWrite = process.stderr.write.bind(process.stderr);
-        const originalEnv = process.env.ZFB_SUPERVISOR_TIMELINE;
-        process.env.ZFB_SUPERVISOR_TIMELINE = "1";
-        process.stderr.write = (chunk, ...rest) => {
-          const text = chunk.toString();
-          // Swallow ONLY the captured [supervisor-timeline] line -- it is a real
-          // outcome=failed line, and letting it through to the real stderr would
-          // leak the exact false positive #2904 exists to remove into CI logs
-          // once ZFB_SUPERVISOR_TIMELINE is on there. Anything else (e.g. a
-          // cleanup-path error report) still passes through so a genuine
-          // failure in this test remains debuggable.
-          if (text.startsWith("[supervisor-timeline]")) {
-            timelineLines.push(text.trim());
-            return true;
-          }
-          return originalWrite(chunk, ...rest);
-        };
 
-        try {
-          await expect(
-            withSupervisor(
-              ["hidden"],
-              async (supervisor, childPids, fixture) => {
-                observed.supervisor = supervisor;
-                if (scenario === "throw after supervisor exit") {
-                  const leafPid = await waitForHiddenLeafPid(supervisor, fixture);
-                  observed.tree = collectTree(supervisor.child.pid);
-                  expect(observed.tree).toContain(leafPid);
-                  // Deterministically reproduce the state reached by #3070's
-                  // race: a hidden descendant is alive but its parent has been
-                  // reaped, so ancestry-based cleanup cannot discover it.
-                  expect(supervisor.child.kill("SIGKILL")).toBe(true);
-                  await waitUntil(
-                    supervisor,
-                    "supervisor-exited-before-cleanup",
-                    () => supervisor.child.signalCode === "SIGKILL",
-                  );
-                  expect(processIsAlive(leafPid)).toBe(true);
-                  expect(collectTree(supervisor.child.pid)).not.toContain(leafPid);
-                }
-                observed.childPidsAtFailure = [...childPids];
-                throw originalError;
-              },
-              { isExpectedFailure: isExpectedHiddenTimeout },
-            ),
-          ).rejects.toBe(originalError);
-        } finally {
-          process.stderr.write = originalWrite;
-          if (originalEnv === undefined) delete process.env.ZFB_SUPERVISOR_TIMELINE;
-          else process.env.ZFB_SUPERVISOR_TIMELINE = originalEnv;
-        }
-
-        expect(timelineLines).toHaveLength(1);
-        expect(timelineLines[0]).toContain("case=hidden");
-        expect(timelineLines[0]).toContain("outcome=failed");
-        expect(timelineLines[0]).not.toContain("outcome=expected-failure");
+        await expect(
+          withSupervisor(["hidden"], async (supervisor, childPids, fixture) => {
+            observed.supervisor = supervisor;
+            if (scenario === "throw after supervisor exit") {
+              const leafPid = await waitForHiddenLeafPid(supervisor, fixture);
+              observed.tree = collectTree(supervisor.child.pid);
+              expect(observed.tree).toContain(leafPid);
+              // Deterministically reproduce the state reached by #3070's
+              // race: a hidden descendant is alive but its parent has been
+              // reaped, so ancestry-based cleanup cannot discover it.
+              expect(supervisor.child.kill("SIGKILL")).toBe(true);
+              await waitUntil(
+                supervisor,
+                "supervisor-exited-before-cleanup",
+                () => supervisor.child.signalCode === "SIGKILL",
+              );
+              expect(processIsAlive(leafPid)).toBe(true);
+              expect(collectTree(supervisor.child.pid)).not.toContain(leafPid);
+            }
+            observed.childPidsAtFailure = [...childPids];
+            throw originalError;
+          }),
+        ).rejects.toBe(originalError);
         expect(observed.childPidsAtFailure).toEqual([]);
         // The immediate throw must stay immediate: don't wait for a pid file or
         // UP line before cleanup. A private group also exposes descendants that

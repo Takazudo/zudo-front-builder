@@ -642,6 +642,4 @@ export function Profile({ initialName }: ProfileProps) {
 
 ## クライアントバンドルのサイズ
 
-zudo-react は Preact と同じバンドルサイズを保証しません。現在は、8 種類の固定 fixture を実際の `zfb build` で workspace／packed の両モードで測定する回帰ゲートがあります。各モードを 2 回ビルドして dist 全体の一致を確認し、entry／shared／lazy の全 JS を重複なく集計します。契約は raw と `gzip-identity-normalized` v2 の上限を追加許容 0 で固定し、実際の gzip は別の転送サイズの証拠として保持します。
-
-Linux x64 の契約は 6.0.1 の CI 測定に基づき、`health.yml` が検証します。Darwin arm64 の契約は別のネイティブ測定に基づく 6.0.0 の記録で、記録されたローカル証拠の live adoption には所有者の承認が未完了です。どちらも特定のソース、入力、ツールチェーンとプラットフォームに限られ、古い SHA の成功は現在の head の成功を証明しません。ほかのプラットフォームや任意のプロジェクトのサイズ保証ではありません。[測定手順と履歴](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/README.md)、[Darwin 契約](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/decision.json)、[Linux 契約](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/decision-linux-x64.json)、[検証コード](https://github.com/Takazudo/zudo-front-builder/blob/main/research/v3-island-size/check-budget.mjs)を参照してください。
+zudo-react は Preact と同じバンドルサイズを保証せず、zfb も Island のバンドルのサイズに上限を設けていません。サイズが大事なサイトでは、その `dist/` の JavaScript ファイルを測ってください。Island のないビルドは JavaScript を出力しません。

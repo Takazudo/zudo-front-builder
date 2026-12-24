@@ -157,12 +157,6 @@ describe("health Wind stage", () => {
   it("propagates a helper failure as a step failure", () => {
     expect(executeWithFakeNode(script, { WIND_MODE: "full" }, 1).status).not.toBe(0);
   });
-
-  it("keeps island-size collection on its own prerequisites", () => {
-    expect(stepIf(healthStep("name: Build and pack packages for island-size measurement"))).toBe(
-      "!cancelled() && steps.build_binary.outcome == 'success' && steps.size_toolchain.outcome == 'success'",
-    );
-  });
 });
 
 describe("provisioning budgets and receipts", () => {

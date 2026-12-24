@@ -467,6 +467,45 @@ bash scripts/assert-dist-byte-parity.sh \
   fail "store-installed and linked-directory builds of the same scaffold emitted different dist/ bytes (#4231)"
 pass "store-installed and linked-directory builds emit byte-identical dist/"
 
+# ── Stage 8: a site without islands ships no JavaScript ─────────────────────
+# The product guarantee the retired island-size lane checked on the packed
+# packages (#5253): a site whose pages use no islands at all emits no
+# .js/.mjs/.cjs/.wasm file, no <script> tag and no modulepreload link. It
+# reuses Stage 5's installed packed packages through a node_modules symlink,
+# so it adds only one small build.
+NO_ISLAND_DIR="$(mktemp -d)"
+mkdir -p "$NO_ISLAND_DIR/pages" "$NO_ISLAND_DIR/components"
+ln -s "$SITE_DIR/node_modules" "$NO_ISLAND_DIR/node_modules"
+printf '{ "wind": false }\n' >"$NO_ISLAND_DIR/zfb.config.json"
+cat >"$NO_ISLAND_DIR/components/greeting.tsx" <<'TSX'
+export function Greeting(props: { name: string }) {
+  return <p id="greeting">Hello {props.name}</p>;
+}
+TSX
+cat >"$NO_ISLAND_DIR/pages/index.tsx" <<'TSX'
+import { Island } from "@takazudo/zfb";
+import { Greeting } from "../components/greeting";
+export default function Home() {
+  return (
+    <html lang="en">
+      <head><meta charset="utf-8" /><title>No islands</title></head>
+      <body><main><Greeting name="static" /></main></body>
+    </html>
+  );
+}
+TSX
+(cd "$NO_ISLAND_DIR" && ./node_modules/.bin/zfb build) ||
+  fail "the packed packages could not build a site without islands"
+grep -q 'Hello static' "$NO_ISLAND_DIR/dist/index.html" ||
+  fail "the site without islands did not render its page"
+NO_ISLAND_SCRIPTS="$(find "$NO_ISLAND_DIR/dist" -type f \( -name '*.js' -o -name '*.mjs' -o -name '*.cjs' -o -name '*.wasm' \))"
+[[ -z "$NO_ISLAND_SCRIPTS" ]] ||
+  fail "a site without islands emitted JavaScript or Wasm: $NO_ISLAND_SCRIPTS"
+if grep -r -i -l -E '<script|modulepreload' --include='*.html' "$NO_ISLAND_DIR/dist"; then
+  fail "a site without islands has a script tag or a modulepreload link (files above)"
+fi
+pass "a site without islands ships no JavaScript"
+
 echo "All packed-clean-room smoke assertions passed."
 
 # ── Optional: export the packed tarballs (issue #4636) ──────────────────────

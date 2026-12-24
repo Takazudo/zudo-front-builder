@@ -306,8 +306,8 @@ integration proceeds. Artifacts remain local/ignored or normal CI artifacts; no 
 
 The #5064 expansion covers composed rings and configured animations previously
 deferred under #3372. The #3386 cascade redesign remains deferred.
-Optional #3822 detector is implemented as dispatch-only in
-`tailwind-release-watch.yml`; no schedule is active. Existing #3696 docs ownership and
+The #3822 detector (`scripts/detect-tailwind-release.mjs`) runs by hand only; its
+dispatch-only watch was retired in #5254. Existing #3696 docs ownership and
 #3328/#3329 docs-host migration stay outside this work; #3836 owns this epic's new
 bilingual guidance. This policy installs no compiler/runtime dependency, implements
 no utility or harness, activates no scheduled lane, and changes no release/ruleset policy.

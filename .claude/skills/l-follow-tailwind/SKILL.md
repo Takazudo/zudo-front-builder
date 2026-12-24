@@ -32,10 +32,10 @@ dispatches an Action, invokes an issue filer or writes acceptance records.
 set -eu
 R=tests/wind-compatibility/reference
 before=$(git status --porcelain=v1 --untracked-files=all)
-inputs=$(sha256sum "$R"/{accepted,reviewed-through}.json .github/workflows/tailwind-release-watch.yml)
+inputs=$(sha256sum "$R"/{accepted,reviewed-through}.json)
 node --test "$R"/{reference,upstream,rehearsal,promotion,input-identity}.test.mjs
 pnpm exec vp test run scripts/__tests__/detect-tailwind-release.test.mjs
-test "$inputs" = "$(sha256sum "$R"/{accepted,reviewed-through}.json .github/workflows/tailwind-release-watch.yml)"
+test "$inputs" = "$(sha256sum "$R"/{accepted,reviewed-through}.json)"
 test "$before" = "$(git status --porcelain=v1 --untracked-files=all)"
 ```
 
@@ -43,7 +43,7 @@ test "$before" = "$(git status --porcelain=v1 --untracked-files=all)"
 
 Read accepted.json and reviewed-through.json independently. Use the detector
 to identify the latest eligible stable release. Report off-track versions
-separately. Keep detection dispatch-only. A user-pinned stable version remains
+separately. Run detection by hand only; no workflow runs it. A user-pinned stable version remains
 the target even when a newer release exists. Set VERSION to that exact semver.
 Use a single Node executable for the entire evidence chain.
 
