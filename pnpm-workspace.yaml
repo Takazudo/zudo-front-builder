@@ -19,10 +19,12 @@ linkWorkspacePackages: false
 autoInstallPeers: true
 engineStrict: true
 
-# pnpm 11 defaults minimumReleaseAge to 1440 (24h), which would block CI
-# `pnpm install --frozen-lockfile` on any dep published in the last day. CI must be
-# deterministic, so the delay stays explicitly disabled under pnpm 12 too.
-minimumReleaseAge: 0
+# Supply-chain delay: a newly resolved version must be at least a day old (pnpm
+# minutes). A frozen install does not resolve, so CI stays deterministic. First-party
+# packages are exempt so a fresh zfb release can be adopted the same day.
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - "@takazudo/*"
 
 overrides:
   # Defensive floor above the Hono 4 advisories, the last of which is fixed in
