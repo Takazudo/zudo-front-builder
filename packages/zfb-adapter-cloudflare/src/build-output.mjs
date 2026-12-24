@@ -1,4 +1,14 @@
-import { copyFile, mkdir, mkdtemp, readFile, realpath, rename, rm, stat } from "node:fs/promises";
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  rename,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { loadAndParseConfig } from "@cloudflare/config";
 import {
@@ -11,6 +21,7 @@ import {
 import ignore from "ignore";
 
 import { MODULE_MANIFEST } from "./emit-worker.mjs";
+import { acquirePackagingLock, PRESERVED_MARKER, removeStaleStages } from "./packaging-lock.mjs";
 
 async function readAssetExclusions(directory) {
   try {
@@ -69,16 +80,13 @@ export async function packageBuildOutput({
   const parent = dirname(destination);
   await mkdir(parent, { recursive: true });
   const lock = join(parent, ".zfb-packaging");
-  try {
-    await mkdir(lock);
-  } catch (error) {
-    if (error?.code === "EEXIST")
-      throw new Error("Cloudflare output is already being packaged.", { cause: error });
-    throw error;
-  }
+  const held = await acquirePackagingLock(lock, "zfb-adapter-cloudflare package");
   let staging;
   let keepStaging = false;
   try {
+    // Staging directories exist only under the lock, so any left here
+    // belong to a run that died holding it.
+    await removeStaleStages(parent, [".zfb-stage-"]);
     const { config } = await loadAndParseConfig(join(root, "cloudflare.config.ts"), buildContext);
     if (!config.worker || Object.keys(config.workers ?? {}).length > 0) {
       throw new Error(
@@ -153,6 +161,7 @@ export async function packageBuildOutput({
           await rename(backup, destination);
         } catch (restoreError) {
           keepStaging = true;
+          await writeFile(join(staging, PRESERVED_MARKER), "");
           throw new AggregateError([error, restoreError], `Restore previous output from ${backup}`);
         }
       }
@@ -163,7 +172,7 @@ export async function packageBuildOutput({
     try {
       if (staging && !keepStaging) await rm(staging, { recursive: true, force: true });
     } finally {
-      await rm(lock, { recursive: true, force: true });
+      await held.release();
     }
   }
 }

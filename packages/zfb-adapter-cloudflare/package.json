@@ -47,6 +47,7 @@
     "src/worker-wrapper.mjs",
     "src/emit-worker.mjs",
     "src/build-output.mjs",
+    "src/packaging-lock.mjs",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
