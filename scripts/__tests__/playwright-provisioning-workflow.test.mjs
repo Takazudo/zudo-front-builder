@@ -161,7 +161,7 @@ describe("health Wind stage", () => {
 
 describe("provisioning budgets and receipts", () => {
   it("keeps the admitted runners and outer deadlines", () => {
-    const healthJob = jobBlock(health, "health");
+    const healthJob = jobBlock(health, "health-rust");
     expect(healthJob).toMatch(/^ {4}runs-on: ubuntu-24\.04$/m);
     expect(healthJob).toMatch(/^ {4}timeout-minutes: 90$/m);
     const smokeJob = jobBlock(smoke, "built-site-browser-smoke");
@@ -176,7 +176,7 @@ describe("provisioning budgets and receipts", () => {
   });
 
   it("fits every helper's worst case inside its job deadline", () => {
-    const healthJob = jobBlock(health, "health");
+    const healthJob = jobBlock(health, "health-rust");
     const healthWorst =
       worstCaseSeconds(
         helperArgs(runScript(healthStep("name: Install Chromium for scanner boundary acceptance"))),
@@ -237,7 +237,7 @@ describe("provisioning budgets and receipts", () => {
 
   it("uploads receipts even when provisioning or tests fail", () => {
     for (const [workflow, job, name] of [
-      [health, "health", "playwright-provisioning-health"],
+      [health, "health-rust", "playwright-provisioning-health"],
       [health, "wasm-md-browser", "playwright-provisioning-wasm-md-browser"],
       [smoke, "built-site-browser-smoke", "playwright-provisioning-built-site-smoke"],
       [smoke, "scaffold-e2e", "playwright-provisioning-scaffold-e2e"],
@@ -254,7 +254,7 @@ describe("provisioning budgets and receipts", () => {
 
   it("leaves no direct --with-deps install in the repaired jobs", () => {
     for (const block of [
-      jobBlock(health, "health"),
+      jobBlock(health, "health-rust"),
       jobBlock(health, "wasm-md-browser"),
       jobBlock(smoke, "built-site-browser-smoke"),
       jobBlock(smoke, "scaffold-e2e"),

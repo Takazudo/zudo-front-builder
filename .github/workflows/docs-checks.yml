@@ -267,21 +267,6 @@ jobs:
         # request with the lockfile's versions catches a bad upstream release in the PR.
         run: node scripts/cloudflare-preview-smoke.mjs --cwd docs --port 4329
 
-      - name: Build genuine subpath docs
-        run: node docs/scripts/build-wind-docs-base.mjs /wind-docs-preview/
-
-      - name: Audit subpath built routes and anchors
-        run: node docs/scripts/audit-wind-built-anchors.mjs docs/dist
-
-      - name: Audit subpath Markdown links and fragments
-        run: node docs/scripts/audit-wind-built-links.mjs docs/dist --base /wind-docs-preview/
-
-      - name: Confirm subpath docs previews in Chromium
-        env:
-          WIND_DOCS_BASE: /wind-docs-preview/
-          WIND_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/wind-docs-screenshots/subpath
-        run: pnpm exec playwright test --config tests/docs-wind-preview/playwright.config.mjs
-
       - name: Upload validated root docs output
         if: ${{ success() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -297,6 +282,53 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wind-docs-browser-${{ github.event.pull_request.number }}
+          path: |
+            ${{ runner.temp }}/wind-docs-screenshots
+            /tmp/zfb-wind-doc-preview-results
+          if-no-files-found: ignore
+
+  # The genuine subpath build (#5259 K9): the same docs built again at
+  # /wind-docs-preview/, audited and checked in Chromium. It uses nothing the
+  # root build above produces, so it runs beside it; `docs-gate` needs both.
+  build-subpath:
+    name: Build docs site at a subpath (docs-checks.yml)
+    needs: changed-files
+    if: ${{ needs.changed-files.outputs.docs == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node-pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Build genuine subpath docs
+        run: node docs/scripts/build-wind-docs-base.mjs /wind-docs-preview/
+
+      - name: Audit subpath built routes and anchors
+        run: node docs/scripts/audit-wind-built-anchors.mjs docs/dist
+
+      - name: Audit subpath Markdown links and fragments
+        run: node docs/scripts/audit-wind-built-links.mjs docs/dist --base /wind-docs-preview/
+
+      - name: Confirm subpath docs previews in Chromium
+        env:
+          WIND_DOCS_BASE: /wind-docs-preview/
+          WIND_DOCS_SCREENSHOT_DIR: ${{ runner.temp }}/wind-docs-screenshots/subpath
+        run: pnpm exec playwright test --config tests/docs-wind-preview/playwright.config.mjs
+
+      - name: Upload browser evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wind-docs-browser-subpath-${{ github.event.pull_request.number }}
           path: |
             ${{ runner.temp }}/wind-docs-screenshots
             /tmp/zfb-wind-doc-preview-results
@@ -350,7 +382,7 @@ jobs:
   # health.yml's JS/format subset for a docs-only PR (#4372). health.yml
   # skips its jobs on such a PR, but scripts and docs tests read the Markdown
   # it may touch, so the same commands still run here and `docs-gate` fails
-  # unless they pass. Keep these steps in step with health.yml's `health` job.
+  # unless they pass. Keep these steps in step with health.yml's `health-scripts` job.
   docs-only-checks:
     name: Docs-only checks (health JS subset)
     needs: changed-files
@@ -406,7 +438,7 @@ jobs:
   # below are load-bearing — see invariant 2 in the header.
   docs-gate:
     name: Docs gate
-    needs: [changed-files, build, wind-previews, docs-only-checks]
+    needs: [changed-files, build, build-subpath, wind-previews, docs-only-checks]
     if: ${{ always() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -416,6 +448,7 @@ jobs:
           DETECTOR_RESULT: ${{ needs.changed-files.result }}
           DOCS_CHANGED: ${{ needs.changed-files.outputs.docs }}
           BUILD_RESULT: ${{ needs.build.result }}
+          SUBPATH_BUILD_RESULT: ${{ needs.build-subpath.result }}
           WIND_CHANGED: ${{ needs.changed-files.outputs.wind_previews }}
           WIND_RESULT: ${{ needs.wind-previews.result }}
           DOCS_ONLY: ${{ needs.changed-files.outputs.docs_only }}
@@ -424,31 +457,37 @@ jobs:
           set -euo pipefail
           echo "changed-files (docs): result=${DETECTOR_RESULT} docs_changed=${DOCS_CHANGED:-<unset>}"
           echo "Build docs site (docs-checks.yml): result=${BUILD_RESULT}"
+          echo "Build docs site at a subpath (docs-checks.yml): result=${SUBPATH_BUILD_RESULT}"
 
           if [ "${DETECTOR_RESULT}" != "success" ]; then
             echo "::error::Docs gate: the changed-files detector ended '${DETECTOR_RESULT}', so the docs closure cannot be proven untouched."
             exit 1
           fi
 
-          case "${BUILD_RESULT}" in
-            success)
-              echo "Docs gate: PASS — the strict docs build succeeded."
-              ;;
-            skipped)
-              # Fail closed unless the detector explicitly said "false": an
-              # unset/renamed output must never read as "nothing changed".
-              if [ "${DOCS_CHANGED}" = "false" ]; then
-                echo "Docs gate: PASS — the docs closure is untouched, build legitimately skipped."
-              else
-                echo "::error::Docs gate: the build was skipped but the detector reported docs_changed='${DOCS_CHANGED:-<unset>}' (expected 'false'); failing closed."
+          # The root and the subpath builds (#5259) are checked one by one,
+          # with the same rule.
+          for build in root subpath; do
+            if [ "${build}" = root ]; then result="${BUILD_RESULT}"; else result="${SUBPATH_BUILD_RESULT}"; fi
+            case "${result}" in
+              success)
+                echo "Docs gate: PASS — the strict ${build} docs build succeeded."
+                ;;
+              skipped)
+                # Fail closed unless the detector explicitly said "false": an
+                # unset/renamed output must never read as "nothing changed".
+                if [ "${DOCS_CHANGED}" = "false" ]; then
+                  echo "Docs gate: PASS — the docs closure is untouched, ${build} build legitimately skipped."
+                else
+                  echo "::error::Docs gate: the ${build} build was skipped but the detector reported docs_changed='${DOCS_CHANGED:-<unset>}' (expected 'false'); failing closed."
+                  exit 1
+                fi
+                ;;
+              *)
+                echo "::error::Docs gate: the strict ${build} docs build ended '${result}'."
                 exit 1
-              fi
-              ;;
-            *)
-              echo "::error::Docs gate: the strict docs build ended '${BUILD_RESULT}'."
-              exit 1
-              ;;
-          esac
+                ;;
+            esac
+          done
 
           case "${WIND_RESULT}" in
             success) echo "Docs gate: wind previews passed." ;;
@@ -483,7 +522,7 @@ jobs:
           esac
 
   # Downstream of Docs gate. This job does not build the site. It publishes the
-  # root artifact snapshotted before the subpath rebuild. A skipped or failed
+  # root artifact uploaded by the `build` job. A skipped or failed
   # preview does not change the Docs gate result.
   #
   # `!cancelled()` is required. Without a status function GitHub wraps the if
