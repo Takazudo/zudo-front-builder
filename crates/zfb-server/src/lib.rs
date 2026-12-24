@@ -354,365 +354,6 @@ impl Default for DevPublicationState {
     }
 }
 
-#[cfg(test)]
-mod publication_state_tests {
-    use super::{AssetSlot, DevPublicationState, DocumentSlot};
-
-    #[test]
-    fn entries_stay_uncommitted_until_document_boundary() {
-        let mut state = DevPublicationState::pending();
-
-        state.begin_document_update();
-        state.stage_client_scripts(vec!["/assets/client/main.js".to_string()]);
-        state.stage_islands(vec!["/assets/islands.js".to_string()]);
-
-        assert_eq!(state.generation, 0);
-        assert!(!state.is_ready());
-        assert_eq!(state.client_scripts, AssetSlot::Pending);
-        assert_eq!(state.islands, AssetSlot::Pending);
-        assert_eq!(
-            state.islands_urls_for_response(true),
-            &["/assets/islands.js".to_string()]
-        );
-        assert!(state.islands_urls_for_response(false).is_empty());
-
-        assert!(state.commit_document_update(DocumentSlot::Published));
-        assert_eq!(state.generation, 1);
-        assert!(state.is_ready());
-        assert_eq!(
-            state.client_scripts,
-            AssetSlot::Published {
-                urls: vec!["/assets/client/main.js".to_string()]
-            }
-        );
-        assert_eq!(
-            state.islands,
-            AssetSlot::Published {
-                urls: vec!["/assets/islands.js".to_string()]
-            }
-        );
-    }
-
-    #[test]
-    fn empty_successful_publications_are_not_expected_after_no_page_commit() {
-        let mut state = DevPublicationState::pending();
-
-        state.begin_document_update();
-        state.stage_client_scripts(Vec::new());
-        state.stage_islands(Vec::new());
-        assert!(state.commit_document_update(DocumentSlot::NotExpected));
-
-        assert_eq!(state.generation, 1);
-        assert!(state.is_ready());
-        assert_eq!(state.client_scripts, AssetSlot::NotExpected);
-        assert_eq!(state.islands, AssetSlot::NotExpected);
-        assert_eq!(state.documents, DocumentSlot::NotExpected);
-    }
-
-    #[test]
-    fn lazy_routes_can_commit_ready_on_request_without_ssg_documents() {
-        let mut state = DevPublicationState::pending();
-        state.begin_document_update();
-        state.stage_client_scripts(Vec::new());
-        state.stage_islands(Vec::new());
-        assert!(state.commit_document_update(DocumentSlot::ReadyOnRequest));
-
-        assert_eq!(state.generation, 1);
-        assert!(state.is_ready());
-        assert_eq!(state.documents, DocumentSlot::ReadyOnRequest);
-    }
-
-    #[test]
-    fn final_lazy_request_repair_recovers_readiness_and_generation() {
-        let mut state = DevPublicationState::pending();
-        state.begin_document_update();
-        state.stage_islands(vec!["/assets/islands.js".to_string()]);
-        state.stage_client_scripts(Vec::new());
-        state.leave_document_update_pending();
-
-        assert!(!state.is_ready());
-        assert_eq!(state.generation, 0);
-        assert!(state.commit_lazy_repair());
-        assert!(state.is_ready());
-        assert_eq!(state.generation, 1);
-        assert_eq!(state.documents, DocumentSlot::ReadyOnRequest);
-    }
-
-    #[test]
-    fn failed_partial_update_stays_pending_with_transition_safe_islands() {
-        let mut state = DevPublicationState::pending();
-        state.begin_document_update();
-        state.stage_client_scripts(Vec::new());
-        state.stage_islands(Vec::new());
-        assert!(state.commit_document_update(DocumentSlot::Published));
-
-        state.begin_document_update();
-        state.stage_islands(vec!["/assets/islands.js".to_string()]);
-        state.leave_document_update_pending();
-
-        assert_eq!(state.generation, 1);
-        assert!(!state.is_ready());
-        assert_eq!(
-            state.islands_urls_for_response(true),
-            &["/assets/islands.js".to_string()]
-        );
-
-        assert!(!state.commit_document_update(DocumentSlot::Published));
-        state.resolve_document_uncertainty();
-        assert!(state.commit_document_update(DocumentSlot::Published));
-        assert_eq!(state.generation, 2);
-        assert!(state.is_ready());
-    }
-
-    #[test]
-    fn removal_retains_previous_island_for_response_transition() {
-        let mut state =
-            DevPublicationState::from_islands_url(Some("/assets/islands.js".to_string()));
-        state.begin_document_update();
-        state.stage_islands(Vec::new());
-        assert_eq!(
-            state.islands_urls_for_response(true),
-            &["/assets/islands.js".to_string()]
-        );
-        assert!(state.islands_urls_for_response(false).is_empty());
-
-        assert!(state.commit_document_update(DocumentSlot::Published));
-        assert_eq!(state.islands, AssetSlot::NotExpected);
-        assert_eq!(
-            state.islands_urls_for_response(true),
-            &["/assets/islands.js".to_string()]
-        );
-        assert!(state.islands_urls_for_response(false).is_empty());
-
-        state.begin_document_update();
-        assert!(state.commit_entry_update());
-        assert!(state.islands_urls_for_response(true).is_empty());
-    }
-
-    #[test]
-    fn lazy_fallback_survives_later_generations_until_non_preserving_boundary() {
-        let mut state =
-            DevPublicationState::from_islands_url(Some("/assets/islands.js".to_string()));
-        state.begin_document_update();
-        state.stage_islands(Vec::new());
-        assert!(state.commit_document_update_with_retention(DocumentSlot::ReadyOnRequest, true,));
-
-        state.begin_document_update();
-        state.stage_client_scripts(vec!["/assets/client/later.js".to_string()]);
-        assert!(state.commit_document_update_with_retention(DocumentSlot::ReadyOnRequest, true,));
-        assert_eq!(
-            state.islands_urls_for_response(true),
-            &["/assets/islands.js".to_string()],
-            "later lazy generations must retain the old marker-bearing fallback",
-        );
-
-        state.begin_document_update();
-        assert!(state.commit_entry_update());
-        assert!(state.islands_urls_for_response(true).is_empty());
-    }
-
-    #[test]
-    fn entries_only_tick_cannot_commit_after_uncertain_partial_document_write() {
-        let mut state = DevPublicationState::pending();
-        state.begin_document_update();
-        state.stage_islands(Vec::new());
-        state.stage_client_scripts(Vec::new());
-        assert!(state.commit_document_update(DocumentSlot::Published));
-
-        state.begin_document_update();
-        state.stage_islands(vec!["/assets/islands-c.js".to_string()]);
-        state.leave_document_update_pending();
-
-        state.begin_document_update();
-        assert!(!state.commit_entry_update());
-        assert_eq!(state.generation, 1);
-        assert_eq!(state.documents, DocumentSlot::Pending);
-        assert!(!state.is_ready());
-
-        state.resolve_document_uncertainty();
-        assert!(state.commit_document_update(DocumentSlot::Published));
-        assert_eq!(state.generation, 2);
-        assert!(state.is_ready());
-    }
-
-    #[test]
-    fn repaired_entry_only_update_restores_not_expected_documents() {
-        let mut state = DevPublicationState::pending();
-        state.begin_document_update();
-        state.stage_islands(Vec::new());
-        state.stage_client_scripts(Vec::new());
-        assert!(state.commit_document_update(DocumentSlot::NotExpected));
-
-        state.begin_document_update();
-        state.stage_client_scripts(vec!["/assets/client/unsafe.js".to_string()]);
-        state.leave_entry_update_pending();
-
-        assert_eq!(state.generation, 1);
-        assert_eq!(state.documents, DocumentSlot::Pending);
-        assert_eq!(state.previous_documents, Some(DocumentSlot::NotExpected));
-        assert!(!state.uncertain_document_write);
-        assert!(!state.is_ready());
-
-        state.begin_document_update();
-        state.stage_client_scripts(vec!["/assets/client/repaired.js".to_string()]);
-        assert!(state.commit_entry_update());
-
-        assert_eq!(state.generation, 2);
-        assert_eq!(state.documents, DocumentSlot::NotExpected);
-        assert_eq!(
-            state.client_scripts,
-            AssetSlot::Published {
-                urls: vec!["/assets/client/repaired.js".to_string()]
-            }
-        );
-        assert!(state.is_ready());
-    }
-
-    #[test]
-    fn repaired_entry_only_update_restores_published_documents() {
-        let mut state =
-            DevPublicationState::from_islands_url(Some("/assets/islands-published.js".to_string()));
-
-        state.begin_document_update();
-        state.stage_islands(vec!["/assets/islands-unsafe.js".to_string()]);
-        state.leave_entry_update_pending();
-
-        assert_eq!(state.generation, 0);
-        assert_eq!(state.documents, DocumentSlot::Pending);
-        assert_eq!(state.previous_documents, Some(DocumentSlot::Published));
-        assert!(!state.uncertain_document_write);
-        assert!(!state.is_ready());
-
-        state.begin_document_update();
-        state.stage_islands(vec!["/assets/islands-repaired.js".to_string()]);
-        assert!(state.commit_entry_update());
-
-        assert_eq!(state.generation, 1);
-        assert_eq!(state.documents, DocumentSlot::Published);
-        assert_eq!(
-            state.islands,
-            AssetSlot::Published {
-                urls: vec!["/assets/islands-repaired.js".to_string()]
-            }
-        );
-        assert!(state.is_ready());
-    }
-
-    #[test]
-    fn repaired_entry_only_update_restores_completed_new_document_mode() {
-        let mut state = DevPublicationState::pending();
-        state.begin_document_update();
-        state.stage_islands(Vec::new());
-        state.stage_client_scripts(Vec::new());
-        assert!(state.commit_document_update(DocumentSlot::NotExpected));
-
-        // Documents became publishable, but a separate entry obligation kept
-        // the combined generation pending at that completed boundary.
-        state.begin_document_update();
-        state.stage_client_scripts(vec!["/assets/client/unsafe.js".to_string()]);
-        state.leave_document_update_pending();
-        assert!(state.uncertain_document_write);
-        state.leave_entry_update_pending_after_document_boundary(DocumentSlot::Published);
-        assert_eq!(state.documents, DocumentSlot::Pending);
-        assert_eq!(state.previous_documents, Some(DocumentSlot::Published));
-        assert!(!state.uncertain_document_write);
-
-        state.begin_document_update();
-        state.stage_client_scripts(vec!["/assets/client/repaired.js".to_string()]);
-        assert!(state.commit_entry_update());
-        assert_eq!(state.documents, DocumentSlot::Published);
-        assert_eq!(state.generation, 2);
-        assert!(state.is_ready());
-    }
-
-    #[test]
-    fn entry_pending_survives_a_later_pre_write_abort() {
-        let mut state = DevPublicationState::pending();
-        state.begin_document_update();
-        state.stage_islands(Vec::new());
-        state.stage_client_scripts(vec!["/assets/client/old.js".to_string()]);
-        assert!(state.commit_document_update(DocumentSlot::Published));
-        let ready_generation = state.generation;
-
-        // Tick A made the replacement observable, then failed in a later
-        // entry kind before document rendering.
-        state.begin_document_update();
-        state.stage_client_scripts(vec![
-            "/assets/client/new.js".to_string(),
-            "/assets/client/worker-new.js".to_string(),
-        ]);
-        state.leave_entry_update_pending();
-        assert!(state.entry_update_pending);
-        assert!(!state.is_ready());
-
-        // Tick B fails before any new mutation. It must not restore the old
-        // ready phase or discard Tick A's staged entry/worker generation.
-        state.begin_document_update();
-        state.abort_document_update_before_write();
-        assert_eq!(state.documents, DocumentSlot::Pending);
-        assert!(state.entry_update_pending);
-        assert_eq!(state.generation, ready_generation);
-        assert!(!state.is_ready());
-
-        // Tick C can still commit the retained complete generation.
-        state.begin_document_update();
-        assert!(state.commit_entry_update());
-        assert_eq!(state.documents, DocumentSlot::Published);
-        assert_eq!(
-            state.client_scripts,
-            AssetSlot::Published {
-                urls: vec![
-                    "/assets/client/new.js".to_string(),
-                    "/assets/client/worker-new.js".to_string(),
-                ]
-            }
-        );
-        assert!(!state.entry_update_pending);
-        assert_eq!(state.generation, ready_generation + 1);
-        assert!(state.is_ready());
-    }
-
-    #[test]
-    fn pre_write_entry_error_restores_previous_good_generation() {
-        let mut state =
-            DevPublicationState::from_islands_url(Some("/assets/islands-p.js".to_string()));
-        state.begin_document_update();
-        state.stage_islands(vec!["/assets/islands-c.js".to_string()]);
-        state.abort_document_update_before_write();
-
-        assert_eq!(state.generation, 0);
-        assert_eq!(state.documents, DocumentSlot::Published);
-        assert!(state.is_ready());
-        assert_eq!(
-            state.islands_urls_for_response(true),
-            &["/assets/islands-p.js".to_string()]
-        );
-    }
-
-    #[test]
-    fn immediate_publish_apis_clear_hidden_transactional_residue() {
-        let mut state =
-            DevPublicationState::from_islands_url(Some("/assets/islands-p.js".to_string()));
-        state.begin_document_update();
-        state.stage_islands(vec!["/assets/islands-c.js".to_string()]);
-        state.stage_client_scripts(vec!["/assets/client/c.js".to_string()]);
-
-        state.publish_islands(Vec::new());
-        state.publish_client_scripts(vec!["/assets/client/immediate.js".to_string()]);
-        assert!(state.islands_urls_for_response(true).is_empty());
-
-        state.resolve_document_uncertainty();
-        assert!(state.commit_document_update(DocumentSlot::Published));
-        assert_eq!(state.islands, AssetSlot::NotExpected);
-        assert_eq!(
-            state.client_scripts,
-            AssetSlot::Published {
-                urls: vec!["/assets/client/immediate.js".to_string()]
-            }
-        );
-    }
-}
-
 /// Shared handle to the current atomic dev publication state.
 ///
 /// `None` (outer) means "no publication state configured for this server".
@@ -1139,4 +780,363 @@ where
         .context("zfb-server: axum::serve returned an error")?;
 
     Ok(())
+}
+
+#[cfg(test)]
+mod publication_state_tests {
+    use super::{AssetSlot, DevPublicationState, DocumentSlot};
+
+    #[test]
+    fn entries_stay_uncommitted_until_document_boundary() {
+        let mut state = DevPublicationState::pending();
+
+        state.begin_document_update();
+        state.stage_client_scripts(vec!["/assets/client/main.js".to_string()]);
+        state.stage_islands(vec!["/assets/islands.js".to_string()]);
+
+        assert_eq!(state.generation, 0);
+        assert!(!state.is_ready());
+        assert_eq!(state.client_scripts, AssetSlot::Pending);
+        assert_eq!(state.islands, AssetSlot::Pending);
+        assert_eq!(
+            state.islands_urls_for_response(true),
+            &["/assets/islands.js".to_string()]
+        );
+        assert!(state.islands_urls_for_response(false).is_empty());
+
+        assert!(state.commit_document_update(DocumentSlot::Published));
+        assert_eq!(state.generation, 1);
+        assert!(state.is_ready());
+        assert_eq!(
+            state.client_scripts,
+            AssetSlot::Published {
+                urls: vec!["/assets/client/main.js".to_string()]
+            }
+        );
+        assert_eq!(
+            state.islands,
+            AssetSlot::Published {
+                urls: vec!["/assets/islands.js".to_string()]
+            }
+        );
+    }
+
+    #[test]
+    fn empty_successful_publications_are_not_expected_after_no_page_commit() {
+        let mut state = DevPublicationState::pending();
+
+        state.begin_document_update();
+        state.stage_client_scripts(Vec::new());
+        state.stage_islands(Vec::new());
+        assert!(state.commit_document_update(DocumentSlot::NotExpected));
+
+        assert_eq!(state.generation, 1);
+        assert!(state.is_ready());
+        assert_eq!(state.client_scripts, AssetSlot::NotExpected);
+        assert_eq!(state.islands, AssetSlot::NotExpected);
+        assert_eq!(state.documents, DocumentSlot::NotExpected);
+    }
+
+    #[test]
+    fn lazy_routes_can_commit_ready_on_request_without_ssg_documents() {
+        let mut state = DevPublicationState::pending();
+        state.begin_document_update();
+        state.stage_client_scripts(Vec::new());
+        state.stage_islands(Vec::new());
+        assert!(state.commit_document_update(DocumentSlot::ReadyOnRequest));
+
+        assert_eq!(state.generation, 1);
+        assert!(state.is_ready());
+        assert_eq!(state.documents, DocumentSlot::ReadyOnRequest);
+    }
+
+    #[test]
+    fn final_lazy_request_repair_recovers_readiness_and_generation() {
+        let mut state = DevPublicationState::pending();
+        state.begin_document_update();
+        state.stage_islands(vec!["/assets/islands.js".to_string()]);
+        state.stage_client_scripts(Vec::new());
+        state.leave_document_update_pending();
+
+        assert!(!state.is_ready());
+        assert_eq!(state.generation, 0);
+        assert!(state.commit_lazy_repair());
+        assert!(state.is_ready());
+        assert_eq!(state.generation, 1);
+        assert_eq!(state.documents, DocumentSlot::ReadyOnRequest);
+    }
+
+    #[test]
+    fn failed_partial_update_stays_pending_with_transition_safe_islands() {
+        let mut state = DevPublicationState::pending();
+        state.begin_document_update();
+        state.stage_client_scripts(Vec::new());
+        state.stage_islands(Vec::new());
+        assert!(state.commit_document_update(DocumentSlot::Published));
+
+        state.begin_document_update();
+        state.stage_islands(vec!["/assets/islands.js".to_string()]);
+        state.leave_document_update_pending();
+
+        assert_eq!(state.generation, 1);
+        assert!(!state.is_ready());
+        assert_eq!(
+            state.islands_urls_for_response(true),
+            &["/assets/islands.js".to_string()]
+        );
+
+        assert!(!state.commit_document_update(DocumentSlot::Published));
+        state.resolve_document_uncertainty();
+        assert!(state.commit_document_update(DocumentSlot::Published));
+        assert_eq!(state.generation, 2);
+        assert!(state.is_ready());
+    }
+
+    #[test]
+    fn removal_retains_previous_island_for_response_transition() {
+        let mut state =
+            DevPublicationState::from_islands_url(Some("/assets/islands.js".to_string()));
+        state.begin_document_update();
+        state.stage_islands(Vec::new());
+        assert_eq!(
+            state.islands_urls_for_response(true),
+            &["/assets/islands.js".to_string()]
+        );
+        assert!(state.islands_urls_for_response(false).is_empty());
+
+        assert!(state.commit_document_update(DocumentSlot::Published));
+        assert_eq!(state.islands, AssetSlot::NotExpected);
+        assert_eq!(
+            state.islands_urls_for_response(true),
+            &["/assets/islands.js".to_string()]
+        );
+        assert!(state.islands_urls_for_response(false).is_empty());
+
+        state.begin_document_update();
+        assert!(state.commit_entry_update());
+        assert!(state.islands_urls_for_response(true).is_empty());
+    }
+
+    #[test]
+    fn lazy_fallback_survives_later_generations_until_non_preserving_boundary() {
+        let mut state =
+            DevPublicationState::from_islands_url(Some("/assets/islands.js".to_string()));
+        state.begin_document_update();
+        state.stage_islands(Vec::new());
+        assert!(state.commit_document_update_with_retention(DocumentSlot::ReadyOnRequest, true,));
+
+        state.begin_document_update();
+        state.stage_client_scripts(vec!["/assets/client/later.js".to_string()]);
+        assert!(state.commit_document_update_with_retention(DocumentSlot::ReadyOnRequest, true,));
+        assert_eq!(
+            state.islands_urls_for_response(true),
+            &["/assets/islands.js".to_string()],
+            "later lazy generations must retain the old marker-bearing fallback",
+        );
+
+        state.begin_document_update();
+        assert!(state.commit_entry_update());
+        assert!(state.islands_urls_for_response(true).is_empty());
+    }
+
+    #[test]
+    fn entries_only_tick_cannot_commit_after_uncertain_partial_document_write() {
+        let mut state = DevPublicationState::pending();
+        state.begin_document_update();
+        state.stage_islands(Vec::new());
+        state.stage_client_scripts(Vec::new());
+        assert!(state.commit_document_update(DocumentSlot::Published));
+
+        state.begin_document_update();
+        state.stage_islands(vec!["/assets/islands-c.js".to_string()]);
+        state.leave_document_update_pending();
+
+        state.begin_document_update();
+        assert!(!state.commit_entry_update());
+        assert_eq!(state.generation, 1);
+        assert_eq!(state.documents, DocumentSlot::Pending);
+        assert!(!state.is_ready());
+
+        state.resolve_document_uncertainty();
+        assert!(state.commit_document_update(DocumentSlot::Published));
+        assert_eq!(state.generation, 2);
+        assert!(state.is_ready());
+    }
+
+    #[test]
+    fn repaired_entry_only_update_restores_not_expected_documents() {
+        let mut state = DevPublicationState::pending();
+        state.begin_document_update();
+        state.stage_islands(Vec::new());
+        state.stage_client_scripts(Vec::new());
+        assert!(state.commit_document_update(DocumentSlot::NotExpected));
+
+        state.begin_document_update();
+        state.stage_client_scripts(vec!["/assets/client/unsafe.js".to_string()]);
+        state.leave_entry_update_pending();
+
+        assert_eq!(state.generation, 1);
+        assert_eq!(state.documents, DocumentSlot::Pending);
+        assert_eq!(state.previous_documents, Some(DocumentSlot::NotExpected));
+        assert!(!state.uncertain_document_write);
+        assert!(!state.is_ready());
+
+        state.begin_document_update();
+        state.stage_client_scripts(vec!["/assets/client/repaired.js".to_string()]);
+        assert!(state.commit_entry_update());
+
+        assert_eq!(state.generation, 2);
+        assert_eq!(state.documents, DocumentSlot::NotExpected);
+        assert_eq!(
+            state.client_scripts,
+            AssetSlot::Published {
+                urls: vec!["/assets/client/repaired.js".to_string()]
+            }
+        );
+        assert!(state.is_ready());
+    }
+
+    #[test]
+    fn repaired_entry_only_update_restores_published_documents() {
+        let mut state =
+            DevPublicationState::from_islands_url(Some("/assets/islands-published.js".to_string()));
+
+        state.begin_document_update();
+        state.stage_islands(vec!["/assets/islands-unsafe.js".to_string()]);
+        state.leave_entry_update_pending();
+
+        assert_eq!(state.generation, 0);
+        assert_eq!(state.documents, DocumentSlot::Pending);
+        assert_eq!(state.previous_documents, Some(DocumentSlot::Published));
+        assert!(!state.uncertain_document_write);
+        assert!(!state.is_ready());
+
+        state.begin_document_update();
+        state.stage_islands(vec!["/assets/islands-repaired.js".to_string()]);
+        assert!(state.commit_entry_update());
+
+        assert_eq!(state.generation, 1);
+        assert_eq!(state.documents, DocumentSlot::Published);
+        assert_eq!(
+            state.islands,
+            AssetSlot::Published {
+                urls: vec!["/assets/islands-repaired.js".to_string()]
+            }
+        );
+        assert!(state.is_ready());
+    }
+
+    #[test]
+    fn repaired_entry_only_update_restores_completed_new_document_mode() {
+        let mut state = DevPublicationState::pending();
+        state.begin_document_update();
+        state.stage_islands(Vec::new());
+        state.stage_client_scripts(Vec::new());
+        assert!(state.commit_document_update(DocumentSlot::NotExpected));
+
+        // Documents became publishable, but a separate entry obligation kept
+        // the combined generation pending at that completed boundary.
+        state.begin_document_update();
+        state.stage_client_scripts(vec!["/assets/client/unsafe.js".to_string()]);
+        state.leave_document_update_pending();
+        assert!(state.uncertain_document_write);
+        state.leave_entry_update_pending_after_document_boundary(DocumentSlot::Published);
+        assert_eq!(state.documents, DocumentSlot::Pending);
+        assert_eq!(state.previous_documents, Some(DocumentSlot::Published));
+        assert!(!state.uncertain_document_write);
+
+        state.begin_document_update();
+        state.stage_client_scripts(vec!["/assets/client/repaired.js".to_string()]);
+        assert!(state.commit_entry_update());
+        assert_eq!(state.documents, DocumentSlot::Published);
+        assert_eq!(state.generation, 2);
+        assert!(state.is_ready());
+    }
+
+    #[test]
+    fn entry_pending_survives_a_later_pre_write_abort() {
+        let mut state = DevPublicationState::pending();
+        state.begin_document_update();
+        state.stage_islands(Vec::new());
+        state.stage_client_scripts(vec!["/assets/client/old.js".to_string()]);
+        assert!(state.commit_document_update(DocumentSlot::Published));
+        let ready_generation = state.generation;
+
+        // Tick A made the replacement observable, then failed in a later
+        // entry kind before document rendering.
+        state.begin_document_update();
+        state.stage_client_scripts(vec![
+            "/assets/client/new.js".to_string(),
+            "/assets/client/worker-new.js".to_string(),
+        ]);
+        state.leave_entry_update_pending();
+        assert!(state.entry_update_pending);
+        assert!(!state.is_ready());
+
+        // Tick B fails before any new mutation. It must not restore the old
+        // ready phase or discard Tick A's staged entry/worker generation.
+        state.begin_document_update();
+        state.abort_document_update_before_write();
+        assert_eq!(state.documents, DocumentSlot::Pending);
+        assert!(state.entry_update_pending);
+        assert_eq!(state.generation, ready_generation);
+        assert!(!state.is_ready());
+
+        // Tick C can still commit the retained complete generation.
+        state.begin_document_update();
+        assert!(state.commit_entry_update());
+        assert_eq!(state.documents, DocumentSlot::Published);
+        assert_eq!(
+            state.client_scripts,
+            AssetSlot::Published {
+                urls: vec![
+                    "/assets/client/new.js".to_string(),
+                    "/assets/client/worker-new.js".to_string(),
+                ]
+            }
+        );
+        assert!(!state.entry_update_pending);
+        assert_eq!(state.generation, ready_generation + 1);
+        assert!(state.is_ready());
+    }
+
+    #[test]
+    fn pre_write_entry_error_restores_previous_good_generation() {
+        let mut state =
+            DevPublicationState::from_islands_url(Some("/assets/islands-p.js".to_string()));
+        state.begin_document_update();
+        state.stage_islands(vec!["/assets/islands-c.js".to_string()]);
+        state.abort_document_update_before_write();
+
+        assert_eq!(state.generation, 0);
+        assert_eq!(state.documents, DocumentSlot::Published);
+        assert!(state.is_ready());
+        assert_eq!(
+            state.islands_urls_for_response(true),
+            &["/assets/islands-p.js".to_string()]
+        );
+    }
+
+    #[test]
+    fn immediate_publish_apis_clear_hidden_transactional_residue() {
+        let mut state =
+            DevPublicationState::from_islands_url(Some("/assets/islands-p.js".to_string()));
+        state.begin_document_update();
+        state.stage_islands(vec!["/assets/islands-c.js".to_string()]);
+        state.stage_client_scripts(vec!["/assets/client/c.js".to_string()]);
+
+        state.publish_islands(Vec::new());
+        state.publish_client_scripts(vec!["/assets/client/immediate.js".to_string()]);
+        assert!(state.islands_urls_for_response(true).is_empty());
+
+        state.resolve_document_uncertainty();
+        assert!(state.commit_document_update(DocumentSlot::Published));
+        assert_eq!(state.islands, AssetSlot::NotExpected);
+        assert_eq!(
+            state.client_scripts,
+            AssetSlot::Published {
+                urls: vec!["/assets/client/immediate.js".to_string()]
+            }
+        );
+    }
 }
