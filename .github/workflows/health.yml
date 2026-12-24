@@ -374,31 +374,24 @@ jobs:
           shared-key: "workspace-all-targets-${{ steps.rust-cache-identity.outputs.root-manifest }}"
 
       # Same step as wind-computed-style.yml (#4638; a contract test keeps them
-      # identical). v2.9.3 keeps v8's build-script dependencies, so a partial
-      # restore can recompile v8 while its build-script run stays fresh, and
-      # gn_out/librusty_v8.a is never cached: drop only that run fingerprint.
+      # identical). gn_out/librusty_v8.a is never cached, so when it is absent
+      # drop every v8 unit: dropping only the build-script run left the v8 rlib
+      # fresh for the first cargo command and stale for the next, which rebuilt
+      # V8 and everything linked to it a second time (#5209).
       - name: Re-run the v8 build script when its archive is absent
         run: |
           shopt -s nullglob
           for profile in target/*/; do
             profile="${profile%/}"
             if [[ -d "$profile/.fingerprint" && ! -f "$profile/gn_out/obj/librusty_v8.a" ]]; then
-              for fingerprint in "$profile"/.fingerprint/v8-*/; do
-                runs=("$fingerprint"run-build-script-*)
-                if (( ${#runs[@]} )); then
-                  echo "re-run v8 build script: $fingerprint"
-                  rm -rf "$fingerprint"
-                fi
+              for unit in "$profile"/.fingerprint/v8-*/; do
+                echo "rebuild v8: $unit"
+                rm -rf "$unit"
               done
             fi
             if [[ -d "$profile/build/v8" && ! -f "$profile/build/gn_out/obj/librusty_v8.a" ]]; then
-              for fingerprint in "$profile"/build/v8/*/fingerprint/; do
-                runs=("$fingerprint"run-build-script-*)
-                if (( ${#runs[@]} )); then
-                  echo "re-run v8 build script: $fingerprint"
-                  rm -rf "$fingerprint"
-                fi
-              done
+              echo "rebuild v8: $profile/build/v8/"
+              rm -rf "$profile/build/v8"
             fi
           done
 
