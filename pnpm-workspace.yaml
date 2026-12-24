@@ -19,9 +19,12 @@ linkWorkspacePackages: false
 autoInstallPeers: true
 engineStrict: true
 
-# Supply-chain delay: a newly resolved version must be at least a day old (pnpm
-# minutes). A frozen install does not resolve, so CI stays deterministic. First-party
-# packages are exempt so a fresh zfb release can be adopted the same day.
+# Supply-chain delay: every version must be at least a day old (pnpm minutes).
+# pnpm also checks every lockfile entry on a --frozen-lockfile install, so a
+# version under a day old in the lock fails CI's install too
+# (ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION). For an urgent security fix, add only
+# that version to minimumReleaseAgeExclude and remove it once it is a day old.
+# First-party packages are exempt so a fresh zfb release can be adopted the same day.
 minimumReleaseAge: 1440
 minimumReleaseAgeExclude:
   - "@takazudo/*"

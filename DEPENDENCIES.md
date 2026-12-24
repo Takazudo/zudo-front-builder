@@ -3326,8 +3326,9 @@ collapse to perform in this register.
 
 The table above is that capture, not the current graph. #4395 later removed
 `deno_core`; `bincode` 1.3 is now pulled only by `syntect` (see
-[SECURITY-DEPS.md](./SECURITY-DEPS.md)). Re-run `cargo tree -i` before relying
-on any other row.
+[SECURITY-DEPS.md](./SECURITY-DEPS.md)). #5228 then replaced the `zfb-graph`
+cache codec with `postcard` 1, so `bincode` 2 is no longer a first-party edge.
+Re-run `cargo tree -i` before relying on any other row.
 
 ## Deliberate duplication
 
