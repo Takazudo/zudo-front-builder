@@ -115,16 +115,11 @@ fn start_fetch(
         services::state(scope).ok_or_else(|| unavailable("native services are not installed"))?;
     // Snapshot authority before touching user properties (which can run getters).
     // No state borrow may survive a V8 conversion or promise settlement.
-    let (mode, client, counter, config) = {
+    let (mode, counter, config) = {
         let state = state
             .try_borrow()
             .map_err(|_| unavailable("native state is busy"))?;
-        (
-            state.mode,
-            state.client.clone(),
-            state.budget.clone(),
-            state.config,
-        )
+        (state.mode, state.budget.clone(), state.config)
     };
     let value = args.get(0);
     let json = v8::json::stringify(scope, value)
@@ -134,10 +129,15 @@ fn start_fetch(
     if mode != DispatchMode::RequestTime {
         return Err(FetchError::BuildTimeDenied { url: spec.url });
     }
-    let client = client.ok_or_else(|| FetchError::HostUnavailable {
-        url: spec.url.clone(),
-        detail: "outbound HTTP client is not installed in this runtime".into(),
-    })?;
+    let client = state
+        .try_borrow()
+        .map_err(|_| unavailable("native state is busy"))?
+        .client
+        .get()
+        .ok_or_else(|| FetchError::HostUnavailable {
+            url: spec.url.clone(),
+            detail: "outbound HTTP client is not installed in this runtime".into(),
+        })?;
     let view = v8::Local::<v8::ArrayBufferView>::try_from(args.get(1))
         .map_err(|_| unavailable("fetch body must be an ArrayBufferView"))?;
     if spec.has_body && view.byte_length() > config.max_request_body_bytes {
