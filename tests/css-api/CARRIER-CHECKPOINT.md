@@ -16,8 +16,7 @@ Status: source reconciled; carrier acceptance **not verified**. This is the
 2026-10-13 continuation checkpoint, not a release instruction or permission to
 publish. The #4199 implementation manager owns execution, evidence, CI repair,
 and the final merge/hold decision under
-[the development policy](../../CLAUDE.md#development-strategy-integrate-first-use-ci-to-find-regressions)
-and [planning policy](../../.claude/references/development-planning.md).
+[the development policy](../../CLAUDE.md).
 
 ## Source and input identity
 

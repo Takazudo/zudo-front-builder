@@ -1408,9 +1408,7 @@ pub fn authored_jsx_inputs(metafile_bytes: &[u8], project_root: &Path) -> Vec<Pa
 /// This deliberately diverges from [`route_module_deps`]'s posture above: that
 /// parser is best-effort (a malformed metafile there just degrades dev-loop
 /// invalidation precision), but this audit is the last line of defense
-/// against a shadow-staging escape hatch — see
-/// `.claude/skills/l-lessons-client-bundling/SKILL.md`'s "not-yet-adopted
-/// fixed point" note. When `bundle.exclude` is active, the native compiler's own
+/// against a shadow-staging escape hatch. When `bundle.exclude` is active, the native compiler's own
 /// resolution record is the only oracle trusted for "did anything excluded
 /// get bundled anyway"; failing to read that oracle must not silently pass,
 /// it must hard-fail the build. Callers are expected to only invoke this when

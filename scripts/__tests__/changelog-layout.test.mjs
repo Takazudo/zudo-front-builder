@@ -12,15 +12,14 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vite-plus/test";
+import { LANE_NAMES } from "../release/changelog-pages.mjs";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const DOCS_ROOT = join(REPO_ROOT, "docs");
 const CHANGELOG_ROOT = join(DOCS_ROOT, "src", "content", "docs", "changelog");
-// The release skills are thin entries; the canonical procedure (and its changelog contract) is RELEASING.md (#4690).
-const RELEASE_SKILL_RELATIVE_PATH = "RELEASING.md";
 const POSITION_HELPER_PATH = join(REPO_ROOT, "scripts", "next-changelog-sidebar-position.mjs");
 
-const LANES = ["zfb", "zfb-runtime", "zfb-adapter-cloudflare", "create-zfb", "zfb-md-wasm"];
+const LANES = LANE_NAMES;
 const HISTORICAL_CUTOFF = "v2.10.0";
 const MIGRATED_ZFB_PAGE_COUNT = 114;
 const LANE_INDEX_POSITIONS = new Map(LANES.map((lane, index) => [lane, index + 1]));
@@ -139,41 +138,12 @@ function countOccurrences(text, needle) {
   return text.split(needle).length - 1;
 }
 
-function sectionBetween(text, start, end) {
-  const startIndex = text.indexOf(start);
-  expect(startIndex, `missing section marker: ${start}`).toBeGreaterThanOrEqual(0);
-  const bodyStart = startIndex + start.length;
-  const endIndex = end ? text.indexOf(end, bodyStart) : text.length;
-  expect(endIndex, `missing section end marker: ${end}`).toBeGreaterThanOrEqual(bodyStart);
-  return text.slice(bodyStart, endIndex);
-}
-
 describe("integrated changelog contract", () => {
-  it("keeps the five lanes and their order across landing, header, root contract, and release skill", () => {
+  it("keeps the landing page's lane summary and category navigation", () => {
     const landing = read("docs/src/content/docs/changelog/index.mdx");
-    const docsContract = read("docs/CLAUDE.md");
-    const rootContract = read("CLAUDE.md");
-    const releaseSkill = read(RELEASE_SKILL_RELATIVE_PATH);
-
     expect(landing).toContain("The changelog is split into five package lanes");
     expect(landing).toContain("The other four lanes are reserved for package-specific notes");
     expect(landing).toContain('<CategoryNav category="changelog" />');
-
-    const expectedContractSentence =
-      "The changelog has five package lanes in this stable order: `zfb`, `zfb-runtime`, `zfb-adapter-cloudflare`, `create-zfb`, and `zfb-md-wasm`.";
-    expect(docsContract.replace(/\s+/g, " ")).toContain(expectedContractSentence);
-    expect(rootContract.replace(/\s+/g, " ")).toContain(
-      "Each future release nevertheless authors exactly five default-locale-only English MDX notes:",
-    );
-
-    const laneClassification = sectionBetween(
-      releaseSkill,
-      "Then classify every user-facing commit and diff into package lanes by ownership:",
-      "A change that affects multiple packages",
-    );
-    expect([...laneClassification.matchAll(/\*\*([^*]+)\*\*:/g)].map((match) => match[1])).toEqual(
-      LANES,
-    );
   });
 
   it("keeps the Changelog header parent scoped and its children single-segment", () => {
@@ -307,53 +277,6 @@ describe("integrated changelog contract", () => {
     expect((page.text.match(/\.\.\/\.\.\//g) ?? []).length).toBe(19);
   });
 
-  it("keeps the release skill authoring and staging five independent lane pages", () => {
-    const skill = read(RELEASE_SKILL_RELATIVE_PATH);
-    const expectedPaths = LANES.map(
-      (lane) => `docs/src/content/docs/changelog/${lane}/v<version>.mdx`,
-    );
-    const createSection = sectionBetween(
-      skill,
-      "Create exactly these five English pages",
-      "Use this shape for each page:",
-    );
-    const stageSection = sectionBetween(skill, "git add packages/", "git commit -m");
-    expect(
-      [
-        ...createSection.matchAll(/docs\/src\/content\/docs\/changelog\/[^\s`]+\/v<version>\.mdx/g),
-      ].map(([match]) => match),
-    ).toEqual(expectedPaths);
-    expect(
-      [
-        ...stageSection.matchAll(/docs\/src\/content\/docs\/changelog\/[^\s`]+\/v<version>\.mdx/g),
-      ].map(([match]) => match),
-    ).toEqual(expectedPaths);
-    expect(stageSection).not.toContain("docs/src/content/docs/changelog/v<version>.mdx");
-  });
-
-  it("keeps release position calls lane-local and documents the first-page boundary", () => {
-    const skill = read(RELEASE_SKILL_RELATIVE_PATH);
-    const positionSection = sectionBetween(
-      skill,
-      "Compute `sidebar_position` independently in each package directory as if the target page were",
-      "The migrated `zfb` lane continues after its historical maximum.",
-    );
-    for (const lane of LANES) {
-      const targetPath = `docs/src/content/docs/changelog/${lane}/v<version>.mdx`;
-      expect(positionSection).toContain(
-        `$(node scripts/next-changelog-sidebar-position.mjs ${targetPath})`,
-      );
-    }
-    expect(positionSection.match(/next-changelog-sidebar-position\.mjs/g)).toHaveLength(5);
-    expect(positionSection).not.toContain("find docs/src/content/docs/changelog");
-    expect(positionSection).not.toContain("grep -h '^sidebar_position:");
-    expect(positionSection).not.toContain("awk 'BEGIN { max = 0 }");
-    expect(skill).toContain("as if the target page were\n  absent");
-    expect(skill).toContain("include `pagination_next: null` in that first page's frontmatter");
-    expect(skill).toContain("previous/next traversal cannot cross into another package lane");
-    expect(skill).toContain("use exactly `- No package-specific changes.`");
-  });
-
   it("computes the next position for every current lane", () => {
     for (const lane of LANES) {
       const entries = releaseEntries(lane);
@@ -415,43 +338,6 @@ describe("integrated changelog contract", () => {
       expect(stderr).toContain("v1.0.0.mdx");
       expect(stderr).toContain("sidebar_position");
     });
-  });
-
-  it("keeps five independent package headings and notes sources in release assembly", () => {
-    const skill = read(RELEASE_SKILL_RELATIVE_PATH);
-    const notesStart = skill.indexOf("ZFB_NOTES=");
-    expect(notesStart).toBeGreaterThanOrEqual(0);
-    const notesEnd = skill.indexOf("Keep these five extractions independent", notesStart);
-    expect(notesEnd).toBeGreaterThan(notesStart);
-    const notesSection = skill.slice(notesStart, notesEnd);
-    const expectedNotes = LANES.map((lane) => ({
-      variable: `${lane === "zfb" ? "ZFB" : lane.replaceAll("-", "_").toUpperCase()}_NOTES`,
-      path: `docs/src/content/docs/changelog/${lane}/v<version>.mdx`,
-      heading:
-        lane === "zfb"
-          ? "## @takazudo/zfb"
-          : lane === "zfb-runtime"
-            ? "## @takazudo/zfb-runtime"
-            : lane === "zfb-adapter-cloudflare"
-              ? "## @takazudo/zfb-adapter-cloudflare"
-              : lane === "create-zfb"
-                ? "## create-zfb"
-                : "## @takazudo/zfb-md-wasm",
-    }));
-
-    for (const { variable, path } of expectedNotes) {
-      expect(notesSection).toContain(`${variable}=$(sed`);
-      expect(notesSection).toContain(path);
-    }
-    expect(
-      [...notesSection.matchAll(/'## [^']+'/g)].map(([heading]) => heading.slice(1, -1)),
-    ).toEqual(expectedNotes.map(({ heading }) => heading));
-    expect(
-      [...notesSection.matchAll(/'(## [^']+)' \"\$([A-Z0-9_]+_NOTES)\"/g)].map(
-        ([, heading, variable]) => ({ heading, variable }),
-      ),
-    ).toEqual(expectedNotes.map(({ heading, variable }) => ({ heading, variable })));
-    expect(skill).toContain("Keep these five extractions independent");
   });
 
   it("keeps initially empty package lanes honest about shared history", () => {

@@ -46,8 +46,8 @@ set -euo pipefail
 #
 # Bypass: repo-admin (RepositoryRole actor_id=5, the built-in "admin" role —
 # there is no OrganizationAdmin equivalent on a user-owned repo) with
-# bypass_mode "always", so `/l-make-release`'s direct version-bump push to
-# main (SKILL.md Step 6) keeps working. required_status_checks blocks a
+# bypass_mode "always", so the release procedure's direct version-bump push
+# to main (RELEASING.md A8) keeps working. required_status_checks blocks a
 # directly-pushed commit too (it has no passing checks recorded for its
 # SHA), so without this bypass entry direct pushes to main would break.
 #

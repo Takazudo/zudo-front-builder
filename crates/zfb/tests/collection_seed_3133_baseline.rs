@@ -14,7 +14,7 @@
 //!   holds for a dev boot, not just a build. This binary now spawns `zfb
 //!   dev`, so it moved from nextest's `e2e-heavy-unlocked` group into
 //!   `e2e-heavy-locked` and adopts issue #1339's cross-binary flock — see
-//!   `crates/CLAUDE.md`'s manifest.
+//!   `.config/nextest.toml`.
 //!
 //! ## What this proves (`zfb build`)
 //!
@@ -109,7 +109,7 @@
 //!
 //! Level 4 (real `zfb build` / `zfb dev` process). Registered in nextest's
 //! `e2e-heavy-locked` test-group (`.config/nextest.toml`) since #3143 added
-//! the dev test — see `crates/CLAUDE.md`'s heavy-binary manifest. The `zfb
+//! the dev test. The `zfb
 //! build` test is not `#[ignore]`d: the embedded V8 / esbuild toolchain
 //! built into the `zfb` binary itself means no external esbuild slot is
 //! needed, matching
@@ -541,8 +541,7 @@ fn parse_staging_stats_reads_the_hook_line() {
 // printed telemetry — #3146/#3149), and the SAME `[zfb-staging-stats]` line
 // holds for a dev boot, not just `zfb build`. This binary now spawns `zfb
 // dev`, so it lives in nextest's `e2e-heavy-locked` group and adopts issue
-// #1339's cross-binary flock — see this file's header and
-// `crates/CLAUDE.md`'s manifest.
+// #1339's cross-binary flock — see this file's header.
 // ---------------------------------------------------------------------------
 
 /// Cross-binary flock guard's in-binary serial companion — acquired AFTER
@@ -556,7 +555,8 @@ const DEV_POLL_INTERVAL: Duration = Duration::from_millis(50);
 
 /// The liveness guardrail for `zfb dev --port 0` becoming ready (first
 /// `GET /` 200) — it turns a hung boot into a diagnosable failure and
-/// asserts nothing about product latency (root `CLAUDE.md` rule 8;
+/// asserts nothing about product latency (root `CLAUDE.md`, "Red CI and
+/// honest reports";
 /// zudo-test-wisdom "A fixed deadline as a failure guardrail on an already
 /// event-keyed wait"). No tighter per-variant bound exists since #3149: the
 /// measured macOS arm64 debug distribution (#3148 on #3146, 2026-09-26,
@@ -722,7 +722,8 @@ async fn boot_dev_and_wait_ready(project_root: &Path) -> Option<DevReadyOutcome>
 
 /// One-time measurement of the `control`-variant dev-ready distribution —
 /// the evidence behind #3146's decision (#3150) to carry no per-variant
-/// latency bound. NOT a regression guard (CLAUDE.md rule 6) — run once by
+/// latency bound. NOT a regression guard (a `verification:` test, see
+/// `crates/CLAUDE.md`) — run once by
 /// hand only when proposing a latency bound (e.g. after a change that
 /// legitimately shifts dev-boot cost):
 ///
