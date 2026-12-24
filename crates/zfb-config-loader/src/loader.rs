@@ -183,6 +183,8 @@ async fn bundle_config(
         platform,
     );
     request.target = Some("esnext".to_owned());
+    // Lets an evaluation error point at the authored config line.
+    request.source_map = zfb_bundler::request::SourceMap::Linked;
     // Both spellings must work: the documented bare `zfb/config` and the
     // published-package form `@takazudo/zfb/config` real projects use.
     request.resolve.aliases = vec![
@@ -462,15 +464,31 @@ async fn load_ts_via_inprocess_v8(
                 bundled.bundle_path.display()
             )
         })?;
-    drop(bundled.dir);
+    let map_path = bundled.bundle_path.with_extension("mjs.map");
+    let source_map = tokio::fs::read_to_string(&map_path).await.ok();
+    let map_dir = bundled.dir.path().to_path_buf();
 
     // Evaluate in a dedicated OS thread so V8 startup doesn't pin a
     // tokio worker (V8 boot can take hundreds of ms).
-    let raw_value =
+    let evaluated =
         tokio::task::spawn_blocking(move || ThreadedConfigEvaluator::eval_bundle(&bundle_src))
             .await
-            .map_err(|e| anyhow!("config eval join error: {e}"))?
-            .map_err(|e| anyhow!("embedded V8 evaluator failed: {e}"))?;
+            .map_err(|e| anyhow!("config eval join error: {e}"))?;
+    let raw_value = match evaluated {
+        Ok(value) => value,
+        Err(e) => {
+            let text = e.to_string();
+            let located = source_map
+                .as_deref()
+                .and_then(|map| ConfigEvalError::locate(&text, map, &map_dir));
+            drop(bundled.dir);
+            return Err(match located {
+                Some(error) => anyhow::Error::new(error),
+                None => anyhow!("embedded V8 evaluator failed: {text}"),
+            });
+        }
+    };
+    drop(bundled.dir);
 
     // raw_value is the user's `default` export as a serde_json::Value.
     // Walk the plugins[] array and resolve each entry's `name` to a
@@ -486,6 +504,71 @@ async fn load_ts_via_inprocess_v8(
         config: raw_value,
         resolved_plugins,
     })
+}
+
+/// An exception thrown while `zfb.config.ts` (or a module it imports) was
+/// evaluated, mapped back to the authored file through the bundle's map.
+#[derive(Debug)]
+pub struct ConfigEvalError {
+    /// Absolute path of the authored file.
+    pub file: PathBuf,
+    /// 1-based line.
+    pub line: usize,
+    /// 1-based column.
+    pub col: usize,
+    /// First line of the exception, e.g. `Error: config boom`.
+    pub message: String,
+}
+
+impl std::fmt::Display for ConfigEvalError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}:{}:{}: {}",
+            self.file.display(),
+            self.line,
+            self.col,
+            self.message
+        )
+    }
+}
+
+impl std::error::Error for ConfigEvalError {}
+
+#[cfg(feature = "direct-v8")]
+impl ConfigEvalError {
+    const BUNDLE_FRAME: &'static str = "file:///zfb-config-eval/main.mjs:";
+
+    /// `text` is the evaluator's message with the V8 stack; `map` is the
+    /// config bundle's source map, whose relative `sources` resolve from
+    /// `map_dir`.
+    fn locate(text: &str, map: &str, map_dir: &Path) -> Option<Self> {
+        let message = text
+            .lines()
+            .next()?
+            .trim_start_matches("config evaluation error: ")
+            .to_string();
+        let frame = text.lines().find_map(|line| {
+            let rest = &line[line.find(Self::BUNDLE_FRAME)? + Self::BUNDLE_FRAME.len()..];
+            let rest = rest.trim_end_matches(')');
+            let (line_no, col) = rest.split_once(':')?;
+            Some((line_no.parse::<usize>().ok()?, col.parse::<usize>().ok()?))
+        })?;
+        let decoded = zfb_render::sourcemap::decode_position(map, frame.0, frame.1)?;
+        let raw = Path::new(&decoded.file);
+        let joined = if raw.is_absolute() {
+            raw.to_path_buf()
+        } else {
+            map_dir.join(raw)
+        };
+        let file = joined.canonicalize().ok()?;
+        Some(Self {
+            file,
+            line: decoded.line,
+            col: decoded.col,
+            message,
+        })
+    }
 }
 
 /// Walk the `plugins[]` array of an evaluated config value and resolve each

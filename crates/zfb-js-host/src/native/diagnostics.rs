@@ -8,9 +8,9 @@ pub enum NativeError {
     NotAPlainObject,
     #[error("{0}")]
     BareImportRejected(String),
-    #[error("config module load error: {0}")]
+    #[error("module load error: {0}")]
     ModuleLoad(String),
-    #[error("config evaluation error: {0}")]
+    #[error("module evaluation error: {0}")]
     Evaluation(String),
 }
 

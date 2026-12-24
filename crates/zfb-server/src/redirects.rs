@@ -26,7 +26,7 @@
 //!   a source not starting with `/`, more than one splat, an invalid
 //!   placeholder name, or a `200` rule whose target is an external
 //!   URL — proxying only supports relative targets) is logged via
-//!   `tracing::warn!` and skipped. [`Redirects::parse`] never fails —
+//!   a stderr warning and skipped. [`Redirects::parse`] never fails —
 //!   a broken `_redirects` file must never take the server down.
 //!
 //! ## Matching contract
@@ -127,10 +127,12 @@ impl Redirects {
             match parse_rule(line) {
                 Some(rule) => rules.push(rule),
                 None => {
-                    tracing::warn!(
-                        line = idx + 1,
-                        content = raw_line,
-                        "_redirects: skipping malformed line"
+                    // Plain stderr: the `zfb` binary installs no tracing
+                    // subscriber, and the docs promise this warning.
+                    zfb_types::eprintln!(
+                        "zfb: warning: _redirects:{}: skipping malformed line: {}",
+                        idx + 1,
+                        raw_line.trim()
                     );
                 }
             }

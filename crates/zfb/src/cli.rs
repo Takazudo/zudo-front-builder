@@ -43,6 +43,11 @@ fn long_version() -> &'static str {
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
+
+    /// Show internal detail in error output: build stage names and stack
+    /// frames inside zfb's generated code.
+    #[arg(long, global = true)]
+    pub verbose: bool,
 }
 
 /// Subcommand dispatch. Each variant carries its own argument struct so that

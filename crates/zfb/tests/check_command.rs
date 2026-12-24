@@ -197,6 +197,28 @@ fn check_prefers_windows_path_shim_over_posix_peer() {
     assert!(combined.contains("no errors"), "{combined}");
 }
 
+/// Without a tsconfig.json, tsc would print its help and exit 1, which used
+/// to be reported as type errors (R21). The check skips tsc and says so.
+#[test]
+fn check_skips_tsc_without_tsconfig() {
+    let temp = tempfile::tempdir().expect("tempdir");
+    copy_dir_recursive(&fixture("check-tsc-fail"), temp.path()).expect("copy fixture");
+    std::fs::remove_file(temp.path().join("tsconfig.json")).expect("remove tsconfig.json");
+    let output = Command::new(zfb_binary!())
+        .arg("check")
+        .current_dir(temp.path())
+        .output()
+        .expect("spawn zfb check");
+    let combined = combined_output(&output);
+    assert!(output.status.success(), "{combined}");
+    assert!(
+        combined.contains("skipping tsc: no tsconfig.json"),
+        "{combined}"
+    );
+    assert!(combined.contains("no errors (tsc skipped)"), "{combined}");
+    assert!(!combined.contains("type error"), "{combined}");
+}
+
 /// The command-level typecheck must reject raw-text children in a real
 /// consumer project, not only in the package's direct type-test fixtures.
 #[test]

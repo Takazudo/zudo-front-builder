@@ -669,11 +669,10 @@ fn load_redirects_at_boot(path: &Path) -> Redirects {
         Ok(contents) => Redirects::parse(&contents),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Redirects::default(),
         Err(e) => {
-            tracing::warn!(
-                path = %path.display(),
-                error = %e,
-                "_redirects: failed to read file at boot; starting with an empty ruleset"
-            );
+            output::warn(format!(
+                "_redirects: failed to read {} at boot ({e}); starting with an empty ruleset",
+                path.display()
+            ));
             Redirects::default()
         }
     }
@@ -691,11 +690,10 @@ fn reload_redirects(path: &Path) -> Redirects {
     match std::fs::read_to_string(path) {
         Ok(contents) => Redirects::parse(&contents),
         Err(e) => {
-            tracing::warn!(
-                path = %path.display(),
-                error = %e,
-                "_redirects: failed to read file on reload; using an empty ruleset"
-            );
+            output::warn(format!(
+                "_redirects: failed to read {} on reload ({e}); using an empty ruleset",
+                path.display()
+            ));
             Redirects::default()
         }
     }
@@ -1011,11 +1009,10 @@ fn spawn_redirects_watch(
             // ruleset was parsed at boot — it just won't pick up later
             // edits without a restart. Mirrors `missing_watch_targets`'s
             // "degrade, don't fail the boot" posture for watch setup.
-            tracing::warn!(
-                error = %e,
-                "_redirects: failed to start targeted watcher; edits to public/_redirects \
-                 will require a dev-server restart to take effect"
-            );
+            output::warn(format!(
+                "_redirects: failed to start targeted watcher ({e}); edits to \
+                 public/_redirects will require a dev-server restart to take effect"
+            ));
             // Issue #2103 — no watch task was ever started here, so
             // there is nothing to supervise. A task that never completes
             // keeps the return shape uniform for the caller without ever

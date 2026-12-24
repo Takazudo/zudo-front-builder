@@ -114,5 +114,15 @@ pub trait RenderOnRequestHook: Send + Sync {
     /// The implementor should write the result to the `html_root`
     /// directory the server was configured with. After this call returns,
     /// `serve_page` will attempt to read from `html_root` as usual.
-    async fn render_if_stale(&self, url_path: &str);
+    ///
+    /// A page that failed to render returns its error, which the server
+    /// answers with HTTP 500 instead of a stale page or a 404 (R19).
+    async fn render_if_stale(&self, url_path: &str) -> Option<RenderFailure>;
+}
+
+/// Why a page could not be rendered, as plain text for the dev error page.
+/// Paths in it are project-relative.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RenderFailure {
+    pub message: String,
 }

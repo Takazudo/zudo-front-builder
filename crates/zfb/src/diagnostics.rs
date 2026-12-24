@@ -63,13 +63,7 @@ pub fn from_frontmatter_error(
                 Some(loc) => (loc.line() + 1, loc.column()),
                 None => (1, 1),
             };
-            Diagnostic::with_source(
-                file,
-                line,
-                col,
-                format!("invalid YAML in frontmatter: {yaml_err}"),
-                source,
-            )
+            Diagnostic::with_source(file, line, col, err.to_string(), source)
         }
         FrontmatterError::Unterminated => Diagnostic::with_source(
             file,
@@ -310,6 +304,353 @@ pub fn from_js_runtime_error(
         project_root,
         |map, line, col| zfb_render::sourcemap::decode_position(map, line, col).map(RenderDecoded),
     )
+}
+
+// ---------------------------------------------------------------------------
+// Top-level lookup
+// ---------------------------------------------------------------------------
+
+/// Find the diagnostic that locates `err` in the user's source, if any.
+///
+/// The CLI's only error printer ([`crate::output::format_error`]) calls
+/// this. It recognises an explicit [`FramedError`] anywhere in the chain,
+/// and typed errors from lower crates that carry an authored location but
+/// cannot depend on this crate.
+pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
+    for cause in err.chain() {
+        if let Some(framed) = cause.downcast_ref::<FramedError>() {
+            return Some(framed.0.clone());
+        }
+        if let Some(zfb_islands::ScanError::Parse { path, message }) =
+            cause.downcast_ref::<zfb_islands::ScanError>()
+        {
+            if let Some(diag) = from_swc_parse_message(path, message) {
+                return Some(diag);
+            }
+        }
+        if let Some(zfb_content::pipeline::PipelineError::Parse(text)) =
+            cause.downcast_ref::<zfb_content::pipeline::PipelineError>()
+        {
+            if let Some(diag) = from_markdown_parse_message(text) {
+                return Some(diag);
+            }
+        }
+        if let Some(zfb_content::content_index::IndexError::Frontmatter { path, .. }) =
+            cause.downcast_ref::<zfb_content::content_index::IndexError>()
+        {
+            if let Some(diag) = frontmatter_diagnostic_from_disk(path) {
+                return Some(diag);
+            }
+        }
+        if let Some(diag) = cause
+            .downcast_ref::<zfb_css::WindDiagnosticsError>()
+            .and_then(from_wind_errors)
+        {
+            return Some(diag);
+        }
+        if let Some(css) = cause.downcast_ref::<zfb_css::css_imports::CssSourceError>() {
+            return Some(
+                Diagnostic::new(
+                    display_path(&css.file),
+                    css.line,
+                    css.column,
+                    format!("CSS: {}", relative_paths_in(&css.message)),
+                )
+                .try_attach_source_from_disk(&css.file),
+            );
+        }
+        if let Some(eval) = cause.downcast_ref::<zfb_config_loader::ConfigEvalError>() {
+            return Some(from_config_eval_error(eval));
+        }
+        if let Some(diag) = cause
+            .downcast_ref::<zfb_build::renderer::RendererError>()
+            .and_then(from_renderer_error)
+        {
+            return Some(diag);
+        }
+    }
+    None
+}
+
+/// Frame a failed page render at the authored location the renderer
+/// projected through the bundle's source map. `None` when no authored
+/// frame was found, so the caller keeps the full message.
+pub fn from_renderer_error(err: &zfb_build::renderer::RendererError) -> Option<Diagnostic> {
+    if let zfb_build::renderer::RendererError::BundleLoadFailed {
+        message,
+        user_location,
+    } = err
+    {
+        return Some(from_bundle_load_failure(message, user_location));
+    }
+    let zfb_build::renderer::RendererError::RenderFailed {
+        url,
+        body,
+        user_location,
+        diagnostic,
+        ..
+    } = err
+    else {
+        return None;
+    };
+    let (file, line, col) = split_location(user_location.as_deref()?)?;
+    let parsed = parse_runtime_failure(body);
+    let thrown = match &parsed.what {
+        Some(what) => format!("{what} threw: {}", parsed.error),
+        None => parsed.error.clone(),
+    };
+    let (message, structured) = match diagnostic {
+        Some(d) => (d.summary_line(), true),
+        None => (thrown.clone(), false),
+    };
+    let mut diag = Diagnostic::new(file.clone(), line, col, message)
+        .try_attach_source_from_disk(std::path::Path::new(&file));
+    if structured {
+        // The structured summary names the element; the thrown error keeps
+        // the component path and render phase.
+        diag.notes.push(thrown);
+    }
+    diag.notes.push(format!("while rendering {url}"));
+    for cause in parsed.causes {
+        diag.notes.push(format!("caused by: {cause}"));
+    }
+    Some(diag)
+}
+
+/// Code at module scope runs once, when the page bundle loads during the
+/// build, before any page renders.
+fn from_bundle_load_failure(message: &str, user_location: &str) -> Diagnostic {
+    let error = message
+        .lines()
+        .next()
+        .unwrap_or(message)
+        .trim_start_matches("bundle load failed: ")
+        .trim_start_matches("module evaluation error: ")
+        .to_string();
+    let (file, line, col) =
+        split_location(user_location).unwrap_or((user_location.to_string(), 1, 1));
+    let mut diag = Diagnostic::new(file.clone(), line, col, error.clone())
+        .try_attach_source_from_disk(std::path::Path::new(&file))
+        .with_note("while loading the page bundle: module-scope code runs during the build");
+    if let Some(global) = ["window", "document", "localStorage", "navigator"]
+        .into_iter()
+        .find(|g| error.contains(&format!("{g} is not defined")))
+    {
+        diag.help = Some(format!(
+            "`{global}` exists only in the browser; read it inside an event handler or effect"
+        ));
+    }
+    diag
+}
+
+/// Frame `line L, column C: <message>` (from
+/// `zfb_content::swc_parse_error::describe_parse_error`) in `path`.
+pub fn from_swc_parse_message(path: &Path, message: &str) -> Option<Diagnostic> {
+    let rest = message.strip_prefix("line ")?;
+    let (line, rest) = rest.split_once(", column ")?;
+    let (col, text) = rest.split_once(": ")?;
+    Some(
+        Diagnostic::new(
+            display_path(path),
+            line.parse().ok()?,
+            col.parse().ok()?,
+            format!("syntax error: {text}"),
+        )
+        .try_attach_source_from_disk(path),
+    )
+}
+
+/// Re-read `path` and frame its frontmatter error, for errors that carry
+/// only the message.
+pub fn frontmatter_diagnostic_from_disk(path: &Path) -> Option<Diagnostic> {
+    let source = std::fs::read_to_string(path).ok()?;
+    let err = zfb_content::frontmatter::extract(path, &source).err()?;
+    let mut diag = from_frontmatter_error(path, &source, &err);
+    diag.file = display_path(path);
+    Some(diag)
+}
+
+/// Frame the first Wind error; the others follow as one note line each.
+pub fn from_wind_errors(err: &zfb_css::WindDiagnosticsError) -> Option<Diagnostic> {
+    let mut errors = err
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == zfb_css::CssDiagnosticSeverity::Error);
+    let first = errors.next()?;
+    let origin = &first.origin;
+    let file = origin
+        .path
+        .clone()
+        .or_else(|| wind_source_file(origin.source_id.as_deref()?));
+    let (summary, help) = match first.message.split_once(". ") {
+        Some((summary, help)) => (summary, Some(help.trim_end_matches('.').to_string())),
+        None => (first.message.as_str(), None),
+    };
+    let message = match &first.candidate {
+        Some(candidate) => format!("{} {candidate}: {summary}", first.code),
+        None => format!("{}: {summary}", first.code),
+    };
+    let mut diag = match &file {
+        Some(file) => Diagnostic::new(
+            display_path(file),
+            origin.line.unwrap_or(1),
+            origin.column.unwrap_or(1),
+            message,
+        )
+        .try_attach_source_from_disk(file),
+        None => Diagnostic::new(
+            origin.location().unwrap_or_else(|| "<wind>".to_string()),
+            origin.line.unwrap_or(1),
+            origin.column.unwrap_or(1),
+            message,
+        ),
+    };
+    diag.help = help;
+    for other in errors {
+        diag.notes.push(format!("also: {}", other.render()));
+    }
+    Some(diag)
+}
+
+/// Wind source ids are `<group>/<root>:<path>` (`default/pages:index.tsx`).
+/// Find the project file they name, when the root is a project folder.
+fn wind_source_file(source_id: &str) -> Option<std::path::PathBuf> {
+    let (label, relative) = source_id.split_once(':')?;
+    let root = label.split_once('/').map_or(label, |(_, root)| root);
+    [
+        Path::new(root).join(relative),
+        Path::new(label).join(relative),
+    ]
+    .into_iter()
+    .find(|candidate| candidate.is_file())
+}
+
+/// Frame `<path>: L:C[-L:C]: <reason> (<source>:<rule>)`, the shape of a
+/// markdown-rs parse error that the MDX compiler prefixes with the file.
+pub fn from_markdown_parse_message(text: &str) -> Option<Diagnostic> {
+    let mut search = 0;
+    while let Some(found) = text[search..].find(": ") {
+        let split = search + found;
+        let rest = &text[split + 2..];
+        let (point, reason) = match rest.split_once(": ") {
+            Some(parts) => parts,
+            None => break,
+        };
+        let start = point.split('-').next().unwrap_or(point);
+        if let Some((line, col)) = start.split_once(':') {
+            if let (Ok(line), Ok(col)) = (line.parse::<usize>(), col.parse::<usize>()) {
+                let path = Path::new(&text[..split]);
+                let reason = match reason.rfind(" (") {
+                    Some(at) if reason.ends_with(')') && reason[at..].contains(':') => {
+                        &reason[..at]
+                    }
+                    _ => reason,
+                };
+                let mut diag = Diagnostic::new(display_path(path), line, col, reason.to_string())
+                    .try_attach_source_from_disk(path);
+                if reason.starts_with("Could not parse expression") {
+                    diag.help = Some(
+                        "MDX reads `{…}` as a JavaScript expression; write `\\{` for a literal brace"
+                            .to_string(),
+                    );
+                }
+                return Some(diag);
+            }
+        }
+        search = split + 2;
+    }
+    None
+}
+
+/// `path` relative to the working directory (the project root for every
+/// command) when it lies inside it.
+pub fn display_path(path: &Path) -> String {
+    let cwd = std::env::current_dir().ok();
+    let canonical_cwd = cwd.as_deref().and_then(|c| c.canonicalize().ok());
+    for root in [cwd.as_deref(), canonical_cwd.as_deref()]
+        .into_iter()
+        .flatten()
+    {
+        if path.starts_with(root) {
+            return project_relative(path, Some(root));
+        }
+    }
+    project_relative(path, None)
+}
+
+fn from_config_eval_error(err: &zfb_config_loader::ConfigEvalError) -> Diagnostic {
+    Diagnostic::new(
+        display_path(&err.file),
+        err.line,
+        err.col,
+        err.message.clone(),
+    )
+    .try_attach_source_from_disk(&err.file)
+    .with_note("while evaluating the project configuration")
+}
+
+/// `text` with the working directory's absolute prefix removed from every
+/// path in it, so a message names files the way the frame does.
+fn relative_paths_in(text: &str) -> String {
+    let mut out = text.to_string();
+    let cwd = std::env::current_dir().ok();
+    let canonical = cwd.as_deref().and_then(|c| c.canonicalize().ok());
+    for root in [cwd, canonical].into_iter().flatten() {
+        let root = root.to_string_lossy().into_owned();
+        if root.len() > 1 {
+            out = out.replace(&format!("{root}{}", std::path::MAIN_SEPARATOR), "");
+        }
+    }
+    out
+}
+
+/// `pages/a.tsx:3:16` → (`pages/a.tsx`, 3, 16).
+fn split_location(location: &str) -> Option<(String, usize, usize)> {
+    let (rest, col) = location.rsplit_once(':')?;
+    let (file, line) = rest.rsplit_once(':')?;
+    Some((file.to_string(), line.parse().ok()?, col.parse().ok()?))
+}
+
+/// The parts of a `[zfb-runtime] <what> threw for "<route>": <message>`
+/// body written by `packages/zfb-runtime/src/router.ts`.
+struct RuntimeFailure {
+    what: Option<String>,
+    /// `TypeError: …` when the stack header names the class, else the message.
+    error: String,
+    causes: Vec<String>,
+}
+
+fn parse_runtime_failure(body: &str) -> RuntimeFailure {
+    let mut lines = body.lines();
+    let first = lines.next().unwrap_or_default();
+    let (what, mut error) = match first
+        .strip_prefix("[zfb-runtime] ")
+        .and_then(|rest| rest.split_once(" threw for \""))
+        .and_then(|(what, rest)| rest.split_once("\": ").map(|(_, msg)| (what, msg)))
+    {
+        Some((what, msg)) => (Some(what.to_string()), msg.to_string()),
+        None => (None, first.to_string()),
+    };
+    let mut causes = Vec::new();
+    let mut header_seen = false;
+    for line in lines {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("at ") {
+            continue;
+        }
+        if let Some(cause) = trimmed.strip_prefix("Caused by: ") {
+            causes.push(cause.to_string());
+        } else if !header_seen && trimmed.ends_with(&error) && trimmed.len() > error.len() {
+            // `TypeError: Cannot read …` names the class the message lacks.
+            error = trimmed.to_string();
+        }
+        header_seen = true;
+    }
+    RuntimeFailure {
+        what,
+        error,
+        causes,
+    }
 }
 
 // ---------------------------------------------------------------------------

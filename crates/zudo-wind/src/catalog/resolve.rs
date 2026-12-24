@@ -1041,11 +1041,58 @@ fn resolve_value(
             Some("R15"),
         ));
     }
-    Err((
-        DiagnosticCode::Zw006,
-        format!("unknown value or token {suffix}"),
-        Some("R17"),
-    ))
+    let message = match closest_value(entry, suffix, tokens) {
+        Some(close) => format!(
+            "unknown value or token {suffix} (did you mean `{}-{close}`?)",
+            entry.root
+        ),
+        None => format!("unknown value or token {suffix}"),
+    };
+    Err((DiagnosticCode::Zw006, message, Some("R17")))
+}
+
+/// The keyword or configured token nearest to a misspelled `suffix`, when
+/// one is close enough to be a likely typo.
+fn closest_value<'a>(
+    entry: &'a CatalogEntry,
+    suffix: &str,
+    tokens: &'a ValidatedTokens,
+) -> Option<&'a str> {
+    let grammar = &entry.grammar;
+    let mut names: Vec<&str> = grammar
+        .keywords
+        .iter()
+        .chain(grammar.fallback_keywords.iter())
+        .map(|(key, _)| *key)
+        .filter(|key| !key.is_empty())
+        .collect();
+    if grammar.accepted_kinds.contains(&ValueKind::Token) {
+        for category in &grammar.token_categories {
+            names.extend(tokens.names(*category).iter().map(String::as_str));
+        }
+    }
+    let limit = (suffix.chars().count() / 3).max(1);
+    names
+        .into_iter()
+        .map(|name| (edit_distance(suffix, name), name))
+        .filter(|(distance, _)| *distance <= limit)
+        .min()
+        .map(|(_, name)| name)
+}
+
+fn edit_distance(a: &str, b: &str) -> usize {
+    let b: Vec<char> = b.chars().collect();
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, ca) in a.chars().enumerate() {
+        let mut previous = row[0];
+        row[0] = i + 1;
+        for (j, cb) in b.iter().enumerate() {
+            let substitution = previous + usize::from(ca != *cb);
+            previous = row[j + 1];
+            row[j + 1] = substitution.min(row[j] + 1).min(row[j + 1] + 1);
+        }
+    }
+    row[b.len()]
 }
 
 /// When every same-priority entry of an overloaded root rejected an

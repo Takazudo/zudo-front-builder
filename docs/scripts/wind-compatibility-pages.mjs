@@ -189,7 +189,7 @@ function localizedNote(value, locale, field) {
 // Refresh it after the Wind checks pass, and only when one of those inputs changes;
 // say in the PR which input moved. A change outside that closure needs no refresh.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "7e22ea39d5d0e7b6151e17848da6b03f1a354a619b8fa461a33f3c27e64fa217";
+  "5053957a980be706ee262faa5bb78d7ab358a7010dada6a4d1851b472709df7d";
 const WIND_PACKAGE = "zudo-wind";
 const WIND_SOURCE_FILE_COUNT = 123;
 
