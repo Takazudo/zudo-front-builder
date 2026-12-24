@@ -579,22 +579,46 @@ fn orch_stop_ms_decision(raw: Option<&str>) -> Option<u64> {
 /// `ZFB_DEV_TEST_ORCH_STOP_MS` fired marker first. `biased` ensures an
 /// already-elapsed deadline (the `ms = 0` boundary) always wins over a
 /// simultaneously-ready `Change` rather than being starved by it.
+///
+/// `stop_file` (`ZFB_DEV_TEST_ORCH_STOP_FILE`) is the same silent stop keyed
+/// to a test-owned file instead of a clock, so a process test can fire it
+/// right after its liveness handshake instead of waiting out a deadline
+/// sized for a slow boot. Same between-ticks caveat as the deadline.
 async fn recv_with_stop_deadline(
     rx: &mut tokio::sync::mpsc::Receiver<Change>,
     stop_deadline: Option<tokio::time::Instant>,
+    stop_file: Option<&Path>,
 ) -> Option<Change> {
-    match stop_deadline {
-        None => rx.recv().await,
-        Some(deadline) => {
-            tokio::select! {
-                biased;
-                _ = tokio::time::sleep_until(deadline) => {
-                    eprintln!("[zfb-timing] fault fired: ZFB_DEV_TEST_ORCH_STOP_MS");
-                    None
-                }
-                change = rx.recv() => change,
-            }
+    if stop_deadline.is_none() && stop_file.is_none() {
+        return rx.recv().await;
+    }
+    let deadline = async {
+        match stop_deadline {
+            Some(deadline) => tokio::time::sleep_until(deadline).await,
+            None => std::future::pending::<()>().await,
         }
+    };
+    let file = async {
+        match stop_file {
+            Some(path) => {
+                while !path.exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            }
+            None => std::future::pending::<()>().await,
+        }
+    };
+    tokio::select! {
+        biased;
+        _ = deadline => {
+            eprintln!("[zfb-timing] fault fired: ZFB_DEV_TEST_ORCH_STOP_MS");
+            None
+        }
+        _ = file => {
+            eprintln!("[zfb-timing] fault fired: ZFB_DEV_TEST_ORCH_STOP_FILE");
+            None
+        }
+        change = rx.recv() => change,
     }
 }
 
@@ -3097,6 +3121,10 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             eprintln!("[zfb-timing] fault armed: ZFB_DEV_TEST_ORCH_STOP_MS {ms}ms");
             tokio::time::Instant::now() + Duration::from_millis(ms)
         });
+        let stop_file = std::env::var_os("ZFB_DEV_TEST_ORCH_STOP_FILE").map(PathBuf::from);
+        if stop_file.is_some() {
+            eprintln!("[zfb-timing] fault armed: ZFB_DEV_TEST_ORCH_STOP_FILE");
+        }
 
         // Drain loop: wait for the first event, then drain everything
         // currently in the channel so we coalesce concurrent bursts
@@ -3122,13 +3150,20 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         let mut ctx = ctx;
         let mut discover = discover;
         let native_bundle_gate = std::env::var_os("ZFB_DEV_TEST_NATIVE_BUNDLE_GATE");
+        // Test-only tick boundaries and idle marker: a process test fences
+        // its edits on these (ticks run one after another) or waits for the
+        // loop to go idle, instead of waiting out a quiet window.
+        let tick_log = std::env::var_os("ZFB_DEV_TEST_TICK_LOG").is_some();
         let mut handoff_intake_id = 0u64;
         loop {
             // Synthesized edits (issue #3190) go first, without waiting for
             // an event that will never come.
             let mut batch: Vec<Change> = std::mem::take(&mut pending);
             if batch.is_empty() {
-                match recv_with_stop_deadline(&mut rx, stop_deadline).await {
+                if tick_log && rx.is_empty() {
+                    eprintln!("[zfb-test] idle");
+                }
+                match recv_with_stop_deadline(&mut rx, stop_deadline, stop_file.as_deref()).await {
                     Some(first) => batch.push(first),
                     None => break,
                 }
@@ -3198,6 +3233,14 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             }
             if changes.is_empty() {
                 continue;
+            }
+            if tick_log {
+                let paths = changes
+                    .iter()
+                    .map(|(path, _)| path.display().to_string())
+                    .collect::<Vec<_>>()
+                    .join("\t");
+                eprintln!("[zfb-test] tick start:\t{paths}");
             }
             let prov_tick = prov::next_tick_id();
             if let Some(tick) = prov_tick {
@@ -3295,6 +3338,9 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                     warn!(error = %e, "rebuild tick failed; watcher staying alive");
                     eprintln!("[zfb] rebuild tick failed; watcher staying alive: {e:#}");
                 }
+            }
+            if tick_log {
+                eprintln!("[zfb-test] tick end");
             }
         }
 
@@ -8529,7 +8575,7 @@ mod tests {
         ))
         .await
         .expect("send");
-        let got = recv_with_stop_deadline(&mut rx, None).await;
+        let got = recv_with_stop_deadline(&mut rx, None, None).await;
         assert_eq!(
             got.map(|c| c.path),
             Some(PathBuf::from("/proj/pages/a.tsx"))
@@ -8545,8 +8591,51 @@ mod tests {
         let (_tx, mut rx) = tokio::sync::mpsc::channel::<Change>(1);
         let deadline = tokio::time::Instant::now();
         tokio::time::sleep(Duration::from_millis(5)).await;
-        let got = recv_with_stop_deadline(&mut rx, Some(deadline)).await;
+        let got = recv_with_stop_deadline(&mut rx, Some(deadline), None).await;
         assert!(got.is_none(), "an elapsed deadline must return None");
+    }
+
+    /// An absent stop file never fires: the channel's item still arrives.
+    #[tokio::test]
+    async fn recv_with_stop_file_absent_passes_changes_through() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let stop = dir.path().join("stop");
+        let (tx, mut rx) = tokio::sync::mpsc::channel::<Change>(1);
+        tx.send(Change::new(
+            PathBuf::from("/proj/pages/a.tsx"),
+            ChangeKind::Modified,
+        ))
+        .await
+        .expect("send");
+        let got = recv_with_stop_deadline(&mut rx, None, Some(&stop)).await;
+        assert_eq!(
+            got.map(|c| c.path),
+            Some(PathBuf::from("/proj/pages/a.tsx"))
+        );
+    }
+
+    /// Creating the stop file returns `None` (the silent channel-close
+    /// shape) while the channel stays open and empty.
+    #[tokio::test]
+    async fn recv_with_stop_file_returns_none_once_the_file_exists() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let stop = dir.path().join("stop");
+        let (_tx, mut rx) = tokio::sync::mpsc::channel::<Change>(1);
+        let writer = {
+            let stop = stop.clone();
+            tokio::spawn(async move {
+                tokio::time::sleep(Duration::from_millis(20)).await;
+                std::fs::write(&stop, "").expect("create stop file");
+            })
+        };
+        let got = tokio::time::timeout(
+            Duration::from_secs(10),
+            recv_with_stop_deadline(&mut rx, None, Some(&stop)),
+        )
+        .await
+        .expect("the stop file must end the wait");
+        assert!(got.is_none(), "an existing stop file must return None");
+        writer.await.expect("writer task");
     }
 
     // ── Pre-tick plugin-refresh hook (issue #2169, epic #2166) ──────────

@@ -577,11 +577,13 @@ async fn dev_e2e_eager_escape_hatch() {
 // post-bind / pre-watcher window was observed by NOBODY, so the dev server
 // kept serving the pre-edit output until the next FS event.
 //
-// This test injects a deterministic boot-render window via
-// `ZFB_DEV_TEST_SLOW_BOOT_RENDER_MS` (the boot hook sleeps that long, with
-// the watch ALREADY registered), edits a content file inside the window,
-// and asserts the edited route eventually serves the NEW marker — proving
-// the edit was buffered by notify and drained by the loop, not lost.
+// This test holds the boot render at a release-file barrier
+// (`ZFB_DEV_TEST_BOOT_RENDER_RELEASE_FILE`; the boot hook blocks with the
+// watch ALREADY registered until the test creates the file), edits a
+// content file while it is held, releases it, and asserts the edited route
+// eventually serves the NEW marker — proving the edit was buffered by
+// notify and drained by the loop, not lost. (Until #5224 the window was a
+// fixed 5 s `ZFB_DEV_TEST_SLOW_BOOT_RENDER_MS` sleep.)
 //
 // Falsifiability: revert the watch-first ordering (register the watch only
 // after the boot render). Then the in-window edit lands before any watch
@@ -593,10 +595,6 @@ async fn dev_e2e_eager_escape_hatch() {
 // the ONLY way the new marker reaches disk is a watcher tick.)
 // ---------------------------------------------------------------------------
 
-/// The injected boot-render window. Long enough to comfortably edit a file
-/// inside it after the listening banner, short enough to keep the test brisk.
-const BOOT_RENDER_WINDOW_MS: u64 = 5_000;
-
 #[tokio::test(flavor = "multi_thread")]
 async fn dev_e2e_edit_during_boot_render_window_is_observed() {
     // Cross-binary lock acquired BEFORE the in-binary SERIAL guard — see
@@ -605,19 +603,19 @@ async fn dev_e2e_edit_during_boot_render_window_is_observed() {
     let _serial = SERIAL.lock().await;
 
     let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
-    let window = BOOT_RENDER_WINDOW_MS.to_string();
+    // Outside the watched project, so releasing it is not a watcher event.
+    let barrier_dir = tempfile::tempdir().expect("create release-file tempdir");
+    let boot_render = zfb_test_utils::ReleaseBarrier::new(
+        barrier_dir.path(),
+        "ZFB_DEV_TEST_BOOT_RENDER_RELEASE_FILE",
+        "boot render",
+    );
     // Eager mode: the boot render is the eager `initial_build`, so the
     // window straddles a real render. The watch is registered BEFORE the
-    // injected sleep (it is the first thing `run_with_boot` does), so an
+    // held boot render (it is the first thing `run_with_boot` does), so an
     // edit made while the server is up but the render has not landed is in
     // exactly the window Finding 2 is about.
-    let mut session = spawn_dev(
-        &tmp,
-        &[
-            ("ZFB_DEV_EAGER", "1"),
-            ("ZFB_DEV_TEST_SLOW_BOOT_RENDER_MS", window.as_str()),
-        ],
-    );
+    let mut session = spawn_dev(&tmp, &[("ZFB_DEV_EAGER", "1"), boot_render.env()]);
     let pgid = session.guard.pgid;
 
     let body = async {
@@ -664,21 +662,25 @@ async fn dev_e2e_edit_during_boot_render_window_is_observed() {
             .build()
             .expect("build reqwest client");
 
-        // Confirm we are inside the pre-render window: the route is not yet
-        // rendered (the boot hook is sleeping), so `GET /posts/a/` serves
-        // the controlled dev body and NOT the V1 marker. This both proves
-        // the server is up and pins the edit below to the real window. (The
-        // watch is registered before the sleep, so it is already live here.)
+        // Confirm we are inside the pre-render window: the boot hook reports
+        // that it is held, so `GET /posts/a/` serves the controlled dev body
+        // and NOT the V1 marker. This both proves the server is up and pins
+        // the edit below to the real window. (The watch is registered before
+        // the hold, so it is already live here.)
+        boot_render
+            .wait_until_held(&session.stderr_path, BOOT_DEADLINE)
+            .await
+            .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
         let page_url = format!("{base}/posts/a/");
         let window_open = Instant::now();
         let mut confirmed_pre_render = false;
-        while window_open.elapsed() < Duration::from_millis(BOOT_RENDER_WINDOW_MS / 2) {
+        while window_open.elapsed() < BOOT_DEADLINE {
             match client.get(&page_url).send().await {
                 Ok(resp) => {
                     let body = resp.text().await.unwrap_or_default();
                     // The boot snapshot has NOT been rendered yet, so the V1
-                    // marker cannot be on disk. If it already is, the window
-                    // was too short on this host — bail to the edit anyway.
+                    // marker cannot be on disk. If it is anyway, carry on to
+                    // the edit; the final assertions still decide.
                     if !body.contains("V1-MARKER-A") {
                         confirmed_pre_render = true;
                     }
@@ -698,6 +700,7 @@ async fn dev_e2e_edit_during_boot_render_window_is_observed() {
             "---\ntitle: Alpha\ndate: 2026-01-01\n---\n\nV3-WINDOW-MARKER-A body for the alpha post.\n",
         )
         .expect("edit a.md body during the boot-render window");
+        boot_render.release();
 
         // The authoritative assertion: the edited route eventually serves
         // the NEW marker. This can ONLY happen via a watcher tick (the boot

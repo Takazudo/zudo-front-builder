@@ -90,10 +90,10 @@
 //!    the SSE live-reload stream (not just "GET eventually returns 200" — that alone
 //!    would only prove render-on-request, not the broadcast an already-open
 //!    tab needs to self-heal), then that the FIRST `GET /` after the event
-//!    serves 200 with freshly rendered content — a 200 from nothing. A
-//!    brief `ZFB_DEV_TEST_SLOW_BUNDLE_MS` hold (`SSE_SUBSCRIBE_HOLD_MS`)
-//!    guarantees the SSE subscription registers before the publish, since
-//!    the broadcast has no replay buffer.
+//!    serves 200 with freshly rendered content — a 200 from nothing. The
+//!    `ZFB_DEV_TEST_BUNDLE_RELEASE_FILE` barrier holds the publish until the
+//!    SSE subscription is registered, since the broadcast has no replay
+//!    buffer.
 //! 8. `cold_lazy_broken_bundle_recovers_after_source_fix` — the live e2e
 //!    proof of the #1809 cold-bootstrap recovery mechanism: `pages/index.tsx`
 //!    is corrupted in the prepared root BEFORE `zfb dev` is spawned (no
@@ -212,24 +212,6 @@ const _: () = assert!(
     "SLOW_BUNDLE_MS must exceed BANNER_DEADLINE — otherwise an un-deferred pre-bind dev \
      bundle would still print the banner within the deadline and the guard proves nothing"
 );
-
-/// Test 7 (`cold_lazy_deferred_publish_broadcasts_sse_and_serves_fresh_200`)
-/// SSE-subscribe hold: reusing the SAME `ZFB_DEV_TEST_SLOW_BUNDLE_MS` seam as
-/// `SLOW_BUNDLE_MS` above, but for a different purpose. `SLOW_BUNDLE_MS` must
-/// exceed `BANNER_DEADLINE` (it's a bind-ordering guard); this constant has no
-/// such requirement — it only needs to outlast the test process reading the
-/// listening banner from the log file and completing the SSE HTTP
-/// handshake, done right after the banner and BEFORE the deferred boot
-/// task's bundle call (which sleeps for this long immediately before
-/// publishing). Without this hold, a small/fast-bundling fixture could
-/// publish and broadcast the ONE `page` event before the test's SSE
-/// subscription registers — the broadcast has no replay, so a missed event
-/// means the test waits out the full deadline and fails despite correct
-/// server behavior (codex-review finding, issue #1811). Sleep-then-publish,
-/// inside the SAME boot hook, is what makes the subscribe race-free: any
-/// subscription completed before the window elapses is guaranteed to be
-/// registered when the bundle finally publishes.
-const SSE_SUBSCRIBE_HOLD_MS: u64 = 5_000;
 
 /// Deadline for the FIRST successful HTTP response after the banner. The banner
 /// timeout is the PRIMARY bind-ordering signal (see `SLOW_DIGEST_MS`); this is
@@ -1368,23 +1350,29 @@ async fn dev_200_document_declares_and_serves_islands_module() {
 
     let tmp = tempfile::tempdir().expect("tempdir");
     let root = prepare_dev_root_from_fixture(&tmp, "dev-islands-entry-probe");
-    // These finite holds are test-local phase delimiters, not wall-clock
-    // readiness proxies. The islands hold gives us the entry-pending phase;
-    // the post-islands hold is deliberately after the staged entry write and
-    // before route/document publication, so a readiness signal keyed only to
-    // an entry returning 200 cannot pass this test.
-    const HELD_ISLANDS_MS: u64 = 5_000;
-    const HELD_POST_ISLANDS_MS: u64 = 15_000;
-    let slow_islands = HELD_ISLANDS_MS.to_string();
-    let slow_post_islands = HELD_POST_ISLANDS_MS.to_string();
+    // These release-file barriers are test-local phase delimiters. The
+    // islands barrier gives us the entry-pending phase; the post-islands
+    // barrier is deliberately after the staged entry write and before
+    // route/document publication, so a readiness signal keyed only to an
+    // entry returning 200 cannot pass this test. Each phase is checked while
+    // its barrier is held and released only afterwards (#5224 replaced the
+    // 5 s and 15 s sleeps that used to bound these phases).
+    let barrier_dir = tempfile::tempdir().expect("barrier outside watched project");
+    let islands = zfb_test_utils::ReleaseBarrier::new(
+        barrier_dir.path(),
+        "ZFB_DEV_TEST_ISLANDS_RELEASE_FILE",
+        "islands bundle",
+    );
+    let post_islands = zfb_test_utils::ReleaseBarrier::new(
+        barrier_dir.path(),
+        "ZFB_DEV_TEST_POST_ISLANDS_RELEASE_FILE",
+        "post-islands publication",
+    );
     let mut session = spawn_dev_in_root(
         &root,
         &[
-            ("ZFB_DEV_TEST_SLOW_ISLANDS_MS", slow_islands.as_str()),
-            (
-                "ZFB_DEV_TEST_SLOW_POST_ISLANDS_MS",
-                slow_post_islands.as_str(),
-            ),
+            islands.env(),
+            post_islands.env(),
             ("ZFB_DEV_TIMING", "1"),
             ("ZFB_DEV_EAGER", "1"),
         ],
@@ -1397,8 +1385,14 @@ async fn dev_200_document_declares_and_serves_islands_module() {
     let page_url = format!("{base}/");
     let ready_url = format!("{base}/__zfb/ready");
     let client = client();
+    wait_for_log_line(
+        &session,
+        "islands bundle waiting for test release",
+        RENDER_DEADLINE,
+    )
+    .await;
 
-    // Phase 1 — the injected islands step is still held. The endpoint is the
+    // Phase 1 — the islands step is held at its barrier. The endpoint is the
     // authoritative phase signal: an entry-pending state cannot be confused
     // with a merely slow HTTP response. The first page response must not be a
     // real rendered document during this phase.
@@ -1420,15 +1414,22 @@ async fn dev_200_document_declares_and_serves_islands_module() {
         pending_page.status(),
         session.logs(),
     );
+    islands.release();
 
-    // Phase 2 — the staged islands entry has been written, but the injected
-    // post-islands hold keeps route/document work before the publication
+    // Phase 2 — the staged islands entry has been written, but the
+    // post-islands barrier keeps route/document work before the publication
     // boundary. The file itself must already be browser-reachable. This is
     // the critical BOTH-side assertion: an entry that is directly reachable
     // must not make readiness true on its own.
     wait_for_log_line(
         &session,
         "[zfb-timing] boot: islands published",
+        RENDER_DEADLINE,
+    )
+    .await;
+    wait_for_log_line(
+        &session,
+        "post-islands publication waiting for test release",
         RENDER_DEADLINE,
     )
     .await;
@@ -1452,6 +1453,7 @@ async fn dev_200_document_declares_and_serves_islands_module() {
         entry_published["documents"], "pending",
         "document generation must remain pending during the post-islands hold"
     );
+    post_islands.release();
 
     // Phase 3 — only after the boot-render publication marker may the
     // readiness signal turn green. This is anchored to the production timing
@@ -2293,15 +2295,13 @@ async fn cold_lazy_binds_and_serves_dev_404_during_held_bundle_window() {
 ///
 /// ## Race-free SSE subscribe (codex-review finding, issue #1811)
 ///
-/// `ZFB_DEV_TEST_SLOW_BUNDLE_MS=SSE_SUBSCRIBE_HOLD_MS` holds the deferred
-/// bundle open just long enough for the test process to read the banner
-/// and complete the SSE HTTP subscribe handshake. Without this,
-/// this fixture is small enough that the bundle could publish and broadcast
+/// `ZFB_DEV_TEST_BUNDLE_RELEASE_FILE` holds the deferred bundle until the
+/// test process has read the banner, completed the SSE HTTP subscribe
+/// handshake, and created the release file. Without this, this fixture is small enough that the bundle could publish and broadcast
 /// the ONE `page` event before the subscription registers — the broadcast
 /// channel has no replay, so a missed event means the test waits out the
 /// full `RENDER_DEADLINE` and fails despite correct server behavior. The
-/// hold is a harness-only device (proportionally tiny next to
-/// `RENDER_DEADLINE`); it does not change what's being asserted — the
+/// hold is a harness-only device; it does not change what's being asserted — the
 /// publish still runs to completion and broadcasts on its own, we just
 /// guarantee we're listening first.
 ///
@@ -2315,24 +2315,33 @@ async fn cold_lazy_deferred_publish_broadcasts_sse_and_serves_fresh_200() {
     let _serial = SERIAL.lock().await;
 
     let tmp = tempfile::tempdir().expect("tempdir");
-    let hold = SSE_SUBSCRIBE_HOLD_MS.to_string();
-    let mut session = spawn_dev(
-        &tmp,
-        &[
-            ("ZFB_DEV_TEST_SLOW_BUNDLE_MS", hold.as_str()),
-            ("ZFB_DEV_BOOT_LAZY", "cold"),
-        ],
+    let barrier_dir = tempfile::tempdir().expect("barrier outside watched project");
+    let bundle = zfb_test_utils::ReleaseBarrier::new(
+        barrier_dir.path(),
+        "ZFB_DEV_TEST_BUNDLE_RELEASE_FILE",
+        "deferred bundle",
     );
+    let mut session = spawn_dev(&tmp, &[bundle.env(), ("ZFB_DEV_BOOT_LAZY", "cold")]);
 
     let Some(port) = wait_for_binding_port(&mut session).await else {
         return; // known-skip
     };
     let base = format!("http://localhost:{port}");
 
-    // Subscribe to SSE immediately after the banner — inside the held
-    // window, so the subscription is guaranteed to be registered before
-    // the deferred bundle publishes (see doc comment above).
+    // Subscribe to SSE while the deferred bundle is held at its release
+    // barrier, and release it only after the subscription is registered:
+    // the broadcast has no replay, so a subscription made after the
+    // publish would miss the ONE `page` event (codex-review finding, issue
+    // #1811). #5224 replaced the 5 s bundle sleep that used to make room
+    // for the subscription.
+    wait_for_log_line(
+        &session,
+        "deferred bundle waiting for test release",
+        RENDER_DEADLINE,
+    )
+    .await;
     let sse = subscribe_sse(&base).await;
+    bundle.release();
 
     // The authoritative proof (issue #1811 requires this be HARD-asserted,
     // not best-effort like `dev_dep_invalidation_1284_e2e.rs`'s watcher-tick
