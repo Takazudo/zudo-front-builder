@@ -31,7 +31,10 @@ async fn spawn_https_server() -> String {
         .collect::<Result<Vec<_>, _>>()
         .expect("parse server.pem");
     let key = PrivateKeyDer::from_pem_file(fixture("server.key")).expect("read server.key");
-    let config = rustls::ServerConfig::builder()
+    let provider = Arc::new(rustls::crypto::ring::default_provider());
+    let config = rustls::ServerConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("protocol versions")
         .with_no_client_auth()
         .with_single_cert(certs, key)
         .expect("server certificate");
