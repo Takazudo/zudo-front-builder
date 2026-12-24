@@ -115,6 +115,11 @@ impl DevSession {
 }
 
 fn spawn_dev(root: PathBuf) -> DevSession {
+    // The handshake directory must exist before the watcher starts: a file
+    // written right after creating a new directory can miss its own event
+    // (the recursive watch is not yet on it), so the tick would name only
+    // the directory and never the probe the handshake settles on.
+    fs::create_dir_all(root.join(HANDSHAKE_DIR)).expect("create watcher handshake directory");
     let stdout_path = root.join(".zfb-dev-stdout.log");
     let stderr_path = root.join(".zfb-dev-stderr.log");
     let stdout = fs::File::create(&stdout_path).expect("create zfb dev stdout log");
@@ -234,7 +239,6 @@ async fn boot_and_handshake(session: &mut DevSession) -> Option<(String, reqwest
             .with_marker_interval(Duration::from_millis(400))
             .with_poll_interval(Duration::from_millis(25)),
         |index| {
-            fs::create_dir_all(&marker_root).expect("create watcher handshake directory");
             last_marker_offset = stderr_len(&session.stderr_path);
             fs::write(marker_root.join(marker_name(index)), b"watcher is live\n")
                 .expect("write watcher handshake marker");
