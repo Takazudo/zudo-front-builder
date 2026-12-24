@@ -658,7 +658,7 @@ mod tests {
                 "referrerpolicy=no-referrer-when-downgrade",
             ),
             (
-                concat!("<", r#"img crossorigin="use-credentials" src="/a">"#),
+                r#"<img crossorigin="use-credentials" src="/a">"#,
                 "use-credentials",
             ),
             (r#"<div hidden="until-found">x</div>"#, "until-found"),
@@ -668,21 +668,12 @@ mod tests {
                 "_self",
             ),
             (r#"<a download="" href="/f">x</a>"#, " download"),
-            (
-                concat!("<", r#"img crossorigin="" alt="" src="/a">"#),
-                " crossorigin",
-            ),
-            (
-                concat!("<", r#"img crossorigin="" alt="" src="/a">"#),
-                " alt",
-            ),
+            (r#"<img crossorigin="" alt="" src="/a">"#, " crossorigin"),
+            (r#"<img crossorigin="" alt="" src="/a">"#, " alt"),
             (r#"<div popover="" inert="" data-x="">x</div>"#, " popover"),
             (r#"<div popover="" inert="" data-x="">x</div>"#, " inert"),
             (r#"<div popover="" inert="" data-x="">x</div>"#, " data-x"),
-            (
-                concat!("<", r#"video controls="" src="/v"></"#, "video>"),
-                " controls",
-            ),
+            (r#"<video controls="" src="/v"></video>"#, " controls"),
             (r#"<option value="">x</option>"#, " value"),
             (r#"<svg viewBox="0 0 1 1"></svg>"#, " viewBox="),
         ]
