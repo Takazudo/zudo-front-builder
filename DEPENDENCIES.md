@@ -141,11 +141,10 @@ declaration is removable even if its package remains in `Cargo.lock`.
   streaming rewriter and does not replace a mutable HTML5 tree for test
   canonicalization. These dependencies do not genuinely consolidate; leave
   both roles explicit.
-* **`bincode` 2 — KEEP in `zfb-graph`.** This first-party-only direct edge is
-  removable in principle, but it serializes the on-disk dependency graph cache
-  through the `serde` integration. The wire-format version was bumped during
-  the bincode 1→2 migration because the encoding differs, and the existing
-  cache invalidation behavior depends on that explicit version.
+* **`postcard` 1 in `zfb-graph`.** It serializes the on-disk dependency graph
+  cache through `serde`. It replaced bincode 2, which is unmaintained
+  (RUSTSEC-2025-0141); the wire-format version moved to 3, so an older cache is
+  discarded once and rebuilt.
 * **`imagesize` — KEEP in `zfb-md-extras`.** This exclusively ours direct edge
   is removable in principle, but the image-dimensions feature probes raster
   headers without decoding complete image payloads, preserving the warning and

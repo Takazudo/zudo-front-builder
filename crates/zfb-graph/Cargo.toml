@@ -10,7 +10,7 @@ description = "zfb dependency graph: tracks which pages depend on which sources 
 [dependencies]
 thiserror = { workspace = true }
 serde = { workspace = true, features = ["derive"] }
-bincode = { version = "2", features = ["serde"] }
+postcard = { version = "1", default-features = false, features = ["use-std"] }
 sha2 = "0.10"
 walkdir = { workspace = true }
 tracing = "0.1"

@@ -13,9 +13,9 @@ pub enum GraphError {
 
     /// Binary serialisation failed.
     #[error("graph persistence encode error: {0}")]
-    Encode(#[from] bincode::error::EncodeError),
+    Encode(postcard::Error),
 
     /// Binary deserialisation failed.
     #[error("graph persistence decode error: {0}")]
-    Decode(#[from] bincode::error::DecodeError),
+    Decode(postcard::Error),
 }
