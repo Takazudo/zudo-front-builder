@@ -67,7 +67,6 @@ swc_core = { workspace = true, features = [
 ] }
 
 # Shared helpers.
-serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 async-trait = { workspace = true }
@@ -76,6 +75,7 @@ async-trait = { workspace = true }
 percent-encoding = "2"
 
 [dev-dependencies]
+serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 # Async test runtime for `#[tokio::test]` on async render-host tests.
