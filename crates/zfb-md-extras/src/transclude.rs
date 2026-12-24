@@ -661,7 +661,7 @@ fn resolve_and_expand(
         constructs: constructs_for_target(env.gfm, env.target),
         ..markdown::ParseOptions::mdx()
     };
-    let mut included_mdast = match markdown::to_mdast(&content, &opts) {
+    let mut included_mdast = match zfb_md_ast::to_mdast_guarded(&content, &opts) {
         Ok(tree) => tree,
         Err(e) => {
             emit_error(
