@@ -150,10 +150,24 @@ impl Project {
         found
     }
 
-    /// Wait until the running build holds the lock and has its staging dir.
+    fn recorded_stage(&self) -> Option<PathBuf> {
+        fs::read_dir(&self.root)
+            .ok()?
+            .filter_map(Result::ok)
+            .map(|e| e.path())
+            .find(|p| {
+                p.file_name()
+                    .is_some_and(|n| n.to_string_lossy().starts_with(".zfb-cloudflare-stage-"))
+                    && p.join("owner.json").is_file()
+            })
+    }
+
+    /// Wait until the running build holds the lock and its staging dir has
+    /// recorded its owner. A stage killed before that record is left alone by
+    /// design (it may be another project's run that is starting).
     fn wait_for_stage(&self, build: &mut Child) {
         let start = Instant::now();
-        while !(self.root.join(LOCK).is_dir() && !self.stages().is_empty()) {
+        while !(self.root.join(LOCK).is_dir() && self.recorded_stage().is_some()) {
             if let Some(status) = build.try_wait().unwrap() {
                 panic!("the build finished ({status}) before it could be interrupted");
             }
@@ -161,7 +175,7 @@ impl Project {
                 start.elapsed() < STAGE_DEADLINE,
                 "the build never held the lock and a staging directory"
             );
-            std::thread::sleep(Duration::from_millis(5));
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
 }
@@ -253,4 +267,40 @@ fn a_second_build_while_one_runs_stops_with_the_lock_path_and_owner() {
     );
     assert!(!lock.exists(), "the first build must release the lock");
     assert_eq!(project.stages(), Vec::<String>::new());
+}
+
+#[test]
+fn the_previous_output_left_only_in_a_killed_stage_survives_a_failing_next_build() {
+    if !node_available() {
+        return;
+    }
+    let project = Project::new();
+    let (ok, log) = project.build();
+    assert!(ok, "{log}");
+    // Kill a second build once it has its stage, then put the published
+    // output where a kill between publish's two renames leaves it: only in
+    // that stage's `previous`, with no `dist`.
+    let mut build = project.spawn_build();
+    project.wait_for_stage(&mut build);
+    let stage = project.recorded_stage().expect("the running build's stage");
+    signal_group(&build, libc::SIGKILL);
+    wait_exit(&mut build);
+    fs::rename(project.root.join("dist"), stage.join("previous")).unwrap();
+
+    // The next build fails after its cleanup ran.
+    fs::write(
+        project.root.join("pages/index.tsx"),
+        "export default function Home( {\n",
+    )
+    .unwrap();
+    let (ok, log) = project.build();
+    assert!(!ok, "the broken page must fail the build:\n{log}");
+    assert!(log.contains("restored the previous output to"), "{log}");
+    assert!(
+        fs::read_to_string(project.root.join("dist/index.html"))
+            .is_ok_and(|html| html.contains("LOCK_HOME")),
+        "the previous output must be back in dist:\n{log}"
+    );
+    assert_eq!(project.stages(), Vec::<String>::new());
+    assert!(!project.root.join(LOCK).exists());
 }

@@ -170,11 +170,32 @@ impl CloudflareBuildStage {
         if lock.took_over() {
             output::info("took over the Cloudflare build lock left by an interrupted run");
         }
-        super::cloudflare_lock::remove_stale_stages(parent, &[CLOUDFLARE_STAGE_PREFIX])?;
-        super::cloudflare_lock::remove_stale_stages(&cloudflare_output, &[".zfb-stage-"])?;
+        use super::cloudflare_lock::{clean_stale_stages, StageScope};
+        // Another project may share `parent`, so its stages go by their own
+        // owner records; the adapter's stages exist only under this lock.
+        let v1 = cloudflare_output.join("v1");
+        for cleanup in [
+            clean_stale_stages(parent, CLOUDFLARE_STAGE_PREFIX, StageScope::RecordedOwner),
+            clean_stale_stages(
+                &cloudflare_output,
+                ".zfb-stage-",
+                StageScope::HeldLock { destination: &v1 },
+            ),
+        ] {
+            for restored in &cleanup.restored {
+                output::info(format!(
+                    "restored the previous output to {} from an interrupted run",
+                    restored.display()
+                ));
+            }
+            for warning in &cleanup.warnings {
+                output::warn(warning);
+            }
+        }
         let directory = tempfile::Builder::new()
             .prefix(CLOUDFLARE_STAGE_PREFIX)
             .tempdir_in(parent)?;
+        super::cloudflare_lock::write_stage_owner(directory.path(), &destination)?;
         Ok(Self {
             directory: Some(directory),
             destination,

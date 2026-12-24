@@ -40,6 +40,10 @@ struct Owner {
     #[serde(default)]
     tool: String,
     token: String,
+    /// Set only in a staging directory's own owner file: the output it
+    /// publishes to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    destination: Option<String>,
 }
 
 impl Identity {
@@ -228,6 +232,15 @@ fn new_token() -> String {
 }
 
 fn write_owner(dir: &Path, tool: &str, me: &Identity) -> Result<String> {
+    write_owner_with(dir, tool, me, None)
+}
+
+fn write_owner_with(
+    dir: &Path,
+    tool: &str,
+    me: &Identity,
+    destination: Option<&Path>,
+) -> Result<String> {
     let token = new_token();
     let owner = Owner {
         pid: me.pid,
@@ -235,6 +248,7 @@ fn write_owner(dir: &Path, tool: &str, me: &Identity) -> Result<String> {
         pid_namespace: me.pid_namespace.clone(),
         tool: tool.to_string(),
         token: token.clone(),
+        destination: destination.and_then(Path::to_str).map(str::to_string),
     };
     let temporary = dir.join(format!("{OWNER_FILE}.{token}.tmp"));
     std::fs::write(&temporary, serde_json::to_vec(&owner)?)
@@ -242,6 +256,14 @@ fn write_owner(dir: &Path, tool: &str, me: &Identity) -> Result<String> {
     std::fs::rename(&temporary, dir.join(OWNER_FILE))
         .with_context(|| format!("writing the owner of {}", dir.display()))?;
     Ok(token)
+}
+
+/// A lock this run created but could not record (a full disk, say) would
+/// block every later run as an unknown owner, so remove it before failing.
+fn write_owner_or_remove(lock: &Path, tool: &str, me: &Identity) -> Result<String> {
+    write_owner(lock, tool, me).inspect_err(|_| {
+        let _ = std::fs::remove_dir_all(lock);
+    })
 }
 
 fn create(dir: &Path) -> Result<bool> {
@@ -279,7 +301,7 @@ fn take_over(lock: &Path, stale_token: &str, tool: &str, me: &Identity) -> Resul
         if !create(lock)? {
             anyhow::bail!(locked_message(lock, &owner_status(lock, me)));
         }
-        write_owner(lock, tool, me)
+        write_owner_or_remove(lock, tool, me)
     })();
     let _ = std::fs::remove_dir_all(&takeover);
     result
@@ -306,7 +328,7 @@ impl CloudflareLock {
                 .with_context(|| format!("creating {}", parent.display()))?;
         }
         if create(path)? {
-            let token = write_owner(path, tool, me)?;
+            let token = write_owner_or_remove(path, tool, me)?;
             return Ok(Self {
                 path: path.to_path_buf(),
                 token,
@@ -338,33 +360,126 @@ impl Drop for CloudflareLock {
     }
 }
 
-/// Remove staging directories left by a run that died while holding the lock.
-/// Call only while holding it: staging directories are created under the
-/// lock, so any other one belongs to a dead holder. A directory preserved as
-/// the only copy of a previous output (it holds [`PRESERVED_MARKER`]) is kept.
-pub(crate) fn remove_stale_stages(parent: &Path, prefixes: &[&str]) -> Result<Vec<PathBuf>> {
+/// Record this run in its staging directory `stage`, which publishes to
+/// `destination`. Another project can share the directory that holds `stage`
+/// (two `outDir`s with one parent), so its cleanup goes by this record, not by
+/// the project lock.
+pub(crate) fn write_stage_owner(stage: &Path, destination: &Path) -> Result<()> {
+    write_owner_with(stage, "zfb build", &Identity::current(), Some(destination)).map(|_| ())
+}
+
+/// Which staging directories a cleanup may touch.
+pub(crate) enum StageScope<'a> {
+    /// Created only under the held lock, so every one belongs to a dead
+    /// holder; each publishes to `destination`.
+    HeldLock { destination: &'a Path },
+    /// In a directory other projects may share: only a stage whose own owner
+    /// file names a certainly dead owner, publishing to a sibling of the
+    /// stage. A stage whose owner cannot be read (one starting now, or one
+    /// left by zfb 10.1.0) is left alone.
+    RecordedOwner,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct StageCleanup {
+    pub(crate) removed: Vec<PathBuf>,
+    pub(crate) restored: Vec<PathBuf>,
+    pub(crate) warnings: Vec<String>,
+}
+
+/// Clean up staging directories left by runs that died. Call only while
+/// holding the lock.
+///
+/// A run killed while publishing can leave its destination missing with the
+/// previous output only in the stage's `previous`; that copy is moved back
+/// first. A directory preserved as the only copy of a previous output (it
+/// holds [`PRESERVED_MARKER`]) is otherwise kept. A directory that cannot be
+/// restored or removed is reported in `warnings` and left in place, so a
+/// cleanup failure never stops the build.
+pub(crate) fn clean_stale_stages(
+    parent: &Path,
+    prefix: &str,
+    scope: StageScope<'_>,
+) -> StageCleanup {
+    clean_stale_stages_as(parent, prefix, scope, &Identity::current())
+}
+
+fn clean_stale_stages_as(
+    parent: &Path,
+    prefix: &str,
+    scope: StageScope<'_>,
+    me: &Identity,
+) -> StageCleanup {
+    let mut result = StageCleanup::default();
     let entries = match std::fs::read_dir(parent) {
         Ok(entries) => entries,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
-        Err(e) => return Err(e).with_context(|| format!("reading {}", parent.display())),
+        Err(e) if e.kind() == ErrorKind::NotFound => return result,
+        Err(e) => {
+            result.warnings.push(format!(
+                "could not read {} to remove left-over staging directories: {e}",
+                parent.display()
+            ));
+            return result;
+        }
     };
-    let mut removed = Vec::new();
-    for entry in entries {
-        let entry = entry?;
+    for entry in entries.flatten() {
         let name = entry.file_name();
-        let name = name.to_string_lossy();
-        if !entry.file_type()?.is_dir() || !prefixes.iter().any(|p| name.starts_with(p)) {
+        if !name.to_string_lossy().starts_with(prefix)
+            || !entry.file_type().is_ok_and(|t| t.is_dir())
+        {
             continue;
         }
         let dir = entry.path();
-        if dir.join(PRESERVED_MARKER).exists() {
-            continue;
+        let destination = match &scope {
+            StageScope::HeldLock { destination } => Some(destination.to_path_buf()),
+            StageScope::RecordedOwner => {
+                let OwnerStatus::Dead(owner) = owner_status(&dir, me) else {
+                    continue;
+                };
+                owner
+                    .destination
+                    .map(PathBuf::from)
+                    .filter(|d| d.parent() == Some(parent))
+            }
+        };
+        if let Err(error) = clean_stage(&dir, destination.as_deref(), &mut result) {
+            result
+                .warnings
+                .push(format!("left {} in place: {error:#}", dir.display()));
         }
-        std::fs::remove_dir_all(&dir)
-            .with_context(|| format!("removing left-over {}", dir.display()))?;
-        removed.push(dir);
     }
-    Ok(removed)
+    result
+}
+
+fn clean_stage(dir: &Path, destination: Option<&Path>, result: &mut StageCleanup) -> Result<()> {
+    let previous = dir.join("previous");
+    let mut restored = false;
+    if exists(&previous)? {
+        let Some(destination) = destination else {
+            anyhow::bail!("it holds a previous output whose destination is unknown");
+        };
+        if !exists(destination)? {
+            std::fs::rename(&previous, destination).with_context(|| {
+                format!("restoring the previous output to {}", destination.display())
+            })?;
+            result.restored.push(destination.to_path_buf());
+            restored = true;
+        }
+    }
+    if !restored && exists(&dir.join(PRESERVED_MARKER))? {
+        return Ok(());
+    }
+    std::fs::remove_dir_all(dir).context("removing it")?;
+    result.removed.push(dir.to_path_buf());
+    Ok(())
+}
+
+fn exists(path: &Path) -> Result<bool> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(e) if e.kind() == ErrorKind::NotFound => Ok(false),
+        Err(e) => Err(e).with_context(|| format!("reading {}", path.display())),
+    }
 }
 
 #[cfg(test)]
@@ -518,27 +633,150 @@ mod tests {
         }
     }
 
-    #[test]
-    fn removes_left_over_stages_and_keeps_preserved_ones() {
-        let tmp = tempfile::tempdir().unwrap();
-        let parent = tmp.path();
-        std::fs::create_dir(parent.join(".zfb-cloudflare-stage-dead")).unwrap();
-        std::fs::create_dir(parent.join(".zfb-cloudflare-stage-kept")).unwrap();
-        std::fs::write(
-            parent
-                .join(".zfb-cloudflare-stage-kept")
-                .join(PRESERVED_MARKER),
-            "",
-        )
-        .unwrap();
-        std::fs::create_dir(parent.join("dist")).unwrap();
-        remove_stale_stages(parent, &[".zfb-cloudflare-stage-"]).unwrap();
-        let mut names: Vec<_> = std::fs::read_dir(parent)
+    fn names(dir: &Path) -> Vec<String> {
+        let mut names: Vec<_> = std::fs::read_dir(dir)
             .unwrap()
             .map(|e| e.unwrap().file_name().into_string().unwrap())
             .collect();
         names.sort();
-        assert_eq!(names, [".zfb-cloudflare-stage-kept", "dist"]);
+        names
+    }
+
+    fn stage_with_owner(stage: &Path, me: &Identity, pid: u32, destination: &Path) {
+        std::fs::create_dir(stage).unwrap();
+        let mut owner = owner_json(me, pid, "stage");
+        owner["destination"] = destination.to_str().unwrap().into();
+        std::fs::write(stage.join(OWNER_FILE), owner.to_string()).unwrap();
+    }
+
+    #[test]
+    fn under_the_held_lock_removes_left_over_stages_and_keeps_preserved_ones() {
+        let tmp = tempfile::tempdir().unwrap();
+        let parent = tmp.path();
+        std::fs::create_dir(parent.join(".zfb-stage-dead")).unwrap();
+        std::fs::create_dir(parent.join(".zfb-stage-kept")).unwrap();
+        std::fs::write(parent.join(".zfb-stage-kept").join(PRESERVED_MARKER), "").unwrap();
+        std::fs::create_dir(parent.join("v1")).unwrap();
+        let destination = parent.join("v1");
+        let result = clean_stale_stages(
+            parent,
+            ".zfb-stage-",
+            StageScope::HeldLock {
+                destination: &destination,
+            },
+        );
+        assert_eq!(names(parent), [".zfb-stage-kept", "v1"]);
+        assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+    }
+
+    #[test]
+    fn a_shared_parent_keeps_the_running_stage_of_another_project() {
+        let tmp = tempfile::tempdir().unwrap();
+        let parent = tmp.path();
+        let me = Identity::current();
+        // Two projects with `outDir`s `../dist/site-a` and `../dist/site-b`.
+        stage_with_owner(
+            &parent.join(".zfb-cloudflare-stage-running"),
+            &me,
+            std::process::id(),
+            &parent.join("site-b"),
+        );
+        stage_with_owner(
+            &parent.join(".zfb-cloudflare-stage-dead"),
+            &me,
+            exited_pid(),
+            &parent.join("site-a"),
+        );
+        // Starting now, or left by zfb 10.1.0: no owner to check.
+        std::fs::create_dir(parent.join(".zfb-cloudflare-stage-unknown")).unwrap();
+        let other_host = Identity {
+            host: format!("{}-elsewhere", me.host),
+            ..me.clone()
+        };
+        stage_with_owner(
+            &parent.join(".zfb-cloudflare-stage-elsewhere"),
+            &other_host,
+            exited_pid(),
+            &parent.join("site-c"),
+        );
+        let result = clean_stale_stages_as(
+            parent,
+            ".zfb-cloudflare-stage-",
+            StageScope::RecordedOwner,
+            &me,
+        );
+        assert_eq!(
+            names(parent),
+            [
+                ".zfb-cloudflare-stage-elsewhere",
+                ".zfb-cloudflare-stage-running",
+                ".zfb-cloudflare-stage-unknown",
+            ]
+        );
+        assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+    }
+
+    #[test]
+    fn moves_the_only_copy_of_the_previous_output_back_before_removing_its_stage() {
+        let tmp = tempfile::tempdir().unwrap();
+        let parent = tmp.path();
+        let me = Identity::current();
+        // Killed between moving `dist` aside and moving the new output in.
+        let stage = parent.join(".zfb-cloudflare-stage-killed");
+        stage_with_owner(&stage, &me, exited_pid(), &parent.join("dist"));
+        std::fs::create_dir(stage.join("previous")).unwrap();
+        std::fs::write(stage.join("previous/index.html"), "previous").unwrap();
+        let result = clean_stale_stages_as(
+            parent,
+            ".zfb-cloudflare-stage-",
+            StageScope::RecordedOwner,
+            &me,
+        );
+        assert_eq!(
+            std::fs::read_to_string(parent.join("dist/index.html")).unwrap(),
+            "previous"
+        );
+        assert_eq!(names(parent), ["dist"]);
+        assert_eq!(result.restored, [parent.join("dist")]);
+
+        // A stale previous next to a published output is just removed, and
+        // a recorded destination outside the shared parent is never used.
+        stage_with_owner(&stage, &me, exited_pid(), &parent.join("dist"));
+        std::fs::create_dir(stage.join("previous")).unwrap();
+        let elsewhere = parent.join(".zfb-cloudflare-stage-elsewhere");
+        stage_with_owner(
+            &elsewhere,
+            &me,
+            exited_pid(),
+            &tmp.path().join("nested/dist"),
+        );
+        std::fs::create_dir(elsewhere.join("previous")).unwrap();
+        let result = clean_stale_stages_as(
+            parent,
+            ".zfb-cloudflare-stage-",
+            StageScope::RecordedOwner,
+            &me,
+        );
+        assert_eq!(names(parent), [".zfb-cloudflare-stage-elsewhere", "dist"]);
+        assert_eq!(result.warnings.len(), 1, "{:?}", result.warnings);
+    }
+
+    #[test]
+    fn a_stage_that_cannot_be_restored_is_kept_with_a_warning() {
+        let tmp = tempfile::tempdir().unwrap();
+        let parent = tmp.path();
+        std::fs::create_dir_all(parent.join(".zfb-stage-killed/previous")).unwrap();
+        let unreachable = parent.join("missing-parent/v1");
+        let result = clean_stale_stages(
+            parent,
+            ".zfb-stage-",
+            StageScope::HeldLock {
+                destination: &unreachable,
+            },
+        );
+        assert_eq!(names(parent), [".zfb-stage-killed"]);
+        assert_eq!(result.warnings.len(), 1, "{:?}", result.warnings);
+        assert!(result.warnings[0].contains(".zfb-stage-killed"));
     }
 
     #[test]
