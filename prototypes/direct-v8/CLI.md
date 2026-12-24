@@ -12,7 +12,7 @@ Tracking: #4301. Base: `21d6807e442bbed61e578c165a91d64c4a7dc141`.
 > default feature. Gate B (#4395) removed the deno_core host and the `embed_v8`
 > rollback.
 
-This work follows `CLAUDE.md#development-strategy-integrate-first-use-ci-to-find-regressions`.
+This work follows `CLAUDE.md`.
 The integration branch targets main; this lane owns shared files, the combined
 native verification queue, CI diagnosis and final evidence reconciliation.
 The reviewed error-identity lane is consumed before final acceptance. No merge,

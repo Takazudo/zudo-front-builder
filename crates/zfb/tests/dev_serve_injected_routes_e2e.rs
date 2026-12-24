@@ -3197,7 +3197,7 @@ fn write_well_known_fixture(root: &Path) {
 "#,
     )
     .unwrap();
-    // The adapter runs through `pnpm exec`, which needs a package root.
+    // The adapter package is looked up from the project root, which needs a package.json.
     fs::write(
         root.join("package.json"),
         r#"{ "name": "well-known-fixture", "private": true, "type": "module" }

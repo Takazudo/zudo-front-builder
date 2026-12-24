@@ -158,9 +158,9 @@ impl CrossBinaryE2eLock {
                     if Instant::now() >= deadline {
                         panic!(
                             "cross-binary e2e lock: timed out after {timeout:?} waiting to \
-                             acquire {} — one of the 24 flock-adopting heavy e2e test \
+                             acquire {} — one of the flock-adopting heavy e2e test \
                              binaries is very likely still holding it (see the \
-                             `e2e-heavy-locked` inventory in crates/CLAUDE.md). Check for a \
+                             `e2e-heavy-locked` group in .config/nextest.toml). Check for a \
                              wedged `zfb dev` / `zfb build` \
                              process (or a hung/killed prior test run that left a V8 host \
                              alive) with `ps aux | grep zfb` and kill it, or — if \

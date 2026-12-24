@@ -382,8 +382,8 @@ max-threads = 1
 #
 # ADDITIONALLY (issue #1363), one `test(=...)` predicate joins the unlocked lane:
 # `eval_deferred_paths_via_worker_embedded_v8_non_literal_paths` boots a real
-# native Rolldown bundle + embedded V8 isolate (see crates/CLAUDE.md's `#[ignore]`
-# manifest, tagged `heavy`) but is NOT its own binary — it lives inside the
+# native Rolldown bundle + embedded V8 isolate (an `#[ignore]`d test tagged
+# `heavy`) but is NOT its own binary — it lives inside the
 # `zfb` crate's shared lib-test target (`render_pipeline::tests`) alongside
 # hundreds of ordinary, non-heavy unit tests, so `binary(=...)` cannot target
 # it alone. `test(=...)` matches by qualified test name regardless of binary,
@@ -394,8 +394,8 @@ max-threads = 1
 # CPU/memory contention the unlocked lane exists to prevent.
 #
 # A SECOND `test(=...)` predicate (issue #1394) joins the unlocked lane:
-# `version_stamp_from_env` (crates/zfb/tests/version_stamp.rs, tagged `heavy`
-# in crates/CLAUDE.md's manifest) shells out to a fresh `cargo run` recompile and was
+# `version_stamp_from_env` (crates/zfb/tests/version_stamp.rs, tagged `heavy`)
+# shells out to a fresh `cargo run` recompile and was
 # clocked at 134s in exam.yml's quarantine-heavy job — well within this
 # lane's watchdog budget, and exactly the kind of CPU/memory-heavy process
 # this lane exists to serialize against its non-flock peers. Unlike the
