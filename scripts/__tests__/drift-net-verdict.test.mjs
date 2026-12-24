@@ -18,11 +18,11 @@ function jobBlock(name) {
 }
 
 describe("drift-net issue truth table (#4533)", () => {
-  it("covers exactly the five jobs", () => {
-    expect(DRIFT_NET_JOBS).toHaveLength(5);
+  it("covers exactly the six jobs", () => {
+    expect(DRIFT_NET_JOBS).toHaveLength(6);
   });
 
-  it("closes only when all five jobs succeeded", () => {
+  it("closes only when all six jobs succeeded", () => {
     expect(verdict(all("success"))).toEqual({ action: "close", failed: [] });
     expect(verdict(all("success"), "")).toEqual({ action: "close", failed: [] });
   });
@@ -82,12 +82,17 @@ describe("drift-net.yml wiring (#4533)", () => {
     expect(workflow).toContain(
       "group: drift-net-${{ github.ref }}-${{ github.event.inputs.legs || 'all' }}",
     );
-    for (const name of ["smoke-latest-ubuntu", "smoke-latest-macos", "provenance-latest"]) {
+    for (const name of [
+      "smoke-latest-ubuntu",
+      "smoke-latest-macos",
+      "provenance-latest",
+      "cloudflare-template-latest",
+    ]) {
       expect(jobBlock(name)).toContain("if: ${{ github.event.inputs.legs != 'preset-carrier' }}");
     }
   });
 
-  it("makes the issue and notify jobs depend on all five and skip on preset-carrier", () => {
+  it("makes the issue and notify jobs depend on all six and skip on preset-carrier", () => {
     for (const name of ["file-or-close-issue", "notify"]) {
       const block = jobBlock(name);
       for (const job of DRIFT_NET_JOBS) expect(block).toContain(`- ${job}\n`);
@@ -99,5 +104,20 @@ describe("drift-net.yml wiring (#4533)", () => {
   it("no longer claims everything smokes latest", () => {
     expect(workflow).not.toContain("Channel coverage — `latest` only; see");
     expect(workflow).toContain("PINNED published tuple");
+  });
+
+  it("installs the Cloudflare template fresh from latest, previews it and counts workerd (#5200)", () => {
+    const block = jobBlock("cloudflare-template-latest");
+    expect(block).toContain("runs-on: ubuntu-latest");
+    expect(block).toContain("npm create --yes zfb@latest cf-site -- --template cloudflare");
+    expect(block).not.toMatch(/frozen-lockfile|pnpm-lock/);
+    expect(block).toContain("pnpm package:cloudflare --mode preview");
+    expect(block).toContain("node scripts/cloudflare-preview-smoke.mjs");
+    expect(block).toContain("node scripts/count-workerd-copies.mjs");
+    expect(block).not.toContain("continue-on-error");
+    for (const name of ["file-or-close-issue", "notify"])
+      expect(jobBlock(name)).toContain(
+        '--result "cloudflare-template-latest=$R_CLOUDFLARE_TEMPLATE"',
+      );
   });
 });
