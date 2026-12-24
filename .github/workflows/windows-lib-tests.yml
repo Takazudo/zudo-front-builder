@@ -7,8 +7,10 @@
 # untested until a manual run found 25 failures. This lane runs the two
 # crates where those surfaced, plus zfb-islands' graph-identity tests, which
 # cover the `?url` resource read that Windows rejects as an invalid filename
-# (#4413), and zfb-test-utils' lib tests (#4512). It is path-filtered, so it
-# is not a required check; a red result still needs triage like any other check.
+# (#4413), and zfb-test-utils' lib tests (#4512). The windows-cli-rows job
+# runs the Windows CLI rows that the retired direct-v8.yml lane ran (#5256).
+# It is path-filtered, so it is not a required check; a red result still needs
+# triage like any other check.
 
 name: windows-lib-tests
 
@@ -21,6 +23,7 @@ on:
       - "Cargo.lock"
       - "rust-toolchain.toml"
       - ".github/workflows/windows-lib-tests.yml"
+      - "prototypes/direct-v8/**"
       - ".github/actions/setup-node-pnpm/**"
       - "mise.toml"
   workflow_dispatch:
@@ -56,35 +59,30 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # One test thread, matching the native run that produced #4371's list;
-      # the whole zfb-build suite ran in under 10 s that way.
-      - name: zfb-content lib tests
-        if: ${{ !cancelled() }}
-        run: cargo test --locked -p zfb-content --lib -- --test-threads=1
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: nextest@0.9.140
 
-      - name: zfb-build lib tests
-        if: ${{ !cancelled() }}
-        run: cargo test --locked -p zfb-build --lib -- --test-threads=1
-
-      # #4517: Windows 8.3 long-path spelling for the project root (#4499).
-      - name: zfb-types lib tests
-        if: ${{ !cancelled() }}
-        run: cargo test --locked -p zfb-types --lib -- --test-threads=1
-
-      # #4512: the lock and HTTP-probe helpers shared by the e2e binaries.
-      - name: zfb-test-utils lib tests
-        if: ${{ !cancelled() }}
-        run: cargo test --locked -p zfb-test-utils --lib -- --test-threads=1
-
-      - name: zfb-islands graph identity tests
-        if: ${{ !cancelled() }}
-        run: cargo test --locked -p zfb-islands --lib graph_identity::tests -- --test-threads=1
-
-      # Native-Rolldown integration binary (#4635 removed its esbuild staging).
-      # The two symlink tests are cfg(unix), so Windows selects the remaining 6.
-      - name: zfb-islands graph identity integration tests
-        if: ${{ !cancelled() }}
-        run: cargo test --locked -p zfb-islands --test graph_identity -- --test-threads=1
+      # One cargo build and one run for the whole selection (#5256 K14); the
+      # filterset selects exactly the tests the former six `cargo test`
+      # commands ran:
+      # - zfb-content, zfb-build, zfb-types and zfb-test-utils lib tests
+      #   (#4517: Windows 8.3 long-path spelling; #4512: the lock and
+      #   HTTP-probe helpers shared by the e2e binaries)
+      # - zfb-islands' graph_identity::tests lib tests and its graph_identity
+      #   integration binary (#4635 removed its esbuild staging; the two
+      #   symlink tests are cfg(unix), so Windows selects the remaining 6)
+      # One test thread, matching the native run that produced #4371's list.
+      # The default nextest profile has no retries.
+      - name: Windows lib tests
+        run: >-
+          cargo nextest run --locked --no-tests=fail --test-threads=1
+          -p zfb-content -p zfb-build -p zfb-types -p zfb-test-utils -p zfb-islands
+          --lib --test graph_identity
+          -E 'kind(lib) & (package(zfb-content) | package(zfb-build) | package(zfb-types) | package(zfb-test-utils))
+          | package(zfb-islands) & kind(lib) & test(graph_identity::tests)
+          | package(zfb-islands) & binary(graph_identity)'
 
   # #4366 rows e/f: native Windows process-tree kill + graceful-interrupt guard
   # (crates/zfb/tests/support/process_guard.rs, tested by the
@@ -159,3 +157,112 @@ jobs:
             target/tmp/
           retention-days: 7
           if-no-files-found: ignore
+
+  # Windows CLI rows moved from the retired opt-in direct-v8.yml (#5256 K18).
+  # They run the real release-recipe zfb.exe (release.yml's native cargo
+  # build of the Windows carrier) through the scripts kept in
+  # prototypes/direct-v8/; the Linux and Darwin rows of those scripts are run
+  # by hand on a V8 upgrade (prototypes/direct-v8/PLATFORMS.md).
+  windows-cli-rows:
+    name: Windows CLI rows (release zfb.exe, plugin rows, console Ctrl-C)
+    runs-on: windows-latest
+    # direct-v8.yml's Windows leg measured 12.5 min for this release build.
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    env:
+      CARGO_TERM_COLOR: never
+      PYTHONDONTWRITEBYTECODE: "1"
+      TARGET: x86_64-pc-windows-msvc
+      ROW_DIR: ${{ github.workspace }}/target/windows-cli-rows
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-node-pnpm
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
+
+      # crates/zfb/build.rs embeds Hono from node_modules/.pnpm at compile time.
+      - run: pnpm install --frozen-lockfile
+
+      - name: Release-recipe zfb.exe
+        id: binary
+        run: |
+          set -o pipefail
+          mkdir -p "$ROW_DIR"
+          cargo build --locked -p zfb --release --target "$TARGET" 2>&1 | tee "$ROW_DIR/release-build.log"
+          echo "path=target/$TARGET/release/zfb.exe" >> "$GITHUB_OUTPUT"
+          echo "sha256=$(sha256sum "target/$TARGET/release/zfb.exe" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      # #4343 regression: a plugin virtual module, where the shadow directory
+      # is a \\?\ verbatim path.
+      - name: Plugin virtual module build
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        run: |
+          python prototypes/direct-v8/check-plugin-virtual-module.py \
+            --binary "${{ steps.binary.outputs.path }}" --output "$ROW_DIR/plugin-virtual-module"
+
+      # #4347 regression: plugin addAlias (#3002) from a node_modules importer.
+      - name: Plugin alias from node_modules
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        run: |
+          python prototypes/direct-v8/check-plugin-alias-node-modules.py \
+            --binary "${{ steps.binary.outputs.path }}" --output "$ROW_DIR/plugin-alias"
+
+      # Build and dev lifecycle; `zfb dev` is stopped with a real console
+      # Ctrl-C through console-ctrl-c.py.
+      - name: CLI lifecycle (console Ctrl-C)
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        run: |
+          python prototypes/direct-v8/check-cli-lifecycle.py --binary "${{ steps.binary.outputs.path }}" \
+            --sha256 "${{ steps.binary.outputs.sha256 }}" --output "$ROW_DIR/lifecycle"
+
+      # Only for the browser row; a failed install leaves it NOT RUN, never passed.
+      - name: Install Chromium for the browser case
+        id: chromium
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        continue-on-error: true
+        run: |
+          pnpm exec playwright install chromium
+          echo "CASE_CHROMIUM=$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
+
+      # Every case runs and is recorded; any failing row turns the step red.
+      - name: CLI interoperability cases
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        run: |
+          extra=()
+          [ -n "${CASE_CHROMIUM:-}" ] && extra+=(--chromium "$CASE_CHROMIUM")
+          python prototypes/direct-v8/check-cli-cases.py --binary "${{ steps.binary.outputs.path }}" \
+            --output "$ROW_DIR/cases" "${extra[@]}"
+
+      - name: Summary
+        if: always()
+        run: |
+          {
+            echo "### Windows CLI rows at \`$(git rev-parse HEAD)\`"
+            for row in plugin-virtual-module plugin-alias lifecycle; do
+              if [ -f "$ROW_DIR/$row/report.json" ]; then
+                python -c 'import json,sys; r=json.load(open(sys.argv[1])); print(f"- {sys.argv[2]}:", "PASS" if r.get("passed") else "FAIL", r.get("error") or "")' \
+                  "$ROW_DIR/$row/report.json" "$row"
+              else
+                echo "- $row: no report"
+              fi
+            done
+            if [ -f "$ROW_DIR/cases/report.json" ]; then
+              python prototypes/direct-v8/check-cli-cases.py --summary "$ROW_DIR/cases/report.json"
+            else
+              echo "- cases: no report"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload row evidence
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-cli-rows
+          path: ${{ env.ROW_DIR }}
+          if-no-files-found: warn
+          retention-days: 14
