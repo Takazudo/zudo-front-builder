@@ -22,8 +22,8 @@ set -euo pipefail
 # Optional env (failure mode):
 #   RUN_URL  — link to the failing run, embedded in the issue/comment body.
 #   LEG      — which leg/job failed (e.g. "ubuntu-latest" or "macos-15").
-#   DETAILS  — optional extra line explaining the failure (e.g. the supervisor
-#              watch's strict findings). Empty or unset keeps the body as is.
+#   DETAILS  — optional extra line explaining the failure. Empty or unset keeps
+#              the body as is.
 #   DRY_RUN=1 — print intended gh mutations instead of executing them. Read-only
 #               lookups (label list, issue list) still run so the dry-run output
 #               reflects real state.
