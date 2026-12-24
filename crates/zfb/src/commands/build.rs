@@ -953,10 +953,10 @@ pub(crate) fn resolve_v8_mode(
                     "config sets `output: \"static\"` but route {route} \
                      exports `prerender = false`{extra}, which requires \
                      a V8-bearing runtime. Either remove `output: \"static\"` \
-                     from zfb.config.ts (defaults to detection-driven `auto`) \
-                     or change the route to `prerender = true`. \
-                     See https://github.com/Takazudo/zudo-front-builder/blob/main/docs/src/content/docs/architecture/build-engine.mdx \
-                     for the gate decision table.",
+                     from zfb.config.* (the default `auto` allows SSR routes) \
+                     or change the route to `prerender = true`. `static` accepts \
+                     only prerendered routes. See \
+                     https://zfb.zudolab.dev/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings/",
                     route = first.route_key,
                     extra = extra,
                 ))
@@ -4694,8 +4694,7 @@ fn audit_unenrolled_first_party_macro_leak(
          expanded), replace the glob with explicit static imports, or move the usage to a \
          server-only (non-\"use client\") module. If more than one package is listed, the \
          leaked macro came from at least one of them — zfb runs no esbuild `--metafile` \
-         on this bundling path, so it can name every candidate but not single one out. \
-         Tracked at https://github.com/Takazudo/zudo-front-builder/issues/2048.",
+         on this bundling path, so it can name every candidate but not single one out.",
         offenders.join(", ")
     ))
 }
@@ -5161,9 +5160,7 @@ pub(crate) fn prepare_default_islands_payload(
                      at hydration: {files}. Follow the remediation above for each file, \
                      use the eager string-literal form where applicable, replace the glob \
                      with explicit static imports, or move the usage to a server-only \
-                     (non-\"use client\") module. Tracked at \
-                     https://github.com/Takazudo/zudo-front-builder/issues/1385 and \
-                     https://github.com/Takazudo/zudo-front-builder/issues/1412."
+                     (non-\"use client\") module."
                 );
                 match islands_glob_policy {
                     IslandsGlobPolicy::HardError => {
@@ -7743,8 +7740,8 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // byte-identical to before this field existed.
     if config.strict_content_bridge && !bundler_out.content_bridge_fallback_pages.is_empty() {
         let mut msg = format!(
-            "{} content-bridge fallback(s) found — the page(s) below render via \
-             <pre data-zfb-content-fallback> because their compiled JSX does not parse:\n",
+            "content entries that cannot be prepared ({}): their compiled JSX does \
+             not parse, so ctx.content.prepare() fails with prepare-failed:\n",
             bundler_out.content_bridge_fallback_pages.len()
         );
         for page in &bundler_out.content_bridge_fallback_pages {
@@ -7752,7 +7749,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         }
         msg.push_str(
             "Fix the offending Markdown/MDX source, or set strictContentBridge: false \
-             (or pass --no-strict-content-bridge) to allow the fallback.",
+             (or pass --no-strict-content-bridge) to only warn.",
         );
         anyhow::bail!(msg.trim_end().to_string());
     }
@@ -13857,8 +13854,8 @@ mod tests {
             "error must name the offending file; got: {message}"
         );
         assert!(
-            message.contains("1385"),
-            "error must link the tracked follow-up issue #1385; got: {message}"
+            !message.contains("/issues/"),
+            "user-facing errors must not point at issues; got: {message}"
         );
     }
 
@@ -18550,8 +18547,7 @@ mod tests {
             message.contains("widgets/a.tsx"),
             "names offender: {message}"
         );
-        assert!(message.contains("1385"), "links #1385: {message}");
-        assert!(message.contains("1412"), "links #1412: {message}");
+        assert!(!message.contains("/issues/"), "no issue links: {message}");
     }
 
     #[test]

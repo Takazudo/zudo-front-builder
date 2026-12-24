@@ -45,6 +45,10 @@ zfb は 3 つのテンプレートを同梱しており、いずれもコンパ�
 - `cloudflare` — `cloudflare.config.ts`、`@takazudo/zfb-adapter-cloudflare` アダプタ、リクエスト時に描画するルートを備えた Cloudflare Worker 用スキャフォールド。`basic-blog` と同様に `zfb new` が `pnpm install` を実行します。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
 - `node-free` — `package.json` を同梱せず、スキャフォールド後の `pnpm install` ステップも完全にスキップします。`PATH` に Node / pnpm がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
 
+### 次のコマンド
+
+`zfb new` は最後に、開発サーバーを起動するコマンドを、自分を起動したパッケージマネージャー（`npm create zfb`、`pnpm create zfb`、`yarn create zfb`、`bun create zfb`）に合わせて表示します。例: `Next: cd my-site && npm run dev`。依存をインストールできなかったとき（pnpm が無い、または `pnpm install` が失敗したとき）は、先にインストールのコマンドが入ります: `Next: cd my-site && npm install && npm run dev`。`node-free` のプロジェクトでは、公開版の CLI を動かすコマンド（例: `npx @takazudo/zfb dev`）を、単体のバイナリから作ったときは `zfb dev` を表示します。引用符が必要なフォルダ名は引用符で囲みます。zfb 10.1.0 までは常に `Next: cd <name> && zfb dev` を表示していたため、`npm create zfb` の後では `zfb` が `PATH` に無く失敗していました。
+
 ### 例
 
 ```sh
@@ -571,7 +575,7 @@ declare const __ORIGIN__: string;
 
 この同一性にはプロジェクトのソースファイルも含まれます。ただし、プロジェクト自身の `.gitignore` に一致するファイル、隠しディレクトリ、ビルドやスクラッチの出力は除外されます。`.zudo-doc/routes-src` など、zfb が使う既知の内部ステージングパスは、隠されていたり gitignore されていたりしても含まれます。リンクされたローカルパッケージ、プラグインのエイリアス、tsconfig の `paths` の対象、仮想モジュール、有効な define のマップも同一性に反映されます。リンクされたパッケージには、そのパッケージ自身の `.gitignore` と、ワークスペースルートまでの上位の `.gitignore` の規則を適用します。パッケージがワークスペース外にある場合は、最も近い Git ルートまでを対象にします。どちらもない場合は、そのパッケージ自身を境界とします。走査では隠しエントリを除外します。`exports`、`main`、`module`、`imports` で宣言されたパッケージのエントリファイルとディレクトリ（たとえば `dist/`）は、gitignore されていても含まれます。宣言されたエントリファイルから相対 import で到達するファイルも含まれます。具体的なエイリアスと tsconfig の対象ファイル、およびそれらから相対 import で到達するファイルは、gitignore されていたり隠されていたりしても含まれます。リンクされたパッケージ内のファイルが gitignore され、宣言されたエントリでも、これらの相対 import で到達するファイルでもなければ、同一性には含まれません。これは対象ファイルを選ぶ規則であり、実際に到達可能なモジュールグラフを厳密に求めるものではありません。プロジェクト内のファイルは、コードが直接 import していても gitignore されていれば同一性には含まれません。そのような生成入力は `.gitignore` の対象から外して Git で管理するか、決定的に再生成してください。
 
-チェックアウト先のパスとスクラッチディレクトリの場所は、同一性にも出力されるバンドルにも影響しません。同じコミット、ロックファイル、ビルドオプションなら、ローカルと CI の `dist/` はバイト単位で一致します。`test-results/` のようなツールの出力は、宣言されたエントリや対象ファイルからの相対 import の外にあり、gitignore されていれば、同一性とバンドルのバイト列を変えません。適用される ignore 規則がなければ、同一性の入力に残ります。`zfb dev` では、gitignore されたファイルへの書き込みでも watcher の tick が起こり得ますが、同一性は変わりません。watcher 側のフィルタリングは [#3926](https://github.com/Takazudo/zudo-front-builder/issues/3926) で扱います。
+チェックアウト先のパスとスクラッチディレクトリの場所は、同一性にも出力されるバンドルにも影響しません。同じコミット、ロックファイル、ビルドオプションなら、ローカルと CI の `dist/` はバイト単位で一致します。`test-results/` のようなツールの出力は、宣言されたエントリや対象ファイルからの相対 import の外にあり、gitignore されていれば、同一性とバンドルのバイト列を変えません。適用される ignore 規則がなければ、同一性の入力に残ります。`zfb dev` では、gitignore されたファイルへの書き込みでも watcher の tick が起こり得ますが、同一性は変わりません。
 
 <Tip>
 

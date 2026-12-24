@@ -6072,7 +6072,7 @@ fn deferred_bundle_failure_message(mode: BootLazyMode, err_chain: &str) -> Strin
 /// case/whitespace insensitivity) → [`BootLazyMode::Cold`].
 /// Unset uses seedless lazy boot; explicit `0`/`false` and unrecognized
 /// values retain the legacy eager behavior.
-fn resolve_boot_lazy(var: Option<&str>) -> BootLazyMode {
+pub(crate) fn resolve_boot_lazy(var: Option<&str>) -> BootLazyMode {
     match var {
         Some(raw) => {
             let t = raw.trim();
