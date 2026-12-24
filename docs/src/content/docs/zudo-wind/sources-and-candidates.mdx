@@ -258,8 +258,6 @@ zudo-wind is not a Tailwind CSS implementation. Its configuration keys, defaults
 
 The extractor also reads `className` attributes, so it can find candidates in source written for another JSX runtime, for example while migrating. That does not make `className` valid in zudo-react, whose JSX uses `class`.
 
-<Details title="Technical reference">
-
 ## The source plan
 
 The source plan determines every input scanned by build and dev. It can include project conventional roots, declared source roots, declared package roots, mirror roots, explicit command-line sources, generated sources, and candidate manifests. Paths are resolved relative to the project, package, preset, or declaring config that supplied them, not the process working directory.
@@ -371,5 +369,3 @@ The source index tracks which owners supplied each candidate. Additions, removal
 - [Utility grammar](./utility-grammar.mdx)
 - [Diagnostics and tools](./diagnostics-and-tools.mdx)
 - [Utility reference](./utilities/index.mdx)
-
-</Details>

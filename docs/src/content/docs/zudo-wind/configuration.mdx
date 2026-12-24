@@ -105,8 +105,6 @@ The `wind` key is zudo-wind's own configuration, not a Tailwind config: it has n
 
 The sample contains compiled zudo-wind CSS with an explicit spacing unit, breakpoint, token, and reset. Its authored card styles supply context; the displayed utility classes come from the compiler.
 
-<Details title="Technical reference">
-
 ## The wind key
 
 The root configuration accepts `wind` in both `zfb.config.ts` and `zfb.config.json`. After the cutover, an absent key has the same behavior as an empty object: generation is enabled with reset `none`, empty token maps, and sources supplied by zfb's source planner.
@@ -255,5 +253,3 @@ A top-level `tailwind` key is a config error. For a Tailwind project, see [Comin
 - [Tokens](./tokens.mdx)
 - [Sources and candidates](./sources-and-candidates.mdx)
 - [Coming from Tailwind](./coming-from-tailwind.mdx)
-
-</Details>
