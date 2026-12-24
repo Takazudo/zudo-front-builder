@@ -54,7 +54,7 @@ set -euo pipefail
 # Darwin evidence only when run on that Darwin architecture (#4231 item 2); a
 # darwin-x64 run on an Apple-silicon Mac under Rosetta is not native.
 # ZFB_SMOKE_ALLOW_ROSETTA=1 admits exactly that one case, for the owner's
-# Rosetta-translated darwin-x64 gate (CLAUDE.md, owner decision 2026-11-08):
+# Rosetta-translated darwin-x64 gate (BUILDING.md, owner decision 2026-11-08):
 # ZFB_SMOKE_PLATFORM=darwin-x64, an x86_64 process, arm64 hardware and
 # `sysctl.proc_translated` = 1. The run is labelled Rosetta-translated, never
 # native. Without it, and for every other platform, the native rule holds.

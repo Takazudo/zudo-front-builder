@@ -92,11 +92,10 @@ Match the same hover/focus pairing in any new component you add under
 - When adding a new token, define it for both scheme `map`s (or as a
   scheme-agnostic ramp value) so light/dark parity is never accidental.
 
-### Server-rendered Preact vs client islands
+### Server-rendered components vs client islands
 
-- All components in this project are Preact `.tsx` — there are no `.astro`
-  files.
-- Default to **server-rendered Preact `.tsx`** (no `client:*` directive) —
-  emits zero JS.
+- Host components are zudo-react `.tsx` (`jsxImportSource: "@takazudo/zfb/zudo-react"`). Keep
+  Preact out of host code, tests and dependencies (`docs/CLAUDE.md`).
+- Default to **server-rendered `.tsx`** (no `client:*` directive): it emits zero JS.
 - Promote to a **client island** only when interactivity is needed
 - Both follow the same utility-class approach

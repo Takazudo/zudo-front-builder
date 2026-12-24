@@ -6,7 +6,7 @@ set -uo pipefail
 # This is the T4 "local heavy lane" from the zudo-test-wisdom strategy: a fast,
 # convenience pass — NOT the authoritative gate. The authoritative gate is CI
 # (.github/workflows/health.yml), which runs the full `cargo test --workspace`.
-# See the "Testing" section of CLAUDE.md.
+# Its steps and switches are the ones listed below.
 #
 # Why the full Rust test suite is NOT here by default: zfb embeds V8 (rusty_v8),
 # whose first compile is 15–30 min. Putting a cold `cargo test --workspace` in a

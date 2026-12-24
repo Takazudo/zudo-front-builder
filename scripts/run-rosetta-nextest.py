@@ -3,6 +3,17 @@
 
 Local qualification only. Run under the heavy guard with an x64 toolchain PATH.
 Metadata schema: nextest-metadata/src/test_list.rs at cargo-nextest-0.9.140.
+
+Requires Apple Silicon with Rosetta, x86_64 Rust and the thin x86_64 cargo-nextest
+0.9.140 on PATH, Python 3.11+, a clean exact source SHA, a fresh evidence folder
+and an exclusive CARGO_TARGET_DIR. nextest 0.9.140 has no --no-build, so the
+saved Cargo/binary metadata keeps Cargo from copying the warmed host to a new
+inode; the PATH nextest is called by absolute path because `cargo nextest` can
+prefer another binary in CARGO_HOME/bin. The host is run once without arguments
+(expected exit 64), and its inode and hash are checked before and after. First
+build/test outputs and JUnit are kept; a missing or wrong test count is refused.
+For a lifecycle or workspace run, pass that filter and an independently counted
+--expected-tests. Records are local evidence, not proof of native Intel timing.
 """
 import argparse
 import base64

@@ -7,31 +7,13 @@ argument-description: "Required: the tag (e.g. v6.1.0). Optional: the source SHA
 # /l-make-mac-release-binary
 
 **Follow [`RELEASING.md`](../../../RELEASING.md) "Phase M: Darwin inputs on the owner's Mac"
-exactly.** This skill is only its Claude Code entry point. The contract (assets, receipt schema,
-admission rules) is [`scripts/darwin-artifact-contract.md`](../../../scripts/darwin-artifact-contract.md).
+exactly.** This skill is only its Claude Code entry point.
 
-## Steps
+1. Require `uname -s` = `Darwin` and `sysctl -n hw.optional.arm64` = `1`; otherwise stop.
+2. The source is the draft's target: `gh release view <tag> --json isDraft,targetCommitish` must
+   show a draft whose `targetCommitish` is a full commit id, and a given SHA must equal it.
+3. Run the Phase M command on that SHA, `--check-only` first if unsure about the binding. On a
+   "DIFFERENT bytes" refusal, stop and report; the owner decides.
+4. Report what Phase M asks for, plus `release-status.mjs --tag <tag>`'s recommendation.
 
-1. Require `uname -s` = `Darwin` and `sysctl -n hw.optional.arm64` = `1`; otherwise stop — a non-Mac
-   host can only consume uploaded inputs.
-2. Resolve the source: `gh release view <tag> --json isDraft,targetCommitish`. The Release must be a
-   **draft** whose `targetCommitish` is a full commit id (a branch name is refused); that is the
-   source SHA, and a given SHA must equal it.
-3. Check out that SHA detached in a clean checkout and run, through the heavy guard when present.
-   Do not create a tag: with no tag ref the script binds to the draft Release.
-
-   ```sh
-   ZFB_X64_NODE=/absolute/path/to/x64/node CARGO_BUILD_JOBS=1 \
-     scripts/build-darwin-local.sh --source <sha> --upload <tag>
-   ```
-
-   Run with `--check-only` first if unsure about the binding. Never pass or emulate `--clobber`;
-   on a "DIFFERENT bytes" refusal, stop and report — the owner decides.
-4. Report the uploaded asset names, each receipt's `host.arch_label` (`native-arm64`,
-   `rosetta-translated` — never call x86_64 "native Intel"), `qualification.status`, every check's
-   first result, the script's final admission line, and
-   `node scripts/release/release-status.mjs --tag <tag>`'s recommendation (its source is
-   `kind: draft-target` before publication).
-
-Do not publish the Release and do not add the provenance-downgrade marker unless the owner
-explicitly does so; publishing continues from `RELEASING.md` A11 in any environment.
+Never publish the Release or add the provenance-downgrade marker.

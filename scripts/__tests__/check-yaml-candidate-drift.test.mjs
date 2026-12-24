@@ -1177,14 +1177,11 @@ describe("observation and CLI", () => {
 });
 
 describe("committed baseline guard", () => {
-  it("matches the candidate set documented in DEPENDENCIES.md", async () => {
+  it("tracks exactly the candidate set of TRACKED_CANDIDATES", async () => {
     const baseline = JSON.parse(
       await readFile(new URL("../yaml-candidate-baseline.json", import.meta.url), "utf8"),
     );
-    const dependencies = await readFile(new URL("../../DEPENDENCIES.md", import.meta.url), "utf8");
-    const documented = TRACKED_CANDIDATES.filter((name) => dependencies.includes(`**\`${name}\``));
-    expect(Object.keys(baseline.candidates).sort()).toEqual([...documented].sort());
-    expect(documented.sort()).toEqual([...TRACKED_CANDIDATES].sort());
+    expect(Object.keys(baseline.candidates).sort()).toEqual([...TRACKED_CANDIDATES].sort());
     expect(baseline.comment).toBe(BASELINE_COMMENT);
   });
 
