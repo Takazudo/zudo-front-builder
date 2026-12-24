@@ -34,7 +34,7 @@
 //!   The SSR allowlist and this browser registry must derive from the same
 //!   validated marker set.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -800,20 +800,37 @@ pub fn build_production_islands_asset(
 /// chunk is live when its flat, self-hashed filename appears in the entry, a
 /// worker, or another live chunk. A textual match can only keep a chunk too
 /// many, never drop one that is imported.
+///
+/// Each piece of code is scanned once for the `islands-chunk-` prefix, and the
+/// name found there is looked up, so the cost is linear in the shipped bytes
+/// rather than bytes times chunks. A chunk whose name does not have that shape
+/// cannot be found this way and is always kept.
 fn retain_reachable_chunks(
     entry: &[u8],
     workers: &[BundleChunk],
     chunks: Vec<BundleChunk>,
 ) -> Vec<BundleChunk> {
     let mut live = vec![false; chunks.len()];
+    let mut by_name: HashMap<&[u8], usize> = HashMap::new();
     let mut queue: Vec<&[u8]> = std::iter::once(entry)
         .chain(workers.iter().map(|worker| worker.bytes.as_slice()))
         .collect();
+    for (index, chunk) in chunks.iter().enumerate() {
+        let name = chunk.filename.as_bytes();
+        if chunk_name_is_scannable(name) {
+            by_name.insert(name, index);
+        } else {
+            live[index] = true;
+            queue.push(chunk.bytes.as_slice());
+        }
+    }
     while let Some(code) = queue.pop() {
-        for (index, chunk) in chunks.iter().enumerate() {
-            if !live[index] && contains_bytes(code, chunk.filename.as_bytes()) {
-                live[index] = true;
-                queue.push(chunk.bytes.as_slice());
+        for name in referenced_chunk_names(code) {
+            if let Some(&index) = by_name.get(name) {
+                if !live[index] {
+                    live[index] = true;
+                    queue.push(chunks[index].bytes.as_slice());
+                }
             }
         }
     }
@@ -824,12 +841,45 @@ fn retain_reachable_chunks(
         .collect()
 }
 
-fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
-    !needle.is_empty()
-        && haystack.len() >= needle.len()
-        && haystack
-            .windows(needle.len())
-            .any(|window| window == needle)
+const CHUNK_NAME_PREFIX: &[u8] = b"islands-chunk-";
+
+fn is_chunk_name_byte(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.' | b'$')
+}
+
+fn chunk_name_is_scannable(name: &[u8]) -> bool {
+    name.starts_with(CHUNK_NAME_PREFIX)
+        && name.ends_with(b".js")
+        && name.iter().copied().all(is_chunk_name_byte)
+}
+
+/// Every candidate chunk filename in `code`: for each `islands-chunk-` match,
+/// each prefix of the following name run that ends in `.js` (so a reference
+/// followed by `.map` or another name byte is still found).
+fn referenced_chunk_names(code: &[u8]) -> impl Iterator<Item = &[u8]> + '_ {
+    let mut position = 0;
+    let mut pending: Vec<&[u8]> = Vec::new();
+    std::iter::from_fn(move || loop {
+        if let Some(name) = pending.pop() {
+            return Some(name);
+        }
+        let start = position
+            + code
+                .get(position..)?
+                .windows(CHUNK_NAME_PREFIX.len())
+                .position(|window| window == CHUNK_NAME_PREFIX)?;
+        let mut end = start + CHUNK_NAME_PREFIX.len();
+        while end < code.len() && is_chunk_name_byte(code[end]) {
+            end += 1;
+        }
+        position = start + CHUNK_NAME_PREFIX.len();
+        let run = &code[start..end];
+        pending.extend(
+            (CHUNK_NAME_PREFIX.len() + 3..=run.len())
+                .filter(|&len| run[..len].ends_with(b".js"))
+                .map(|len| &run[..len]),
+        );
+    })
 }
 
 #[cfg(test)]
@@ -1194,6 +1244,40 @@ mod tests {
         let chunks = vec![chunk("islands-chunk-WORKER.js", "")];
         let kept = retain_reachable_chunks(b"", &workers, chunks);
         assert_eq!(names(&kept), vec!["islands-chunk-WORKER.js"]);
+    }
+
+    #[test]
+    fn retain_reachable_chunks_keeps_chunks_it_cannot_scan_for() {
+        // A name outside the `islands-chunk-*.js` shape is never dropped.
+        let chunks = vec![
+            chunk("other-AAAA.js", ""),
+            chunk("islands-chunk-ODD$NAME.mjs", ""),
+        ];
+        let kept = retain_reachable_chunks(b"", &[], chunks.clone());
+        assert_eq!(kept, chunks);
+    }
+
+    #[test]
+    fn retain_reachable_chunks_finds_names_followed_by_name_bytes() {
+        let chunks = vec![
+            chunk("islands-chunk-MAPPED.js", ""),
+            chunk("islands-chunk-QUERY1.js", ""),
+            chunk("islands-chunk-TWICE1.js", ""),
+        ];
+        let entry = br#"//# sourceMappingURL=islands-chunk-MAPPED.js.map
+import("./islands-chunk-QUERY1.js?v=1");islands-chunk-islands-chunk-TWICE1.js"#;
+        let kept = retain_reachable_chunks(entry, &[], chunks.clone());
+        assert_eq!(kept, chunks);
+    }
+
+    #[test]
+    fn retain_reachable_chunks_ignores_a_longer_name_that_contains_a_dead_one() {
+        let chunks = vec![
+            chunk("islands-chunk-AB.js", ""),
+            chunk("islands-chunk-XAB.js", ""),
+        ];
+        let kept = retain_reachable_chunks(br#"import("./islands-chunk-XAB.js")"#, &[], chunks);
+        assert_eq!(names(&kept), vec!["islands-chunk-XAB.js"]);
     }
 
     #[test]
