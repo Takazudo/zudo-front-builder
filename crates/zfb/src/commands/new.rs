@@ -164,30 +164,141 @@ pub async fn run(args: &NewArgs) -> anyhow::Result<()> {
             cleanup(dest);
             return Err(e);
         }
+    }
 
+    let launcher =
+        PackageManager::from_user_agent(std::env::var("npm_config_user_agent").ok().as_deref());
+    let install_ok = if skip_npm {
+        true
+    } else {
         match try_pnpm_install(dest).await {
-            PnpmOutcome::Ran => {}
+            PnpmOutcome::Ran => true,
             PnpmOutcome::Missing => {
-                output::warn(
-                    "pnpm not found on PATH \u{2014} skipping install. Run pnpm install manually before zfb dev.",
-                );
+                output::warn("pnpm not found on PATH \u{2014} skipping dependency install.");
+                false
             }
             PnpmOutcome::Failed(msg) => {
-                output::warn(format!(
-                    "pnpm install failed: {msg}. Run pnpm install manually before zfb dev."
-                ));
+                output::warn(format!("pnpm install failed: {msg}."));
+                false
             }
         }
-    }
+    };
 
     // `output::success` already prefixes a green checkmark; do not include
     // one in the message body or the user sees `✓ ✓ Created ...`.
     output::success(format!(
-        "Created {} (template: {}). Next: cd {} && zfb dev",
-        args.name, args.template, args.name
+        "Created {} (template: {}). Next: {}",
+        args.name,
+        args.template,
+        next_steps(&args.name, launcher, skip_npm, install_ok, cfg!(windows)),
     ));
 
     Ok(())
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PackageManager {
+    Npm,
+    Pnpm,
+    YarnClassic,
+    YarnBerry,
+    Bun,
+}
+
+impl PackageManager {
+    /// npm, pnpm, yarn and bun all export `npm_config_user_agent` (for example
+    /// `pnpm/10.0.0 npm/? node/v24.0.0 linux x64`) to the processes they start,
+    /// which is how `npm create zfb` and friends reach this binary.
+    fn from_user_agent(agent: Option<&str>) -> Option<Self> {
+        let first = agent?.split_whitespace().next()?;
+        let (name, version) = first.split_once('/').unwrap_or((first, ""));
+        match name {
+            "npm" => Some(Self::Npm),
+            "pnpm" => Some(Self::Pnpm),
+            "bun" => Some(Self::Bun),
+            "yarn" if version.starts_with("0.") || version.starts_with("1.") => {
+                Some(Self::YarnClassic)
+            }
+            "yarn" => Some(Self::YarnBerry),
+            _ => None,
+        }
+    }
+
+    fn install(self) -> &'static str {
+        match self {
+            Self::Npm => "npm install",
+            Self::Pnpm => "pnpm install",
+            Self::YarnClassic | Self::YarnBerry => "yarn install",
+            Self::Bun => "bun install",
+        }
+    }
+
+    fn run_dev(self) -> &'static str {
+        match self {
+            Self::Npm => "npm run dev",
+            Self::Pnpm => "pnpm dev",
+            Self::YarnClassic | Self::YarnBerry => "yarn dev",
+            Self::Bun => "bun run dev",
+        }
+    }
+
+    /// Runs the published CLI without a `package.json` (node-free template).
+    /// Yarn 1 has no `dlx`, and every Node install ships `npx`.
+    fn exec_zfb_dev(self) -> &'static str {
+        match self {
+            Self::Npm | Self::YarnClassic => "npx @takazudo/zfb dev",
+            Self::Pnpm => "pnpm dlx @takazudo/zfb dev",
+            Self::YarnBerry => "yarn dlx @takazudo/zfb dev",
+            Self::Bun => "bunx @takazudo/zfb dev",
+        }
+    }
+}
+
+/// The commands printed after `Next:`. `launcher` is the package manager
+/// that started zfb (`npm create zfb`, `pnpm create zfb`, ...), if any.
+fn next_steps(
+    dir: &str,
+    launcher: Option<PackageManager>,
+    node_free: bool,
+    installed: bool,
+    windows: bool,
+) -> String {
+    let mut steps = vec![format!("cd {}", shell_quote(dir, windows))];
+    if node_free {
+        steps.push(
+            launcher
+                .map_or("zfb dev", PackageManager::exec_zfb_dev)
+                .to_string(),
+        );
+    } else {
+        // Dependencies are installed with pnpm. Yarn 2+ refuses to run a
+        // script in a project missing from yarn.lock, so after that install
+        // it gets pnpm's command too. Without a launcher, a failed install
+        // falls back to npm, the one package manager every Node install has.
+        let pm = match launcher {
+            Some(PackageManager::YarnBerry) | None if installed => PackageManager::Pnpm,
+            Some(pm) => pm,
+            None => PackageManager::Npm,
+        };
+        if !installed {
+            steps.push(pm.install().to_string());
+        }
+        steps.push(pm.run_dev().to_string());
+    }
+    steps.join(" && ")
+}
+
+fn shell_quote(word: &str, windows: bool) -> String {
+    let plain = word.chars().all(|c| {
+        c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@' | '+' | ',' | '=' | ':')
+    });
+    if plain && !word.is_empty() {
+        word.to_string()
+    } else if windows {
+        format!("\"{word}\"")
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
+    }
 }
 
 /// Reject project names that would escape the current working directory or
@@ -977,6 +1088,134 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn package_manager_is_read_from_the_user_agent() {
+        let pm = PackageManager::from_user_agent;
+        assert_eq!(
+            pm(Some("npm/11.6.0 node/v24.11.0 linux x64 workspaces/false")),
+            Some(PackageManager::Npm)
+        );
+        assert_eq!(
+            pm(Some("pnpm/10.20.0 npm/? node/v24.11.0 linux x64")),
+            Some(PackageManager::Pnpm)
+        );
+        assert_eq!(
+            pm(Some("yarn/1.22.22 npm/? node/v24.11.0 linux x64")),
+            Some(PackageManager::YarnClassic)
+        );
+        assert_eq!(
+            pm(Some("yarn/4.10.3 npm/? node/v24.11.0 linux x64")),
+            Some(PackageManager::YarnBerry)
+        );
+        assert_eq!(
+            pm(Some("bun/1.3.1 npm/? node/v24.3.0 linux x64")),
+            Some(PackageManager::Bun)
+        );
+        assert_eq!(pm(Some("deno/2.5.0")), None);
+        assert_eq!(pm(Some("")), None);
+        assert_eq!(pm(None), None);
+    }
+
+    #[test]
+    fn next_steps_use_the_launching_package_manager() {
+        use PackageManager::*;
+        let cases = [
+            (
+                Npm,
+                "cd my-site && npm run dev",
+                "cd my-site && npm install && npm run dev",
+            ),
+            (
+                Pnpm,
+                "cd my-site && pnpm dev",
+                "cd my-site && pnpm install && pnpm dev",
+            ),
+            (
+                YarnClassic,
+                "cd my-site && yarn dev",
+                "cd my-site && yarn install && yarn dev",
+            ),
+            (
+                YarnBerry,
+                "cd my-site && pnpm dev",
+                "cd my-site && yarn install && yarn dev",
+            ),
+            (
+                Bun,
+                "cd my-site && bun run dev",
+                "cd my-site && bun install && bun run dev",
+            ),
+        ];
+        for (pm, installed, not_installed) in cases {
+            assert_eq!(
+                next_steps("my-site", Some(pm), false, true, false),
+                installed
+            );
+            assert_eq!(
+                next_steps("my-site", Some(pm), false, false, false),
+                not_installed
+            );
+        }
+    }
+
+    #[test]
+    fn next_steps_without_a_launcher() {
+        assert_eq!(
+            next_steps("s", None, false, true, false),
+            "cd s && pnpm dev"
+        );
+        assert_eq!(
+            next_steps("s", None, false, false, false),
+            "cd s && npm install && npm run dev"
+        );
+        assert_eq!(next_steps("s", None, true, true, false), "cd s && zfb dev");
+    }
+
+    #[test]
+    fn next_steps_for_node_free_run_the_published_cli() {
+        use PackageManager::*;
+        assert_eq!(
+            next_steps("s", Some(Npm), true, true, false),
+            "cd s && npx @takazudo/zfb dev"
+        );
+        assert_eq!(
+            next_steps("s", Some(YarnClassic), true, true, false),
+            "cd s && npx @takazudo/zfb dev"
+        );
+        assert_eq!(
+            next_steps("s", Some(Pnpm), true, true, false),
+            "cd s && pnpm dlx @takazudo/zfb dev"
+        );
+        assert_eq!(
+            next_steps("s", Some(YarnBerry), true, true, false),
+            "cd s && yarn dlx @takazudo/zfb dev"
+        );
+        assert_eq!(
+            next_steps("s", Some(Bun), true, true, false),
+            "cd s && bunx @takazudo/zfb dev"
+        );
+    }
+
+    #[test]
+    fn next_steps_quote_folder_names_that_need_it() {
+        assert_eq!(
+            next_steps("my site", None, true, true, false),
+            "cd 'my site' && zfb dev"
+        );
+        assert_eq!(
+            next_steps("it's", None, true, true, false),
+            "cd 'it'\\''s' && zfb dev"
+        );
+        assert_eq!(
+            next_steps("my site", None, true, true, true),
+            "cd \"my site\" && zfb dev"
+        );
+        assert_eq!(
+            next_steps("my-site_1.0", None, true, true, false),
+            "cd my-site_1.0 && zfb dev"
+        );
     }
 
     #[test]

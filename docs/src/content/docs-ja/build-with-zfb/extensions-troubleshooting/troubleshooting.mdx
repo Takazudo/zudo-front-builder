@@ -118,7 +118,7 @@ error: could not resolve the latest prerelease tag from GitHub API (no prereleas
       Use a glibc-based Linux image (e.g. Debian/Ubuntu) instead of Alpine.
 ```
 
-**原因:** zfb は glibc にリンクされたプリビルドのプラットフォームバイナリしか配布しておらず、`@takazudo/zfb-linux-*-musl` パッケージは存在しません。npm ラッパー（`packages/zfb/bin/detect-musl.mjs`）は musl ランタイム（Alpine の `/lib/ld-musl-*` 動的ローダー、あるいは Node 自身のランタイムレポートに glibc バージョンが存在しないこと）を検出し、glibc バイナリを不透明な動的ローダーエラーでクラッシュさせる代わりに、この親切なメッセージで失敗します。スタンドアロンの curl/PowerShell インストーラはこの方法で musl を検出できず（OS/CPU しかチェックしません）、glibc バイナリをダウンロードしてしまい、それが実行時にそのまま失敗します。
+**原因:** zfb は glibc にリンクされたプリビルドのプラットフォームバイナリしか配布しておらず、`@takazudo/zfb-linux-*-musl` パッケージは存在しません。npm ラッパー（`packages/zfb/bin/detect-musl.mjs`）は musl ランタイム（Alpine の `/lib/ld-musl-*` 動的ローダー、あるいは Node 自身のランタイムレポートに glibc バージョンが存在しないこと）を検出し、glibc バイナリを不透明な動的ローダーエラーでクラッシュさせる代わりに、この親切なメッセージで失敗します。curl のインストーラ（`install.sh`）も同じ規則で判定し、何もダウンロードせずに `error: musl/Alpine is not supported yet — zfb has no musl build.` で止まります。
 
 **対処:** Alpine の代わりに glibc ベースの Linux ベースイメージ（Debian、Ubuntu）を使ってください。Dockerfile でも、CI ランナーでも、任意のコンテナイメージでも同様です。今日、musl 上でネイティブに zfb を動かす回避策はありません。サポートされるプラットフォームのマトリクスは [インストール](../../getting-started/installation.mdx#サポートされているプラットフォーム) と [Node なしでインストール](../../getting-started/installation.mdx#スタンドアロンの対応プラットフォーム) を参照してください。
 
@@ -253,8 +253,7 @@ raw-mirrored glob target/subtree files would ship to the browser unexpanded and
 throw at hydration: <file> — ... Follow the remediation above for each file,
 use the eager string-literal form where applicable, replace the glob with
 explicit static imports, or move the usage to a server-only (non-"use client")
-module. Tracked at https://github.com/Takazudo/zudo-front-builder/issues/1385
-and https://github.com/Takazudo/zudo-front-builder/issues/1412.
+module.
 ```
 
 **原因:** `import.meta.glob` は Vite 専用のビルド時マクロです。そのため zfb は、Island のバンドラーがファイルを目にする前に、サポートされる唯一の形式を自分で展開します。サポートされるのは、glob 呼び出しが Island から到達可能なモジュール内にあり、そのモジュールが展開済みの実体あるシャドウコピーファイルとして書き出される場合の `import.meta.glob("<string-literal>", { eager: true })` だけです。パターンはインポート元ファイル自身のディレクトリ配下に解決される必要があります。それ以外のすべて — デフォルトの lazy 形式、`{ eager: false }`、リテラルでないパターン、`import`/`query`/`as` オプション、`../` でディレクトリを抜け出すパターン — は拒否されます。JS 風のファイルが raw-mirrored な glob ターゲット、またはサブツリー内の companion ファイルとしてだけ到達していて、その中に glob がある場合も拒否されます。そうしなければ、そのファイルは未展開のままブラウザへ配信され、hydration 中に例外を投げるためです。
@@ -321,7 +320,7 @@ island の worker は `/assets/worker-*.js`、クライアントスクリプト�
 
 **原因:** zfb は、バンドラーを実行する前にプロジェクトルートを一時ディレクトリへシャドウコピーしてビルドします。プロジェクトルートより上へ歩く相対インポート（例: `../../../../packages/ui/src/button.tsx`）は、そのシャドウコピーの外に解決されるため見つかりません。これは診断専用であり、解決可能なバグではありません。根本的な脱出は依然としてサポートされません。zfb は、意味のない一時ディレクトリのパスを漏らす代わりに、*報告される* エラーが実際の（シャドウでない）パスを示し、回避策を説明するようにするだけです。
 
-**対処:** ルート外のターゲットを相対インポートではなくパッケージインポートとして公開してください。ターゲットパッケージの `package.json` にワイルドカードの `exports` エントリ（例: `"./src/*": "./src/*"`）を追加し、パッケージ指定子でインポートします（例: `@scope/pkg/src/button.tsx`）。`node_modules`（`file:`/ワークスペースリンクされたパッケージを含む）はシャドウコピーに含まれるため、パッケージ指定子のインポートは通常どおり解決されます。詳細は [`defineConfig`: プロジェクトルート外のパスを監視する](../../api/define-config.mdx#プロジェクトルート外のパスを監視する) を参照してください。追跡は [issue #1385](https://github.com/Takazudo/zudo-front-builder/issues/1385) で行われています。
+**対処:** ルート外のターゲットを相対インポートではなくパッケージインポートとして公開してください。ターゲットパッケージの `package.json` にワイルドカードの `exports` エントリ（例: `"./src/*": "./src/*"`）を追加し、パッケージ指定子でインポートします（例: `@scope/pkg/src/button.tsx`）。`node_modules`（`file:`/ワークスペースリンクされたパッケージを含む）はシャドウコピーに含まれるため、パッケージ指定子のインポートは通常どおり解決されます。詳細は [`defineConfig`: プロジェクトルート外のパスを監視する](../../api/define-config.mdx#プロジェクトルート外のパスを監視する) を参照してください。
 
 ## 組み込みの `zfb-server` が `.ts` 設定にはコンパイラワーカーが必要だと報告する
 

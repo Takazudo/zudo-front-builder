@@ -1,3 +1,7 @@
+// Closed stdout/stderr pipes must not panic (R16).
+#[cfg_attr(not(test), macro_use(eprintln))]
+extern crate zfb_types;
+
 use clap::Parser;
 
 use zfb::cli::{Cli, Command};

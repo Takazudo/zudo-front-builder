@@ -106,6 +106,7 @@ export default async function Echo(
 `application/x-www-form-urlencoded` の場合は、`request.text()` で本文を一度だけ読み、`URLSearchParams` に渡します。
 `name=Alice+Bob&x=1&x=2` を送ると、名前は `Alice Bob` に変換され、2 つの `x` は送信順に返ります。
 この方法では `multipart/form-data` やアップロードしたファイルを解析できません。
+組み込み runtime で使える Web API と使えない Web API は、[組み込みホストの Web API](../../architecture/js-runtime.mdx#組み込みホストの-web-api) にまとめてあります。
 
 ### `zfb dev` で試す
 
@@ -388,6 +389,14 @@ export default defineConfig({
 `pnpm exec cf migrate` でルートやバインディングを変換し、Worker のエントリを ZFB が生成する `dist/_worker.js` に向けます。旧 `wrangler.toml`、`wrangler.jsonc`、`wrangler.json` や生成された `wrangler.config.ts` は削除します。不要になった Wrangler のスクリプトと依存も取り除き、mode ごとのバインディングとドメインを確認してください。
 
 `zfb build` の出力をアダプターで `.cloudflare/output/v1` にパッケージ化します。Worker の非公開モジュールは `workers/default/bundle/`、公開ファイルは `workers/default/assets/` に入ります。CI のジョブ間では v1 ディレクトリ全体を渡します。
+
+### 中断したビルドとパッケージ化のロック
+
+`zfb build` やアダプターが Cloudflare の出力を書く間は、`.cloudflare/output/.zfb-packaging` にロックを置き、持ち主のプロセスを記録します。Ctrl+C で止めたり強制終了したりしたビルドの後は、そのプロセスがもう無いことを確かめたうえで、次のビルドがロックを引き継ぎます。止まった実行が残したステージ用のディレクトリ（`.cloudflare/output` の下の `.zfb-stage-*` と、出力先の隣の `.zfb-cloudflare-stage-*`）も消します。`.zfb-cloudflare-stage-*` はそれぞれ自分のプロセスを記録しており、そのプロセスがもう無いときだけ消します。同じ親ディレクトリを使う別のプロジェクトが動いていれば、そのステージは残ります。止まった実行が前の出力をすでに退避していたときは、ステージを消す前に出力先へ戻すので、次のビルドが失敗しても前の出力は残ります。消せないステージは警告を出し、ビルドは止めません。zfb 10.1.0 が出力先の隣に残したステージには持ち主の記録が無いので、そのまま残します。ビルドが動いていないときに手で消してください。
+
+別のビルドが動いている間に 2 本目を始めると、ロックのパスと持ち主のプロセスを示して止まります。放置されたと確かめられないロックは引き継ぎません。持ち主が別のマシンやコンテナにいる、確かめられない、または zfb 10.1.0 以前が書いたロックのときは、ビルドもパッケージ化も動いていなければ消してよいディレクトリを示して止まります。
+
+zfb 10.1.0 では中断したビルドのロックが残り、手で消すまで以降のビルドがすべて `acquiring Cloudflare build/package lock: File exists (os error 17)` で失敗しました。
 
 ### スタイル付き 404 と、ルート自身が返す 404
 

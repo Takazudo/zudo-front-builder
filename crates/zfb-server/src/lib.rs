@@ -41,6 +41,10 @@
 //! a different runtime (Cloudflare Workers, an edge CDN, …) and must
 //! not pull in `zfb-server`.
 
+// Closed stdout/stderr pipes must not panic (R16).
+#[cfg_attr(not(test), macro_use(eprintln))]
+extern crate zfb_types;
+
 pub mod assets_containment;
 pub mod dev_404_diagnostics;
 pub mod embed;

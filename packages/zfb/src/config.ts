@@ -727,9 +727,8 @@ export type ZfbConfig = {
    * The V8-off branch does NOT skip V8 host startup on the shipping
    * `zfb` binary — SSG still needs V8 to render pages. The flag exists
    * as infrastructure for the future shipping path (Tauri sidecar /
-   * standalone SSR server). See the
-   * [Build engine docs](https://github.com/Takazudo/zudo-front-builder/blob/main/docs/src/content/docs/architecture/build-engine.mdx)
-   * for the gate decision table.
+   * standalone SSR server). See
+   * [SSR and Cloudflare bindings](https://zfb.zudolab.dev/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings/).
    *
    * Mirrors `Config::output` in crates/zfb/src/config.rs.
    */

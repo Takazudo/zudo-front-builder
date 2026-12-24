@@ -74,13 +74,13 @@ use crate::process_supervisor::{supervise, ExitKind, SuperviseOptions, Supervise
 /// Built-in default port for `zfb preview` when neither the CLI nor the
 /// project config supplies one. 4321 keeps `dev` (3000) and `preview`
 /// running side-by-side, and matches what npm-side scaffolds expect.
-const DEFAULT_PREVIEW_PORT: u16 = 4321;
+pub(crate) const DEFAULT_PREVIEW_PORT: u16 = 4321;
 
 /// Built-in default host for `zfb preview` when neither the CLI nor the
 /// project config supplies one. Mirrors `dev`'s `localhost` default; pass
 /// `--host 0.0.0.0` (or set `host` in `zfb.config.json`) to expose the built
 /// site to other devices on the LAN.
-const DEFAULT_PREVIEW_HOST: &str = "localhost";
+pub(crate) const DEFAULT_PREVIEW_HOST: &str = "localhost";
 
 /// Adapter package name handled in adapter mode. Only one adapter
 /// exists today; if a project configures something else, we error out
