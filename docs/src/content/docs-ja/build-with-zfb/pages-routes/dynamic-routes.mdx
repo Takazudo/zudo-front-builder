@@ -215,14 +215,14 @@ export default function DocsPage({ prepared }) {
   リクエスト時のルート専用）が新しいリビジョンをコミットすると、次のリクエストで
   リビルドなしに `paths()` が再評価されます。
 - 同じテンプレートに解決される 2 つのルートは、ビルド時に
-  `RouterError::AmbiguousRoute` を発生させます。また、2 つのルートが
+  `ambiguous route "…": produced by both … and …` のエラーを発生させます。また、2 つのルートが
   パラメータ名だけ異なり、同じ URL にマッチする場合（たとえば
-  `docs/[a].tsx` と `docs/[b].tsx`）には `RouterError::AmbiguousShape` を、
+  `docs/[a].tsx` と `docs/[b].tsx`）には `ambiguous route shape "…": … and … differ only in parameter names` のエラーを、
   オプショナルキャッチオールが同じ位置で別のルートと重なる場合には
-  `RouterError::OptionalCatchallConflict` を発生させます。ルーターが黙って
+  `conflicting routes … and …` のエラーを発生させます。ルーターが黙って
   勝者を選ぶことは決してありません。
 - 先頭のルートセグメントが `__paths__` で、さらに後続セグメントがあると、
-  スキャン時に `RouterError::ReservedRoutePrefix` が発生します。zfb は
+  スキャン時に ``reserved route "…" in …: the `/__paths__/` prefix is reserved`` のエラーが発生します。zfb は
   `paths()` export を評価する内部エンドポイント `/__paths__/<route-key>` を
   すべてのユーザーページより先に登録するため、このプレフィックス配下の
   ページでは GET / HEAD リクエストを配信できません。ちょうど `/__paths__`

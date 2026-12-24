@@ -198,6 +198,8 @@ public/assets/x.png  →  /pj/site/assets/x.png   （dev と prod）
 
 dev サーバーの `serve_page` フォールバックも、ビルド時の `copy_public_dir` も、このプレフィックスを尊重します。ルートからの絶対 URL（`/logo.svg`）を書けば、zfb のリンクリライターが `zfb build` と `zfb dev` の両方でプレフィックスを付けます。書き換えの対象は、`<a>`・`<area>`・`<link>`（アイコン、canonical や alternate のリンク）の `href`、`<form>` の `action`、あらゆる要素の `src`（`<img>`、`<script>`、`<source>`、`<video>`、`<iframe>`、Markdown の画像）、`srcset` 内のすべての URL、`<video>` の `poster`、`<object>` の `data` です。外部 URL、プロトコル相対 URL、相対 URL、すでにプレフィックスが付いた URL はそのまま残り、`data-no-base` 属性を付けた要素は対象外になります。CSS 内、インラインスクリプト内、その他の属性にある URL は書き換えません。
 
+ビルドの出力で移動するのは `public/` のファイルだけです。ページと `assets/` は `dist/` の直下に残り、`public/logo.svg` は `dist/pj/site/logo.svg` に置かれます。GitHub Pages のプロジェクトサイトのように、ホストが `dist/` フォルダ全体をプレフィックスの位置で配信する場合は `copyPublicWithBase: false` にします。[サブパスで公開する](../deployment/index.mdx#サブパスで公開する)を参照してください。
+
 ## `_redirects` — リダイレクト／リライトルール
 
 `public/_redirects` ファイルを置くと、[Cloudflare Workers Static Assets の `_redirects` フォーマット](https://developers.cloudflare.com/workers/static-assets/redirects/)（文書化されたサブセット — サポート範囲は以下を参照）に従ってリダイレクト／リライトルールを宣言できます。1 行に 1 ルールです。
@@ -242,7 +244,7 @@ export default defineConfig({
 
 ### デプロイ再配置パイプライン向けのフラットコピー
 
-デプロイパイプラインが `dist/` ツリー全体を base のサブパス配下に再配置する場合 — 例えば `cp -a dist/. deploy-root/pj/site/` を実行するようなワークフロー — public アセットを `dist/<base>/...` の下に置いてしまうと、二重にネストしたパス（`deploy-root/pj/site/pj/site/img/logo.svg`）ができてしまいます。`copyPublicWithBase: false` を設定すると、public アセットは代わりに `dist/` のルートへフラットにコピーされます。
+ページと `assets/` はいつも `dist/` の直下に書き出されます。GitHub Pages のプロジェクトサイトや、`cp -a dist/. deploy-root/pj/site/` を実行するワークフローのように、`dist/` ツリー全体を base のサブパスで配信する場合、既定の設定では public アセットが `dist/<base>/...` の下に置かれ、二重にネストしたパス（`deploy-root/pj/site/pj/site/img/logo.svg`）になって 404 になります。`copyPublicWithBase: false` を設定すると、public アセットも `dist/` のルートへフラットにコピーされ、出力が 1 つのツリーになります。
 
 ```ts
 import { defineConfig } from "zfb/config";

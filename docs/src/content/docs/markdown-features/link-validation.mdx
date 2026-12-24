@@ -116,7 +116,7 @@ zfb has a second, entirely separate broken-link mechanism: [`resolveMarkdownLink
 |---|---|---|
 | Config path | `markdown.features.linkValidation` | `resolveMarkdownLinks` |
 | Severity knob | `failOnBroken`, plus `strictBrokenLinks` / `--strict-broken` | `onBrokenLinks: "warn" \| "error" \| "ignore"` |
-| Diagnostic wording | `broken link: …` | `broken markdown link in {file}: … could not be resolved…` |
+| Diagnostic wording | `broken link: …` | `broken markdown link: {url} could not be resolved to a known doc URL` |
 
 `strictBrokenLinks` and `--strict-broken` have no effect on `onBrokenLinks`. To make unresolvable markdown links fail the build too, set `onBrokenLinks: "error"` alongside them.
 

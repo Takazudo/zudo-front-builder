@@ -45,7 +45,7 @@ flowchart TD
 - **フロントマターとコンテンツコレクション** — 名前付きディレクトリに置いた Markdown・MDX・TSX エントリは、ページから `ctx.content` で読み取れます。`list`/`get` はメタデータを返し、`prepare` がドキュメントを 1 つレンダリング可能にします。任意のスキーマは `zfb check` が検証し、すべてのビルドで自動検証するわけではありません。
 - **動的ルート** — `pages/blog/[slug].tsx` は `paths()` 関数をエクスポートします。zfb はビルド時にこれを評価し、ルートを slug ごとに 1 つの HTML ファイルへ展開します。
 - **MDX コンポーネント** — TSX コンポーネントをルートの `mdx-components.tsx` または呼び出しごとの `components` マップに登録し、`.mdx` でその JSX 名を使います。現在のエミッターは元の MDX ESM import を削除するため、ソースコンポーネントの binding は作られません。[MDX コンポーネント](../build-with-zfb/components-interactivity/mdx-components.mdx)を参照してください。
-- **HTML 以外のページ** — ページファイルは `contentType` をエクスポートすることで、HTML の代わりに JSON・XML・RSS など任意のテキスト形式を生成できます。
+- **HTML 以外のページ** — `feed.xml.tsx` や `data.json.tsx` のように、ページファイルの名前に出力拡張子を入れると、HTML の代わりに XML・JSON・RSS など任意のテキスト形式を生成できます。[HTML 以外のページ](../build-with-zfb/pages-routes/non-html-pages.mdx)を参照してください。
 - **コンテンツビュー** — `paths(ctx)`、`getStaticProps(ctx)`、ページコンポーネントは `ctx.content`（リクエストごとに 1 つのイミュータブルなビュー）を受け取ります。そこでクエリしてデータを props として渡し、MDX のコンポーネントは対応するマップから渡してください。元の MDX ESM import には依存しないでください。
 - **単一バイナリのエンジン** — エンジンは 1 つのネイティブバイナリです。Node なしでスタンドアロンにインストールすることも、同じバイナリをプラットフォーム別パッケージで届ける `@takazudo/zfb` からインストールすることもできます。監査すべきプラグインレジストリはありません。
 

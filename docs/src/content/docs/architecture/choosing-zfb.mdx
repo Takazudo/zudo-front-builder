@@ -10,9 +10,8 @@ category: Concepts
 Whether zfb is the right tool for your project — including an honest
 look at what it is not good at. Cross-linked to
 [Three ways to run zfb](./three-ways-to-run-zfb.mdx), the
-[architecture overview](../architecture/build-engine.mdx), the
-[getting-started guide](../getting-started/index.mdx), and the scaling note in the
-[README](https://github.com/Takazudo/zudo-front-builder#limits).
+[architecture overview](../architecture/build-engine.mdx), and the
+[getting-started guide](../getting-started/index.mdx).
 
 </Info>
 
@@ -191,7 +190,7 @@ To inspect the actual snapshot footprint of your build:
 ZFB_DEBUG_SNAPSHOT=1 pnpm exec zfb build
 ```
 
-This prints a single line to stderr:
+This prints a line like the following to stderr, once for each pass that loads the snapshot, so a build usually shows it twice:
 
 ```
 content snapshot: 187 entries / 412 KB
@@ -200,8 +199,7 @@ content snapshot: 187 entries / 412 KB
 `KB` here is the byte size of the deterministic JSON serialization —
 a reliable proxy for V8 heap cost. Watch this number as your content
 grows. If it climbs past a few hundred megabytes, you are approaching
-the edge of the sweet spot. The full explanation of the memory model
-lives in the [README scaling note](https://github.com/Takazudo/zudo-front-builder#limits).
+the edge of the sweet spot.
 
 ## Where to go next
 

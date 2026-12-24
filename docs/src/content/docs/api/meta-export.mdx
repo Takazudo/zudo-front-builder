@@ -120,21 +120,7 @@ export default function PreviewPage() {
 export const contentType: string;
 ```
 
-`contentType` overrides the response `Content-Type` for a TSX page. Use it for non-HTML pages or when the filename extension is not enough. If omitted, zfb derives a type from the output extension, falling back to `text/html; charset=utf-8`.
-
-```tsx
-export const contentType = "application/xml";
-
-export default function Sitemap() {
-  return (
-    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-      <url>
-        <loc>https://example.com/</loc>
-      </url>
-    </urlset>
-  );
-}
-```
+zfb reads a literal `contentType` export, but in 10.1.0 it has no effect on prerendered pages: `zfb build` writes the same file, and `zfb dev` and static hosts send the `Content-Type` that belongs to the output extension, falling back to `text/html; charset=utf-8`. For example, `pages/feed.json.tsx` with `export const contentType = "application/feed+json"` is served as `application/json`. Choose the type through the filename (`pages/sitemap.xml.tsx` → `application/xml`); see [Non-HTML Pages](../build-with-zfb/pages-routes/non-html-pages.mdx#content-type-metadata). A request-time route sets the header on the `Response` it returns.
 
 ## `headings`
 

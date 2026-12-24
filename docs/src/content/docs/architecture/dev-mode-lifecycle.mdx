@@ -127,10 +127,6 @@ A large `public/` tree is neither copied during dev boot nor watched. Renderer,
 CSS and islands work still depends on the project; binding first does not make
 that work free.
 
-### The post-ready watcher arming window
-
-The ready banner follows the socket bind and can precede watcher registration or native watcher startup. An edit during that window can be missed. If the first save produces no rebuild, save again after the watcher has settled. There is no fixed delay that guarantees watcher readiness.
-
 ## Related
 
 - [Build pipeline](./build-pipeline.mdx)
