@@ -365,8 +365,9 @@ run Node-free.
 A `node_modules` folder without the zfb packages (for example after
 `npm i dayjs` in a node-free project) does not stop the build: zfb resolves
 your installed packages first and adds its own copy of the zfb packages that
-folder lacks, for pages and islands alike. zfb 10.1.0 and earlier failed in
-that case with `Could not resolve "@takazudo/zfb-runtime/server"`, or with
+folder lacks, for pages, islands and client scripts alike. Packages found
+through `NODE_PATH` count as installed. zfb 10.1.0 and earlier failed in that
+case with `Could not resolve "@takazudo/zfb-runtime/server"`, or with
 `Could not resolve "@takazudo/zfb/runtime"` for islands.
 
 ## Upgrading zfb

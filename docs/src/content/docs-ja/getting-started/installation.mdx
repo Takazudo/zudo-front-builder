@@ -340,7 +340,8 @@ zudo-wind、MDX、コンテンツコレクション、`zfb.config.ts` の評価�
 zfb のパッケージが無い `node_modules` フォルダがあっても（たとえば
 node-free のプロジェクトで `npm i dayjs` を実行した後）、ビルドは止まりません。
 zfb は、入れたパッケージを先に使い、そのフォルダに無い zfb のパッケージだけを
-自分の同梱分で補います。ページでも island でも同じです。zfb 10.1.0 までは、この場合
+自分の同梱分で補います。ページでも island でも client script でも同じです。
+`NODE_PATH` で見つかるパッケージも、入っているものとして扱います。zfb 10.1.0 までは、この場合
 `Could not resolve "@takazudo/zfb-runtime/server"`（island では
 `Could not resolve "@takazudo/zfb/runtime"`）で失敗していました。
 

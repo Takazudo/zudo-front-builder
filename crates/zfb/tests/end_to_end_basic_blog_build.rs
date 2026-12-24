@@ -639,6 +639,16 @@ export default function HomePage() {
         ),
     )
     .unwrap();
+    // A client script with the same imports exercises the client-script
+    // bundle (and, with `?raw`, its preprocessing stage).
+    fs::write(
+        root.join("components/hello.client.ts"),
+        format!(
+            "import {{ signal }} from \"@takazudo/zfb/zudo-react\";\n{import}const mark = signal(\"CLIENT_SCRIPT_OK\");\nconsole.log(mark(), {});\n",
+            if raw_import { "note" } else { "0" }
+        ),
+    )
+    .unwrap();
     if with_paths {
         fs::write(
             root.join("tsconfig.json"),
@@ -646,6 +656,17 @@ export default function HomePage() {
         )
         .unwrap();
     }
+}
+
+fn assert_client_script_emitted(root: &Path, case: &str) {
+    let client = root.join("dist/assets/client");
+    let found = fs::read_dir(&client)
+        .unwrap_or_else(|e| panic!("{case}: {}: {e}", client.display()))
+        .filter_map(Result::ok)
+        .any(|entry| {
+            fs::read_to_string(entry.path()).is_ok_and(|code| code.contains("CLIENT_SCRIPT_OK"))
+        });
+    assert!(found, "{case}: client script not emitted");
 }
 
 fn install_workspace_package(root: &Path, package: &str) {
@@ -706,6 +727,7 @@ fn islands_bundle_fills_in_missing_zfb_packages_with_one_runtime() {
             return;
         }
         assert!(output.status.success(), "{case}:\n{combined}");
+        assert_client_script_emitted(&root, &case);
 
         let mut modules: std::collections::BTreeMap<&str, std::collections::BTreeSet<String>> =
             Default::default();
@@ -743,4 +765,184 @@ fn islands_bundle_fills_in_missing_zfb_packages_with_one_runtime() {
             "{case}: module view left behind: {leftovers:?}"
         );
     }
+}
+
+/// Recursive copy that keeps every entry (an installed package ships `dist/`).
+fn copy_everything(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let target = dst.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_everything(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// R13 review: zfb packages supplied only through `NODE_PATH` count as
+/// installed. The SSR bundle and the islands bundle both resolve them there,
+/// not from the embedded fill-ins.
+#[test]
+fn node_path_supplied_zfb_packages_are_used_by_ssr_and_islands() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("site");
+    write_island_project(&root, false, false);
+    let dayjs = root.join("node_modules/dayjs");
+    fs::create_dir_all(&dayjs).unwrap();
+    fs::write(
+        dayjs.join("package.json"),
+        r#"{"name":"dayjs","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    let shared = tmp.path().join("shared");
+    for package in ["zfb", "zfb-runtime", "zfb-slugify"] {
+        install_workspace_package(&shared, package);
+    }
+    let hono = fs::canonicalize(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/zfb-runtime/node_modules/hono"),
+    )
+    .expect("hono installed for zfb-runtime");
+    copy_everything(&hono, &shared.join("node_modules/hono")).unwrap();
+
+    let meta_dir = tmp.path().join("meta");
+    let scratch_tmp = tmp.path().join("tmp");
+    fs::create_dir_all(&scratch_tmp).unwrap();
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .env("TMPDIR", &scratch_tmp)
+        .env("NODE_PATH", shared.join("node_modules"))
+        .env("ZFB_KEEP_BUILD_SHADOW", "1")
+        .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
+        .output()
+        .expect("spawn zfb build");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !output.status.success() && is_known_skip(&combined) {
+        return;
+    }
+    assert!(output.status.success(), "{combined}");
+
+    let inputs_of = |metafile: &Path| -> Vec<String> {
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(metafile).unwrap()).unwrap();
+        json["inputs"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect()
+    };
+    let ssr: Vec<String> = fs::read_dir(&scratch_tmp)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path().join(".zfb-metafile.json"))
+        .filter(|metafile| metafile.is_file())
+        .flat_map(|metafile| inputs_of(&metafile))
+        .collect();
+    let islands: Vec<String> = fs::read_dir(&meta_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .flat_map(|entry| inputs_of(&entry.path()))
+        .collect();
+    for (bundle, inputs, suffix) in [
+        ("ssr", &ssr, "@takazudo/zfb-runtime/src/server.ts"),
+        ("ssr", &ssr, "@takazudo/zfb/src/zudo-react/scope.ts"),
+        ("islands", &islands, "@takazudo/zfb/src/runtime.ts"),
+        (
+            "islands",
+            &islands,
+            "zfb-runtime/src/client-router/router.ts",
+        ),
+    ] {
+        let found: Vec<_> = inputs
+            .iter()
+            .filter(|input| input.ends_with(suffix))
+            .collect();
+        assert!(
+            found.len() == 1 && found[0].contains("shared/node_modules/"),
+            "{bundle}: {suffix} should come from NODE_PATH once: {found:?}"
+        );
+    }
+}
+
+/// R13 review: a site inside a pnpm workspace whose installs (the site's and
+/// the workspace root's) lack the zfb packages. A `?raw` import widens the
+/// islands shadow to the workspace root, which arms the stage-escape audit;
+/// the merged view must pass it and keep one islands runtime.
+#[test]
+fn widened_workspace_shadow_fills_in_missing_zfb_packages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace = tmp.path().join("ws");
+    fs::create_dir_all(workspace.join("node_modules/leftpad")).unwrap();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - \"apps/*\"\n",
+    )
+    .unwrap();
+    fs::write(
+        workspace.join("package.json"),
+        r#"{"name":"ws","private":true}"#,
+    )
+    .unwrap();
+    fs::write(
+        workspace.join("node_modules/leftpad/package.json"),
+        r#"{"name":"leftpad","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    let root = workspace.join("apps/site");
+    write_island_project(&root, true, true);
+    fs::write(
+        root.join("package.json"),
+        r#"{"name":"site","private":true}"#,
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("node_modules/dayjs")).unwrap();
+    fs::write(
+        root.join("node_modules/dayjs/package.json"),
+        r#"{"name":"dayjs","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    let meta_dir = tmp.path().join("meta");
+    let scratch_tmp = tmp.path().join("tmp");
+    fs::create_dir_all(&scratch_tmp).unwrap();
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .env("TMPDIR", &scratch_tmp)
+        .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
+        .output()
+        .expect("spawn zfb build");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !output.status.success() && is_known_skip(&combined) {
+        return;
+    }
+    assert!(output.status.success(), "{combined}");
+    assert_client_script_emitted(&root, "widened");
+    let runtimes: std::collections::BTreeSet<String> = fs::read_dir(&meta_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .flat_map(|entry| {
+            let json: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(entry.path()).unwrap()).unwrap();
+            json["inputs"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .filter(|input| input.ends_with("@takazudo/zfb/src/runtime.ts"))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(runtimes.len(), 1, "{runtimes:?}");
 }

@@ -4234,22 +4234,8 @@ fn materialise_islands_shadow_with_worker_context(
     // guard (b) (issue #1705/#1707) is the esbuild-time backstop — a
     // per-subprocess metafile audit that rejects it even if a lower-level
     // bundler invocation ever bypassed guard (a).
-    // R13: an install without the zfb packages is replaced by the merged
-    // view, linked at the same place so every module keeps one spelling.
-    let sdk_view = project_node_modules
-        .as_deref()
-        .or(first_party_node_modules.as_deref())
-        .and_then(|nm| crate::commands::bundler_input::sdk_node_modules_view(project_root, nm));
-    let sdk_view_root = sdk_view
-        .as_ref()
-        .map(|view| view.path().join("node_modules"));
-    let (first_party_node_modules, project_node_modules) = match &sdk_view_root {
-        Some(view) if project_node_modules.is_some() => {
-            (first_party_node_modules, Some(view.clone()))
-        }
-        Some(view) => (Some(view.clone()), None),
-        None => (first_party_node_modules, project_node_modules),
-    };
+    let (first_party_node_modules, project_node_modules, sdk_view) =
+        with_sdk_view_install(project_root, first_party_node_modules, project_node_modules);
     if let Some(nm) = first_party_node_modules {
         let shadow_nm = shadow_root.join("node_modules");
         shadow_symlink(&nm, &shadow_nm).with_context(|| {
@@ -5331,23 +5317,14 @@ pub(crate) fn prepare_default_islands_payload(
     if let Some(boundary) = islands_tsconfig_boundary {
         esbuild_cfg = esbuild_cfg.with_tsconfig_search_boundary(boundary);
     }
-    // R13: an install without the zfb packages (`npm i dayjs` in a
-    // node-free project) gets the merged view that `zfb build` also gives the
-    // SSR bundle. A shadow links it as its `node_modules`; otherwise it is
-    // searched after the project's own install, and the bundler resolves real
-    // paths, so the embedded runtime reaches the project's zudo-react.
     let mut _sdk_view = None;
     if let Some(node_modules) = detect_project_node_modules(project_root)
         .or_else(|| detect_project_node_modules(&zfb_types::first_party_root_for(project_root)))
     {
         _embedded_nm_handle = None;
         if _islands_shadow.is_none() {
-            _sdk_view =
-                crate::commands::bundler_input::sdk_node_modules_view(project_root, &node_modules);
-            if let Some(view) = &_sdk_view {
-                esbuild_cfg =
-                    esbuild_cfg.with_node_path(view.path().join("node_modules").into_os_string());
-            }
+            (esbuild_cfg, _sdk_view) =
+                with_sdk_view_node_path(esbuild_cfg, project_root, &node_modules);
         }
     } else {
         match crate::render_pipeline::embedded_node_modules_for_project(project_root) {
@@ -5594,6 +5571,8 @@ fn production_islands_asset_to_payload(
 #[derive(Debug)]
 struct ClientScriptsPreprocessStage {
     _tempdir: tempfile::TempDir,
+    /// R13: the merged `node_modules` view linked into the stage.
+    _sdk_view: Option<std::sync::Arc<tempfile::TempDir>>,
     /// Stage root and tsconfig search boundary. In a workspace-widened stage
     /// (issue #1674) this is the mirrored WORKSPACE first-party root, above the
     /// mirrored project dir; without a workspace marker it equals the mirrored
@@ -6292,6 +6271,8 @@ fn stage_client_script_preprocessing_with_worker_context(
     // this symlink is even created; guard (b) (issue #1705/#1707) is the
     // esbuild-time backstop — a per-subprocess metafile audit that rejects
     // it even if a lower-level bundler invocation ever bypassed guard (a).
+    let (first_party_node_modules, project_node_modules, sdk_view) =
+        with_sdk_view_install(project_root, first_party_node_modules, project_node_modules);
     if let Some(node_modules) = &first_party_node_modules {
         shadow_symlink(node_modules, &root.join("node_modules")).with_context(|| {
             format!(
@@ -6419,6 +6400,7 @@ fn stage_client_script_preprocessing_with_worker_context(
 
     Ok(Some(ClientScriptsPreprocessStage {
         _tempdir: tempdir,
+        _sdk_view: sdk_view,
         root,
         bundle_working_dir: stage_project_dir,
         entries: staged_entries,
@@ -6603,10 +6585,15 @@ pub(crate) fn build_default_client_scripts_payloads_with_plugin_config(
     if let Some(boundary) = client_tsconfig_boundary {
         esbuild_cfg = esbuild_cfg.with_tsconfig_search_boundary(boundary);
     }
-    if detect_project_node_modules(project_root).is_some()
-        || detect_project_node_modules(&zfb_types::first_party_root_for(project_root)).is_some()
+    let mut _sdk_view = None;
+    if let Some(node_modules) = detect_project_node_modules(project_root)
+        .or_else(|| detect_project_node_modules(&zfb_types::first_party_root_for(project_root)))
     {
         _embedded_nm_handle = None;
+        if preprocess_stage.is_none() {
+            (esbuild_cfg, _sdk_view) =
+                with_sdk_view_node_path(esbuild_cfg, project_root, &node_modules);
+        }
     } else {
         match crate::render_pipeline::embedded_node_modules_for_project(project_root) {
             Ok(lease) => {
@@ -7278,10 +7265,15 @@ pub(crate) fn build_dev_client_scripts_to_disk_with_plugin_config(
     if let Some(boundary) = client_tsconfig_boundary {
         esbuild_cfg = esbuild_cfg.with_tsconfig_search_boundary(boundary);
     }
-    if detect_project_node_modules(project_root).is_some()
-        || detect_project_node_modules(&zfb_types::first_party_root_for(project_root)).is_some()
+    let mut _sdk_view = None;
+    if let Some(node_modules) = detect_project_node_modules(project_root)
+        .or_else(|| detect_project_node_modules(&zfb_types::first_party_root_for(project_root)))
     {
         _embedded_nm_handle = None;
+        if preprocess_stage.is_none() {
+            (esbuild_cfg, _sdk_view) =
+                with_sdk_view_node_path(esbuild_cfg, project_root, &node_modules);
+        }
     } else {
         match crate::render_pipeline::embedded_node_modules_for_project(project_root) {
             Ok(lease) => {
@@ -8492,6 +8484,67 @@ pub(crate) fn detect_project_node_modules(project_root: &Path) -> Option<std::pa
         Some(candidate)
     } else {
         None
+    }
+}
+
+/// R13: a staged browser bundle (islands shadow, client-script stage) links
+/// its `node_modules`. When that install lacks the zfb packages, link the
+/// merged view in its place (the project's own install when there are two),
+/// so staged modules, installed packages and the embedded fill-ins all share
+/// one spelling. Returns the install roots to link and the view to keep alive.
+fn with_sdk_view_install(
+    project_root: &Path,
+    first_party: Option<PathBuf>,
+    project: Option<PathBuf>,
+) -> (
+    Option<PathBuf>,
+    Option<PathBuf>,
+    Option<std::sync::Arc<tempfile::TempDir>>,
+) {
+    let view = project
+        .as_deref()
+        .or(first_party.as_deref())
+        .and_then(|nm| crate::commands::bundler_input::sdk_node_modules_view(project_root, nm));
+    let Some(view) = view else {
+        return (first_party, project, None);
+    };
+    let root = view.path().join("node_modules");
+    if project.is_some() {
+        (first_party, Some(root), Some(view))
+    } else {
+        (Some(root), None, Some(view))
+    }
+}
+
+/// R13: an unstaged browser bundle resolves from the project's real files, so
+/// the merged view is searched after the project's install, followed by the
+/// user's own `NODE_PATH`. The bundler resolves real paths, so the embedded
+/// fill-ins reach the project's zudo-react through the view's links.
+fn with_sdk_view_node_path(
+    cfg: IslandsBundlerConfig,
+    project_root: &Path,
+    node_modules: &Path,
+) -> (
+    IslandsBundlerConfig,
+    Option<std::sync::Arc<tempfile::TempDir>>,
+) {
+    let Some(view) =
+        crate::commands::bundler_input::sdk_node_modules_view(project_root, node_modules)
+    else {
+        return (cfg, None);
+    };
+    let mut dirs = vec![view.path().join("node_modules")];
+    if let Some(inherited) = cfg
+        .node_path
+        .clone()
+        .or_else(|| std::env::var_os("NODE_PATH"))
+        .filter(|value| !value.is_empty())
+    {
+        dirs.extend(std::env::split_paths(&inherited));
+    }
+    match std::env::join_paths(dirs) {
+        Ok(joined) => (cfg.with_node_path(joined), Some(view)),
+        Err(_) => (cfg, None),
     }
 }
 
