@@ -20,6 +20,9 @@ function pnpmlessSetupNodeSteps() {
       for (const step of job.steps ?? []) {
         const uses = String(step.uses ?? "");
         if (uses.startsWith("pnpm/action-setup@")) pnpmInstalled = true;
+        if (uses === "./.github/actions/setup-node-pnpm" && step.with?.install !== "node") {
+          pnpmInstalled = true;
+        }
         if (
           uses.startsWith("actions/setup-node@") &&
           !pnpmInstalled &&

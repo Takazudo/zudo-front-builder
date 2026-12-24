@@ -62,15 +62,10 @@ jobs:
       # This detector is dependency-free Node ESM over built-ins + fetch, so
       # it intentionally needs no package-manager setup or installation.
       - name: Setup Node.js
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: 26.15.1
-          # No pnpm in this job (only `node scripts/check-yaml-candidate-drift.mjs`).
-          # setup-node v5 cached packageManager (pnpm) by default and failed
-          # here with "Unable to locate executable file: pnpm" because
-          # pnpm/action-setup never ran (issue #2829, same shape as drift-net).
-          # v6+ limits that automatic cache to npm. The opt-out stays.
-          package-manager-cache: false
+          install: node
+          pnpm-cache: "false"
 
       - name: Check YAML candidate drift
         id: run_detector

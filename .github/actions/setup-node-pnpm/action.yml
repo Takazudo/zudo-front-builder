@@ -1,0 +1,56 @@
+name: Setup Node.js and pnpm (mise)
+description: >
+  Installs Node.js and pnpm at the versions pinned in mise.toml, the toolchain
+  source of truth, then caches the pnpm store the way actions/setup-node's
+  `cache: pnpm` did. Run it after actions/checkout so mise.toml is in the
+  workspace root.
+
+inputs:
+  install:
+    description: >
+      Tools to install from mise.toml, passed to `mise install`. Empty installs
+      every pinned tool; `node` installs Node.js alone for jobs that never run
+      pnpm.
+    required: false
+    default: ""
+  pnpm-cache:
+    description: >
+      "true" restores the pnpm store keyed on pnpm-lock.yaml and saves it when
+      the job ends. Set "false" in jobs that do not install pnpm or have no
+      lockfile to install from.
+    required: false
+    default: "true"
+
+runs:
+  using: composite
+  steps:
+    - name: Setup mise (Node.js and pnpm from mise.toml)
+      uses: jdx/mise-action@409a78585f16b1cb5a75497118d8054c35839b01 # v5.6.2
+      with:
+        cache: true
+        install_args: ${{ inputs.install }}
+
+    - name: Show toolchain
+      shell: bash
+      env:
+        INSTALL: ${{ inputs.install }}
+      run: |
+        node --version
+        case " $INSTALL " in
+          "  " | *" pnpm "*) pnpm --version ;;
+        esac
+
+    - name: Get pnpm store path
+      id: pnpm-store
+      if: ${{ inputs.pnpm-cache == 'true' }}
+      shell: bash
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+
+    - name: Cache pnpm store
+      if: ${{ inputs.pnpm-cache == 'true' }}
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.pnpm-store.outputs.path }}
+        key: node-cache-${{ runner.os }}-${{ runner.arch }}-pnpm-${{ hashFiles('pnpm-lock.yaml') }}
+        restore-keys: |
+          node-cache-${{ runner.os }}-${{ runner.arch }}-pnpm-
