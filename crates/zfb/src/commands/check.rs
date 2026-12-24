@@ -141,12 +141,17 @@ pub async fn run(args: &CheckArgs) -> Result<()> {
         bail!("{}", parts);
     }
 
-    output::success(format!(
-        "checked {} collection{} and tsc — no errors",
-        cfg.collections.len(),
-        if cfg.collections.len() == 1 { "" } else { "s" },
-    ));
+    output::success(render_success(cfg.collections.len(), args.skip_tsc));
     Ok(())
+}
+
+fn render_success(collections: usize, skip_tsc: bool) -> String {
+    let plural = if collections == 1 { "" } else { "s" };
+    if skip_tsc {
+        format!("checked {collections} collection{plural} — no errors (tsc skipped)")
+    } else {
+        format!("checked {collections} collection{plural} and tsc — no errors")
+    }
 }
 
 /// Walk one collection and validate every entry's frontmatter against

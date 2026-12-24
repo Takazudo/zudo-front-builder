@@ -52,7 +52,7 @@ zfb downloads, stages and runs no external bundler binary. Pages and the SSR bun
 
 ## Embedded npm packages
 
-`crates/zfb/build.rs` snapshots a small set of npm packages into `$OUT_DIR/vendor/` at compile time, then `crates/zfb/src/render_pipeline.rs` embeds the snapshot into the binary via `include_dir!`. At `zfb build` / `zfb dev` time, when the consumer has no `node_modules/`, the snapshot is extracted to a tempdir and the bundler resolves bare imports against it. Two groups of packages live in the snapshot:
+`crates/zfb/build.rs` snapshots a small set of npm packages into `$OUT_DIR/vendor/` at compile time, then `crates/zfb/src/render_pipeline.rs` embeds the snapshot into the binary via `include_dir!`. At `zfb build` / `zfb dev` time, a consumer with no `node_modules/` gets the snapshot extracted to a tempdir, and one whose install lacks the zfb packages gets a merged view: links to every installed package plus copies of the missing embedded ones, so a project package keeps one identity (`crates/zfb/src/commands/bundler_input.rs`). Two groups of packages live in the snapshot:
 
 | Group | Packages | Source | Pin location |
 | --- | --- | --- | --- |

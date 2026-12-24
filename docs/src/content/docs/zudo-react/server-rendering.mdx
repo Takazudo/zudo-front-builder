@@ -21,6 +21,8 @@ const html = renderToString(
 
 This call produces a whole document. The renderer does not add a doctype. Text escapes ampersand and angle brackets; attributes also escape double quotes. It preserves prop insertion order with double-quoted attributes, emits paired template elements, and emits a literal lowercase closing head tag. Void HTML elements have no closing tag and reject children or rawHtml. SVG non-void elements are paired.
 
+A string that holds an unpaired UTF-16 surrogate, such as half of an emoji cut by `slice()`, is written as the replacement character U+FFFD, the same as `TextEncoder` in a browser. zfb 10.1.0 and earlier stopped the build with `stream did not contain valid UTF-8` instead.
+
 Static output has no runtime comments or attributes outside explicit island boundaries. Ordinary component, array, and fragment boundaries do not add separators or whitespace. A page can therefore be rendered without hydration protocol markers.
 
 zfb may await a top-level asynchronous page function before calling the renderer. An async component or promise nested inside the rendered tree is rejected with ZR_ASYNC_COMPONENT; the runtime does not await nested work.

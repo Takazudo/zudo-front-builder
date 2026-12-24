@@ -532,3 +532,151 @@ fn control_nested_links_without_strict_flag_warn_but_build_succeeds() {
          links as non-fatal warnings\n--- output ---\n{combined}"
     );
 }
+
+// ── Cases 9-12 — one report per broken link (#5198) ─────────────────────────
+//
+// A collection under `src/` was compiled by its collection pass and again by
+// the extra-dir mirror pass, and overlapping collections compiled a shared
+// file once per collection; every compile reported the file's broken links,
+// so one broken link was counted twice. `linkValidation` and
+// `resolveMarkdownLinks` also each reported the same link in their own
+// wording. Each case pins an exact count.
+
+const DOUBLED_BROKEN_HREF: &str = "./no-such-page.mdx";
+
+/// Writes `<dir>/doc.mdx` with `links` copies of the same broken link and a
+/// page, plus `zfb.config.json` verbatim.
+fn write_count_fixture(root: &Path, dir: &str, links: usize, config_json: &str) {
+    write_minimal_page(root);
+    fs::create_dir_all(root.join(dir)).expect("create collection dir");
+    let mut body = String::from("---\ntitle: Doc\n---\n\n# Doc\n");
+    for _ in 0..links {
+        body.push_str(&format!("\n[x]({DOUBLED_BROKEN_HREF})\n"));
+    }
+    fs::write(root.join(dir).join("doc.mdx"), body).expect("write doc.mdx");
+    fs::write(root.join("zfb.config.json"), config_json).expect("write zfb.config.json");
+}
+
+/// `(error lines, warning lines, count in the bail summary)` naming
+/// [`DOUBLED_BROKEN_HREF`].
+fn broken_link_counts(combined: &str) -> (usize, usize, Option<usize>) {
+    let lines = |prefix: &str| {
+        combined
+            .lines()
+            .filter(|l| l.starts_with(prefix) && l.contains(DOUBLED_BROKEN_HREF))
+            .count()
+    };
+    let summary = combined.lines().find_map(|l| {
+        let (count, rest) = l.trim().split_once(' ')?;
+        rest.starts_with("markdown diagnostic error(s) found")
+            .then(|| count.parse().ok())
+            .flatten()
+    });
+    let summary = summary.or_else(|| {
+        combined.lines().find_map(|l| {
+            l.split("bundler: ")
+                .nth(1)?
+                .strip_suffix(" markdown diagnostic error(s) found:")?
+                .parse()
+                .ok()
+        })
+    });
+    (lines("zfb error:"), lines("zfb warn:"), summary)
+}
+
+fn assert_counts(root: &Path, args: &[&str], expected: (usize, usize, Option<usize>), label: &str) {
+    let Some(output) = run_zfb_build(root, args) else {
+        return;
+    };
+    let combined = combined_output(&output);
+    assert_eq!(
+        broken_link_counts(&combined),
+        expected,
+        "[{label}] (error lines, warn lines, summary count)\n--- output ---\n{combined}"
+    );
+    assert_eq!(
+        output.status.success(),
+        expected.0 == 0,
+        "[{label}] exit status\n--- output ---\n{combined}"
+    );
+}
+
+#[test]
+fn a_broken_link_in_a_collection_under_src_is_reported_once() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    write_count_fixture(
+        tmp.path(),
+        "src/content/docs",
+        1,
+        r#"{ "collections": [{ "name": "docs", "path": "src/content/docs" }] }"#,
+    );
+    assert_counts(
+        tmp.path(),
+        &["--strict-broken"],
+        (1, 0, Some(1)),
+        "src collection",
+    );
+}
+
+#[test]
+fn two_identical_broken_links_in_one_file_are_reported_twice() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    write_count_fixture(
+        tmp.path(),
+        "src/content/docs",
+        2,
+        r#"{ "collections": [{ "name": "docs", "path": "src/content/docs" }] }"#,
+    );
+    assert_counts(
+        tmp.path(),
+        &["--strict-broken"],
+        (2, 0, Some(2)),
+        "two identical links",
+    );
+}
+
+#[test]
+fn a_file_in_two_overlapping_collections_is_reported_once() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    write_count_fixture(
+        tmp.path(),
+        "content/docs",
+        1,
+        r#"{
+  "collections": [
+    { "name": "docs", "path": "content/docs" },
+    { "name": "all", "path": "content" }
+  ]
+}"#,
+    );
+    assert_counts(
+        tmp.path(),
+        &["--strict-broken"],
+        (1, 0, Some(1)),
+        "overlapping collections",
+    );
+}
+
+#[test]
+fn link_validation_and_resolve_markdown_links_report_one_link_once() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    write_count_fixture(
+        tmp.path(),
+        "src/content/docs",
+        1,
+        r#"{
+  "collections": [{ "name": "docs", "path": "src/content/docs" }],
+  "resolveMarkdownLinks": { "enabled": true, "dirs": [{ "dir": "src/content/docs", "routePrefix": "/docs/" }] }
+}"#,
+    );
+    // `--strict-broken` makes linkValidation an error, which outranks the
+    // resolver's default warning: one error line and no warning line.
+    assert_counts(
+        tmp.path(),
+        &["--strict-broken"],
+        (1, 0, Some(1)),
+        "two checks, strict",
+    );
+    // Without it both checks warn; one warning line remains.
+    assert_counts(tmp.path(), &[], (0, 1, None), "two checks, warn");
+}

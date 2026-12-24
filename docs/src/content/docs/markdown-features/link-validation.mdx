@@ -120,6 +120,8 @@ zfb has a second, entirely separate broken-link mechanism: [`resolveMarkdownLink
 
 `strictBrokenLinks` and `--strict-broken` have no effect on `onBrokenLinks`. To make unresolvable markdown links fail the build too, set `onBrokenLinks: "error"` alongside them.
 
+When both mechanisms flag the same link, zfb reports it once, with the stricter of the two severities and that mechanism's wording. Every broken link is reported and counted once, even when its file is compiled more than once (a collection under `src/`, or a file that two collections include). Two identical broken links in one file are still two findings. zfb 10.1.0 and earlier could print and count the same link two or more times.
+
 ## Diagnostic format
 
 Diagnostics follow the shared `BrokenLink` variant in `MarkdownDiagnostic`:

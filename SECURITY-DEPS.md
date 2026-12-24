@@ -21,9 +21,18 @@ dependency is the first-party `@takazudo/zfb-slugify`) and `create-zfb` (which d
 | Package | Dependency | Reason |
 | --- | --- | --- |
 | `@takazudo/zfb-runtime` | `hono` | The page router is built on Hono; a Node built-in cannot replace an HTTP routing framework. |
-| `@takazudo/zfb-adapter-cloudflare` | `@cloudflare/config`, `@cloudflare/build-output-utils`, `ignore` | `package` loads the Cloudflare config, writes and reads Build Output, and applies the asset exclusion policy. Exact pins. |
+| `@takazudo/zfb-adapter-cloudflare` | `@cloudflare/config`, `@cloudflare/build-output-utils`, `ignore` | `package` loads the Cloudflare config, writes and reads Build Output, and applies the asset exclusion policy (`ignore` is an exact pin). |
 | `@takazudo/zfb-adapter-cloudflare` | `vite`, `@cloudflare/vite-plugin` | `preview` runs Build Output in Workerd. None of these reach the generated Worker or the zfb binary. |
 | `@takazudo/zfb-md-wasm` | `@types/mdast`, `mdast-util-directive`, `mdast-util-mdx` | The published declarations import and re-export these node types, so consumers must resolve them. |
+
+The Cloudflare toolchain (`@cloudflare/build-output-utils`, `@cloudflare/config`,
+`@cloudflare/vite-plugin`, `vite`) uses caret ranges, not exact pins, so a consumer that also
+depends on wrangler or `cf` shares one `workerd` (about 150 MB per copy) and one Vite with the
+adapter; pnpm cannot deduplicate exact pins (#5200). They stay regular dependencies so
+`zfb preview` works without extra installs. Tests replace the exact pin's protection: a unit test
+keeps the four ranges carets, `docs-checks.yml` previews a page with the lockfile's versions, and
+a weekly `drift-net.yml` leg previews the Cloudflare template without a lockfile and counts the
+`workerd` copies.
 
 ## Audit policy
 

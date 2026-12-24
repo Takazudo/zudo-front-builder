@@ -450,3 +450,499 @@ export default function Page({ prepared }) {
         }
     }
 }
+
+/// R13 (#5215): the node-free starter keeps building after an unrelated
+/// package is installed. 10.1.0 used the embedded runtime only when the
+/// project had no `node_modules` at all, so `npm i dayjs` made every build
+/// fail with `Could not resolve "@takazudo/zfb-runtime/server"`.
+#[test]
+fn node_free_project_builds_after_an_unrelated_install() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scaffold = Command::new(zfb_binary!())
+        .args(["new", "site", "--template", "node-free"])
+        .current_dir(tmp.path())
+        .env("PATH", tmp.path())
+        .output()
+        .unwrap();
+    assert!(scaffold.status.success(), "{scaffold:?}");
+    let root = tmp.path().join("site");
+    let dayjs = root.join("node_modules/dayjs");
+    fs::create_dir_all(&dayjs).unwrap();
+    fs::write(
+        dayjs.join("package.json"),
+        r#"{"name":"dayjs","version":"1.0.0","main":"index.js"}"#,
+    )
+    .unwrap();
+    fs::write(
+        dayjs.join("index.js"),
+        "module.exports = { stamp: () => \"DAYJS_FROM_PROJECT\" };\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("pages/installed.tsx"),
+        r#"import dayjs from "dayjs";
+export default function Page() {
+  return <html><body><main><p id="mark">{dayjs.stamp()}</p></main></body></html>;
+}"#,
+    )
+    .unwrap();
+
+    // The merged module view lives in the temp dir and must be gone after.
+    let scratch_tmp = tmp.path().join("tmp");
+    fs::create_dir_all(&scratch_tmp).unwrap();
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .env("TMPDIR", &scratch_tmp)
+        .output()
+        .expect("spawn zfb build");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !output.status.success() && is_known_skip(&combined) {
+        return;
+    }
+    assert!(output.status.success(), "build failed:\n{combined}");
+    let html = fs::read_to_string(root.join("dist/installed/index.html"))
+        .or_else(|_| fs::read_to_string(root.join("dist/installed.html")))
+        .expect("installed page emitted");
+    assert!(html.contains("DAYJS_FROM_PROJECT"), "{html}");
+    assert!(
+        root.join("dist/index.html").is_file(),
+        "node-free home missing"
+    );
+    let leftovers: Vec<_> = fs::read_dir(&scratch_tmp)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .filter(|name| name.to_string_lossy().starts_with("zfb-node-modules-view-"))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "module view left behind: {leftovers:?}"
+    );
+}
+
+/// R13 review: a project that installed `@takazudo/zfb` but not
+/// `@takazudo/zfb-runtime` gets the embedded runtime, and that runtime must
+/// share the project's zudo-react instead of bundling the embedded copy too.
+/// tsconfig `paths` switch the bundler to real-path resolution, so both
+/// resolution modes are checked through the bundler's metafile.
+#[test]
+fn embedded_runtime_shares_the_projects_zudo_react() {
+    for with_paths in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let scaffold = Command::new(zfb_binary!())
+            .args(["new", "site", "--template", "node-free"])
+            .current_dir(tmp.path())
+            .env("PATH", tmp.path())
+            .output()
+            .unwrap();
+        assert!(scaffold.status.success(), "{scaffold:?}");
+        let root = tmp.path().join("site");
+        let installed = root.join("node_modules/@takazudo/zfb");
+        let workspace_zfb = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/zfb");
+        copy_dir(&workspace_zfb.join("src"), &installed.join("src")).unwrap();
+        fs::copy(
+            workspace_zfb.join("package.json"),
+            installed.join("package.json"),
+        )
+        .unwrap();
+        if with_paths {
+            fs::write(
+                root.join("tsconfig.json"),
+                r#"{"compilerOptions":{"jsx":"react-jsx","jsxImportSource":"@takazudo/zfb/zudo-react","baseUrl":".","paths":{"~/*":["./components/*"]}}}"#,
+            )
+            .unwrap();
+        }
+        fs::write(
+            root.join("pages/scope.tsx"),
+            r#"import { getScope } from "@takazudo/zfb/zudo-react";
+export const probe = getScope;
+export default function Page() {
+  return <html><body><main><p id="mark">{typeof probe}</p></main></body></html>;
+}"#,
+        )
+        .unwrap();
+
+        let scratch_tmp = tmp.path().join("tmp");
+        fs::create_dir_all(&scratch_tmp).unwrap();
+        let output = Command::new(zfb_binary!())
+            .arg("build")
+            .current_dir(&root)
+            .env("TMPDIR", &scratch_tmp)
+            .env("ZFB_KEEP_BUILD_SHADOW", "1")
+            .output()
+            .expect("spawn zfb build");
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() && is_known_skip(&combined) {
+            return;
+        }
+        assert!(output.status.success(), "paths={with_paths}:\n{combined}");
+
+        let mut scope_modules = std::collections::BTreeSet::new();
+        for kept in fs::read_dir(&scratch_tmp).unwrap().filter_map(Result::ok) {
+            let metafile = kept.path().join(".zfb-metafile.json");
+            let Ok(text) = fs::read_to_string(&metafile) else {
+                continue;
+            };
+            let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+            for input in json["inputs"].as_object().unwrap().keys() {
+                if input.contains("zudo-react/scope.") {
+                    scope_modules.insert(input.clone());
+                }
+            }
+        }
+        assert_eq!(
+            scope_modules.len(),
+            1,
+            "paths={with_paths}: zudo-react bundled more than once: {scope_modules:?}"
+        );
+    }
+}
+
+fn write_island_project(root: &Path, raw_import: bool, with_paths: bool) {
+    fs::create_dir_all(root.join("pages")).unwrap();
+    fs::create_dir_all(root.join("components")).unwrap();
+    fs::write(root.join("zfb.config.json"), r#"{ "wind": false }"#).unwrap();
+    fs::write(
+        root.join("pages/index.tsx"),
+        r#"import { Island } from "@takazudo/zfb";
+import { ClientRouter } from "@takazudo/zfb-runtime";
+import { ProbeIsland } from "../components/probe-island";
+export default function HomePage() {
+  return (
+    <html lang="en">
+      <head><meta charset="utf-8" /><title>probe</title><ClientRouter /></head>
+      <body><Island when="load"><ProbeIsland /></Island></body>
+    </html>
+  );
+}"#,
+    )
+    .unwrap();
+    let (import, text) = if raw_import {
+        fs::write(root.join("components/note.txt"), "RAW_NOTE").unwrap();
+        ("import note from \"./note.txt?raw\";\n", "{note}")
+    } else {
+        ("", "plain")
+    };
+    fs::write(
+        root.join("components/probe-island.tsx"),
+        format!(
+            "\"use client\";\n{import}export function ProbeIsland() {{\n  return <button id=\"probe\" type=\"button\">{text}</button>;\n}}\n"
+        ),
+    )
+    .unwrap();
+    // A client script with the same imports exercises the client-script
+    // bundle (and, with `?raw`, its preprocessing stage).
+    fs::write(
+        root.join("components/hello.client.ts"),
+        format!(
+            "import {{ signal }} from \"@takazudo/zfb/zudo-react\";\n{import}const mark = signal(\"CLIENT_SCRIPT_OK\");\nconsole.log(mark(), {});\n",
+            if raw_import { "note" } else { "0" }
+        ),
+    )
+    .unwrap();
+    if with_paths {
+        fs::write(
+            root.join("tsconfig.json"),
+            r#"{"compilerOptions":{"jsx":"react-jsx","jsxImportSource":"@takazudo/zfb/zudo-react","baseUrl":".","paths":{"~/*":["./components/*"]}}}"#,
+        )
+        .unwrap();
+    }
+}
+
+fn assert_client_script_emitted(root: &Path, case: &str) {
+    let client = root.join("dist/assets/client");
+    let found = fs::read_dir(&client)
+        .unwrap_or_else(|e| panic!("{case}: {}: {e}", client.display()))
+        .filter_map(Result::ok)
+        .any(|entry| {
+            fs::read_to_string(entry.path()).is_ok_and(|code| code.contains("CLIENT_SCRIPT_OK"))
+        });
+    assert!(found, "{case}: client script not emitted");
+}
+
+fn install_workspace_package(root: &Path, package: &str) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages")
+        .join(package);
+    let installed = root.join("node_modules/@takazudo").join(package);
+    copy_dir(&source.join("src"), &installed.join("src")).unwrap();
+    fs::copy(source.join("package.json"), installed.join("package.json")).unwrap();
+}
+
+/// R13: the islands bundle of a project whose `node_modules` lacks the zfb
+/// packages. With nothing installed the embedded packages fill in (10.1.0
+/// failed with `Could not resolve "@takazudo/zfb/runtime"`). With only
+/// `@takazudo/zfb` installed, the embedded client router must import the
+/// project's islands runtime and zudo-react, not a second copy, with and
+/// without tsconfig `paths` and with and without the islands shadow (`?raw`).
+#[test]
+fn islands_bundle_fills_in_missing_zfb_packages_with_one_runtime() {
+    for (zfb_installed, raw_import, with_paths) in [
+        (false, false, false),
+        (true, false, false),
+        (true, false, true),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let case = format!("zfb={zfb_installed} raw={raw_import} paths={with_paths}");
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("site");
+        write_island_project(&root, raw_import, with_paths);
+        let dayjs = root.join("node_modules/dayjs");
+        fs::create_dir_all(&dayjs).unwrap();
+        fs::write(
+            dayjs.join("package.json"),
+            r#"{"name":"dayjs","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        if zfb_installed {
+            install_workspace_package(&root, "zfb");
+            install_workspace_package(&root, "zfb-slugify");
+        }
+        let meta_dir = tmp.path().join("meta");
+        let scratch_tmp = tmp.path().join("tmp");
+        fs::create_dir_all(&scratch_tmp).unwrap();
+        let output = Command::new(zfb_binary!())
+            .arg("build")
+            .current_dir(&root)
+            .env("TMPDIR", &scratch_tmp)
+            .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
+            .output()
+            .expect("spawn zfb build");
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() && is_known_skip(&combined) {
+            return;
+        }
+        assert!(output.status.success(), "{case}:\n{combined}");
+        assert_client_script_emitted(&root, &case);
+
+        let mut modules: std::collections::BTreeMap<&str, std::collections::BTreeSet<String>> =
+            Default::default();
+        for meta in fs::read_dir(&meta_dir).unwrap().filter_map(Result::ok) {
+            let json: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(meta.path()).unwrap()).unwrap();
+            for input in json["inputs"].as_object().unwrap().keys() {
+                for (key, suffix) in [
+                    ("islands runtime", "@takazudo/zfb/src/runtime.ts"),
+                    ("zudo-react", "@takazudo/zfb/src/zudo-react/reactive.ts"),
+                    ("client router", "zfb-runtime/src/client-router/router.ts"),
+                ] {
+                    if input.ends_with(suffix) {
+                        modules.entry(key).or_default().insert(input.clone());
+                    }
+                }
+            }
+        }
+        for key in ["islands runtime", "zudo-react", "client router"] {
+            assert_eq!(
+                modules.get(key).map_or(0, |set| set.len()),
+                1,
+                "{case}: {key} bundled {:?}",
+                modules.get(key)
+            );
+        }
+        let leftovers: Vec<_> = fs::read_dir(&scratch_tmp)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name())
+            .filter(|name| name.to_string_lossy().starts_with("zfb-node-modules-view-"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "{case}: module view left behind: {leftovers:?}"
+        );
+    }
+}
+
+/// Recursive copy that keeps every entry (an installed package ships `dist/`).
+fn copy_everything(src: &Path, dst: &Path) -> std::io::Result<()> {
+    fs::create_dir_all(dst)?;
+    for entry in fs::read_dir(src)? {
+        let entry = entry?;
+        let target = dst.join(entry.file_name());
+        if entry.path().is_dir() {
+            copy_everything(&entry.path(), &target)?;
+        } else {
+            fs::copy(entry.path(), &target)?;
+        }
+    }
+    Ok(())
+}
+
+/// R13 review: zfb packages supplied only through `NODE_PATH` count as
+/// installed. The SSR bundle and the islands bundle both resolve them there,
+/// not from the embedded fill-ins.
+#[test]
+fn node_path_supplied_zfb_packages_are_used_by_ssr_and_islands() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("site");
+    write_island_project(&root, false, false);
+    let dayjs = root.join("node_modules/dayjs");
+    fs::create_dir_all(&dayjs).unwrap();
+    fs::write(
+        dayjs.join("package.json"),
+        r#"{"name":"dayjs","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    let shared = tmp.path().join("shared");
+    for package in ["zfb", "zfb-runtime", "zfb-slugify"] {
+        install_workspace_package(&shared, package);
+    }
+    let hono = fs::canonicalize(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/zfb-runtime/node_modules/hono"),
+    )
+    .expect("hono installed for zfb-runtime");
+    copy_everything(&hono, &shared.join("node_modules/hono")).unwrap();
+
+    let meta_dir = tmp.path().join("meta");
+    let scratch_tmp = tmp.path().join("tmp");
+    fs::create_dir_all(&scratch_tmp).unwrap();
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .env("TMPDIR", &scratch_tmp)
+        .env("NODE_PATH", shared.join("node_modules"))
+        .env("ZFB_KEEP_BUILD_SHADOW", "1")
+        .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
+        .output()
+        .expect("spawn zfb build");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !output.status.success() && is_known_skip(&combined) {
+        return;
+    }
+    assert!(output.status.success(), "{combined}");
+
+    let inputs_of = |metafile: &Path| -> Vec<String> {
+        let json: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(metafile).unwrap()).unwrap();
+        json["inputs"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect()
+    };
+    let ssr: Vec<String> = fs::read_dir(&scratch_tmp)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.path().join(".zfb-metafile.json"))
+        .filter(|metafile| metafile.is_file())
+        .flat_map(|metafile| inputs_of(&metafile))
+        .collect();
+    let islands: Vec<String> = fs::read_dir(&meta_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .flat_map(|entry| inputs_of(&entry.path()))
+        .collect();
+    for (bundle, inputs, suffix) in [
+        ("ssr", &ssr, "@takazudo/zfb-runtime/src/server.ts"),
+        ("ssr", &ssr, "@takazudo/zfb/src/zudo-react/scope.ts"),
+        ("islands", &islands, "@takazudo/zfb/src/runtime.ts"),
+        (
+            "islands",
+            &islands,
+            "zfb-runtime/src/client-router/router.ts",
+        ),
+    ] {
+        let found: Vec<_> = inputs
+            .iter()
+            .filter(|input| input.ends_with(suffix))
+            .collect();
+        assert!(
+            found.len() == 1 && found[0].contains("shared/node_modules/"),
+            "{bundle}: {suffix} should come from NODE_PATH once: {found:?}"
+        );
+    }
+}
+
+/// R13 review: a site inside a pnpm workspace whose installs (the site's and
+/// the workspace root's) lack the zfb packages. A `?raw` import widens the
+/// islands shadow to the workspace root, which arms the stage-escape audit;
+/// the merged view must pass it and keep one islands runtime.
+#[test]
+fn widened_workspace_shadow_fills_in_missing_zfb_packages() {
+    let tmp = tempfile::tempdir().unwrap();
+    let workspace = tmp.path().join("ws");
+    fs::create_dir_all(workspace.join("node_modules/leftpad")).unwrap();
+    fs::write(
+        workspace.join("pnpm-workspace.yaml"),
+        "packages:\n  - \"apps/*\"\n",
+    )
+    .unwrap();
+    fs::write(
+        workspace.join("package.json"),
+        r#"{"name":"ws","private":true}"#,
+    )
+    .unwrap();
+    fs::write(
+        workspace.join("node_modules/leftpad/package.json"),
+        r#"{"name":"leftpad","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    let root = workspace.join("apps/site");
+    write_island_project(&root, true, true);
+    fs::write(
+        root.join("package.json"),
+        r#"{"name":"site","private":true}"#,
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("node_modules/dayjs")).unwrap();
+    fs::write(
+        root.join("node_modules/dayjs/package.json"),
+        r#"{"name":"dayjs","version":"1.0.0"}"#,
+    )
+    .unwrap();
+    let meta_dir = tmp.path().join("meta");
+    let scratch_tmp = tmp.path().join("tmp");
+    fs::create_dir_all(&scratch_tmp).unwrap();
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .env("TMPDIR", &scratch_tmp)
+        .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
+        .output()
+        .expect("spawn zfb build");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !output.status.success() && is_known_skip(&combined) {
+        return;
+    }
+    assert!(output.status.success(), "{combined}");
+    assert_client_script_emitted(&root, "widened");
+    let runtimes: std::collections::BTreeSet<String> = fs::read_dir(&meta_dir)
+        .unwrap()
+        .filter_map(Result::ok)
+        .flat_map(|entry| {
+            let json: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(entry.path()).unwrap()).unwrap();
+            json["inputs"]
+                .as_object()
+                .unwrap()
+                .keys()
+                .filter(|input| input.ends_with("@takazudo/zfb/src/runtime.ts"))
+                .cloned()
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    assert_eq!(runtimes.len(), 1, "{runtimes:?}");
+}

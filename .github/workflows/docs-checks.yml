@@ -262,6 +262,11 @@ jobs:
           pnpm --filter docs package:cloudflare --mode preview
           pnpm --filter docs exec cf deploy --prebuilt --mode preview --dry-run
 
+      - name: Request a page from the packaged docs preview
+        # The adapter's Cloudflare toolchain uses caret ranges (#5200). A real `zfb preview`
+        # request with the lockfile's versions catches a bad upstream release in the PR.
+        run: node scripts/cloudflare-preview-smoke.mjs --cwd docs --port 4329
+
       - name: Build genuine subpath docs
         run: node docs/scripts/build-wind-docs-base.mjs /wind-docs-preview/
 

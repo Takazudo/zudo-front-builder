@@ -389,12 +389,41 @@ fn transport_cause(err: &reqwest::Error) -> String {
 /// redirects **itself** so it can count every hop against the subrequest
 /// budget and apply the standard's method-rewriting and
 /// header-stripping rules, none of which reqwest's own policy exposes.
+///
+/// The client trusts the bundled Mozilla roots plus the OS store (which
+/// honours `SSL_CERT_FILE` / `SSL_CERT_DIR`), so a TLS-inspecting proxy
+/// whose CA the user installed is accepted. reqwest refuses to build when
+/// the OS store yields only unparseable certificates; the bundled roots
+/// alone are the fallback so `fetch()` keeps working on such a machine.
 pub fn build_fetch_client() -> Result<reqwest::Client, String> {
-    reqwest::Client::builder()
-        .redirect(reqwest::redirect::Policy::none())
-        .use_rustls_tls()
+    let builder = || {
+        reqwest::Client::builder()
+            .redirect(reqwest::redirect::Policy::none())
+            .use_rustls_tls()
+    };
+    builder()
         .build()
+        .or_else(|_| builder().tls_built_in_native_certs(false).build())
         .map_err(|e| e.to_string())
+}
+
+/// A [`build_fetch_client`] result built on first use.
+///
+/// Loading the OS certificate store reads files (and the keychain on
+/// macOS), and every render host owns one client. Build-time dispatch
+/// never fetches, so deferring the build keeps that cost off builds and
+/// hosts that never call `fetch()`.
+#[derive(Default)]
+pub struct LazyFetchClient(std::cell::OnceCell<Option<reqwest::Client>>);
+
+impl LazyFetchClient {
+    pub fn get(&self) -> Option<reqwest::Client> {
+        self.0.get_or_init(|| build_fetch_client().ok()).clone()
+    }
+
+    pub fn is_built(&self) -> bool {
+        self.0.get().is_some()
+    }
 }
 
 /// The origin tuple redirects are compared against for auth stripping.
