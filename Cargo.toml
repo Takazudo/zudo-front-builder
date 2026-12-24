@@ -66,6 +66,14 @@ lightningcss = "1.0.0-alpha.72"
 # across crates.
 swc_core = { version = "74" }
 
+# Smaller, faster debug builds: line tables for our crates (enough for panic
+# backtraces with file and line), no debug info for dependencies.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 # Strip debug symbols to keep release binaries smaller (they still embed V8).
 # Applied workspace-wide — member crate [profile.release] blocks are ignored
