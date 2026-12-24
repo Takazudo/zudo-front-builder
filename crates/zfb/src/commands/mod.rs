@@ -6,6 +6,9 @@
 pub mod build;
 pub mod bundler_input;
 pub mod check;
+// Only `zfb build` with V8 packages Cloudflare output.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+pub(crate) mod cloudflare_lock;
 pub mod css;
 // The build/dev wind payload consumes this source planner in #3264.
 #[allow(dead_code)]
