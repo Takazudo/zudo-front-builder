@@ -40,7 +40,7 @@ export function assertUniquePersistKeys(root: ParentNode, label: string): void {
 // zfb marker so it can't collide with a bare attribute a consumer sets on the
 // same island root. Replaces the opaque `ssr` attribute the original Astro port
 // set here but nothing consumed — zfb islands are marker divs, not <astro-island>
-// custom elements. See client-router/port-spec.md §12.3 / #1389.
+// custom elements. See client-router/DESIGN.md §12.3 / #1389.
 const ISLAND_REMOUNT_ATTR = "data-zfb-island-remount";
 
 const NON_OVERRIDABLE_ZFB_ATTRS = ["data-zfb-transition", "data-zfb-transition-fallback"];
@@ -49,7 +49,7 @@ const NON_OVERRIDABLE_ZFB_ATTRS = ["data-zfb-transition", "data-zfb-transition-f
 // content="data-theme data-sidebar-hidden …">, emitted by
 // <ClientRouter preserveHtmlAttrs={[…]} />. Without it, a runtime <html>
 // attribute set from a persisted island is wiped on every swap. See
-// client-router/port-spec.md deviation #11 and Takazudo/zudo-front-builder#1103.
+// client-router/DESIGN.md deviation #11 and Takazudo/zudo-front-builder#1103.
 const PRESERVE_ATTRS_META_NAME = "zfb-preserve-html-attrs";
 
 const knownVueScopedStyles = new Map<string, HTMLStyleElement>();
@@ -124,7 +124,7 @@ const querySelectorWithAttrValue = (
  * NON_OVERRIDABLE_ZFB_ATTRS (transition-internal) ∪ the consumer preserve-list.
  * Preserved attributes are re-applied last, so a runtime value on the current
  * root wins over the incoming document's default (e.g. a localStorage-driven
- * data-theme). See client-router/port-spec.md deviation #11 / #1103.
+ * data-theme). See client-router/DESIGN.md deviation #11 / #1103.
  */
 export function swapRootAttributes(newDoc: Document) {
   const currentRoot = document.documentElement;
