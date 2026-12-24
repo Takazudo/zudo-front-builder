@@ -1,3 +1,5 @@
+# Toolchain source of truth for local work and CI (.github/actions/setup-node-pnpm).
+# Keep .node-version, .nvmrc and package.json packageManager on the same pins.
 [tools]
 node = "26.15.1"
 pnpm = "12.26.0"

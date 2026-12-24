@@ -36,6 +36,8 @@ on:
       - package.json
       - rust-toolchain.toml
       - .github/workflows/rolldown-probes-linux.yml
+      - .github/actions/setup-node-pnpm/**
+      - mise.toml
 
 permissions:
   contents: read
@@ -89,10 +91,10 @@ jobs:
           sudo apt-get clean || true
           df --output=avail -B1 / | awk 'NR == 2 { print "Disk available after cleanup: " $1 " bytes" }'
 
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+      - uses: ./.github/actions/setup-node-pnpm
         with:
-          node-version: "26.15.1"
-          package-manager-cache: false
+          install: node
+          pnpm-cache: "false"
 
       # SHA-pinned dtolnay/rust-toolchain requires an explicit toolchain.
       # stable matches rust-toolchain.toml.
