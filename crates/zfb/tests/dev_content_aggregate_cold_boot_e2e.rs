@@ -237,6 +237,8 @@ fn spawn_dev_with_env(
         .env_remove("ZFB_DEV_DEFER_BUNDLE")
         .env_remove("ZFB_DEV_TEST_SLOW_BOOT_RENDER_MS")
         .env_remove("ZFB_DEV_TEST_FIRST_DRAIN_GATE")
+        // Orchestrator idle marker for `settle_until_idle` (#5224).
+        .env(zfb_test_utils::TICK_LOG_ENV, "1")
         .stdout(Stdio::from(stdout_file))
         .stderr(Stdio::from(stderr_file));
     if matches!(mode, DevMode::Eager) {
@@ -509,18 +511,39 @@ async fn subscribe_sse(base: &str) -> reqwest::Response {
     response
 }
 
-async fn drain_ticks_until_quiescent(base: &str) {
-    let start = Instant::now();
-    while start.elapsed() < Duration::from_secs(20) {
-        let sse = subscribe_sse(base).await;
-        match next_sse_event_name(sse, Duration::from_millis(1500)).await {
-            Ok(Some(_)) => continue,
-            // A quiet window is the only purpose of this helper; the file
-            // polls after each caller's edit remain the authoritative gates.
-            Ok(None) => break,
-            Err(error) => panic!("SSE read failed while draining watcher ticks: {error:#}"),
-        }
-    }
+/// Settles the dev pipeline before an edit: waits until the orchestrator
+/// reports that it is idle (no tick running, change channel empty). #5224
+/// replaced the 1.5 s SSE quiet window this used to wait out; the file polls
+/// after each caller's edit remain the authoritative gates, and failing to
+/// go idle within 20 s is now a failure instead of a silent fall-through.
+/// The idle marker cannot see a change still inside the watcher's debounce
+/// window, so call this only once every file the test wrote has been
+/// observed (a poll on its output, its SSE event or its tick); right after
+/// a write, use [`settle_after_write`] instead.
+async fn settle_until_idle(session: &DevSession) {
+    zfb_test_utils::wait_for_dev_idle(&session.stderr_path, SETTLE_DEADLINE)
+        .await
+        .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
+}
+
+/// Settles after the test's own write of `file_name`: waits for a finished
+/// tick naming it after stderr byte `from` (taken before the write), then
+/// for the orchestrator to go idle.
+async fn settle_after_write(session: &DevSession, from: usize, file_name: &str) {
+    zfb_test_utils::wait_for_dev_tick_then_idle(
+        &session.stderr_path,
+        from,
+        file_name,
+        SETTLE_DEADLINE,
+    )
+    .await
+    .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
+}
+
+const SETTLE_DEADLINE: Duration = Duration::from_secs(20);
+
+fn stderr_len(path: &Path) -> usize {
+    fs::metadata(path).map_or(0, |meta| meta.len() as usize)
 }
 
 /// Shared by both handshake variants below: parse the ready port from the
@@ -569,10 +592,13 @@ async fn confirm_watcher_live(session: &DevSession, base: &str) {
     let stop = Arc::new(AtomicBool::new(false));
     let writer = {
         let warmup = session.root.join("content/posts/__warmup.md");
+        let stderr = session.stderr_path.clone();
         let stop = Arc::clone(&stop);
         tokio::spawn(async move {
             let mut revision = 0u32;
+            let mut last_write_offset = 0usize;
             while !stop.load(Ordering::SeqCst) {
+                last_write_offset = stderr_len(&stderr);
                 fs::write(
                     &warmup,
                     format!(
@@ -583,19 +609,23 @@ async fn confirm_watcher_live(session: &DevSession, base: &str) {
                 revision += 1;
                 tokio::time::sleep(Duration::from_millis(400)).await;
             }
+            last_write_offset
         })
     };
     let first = next_sse_event_name(sse, SSE_DEADLINE)
         .await
         .expect("read SSE stream during watcher-live handshake");
     stop.store(true, Ordering::SeqCst);
-    let _ = writer.await;
+    let last_write_offset = writer.await.expect("warmup writer task");
     assert!(
         first.is_some(),
         "watcher never became live: no edit-induced SSE event within {}s.\n{}",
         SSE_DEADLINE.as_secs(),
         session.logs(),
     );
+    // The last warmup write may still be inside the watcher's debounce
+    // window: wait for its tick before the caller's first edit (#1301).
+    settle_after_write(session, last_write_offset, "__warmup.md").await;
 }
 
 /// Banner-only sibling of [`confirm_watcher_live`]: proves the watch stream
@@ -617,30 +647,42 @@ async fn confirm_watcher_live(session: &DevSession, base: &str) {
 async fn confirm_watcher_live_via_data_probe(session: &DevSession, base: &str, probe_path: &Path) {
     let sse = subscribe_sse(base).await;
     let stop = Arc::new(AtomicBool::new(false));
+    let probe_name = probe_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("data probe has a UTF-8 file name")
+        .to_string();
     let writer = {
         let probe_path = probe_path.to_path_buf();
+        let stderr = session.stderr_path.clone();
         let stop = Arc::clone(&stop);
         tokio::spawn(async move {
             let mut revision = 0u32;
+            let mut last_write_offset = 0usize;
             while !stop.load(Ordering::SeqCst) {
+                last_write_offset = stderr_len(&stderr);
                 fs::write(&probe_path, format!("{{\"revision\":{revision}}}\n"))
                     .expect("edit handshake data probe");
                 revision += 1;
                 tokio::time::sleep(Duration::from_millis(400)).await;
             }
+            last_write_offset
         })
     };
     let first = next_sse_event_name(sse, SSE_DEADLINE)
         .await
         .expect("read SSE stream during banner-only watcher-live handshake");
     stop.store(true, Ordering::SeqCst);
-    let _ = writer.await;
+    let last_write_offset = writer.await.expect("data probe writer task");
     assert!(
         first.is_some(),
         "watcher never became live: no edit-induced SSE event within {}s.\n{}",
         SSE_DEADLINE.as_secs(),
         session.logs(),
     );
+    // As in `confirm_watcher_live`: the last probe write may still be inside
+    // the debounce window.
+    settle_after_write(session, last_write_offset, &probe_name).await;
 }
 
 fn build_reqwest_client() -> reqwest::Client {
@@ -777,7 +819,7 @@ async fn cold_boot_content_edit_rerenders_entry_and_all_aggregates() {
 
         // A handshake can leave its final tick in flight. Settle before the
         // frontmatter edit this test evaluates first.
-        drain_ticks_until_quiescent(&base).await;
+        settle_until_idle(&session).await;
 
         let sse = subscribe_sse(&base).await;
         fs::write(
@@ -837,7 +879,7 @@ async fn cold_boot_content_edit_rerenders_entry_and_all_aggregates() {
         // gate conservative. After its aggregate regression is proven above,
         // hold frontmatter stable and make a body-only edit: this is the
         // precise graph-narrowing case where beta must remain untouched.
-        drain_ticks_until_quiescent(&base).await;
+        settle_until_idle(&session).await;
         let sibling_before = snapshot_file(&sibling_entry);
         let sse = subscribe_sse(&base).await;
         fs::write(
@@ -894,7 +936,7 @@ async fn cold_boot_content_edit_rerenders_entry_and_all_aggregates() {
         // both its dynamic entry route and all aggregate readers. The first
         // subsequent body edit intentionally primes the existing frontmatter
         // gate; the second is the narrow-after-discovery assertion.
-        drain_ticks_until_quiescent(&base).await;
+        settle_until_idle(&session).await;
         let sse = subscribe_sse(&base).await;
         fs::write(
             session.root.join("content/posts/gamma.md"),
@@ -929,7 +971,7 @@ async fn cold_boot_content_edit_rerenders_entry_and_all_aggregates() {
             poll_until_file_contains(path, "V1-BODY-GAMMA", phase, &session).await;
         }
 
-        drain_ticks_until_quiescent(&base).await;
+        settle_until_idle(&session).await;
         let sse = subscribe_sse(&base).await;
         fs::write(
             session.root.join("content/posts/gamma.md"),
@@ -957,7 +999,7 @@ async fn cold_boot_content_edit_rerenders_entry_and_all_aggregates() {
         )
         .await;
 
-        drain_ticks_until_quiescent(&base).await;
+        settle_until_idle(&session).await;
         let entry_before_gamma_edit = snapshot_file(&entry);
         let sibling_before_gamma_edit = snapshot_file(&sibling_entry);
         let sse = subscribe_sse(&base).await;
@@ -1260,7 +1302,7 @@ async fn warm_restart_reseeds_content_provenance_for_lazy_aggregate_requests() {
         // Create gamma before persistence. Requesting the new direct route and
         // each aggregate makes the first session's cache contain a complete
         // post-create provenance snapshot before the deliberate corruption.
-        drain_ticks_until_quiescent(&first_base).await;
+        settle_until_idle(&first).await;
         let sse = subscribe_sse(&first_base).await;
         fs::write(
             root.join("content/posts/gamma.md"),
@@ -1297,7 +1339,7 @@ async fn warm_restart_reseeds_content_provenance_for_lazy_aggregate_requests() {
             )
             .await;
         }
-        drain_ticks_until_quiescent(&first_base).await;
+        settle_until_idle(&first).await;
 
         first.stop_gracefully().await;
         let first_cache = first.graph_cache_path();
@@ -1325,7 +1367,7 @@ async fn warm_restart_reseeds_content_provenance_for_lazy_aggregate_requests() {
         let Some((second_base, second_client)) = boot_and_handshake(&mut second).await else {
             return ScenarioOutcome::Skipped;
         };
-        drain_ticks_until_quiescent(&second_base).await;
+        settle_until_idle(&second).await;
 
         let html_root = second.html_root();
         let home = html_root.join("index.html");
@@ -1387,7 +1429,7 @@ async fn warm_restart_reseeds_content_provenance_for_lazy_aggregate_requests() {
         )
         .await;
 
-        drain_ticks_until_quiescent(&second_base).await;
+        settle_until_idle(&second).await;
         let home_before_gamma = snapshot_file(&home);
         let beta_before_gamma = snapshot_file(&beta);
         let sse = subscribe_sse(&second_base).await;
@@ -1612,7 +1654,7 @@ async fn cold_lazy_memoized_collection_helper_title_edit_refreshes_home() {
         let a_md = session.root.join("content/articles/a.md");
         let mut narrowed: Option<(String, String, DiskSnapshot)> = None;
         for attempt in 1..=MEMO_EDIT_ATTEMPTS {
-            drain_ticks_until_quiescent(&base).await;
+            settle_until_idle(&session).await;
             let independent_before = snapshot_file(&independent_file);
             let title = format!("Alpha Memo V{} attempt {attempt}", attempt + 1);
             let offset = read_log(&session.stderr_path).len();
@@ -2019,7 +2061,7 @@ async fn run_deleted_collection_entry_sequence(sequence: DeletionSequence) {
             &session,
         )
         .await;
-        drain_ticks_until_quiescent(&base).await;
+        settle_until_idle(&session).await;
         let unrelated_file = session.html_root().join("unrelated/index.html");
         let unrelated_before = snapshot_file(&unrelated_file);
         fs::write(
@@ -2289,7 +2331,7 @@ async fn run_empty_collection_recovery(variant: EmptyCollectionRecovery) {
             "[{variant:?}] the rejected snapshot must be reported as ZB024\n{}",
             session.logs()
         );
-        drain_ticks_until_quiescent(&base).await;
+        settle_after_write(&session, offset, "beta.md").await;
         let response = client.get(&index_url).send().await.expect("GET index");
         let status = response.status().as_u16();
         let text = response.text().await.unwrap_or_default();
@@ -2667,7 +2709,7 @@ async fn cold_lazy_memoized_helper_invalid_frontmatter_keeps_last_good_and_recov
             "the rejected snapshot must be reported as ZB024\n{}",
             session.logs()
         );
-        drain_ticks_until_quiescent(&base).await;
+        settle_after_write(&session, offset, "b.md").await;
         for (url, marker) in [
             (&home_url, "Alpha Memo V1"),
             (&home_url, "Beta Memo V1"),
@@ -2689,8 +2731,9 @@ async fn cold_lazy_memoized_helper_invalid_frontmatter_keeps_last_good_and_recov
             session.logs()
         );
 
+        let offset = read_log(&session.stderr_path).len();
         write_in_place(&b_md, &original_b);
-        drain_ticks_until_quiescent(&base).await;
+        settle_after_write(&session, offset, "b.md").await;
         poll_until_body_matches(&client, &home_url, |body| {
             home_lists(body, &["Alpha Memo V1", "Beta Memo V1"])
         })
@@ -3098,7 +3141,7 @@ async fn cold_lazy_failed_paths_keeps_last_good_route_table() {
             "filename-only rename rejected",
         )
         .await;
-        drain_ticks_until_quiescent(&base).await;
+        settle_after_write(&session, offset, "a-renamed.md").await;
         for (target, marker) in [
             (url("a"), "Alpha Slug"),
             (url("b"), "Beta Slug"),

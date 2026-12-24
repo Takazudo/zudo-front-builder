@@ -115,6 +115,11 @@ impl DevSession {
 }
 
 fn spawn_dev(root: PathBuf) -> DevSession {
+    // The handshake directory must exist before the watcher starts: a file
+    // written right after creating a new directory can miss its own event
+    // (the recursive watch is not yet on it), so the tick would name only
+    // the directory and never the probe the handshake settles on.
+    fs::create_dir_all(root.join(HANDSHAKE_DIR)).expect("create watcher handshake directory");
     let stdout_path = root.join(".zfb-dev-stdout.log");
     let stderr_path = root.join(".zfb-dev-stderr.log");
     let stdout = fs::File::create(&stdout_path).expect("create zfb dev stdout log");
@@ -127,6 +132,8 @@ fn spawn_dev(root: PathBuf) -> DevSession {
         .current_dir(&root)
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))
+        // Orchestrator idle marker for the settle step (#5224).
+        .env(zfb_test_utils::TICK_LOG_ENV, "1")
         .env_remove("ZFB_DEV_EAGER")
         .env_remove("ZFB_LAZY_DEV_RENDER")
         .env_remove("ZFB_DEV_DEFER_BUNDLE")
@@ -226,17 +233,15 @@ async fn boot_and_handshake(session: &mut DevSession) -> Option<(String, reqwest
         }
     });
     let marker_root = session.root.join(HANDSHAKE_DIR);
+    let mut last_marker_offset = 0usize;
     let handshake = watcher_live_handshake(
         HandshakeOpts::new(WATCHER_DEADLINE)
             .with_marker_interval(Duration::from_millis(400))
             .with_poll_interval(Duration::from_millis(25)),
         |index| {
-            fs::create_dir_all(&marker_root).expect("create watcher handshake directory");
-            fs::write(
-                marker_root.join(format!("probe-{index}.probe")),
-                b"watcher is live\n",
-            )
-            .expect("write watcher handshake marker");
+            last_marker_offset = stderr_len(&session.stderr_path);
+            fs::write(marker_root.join(marker_name(index)), b"watcher is live\n")
+                .expect("write watcher handshake marker");
         },
         || observed.load(Ordering::SeqCst),
     )
@@ -249,6 +254,9 @@ async fn boot_and_handshake(session: &mut DevSession) -> Option<(String, reqwest
         handshake.elapsed,
         session.logs()
     );
+    // The last marker may still be inside the watcher's debounce window: wait
+    // for its tick, then for idle, before the caller's source sequence.
+    settle_after_markers(session, last_marker_offset, handshake.markers_written).await;
     Some((base, client, handshake.markers_written))
 }
 
@@ -287,41 +295,51 @@ async fn wait_for_css_state(
     );
 }
 
-/// Wait until the watcher has no in-flight handshake tick before the real
-/// source sequence. This is event-driven quiescence, not a fixed settle sleep.
-async fn drain_ticks_until_quiescent(base: &str, session: &DevSession) {
-    const QUIET_GAP: Duration = Duration::from_millis(1500);
-    const DRAIN_DEADLINE: Duration = Duration::from_secs(20);
-    let start = Instant::now();
-    while start.elapsed() < DRAIN_DEADLINE {
-        let response = open_sse(base).await;
-        assert_eq!(
-            response.status().as_u16(),
-            200,
-            "reload SSE endpoint must remain available while draining"
-        );
-        match next_sse_event_name(response, QUIET_GAP).await {
-            Ok(Some(_)) => continue,
-            Ok(None) => return,
-            Err(error) => panic!(
-                "failed to drain watcher ticks before an edit: {error:#}\n{}",
-                session.logs()
-            ),
-        }
-    }
-    panic!(
-        "watcher did not become quiescent within {}s.\n{}",
-        DRAIN_DEADLINE.as_secs(),
-        session.logs()
-    );
+/// Waits for a finished tick naming `file_name` after stderr byte `from`
+/// (taken before the write or removal), then until the orchestrator is idle
+/// (no tick running, change channel empty). #5224 replaced the 1.5 s SSE
+/// quiet window this used to wait out; the idle check alone cannot see a
+/// change still inside the watcher's debounce window.
+async fn settle_after_write(session: &DevSession, from: usize, file_name: &str) {
+    zfb_test_utils::wait_for_dev_tick_then_idle(
+        &session.stderr_path,
+        from,
+        file_name,
+        Duration::from_secs(20),
+    )
+    .await
+    .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
 }
 
-fn remove_handshake_markers(root: &Path, markers_written: u32) {
-    let marker_root = root.join(HANDSHAKE_DIR);
+fn stderr_len(path: &Path) -> usize {
+    fs::metadata(path).map_or(0, |meta| meta.len() as usize)
+}
+
+fn marker_name(index: u32) -> String {
+    format!("probe-{index}.probe")
+}
+
+/// Removes the handshake probes and settles on the removal's tick: the
+/// last removed probe is named by it, and idle follows.
+async fn remove_handshake_markers(session: &DevSession, markers_written: u32) {
+    let from = stderr_len(&session.stderr_path);
+    let marker_root = session.root.join(HANDSHAKE_DIR);
     for index in 0..markers_written {
-        let _ = fs::remove_file(marker_root.join(format!("probe-{index}.probe")));
+        let _ = fs::remove_file(marker_root.join(marker_name(index)));
     }
     let _ = fs::remove_dir(&marker_root);
+    settle_after_markers(session, from, markers_written).await;
+}
+
+/// Settles on the tick naming the last handshake probe; with no probe
+/// written, nothing of ours can be in flight and idle alone suffices.
+async fn settle_after_markers(session: &DevSession, from: usize, markers_written: u32) {
+    match markers_written.checked_sub(1) {
+        Some(last) => settle_after_write(session, from, &marker_name(last)).await,
+        None => zfb_test_utils::wait_for_dev_idle(&session.stderr_path, Duration::from_secs(20))
+            .await
+            .unwrap_or_else(|error| panic!("{error}\n{}", session.logs())),
+    }
 }
 
 fn remove_manifest_declaration(root: &Path) {
@@ -366,7 +384,6 @@ async fn warm_source_sequence_matches_a_fresh_dev_session_byte_for_byte() {
     else {
         return;
     };
-    drain_ticks_until_quiescent(&warm_base, &warm_session).await;
 
     let initial_css = wait_for_css_state(
         &warm_client,
@@ -534,8 +551,7 @@ async fn warm_source_sequence_matches_a_fresh_dev_session_byte_for_byte() {
     // Remove the probe files so both the warm final tree and the clean
     // session's source tree have the same watched-root contents. They were
     // .probe files with no candidate-shaped content and never contributed.
-    remove_handshake_markers(&warm_root, warm_marker_count);
-    drain_ticks_until_quiescent(&warm_base, &warm_session).await;
+    remove_handshake_markers(&warm_session, warm_marker_count).await;
     let warm_css = wait_for_css_state(
         &warm_client,
         &warm_base,
@@ -563,8 +579,7 @@ async fn warm_source_sequence_matches_a_fresh_dev_session_byte_for_byte() {
     else {
         return;
     };
-    remove_handshake_markers(&clean_session.root, clean_marker_count);
-    drain_ticks_until_quiescent(&clean_base, &clean_session).await;
+    remove_handshake_markers(&clean_session, clean_marker_count).await;
     let clean_css = wait_for_css_state(
         &clean_client,
         &clean_base,
