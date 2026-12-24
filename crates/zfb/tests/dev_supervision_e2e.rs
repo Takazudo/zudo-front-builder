@@ -1172,3 +1172,146 @@ async fn dev_survives_saving_an_unclosed_tag_above_a_setext_underline() {
         tokio::time::sleep(POLL_INTERVAL).await;
     }
 }
+
+fn fake_package(node_modules: &Path, name: &str, export: &str) {
+    let dir = node_modules.join(name);
+    fs::create_dir_all(&dir).expect("create package dir");
+    fs::write(
+        dir.join("package.json"),
+        format!(r#"{{"name":"{name}","version":"1.0.0","main":"index.js"}}"#),
+    )
+    .expect("write package.json");
+    fs::write(
+        dir.join("index.js"),
+        format!("module.exports = {export};\n"),
+    )
+    .expect("write index");
+}
+
+fn installed_page(root: &Path, body: &str, imports: &str) {
+    fs::write(
+        root.join("pages/installed.tsx"),
+        format!(
+            "{imports}\nexport default function Page() {{\n  return <html><body><main><p id=\"mark\">{body}</p></main></body></html>;\n}}\n"
+        ),
+    )
+    .expect("write page");
+}
+
+/// R13 review: a node-free project with an unrelated `node_modules` gets a
+/// merged module view. Under `zfb dev` repeated saves must keep rendering, a
+/// dependency installed mid-session must resolve, and the view must be gone
+/// once dev exits.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn dev_rebuilds_a_node_free_project_with_an_unrelated_install() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let scaffold = Command::new(zfb_binary!())
+        .args(["new", "site", "--template", "node-free"])
+        .current_dir(tmp.path())
+        .env("PATH", tmp.path())
+        .output()
+        .expect("spawn zfb new");
+    assert!(scaffold.status.success(), "{scaffold:?}");
+    let root = tmp
+        .path()
+        .join("site")
+        .canonicalize()
+        .expect("canonicalize");
+    let node_modules = root.join("node_modules");
+    fake_package(&node_modules, "dayjs", r#"{ stamp: () => "DAYJS" }"#);
+    installed_page(&root, "{dayjs.stamp()}-v0", r#"import dayjs from "dayjs";"#);
+    let scratch_tmp = tmp.path().join("tmp");
+    fs::create_dir_all(&scratch_tmp).expect("create scratch tmp");
+    let port = free_port();
+    let stderr_path = tmp.path().join("dev.stderr");
+
+    let mut cmd = Command::new(zfb_binary!());
+    cmd.arg("dev")
+        .arg("--port")
+        .arg(port.to_string())
+        .current_dir(&root)
+        .env("TMPDIR", &scratch_tmp)
+        .stdout(Stdio::null())
+        .stderr(fs::File::create(&stderr_path).expect("create stderr log"))
+        .env_remove("ZFB_DEV_TEST_ORCH_PANIC_ON_TICK")
+        .env_remove("ZFB_DEV_TEST_ORCH_STOP_MS")
+        .process_group(0);
+    let child = cmd.spawn().expect("spawn `zfb dev`");
+    let pgid = child.id() as libc::pid_t;
+    let mut guard = DevServerGuard { child, pgid };
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(15))
+        .build()
+        .expect("build reqwest client");
+    let url = format!("http://127.0.0.1:{port}/installed/");
+    let mut wait_for = async |marker: &str, deadline: Duration| {
+        let start = Instant::now();
+        loop {
+            if let Some(status) = guard.try_exit_status() {
+                panic!(
+                    "`zfb dev` exited while waiting for {marker}: {status:?}\n{}",
+                    read_log(&stderr_path)
+                );
+            }
+            if let Ok(resp) = client.get(&url).send().await {
+                if resp.status().as_u16() == 200
+                    && resp.text().await.is_ok_and(|body| body.contains(marker))
+                {
+                    return;
+                }
+            }
+            assert!(
+                start.elapsed() < deadline,
+                "{marker} never reached {url} within {deadline:?}\n{}",
+                read_log(&stderr_path)
+            );
+            tokio::time::sleep(POLL_INTERVAL).await;
+        }
+    };
+
+    wait_for("DAYJS-v0", BOOT_DEADLINE).await;
+    for version in 1..=3 {
+        installed_page(
+            &root,
+            &format!("{{dayjs.stamp()}}-v{version}"),
+            r#"import dayjs from "dayjs";"#,
+        );
+        wait_for(&format!("DAYJS-v{version}"), HANDSHAKE_DEADLINE).await;
+    }
+    fake_package(&node_modules, "leftpad", r#"() => "LEFTPAD""#);
+    installed_page(
+        &root,
+        "{dayjs.stamp()}-{leftpad()}-v4",
+        "import dayjs from \"dayjs\";\nimport leftpad from \"leftpad\";",
+    );
+    wait_for("DAYJS-LEFTPAD-v4", HANDSHAKE_DEADLINE).await;
+
+    // SAFETY: plain signal delivery to the process group we spawned.
+    unsafe {
+        libc::kill(-pgid, libc::SIGINT);
+    }
+    let start = Instant::now();
+    while guard.try_exit_status().is_none() {
+        assert!(
+            start.elapsed() < GRACEFUL_SHUTDOWN_DEADLINE,
+            "`zfb dev` did not exit after SIGINT\n{}",
+            read_log(&stderr_path)
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    let leftovers: Vec<_> = fs::read_dir(&scratch_tmp)
+        .expect("read scratch tmp")
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .filter(|name| name.to_string_lossy().starts_with("zfb-node-modules-view-"))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "module view left behind: {leftovers:?}"
+    );
+}

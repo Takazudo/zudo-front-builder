@@ -16,6 +16,7 @@
 //! failure policy is selected via [`CssModuleFailMode`].
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 
 use anyhow::{Context, Result};
 use zfb_build::bundler::{BundleMode, BundlerInput};
@@ -172,8 +173,16 @@ pub(crate) enum CssModuleFailMode {
 pub(crate) struct AssembledBundlerInput {
     pub(crate) bundler_input: BundlerInput,
     /// Keeps the owned extraction or shared-cache read lock alive for bundling.
-    pub(crate) _node_modules_handle:
-        Option<crate::render_pipeline::embedded_node_modules_cache::EmbeddedNodeModulesLease>,
+    pub(crate) _node_modules_handle: NodeModulesHandle,
+}
+
+/// What keeps `BundlerInput::node_modules_dir` alive while bundling: the
+/// embedded-package lease and, for a project install without the zfb runtime,
+/// the merged view built over it (see [`merged_node_modules_view`]).
+#[derive(Default)]
+pub(crate) struct NodeModulesHandle {
+    _lease: Option<crate::render_pipeline::embedded_node_modules_cache::EmbeddedNodeModulesLease>,
+    _merged_view: Option<Arc<tempfile::TempDir>>,
 }
 
 /// #4750: `zfb dev` (Development) with `trailingSlash: true` routes an eligible
@@ -303,16 +312,34 @@ pub(crate) fn assemble_bundler_input(
     // still resolve `@takazudo/zfb` and `@takazudo/zfb-runtime`. The
     // `_node_modules_handle` keeps either the tempdir or the cache's shared
     // read lock alive through every bundle pass that uses the returned paths.
-    let _node_modules_handle: Option<
-        crate::render_pipeline::embedded_node_modules_cache::EmbeddedNodeModulesLease,
-    >;
+    let mut _node_modules_handle = NodeModulesHandle::default();
     if let Some(nm) = crate::commands::build::detect_project_node_modules(project_root) {
         // Keep the project's own install as the primary root so a local
         // package still wins. The bundler then searches ancestor
         // `node_modules` directories for packages this install does not
         // contain, matching Node's upward walk (#5182).
-        bundler_input.node_modules_dir = Some(nm);
-        _node_modules_handle = None;
+        bundler_input.node_modules_dir = Some(nm.clone());
+        // R13: a node-free project that gains an unrelated `node_modules`
+        // (`npm i dayjs`) has no `@takazudo/zfb-runtime` to resolve. Fill in
+        // the embedded packages it lacks; an install that has the runtime is
+        // left exactly as it was.
+        if !runtime_installed_for(project_root) {
+            match merged_node_modules_view_for(project_root, &nm) {
+                Ok(view) => {
+                    bundler_input.node_modules_dir = Some(view.path().join("node_modules"));
+                    _node_modules_handle = NodeModulesHandle {
+                        _lease: None,
+                        _merged_view: Some(view),
+                    };
+                }
+                Err(e) => crate::output::warn(format!(
+                    "{} has no @takazudo/zfb-runtime and the embedded copy could not be \
+                     added ({e:#}); install it with your package manager \
+                     (for example `npm i @takazudo/zfb`)",
+                    nm.display()
+                )),
+            }
+        }
     } else {
         match crate::render_pipeline::embedded_node_modules_for_project(project_root) {
             Ok(lease) => {
@@ -324,7 +351,10 @@ pub(crate) fn assemble_bundler_input(
                 // `run_esbuild` and `BundlerInput::node_modules_preserve_symlinks`
                 // for the full rationale (issues #443 / #450).
                 bundler_input.node_modules_preserve_symlinks = true;
-                _node_modules_handle = Some(lease);
+                _node_modules_handle = NodeModulesHandle {
+                    _lease: Some(lease),
+                    _merged_view: None,
+                };
             }
             Err(e) => {
                 // Non-fatal: log a warning and continue without injecting a
@@ -335,7 +365,6 @@ pub(crate) fn assemble_bundler_input(
                     "could not extract embedded @takazudo packages ({e}); \
                      falling back to node_modules walk"
                 ));
-                _node_modules_handle = None;
             }
         }
     }
@@ -608,6 +637,195 @@ pub(crate) fn assemble_bundler_input(
     })
 }
 
+/// Whether `@takazudo/zfb-runtime` is installed where the bundler looks: the
+/// project's own `node_modules` or an ancestor install.
+fn runtime_installed_for(project_root: &Path) -> bool {
+    const RUNTIME: &str = "@takazudo/zfb-runtime/package.json";
+    std::iter::once(project_root.join("node_modules"))
+        .chain(zfb_types::ancestor_node_modules_dirs(project_root))
+        .any(|dir| dir.join(RUNTIME).is_file())
+}
+
+/// Keeps merged node_modules views alive for one `zfb dev` session so every
+/// re-bundle reuses the same view while the install's package list is
+/// unchanged: the files keep their paths and timestamps, and no embedded-cache
+/// lease or tempdir churn is paid per save. Dropping the returned guard (dev
+/// exit) removes the cached views. Without an active guard (`zfb build`), each
+/// assembly builds its own view.
+pub(crate) struct DevNodeModulesViews {
+    cached: Mutex<Option<CachedView>>,
+}
+
+struct CachedView {
+    project: PathBuf,
+    packages: Vec<std::ffi::OsString>,
+    view: Arc<tempfile::TempDir>,
+}
+
+static ACTIVE_DEV_VIEWS: Mutex<Weak<DevNodeModulesViews>> = Mutex::new(Weak::new());
+
+impl DevNodeModulesViews {
+    pub(crate) fn activate() -> Arc<Self> {
+        let views = Arc::new(Self {
+            cached: Mutex::new(None),
+        });
+        *ACTIVE_DEV_VIEWS.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&views);
+        views
+    }
+}
+
+fn merged_node_modules_view_for(
+    project_root: &Path,
+    project: &Path,
+) -> Result<Arc<tempfile::TempDir>> {
+    let build = || -> Result<Arc<tempfile::TempDir>> {
+        let lease = crate::render_pipeline::embedded_node_modules_for_project(project_root)?;
+        // The view holds copies of the embedded packages, so the lease is
+        // only needed while they are copied.
+        Ok(Arc::new(merged_node_modules_view(
+            project,
+            lease.node_modules(),
+        )?))
+    };
+    let active = ACTIVE_DEV_VIEWS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .upgrade();
+    let Some(views) = active else {
+        return build();
+    };
+    let packages = installed_package_names(project)?;
+    let mut cached = views.cached.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(hit) = cached
+        .as_ref()
+        .filter(|c| c.project == project && c.packages == packages)
+    {
+        return Ok(Arc::clone(&hit.view));
+    }
+    let view = build()?;
+    *cached = Some(CachedView {
+        project: project.to_path_buf(),
+        packages,
+        view: Arc::clone(&view),
+    });
+    Ok(view)
+}
+
+/// The package directories of an install, scoped ones as `@scope/name`: what
+/// decides the shape of a merged view. Package contents are reached through
+/// links, so they need no tracking.
+fn installed_package_names(project: &Path) -> Result<Vec<std::ffi::OsString>> {
+    let mut names = Vec::new();
+    for entry in
+        std::fs::read_dir(project).with_context(|| format!("reading {}", project.display()))?
+    {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('@') {
+            for scoped in std::fs::read_dir(&path)? {
+                let scoped = scoped?;
+                if scoped.path().is_dir() {
+                    names.push(Path::new(&name).join(scoped.file_name()).into_os_string());
+                }
+            }
+        } else {
+            names.push(name);
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
+/// Build `<tempdir>/node_modules`: a link to every package directory of the
+/// project's install, then a copy of each embedded package the install lacks.
+/// Scope directories (`@takazudo/`) present in both are real directories whose
+/// entries are merged the same way. Project packages are linked, never copied,
+/// so they resolve to their real paths and keep one identity. Embedded packages
+/// are copied so that their real paths are inside the view: a bare import from
+/// them (the runtime's `@takazudo/zfb/zudo-react`) then walks up into this
+/// view and reaches the project's package, not the embedded copy, even when
+/// the bundler resolves real paths (tsconfig `paths`). Loose files at the
+/// install root (lockfile metadata) are not needed for resolution and are left
+/// out. The view is removed when the returned `TempDir` drops; `zfb dev`
+/// rebuilds it when a package is added or removed ([`DevNodeModulesViews`]).
+fn merged_node_modules_view(project: &Path, embedded: &Path) -> Result<tempfile::TempDir> {
+    let view = tempfile::Builder::new()
+        .prefix("zfb-node-modules-view-")
+        .tempdir()
+        .context("creating the merged node_modules view")?;
+    let root = view.path().join("node_modules");
+    std::fs::create_dir(&root)?;
+    merge_entries(project, &root, Source::Project)?;
+    merge_entries(embedded, &root, Source::Embedded)?;
+    Ok(view)
+}
+
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    Project,
+    Embedded,
+}
+
+fn merge_entries(source: &Path, dest: &Path, from: Source) -> Result<()> {
+    for entry in
+        std::fs::read_dir(source).with_context(|| format!("reading {}", source.display()))?
+    {
+        let entry = entry?;
+        let name = entry.file_name();
+        let target = entry.path();
+        if !target.is_dir() {
+            continue;
+        }
+        let link = dest.join(&name);
+        let is_scope = name.to_string_lossy().starts_with('@');
+        if is_scope {
+            if !link.exists() {
+                std::fs::create_dir(&link)?;
+            }
+            if link.is_dir() && !std::fs::symlink_metadata(&link)?.file_type().is_symlink() {
+                merge_entries(&target, &link, from)?;
+            }
+            continue;
+        }
+        if std::fs::symlink_metadata(&link).is_ok() {
+            // Already provided by the project install: the project wins.
+            debug_assert!(
+                from == Source::Embedded,
+                "duplicate entry {}",
+                link.display()
+            );
+            continue;
+        }
+        match from {
+            Source::Project => zfb_types::directory_link::create(&target, &link)
+                .with_context(|| format!("linking {} -> {}", link.display(), target.display()))?,
+            Source::Embedded => copy_tree(&target, &link)?,
+        }
+    }
+    Ok(())
+}
+
+fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
+    std::fs::create_dir(dest).with_context(|| format!("creating {}", dest.display()))?;
+    for entry in
+        std::fs::read_dir(source).with_context(|| format!("reading {}", source.display()))?
+    {
+        let entry = entry?;
+        let to = dest.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &to)?;
+        } else {
+            std::fs::copy(entry.path(), &to)
+                .with_context(|| format!("copying {}", entry.path().display()))?;
+        }
+    }
+    Ok(())
+}
+
 /// Validate the full target list before reducing it to SSR's name-only set.
 fn validated_island_names(islands: &[zfb_islands::Island]) -> Result<Vec<String>> {
     let manifest = zfb_islands::Manifest::from_islands(islands);
@@ -818,5 +1036,79 @@ mod tests {
                 .map(|name| std::fs::canonicalize(styles.join(name)).unwrap())
                 .collect();
         assert_eq!(paths, expected);
+    }
+}
+
+#[cfg(test)]
+mod merged_view_tests {
+    use super::*;
+    use std::fs;
+
+    fn package(root: &Path, name: &str, marker: &str) {
+        let dir = root.join(name);
+        fs::create_dir_all(&dir).unwrap();
+        fs::write(dir.join("package.json"), format!("{{\"name\":\"{name}\"}}")).unwrap();
+        fs::write(dir.join("marker"), marker).unwrap();
+    }
+
+    fn marker(view: &Path, name: &str) -> String {
+        fs::read_to_string(view.join(name).join("marker")).unwrap()
+    }
+
+    #[test]
+    fn project_packages_win_and_scopes_merge() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("project/node_modules");
+        let embedded = tmp.path().join("embedded/node_modules");
+        package(&project, "dayjs", "project");
+        package(&project, "hono", "project");
+        package(&project, "@takazudo/zfb-slugify", "project");
+        fs::write(project.join(".package-lock.json"), "{}").unwrap();
+        package(&embedded, "hono", "embedded");
+        package(&embedded, "@takazudo/zfb-runtime", "embedded");
+        package(&embedded, "@takazudo/zfb-slugify", "embedded");
+
+        let view = merged_node_modules_view(&project, &embedded).unwrap();
+        let root = view.path().join("node_modules");
+        assert_eq!(marker(&root, "dayjs"), "project");
+        assert_eq!(marker(&root, "hono"), "project");
+        assert_eq!(marker(&root, "@takazudo/zfb-slugify"), "project");
+        assert_eq!(marker(&root, "@takazudo/zfb-runtime"), "embedded");
+        // A project package keeps its real path: one identity.
+        assert_eq!(
+            fs::canonicalize(root.join("dayjs")).unwrap(),
+            fs::canonicalize(project.join("dayjs")).unwrap()
+        );
+        assert!(!root.join(".package-lock.json").exists());
+        // An embedded package is a real directory inside the view, so its
+        // bare imports walk up into the view and reach the project's packages.
+        let runtime = fs::canonicalize(root.join("@takazudo/zfb-runtime")).unwrap();
+        assert!(
+            runtime.starts_with(fs::canonicalize(&root).unwrap()),
+            "{}",
+            runtime.display()
+        );
+
+        let path = view.path().to_path_buf();
+        drop(view);
+        assert!(!path.exists(), "the view is removed with its handle");
+        assert!(
+            project.join("dayjs/marker").exists(),
+            "links only, never the targets"
+        );
+    }
+
+    #[test]
+    fn runtime_detection_checks_the_project_and_its_ancestors() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("ws/site");
+        fs::create_dir_all(project.join("node_modules/dayjs")).unwrap();
+        assert!(!runtime_installed_for(&project));
+        package(
+            &tmp.path().join("ws/node_modules"),
+            "@takazudo/zfb-runtime",
+            "x",
+        );
+        assert!(runtime_installed_for(&project));
     }
 }

@@ -450,3 +450,159 @@ export default function Page({ prepared }) {
         }
     }
 }
+
+/// R13 (#5215): the node-free starter keeps building after an unrelated
+/// package is installed. 10.1.0 used the embedded runtime only when the
+/// project had no `node_modules` at all, so `npm i dayjs` made every build
+/// fail with `Could not resolve "@takazudo/zfb-runtime/server"`.
+#[test]
+fn node_free_project_builds_after_an_unrelated_install() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scaffold = Command::new(zfb_binary!())
+        .args(["new", "site", "--template", "node-free"])
+        .current_dir(tmp.path())
+        .env("PATH", tmp.path())
+        .output()
+        .unwrap();
+    assert!(scaffold.status.success(), "{scaffold:?}");
+    let root = tmp.path().join("site");
+    let dayjs = root.join("node_modules/dayjs");
+    fs::create_dir_all(&dayjs).unwrap();
+    fs::write(
+        dayjs.join("package.json"),
+        r#"{"name":"dayjs","version":"1.0.0","main":"index.js"}"#,
+    )
+    .unwrap();
+    fs::write(
+        dayjs.join("index.js"),
+        "module.exports = { stamp: () => \"DAYJS_FROM_PROJECT\" };\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("pages/installed.tsx"),
+        r#"import dayjs from "dayjs";
+export default function Page() {
+  return <html><body><main><p id="mark">{dayjs.stamp()}</p></main></body></html>;
+}"#,
+    )
+    .unwrap();
+
+    // The merged module view lives in the temp dir and must be gone after.
+    let scratch_tmp = tmp.path().join("tmp");
+    fs::create_dir_all(&scratch_tmp).unwrap();
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .env("TMPDIR", &scratch_tmp)
+        .output()
+        .expect("spawn zfb build");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !output.status.success() && is_known_skip(&combined) {
+        return;
+    }
+    assert!(output.status.success(), "build failed:\n{combined}");
+    let html = fs::read_to_string(root.join("dist/installed/index.html"))
+        .or_else(|_| fs::read_to_string(root.join("dist/installed.html")))
+        .expect("installed page emitted");
+    assert!(html.contains("DAYJS_FROM_PROJECT"), "{html}");
+    assert!(
+        root.join("dist/index.html").is_file(),
+        "node-free home missing"
+    );
+    let leftovers: Vec<_> = fs::read_dir(&scratch_tmp)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .filter(|name| name.to_string_lossy().starts_with("zfb-node-modules-view-"))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "module view left behind: {leftovers:?}"
+    );
+}
+
+/// R13 review: a project that installed `@takazudo/zfb` but not
+/// `@takazudo/zfb-runtime` gets the embedded runtime, and that runtime must
+/// share the project's zudo-react instead of bundling the embedded copy too.
+/// tsconfig `paths` switch the bundler to real-path resolution, so both
+/// resolution modes are checked through the bundler's metafile.
+#[test]
+fn embedded_runtime_shares_the_projects_zudo_react() {
+    for with_paths in [true, false] {
+        let tmp = tempfile::tempdir().unwrap();
+        let scaffold = Command::new(zfb_binary!())
+            .args(["new", "site", "--template", "node-free"])
+            .current_dir(tmp.path())
+            .env("PATH", tmp.path())
+            .output()
+            .unwrap();
+        assert!(scaffold.status.success(), "{scaffold:?}");
+        let root = tmp.path().join("site");
+        let installed = root.join("node_modules/@takazudo/zfb");
+        let workspace_zfb = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packages/zfb");
+        copy_dir(&workspace_zfb.join("src"), &installed.join("src")).unwrap();
+        fs::copy(
+            workspace_zfb.join("package.json"),
+            installed.join("package.json"),
+        )
+        .unwrap();
+        if with_paths {
+            fs::write(
+                root.join("tsconfig.json"),
+                r#"{"compilerOptions":{"jsx":"react-jsx","jsxImportSource":"@takazudo/zfb/zudo-react","baseUrl":".","paths":{"~/*":["./components/*"]}}}"#,
+            )
+            .unwrap();
+        }
+        fs::write(
+            root.join("pages/scope.tsx"),
+            r#"import { getScope } from "@takazudo/zfb/zudo-react";
+export const probe = getScope;
+export default function Page() {
+  return <html><body><main><p id="mark">{typeof probe}</p></main></body></html>;
+}"#,
+        )
+        .unwrap();
+
+        let scratch_tmp = tmp.path().join("tmp");
+        fs::create_dir_all(&scratch_tmp).unwrap();
+        let output = Command::new(zfb_binary!())
+            .arg("build")
+            .current_dir(&root)
+            .env("TMPDIR", &scratch_tmp)
+            .env("ZFB_KEEP_BUILD_SHADOW", "1")
+            .output()
+            .expect("spawn zfb build");
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() && is_known_skip(&combined) {
+            return;
+        }
+        assert!(output.status.success(), "paths={with_paths}:\n{combined}");
+
+        let mut scope_modules = std::collections::BTreeSet::new();
+        for kept in fs::read_dir(&scratch_tmp).unwrap().filter_map(Result::ok) {
+            let metafile = kept.path().join(".zfb-metafile.json");
+            let Ok(text) = fs::read_to_string(&metafile) else {
+                continue;
+            };
+            let json: serde_json::Value = serde_json::from_str(&text).unwrap();
+            for input in json["inputs"].as_object().unwrap().keys() {
+                if input.contains("zudo-react/scope.") {
+                    scope_modules.insert(input.clone());
+                }
+            }
+        }
+        assert_eq!(
+            scope_modules.len(),
+            1,
+            "paths={with_paths}: zudo-react bundled more than once: {scope_modules:?}"
+        );
+    }
+}
