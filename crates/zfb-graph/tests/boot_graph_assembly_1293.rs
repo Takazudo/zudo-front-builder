@@ -22,7 +22,7 @@
 
 use std::path::PathBuf;
 
-use zfb_graph::{AssetDeps, DepKind, DependencyGraph, DirtySet, PageDeps, PageId};
+use zfb_graph::{AssetDeps, DepKind, DependencyGraph, PageDeps, PageId};
 
 fn p(s: &str) -> PathBuf {
     PathBuf::from(s)

@@ -395,7 +395,7 @@ async fn poll_until_contains(
 /// publish tells an already-open tab to reload, at the same moment the SSR
 /// route becomes servable.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn ssr_only_healthy_deferred_publish_reloads_open_tab() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -516,7 +516,7 @@ async fn ssr_only_healthy_deferred_publish_reloads_open_tab() {
 /// `ssr_routes_published` bit through the same seam the healthy path uses,
 /// so the two heal identically rather than one healing better.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn ssr_only_cold_bootstrap_recovery_reloads_open_tab() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;

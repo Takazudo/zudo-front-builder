@@ -410,7 +410,7 @@ fn worker_companion_filename(host_root: &Path) -> String {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_dev_watches_workspace_sibling_raw_and_worker_sources() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -657,7 +657,7 @@ fn write_wind_sibling_dev_fixture(ws_root: &Path) -> (PathBuf, tempfile::TempDir
 /// filesystem event the orchestrator ever sees, and `edit_until_served`
 /// times out on `SCENARIO_DEADLINE` instead of observing the new class.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb build` or `zfb dev` (embedded V8, native Rolldown); stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb build` or `zfb dev` (embedded V8, native Rolldown)"]
 async fn e2e_dev_sibling_wind_utility_class_refreshes_served_css() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1017,7 +1017,7 @@ async fn stop_gracefully(session: &mut DevSession) {
 /// nothing (it is in-root, so #1284 D4 skips it, and no default watch root
 /// covers it) and the edit below times out.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3163_root_site_ssr_workspace_json_edit_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1060,7 +1060,7 @@ async fn e2e_3163_root_site_ssr_workspace_json_edit_is_served() {
 /// imported after boot, so with the SSR set's fold reverted nothing watches
 /// it and the last edit times out.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3163_nested_site_ssr_workspace_deps_including_post_boot_import_are_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1208,7 +1208,7 @@ async fn e2e_3163_nested_site_compiled_dist_sibling_edit_is_served() {
 /// `.zfb-build/dev-pages` included — and require the new value. This does not
 /// depend on the watcher at all, so it holds with #3162 reverted too.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3163_restart_serves_ssr_workspace_edit_made_before_the_stop() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1268,7 +1268,7 @@ async fn e2e_3163_restart_serves_ssr_workspace_edit_made_before_the_stop() {
 /// the #1284 D4 targets, and `packages/data` is in-root anyway, so with the
 /// SSR set's fold reverted the edit times out.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3163_deferred_cold_boot_ssr_workspace_json_edit_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1391,7 +1391,7 @@ async fn first_edit_right_after_bind_3190(
 /// edit lands, so this passes even without the fix; the slow-window test
 /// below is the falsifiable one.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3190_root_site_ssr_workspace_json_edit_right_after_ready_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1439,7 +1439,7 @@ async fn e2e_3190_root_site_ssr_workspace_json_edit_right_after_ready_is_served(
 /// before #3201) removed the edit is never served; it fails on the pre-fix
 /// base and on v2.21.1 (`066e058`) too.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3190_edit_before_the_watcher_is_armed_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1540,7 +1540,7 @@ async fn single_edit_before_watch_arm_is_served(
 /// `RawImportInvalidation::replace_page_entries_read_since` publishing an
 /// empty set the edit is never served.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3202_page_entry_edit_before_the_watcher_is_armed_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1571,7 +1571,7 @@ async fn e2e_3202_page_entry_edit_before_the_watcher_is_armed_is_served() {
 /// `RawImportInvalidation::replace_content_files_read_since` publishing an
 /// empty set the edit is never served.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3202_content_entry_edit_before_the_watcher_is_armed_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1597,7 +1597,7 @@ async fn e2e_3202_content_entry_edit_before_the_watcher_is_armed_is_served() {
 /// `RawImportInvalidation::modified_since_read` scoped to the SSR
 /// module-dependency set only, the edit is never served.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3202_client_raw_target_edit_before_the_watcher_is_armed_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1627,7 +1627,7 @@ async fn e2e_3202_client_raw_target_edit_before_the_watcher_is_armed_is_served()
 /// served page is never stale today. The publication is what keeps it that
 /// way if a render ever reads the file before the watch.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3210_static_html_page_edit_before_the_watcher_is_armed_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1661,7 +1661,7 @@ async fn e2e_3210_static_html_page_edit_before_the_watcher_is_armed_is_served() 
 /// Falsifiability (revert-proven, #3210): with `reconcile_only_page_sources`
 /// dropping the injected entrypoints the edit is never served.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_3210_injected_route_entrypoint_edit_before_the_watcher_is_armed_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1699,7 +1699,7 @@ async fn e2e_3210_injected_route_entrypoint_edit_before_the_watcher_is_armed_is_
 /// deadline without rendering the unrelated page, and prior-session scratch
 /// HTML must never be served. Reproduced red on eager-default startup.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — real `zfb dev` workspace JSON first-edit regression; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — real `zfb dev` workspace JSON first-edit regression"]
 async fn e2e_3239_root_claimed_workspace_json_first_edit() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;

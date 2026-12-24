@@ -532,7 +532,7 @@ async fn boot_and_handshake(session: &mut DevSession) -> Option<(String, reqwest
 /// selection), no tick fires / the bundle is not refreshed and the route keeps
 /// serving the old marker until timeout.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_src_component_edit_rerenders_route() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -741,7 +741,7 @@ export default function HomePage({ posts }: Props) {
 /// symlinked dep edit is observed by nobody and `/assets/styles.css` stays
 /// stale until timeout.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_transitive_css_import_refreshes_stylesheet() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -934,7 +934,7 @@ async fn e2e_transitive_css_import_refreshes_stylesheet() {
 /// `node_modules` symlink, and each edit is written once; the served CSS marker
 /// condition is the authoritative watcher/rebuild signal.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_package_css_export_remap_refreshes_stylesheet() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1080,7 +1080,7 @@ async fn e2e_package_css_export_remap_refreshes_stylesheet() {
 /// roots, the class never enters the content scan and the stylesheet never
 /// gains the rule.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP"]
 async fn e2e_new_utility_class_in_component_is_emitted() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;

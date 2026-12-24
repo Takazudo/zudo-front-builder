@@ -329,7 +329,7 @@ fn write_sibling_mdx_dev_fixture(ws_root: &Path) -> (PathBuf, tempfile::TempDir)
 /// can never be misread as a CSS-rerun regression.
 ///
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real `zfb build` or `zfb dev` (embedded V8, native Rolldown); stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb build` or `zfb dev` (embedded V8, native Rolldown)"]
 async fn sibling_mdx_utility_class_reaches_dev_css_scan() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
 

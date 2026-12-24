@@ -384,7 +384,7 @@ fn alias_resolved(observation: &AliasObservation) -> bool {
 /// dispatch path, by design. `/target` is never requested directly at any
 /// point in this test; every intervening watcher tick is unrelated (an
 /// edit to the unrelated home page) and independently SSE-confirmed.
-#[ignore = "heavy: run with --ignored — real `zfb dev` e2e for #1825's cold rewrite pre-warm; stays weekly until #5224 is on main (#5256)"]
+#[ignore = "heavy: run with --ignored — real `zfb dev` e2e for #1825's cold rewrite pre-warm"]
 #[tokio::test(flavor = "multi_thread")]
 async fn cold_redirects_rewrite_target_is_prewarmed_and_resolves() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();

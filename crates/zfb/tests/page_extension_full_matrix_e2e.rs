@@ -267,7 +267,7 @@ export default function Page({{ marker }}) {{
 // ---------------------------------------------------------------------------
 
 fn is_known_skip(combined: &str) -> bool {
-    zfb_test_utils::skip_if_v8_off("page_extension_full_matrix_e2e", &combined)
+    zfb_test_utils::skip_if_v8_off("page_extension_full_matrix_e2e", combined)
 }
 
 /// Wall-clock deadline for the `zfb build` subprocess itself, comfortably

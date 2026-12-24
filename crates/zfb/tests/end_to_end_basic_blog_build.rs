@@ -131,7 +131,7 @@ fn template_dir() -> PathBuf {
 /// esbuild binary), matching the skip pattern used
 /// across the sibling build-command tests.
 fn is_known_skip(combined: &str) -> bool {
-    zfb_test_utils::skip_if_v8_off("end_to_end_basic_blog_build", &combined)
+    zfb_test_utils::skip_if_v8_off("end_to_end_basic_blog_build", combined)
 }
 
 /// Recursive directory copy (files only; creates target subdirs as needed).

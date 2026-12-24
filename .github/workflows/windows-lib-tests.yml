@@ -24,6 +24,8 @@ on:
       - "rust-toolchain.toml"
       - ".github/workflows/windows-lib-tests.yml"
       - "prototypes/direct-v8/**"
+      # zfb.exe embeds packages/ (runtime, slugify) at build time.
+      - "packages/**"
       - ".github/actions/setup-node-pnpm/**"
       - "mise.toml"
   workflow_dispatch:
@@ -70,17 +72,22 @@ jobs:
       # - zfb-content, zfb-build, zfb-types and zfb-test-utils lib tests
       #   (#4517: Windows 8.3 long-path spelling; #4512: the lock and
       #   HTTP-probe helpers shared by the e2e binaries)
+      # - zfb-bundler lib tests with the `native` feature (moved from the retired
+      #   direct-v8.yml lane): the only tests that hand Rolldown real Windows
+      #   verbatim `\\?\` canonical paths (tsconfig paths, rewritten imports,
+      #   out-of-cwd inputs)
       # - zfb-islands' graph_identity::tests lib tests and its graph_identity
       #   integration binary (#4635 removed its esbuild staging; the two
       #   symlink tests are cfg(unix), so Windows selects the remaining 6)
       # One test thread, matching the native run that produced #4371's list.
-      # The default nextest profile has no retries.
+      # The default nextest profile has no retries; --no-fail-fast keeps every
+      # test running after a failure, as the former separate steps did.
       - name: Windows lib tests
         run: >-
-          cargo nextest run --locked --no-tests=fail --test-threads=1
-          -p zfb-content -p zfb-build -p zfb-types -p zfb-test-utils -p zfb-islands
-          --lib --test graph_identity
-          -E 'kind(lib) & (package(zfb-content) | package(zfb-build) | package(zfb-types) | package(zfb-test-utils))
+          cargo nextest run --locked --no-tests=fail --no-fail-fast --test-threads=1
+          -p zfb-content -p zfb-build -p zfb-types -p zfb-test-utils -p zfb-islands -p zfb-bundler
+          --features zfb-bundler/native --lib --test graph_identity
+          -E 'kind(lib) & (package(zfb-content) | package(zfb-build) | package(zfb-types) | package(zfb-test-utils) | package(zfb-bundler))
           | package(zfb-islands) & kind(lib) & test(graph_identity::tests)
           | package(zfb-islands) & binary(graph_identity)'
 
@@ -188,7 +195,12 @@ jobs:
       # crates/zfb/build.rs embeds Hono from node_modules/.pnpm at compile time.
       - run: pnpm install --frozen-lockfile
 
+      # Offline tests of the row scripts below.
+      - name: Row script unit tests
+        run: python -m unittest discover -s prototypes/direct-v8 -p 'test_*.py'
+
       - name: Release-recipe zfb.exe
+        if: ${{ !cancelled() }}
         id: binary
         run: |
           set -o pipefail
@@ -220,11 +232,11 @@ jobs:
           python prototypes/direct-v8/check-cli-lifecycle.py --binary "${{ steps.binary.outputs.path }}" \
             --sha256 "${{ steps.binary.outputs.sha256 }}" --output "$ROW_DIR/lifecycle"
 
-      # Only for the browser row; a failed install leaves it NOT RUN, never passed.
+      # The browser rows need it: a failed install turns the job red, and the
+      # cases step below also fails when a row is NOT RUN.
       - name: Install Chromium for the browser case
         id: chromium
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
-        continue-on-error: true
         run: |
           pnpm exec playwright install chromium
           echo "CASE_CHROMIUM=$(node -e 'console.log(require("@playwright/test").chromium.executablePath())')" >> "$GITHUB_ENV"
@@ -235,8 +247,13 @@ jobs:
         run: |
           extra=()
           [ -n "${CASE_CHROMIUM:-}" ] && extra+=(--chromium "$CASE_CHROMIUM")
+          status=0
           python prototypes/direct-v8/check-cli-cases.py --binary "${{ steps.binary.outputs.path }}" \
-            --output "$ROW_DIR/cases" "${extra[@]}"
+            --output "$ROW_DIR/cases" "${extra[@]}" || status=$?
+          # A row that did not run is a missing prerequisite, not a pass.
+          python -c 'import json,sys; r=json.load(open(sys.argv[1])); missing=r.get("not_run", []); [print("::error::NOT RUN:", row.get("name"), row.get("reason")) for row in missing]; sys.exit(1 if missing else 0)' \
+            "$ROW_DIR/cases/report.json" || status=1
+          exit "$status"
 
       - name: Summary
         if: always()
