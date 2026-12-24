@@ -1,0 +1,168 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", ":semanticCommits", "helpers:pinGitHubActionDigests"],
+  "timezone": "Asia/Tokyo",
+  "schedule": ["before 9am on monday"],
+  "draftPR": true,
+  "prConcurrentLimit": 3,
+  "minimumReleaseAge": "7 days",
+  "internalChecksFilter": "strict",
+  "dependencyDashboard": {
+    "enabled": true
+  },
+  "rust-toolchain": {
+    "enabled": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": ["before 9am on the first day of the month"]
+  },
+  "vulnerabilityAlerts": {
+    "enabled": true,
+    "labels": ["security"],
+    "minimumReleaseAge": null,
+    "schedule": ["at any time"]
+  },
+  "ignorePaths": [
+    "**/node_modules/**",
+    "**/tests/**",
+    "**/test/**",
+    "**/__tests__/**",
+    "**/fixtures/**",
+    "**/examples/**",
+    "prototypes/**",
+    "research/**"
+  ],
+  "packageRules": [
+    {
+      "description": "Majors wait for a tick on the dashboard",
+      "matchUpdateTypes": ["major"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Compatible Rust updates travel together",
+      "matchManagers": ["cargo"],
+      "matchUpdateTypes": ["minor", "patch"],
+      "groupName": "rust compatible"
+    },
+    {
+      "description": "Pinned git rev plus matching Oxc: moved by hand as one bundler bump, never automatically",
+      "matchPackageNames": [
+        "rolldown",
+        "rolldown_common",
+        "rolldown_resolver",
+        "https://github.com/rolldown/rolldown",
+        "oxc",
+        "oxc_resolver"
+      ],
+      "groupName": "rolldown and oxc",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Hold: owner keeps noyalib-serde-yaml 0.0.58 (#4758) and stopped evaluating each release",
+      "matchPackageNames": ["noyalib", "noyalib-serde-yaml"],
+      "enabled": false
+    },
+    {
+      "description": "vp migrate pins both to one release",
+      "matchPackageNames": ["vite-plus", "@voidzero-dev/vite-plus-core"],
+      "groupName": "vite-plus pair"
+    },
+    {
+      "description": "Hono 5 is a breaking change for consumers; it waits for the next zfb major",
+      "matchPackageNames": ["hono"],
+      "groupName": "hono",
+      "allowedVersions": "<5"
+    },
+    {
+      "description": "Workers test tooling",
+      "matchPackageNames": ["wrangler", "miniflare", "workerd", "cf"],
+      "groupName": "workers tooling"
+    },
+    {
+      "description": "Cloudflare and Vite packages the adapter ships to consumers",
+      "matchFileNames": ["packages/zfb-adapter-cloudflare/package.json"],
+      "matchDepTypes": ["dependencies"],
+      "groupName": "adapter runtime deps"
+    },
+    {
+      "description": "First-party packages skip the waiting period",
+      "matchPackageNames": ["@takazudo/**"],
+      "minimumReleaseAge": null,
+      "groupName": "takazudo packages"
+    },
+    {
+      "description": "Hold: the TypeScript 5.9 and 6.0 aliases are deliberate compatibility pins",
+      "matchDepNames": ["typescript-5.9", "typescript-6.0"],
+      "enabled": false
+    },
+    {
+      "description": "Engine or evidence pins: a person decides",
+      "matchPackageNames": [
+        "swc_core",
+        "wasm-bindgen",
+        "js-sys",
+        "web-sys",
+        "wasm-bindgen-futures",
+        "@playwright/test",
+        "binaryen",
+        "yaml"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "V8 is bumped by hand: prototypes/direct-v8/OWNERSHIP.md requires a check on the owner's Mac",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["v8"],
+      "enabled": false
+    },
+    {
+      "description": "notify 9 changes the macOS watcher path and needs a run on the owner's Mac",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["notify"],
+      "allowedVersions": "<9"
+    },
+    {
+      "description": "Hold: cssparser must match the version lightningcss uses, so it moves only with lightningcss by hand",
+      "matchManagers": ["cargo"],
+      "matchPackageNames": ["cssparser", "lightningcss"],
+      "groupName": "lightningcss and cssparser",
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Hold: the exact cf literal CI trusts beside the deploy token changes only when a person asks",
+      "matchFileNames": ["docs/scripts/check-cloudflare-pin.mjs"],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "One weekly PR for actions",
+      "matchManagers": ["github-actions"],
+      "groupName": "github actions"
+    }
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Hono embedded in the binary",
+      "managerFilePatterns": ["/^crates/zfb/build\\.rs$/"],
+      "matchStrings": ["const HONO_VERSION: &str = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "hono",
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "npm packages installed by exact version in workflows",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/"],
+      "matchStrings": ["\\s(?<depName>hono|@playwright/test)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],
+      "datasourceTemplate": "npm"
+    },
+    {
+      "customType": "regex",
+      "description": "The cf literal CI trusts beside the deploy token moves with the manifests, in one reviewed PR",
+      "managerFilePatterns": ["/^docs/scripts/check-cloudflare-pin\\.mjs$/"],
+      "matchStrings": ["EXPECTED_CF_VERSION = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "cf",
+      "datasourceTemplate": "npm"
+    }
+  ]
+}
