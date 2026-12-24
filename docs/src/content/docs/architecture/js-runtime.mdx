@@ -22,7 +22,7 @@ The embedded host supplies `URL`, `URLSearchParams`, `TextEncoder`, `TextDecoder
 - `TextDecoder` reads every label of the Encoding Standard, including `utf-16le` and `shift_jis`, honors `fatal`, `ignoreBOM` and `stream`, and reads only the window of a typed array or `DataView`.
 - `structuredClone` copies `Map`, `Set`, `Date`, `RegExp`, typed arrays, errors and cycles, and throws an error named `DataCloneError` for a function or a symbol.
 
-zfb 10.1.0 and earlier used hand-written versions of these three that did not follow the standards: for example, `new URL("../x", "https://example.com/a/b")` kept the `..`, `TextDecoder` read every label as UTF-8, and `structuredClone(new Map())` failed. Links built with `URL` can therefore differ from those builds.
+zfb 10.1.0 and earlier used hand-written versions of these three that did not follow the standards: for example, `new URL("../x", "https://example.com/a/b")` kept the `..`, `TextDecoder` read every label as UTF-8, and `structuredClone(new Map())` returned a plain object. Links built with `URL` can therefore differ from those builds.
 
 These Web APIs do not exist in the embedded host, in prerendering or in `zfb dev` server routes: `FormData`, `Blob`, `File`, `ReadableStream`, `WritableStream`, `TransformStream`, `CompressionStream`, `DecompressionStream`, `setInterval`, `performance` and `URLPattern`. `request.formData()`, `request.blob()` and the matching `Response` methods throw. Read a form post with `new URLSearchParams(await request.text())`. A Cloudflare deployment runs in workerd, which has them.
 
