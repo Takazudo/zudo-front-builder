@@ -430,7 +430,7 @@ ZFB_X64_NODE=/absolute/path/to/x64/node CARGO_BUILD_JOBS=1 \
 - A compile timeout means **build incomplete**. A receipt with `status=failed` is never uploaded.
 
 Record the receipt digests, each `host.arch_label` (`native-arm64`, `rosetta-translated`) and the
-`sw_vers` line. `scripts/build-macos-x64-local.sh` never produces release inputs.
+`sw_vers` line.
 
 ### Paste-ready Mac prompt
 

@@ -97,8 +97,7 @@ on:
     # Weekly, Sunday 05:37 UTC — an off-minute quiet hour, deliberately not a
     # round number, and a different day from every other scheduled lane so the
     # weekly exams don't collide on the same day's shared-runner load
-    # (exam Sat 04:17, drift-net Wed 03:43, security-audit Mon 07:17,
-    # yaml-candidate-watch Thu 05:29).
+    # (exam Sat 04:17, drift-net Wed 03:43, security-audit Mon 07:17).
     - cron: "37 5 * * 0"
   workflow_dispatch:
 

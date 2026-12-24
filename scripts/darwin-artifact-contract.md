@@ -76,8 +76,6 @@ exactly these ten assets from the Release into a fresh directory and fails,
 naming this producer, when any is missing or rejected. The publish job places
 Darwin carrier bytes only from that admitted set
 (`scripts/release/place-darwin-carriers.mjs`, digests re-verified first).
-`scripts/build-macos-x64-local.sh` no longer feeds releases: its `--upload` is
-refused, and it remains only for the hosted carrier-evidence workflow.
 
 ## Receipt schema `zfb-darwin-qualification/v1`
 

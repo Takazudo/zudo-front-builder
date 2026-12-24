@@ -24,6 +24,6 @@ Before you change Rust test wiring in `exam.yml` or `health.yml`, read `crates/C
 
 ## Weekly lanes and cost
 
-- `exam`, `drift-net`, `security-audit`, `yaml-candidate-watch` and `supervisor-watch` run on a schedule and never gate a PR. Each keeps one tracking issue through `scripts/file-exam-issue.sh`, and a green run closes it. Do not narrow a check to turn it green.
+- `exam`, `drift-net`, `security-audit` and `supervisor-watch` run on a schedule and never gate a PR. Each keeps one tracking issue through `scripts/file-exam-issue.sh`, and a green run closes it. Do not narrow a check to turn it green.
 - Standard GitHub-hosted runners are free for this public repository. Larger runners, other paid compute and new hosted macOS jobs need the owner's approval. Avoid duplicate dispatches and purposeless reruns.
 - A run is evidence for its exact SHA. Record the run and job IDs, and the first result before any retry.

@@ -32,10 +32,10 @@ dispatches an Action, invokes an issue filer or writes acceptance records.
 set -eu
 R=tests/wind-compatibility/reference
 before=$(git status --porcelain=v1 --untracked-files=all)
-inputs=$(sha256sum "$R"/{accepted,reviewed-through}.json .github/workflows/tailwind-release-watch.yml)
+inputs=$(sha256sum "$R"/{accepted,reviewed-through}.json)
 node --test "$R"/{reference,upstream,rehearsal,promotion,input-identity}.test.mjs
 pnpm exec vp test run scripts/__tests__/detect-tailwind-release.test.mjs
-test "$inputs" = "$(sha256sum "$R"/{accepted,reviewed-through}.json .github/workflows/tailwind-release-watch.yml)"
+test "$inputs" = "$(sha256sum "$R"/{accepted,reviewed-through}.json)"
 test "$before" = "$(git status --porcelain=v1 --untracked-files=all)"
 ```
 

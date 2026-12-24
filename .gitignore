@@ -73,14 +73,13 @@ __inbox/
 # Never committed.
 .zfb-build/
 
-# Release archives + checksums produced locally by
-# scripts/build-macos-x64-local.sh (issue #437 escape hatch). Uploaded to the
-# GH Release, never committed.
+# Release archives + checksums produced locally. Uploaded to the GH Release,
+# never committed.
 /zfb-*.tar.gz
 /zfb-*.tar.gz.sha256
 
 # Native binary copied into the per-platform npm packages during release
-# builds (scripts/build-macos-x64-local.sh, release.yml). Downloaded from the
+# builds (release.yml). Downloaded from the
 # GH Release at publish time — never committed. Only LICENSE/README/package.json
 # are tracked in these packages.
 /packages/zfb-*/zfb
