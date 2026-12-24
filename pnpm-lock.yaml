@@ -396,13 +396,13 @@ importers:
   packages/zfb-adapter-cloudflare:
     dependencies:
       '@cloudflare/build-output-utils':
-        specifier: 1.0.2
+        specifier: ^1.0.2
         version: 1.0.2
       '@cloudflare/config':
-        specifier: 1.1.1
+        specifier: ^1.1.1
         version: 1.1.1
       '@cloudflare/vite-plugin':
-        specifier: 2.0.3
+        specifier: ^2.0.3
         version: 2.0.3(@types/node@22.19.17)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.16)(typescript@7.1.2)(yaml@2.9.0))(workerd@1.20261208.1)
       ignore:
         specifier: 7.0.18

@@ -47,6 +47,7 @@
     "src/worker-wrapper.mjs",
     "src/emit-worker.mjs",
     "src/build-output.mjs",
+    "src/packaging-lock.mjs",
     "README.md",
     "CHANGELOG.md",
     "LICENSE"
@@ -80,11 +81,11 @@
     "typecheck:consumer": "tsc --project tsconfig.consumer.json --noEmit"
   },
   "dependencies": {
-    "@cloudflare/build-output-utils": "1.0.2",
-    "@cloudflare/config": "1.1.1",
-    "@cloudflare/vite-plugin": "2.0.3",
+    "@cloudflare/build-output-utils": "^1.0.2",
+    "@cloudflare/config": "^1.1.1",
+    "@cloudflare/vite-plugin": "^2.0.3",
     "ignore": "7.0.18",
-    "vite": "8.4.2"
+    "vite": "^8.4.2"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

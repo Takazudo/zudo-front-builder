@@ -153,7 +153,7 @@ pub fn ensure_no_ssr_without_adapter(
     };
     Err(anyhow!(
         "no adapter configured but route {route} requires SSR{extra}. \
-         Either set `adapter` in zfb.config.json (e.g. \"@takazudo/zfb-adapter-cloudflare\") \
+         Either set `adapter` in zfb.config.* (e.g. \"@takazudo/zfb-adapter-cloudflare\") \
          or remove `export const prerender = false` from the page.",
         route = first.route_key,
         extra = extra,

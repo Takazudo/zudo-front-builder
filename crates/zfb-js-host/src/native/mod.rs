@@ -12,6 +12,7 @@ mod modules;
 pub mod platform;
 mod services;
 mod values;
+mod web;
 mod worker;
 mod worker_modules;
 pub use worker::ModuleHandle;

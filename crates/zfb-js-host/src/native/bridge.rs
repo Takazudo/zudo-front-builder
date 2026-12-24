@@ -1,4 +1,4 @@
-//! The six fixed native callbacks required by the canonical JavaScript shims.
+//! The fixed native callbacks required by the canonical JavaScript shims.
 use std::panic::{catch_unwind, AssertUnwindSafe};
 
 use crate::crypto::{digest::digest_bytes, fill_random_bytes};
@@ -26,12 +26,40 @@ pub(super) fn install(scope: &mut v8::PinScope) -> Result<(), String> {
     bind!("digest", digest);
     bind!("registerErrorClass", register_error_class);
     bind!("content", content);
+    bind!("encodeUtf8", encode_utf8);
     let global = scope.get_current_context().global(scope);
     let key = v8::String::new(scope, "__zfbHost").ok_or("bridge global allocation failed")?;
     if global.create_data_property(scope, key.into(), bridge.into()) != Some(true) {
         return Err("bridge global installation failed".into());
     }
     Ok(())
+}
+
+/// `encodeUtf8(string) -> Uint8Array`: the body of `TextEncoder.encode`.
+/// Every unpaired surrogate becomes U+FFFD, as the Encoding Standard
+/// requires, so a string cut in the middle of an emoji still encodes.
+fn encode_utf8(
+    scope: &mut v8::PinScope,
+    args: v8::FunctionCallbackArguments,
+    mut rv: v8::ReturnValue,
+) {
+    if catch_unwind(AssertUnwindSafe(|| {
+        let Some(input) = args.get(0).to_string(scope) else {
+            return;
+        };
+        let bytes = input.to_rust_string_lossy(scope).into_bytes();
+        let len = bytes.len();
+        let store = v8::ArrayBuffer::new_backing_store_from_vec(bytes).make_shared();
+        let buffer = v8::ArrayBuffer::with_backing_store(scope, &store);
+        match v8::Uint8Array::new(scope, buffer, 0, len) {
+            Some(view) => rv.set(view.into()),
+            None => values::throw_named(scope, "TypeError", "encodeUtf8 allocation failed"),
+        }
+    }))
+    .is_err()
+    {
+        values::throw_named(scope, "TypeError", "native encodeUtf8 callback failed");
+    }
 }
 
 /// `content(op, payloadJson) -> string`: synchronous runtime-content call
@@ -87,16 +115,11 @@ fn start_fetch(
         services::state(scope).ok_or_else(|| unavailable("native services are not installed"))?;
     // Snapshot authority before touching user properties (which can run getters).
     // No state borrow may survive a V8 conversion or promise settlement.
-    let (mode, client, counter, config) = {
+    let (mode, counter, config) = {
         let state = state
             .try_borrow()
             .map_err(|_| unavailable("native state is busy"))?;
-        (
-            state.mode,
-            state.client.clone(),
-            state.budget.clone(),
-            state.config,
-        )
+        (state.mode, state.budget.clone(), state.config)
     };
     let value = args.get(0);
     let json = v8::json::stringify(scope, value)
@@ -106,10 +129,15 @@ fn start_fetch(
     if mode != DispatchMode::RequestTime {
         return Err(FetchError::BuildTimeDenied { url: spec.url });
     }
-    let client = client.ok_or_else(|| FetchError::HostUnavailable {
-        url: spec.url.clone(),
-        detail: "outbound HTTP client is not installed in this runtime".into(),
-    })?;
+    let client = state
+        .try_borrow()
+        .map_err(|_| unavailable("native state is busy"))?
+        .client
+        .get()
+        .ok_or_else(|| FetchError::HostUnavailable {
+            url: spec.url.clone(),
+            detail: "outbound HTTP client is not installed in this runtime".into(),
+        })?;
     let view = v8::Local::<v8::ArrayBufferView>::try_from(args.get(1))
         .map_err(|_| unavailable("fetch body must be an ArrayBufferView"))?;
     if spec.has_body && view.byte_length() > config.max_request_body_bytes {

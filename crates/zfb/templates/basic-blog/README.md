@@ -6,15 +6,18 @@ hidden layer.
 
 ## Quickstart
 
+Run the package scripts with the package manager that created the project
+(`npm run dev`, `pnpm dev`, `yarn dev` or `bun run dev`):
+
 ```sh
-zfb dev        # dev server with live reload
-zfb build      # static build into dist/
-zfb preview    # serve the built output
-zfb check      # TypeScript + content-schema validation
+npm run dev        # dev server with live reload
+npm run build      # static build into dist/
+npm run preview    # serve the built output
+npm run typecheck  # TypeScript + content-schema validation
 ```
 
-The same commands are available as package scripts (`dev`, `build`,
-`preview`, `typecheck`).
+Each script runs the matching `zfb` command (`zfb dev`, `zfb build`,
+`zfb preview`, `zfb check`), so a `zfb` binary on your PATH works too.
 
 ## Own the design
 

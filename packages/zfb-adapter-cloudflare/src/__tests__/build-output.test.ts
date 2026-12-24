@@ -5,6 +5,7 @@ import {
   readdir,
   readFile,
   realpath,
+  rename,
   rm,
   symlink,
   writeFile,
@@ -226,6 +227,20 @@ describe("entrypoint validation", () => {
     await expectWorkerOutput(output);
     expect((await readdir(join(real, ".cloudflare/output"))).sort()).toEqual(["v1"]);
   });
+});
+
+it("restores the previous output left only in an interrupted run's stage, even when the next run fails", async () => {
+  const root = await tempDir(await realpath(tmpdir()));
+  await writeWorkerProject(root);
+  const output: string = await packageBuildOutput({ root });
+  // A run killed between moving v1 aside and moving its new output in.
+  const stage = join(root, ".cloudflare/output/.zfb-stage-killed");
+  await mkdir(stage);
+  await rename(output, join(stage, "previous"));
+  await writeFile(join(root, "cloudflare.config.ts"), "export default {};");
+  await expect(packageBuildOutput({ root })).rejects.toThrow();
+  await expectWorkerOutput(output);
+  expect((await readdir(join(root, ".cloudflare/output"))).sort()).toEqual(["v1"]);
 });
 
 it("packages assets-only output through a symlinked root without a Worker bundle", async () => {
