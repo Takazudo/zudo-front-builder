@@ -43,8 +43,8 @@ use process_guard::{ProcessTreeGuard, ProcessTreeSpawner};
 #[path = "support/e2e_platform.rs"]
 mod e2e_platform;
 
-use e2e_platform::{link_dir, PNPM_PROGRAM};
-use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
+use e2e_platform::link_dir;
+use zfb_test_utils::{require_node, zfb_binary, CrossBinaryE2eLock};
 
 static SERIAL: LazyLock<tokio::sync::Mutex<()>> = LazyLock::new(|| tokio::sync::Mutex::new(()));
 
@@ -928,18 +928,7 @@ console.log(JSON.stringify({ status: response.status, body: await response.text(
 async fn cloudflare_adapter_build_with_out_of_project_scratch_dir_runs_the_emitted_worker() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
-    let pnpm_ok = Command::new(PNPM_PROGRAM)
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    let node_ok = Command::new("node")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    if !pnpm_ok || !node_ok {
-        eprintln!("[scratch_dir_concurrent_e2e] pnpm or node unavailable; skipping.");
+    if !require_node("scratch_dir_concurrent_e2e") {
         return;
     }
 
@@ -962,21 +951,6 @@ async fn cloudflare_adapter_build_with_out_of_project_scratch_dir_runs_the_emitt
     let scope = node_modules.join("@takazudo");
     fs::create_dir_all(&scope).unwrap();
     link_dir(&adapter, &scope.join("zfb-adapter-cloudflare")).unwrap();
-    let bin_dir = node_modules.join(".bin");
-    fs::create_dir_all(&bin_dir).unwrap();
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(
-        "../@takazudo/zfb-adapter-cloudflare/bin/cli.mjs",
-        bin_dir.join("zfb-adapter-cloudflare"),
-    )
-    .unwrap();
-    // Windows has no executable symlinks; pnpm exec resolves a `.cmd` shim via PATHEXT.
-    #[cfg(windows)]
-    fs::write(
-        bin_dir.join("zfb-adapter-cloudflare.cmd"),
-        "@node \"%~dp0\\..\\@takazudo\\zfb-adapter-cloudflare\\bin\\cli.mjs\" %*\r\n",
-    )
-    .unwrap();
     link_dir(&node_modules, &root.join("node_modules")).unwrap();
 
     let scratch_arg = scratch.to_str().unwrap();

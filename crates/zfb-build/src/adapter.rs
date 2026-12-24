@@ -22,7 +22,7 @@
 //!
 //! This module is the dispatch shim. The choice of adapter comes from
 //! `zfb.config.json`'s `adapter` field; the package name is opaque to
-//! the dispatcher (it just runs `pnpm exec <bin> bundle …`).
+//! the dispatcher (it runs the package's declared `bin` as `node <bin> bundle …`).
 //!
 //! ## SSR-without-adapter is a hard error
 //!
@@ -47,7 +47,7 @@ use crate::etxtbsy::spawn_with_etxtbsy_retry_blocking;
 /// `None` corresponds to the default `adapter: "none"` (or omitted)
 /// — the build emits pure-static `dist/` and rejects any route with
 /// `prerender = false`. `Package(name)` selects an npm package whose
-/// bin is invoked through `pnpm exec`.
+/// bin is started with `node`.
 ///
 /// Kept as a flat enum (not a trait) because the dispatch surface is
 /// small (one `bundle` subcommand today) and the adapter-side logic
@@ -89,10 +89,10 @@ impl AdapterChoice {
                 }
                 // Reject anything that doesn't look like a valid npm
                 // package name. Important because the value flows into
-                // a `pnpm exec <name>` invocation; while we use
+                // a `node_modules/<name>` lookup and a process argument; while we use
                 // `Command` (no shell) so classic shell-injection is
                 // not possible, a value starting with `-` would be
-                // mis-parsed as an option by pnpm itself, and stray
+                // mis-parsed as an option by a CLI, and stray
                 // whitespace / control chars can produce confusing
                 // errors. The check below is the npm package-name
                 // grammar plus an explicit reject for leading `-`.
@@ -174,8 +174,8 @@ pub struct AdapterBundleOutput {
 /// Inputs to [`run_adapter_bundle`].
 #[derive(Debug, Clone)]
 pub struct AdapterBundleInput {
-    /// Project root. The CLI is invoked with this as its CWD so
-    /// `pnpm exec` resolves the bin from `node_modules/.bin/`.
+    /// Project root. The adapter package is looked up from here and the
+    /// CLI runs with this as its CWD.
     pub project_root: PathBuf,
     /// Path (absolute or project-relative) to the ESM bundle the
     /// adapter should wrap. Forwarded as a positional arg.
@@ -204,11 +204,9 @@ pub struct AdapterBundleInput {
 /// <package-bin> bundle <input> --outdir <outdir> [--asset <path>]...
 /// ```
 ///
-/// We invoke through `pnpm exec` so the user does not need to install
-/// the adapter globally; pnpm resolves the bin from the workspace's
-/// `node_modules/.bin/`. If the package is not installed, `pnpm exec`
-/// surfaces a clean "command not found" error which we wrap in a
-/// pointer at the offending package name.
+/// The bin comes from the installed package's `package.json`, so any
+/// package manager that writes `node_modules` works. A missing package
+/// is reported with an install command naming it.
 ///
 /// `runner` is an indirection seam used in tests to assert the dispatch
 /// shape without spawning a real subprocess. Production calls
@@ -220,34 +218,32 @@ pub fn run_adapter_bundle(
     run_adapter_bundle_with(adapter, input, &DefaultAdapterRunner)
 }
 
-/// Indirection seam over `pnpm exec` so unit tests can verify the
+/// Indirection seam over the adapter process so unit tests can verify the
 /// dispatch shape without spawning a real subprocess.
 pub trait AdapterRunner {
     fn run(&self, package: &str, input: &AdapterBundleInput) -> Result<AdapterBundleOutput>;
 }
 
-/// Production runner — shells out to `pnpm exec <bin>`.
+/// Production runner — runs the adapter package's declared `bin` with Node.
 pub struct DefaultAdapterRunner;
 
 impl AdapterRunner for DefaultAdapterRunner {
     fn run(&self, package: &str, input: &AdapterBundleInput) -> Result<AdapterBundleOutput> {
-        // The bin name follows the convention `<package>` for a non-
-        // scoped name and `<short-name>` for a scoped one (the npm
-        // standard: `@scope/zfb-adapter-cloudflare` ships
-        // `bin: { "zfb-adapter-cloudflare": "..." }`). Rather than
-        // re-derive the bin name here, we rely on `pnpm exec
-        // <package>` which delegates to whatever the package's
-        // `package.json` declared in its `bin` map.
-        //
-        // For scoped packages, pnpm's `exec` accepts the bin name (not
-        // the package name). We extract the short name after the `/`
-        // for scoped packages; non-scoped names pass through.
-        let bin_name = bin_name_for_package(package);
+        let script = resolve_package_bin(package, &input.project_root)?;
+        let mut cmd = adapter_command(&script, input);
 
-        let mut cmd = adapter_command(bin_name, input);
-
-        let output = run_capturing(&mut cmd).with_context(|| {
-            format!("spawning `pnpm exec {bin_name} bundle ...` for adapter {package}")
+        let output = run_capturing(&mut cmd).map_err(|err| {
+            if is_not_found(&err) {
+                anyhow!(
+                    "the adapter `{package}` needs Node.js, but `node` was not found on PATH. \
+                     Install Node.js (https://nodejs.org/) and run `zfb build` again."
+                )
+            } else {
+                err.context(format!(
+                    "spawning `node {} bundle ...` for adapter {package}",
+                    script.display()
+                ))
+            }
         })?;
 
         let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
@@ -255,9 +251,7 @@ impl AdapterRunner for DefaultAdapterRunner {
 
         if !output.status.success() {
             bail!(
-                "adapter `{package}` failed (exit {status}): {stderr}\n\
-                 Hint: ensure the package is installed in the workspace \
-                 (e.g. `pnpm add -D {package}`).",
+                "adapter `{package}` failed (exit {status}): {stderr}",
                 status = output.status,
                 stderr = stderr.trim(),
             );
@@ -267,19 +261,116 @@ impl AdapterRunner for DefaultAdapterRunner {
     }
 }
 
-/// Program name for spawning pnpm. On Windows pnpm is installed as the
-/// `pnpm.cmd` shim, which `Command::new("pnpm")` does not resolve (it only
-/// appends `.exe`); std runs a `.cmd` through cmd.exe with argument escaping
-/// (#4366 row f: `zfb build` failed to spawn the adapter on windows-latest).
-pub const PNPM_PROGRAM: &str = if cfg!(windows) { "pnpm.cmd" } else { "pnpm" };
+fn is_not_found(err: &anyhow::Error) -> bool {
+    err.chain().any(|cause| {
+        cause
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|io| io.kind() == std::io::ErrorKind::NotFound)
+    })
+}
+
+/// Executable suffixes tried in each PATH directory. Windows package managers
+/// install `pnpm.exe` (mise, standalone), `pnpm.cmd` (npm, corepack) or a
+/// `.bat` shim, plus an extensionless POSIX script that CreateProcess cannot
+/// start, so the extensionless name is never tried there.
+fn executable_extensions(windows: bool) -> &'static [&'static str] {
+    if windows {
+        &[".exe", ".cmd", ".bat"]
+    } else {
+        &[""]
+    }
+}
+
+fn find_program_in(path: &std::ffi::OsStr, name: &str, windows: bool) -> Option<PathBuf> {
+    std::env::split_paths(path).find_map(|dir| {
+        executable_extensions(windows)
+            .iter()
+            .map(|ext| dir.join(format!("{name}{ext}")))
+            .find(|candidate| candidate.is_file())
+    })
+}
+
+/// Look `name` up on PATH the way a shell would, keeping PATH order and trying
+/// the platform's executable suffixes in each directory.
+pub fn find_program_on_path(name: &str) -> Option<PathBuf> {
+    let path = std::env::var_os("PATH")?;
+    find_program_in(&path, name, cfg!(windows))
+}
+
+/// Program to spawn for `pnpm`: the resolved PATH entry, or the bare name so a
+/// missing pnpm still surfaces as `ErrorKind::NotFound` from `spawn`.
+pub fn pnpm_program() -> PathBuf {
+    find_program_on_path("pnpm").unwrap_or_else(|| PathBuf::from("pnpm"))
+}
+
+/// Program to spawn for `node`, resolved the same way as [`pnpm_program`].
+pub fn node_program() -> PathBuf {
+    find_program_on_path("node").unwrap_or_else(|| PathBuf::from("node"))
+}
+
+/// Locate the script an installed npm package declares as its `bin`.
+///
+/// Walks up from `project_root` to the nearest `node_modules/<package>` (the
+/// lookup Node itself uses, so pnpm, npm, yarn and bun layouts all work) and
+/// reads the `bin` field: a string, or a map whose entry is named after the
+/// package's unscoped name (or its only entry).
+pub fn resolve_package_bin(package: &str, project_root: &Path) -> Result<PathBuf> {
+    let package_dir = project_root
+        .ancestors()
+        .map(|dir| dir.join("node_modules").join(package))
+        .find(|dir| dir.join("package.json").is_file())
+        .ok_or_else(|| {
+            anyhow!(
+                "the adapter `{package}` is not installed: no node_modules/{package}/package.json \
+                 was found in {} or any parent folder. Install it in the project \
+                 (for example `pnpm add -D {package}` or `npm install -D {package}`).",
+                project_root.display()
+            )
+        })?;
+    let manifest_path = package_dir.join("package.json");
+    let manifest: serde_json::Value = serde_json::from_slice(
+        &std::fs::read(&manifest_path)
+            .with_context(|| format!("reading {}", manifest_path.display()))?,
+    )
+    .with_context(|| format!("parsing {}", manifest_path.display()))?;
+    let bin_name = bin_name_for_package(package);
+    let relative = match manifest.get("bin") {
+        Some(serde_json::Value::String(path)) => Some(path.as_str()),
+        Some(serde_json::Value::Object(map)) => map
+            .get(bin_name)
+            .or_else(|| (map.len() == 1).then(|| map.values().next()).flatten())
+            .and_then(serde_json::Value::as_str),
+        _ => None,
+    }
+    .ok_or_else(|| {
+        anyhow!(
+            "{} declares no `bin` entry named `{bin_name}`, so zfb cannot start the adapter `{package}`.",
+            manifest_path.display()
+        )
+    })?;
+    let script = Path::new(relative)
+        .components()
+        .filter(|part| !matches!(part, std::path::Component::CurDir))
+        .fold(package_dir.clone(), |path, part| path.join(part));
+    if !script.is_file() {
+        bail!(
+            "the adapter `{package}` declares bin `{relative}`, but {} does not exist. \
+             Reinstall the package.",
+            script.display()
+        );
+    }
+    Ok(script)
+}
 
 /// Construct the adapter CLI command independently from process execution so
-/// the repeated asset forwarding contract stays unit-testable.
-fn adapter_command(bin_name: &str, input: &AdapterBundleInput) -> Command {
-    let mut cmd = Command::new(PNPM_PROGRAM);
+/// the repeated asset forwarding contract stays unit-testable. The script is
+/// started by `node` directly rather than through a package manager: it needs
+/// no pnpm, and a pnpm placeholder without a shebang (pnpm/pnpm#16594) cannot
+/// break it.
+fn adapter_command(script: &Path, input: &AdapterBundleInput) -> Command {
+    let mut cmd = Command::new(node_program());
     cmd.current_dir(&input.project_root);
-    cmd.arg("exec");
-    cmd.arg(bin_name);
+    cmd.arg(script);
     cmd.arg("bundle");
     cmd.arg(&input.input_bundle);
     cmd.arg("--outdir");
@@ -328,8 +419,8 @@ pub(crate) fn run_capturing(cmd: &mut Command) -> Result<Output> {
     // bundler's spawn meets the same just-written-binary race the plugin
     // bundler hit in #2378 — see `crate::etxtbsy` for why only
     // `ExecutableFileBusy` is retried and why doing so is side-effect free.
-    // This helper's other caller (the adapter's `pnpm exec`) is covered too:
-    // pnpm is not a freshly-written binary, so the branch simply never fires
+    // This helper's other caller (the adapter's `node`) is covered too:
+    // node is not a freshly-written binary, so the branch simply never fires
     // there. Non-ETXTBSY failures keep this context's wording and
     // first-attempt latency, here and in every caller that wraps it further.
     let mut child =
@@ -407,12 +498,12 @@ pub fn run_adapter_bundle_with<R: AdapterRunner>(
 ///
 /// Tightened beyond strict npm grammar in two places:
 /// - Leading `-` is rejected so a config typo can't be parsed as a CLI
-///   option by `pnpm exec`.
+///   option by a CLI.
 /// - Whitespace, quotes, semicolons, backticks, and shell metacharacters
 ///   are rejected. We use [`std::process::Command`] (no shell) so
 ///   metacharacters can't actually inject commands today, but reject
 ///   them anyway so the error surfaces at config-load time rather than
-///   becoming a confusing pnpm error later.
+///   becoming a confusing spawn error later.
 ///
 /// Accepted shape: scoped (`@scope/name`) or unscoped (`name`), where
 /// each segment matches `[a-z0-9._-]+` and the first char is
@@ -570,8 +661,8 @@ mod tests {
     #[test]
     fn from_config_rejects_leading_dash_to_block_pnpm_option_confusion() {
         // A config typo like "-rm" must be rejected at parse time so
-        // it can't reach `pnpm exec` where it would be interpreted as
-        // a CLI option.
+        // it can't reach a process argument where it would be
+        // interpreted as a CLI option.
         let err = AdapterChoice::from_config(Some("-rm")).unwrap_err();
         let msg = format!("{err:#}");
         assert!(msg.contains("invalid package name"), "{msg}");
@@ -582,7 +673,7 @@ mod tests {
     fn from_config_rejects_shell_metacharacters() {
         // Even though the dispatcher uses Command (no shell), reject
         // metachars so a config typo surfaces a clean parse-time
-        // error rather than a confusing pnpm error later.
+        // error rather than a confusing spawn error later.
         for bad in [
             "foo;rm -rf /",
             "foo bar",
@@ -625,7 +716,7 @@ mod tests {
     }
 
     /// Fake runner that records dispatch arguments so the callers's
-    /// orchestration can be asserted without spawning pnpm.
+    /// orchestration can be asserted without spawning node.
     struct FakeRunner {
         calls: RefCell<Vec<(String, AdapterBundleInput)>>,
     }
@@ -718,20 +809,18 @@ mod tests {
             ],
         };
 
-        let command = adapter_command("zfb-adapter-cloudflare", &input);
-        let expected_program = if cfg!(windows) { "pnpm.cmd" } else { "pnpm" };
-        assert_eq!(
-            command.get_program(),
-            std::ffi::OsStr::new(expected_program)
-        );
+        let script = tmp
+            .path()
+            .join("node_modules/@takazudo/zfb-adapter-cloudflare/bin/cli.mjs");
+        let command = adapter_command(&script, &input);
+        assert_eq!(command.get_program(), node_program().as_os_str());
         assert_eq!(command.get_current_dir(), Some(tmp.path()));
         let args: Vec<String> = command
             .get_args()
             .map(|arg| arg.to_string_lossy().into_owned())
             .collect();
         let expected_args = vec![
-            "exec".to_owned(),
-            "zfb-adapter-cloudflare".to_owned(),
+            script.to_string_lossy().into_owned(),
             "bundle".to_owned(),
             input.input_bundle.to_string_lossy().into_owned(),
             "--outdir".to_owned(),
@@ -742,6 +831,168 @@ mod tests {
             "nested/beta-e5f6a7b8.wasm".to_owned(),
         ];
         assert_eq!(args, expected_args);
+    }
+
+    fn write_package(root: &Path, package: &str, manifest: &str, bin: Option<&str>) -> PathBuf {
+        let dir = root.join("node_modules").join(package);
+        std::fs::create_dir_all(dir.join("bin")).unwrap();
+        std::fs::write(dir.join("package.json"), manifest).unwrap();
+        if let Some(bin) = bin {
+            std::fs::write(dir.join(bin), "// cli\n").unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn resolve_package_bin_reads_the_named_entry_of_a_bin_map() {
+        let tmp = tempdir().unwrap();
+        let dir = write_package(
+            tmp.path(),
+            "@takazudo/zfb-adapter-cloudflare",
+            r#"{"bin":{"other":"./bin/other.mjs","zfb-adapter-cloudflare":"./bin/cli.mjs"}}"#,
+            Some("bin/cli.mjs"),
+        );
+        std::fs::write(dir.join("bin/other.mjs"), "").unwrap();
+        let script = resolve_package_bin("@takazudo/zfb-adapter-cloudflare", tmp.path()).unwrap();
+        assert_eq!(script, dir.join("bin").join("cli.mjs"));
+    }
+
+    #[test]
+    fn resolve_package_bin_accepts_a_string_bin_and_a_single_entry_map() {
+        let tmp = tempdir().unwrap();
+        let dir = write_package(
+            tmp.path(),
+            "adapter-a",
+            r#"{"bin":"bin/cli.mjs"}"#,
+            Some("bin/cli.mjs"),
+        );
+        assert_eq!(
+            resolve_package_bin("adapter-a", tmp.path()).unwrap(),
+            dir.join("bin/cli.mjs")
+        );
+        let dir = write_package(
+            tmp.path(),
+            "@x/adapter-b",
+            r#"{"bin":{"renamed":"bin/cli.mjs"}}"#,
+            Some("bin/cli.mjs"),
+        );
+        assert_eq!(
+            resolve_package_bin("@x/adapter-b", tmp.path()).unwrap(),
+            dir.join("bin/cli.mjs")
+        );
+    }
+
+    #[test]
+    fn resolve_package_bin_walks_up_to_a_hoisted_node_modules() {
+        let tmp = tempdir().unwrap();
+        let dir = write_package(
+            tmp.path(),
+            "adapter-a",
+            r#"{"bin":"bin/cli.mjs"}"#,
+            Some("bin/cli.mjs"),
+        );
+        let project = tmp.path().join("apps/site");
+        std::fs::create_dir_all(&project).unwrap();
+        assert_eq!(
+            resolve_package_bin("adapter-a", &project).unwrap(),
+            dir.join("bin/cli.mjs")
+        );
+    }
+
+    #[test]
+    fn resolve_package_bin_names_the_install_command_when_missing() {
+        let tmp = tempdir().unwrap();
+        let err = resolve_package_bin("@takazudo/zfb-adapter-cloudflare", tmp.path())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("is not installed"), "{err}");
+        assert!(
+            err.contains("pnpm add -D @takazudo/zfb-adapter-cloudflare"),
+            "{err}"
+        );
+        assert!(
+            err.contains("npm install -D @takazudo/zfb-adapter-cloudflare"),
+            "{err}"
+        );
+    }
+
+    #[test]
+    fn resolve_package_bin_rejects_a_missing_or_absent_bin() {
+        let tmp = tempdir().unwrap();
+        write_package(tmp.path(), "no-bin", r#"{"name":"no-bin"}"#, None);
+        let err = resolve_package_bin("no-bin", tmp.path())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("declares no `bin` entry"), "{err}");
+
+        write_package(
+            tmp.path(),
+            "ambiguous",
+            r#"{"bin":{"a":"bin/a.mjs","b":"bin/b.mjs"}}"#,
+            None,
+        );
+        let err = resolve_package_bin("ambiguous", tmp.path())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("declares no `bin` entry"), "{err}");
+
+        write_package(tmp.path(), "gone", r#"{"bin":"bin/cli.mjs"}"#, None);
+        let err = resolve_package_bin("gone", tmp.path())
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("does not exist"), "{err}");
+    }
+
+    #[test]
+    fn windows_lookup_finds_exe_cmd_and_bat_but_never_the_posix_script() {
+        let tmp = tempdir().unwrap();
+        let exe_dir = tmp.path().join("mise");
+        let cmd_dir = tmp.path().join("npm");
+        let bat_dir = tmp.path().join("bat");
+        let posix_dir = tmp.path().join("posix");
+        for dir in [&exe_dir, &cmd_dir, &bat_dir, &posix_dir] {
+            std::fs::create_dir_all(dir).unwrap();
+            // Every package manager also drops an extensionless POSIX script.
+            std::fs::write(dir.join("pnpm"), "#!/bin/sh\n").unwrap();
+        }
+        std::fs::write(exe_dir.join("pnpm.exe"), "").unwrap();
+        std::fs::write(cmd_dir.join("pnpm.cmd"), "").unwrap();
+        std::fs::write(bat_dir.join("pnpm.bat"), "").unwrap();
+        let path_of = |dirs: &[&PathBuf]| std::env::join_paths(dirs.iter()).unwrap();
+
+        assert_eq!(
+            find_program_in(&path_of(&[&exe_dir]), "pnpm", true),
+            Some(exe_dir.join("pnpm.exe"))
+        );
+        assert_eq!(
+            find_program_in(&path_of(&[&cmd_dir]), "pnpm", true),
+            Some(cmd_dir.join("pnpm.cmd"))
+        );
+        assert_eq!(
+            find_program_in(&path_of(&[&bat_dir]), "pnpm", true),
+            Some(bat_dir.join("pnpm.bat"))
+        );
+        assert_eq!(find_program_in(&path_of(&[&posix_dir]), "pnpm", true), None);
+        // PATH order wins over suffix order.
+        assert_eq!(
+            find_program_in(&path_of(&[&posix_dir, &cmd_dir, &exe_dir]), "pnpm", true),
+            Some(cmd_dir.join("pnpm.cmd"))
+        );
+        // A directory named like the tool is not the tool.
+        std::fs::create_dir_all(posix_dir.join("pnpm.exe")).unwrap();
+        assert_eq!(find_program_in(&path_of(&[&posix_dir]), "pnpm", true), None);
+    }
+
+    #[test]
+    fn unix_lookup_uses_the_extensionless_name() {
+        let tmp = tempdir().unwrap();
+        std::fs::write(tmp.path().join("pnpm"), "#!/bin/sh\n").unwrap();
+        let path = std::env::join_paths([tmp.path()]).unwrap();
+        assert_eq!(
+            find_program_in(&path, "pnpm", false),
+            Some(tmp.path().join("pnpm"))
+        );
+        assert_eq!(find_program_in(&path, "node", false), None);
     }
 
     /// Verify that run_capturing returns promptly even when the direct

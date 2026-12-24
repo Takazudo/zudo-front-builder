@@ -13,15 +13,15 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::Mutex;
 
-use zfb_test_utils::zfb_binary;
+use zfb_test_utils::{require_node, zfb_binary};
 
 #[path = "support/e2e_platform.rs"]
 mod e2e_platform;
 
-use e2e_platform::{link_dir, PNPM_PROGRAM};
+use e2e_platform::link_dir;
 
 const ISLAND_LABEL: &str = "components/counter.tsx";
 const REALPATH_EXPORT: &str = "REALPATH_ESCAPE_EXPORT_SURVIVES";
@@ -52,34 +52,8 @@ fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-fn node_available() -> bool {
-    Command::new("node")
-        .arg("--version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
-fn pnpm_available() -> bool {
-    Command::new(PNPM_PROGRAM)
-        .arg("--version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
 fn toolchain() -> bool {
-    if !node_available() {
-        eprintln!("[build_reproducibility_e2e] node is unavailable; skipping");
-        return false;
-    }
-    if !pnpm_available() {
-        eprintln!("[build_reproducibility_e2e] pnpm is unavailable; skipping");
-        return false;
-    }
-    true
+    require_node("build_reproducibility_e2e")
 }
 
 /// Recreates the symlink `source_path` at `target_path`, keeping its target.
@@ -198,33 +172,14 @@ fn scaffold_project(root: &Path) {
             .expect("remove existing adapter link");
     }
     link_dir(&adapter, &adapter_link).expect("link workspace adapter package");
-    let bin_dir = node_modules.join(".bin");
-    fs::create_dir_all(&bin_dir).expect("create local node_modules bin directory");
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(
-        "../@takazudo/zfb-adapter-cloudflare/bin/cli.mjs",
-        bin_dir.join("zfb-adapter-cloudflare"),
-    )
-    .expect("link local adapter executable");
-    // Windows has no executable symlinks; pnpm exec resolves a `.cmd` shim via PATHEXT.
-    #[cfg(windows)]
-    fs::write(
-        bin_dir.join("zfb-adapter-cloudflare.cmd"),
-        "@node \"%~dp0\\..\\@takazudo\\zfb-adapter-cloudflare\\bin\\cli.mjs\" %*\r\n",
-    )
-    .expect("write local adapter executable shim");
-
-    let adapter_preflight = Command::new(PNPM_PROGRAM)
-        .args(["exec", "zfb-adapter-cloudflare", "--help"])
-        .current_dir(root)
-        .output()
-        .expect("spawn pnpm adapter CLI preflight");
+    // `zfb build` starts the adapter's declared bin with node; it must resolve
+    // to the linked workspace package, not a registry copy.
+    let adapter_bin = zfb_build::resolve_package_bin("@takazudo/zfb-adapter-cloudflare", root)
+        .expect("fixture must resolve its declared Cloudflare adapter bin");
     assert!(
-        adapter_preflight.status.success(),
-        "fixture must resolve its declared Cloudflare adapter through pnpm exec\nstatus: {}\n--- stdout ---\n{}\n--- stderr ---\n{}",
-        adapter_preflight.status,
-        String::from_utf8_lossy(&adapter_preflight.stdout),
-        String::from_utf8_lossy(&adapter_preflight.stderr),
+        adapter_bin.ends_with(Path::new("bin").join("cli.mjs")),
+        "unexpected adapter bin {}",
+        adapter_bin.display()
     );
     ensure_repro_dependency(root);
     assert_repro_store_entry(root);
@@ -253,8 +208,7 @@ fn assert_repro_store_entry(root: &Path) -> PathBuf {
 
 fn ensure_repro_dependency(root: &Path) {
     let node_modules = root.join("node_modules");
-    // The adapter runs through pnpm exec and may prune this synthetic entry.
-    // Recreate it before every build; its regular logical file is staged, but
+    // Recreate this synthetic entry before every build; its regular logical file is staged, but
     // it re-exports from the root-specific store path to exercise realpath.
     let store_package = node_modules
         .join(".pnpm/repro-realpath-dep@1.0.0/node_modules")
@@ -589,9 +543,26 @@ fn assert_no_path_leaks(snapshot: &BuildSnapshot, root: &Path, scratch_dir: Opti
         add_path(scratch_dir);
     }
     add_path(&std::env::temp_dir());
+    // A home folder such as `/root` is also an ordinary substring
+    // (`zudo-react/root-v1`), so only a home path followed by a separator leaks.
     for var in ["HOME", "USERPROFILE"] {
-        if let Some(home) = std::env::var_os(var) {
-            add_path(Path::new(&home));
+        let Some(home) = std::env::var_os(var) else {
+            continue;
+        };
+        let home = PathBuf::from(home);
+        let mut texts = vec![home.to_string_lossy().into_owned()];
+        if let Ok(canonical) = fs::canonicalize(&home) {
+            texts.push(canonical.to_string_lossy().into_owned());
+        }
+        for text in texts {
+            let text = text.trim_end_matches(['/', '\\']);
+            if text.is_empty() {
+                continue;
+            }
+            for spelling in path_spellings(text) {
+                add_text(format!("{spelling}/"));
+                add_text(format!("{spelling}\\"));
+            }
         }
     }
     forbidden.push("// ../".to_owned());

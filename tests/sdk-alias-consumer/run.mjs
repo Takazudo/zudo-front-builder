@@ -35,10 +35,7 @@ import { poll } from "./poll.mjs";
 
 const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(SCRIPT_DIR, "../..");
-const DOCS_RECIPE = join(
-  REPO_ROOT,
-  "docs/src/content/docs/build-with-zfb/components-interactivity/mdx-components.mdx",
-);
+const MDX_COMPONENTS_RECIPE = join(SCRIPT_DIR, "fixtures/mdx-components-recipe.md");
 const SHIM_SOURCE = join(REPO_ROOT, "crates/zfb/templates/basic-blog/components/zfb-shim.d.ts");
 const TYPESCRIPT_VERSION = "7.0.2";
 const DEV_TIMEOUT_MS = 90_000;
@@ -100,7 +97,7 @@ function recipeBlock(blocks, fileMarker, requiredSource) {
   assert.equal(
     matches.length,
     1,
-    `expected one fenced tsx recipe for ${fileMarker} in ${DOCS_RECIPE}; found ${matches.length}`,
+    `expected one fenced tsx recipe for ${fileMarker} in ${MDX_COMPONENTS_RECIPE}; found ${matches.length}`,
   );
   return matches[0].source;
 }
@@ -559,7 +556,7 @@ async function runFreshConsumer(consumer, zfbBinary, origin, probeEvidence) {
 }
 
 async function main() {
-  const docsBlocks = parseFencedBlocks(await readFile(DOCS_RECIPE, "utf8"));
+  const docsBlocks = parseFencedBlocks(await readFile(MDX_COMPONENTS_RECIPE, "utf8"));
   const tempRoot = await mkdtemp(join(tmpdir(), "zfb-sdk-alias-consumer-"));
   const tarballDir = join(tempRoot, "tarballs");
   const consumer = join(tempRoot, "consumer");
