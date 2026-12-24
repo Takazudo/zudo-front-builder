@@ -14,15 +14,9 @@ import { runs, stepIf, workflowStepBlock } from "./helpers/workflow-step-gate.mj
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const read = (path) => readFileSync(join(root, path), "utf8");
 
-// #5223: the fixture runs in health (debug build) and in Scaffold E2E
-// (release build) until the evidence of both matches.
+// #5223: the fixture runs in Scaffold E2E on the release binary; health ran it
+// on its debug build until the evidence of both lanes matched.
 const LANES = [
-  {
-    lane: "health.yml",
-    workflow: read(".github/workflows/health.yml"),
-    bin: "build_binary",
-    binaryPath: "${{ runner.temp }}/zfb-pinned/zfb",
-  },
   {
     lane: "node-free-smoke.yml scaffold-e2e",
     workflow: read(".github/workflows/node-free-smoke.yml"),
@@ -111,12 +105,11 @@ describe.each(LANES)("published-preset fixture gate in $lane (#4177)", (lane) =>
   });
 });
 
-describe("health.yml builds the binary the fixture uses (#4930)", () => {
-  const workflow = LANES[0].workflow;
-  it("pins the build_binary output", () => {
-    expect(workflowStepBlock(workflow, "id: build_binary")).toMatch(
-      /^ {8}run: cargo build --workspace --all-targets$/m,
-    );
+describe("health.yml no longer runs the fixture (#5223)", () => {
+  it("leaves the published-preset steps to Scaffold E2E", () => {
+    const health = read(".github/workflows/health.yml");
+    expect(health).not.toContain("tests/published-preset-identity/run.mjs");
+    expect(health).not.toContain("tests/published-preset-identity/record-skip.mjs");
   });
 });
 

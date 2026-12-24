@@ -2,18 +2,21 @@
 
 A normal installed consumer of the **published** `@takazudo/zudo-doc` preset
 composed with the **published** `@takazudo/zudo-sg` engine, built by the
-**workspace-built** zfb binary. It proves that the presets' exports, plugin
+zfb binary built from the checkout. It proves that the presets' exports, plugin
 hooks, injected package routes and virtual modules resolve one owned zudo-react
 runtime through a real install, and that a second runtime copy is detected.
 
-Required in the `health` job (`.github/workflows/health.yml`). Missing
+Required in the `Scaffold E2E (packed tarballs, pre-publish)` job
+(`.github/workflows/node-free-smoke.yml`), which runs it on the release binary
+that `build-binary` produced from the same commit (#5223). Missing
 packages, a failed install or a missing browser fail the run; nothing
 self-skips.
 
-## Gating in `health` (#4177)
+## Gating in `Scaffold E2E` (#4177)
 
 The step runs when the job is not cancelled **and** its own prerequisites
-succeeded: `steps.build_binary` (the branch `zfb` binary) and `steps.chromium`
+succeeded: `steps.release_binary` (the read-only copy of this run's release
+`zfb`) and `steps.chromium`
 (the Playwright Chromium install). An unrelated earlier failure therefore does
 not stop it. When a prerequisite failed or was skipped, or the job was
 cancelled, the fixture is skipped and `record-skip.mjs` writes
@@ -130,7 +133,7 @@ A liveness timeout or unrelated build error does not count.
   - `workspace` (default): the npm package's native carrier binary
     (`@takazudo/zfb-<platform>`) is installed but never executed.
     `evidence.json` records `ZFB_BIN`'s path, SHA-256, `--version` and mtime,
-    plus the checkout SHA. In CI the binary is the one `health` just built
+    plus the checkout SHA. In CI the binary is the release build `build-binary` made
     from that SHA; a local binary may predate the checkout.
   - `installed`: `ZFB_BIN` is not used. After `npm ci`, each case (positive
     and both negative controls) resolves the carrier inside its own install

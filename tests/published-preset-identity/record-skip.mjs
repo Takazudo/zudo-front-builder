@@ -1,8 +1,8 @@
 #!/usr/bin/env node
-// Records why health skipped the published-preset fixture (#4177). See README.md.
+// Records why Scaffold E2E skipped the published-preset fixture (#4177). See README.md.
 //
-// health.yml runs this only when the fixture step's outcome is `skipped`: a
-// prerequisite (branch binary build, Chromium install) did not succeed, or the
+// node-free-smoke.yml runs this only when the fixture step's outcome is `skipped`: a
+// prerequisite (release binary copy, Chromium install) did not succeed, or the
 // job was cancelled. The record is evidence of a skip, never a pass, so it
 // refuses to describe a state in which the fixture should have run.
 

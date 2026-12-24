@@ -104,13 +104,6 @@ describe("health.yml wiring (#4930)", () => {
 
   it("points every branch-binary consumer at the pinned copy", () => {
     expect(named("ZW016").run).toContain('"$ZFB_PINNED_BIN"');
-    expect(named("SDK alias packed consumer").run).toContain('ZFB_BINARY="$ZFB_PINNED_BIN"');
-    expect(named("Linked-package token identity probe").env.ZFB_PROBE_BINARY).toBe(
-      "${{ runner.temp }}/zfb-pinned/zfb",
-    );
-    expect(named("Published-preset runtime identity fixture").env.ZFB_BIN).toBe(
-      "${{ runner.temp }}/zfb-pinned/zfb",
-    );
     expect(named("Collect Linux x64 island-size measurements").run).toContain(
       'ZFB_SIZE_BIN="$ZFB_PINNED_BIN"',
     );
@@ -123,10 +116,6 @@ describe("health.yml wiring (#4930)", () => {
         expect(String(step.run)).toMatch(/pin-health-binary\.mjs (verify|record)/);
       }
     }
-    // The probe falls back to target/debug/zfb for local runs; CI must override it.
-    expect(readFileSync(join(root, "scripts/linked-package-token-probe.mjs"), "utf8")).toContain(
-      "process.env.ZFB_PROBE_BINARY",
-    );
   });
 
   it("verifies, then uploads the pinned copy with its receipt; the browser job re-verifies", () => {
