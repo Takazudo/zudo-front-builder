@@ -44,7 +44,7 @@ An agent following this file **stops and reports** (never works around) when:
 - GitHub capability is missing for the next step (push, Release write, workflow dispatch);
 - `scripts/release/release-status.mjs` recommends `blocked:<reason>`.
 
-Never: delete or edit a **published** Release's tag, publish npm packages by hand, use
+Never: push a tag (publishing the draft creates it), delete or edit a **published** Release's tag, publish npm packages by hand, use
 `gh release upload --clobber`, create a second Release for a version, add a hosted macOS runner,
 invent or copy qualification evidence, weaken a gate, or treat pending/cancelled/skipped/
 pass-on-retry as passed.
@@ -68,7 +68,7 @@ Some steps need more than a Cloud session has:
 | Phase M (Darwin build and receipts) | The owner's Mac, or an Apple Silicon Grok Build Cloud macOS VM. |
 | A provenance-downgrade acknowledgement | Only the owner. |
 | The A8 push to `main` | Needs the ruleset's admin bypass. A session without it prepares the bump as a PR the owner merges. |
-| A tag push | A session whose git proxy refuses tags uses the [Actions route](#a12-actions-route-release-coordinator). |
+| Publishing the draft (this creates the tag) | A session that cannot publish or create tags uses the [Actions route](#a12-actions-route-release-coordinator). Nobody pushes a tag. |
 | The A15 Homebrew push | Needs tap credentials. |
 
 ### Grok Build Cloud macOS VM
@@ -223,8 +223,21 @@ Then classify every user-facing change into the five package lanes. The lane lis
   make a lane `changed`, in the release report. Only a `changed` lane gets a page. An unchanged
   package gets no page, and the release body says "No package-specific changes" for it. Never copy
   another package's narrative into a lane.
-- To decide a lane, also read the diff of its owned paths since the base
-  (`git diff --stat <base>..HEAD -- packages/<package> crates/...`), not only commit subjects.
+- To decide a lane, also read the diff of its owned paths since the base, not only commit
+  subjects: `git diff --stat <base>..HEAD -- <paths>`. An empty diff on a wrong path looks like
+  "unchanged", so use these paths:
+
+  | Lane | Paths |
+  | --- | --- |
+  | `zfb` | `crates/`, `Cargo.toml`, `Cargo.lock`, `packages/zfb`, `packages/zfb-slugify`, `packages/zfb-linux-*`, `packages/zfb-darwin-*`, `packages/zfb-win32-*`, `install.sh`, `install.ps1` |
+  | `zfb-runtime` | `packages/zfb-runtime` |
+  | `zfb-adapter-cloudflare` | `packages/zfb-adapter-cloudflare` |
+  | `create-zfb` | `packages/create-zfb`, `crates/zfb/templates` (the generated projects) |
+  | `zfb-md-wasm` | `crates/zfb-md-wasm` and every workspace crate it depends on, today `zfb-content`, `zfb-render`, `zfb-md-ast`, `zfb-md-extras`, `zfb-types`, `zfb-js-host`, `zfb-router` (check `crates/zfb-md-wasm/Cargo.toml` and those crates' path dependencies) |
+
+- **No lane changed** (for example a patch that only restores provenance): give the `zfb` lane a
+  page anyway, and say in it why the release exists. `create`, `notes` and the release
+  coordinator all refuse a release with no page.
 
 Print the proposal (current → new version, categorized commits, the five lane decisions).
 
@@ -315,6 +328,11 @@ pnpm --filter docs check:html
 node scripts/release/changelog-pages.mjs notes <version>   # refuses a leftover placeholder
 ```
 
+**Check the unchanged lanes now, before the commit.** Read every lane that `notes` prints as
+"No package-specific changes" against the A3 diff of its paths. The release coordinator only
+checks that at least one page exists, so a forgotten page would pass every later gate. A missing
+page found here goes back to A6.
+
 Any failure stops the release. With a `--lockfile-only` tree, either `CI=1 pnpm install` first or
 pass `--config.verify-deps-before-run=false` to the TS test. The Rust leg is `--lib` because the
 version stamp rebuilds every V8-linked integration binary; the full suite runs in `health.yml` on
@@ -337,6 +355,13 @@ git push origin main
 SOURCE_SHA=$(git rev-parse HEAD); SOURCE_TREE=$(git rev-parse HEAD^{tree})
 ```
 
+- **PR route** (no admin bypass): push the commit to a branch and open a PR; after the owner merges
+  it, `git fetch origin main` and set `SOURCE_SHA=$(git rev-parse origin/main)` and
+  `SOURCE_TREE=$(git rev-parse origin/main^{tree})`, after checking that this commit is the merge
+  of the bump PR. Pass `--require-pr-only` at A9.
+- **Resuming** in a new shell: take `SOURCE_SHA` from the source Step 0 reports, and
+  `SOURCE_TREE=$(git rev-parse "$SOURCE_SHA^{tree}")`.
+
 ### A9. Required CI on the source SHA
 
 ```sh
@@ -347,9 +372,11 @@ It checks the required contexts from `scripts/apply-main-ruleset.sh` on exactly 
 only check runs from each context's own workflow. Continue only on exit 0. Exit 1 is "not passed":
 pending, cancelled, **skipped**, failed and missing alike; exit 2 is a usage or read error.
 `pnpm audit (prod)` and `Docs gate` run only on pull requests, so on a direct push they are
-reported `not-applicable-pr-only`, neither pass nor failure; name them in the report
-(`--require-pr-only` makes them required for a source that went through a PR). The source must
-also be reachable from `origin/main`. A fix on `main` is a new source commit: start again at A8.
+reported `not-applicable-pr-only`, never counted as passed; name them in the report.
+`--require-pr-only` makes those two gate as well, for a source that went through a PR. The source
+must also be reachable from `origin/main`. A fix on `main` is a new source commit: set
+`SOURCE_SHA` to that commit and run A9 again, and if the fix is visible to users, correct the
+changelog pages first (A6, then A8).
 No draft Release before exit 0.
 
 ### A10. Partial state and the draft Release
@@ -366,17 +393,16 @@ Re-run [Step 0](#step-0-where-am-i-start-and-after-every-interruption). For the 
 Create the draft. The release body comes from the pages at the source; it names all five packages:
 
 ```sh
-git checkout --detach "$SOURCE_SHA"
-node scripts/release/changelog-pages.mjs notes <version> > <evidence-dir>/release-notes.md
 PRERELEASE_FLAG=$([[ "<version>" =~ -next\.|-beta\.|-rc\. ]] && echo --prerelease || true)
-gh release create v<version> --draft --target "$SOURCE_SHA" --title "v<version>" \
-  --notes-file <evidence-dir>/release-notes.md $PRERELEASE_FLAG
+git checkout --detach "$SOURCE_SHA" \
+  && node scripts/release/changelog-pages.mjs notes <version> > <evidence-dir>/release-notes.md \
+  && gh release create v<version> --draft --target "$SOURCE_SHA" --title "v<version>" \
+    --notes-file <evidence-dir>/release-notes.md $PRERELEASE_FLAG
+git switch main
 ```
 
-**Check the unchanged lanes before anything is tagged.** Read every lane that `notes` prints as
-"No package-specific changes" against the diff of its owned paths since the base. The release
-coordinator only checks that at least one page exists, so a forgotten page would pass. A missing
-page found here means a new bump commit (back to A6–A9), not an edit of the draft body.
+If `notes` shows a missing page here, the bump commit is wrong: `git switch main`, delete the draft
+(`gh release delete v<version> --yes`), and fix it with a new commit from A6 (A8–A9 again).
 
 The body never contains the provenance-downgrade marker when an agent creates it. A draft fires no
 workflow; GitHub creates the tag ref only when the draft is published.
@@ -433,8 +459,8 @@ and the script's final admission line.
 gh release download v<version> --pattern '*apple-darwin*' --dir <empty-dir>
 node scripts/admit-darwin-artifacts.mjs --dir <empty-dir> --version <version> \
   --source-commit "$SOURCE_SHA" --source-tree "$SOURCE_TREE" --repo-root . \
-  --json-out <evidence-dir>/admission.json
-node scripts/check-provenance-preflight.mjs --version <version> --mode mac-local
+  --json-out <evidence-dir>/admission.json \
+  && node scripts/check-provenance-preflight.mjs --version <version> --mode mac-local
 ```
 
 Admission: exit 0 admitted, 1 rejected, 2 usage or I/O error. Rejected or missing inputs go back
@@ -446,7 +472,7 @@ repeats it before any irreversible step.
 Preflight: exit 0 means no downgrade, or every downgrade is covered by the owner's committed policy
 (one `ACKNOWLEDGED ... by release/provenance-policy.json` line per package; record them and
 continue). Exit 1 is an unacknowledged downgrade: stop. Exit 2 is a registry error: fail closed and
-retry later.
+retry later. After the owner acknowledges, run the preflight again and continue only on exit 0.
 
 ### Provenance contract and the downgrade blocker
 
@@ -518,7 +544,9 @@ checks the candidate's manifests, at least one changelog page, required CI, Darw
 tag and npm state and the provenance acknowledgement, then tags (`POST /git/refs`, never moving a
 tag), publishes the draft without Latest and dispatches `release.yml` at the tag with
 `dry_run=false`. It never substitutes another commit, never edits the body and never re-runs a
-failed release. Sending the same inputs again resumes. On `TAG_CREATE_FAILED`, report what it
+failed release. Sending the same inputs again resumes. Its plan line is `start` (nothing exists
+yet), `resume` (the tag or Release already exists at the SHA and no run has happened) or `reuse`
+(a run for this tag and SHA is active or succeeded). On `TAG_CREATE_FAILED`, report what it
 recorded and let the owner decide; do not add a token or bypass protection. To audit an
 acknowledgement, compare the Release-body SHA-256 the gate logs with the one the tag-dispatched
 `release.yml` logs. Continue at A13.
@@ -527,14 +555,14 @@ acknowledgement, compare the Release-body SHA-256 the gate logs with the one the
 
 1. Find the run named `Release v<version>` (head branch `v<version>`; event `release`, or
    `workflow_dispatch` on the Actions route) and record its ID and attempt:
-   `gh run list --workflow release.yml --limit 5 --json databaseId,attempt,headBranch,status,conclusion`.
+   `gh run list --workflow release.yml --limit 5 --json databaseId,attempt,headBranch,headSha,displayTitle,event,status,conclusion`.
    Poll it in the background, never in a blocking loop.
 2. **Stable:** the installer smoke is `node-free-smoke.yml`'s `Smoke released (install.sh)` job. A
    `release` run triggers it by `workflow_run`; for a `workflow_dispatch` run, the
    `installer-smoke-dispatch` job starts or reuses it and names it in its summary. The run that
    counts is the one whose job installed the exact tag, from the final attempt. Record its ID and
-   its `zfb-installer-bytes/v1 source=<sha> path=install.sh sha256=<digest>` line. If no installer
-   run exists, dispatch it once by hand:
+   its `zfb-installer-bytes/v1 source=<sha> path=install.sh sha256=<digest>` line. Only if that job
+   failed or was skipped and no installer run exists, dispatch it once by hand:
    `gh workflow run node-free-smoke.yml --ref refs/tags/v<version> -f release_tag=v<version>`.
 3. Events created by `GITHUB_TOKEN` start no workflow, so every follow-up this procedure needs is
    an explicit dispatch.
@@ -569,8 +597,10 @@ failed checks the finalize run may supersede and refuses everything else. A reco
 verified as the original publisher.
 
 `node scripts/release/npm-package-state.mjs --version <version> --source-commit "$SOURCE_SHA"
---admission <evidence-dir>/admission.json` checks each package on its own; only
-`present-verified` counts.
+--admission <evidence-dir>/admission.json` checks each package on its own. `absent`: a definitive
+404 on repeated reads. `present-verified`: the published bytes are bound to the source.
+`present-unverified`: present but not bound to the source (fail closed). `uncertain`: a network,
+5xx or authentication error. Only `present-verified` counts.
 
 On exit 1 or a persistent 2: leave the Release published but not Latest, skip Homebrew, report.
 npm versions are immutable — never unpublish.
@@ -578,7 +608,8 @@ npm versions are immutable — never unpublish.
 ### A15. Promote, Homebrew, read back (stable only, after exit 0)
 
 ```sh
-printf '%s' '{"make_latest": "true"}' \
+RELEASE_ID=$(gh release view v<version> --json databaseId --jq .databaseId) \
+  && printf '%s' '{"make_latest": "true"}' \
   | gh api -X PATCH "repos/Takazudo/zudo-front-builder/releases/${RELEASE_ID}" --input -
 gh api repos/Takazudo/zudo-front-builder/releases/latest --jq .tag_name   # v<version>
 ./scripts/update-homebrew-formula.sh v<version> --push
@@ -599,8 +630,10 @@ node scripts/verify-release-delivery.mjs --version <version> \
   --json <evidence-dir>/release-delivery-<version>-channels.json
 ```
 
-`raw.githubusercontent.com` can serve the old formula for about five minutes after the tap push;
-re-run once after that and keep the stale result as evidence.
+Add `--finalize-run-id <finalizer-run-id>` here too when A14 needed it. `raw.githubusercontent.com`
+can serve the old formula for about five minutes after the tap push: if the Homebrew row is stale
+and the tap's `main` already has the new formula, re-run once after that window and keep the stale
+result as evidence.
 
 **Dist-tags are a promise to keep moving them.** `latest` always advances. `next` exists only while
 a prerelease is strictly ahead of `latest`; `scripts/retire-next-dist-tag.mjs` removes it otherwise
@@ -617,8 +650,8 @@ Prereleases skip the installer smoke, the delivery verifier, Latest and Homebrew
 ## Workflow dispatches: recovery, finalize, dry run
 
 `release.yml`'s dispatch inputs are `dry_run`, `release_tag`, `allow_provenance_downgrade` and
-`finalize_only`. **`dry_run` defaults to false.** Dispatch recovery, finalize and dry runs from
-`--ref main`; a `v*` ref would load that tag's old workflow. The only tag-ref dispatch is the
+`finalize_only`. **`dry_run` defaults to false.** Dispatch with `--ref main` whenever you pass
+`release_tag` (recovery, finalize, a tagged dry run); a `v*` ref would load that tag's old workflow. The only tag-ref dispatch is the
 coordinator's. Record the control SHA beside the source SHA.
 
 ### Recovery: a published Release whose build or publish failed
@@ -680,12 +713,20 @@ npm can accept a version and still answer 404 while it processes it (#4711: 6 to
 large carriers; a stuck one needs npm support). Signs: `Verify npm provenance expectations` exits
 3 and lists the packages, and Step 0 recommends `wait-npm-processing` with the state `processing`,
 never `absent`. A dropped publish connection with no `+ name@version` line is different: the job
-then accepts only a `present-verified` recheck.
+then rechecks the registry and accepts only `present-verified`; an `absent` or `uncertain` recheck
+fails the job as a broken publish, and you go back to Step 0.
 
 1. Stop and report. Do not recover.
-2. Check `https://registry.npmjs.org/-/package/<name, / as %2f>/version/<version>/status` with your
-   own npm login, without printing the credential. `{"status":"validating"}` means still
-   processing. HTTP 401 or 403 means the local credential was refused, which proves nothing about
+2. Check the status API with your own npm login, without printing the credential.
+   `{"status":"validating"}` means still processing:
+
+   ```sh
+   TOKEN="$(sed -n 's|^//registry.npmjs.org/:_authToken=||p' "$HOME/.npmrc")"
+   curl -s -H "Authorization: Bearer ${TOKEN}" \
+     "https://registry.npmjs.org/-/package/<name, with / as %2f>/version/<version>/status"
+   ```
+
+   HTTP 401 or 403 means the local credential was refused, which proves nothing about
    the version: `npm login` again. Never edit stored credentials or add a token to CI for it.
 3. Wait up to 24 hours, then contact npm support.
 4. Once every package is visible and Step 0 recommends `dispatch-finalize`, finalize from `main`,
@@ -696,7 +737,7 @@ move a tag by hand.
 
 ### Dry run
 
-`gh workflow run release.yml --ref <branch> -f dry_run=true` exercises build, packaging and
+`gh workflow run release.yml --ref <branch> -f dry_run=true` (with `--ref main` when you add `release_tag`) exercises build, packaging and
 checksums without uploading Release assets, changing dist-tags or publishing; with a `release_tag`
 it also packs the tarballs. It runs in its own concurrency group and its name ends in ` (dry run)`.
 It still uploads Actions artifacts and may send the failure alert. Skipped steps are not passes,

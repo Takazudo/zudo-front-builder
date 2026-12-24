@@ -120,8 +120,8 @@ Keep the toolchain choice on the command; never change the machine default.
 
 ## Native verification on macOS and Windows
 
-CI runs the Rust suite on Linux on every PR and on macOS weekly in `exam.yml`. On Windows only
-the `zfb-build` and `zfb-content` lib tests run (`windows-lib-tests.yml`). A Linux result, an
+CI runs the Rust suite on Linux on every PR and on macOS weekly in `exam.yml`. On Windows a
+subset of tests runs, listed in `windows-lib-tests.yml`; the full Rust suite does not. A Linux result, an
 emulated run or a WSL run does not stand in for native macOS or Windows. Native runs check out
 one immutable SHA and stay on it while development moves on, keep `CARGO_BUILD_JOBS=1` and the
 heavy guard on the command, run commands serially with zero retries, and record the toolchain,
