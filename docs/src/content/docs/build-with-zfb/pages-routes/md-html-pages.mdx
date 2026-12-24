@@ -138,8 +138,8 @@ mode.
 
 `.md`, `.mdx`, and `.html` pages are build-time (SSG) page sources. The
 dynamic-route skip gate only applies to `.md` and `.html`: bracketed
-`.md` / `.html` filenames are skipped with a warning because they cannot
-export `paths()`. A bracketed `.mdx` page is accepted by the scanner and
+`.md` / `.html` filenames are skipped with a ZB032 warning because they cannot
+export `paths()` (zfb 10.1.0 and earlier skipped them without a word). A bracketed `.mdx` page is accepted by the scanner and
 can use the MDX module export surface for `paths()`. Static
 (non-parameterised) `.md`, `.mdx`, and `.html` page paths work correctly.
 

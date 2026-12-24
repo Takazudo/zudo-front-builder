@@ -22,6 +22,28 @@ Run `zfb --help` or `zfb <command> --help` to see the generated help text direct
 
 For the everyday sequence, see [Build with zfb](../build-with-zfb/index.mdx). There are no test, lint, format, deploy or upgrade subcommands; use your project and hosting tools for those tasks.
 
+### Error output
+
+When a command fails because of a mistake in your project, zfb prints the error once, pointing at the file you wrote:
+
+```
+✗ error: getStaticProps() threw: Error: gsp boom
+ --> pages/g.tsx:3:9
+  |
+2 |   const x = 1;
+3 |   throw new Error("gsp boom");
+  |         ^
+4 | }
+  |
+  = while rendering /g
+```
+
+The first line is the message. The `-->` line gives the file, relative to the project, with its line and column, followed by a few lines of source. `=` lines below the frame add the cause (`caused by: …`), the page being rendered, and `help:` with the fix. This covers syntax errors in TSX, MDX and Markdown expressions, frontmatter, the config file, `getStaticProps()`, render errors, module-scope code in a page or island, CSS, and Wind class names.
+
+zfb's own stage names and stack frames inside its generated bundles are left out. Add the global `--verbose` flag (`zfb --verbose build`) to see them. When an error has no authored location, zfb prints its cause chain and, if it left out internal stack frames, a line saying to run with `--verbose`. Colour is used only in a terminal and never with `NO_COLOR`; exit codes are unchanged.
+
+zfb 10.1.0 and earlier printed the internal error chain instead, with locations in generated code (`file:///zfb/bundle.mjs:…`), and could print one error two or three times.
+
 ## `zfb new`
 
 Scaffold a new project from a built-in template.
@@ -83,6 +105,10 @@ zfb dev [--port <port>] [--host [<host>]]
 The dev server defaults to **lazy rendering**: changed routes are marked stale and re-rendered on the first request rather than immediately on every file change. This keeps the inner loop fast for large sites.
 
 To restore the pre-lazy behavior and re-render every affected route eagerly on each file change, set `ZFB_DEV_EAGER=1`.
+
+### Render errors
+
+When a page fails to render, the dev server answers that request with HTTP 500 and an error page showing the same text as the terminal, with paths relative to the project. The page reloads after you fix the error and save, and then answers 200 again. A URL that matches no page still answers 404. zfb 10.1.0 and earlier answered a failed render with 404 ("page not in cache") or kept serving the last good page, and showed the error only in the terminal. `zfb preview` and production output are unchanged.
 
 ### Environment variables
 
@@ -182,7 +208,9 @@ zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.
 
 `zfb build --warnings-json warnings.json` writes `schemaVersion: 1`, `command: "build"`, `status`, and `diagnostics`. Status is `success`, `failed`, or `incomplete`; the latter two can contain only the diagnostics observed before termination. Records are sorted deterministically, and repeated occurrences remain separate. Warnings do not change existing exit behavior.
 
-A successful build with no diagnostics writes `diagnostics: []`. Early build failures write a `failed` report with the diagnostics available so far, which may be empty. The report path's parent directory must already exist; a write failure is reported and makes the build command fail.
+A successful build with no diagnostics writes `diagnostics: []`. Before the build starts, zfb writes an `incomplete` report with no diagnostics, replacing any earlier report, so a path it cannot write fails the command at once. The report path's parent directory must already exist; a write failure is reported and makes the build command fail.
+
+A `failed` report holds the diagnostics observed before the failure, followed by one ZB033 record with `severity: "error"` for the error that stopped the build. It carries `file`, `line` and `byteColumn` when the error points at an authored file. When an error-severity record already names the failure (for example a Wind ZW006), no ZB033 record is added. zfb 10.1.0 and earlier left the error out of a `failed` report, and wrote no report until the build ended.
 
 Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, and `byteColumn` are optional. `byteColumn` is a one-based UTF-8 byte column; `sourceId` is opaque and is not necessarily a path. Use codes rather than message text in automation, and allow unknown future codes.
 
@@ -219,6 +247,8 @@ Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, a
 | ZB029 | Dev client script cleanup |
 | ZB030 | Dev client script name collision |
 | ZB031 | Markdown frontmatter fallback |
+| ZB032 | File under `pages/` skipped |
+| ZB033 | Build failure |
 
 ZW001–ZW014 retain their existing Wind meanings. Wind `sourceId` values are opaque. Audit-only ZW015 and ZW016 do not appear in build warning JSON.
 
@@ -415,7 +445,7 @@ This command checks TypeScript, collection schemas, and SSR routes, and reports 
 2. **Native collection schema validation** — validates every collection entry's frontmatter against the JSON Schema declared in each collection's `schema` field in `zfb.config.json`/`zfb.config.ts`. The build parses frontmatter but does not automatically enforce the supplied schema, so this is the schema enforcement gate.
 3. **Native route checks** — scan routes and inspect SSR page contracts independently of `tsc`; strong Request/props findings fail, while heuristic findings warn.
 
-The TypeScript step uses the project's `tsconfig.json`, so a full `zfb check` requires one. Use `--skip-tsc` to run the other checks without it.
+The TypeScript step uses the project's `tsconfig.json`. Without one, `zfb check` prints `skipping tsc: no tsconfig.json in the project root`, runs the other checks, and its success line says that tsc was skipped. zfb 10.1.0 and earlier ran `tsc` anyway, which printed its usage text and failed the check with "type errors". `--skip-tsc` skips the step explicitly.
 
 Any failing required check exits with a non-zero code.
 
