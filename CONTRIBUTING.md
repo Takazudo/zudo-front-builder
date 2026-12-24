@@ -6,8 +6,8 @@ Follow the [canonical development policy](./CLAUDE.md#development-strategy-integ
 focused topic checks and review, manager-batched Linux verification on a non-publishing
 integration checkpoint, and native qualification on a separately selected immutable SHA.
 Keep aggregation PRs draft so the existing preview-upload guards apply. Main pushes are a
-production boundary. Consult the [current evidence/queue](./research/development-queue.md)
-before starting shared-file work; an older green result does not certify a newer head.
+production boundary. Check the open issues and PRs before starting shared-file work; an older
+green result does not certify a newer head.
 
 ## Toolchain
 

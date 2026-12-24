@@ -279,7 +279,7 @@ export type IslandManifest = Readonly<Record<string, IslandManifestValue>>;
 // contract. Mirrored from client-router/swap-functions.ts: that package owns the
 // body swap (lifting persisted nodes into the incoming body), this package owns
 // island mount/unmount. Both must agree on the literal string. See the port
-// spec at packages/zfb-runtime/docs/client-router/port-spec.md §12.3.
+// spec at packages/zfb-runtime/src/client-router/DESIGN.md §12.3.
 const PERSIST_ATTR = "data-zfb-transition-persist";
 
 // Cross-package "needs-remount" flag set by client-router/swap-functions.ts on a

@@ -24,8 +24,8 @@ unknown source candidates must be independently probed. Tailwind's
 [theme documentation](https://tailwindcss.com/docs/theme) distinguishes theme-backed
 utilities from static utilities, but an exact pinned compiler is the reference oracle.
 
-The [v1 language spec](3242-zudo-wind-v1-spec.md) and
-[owned-engines ledger](3242-owned-engines-ledger.md) retain their dated decisions.
+The [v1 language spec](3242-zudo-wind-v1-spec.md) retains its dated decisions,
+including the owner decisions from the retired owned-engines ledger.
 Their initial closed catalog is an implementation boundary, not a permanent
 philosophical rejection of omitted native CSS. This profile records compatibility
 promises separately. Adopting a utility still requires a bounded language decision,
