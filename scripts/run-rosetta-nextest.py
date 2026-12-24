@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Build once, warm the exact worker host, then reuse nextest 0.9.140 metadata.
+"""Build once, warm the exact worker host, then reuse nextest 0.9.154 metadata.
 
 Local qualification only. Run under the heavy guard with an x64 toolchain PATH.
-Metadata schema: nextest-metadata/src/test_list.rs at cargo-nextest-0.9.140.
+Metadata schema: nextest-metadata/src/test_list.rs at cargo-nextest-0.9.154.
 
 Requires Apple Silicon with Rosetta, x86_64 Rust and the thin x86_64 cargo-nextest
-0.9.140 on PATH, Python 3.11+, a clean exact source SHA, a fresh evidence folder
-and an exclusive CARGO_TARGET_DIR. nextest 0.9.140 has no --no-build, so the
+0.9.154 on PATH, Python 3.11+, a clean exact source SHA, a fresh evidence folder
+and an exclusive CARGO_TARGET_DIR. nextest 0.9.154 has no --no-build, so the
 saved Cargo/binary metadata keeps Cargo from copying the warmed host to a new
 inode; the PATH nextest is called by absolute path because `cargo nextest` can
 prefer another binary in CARGO_HOME/bin. The host is run once without arguments
@@ -80,7 +80,7 @@ def resolve_nextest():
 
 
 def host_from_metadata(data, cargo):
-    # Names and relative-path semantics are pinned to nextest 0.9.140.
+    # Names and relative-path semantics are pinned to nextest 0.9.154.
     require(set(data) == {"rust-build-meta", "rust-binaries"}, "unsupported binary metadata envelope")
     meta = data["rust-build-meta"]
     target = Path(meta["target-directory"])
@@ -183,7 +183,7 @@ def main():
         require(output(["git", "rev-parse", "HEAD"]) == a.source_sha, "source SHA mismatch")
         require(not output(["git", "status", "--porcelain=v1", "-uall"]), "checkout must be clean")
         nextest = resolve_nextest()
-        require(output(nextest_command(nextest, "--version")).startswith("cargo-nextest 0.9.140 "), "nextest 0.9.140 required")
+        require(output(nextest_command(nextest, "--version")).startswith("cargo-nextest 0.9.154 "), "nextest 0.9.154 required")
         rust = output(["rustc", "-vV"])
         require("host: x86_64-apple-darwin" in rust, "x64 Rust toolchain required")
         receipt["tools"] = {}

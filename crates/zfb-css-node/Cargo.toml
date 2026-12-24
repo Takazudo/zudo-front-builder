@@ -25,7 +25,7 @@ napi-build = "2"
 
 [package.metadata.cargo-machete]
 # build.rs calls napi_build::setup() for the Node-API linker configuration.
-# cargo-machete 0.9.2 --with-metadata reports this build dependency as unused;
+# cargo-machete --with-metadata (0.9.2 and 0.10.1) reports this build dependency as unused;
 # retain it, following the build.rs false-positive annotations in zfb/Cargo.toml.
 ignored = ["napi-build"]
 
