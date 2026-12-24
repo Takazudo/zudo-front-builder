@@ -6,9 +6,6 @@
 
 use std::path::Path;
 
-// pnpm ships as `pnpm.cmd` on Windows; `Command` only auto-appends `.exe`.
-pub const PNPM_PROGRAM: &str = if cfg!(windows) { "pnpm.cmd" } else { "pnpm" };
-
 pub fn npm_program() -> &'static str {
     // npm ships as a .cmd shim on Windows, which CreateProcess does not resolve from a bare name.
     if cfg!(windows) {

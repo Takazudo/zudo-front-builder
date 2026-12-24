@@ -396,75 +396,49 @@ fn copy_dir_recursive(src: &std::path::Path, dst: &std::path::Path) -> std::io::
     Ok(())
 }
 
-/// `pnpm exec` (the adapter dispatch mechanism, `crates/zfb-build/src/adapter.rs`)
-/// needs a real `pnpm` on `PATH`.
-#[cfg(unix)]
-fn pnpm_available() -> bool {
-    Command::new("pnpm")
-        .arg("--version")
-        .output()
-        .map(|output| output.status.success())
-        .unwrap_or(false)
-}
-
 /// Copy the named fixture into a fresh tempdir and wire it up to be a real,
 /// buildable project:
 ///
 /// - The embedded `node_modules` snapshot (`@takazudo/zfb-runtime`, `@takazudo/zfb/zudo-react`,
 ///   …) is extracted and symlinked into the copy's root — a project-level
-///   `node_modules` directory (needed below for `pnpm exec` resolution)
+///   `node_modules` directory (needed below for the adapter package)
 ///   otherwise shadows zfb's embedded-vendor fallback and esbuild can no
 ///   longer resolve the runtime imports (confirmed by hand while building
-///   this fixture: with a bare, empty `node_modules/.bin/` only, `zfb build`
+///   this fixture: with a bare `node_modules/` only, `zfb build`
 ///   fails with `Could not resolve "@takazudo/zfb-runtime/server"` etc.).
-/// - A minimal stand-in adapter is written to `node_modules/.bin/fake-adapter`.
-///   It only needs to satisfy the `<bin> bundle <input> --outdir <dir>
+/// - A minimal stand-in adapter package is written to `node_modules/fake-adapter`.
+///   Its Node `bin` only needs to satisfy the `<bin> bundle <input> --outdir <dir>
 ///   [--asset <path>]...` CLI contract by exiting 0 — this confirmation
 ///   exercises `zfb build`'s own SSR route-contract warning and exit code,
 ///   not any real adapter's deploy output shape, so the real
 ///   `@takazudo/zfb-adapter-cloudflare` package (Wrangler tooling, real Wasm
-///   passes) would be needlessly heavy here.
-/// - A `package.json` is written at the copy's root because `pnpm exec`
-///   refuses to run at all ("no package found in this workspace") without
-///   one — confirmed by hand; it needs no `dependencies`/`bin` field since
-///   `pnpm exec` resolves directly from `node_modules/.bin/`.
+///   passes) would be needlessly heavy here. `zfb build` starts it with `node`.
 ///
 /// Returns `(scaffold_tempdir, node_modules_tempdir, project_root)` — both
 /// tempdirs must stay alive for the duration of the `zfb build` invocation.
 #[cfg(unix)]
 fn scaffold_build_fixture(name: &str) -> (tempfile::TempDir, tempfile::TempDir, PathBuf) {
-    use std::os::unix::fs::PermissionsExt;
-
     let scaffold = tempfile::tempdir().expect("create scaffold tempdir");
     let root = scaffold.path().join("project");
     copy_dir_recursive(&fixture(name), &root).expect("copy fixture into scaffold tempdir");
 
     let (node_modules_handle, node_modules) =
         zfb::render_pipeline::embedded_node_modules().expect("extract embedded node_modules");
-    let bin_dir = node_modules.join(".bin");
-    std::fs::create_dir_all(&bin_dir).expect("create node_modules/.bin");
-    let adapter_bin = bin_dir.join("fake-adapter");
+    let adapter_dir = node_modules.join("fake-adapter");
+    std::fs::create_dir_all(&adapter_dir).expect("create node_modules/fake-adapter");
     std::fs::write(
-        &adapter_bin,
-        "#!/bin/sh\n\
-         # Minimal stand-in adapter for check_command.rs's SSR route-contract\n\
-         # guard confirmation (#2356). Only needs to succeed: this test\n\
-         # exercises zfb build's own warning + exit code, not a real\n\
-         # adapter's deploy output.\n\
-         exit 0\n",
+        adapter_dir.join("package.json"),
+        "{\"name\":\"fake-adapter\",\"version\":\"0.0.0\",\"bin\":\"cli.mjs\"}\n",
+    )
+    .expect("write fake-adapter package.json");
+    std::fs::write(
+        adapter_dir.join("cli.mjs"),
+        "// Minimal stand-in adapter for check_command.rs's SSR route-contract\n\
+         // guard confirmation (#2356). Only needs to succeed: this test\n\
+         // exercises zfb build's own warning + exit code, not a real\n\
+         // adapter's deploy output.\n",
     )
     .expect("write fake-adapter stub");
-    let mut perms = std::fs::metadata(&adapter_bin)
-        .expect("stat fake-adapter stub")
-        .permissions();
-    perms.set_mode(0o755);
-    std::fs::set_permissions(&adapter_bin, perms).expect("chmod +x fake-adapter stub");
-
-    std::fs::write(
-        root.join("package.json"),
-        "{\"name\":\"ssr-route-contract-guard-fixture\",\"version\":\"0.0.0\",\"private\":true}\n",
-    )
-    .expect("write package.json");
 
     std::os::unix::fs::symlink(&node_modules, root.join("node_modules"))
         .expect("symlink node_modules into scaffolded project root");
@@ -479,8 +453,7 @@ fn scaffold_build_fixture(name: &str) -> (tempfile::TempDir, tempfile::TempDir, 
 #[test]
 #[cfg(unix)]
 fn ssr_request_param_positive_build_warns_and_succeeds() {
-    if !pnpm_available() {
-        eprintln!("[check_command] pnpm is not available; skipping.");
+    if !zfb_test_utils::require_node("check_command") {
         return;
     }
 
@@ -513,8 +486,7 @@ fn ssr_request_param_positive_build_warns_and_succeeds() {
 #[test]
 #[cfg(unix)]
 fn ssr_request_param_negative_build_is_silent_and_succeeds() {
-    if !pnpm_available() {
-        eprintln!("[check_command] pnpm is not available; skipping.");
+    if !zfb_test_utils::require_node("check_command") {
         return;
     }
 

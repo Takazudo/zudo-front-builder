@@ -424,7 +424,7 @@ enum PnpmOutcome {
 }
 
 async fn try_pnpm_install(dest: &Path) -> PnpmOutcome {
-    let mut cmd = Command::new(zfb_build::PNPM_PROGRAM);
+    let mut cmd = Command::new(zfb_build::pnpm_program());
     cmd.arg("install").current_dir(dest);
 
     let mut child = match cmd.spawn() {
