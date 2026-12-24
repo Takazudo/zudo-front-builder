@@ -37,6 +37,14 @@
 #     │                                   so the two showcase jobs below reuse
 #     │                                   this exact build instead of
 #     │                                   scaffolding + building a second time.
+#     │                                   Issue #5223: it then runs the SDK
+#     │                                   alias packed consumer (#3939), the
+#     │                                   linked-package token probe (#3931)
+#     │                                   and the published-preset identity
+#     │                                   fixture (#3331) on this release
+#     │                                   binary (moved from health's debug
+#     │                                   build), each with its own skip
+#     │                                   recorder and evidence upload.
 #     │     ├─► showcase-deploy (main pushes only) — issue #2284: deploys that
 #     │     │                             artifact to the assets-only
 #     │     │                             zfb-showcase worker at
@@ -46,7 +54,8 @@
 #     │     │                             check; an ALERTING GUARD (post-merge,
 #     │     │                             detects a bad deploy, cannot prevent
 #     │     │                             one). showcase-notify IFTTTs on
-#     │     │                             failure.
+#     │     │                             failure, and when scaffold-e2e
+#     │     │                             fails on main (#5223).
 #     │     ├─► showcase-preview (PRs from this repo) — issue #2285: same
 #     │     │                             artifact uploaded as a pr-<N> preview
 #     │     │                             alias + a sticky PR comment. Tolerant
@@ -922,10 +931,13 @@ jobs:
           done
 
   # ── create-zfb showcase: notify on production-deploy failure ───────────────
+  # #5223: a failed scaffold-e2e on main (including its release-binary
+  # fixture steps) skips showcase-package, so the showcase silently stays on
+  # the previous deploy; alert on that too.
   showcase-notify:
     name: Notify on showcase deploy failure
-    needs: [showcase-package, showcase-deploy]
-    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.showcase-package.result == 'failure' || needs.showcase-deploy.result == 'failure') }}
+    needs: [scaffold-e2e, showcase-package, showcase-deploy]
+    if: ${{ always() && github.event_name == 'push' && github.ref == 'refs/heads/main' && (needs.scaffold-e2e.result == 'failure' || needs.showcase-package.result == 'failure' || needs.showcase-deploy.result == 'failure') }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     env:
@@ -938,13 +950,18 @@ jobs:
           SERVER_URL: ${{ github.server_url }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.run_id }}
+          SCAFFOLD_RESULT: ${{ needs.scaffold-e2e.result }}
         run: |
           SHORT_SHA=$(echo "$GITHUB_SHA_VAL" | cut -c1-7)
           RUN_URL="${SERVER_URL}/${REPO}/actions/runs/${RUN_ID}"
+          SUBJECT="create-zfb showcase deploy failed"
+          if [ "$SCAFFOLD_RESULT" = "failure" ]; then
+            SUBJECT="create-zfb showcase not deployed: Scaffold E2E failed"
+          fi
           curl -sSf --max-time 10 -X POST "$IFTTT_PROD_NOTIFY" \
             -H 'Content-Type: application/json' \
             -d "{
-              \"value1\": \"create-zfb showcase deploy failed\",
+              \"value1\": \"${SUBJECT}\",
               \"value2\": \"${SHORT_SHA}\",
               \"value3\": \"${RUN_URL}\"
             }" || echo "::warning::IFTTT notification failed"
