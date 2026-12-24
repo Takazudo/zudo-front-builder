@@ -11901,7 +11901,7 @@ fn decide_content_bridge_import(
 ) -> ImportDecision {
     if let Some(parse_err) = jsx_module_parse_failure(&compiled.jsx_source) {
         eprintln!(
-            "zfb bundler: skipping MDX content bridge for {} — compiled JSX does not parse ({parse_err}). The page will render via the <pre data-zfb-content-fallback> shape.",
+            "zfb bundler: skipping MDX content bridge for {} — compiled JSX does not parse ({parse_err}). Preparing this entry fails with prepare-failed until the source is fixed.",
             from.display(),
         );
         // #2220 — report this fallback regardless of any
