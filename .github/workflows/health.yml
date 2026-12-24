@@ -421,12 +421,6 @@ jobs:
       # a plain recursive invocation skips the root, so the scripts/** vitest
       # suite (vitest.config.mjs, scoped to scripts/**/__tests__) would silently
       # never run here.
-      # ZFB_SUPERVISOR_TIMELINE opts the docs-dev-supervisor suite into emitting
-      # [supervisor-timeline] phase lines to stderr (#2889). Nothing else in the
-      # repo set this, so the platform this job runs on (ubuntu) had produced
-      # zero samples for #2887's R-B/R-C rules (#2904). This is observability
-      # only, not aggregation or storage: lines land in this job's own log
-      # under GitHub's retention.
       # Capture successful setup before contract tests: their verdict must not
       # prevent the existing native build from collecting size evidence.
       - name: Record successful native build prerequisites
@@ -435,8 +429,6 @@ jobs:
 
       - run: pnpm test:workspace
         id: workspace_tests
-        env:
-          ZFB_SUPERVISOR_TIMELINE: "1"
 
       # The fast checks and the Rust lane below gate on their own prerequisites,
       # not on the implicit success(), so a red contract test (e.g. an island-size

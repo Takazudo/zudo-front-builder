@@ -95,8 +95,6 @@ doc-history-out/
 /tests/router-chromium/fixture/real-islands-*.html
 /playwright-report/
 
-# scripts/supervisor-watch.mjs default output tree (harvested CI job logs)
-supervisor-watch-out/
 .vitest/
 
 # Native CSS addon artifacts staged for npm carriers
