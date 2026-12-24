@@ -313,6 +313,112 @@ pub fn from_js_runtime_error(
 }
 
 // ---------------------------------------------------------------------------
+// Top-level lookup
+// ---------------------------------------------------------------------------
+
+/// Find the diagnostic that locates `err` in the user's source, if any.
+///
+/// The CLI's only error printer ([`crate::output::format_error`]) calls
+/// this. It recognises an explicit [`FramedError`] anywhere in the chain,
+/// and typed errors from lower crates that carry an authored location but
+/// cannot depend on this crate.
+pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
+    for cause in err.chain() {
+        if let Some(framed) = cause.downcast_ref::<FramedError>() {
+            return Some(framed.0.clone());
+        }
+        if let Some(diag) = cause
+            .downcast_ref::<zfb_build::renderer::RendererError>()
+            .and_then(from_renderer_error)
+        {
+            return Some(diag);
+        }
+    }
+    None
+}
+
+/// Frame a failed page render at the authored location the renderer
+/// projected through the bundle's source map. `None` when no authored
+/// frame was found, so the caller keeps the full message.
+pub fn from_renderer_error(err: &zfb_build::renderer::RendererError) -> Option<Diagnostic> {
+    let zfb_build::renderer::RendererError::RenderFailed {
+        url,
+        body,
+        user_location,
+        diagnostic,
+        ..
+    } = err
+    else {
+        return None;
+    };
+    let (file, line, col) = split_location(user_location.as_deref()?)?;
+    let parsed = parse_runtime_failure(body);
+    let message = match diagnostic {
+        Some(d) => d.summary_line(),
+        None => match parsed.what {
+            Some(what) => format!("{what} threw: {}", parsed.error),
+            None => parsed.error.clone(),
+        },
+    };
+    let mut diag = Diagnostic::new(file.clone(), line, col, message)
+        .try_attach_source_from_disk(std::path::Path::new(&file));
+    diag.notes.push(format!("while rendering {url}"));
+    for cause in parsed.causes {
+        diag.notes.push(format!("caused by: {cause}"));
+    }
+    Some(diag)
+}
+
+/// `pages/a.tsx:3:16` → (`pages/a.tsx`, 3, 16).
+fn split_location(location: &str) -> Option<(String, usize, usize)> {
+    let (rest, col) = location.rsplit_once(':')?;
+    let (file, line) = rest.rsplit_once(':')?;
+    Some((file.to_string(), line.parse().ok()?, col.parse().ok()?))
+}
+
+/// The parts of a `[zfb-runtime] <what> threw for "<route>": <message>`
+/// body written by `packages/zfb-runtime/src/router.ts`.
+struct RuntimeFailure {
+    what: Option<String>,
+    /// `TypeError: …` when the stack header names the class, else the message.
+    error: String,
+    causes: Vec<String>,
+}
+
+fn parse_runtime_failure(body: &str) -> RuntimeFailure {
+    let mut lines = body.lines();
+    let first = lines.next().unwrap_or_default();
+    let (what, mut error) = match first
+        .strip_prefix("[zfb-runtime] ")
+        .and_then(|rest| rest.split_once(" threw for \""))
+        .and_then(|(what, rest)| rest.split_once("\": ").map(|(_, msg)| (what, msg)))
+    {
+        Some((what, msg)) => (Some(what.to_string()), msg.to_string()),
+        None => (None, first.to_string()),
+    };
+    let mut causes = Vec::new();
+    let mut header_seen = false;
+    for line in lines {
+        let trimmed = line.trim_start();
+        if trimmed.starts_with("at ") {
+            continue;
+        }
+        if let Some(cause) = trimmed.strip_prefix("Caused by: ") {
+            causes.push(cause.to_string());
+        } else if !header_seen && trimmed.ends_with(&error) && trimmed.len() > error.len() {
+            // `TypeError: Cannot read …` names the class the message lacks.
+            error = trimmed.to_string();
+        }
+        header_seen = true;
+    }
+    RuntimeFailure {
+        what,
+        error,
+        causes,
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
 

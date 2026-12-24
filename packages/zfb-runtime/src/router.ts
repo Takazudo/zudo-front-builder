@@ -609,9 +609,14 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : String(err);
-          return c.body(`[zfb-runtime] getStaticProps() threw for "${page.route}": ${msg}`, 500, {
-            "Content-Type": "text/plain; charset=utf-8",
-          });
+          const detail = includeErrorDetail(opts) ? describeThrown(err) : "";
+          return c.body(
+            `[zfb-runtime] getStaticProps() threw for "${page.route}": ${msg}${detail}`,
+            500,
+            {
+              "Content-Type": "text/plain; charset=utf-8",
+            },
+          );
         }
         if (
           typeof staticPropsResult !== "object" ||
@@ -683,12 +688,8 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         return c.body(html, 200, { "Content-Type": contentType });
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
-        // __zfb.ssrDebug is set only by the embedded V8 build/dev host
-        // (globals_shim.js), never by the production Workers runtime.
-        const includeStack =
-          opts.includeErrorStack ??
-          (globalThis as { __zfb?: { ssrDebug?: boolean } }).__zfb?.ssrDebug === true;
-        const stack = includeStack && err instanceof Error && err.stack ? `\n${err.stack}` : "";
+        const includeStack = includeErrorDetail(opts);
+        const stack = includeStack ? describeThrown(err) : "";
         const diagnostic = includeStack ? await locateRenderFailure(err, renderPage) : undefined;
         const structured = diagnostic
           ? `\n${RENDER_DIAGNOSTIC_PREFIX}${JSON.stringify(diagnostic)}`
@@ -1008,4 +1009,28 @@ export function devTrailingSlashLookupPath(path: string): string {
   const lastSegment = stripped.slice(stripped.lastIndexOf("/") + 1);
   if (lastSegment.includes(".")) return path;
   return stripped;
+}
+
+// __zfb.ssrDebug is set only by the embedded V8 build/dev host
+// (globals_shim.js), never by the production Workers runtime.
+function includeErrorDetail(opts: { readonly includeErrorStack?: boolean }): boolean {
+  return (
+    opts.includeErrorStack ??
+    (globalThis as { __zfb?: { ssrDebug?: boolean } }).__zfb?.ssrDebug === true
+  );
+}
+
+// The stack plus one `Caused by:` line per `cause`, which the CLI turns into
+// notes below its framed error.
+function describeThrown(err: unknown): string {
+  let out = err instanceof Error && err.stack ? `\n${err.stack}` : "";
+  const seen = new Set<unknown>([err]);
+  let cause = err instanceof Error ? err.cause : undefined;
+  while (cause !== undefined && !seen.has(cause) && seen.size < 10) {
+    seen.add(cause);
+    const text = cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause);
+    out += `\nCaused by: ${text}`;
+    cause = cause instanceof Error ? cause.cause : undefined;
+  }
+  return out;
 }

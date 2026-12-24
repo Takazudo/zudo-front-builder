@@ -71,6 +71,11 @@ pub fn reject_removed_bundler_selectors(
     Ok(())
 }
 
+/// Apply the global `--verbose` flag to error output.
+pub fn set_verbose(on: bool) {
+    output::set_verbose(on);
+}
+
 /// Render and print an [`anyhow::Error`] to stderr, prefixed with a red `✗`.
 ///
 /// Used by the `zfb` binary entry point to report top-level command failures.

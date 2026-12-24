@@ -256,49 +256,24 @@ fn collect_network_urls(scheme: &str, port: u16) -> Vec<String> {
 /// first such token as a final `at` line. This mirrors the Epic 6 quality
 /// bar of "tell users where to look" without imposing a specific error type.
 pub fn format_error(err: &anyhow::Error) -> String {
-    // First chance: when the chain has a [`FramedError`] anywhere, emit
-    // the framed snippet block instead of the legacy chain-only shape.
-    // This is what surfaces fully-qualified diagnostics for the four
-    // error classes covered by `crate::diagnostics`.
-    if let Some(framed) = err
-        .chain()
-        .filter_map(|c| c.downcast_ref::<crate::diagnostics::FramedError>())
-        .next()
-    {
-        // Render the framed snippet, but also include any anyhow
-        // `.context(...)` messages from the rest of the chain so the
-        // caller's "while doing X" breadcrumbs aren't dropped. Dedupe
-        // by exact string equality so we don't repeat the framed
-        // header / its contained line.
-        let framed_text = crate::diagnostics::render_framed(&framed.0);
-        let mut seen = std::collections::HashSet::new();
-        for line in framed_text.lines() {
-            seen.insert(line.to_string());
-        }
-        let mut out = framed_text;
-        let mut extra: Vec<String> = Vec::new();
-        for cause in err.chain() {
-            // Skip the FramedError itself — its content is already
-            // rendered above.
-            if cause
-                .downcast_ref::<crate::diagnostics::FramedError>()
-                .is_some()
-            {
-                continue;
-            }
-            let msg = format!("{cause}");
-            if seen.insert(msg.clone()) {
-                extra.push(msg);
-            }
-        }
-        if !extra.is_empty() {
-            if !out.ends_with('\n') {
-                out.push('\n');
-            }
-            for msg in extra {
-                out.push_str("  caused by: ");
-                out.push_str(&msg);
-                out.push('\n');
+    let verbose = verbose();
+    // A diagnostic that points at the authored source replaces the chain:
+    // the internal stage names in it ("renderer step failed", …) are only
+    // shown with `--verbose`.
+    if let Some(diag) = crate::diagnostics::diagnostic_for(err) {
+        let mut out = crate::diagnostics::render_framed(&diag);
+        if verbose {
+            let header = format!("{}:{}:{}: {}", diag.file, diag.line, diag.col, diag.message);
+            for cause in err.chain() {
+                let msg = cause.to_string();
+                if msg == header || msg == diag.message {
+                    continue;
+                }
+                for (i, line) in msg.lines().enumerate() {
+                    out.push_str(if i == 0 { "  caused by: " } else { "    " });
+                    out.push_str(line);
+                    out.push('\n');
+                }
             }
         }
         return out;
@@ -310,14 +285,60 @@ pub fn format_error(err: &anyhow::Error) -> String {
         // anyhow guarantees at least one error in the chain, but be defensive.
         None => return String::from("error: <empty error chain>\n"),
     };
-    let mut out = format!("error: {}\n", head);
+    let mut hidden_frames = false;
+    let mut push_text = |out: &mut String, prefix: &str, text: &str| {
+        for (i, line) in text.lines().enumerate() {
+            if !verbose && is_internal_stack_frame(line) {
+                hidden_frames = true;
+                continue;
+            }
+            if i == 0 {
+                out.push_str(prefix);
+            }
+            out.push_str(line);
+            out.push('\n');
+        }
+    };
+    let mut out = String::new();
+    push_text(&mut out, "error: ", &head.to_string());
     for cause in chain {
-        out.push_str(&format!("  caused by: {}\n", cause));
+        push_text(&mut out, "  caused by: ", &cause.to_string());
     }
     if let Some(hint) = location_hint(err) {
         out.push_str(&format!("  at {}\n", hint));
     }
+    if hidden_frames {
+        out.push_str("  (run with `zfb --verbose` to see the internal stack)\n");
+    }
     out
+}
+
+/// A JS stack frame inside zfb's own generated bundles or hosts
+/// (`file:///zfb/bundle.mjs`, the plugin host, Node internals). Hidden
+/// unless `--verbose` is set: they never point at the user's code.
+fn is_internal_stack_frame(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    if !trimmed.starts_with("at ") {
+        return false;
+    }
+    trimmed.contains("file:///zfb/")
+        || trimmed.contains("file:///zfb-config-eval/")
+        || trimmed.contains("plugin-host.mjs")
+        || trimmed.contains("(node:")
+        || trimmed.starts_with("at node:")
+}
+
+static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Enable internal detail (stage names, generated stack frames) in error
+/// output. Set once from the global `--verbose` flag.
+pub fn set_verbose(on: bool) {
+    VERBOSE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether `--verbose` was passed.
+pub fn verbose() -> bool {
+    VERBOSE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Walk the error chain searching for the first `path:line` looking token.

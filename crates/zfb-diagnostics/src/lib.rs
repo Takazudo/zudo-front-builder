@@ -23,6 +23,32 @@
 //! on-screen shape stays bit-identical across error classes — much of the
 //! value of this module is one consistent reading experience for every kind of
 //! failure the user can hit.
+//!
+//! # Reporting a new user-facing error
+//!
+//! Build a [`Diagnostic`] where the error happens and return it as an
+//! `anyhow::Error`; the CLI prints it once, at the top level:
+//!
+//! ```
+//! use zfb_diagnostics::{Diagnostic, FramedError};
+//!
+//! fn check(source: &str) -> anyhow::Result<()> {
+//!     Err(FramedError(
+//!         Diagnostic::with_source("pages/index.tsx", 3, 7, "`when` must be a string", source)
+//!             .with_note("caused by: the value is a number")
+//!             .with_help("write `when=\"visible\"`"),
+//!     )
+//!     .into_anyhow())
+//! }
+//! # assert!(check("a\nb\nc").is_err());
+//! ```
+//!
+//! - `file` is project-relative, `line` and `col` are 1-based and point at
+//!   the authored source, never at generated code.
+//! - The message is one line. Put the cause into a note and the fix into
+//!   `help`; do not print the error yourself as well.
+//! - Context added with `anyhow::Context` on the way up stays visible only
+//!   with `zfb --verbose`, so name internal stages there freely.
 
 use std::fmt;
 use std::path::{Path, PathBuf};
@@ -85,6 +111,10 @@ pub struct Diagnostic {
     pub message: String,
     /// Full source text of `file`, used to render the snippet window.
     pub source: Option<String>,
+    /// Extra lines printed below the frame, such as `caused by: …`.
+    pub notes: Vec<String>,
+    /// How to fix the mistake, printed last as `help: …`.
+    pub help: Option<String>,
 }
 
 impl Diagnostic {
@@ -102,6 +132,8 @@ impl Diagnostic {
             col: col.max(1),
             message: message.into(),
             source: None,
+            notes: Vec::new(),
+            help: None,
         }
     }
 
@@ -120,7 +152,23 @@ impl Diagnostic {
             col: col.max(1),
             message: message.into(),
             source: Some(source.into()),
+            notes: Vec::new(),
+            help: None,
         }
+    }
+
+    /// Append a note line (printed below the frame).
+    #[must_use]
+    pub fn with_note(mut self, note: impl Into<String>) -> Self {
+        self.notes.push(note.into());
+        self
+    }
+
+    /// Set the fix hint (printed last).
+    #[must_use]
+    pub fn with_help(mut self, help: impl Into<String>) -> Self {
+        self.help = Some(help.into());
+        self
     }
 
     /// Best-effort: read `path` from disk to populate `source`. Silent on
@@ -141,6 +189,25 @@ impl Diagnostic {
 /// Render a [`Diagnostic`] as the framed multi-line block documented at
 /// the module level.
 pub fn render_framed(diag: &Diagnostic) -> String {
+    let mut out = render_frame_body(diag);
+    let eq = "=".if_supports_color(Stream::Stderr, |t| t.cyan().to_string());
+    for note in &diag.notes {
+        for (i, line) in note.lines().enumerate() {
+            if i == 0 {
+                out.push_str(&format!("  {eq} {line}\n"));
+            } else {
+                out.push_str(&format!("    {line}\n"));
+            }
+        }
+    }
+    if let Some(help) = &diag.help {
+        let label = "help".if_supports_color(Stream::Stderr, |t| t.green().bold().to_string());
+        out.push_str(&format!("  {eq} {label}: {help}\n"));
+    }
+    out
+}
+
+fn render_frame_body(diag: &Diagnostic) -> String {
     let mut out = String::with_capacity(256);
 
     let label_error = "error".if_supports_color(Stream::Stderr, |t| t.red().bold().to_string());
