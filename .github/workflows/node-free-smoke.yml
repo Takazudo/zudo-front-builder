@@ -541,12 +541,15 @@ jobs:
         run: pnpm --filter @takazudo/zfb-slugify --filter @takazudo/zfb --filter @takazudo/zfb-runtime --filter @takazudo/zfb-adapter-cloudflare build
 
       - name: Download built binary (amd64)
+        id: binary
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: smoke-binary-amd64
           path: smoke-ctx
 
+      # The release-binary fixture steps below also use this Chromium.
       - name: Install CSS API verification tools
+        id: chromium
         run: node scripts/install-playwright-linux.mjs --label scaffold-e2e --engines chromium --with-strace --acquire-timeout 120 --install-timeout 90 --browser-timeout 90 --total-timeout 420
 
       - name: Upload Playwright provisioning receipt
@@ -635,6 +638,102 @@ jobs:
           path: packed-tarballs/
           if-no-files-found: error
           retention-days: 1
+
+      # #5223 (K3): the fixture steps below take the zfb path from the
+      # environment and need no debug-only hook, so they run on this job's
+      # release binary instead of health's debug build (3.6-5.9x slower).
+      # Copy it once, read-only, outside smoke-ctx: a download drops the exec
+      # bit and smoke-packed-runtime-consumer.sh chmods the original in place.
+      # Each fixture still runs after an unrelated earlier failure when its own
+      # prerequisites (this copy, Chromium) succeeded; otherwise its recorder
+      # writes an explicit skip, never a pass.
+      - name: Pin the release zfb for fixture consumers (#5223)
+        id: release_binary
+        if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        run: |
+          install -D -m 0555 smoke-ctx/zfb-bin "$RUNNER_TEMP/zfb-release/zfb"
+          sha256sum "$RUNNER_TEMP/zfb-release/zfb"
+          "$RUNNER_TEMP/zfb-release/zfb" --version
+
+      # #3939 runs the MDX components recipe and the docs recipes as a packed
+      # external consumer; the binary must come from the checked-out source SHA.
+      - name: SDK alias packed consumer and dev rebundle (#3939)
+        if: ${{ !cancelled() && steps.release_binary.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        env:
+          ZFB_SDK_ALIAS_EVIDENCE_DIR: ${{ runner.temp }}/sdk-alias-consumer
+        run: |
+          ZFB_BINARY="$RUNNER_TEMP/zfb-release/zfb" \
+          ZFB_BINARY_SOURCE_SHA="$(git rev-parse HEAD)" \
+          node tests/sdk-alias-consumer/run.mjs
+
+      - name: Upload SDK alias consumer evidence (#3939)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: sdk-alias-consumer-release
+          path: ${{ runner.temp }}/sdk-alias-consumer/
+          if-no-files-found: warn
+          retention-days: 7
+
+      # #3931 reproduces the linked-package identity issue from a scratch
+      # workspace; real probe/install/hydration failures stay fatal.
+      - name: Linked-package token identity probe and hydration (#3931)
+        id: linked_probe
+        if: ${{ !cancelled() && steps.release_binary.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        env:
+          ZFB_PROBE_BINARY: ${{ runner.temp }}/zfb-release/zfb
+          ZFB_PROBE_EVIDENCE_DIR: ${{ runner.temp }}/linked-package-token-probe
+        run: node scripts/linked-package-token-probe.mjs
+
+      - name: Record linked-package token probe prerequisite skip (#4200)
+        if: ${{ always() && steps.linked_probe.outcome == 'skipped' }}
+        env:
+          ZFB_PROBE_EVIDENCE_DIR: ${{ runner.temp }}/linked-package-token-probe
+          PROBE_OUTCOME: ${{ steps.linked_probe.outcome }}
+          PREREQ_BUILD_BINARY: ${{ steps.release_binary.outcome }}
+          PREREQ_CHROMIUM: ${{ steps.chromium.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: node scripts/linked-package-token-probe-skip.mjs
+
+      - name: Upload linked-package token probe evidence (#3931)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linked-package-token-probe-release
+          path: ${{ runner.temp }}/linked-package-token-probe/
+          if-no-files-found: warn
+          retention-days: 7
+
+      # #3331 installs the exact published zudo-doc/zudo-sg presets and engine
+      # tuple from a frozen lockfile outside the checkout, builds them with
+      # this commit's zfb, and checks one runtime identity in bundles and in
+      # Chromium. Both negative controls must fail. Registry and install
+      # failures inside the fixture remain failures.
+      - name: Published-preset runtime identity fixture (#3331)
+        id: published_preset
+        if: ${{ !cancelled() && steps.release_binary.outcome == 'success' && steps.chromium.outcome == 'success' }}
+        env:
+          ZFB_BIN: ${{ runner.temp }}/zfb-release/zfb
+          ZFB_PRESET_EVIDENCE_DIR: ${{ runner.temp }}/published-preset-identity
+        run: node tests/published-preset-identity/run.mjs
+
+      - name: Record published-preset fixture prerequisite skip (#4177)
+        if: ${{ always() && steps.published_preset.outcome == 'skipped' }}
+        env:
+          ZFB_PRESET_EVIDENCE_DIR: ${{ runner.temp }}/published-preset-identity
+          PREREQ_BUILD_BINARY: ${{ steps.release_binary.outcome }}
+          PREREQ_CHROMIUM: ${{ steps.chromium.outcome }}
+          JOB_STATUS: ${{ job.status }}
+        run: node tests/published-preset-identity/record-skip.mjs
+
+      - name: Upload published-preset identity evidence (#3331)
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: published-preset-identity-release
+          path: ${{ runner.temp }}/published-preset-identity/
+          if-no-files-found: warn
+          retention-days: 7
 
   # ── create-zfb showcase: production deploy (issue #2284) ───────────────────
   #

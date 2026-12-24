@@ -12,48 +12,63 @@ import { skipRecord } from "../../tests/published-preset-identity/record-skip.mj
 import { runs, stepIf, workflowStepBlock } from "./helpers/workflow-step-gate.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
-const workflow = readFileSync(join(root, ".github/workflows/health.yml"), "utf8");
+const read = (path) => readFileSync(join(root, path), "utf8");
 
-const stepBlock = (marker) => workflowStepBlock(workflow, marker);
+// #5223: the fixture runs in health (debug build) and in Scaffold E2E
+// (release build) until the evidence of both matches.
+const LANES = [
+  {
+    lane: "health.yml",
+    workflow: read(".github/workflows/health.yml"),
+    bin: "build_binary",
+    binaryPath: "${{ runner.temp }}/zfb-pinned/zfb",
+  },
+  {
+    lane: "node-free-smoke.yml scaffold-e2e",
+    workflow: read(".github/workflows/node-free-smoke.yml"),
+    bin: "release_binary",
+    binaryPath: "${{ runner.temp }}/zfb-release/zfb",
+  },
+];
 
-const fixture = stepBlock("name: Published-preset runtime identity fixture (#3331)");
-const record = stepBlock("name: Record published-preset fixture prerequisite skip (#4177)");
-const upload = stepBlock("name: Upload published-preset identity evidence (#3331)");
+describe.each(LANES)("published-preset fixture gate in $lane (#4177)", (lane) => {
+  const { workflow, bin } = lane;
+  const stepBlock = (marker) => workflowStepBlock(workflow, marker);
+  const fixture = stepBlock("name: Published-preset runtime identity fixture (#3331)");
+  const record = stepBlock("name: Record published-preset fixture prerequisite skip (#4177)");
+  const upload = stepBlock("name: Upload published-preset identity evidence (#3331)");
+  const ok = () => ({ [bin]: "success", chromium: "success" });
 
-function simulate(state) {
-  const fixtureRuns = runs(fixture, state);
-  const outcomes = { ...state.outcomes, published_preset: fixtureRuns ? "success" : "skipped" };
-  return {
-    fixture: fixtureRuns,
-    record: runs(record, { ...state, outcomes }),
-    upload: runs(upload, { ...state, outcomes }),
-  };
-}
+  function simulate(state) {
+    const fixtureRuns = runs(fixture, state);
+    const outcomes = { ...state.outcomes, published_preset: fixtureRuns ? "success" : "skipped" };
+    return {
+      fixture: fixtureRuns,
+      record: runs(record, { ...state, outcomes }),
+      upload: runs(upload, { ...state, outcomes }),
+    };
+  }
 
-describe("published-preset fixture gate in health.yml (#4177)", () => {
   it("names both prerequisite steps the gate depends on", () => {
-    expect(stepBlock("id: build_binary")).toContain("run: cargo build --workspace --all-targets");
-    expect(stepBlock("name: Install Chromium for scanner boundary acceptance")).toMatch(
-      /^ {8}id: chromium$/m,
-    );
+    expect(workflow).toMatch(new RegExp(`^ {6}(?:- | {2})id: ${bin}$`, "m"));
+    expect(workflow).toMatch(/^ {8}id: chromium$/m);
     expect(fixture).toMatch(/^ {8}id: published_preset$/m);
-    expect(fixture).toContain("ZFB_BIN: ${{ runner.temp }}/zfb-pinned/zfb");
+    expect(stepIf(fixture)).toBe(
+      `!cancelled() && steps.${bin}.outcome == 'success' && steps.chromium.outcome == 'success'`,
+    );
+    expect(record).toContain(`PREREQ_BUILD_BINARY: \${{ steps.${bin}.outcome }}`);
+    expect(record).toContain("PREREQ_CHROMIUM: ${{ steps.chromium.outcome }}");
   });
 
   // #4910: the transition pin to the installed carrier is gone; the fixture builds
-  // the published presets with this job's branch-built zfb again.
-  it("runs the fixture on the workspace-built binary, not an installed carrier", () => {
+  // the published presets with this commit's zfb again.
+  it("runs the fixture on this commit's binary, not an installed carrier", () => {
     expect(fixture).not.toContain("ZFB_PRESET_BINARY");
     expect(parseBinaryMode(undefined)).toBe("workspace");
-    // #4930: the pinned copy of the build_binary output, not a relinked target/debug/zfb.
-    expect(fixture).toMatch(/^ {10}ZFB_BIN: \$\{\{ runner\.temp \}\}\/zfb-pinned\/zfb$/m);
-    expect(stepIf(fixture)).toContain("steps.build_binary.outcome == 'success'");
-    expect(stepBlock("id: build_binary")).toMatch(
-      /^ {8}run: cargo build --workspace --all-targets$/m,
-    );
+    expect(fixture.split("\n")).toContain(`          ZFB_BIN: ${lane.binaryPath}`);
   });
 
-  it("sets ZFB_PRESET_BINARY nowhere in health.yml, so installed mode cannot creep back", () => {
+  it("sets ZFB_PRESET_BINARY nowhere in the workflow, so installed mode cannot creep back", () => {
     expect(workflow).not.toContain("ZFB_PRESET_BINARY");
   });
 
@@ -63,13 +78,11 @@ describe("published-preset fixture gate in health.yml (#4177)", () => {
   });
 
   it("runs when its prerequisites succeeded", () => {
-    const outcomes = { build_binary: "success", chromium: "success" };
-    expect(simulate({ outcomes })).toEqual({ fixture: true, record: false, upload: true });
+    expect(simulate({ outcomes: ok() })).toEqual({ fixture: true, record: false, upload: true });
   });
 
   it("still runs after an unrelated earlier failure", () => {
-    const outcomes = { build_binary: "success", chromium: "success" };
-    expect(simulate({ outcomes, failed: true })).toEqual({
+    expect(simulate({ outcomes: ok(), failed: true })).toEqual({
       fixture: true,
       record: false,
       upload: true,
@@ -77,10 +90,11 @@ describe("published-preset fixture gate in health.yml (#4177)", () => {
   });
 
   it.each([
-    ["the binary build failed", { build_binary: "failure", chromium: "success" }],
-    ["the binary build was skipped", { build_binary: "skipped", chromium: "success" }],
-    ["the Chromium install failed", { build_binary: "success", chromium: "failure" }],
-  ])("records an explicit skip when %s", (_label, outcomes) => {
+    ["the binary step failed", "failure", "success"],
+    ["the binary step was skipped", "skipped", "success"],
+    ["the Chromium install failed", "success", "failure"],
+  ])("records an explicit skip when %s", (_label, binary, browser) => {
+    const outcomes = { [bin]: binary, chromium: browser };
     expect(simulate({ outcomes, failed: true })).toEqual({
       fixture: false,
       record: true,
@@ -89,12 +103,20 @@ describe("published-preset fixture gate in health.yml (#4177)", () => {
   });
 
   it("records an explicit skip on cancellation", () => {
-    const outcomes = { build_binary: "success", chromium: "success" };
-    expect(simulate({ outcomes, cancelled: true })).toEqual({
+    expect(simulate({ outcomes: ok(), cancelled: true })).toEqual({
       fixture: false,
       record: true,
       upload: true,
     });
+  });
+});
+
+describe("health.yml builds the binary the fixture uses (#4930)", () => {
+  const workflow = LANES[0].workflow;
+  it("pins the build_binary output", () => {
+    expect(workflowStepBlock(workflow, "id: build_binary")).toMatch(
+      /^ {8}run: cargo build --workspace --all-targets$/m,
+    );
   });
 });
 

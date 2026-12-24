@@ -2,7 +2,7 @@ import { expect } from "vite-plus/test";
 
 export function workflowStepBlock(workflow, marker) {
   const start = workflow.indexOf(`      - ${marker}\n`);
-  expect(start, `step "${marker}" not found in health.yml`).toBeGreaterThanOrEqual(0);
+  expect(start, `step "${marker}" not found in the workflow`).toBeGreaterThanOrEqual(0);
   const next = workflow.indexOf("\n      - ", start + 1);
   return workflow.slice(start, next === -1 ? undefined : next);
 }
