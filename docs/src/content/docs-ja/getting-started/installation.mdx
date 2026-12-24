@@ -192,13 +192,10 @@ RHEL / Rocky / AlmaLinux 9、Ubuntu 22.04 以降、Debian 12 以降はいずれ�
 
 <Note title="musl / Alpine Linux は未対応です">
 
-musl リンクのバイナリは存在しません。`install.sh` は OS とアーキテクチャのみを検出し、
-glibc と musl を区別できません。そのため Alpine（などの musl 系ディストリビューション）
-では glibc 版の `x86_64-unknown-linux-gnu` バイナリがダウンロードされ、実行時に分かり
-にくいダイナミックローダーのエラーで失敗します。glibc ベースの Linux イメージ（例：
-Debian/Ubuntu）を使ってください。（npm 経由のインストールでは musl を検出し、より
-分かりやすいエラーで失敗します — [Installation](../getting-started/installation.mdx#サポートされているプラットフォーム)
-を参照。）
+musl リンクのバイナリは存在しません。Alpine（などの musl 系ディストリビューション）
+では、`install.sh` は何もダウンロードせずに `musl/Alpine is not supported yet` で止まり、
+npm パッケージと同じ説明を出します。musl のローダーも入っている glibc の環境は止まりません。
+glibc ベースの Linux イメージ（例：Debian/Ubuntu）を使ってください。
 
 </Note>
 
@@ -336,6 +333,14 @@ Node 専用 API は評価器内では利用できません。TypeScript の型�
 
 Node を必要とするプラグインやアダプタを使わなければ、ビルド、開発サーバー、islands、
 zudo-wind、MDX、コンテンツコレクション、`zfb.config.ts` の評価は Node なしで動作します。
+
+zfb のパッケージが無い `node_modules` フォルダがあっても（たとえば
+node-free のプロジェクトで `npm i dayjs` を実行した後）、ビルドは止まりません。
+zfb は、入れたパッケージを先に使い、そのフォルダに無い zfb のパッケージだけを
+自分の同梱分で補います。ページでも island でも client script でも同じです。
+`NODE_PATH` で見つかるパッケージも、入っているものとして扱います。zfb 10.1.0 までは、この場合
+`Could not resolve "@takazudo/zfb-runtime/server"`（island では
+`Could not resolve "@takazudo/zfb/runtime"`）で失敗していました。
 
 ## zfb のアップグレード
 

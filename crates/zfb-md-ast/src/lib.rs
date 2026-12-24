@@ -25,6 +25,7 @@ pub mod diagnostics;
 pub mod directives;
 pub mod features_config;
 pub mod gfm_constructs;
+pub mod guarded_parse;
 pub mod hard_breaks;
 pub mod hast_text;
 pub mod heading_registry;
@@ -39,6 +40,7 @@ pub use cjk_friendly::CjkFriendlyPlugin;
 pub use gfm_constructs::{
     constructs_for_jsx_emit, constructs_for_pipeline, constructs_for_target, ResolvedGfmConstructs,
 };
+pub use guarded_parse::to_mdast_guarded;
 pub use hard_breaks::HardBreaksPlugin;
 pub use nested_link::unwrap_nested_links;
 pub use secondary_parse::{SecondaryParseNormalization, SecondaryParsePlacement};

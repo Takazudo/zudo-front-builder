@@ -3,6 +3,10 @@
 //! This crate exposes the CLI parser, command dispatchers, configuration
 //! loader, and structured output helpers used by the `zfb` binary.
 
+// Closed stdout/stderr pipes must not panic (R16).
+#[cfg_attr(not(test), macro_use(print, println, eprintln))]
+extern crate zfb_types;
+
 pub mod bounded_join;
 pub mod cli;
 pub mod commands;

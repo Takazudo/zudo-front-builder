@@ -2085,7 +2085,7 @@ fn reparse_block(
             position: None,
         })]
     };
-    let Ok(mut root) = markdown::to_mdast(text, &opts) else {
+    let Ok(mut root) = zfb_md_ast::to_mdast_guarded(text, &opts) else {
         return fallback();
     };
     SecondaryParseNormalization::new(gfm, cjk_friendly, hard_breaks, placement, target)

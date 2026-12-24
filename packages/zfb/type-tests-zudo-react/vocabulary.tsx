@@ -96,3 +96,35 @@ const unknown: JSX.IntrinsicElements["meta"] = { unknownattribute: "x" };
 // @ts-expect-error unknown standard element names remain outside the finite vocabulary.
 const unknownTag = <madeuptag />;
 void [badAsync, badSpellcheck, badEnterKeyHint, reactEnterKeyHint, unknown, unknownTag];
+
+// #5201: names from the HTML Standard and icon SVG attributes, and listeners that return a value.
+let clicks = 0;
+export function Search() {
+  return <input type="text" autocorrect="off" />;
+}
+const standardNames = [
+  <input type="text" list="choices" dirname="q.dir" size={20} />,
+  <input type="checkbox" switch />,
+  <button formaction="/save" formmethod="post" command="show-modal" commandfor="d" />,
+  <track kind="captions" srclang="en" default />,
+  <img src="/m.png" alt="" usemap="#m" ismap />,
+  <area shape="rect" coords="0,0,1,1" alt="" ping="/p" />,
+  <col span={2} />,
+  <th abbr="N" headers="n" />,
+  <script nomodule blocking="render" />,
+  <object data="/a.svg" />,
+  <meter low={0.2} high={0.8} optimum={0.5} />,
+  <div itemscope itemtype="https://schema.org/Person" itemid="p" itemref="r" />,
+  <div writingsuggestions={false} headingoffset={1} headingreset />,
+  <button on:click={() => clicks++}>Count</button>,
+  <svg>
+    <path clip-path="url(#c)" mask="url(#m)" stroke-miterlimit={4} stroke-opacity={0.5} />
+    <text font-size={12} font-family="serif" dx={1} dy={1} />
+    <radialGradient fx="50%" fy="50%" spreadMethod="pad" />
+  </svg>,
+];
+// @ts-expect-error autocorrect is string-only: `false` would serialize as "false", read as "on".
+const badAutocorrect = <input autocorrect={false} />;
+// @ts-expect-error shadow-root attributes stay outside the vocabulary.
+const shadowRoot: JSX.IntrinsicElements["template"] = { shadowrootmode: "open" };
+void [standardNames, badAutocorrect, shadowRoot, clicks];
