@@ -7,7 +7,7 @@
 #
 # Auto-installed by `<INSTALL_COMMAND>` (via the `prepare` lifecycle script)
 # and manually re-installed by `<INIT_WORKTREE_COMMAND>`. See root CLAUDE.md
-# "Worktree push policy" for the full rationale.
+# "One manager, many children".
 #
 # NOTE: This hook is intentionally NOT managed via lefthook.yml. lefthook
 # reads config from the worktree's toplevel, so it would silently skip this
@@ -43,7 +43,7 @@ cat >&2 <<EOF
 
   Child agents in worktrees should commit locally and report back; the
   manager session merges + pushes from the main repo. See CLAUDE.md
-  ("Worktree push policy") at the repo root for the full rationale.
+  ("One manager, many children") at the repo root.
 
   If you are a human and genuinely need to push from here, bypass with:
       ALLOW_WORKTREE_PUSH=1 git push ...
