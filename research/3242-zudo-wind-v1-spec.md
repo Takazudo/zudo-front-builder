@@ -4,16 +4,30 @@
 
 Ratified for implementation under #3246, epic #3242. **Spec version: 1. Revision: 2.** Date: 2026-09-28. This is an owned contract, not a compatibility claim or evidence that the compiler already exists. Behavioral verification belongs to #3248–#3257 and #3269.
 
-Authority, highest first: owner direction recorded in `research/3242-owned-engines-ledger.md`; this owned spec; epic and sub-issue bodies; the design handoff; exploration maps. A change to this document increments its revision and relocks affected implementation issues. A language-breaking change after release requires a new spec version.
+Authority, highest first: owner direction (see "Owner decisions in force" below); this owned spec; epic and sub-issue bodies; the design handoff; exploration maps. A change to this document increments its revision and relocks affected implementation issues. A language-breaking change after release requires a new spec version.
 
 Evidence labels below survive deletion of the temporary resource bundle:
 
-- **L**: `research/3242-owned-engines-ledger.md`, “Basic-blog class candidates”, “Authored CSS, config files, and inline test configs”, and “Extractor-source examples”: 127 distinct scaffold tokens, 240 occurrences, 22 dark tokens, six child-combinator tokens, two arbitrary tracking values and five slash colours.
+- **L**: [the owned-engines ledger](https://github.com/Takazudo/zudo-front-builder/blob/468e8bf6576b864049ba927acc7a4932e847c182/research/3242-owned-engines-ledger.md) (removed after #5218), “Basic-blog class candidates”, “Authored CSS, config files, and inline test configs”, and “Extractor-source examples”: 127 distinct scaffold tokens, 240 occurrences, 22 dark tokens, six child-combinator tokens, two arbitrary tracking values and five slash colours.
 - **C**: ledger “Downstream evidence, quoted but not re-measured”, expanded at planning time by `_temp-resource/3242-owned-engines/exploration/census-zudo-doc-requirements.md`, sections utilityFamilies, variantsInUse, beyondV1Css: named spacing; group/peer states; five underscore-space arbitrary values; unlayered utilities; reset-dependent headings, lists and controls; missing tokens; 13 z-index tiers. These are dated aggregate requirements, not current measurements.
 - **S**: planning-time `_temp-resource/3242-owned-engines/exploration/consumer-requirements-summary.md`: zudo-sg additionally needs named groups, attribute variants and pseudo-elements; bounded exclusions below are deliberate migration work for its owner.
 - **P**: `crates/zfb-css/src/pipeline.rs`, `combine` and `splice_framework_after_layer_prefix`; `crates/zfb/src/commands/css_support.rs`, `role_classes_inline_sources`; `crates/zfb/src/config.rs`, `deep_merge`; ledger DD5, DD6, DD7 and DD18.
 
 No private consumer identity or source inventory is reproduced. Every example below is an original specimen or a public in-repository scaffold token.
+
+## Owner decisions in force (2026-12-24)
+
+These owner decisions from the retired owned-engines ledger (D01 to D06) still
+apply to `zudo-wind` and `zudo-react`. They add no language change and leave the
+spec revision alone.
+
+- The engines serve the owner's own projects and development workflow.
+- No promise of Tailwind, React or Preact compatibility.
+- `zudo-wind` follows its own versioned spec and adopts utilities on the owner's timing.
+- Server HTML and adopting existing DOM matter most for the runtime.
+- The runtime stays small, with explicit lifetimes and a bounded API.
+
+The ledger's D07 ("esbuild stays") no longer applies: zfb bundles with native Rolldown.
 
 ## Decision index
 

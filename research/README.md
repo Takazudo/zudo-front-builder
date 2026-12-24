@@ -15,9 +15,7 @@ findings are no longer load-bearing.
 | `346-embed-as-library-api.md`        | `shipped-in`      | `zfb-server` embed API and middleware shape; referenced from `crates/zfb-server/README.md`, `src/embed.rs`, and `src/middleware.rs`. |
 | `2013-request-time-capability-contract.md` | `referenced-from` | Request-time `fetch` + Web Crypto contract for the embedded V8 host; locks epic #2012's sub-issues #2014-#2020. |
 | `2036-styled-404-detection-diagnosis.md` | `referenced-from` | Why the styled 404 page is never substituted (the `content-length` conjunct in `assetHasStyled404Body`); locks epic #2035's sub-issues #2037 and #2038. |
-| `3242-owned-engines-ledger.md` | `referenced-from` | Epic #3242 decisions, measured inventory and test dispositions; referenced by epic #3242 and sub-issue #3244. |
 | `3242-zudo-wind-v1-spec.md` | `referenced-from` | zudo-wind v1 language contract; referenced by epic #3242 and sub-issue #3246. |
-| `3242-zudo-react-v1-contract.md` | `referenced-from` | zudo-react v1 runtime contract; referenced by epic #3242 and sub-issue #3247. |
 | `3318-scratch-dir-design.md` | `referenced-from` | Scratch-dir + per-invocation `--define` contract; locks epic #3339's sub-issues #3341-#3348. |
 | `v3-island-size/swc-74-darwin-report.md` | `referenced-from` | Interim measured Darwin arm64 size contract after SWC 74; referenced by issue #3636 and the final #3594 remeasure. |
 
