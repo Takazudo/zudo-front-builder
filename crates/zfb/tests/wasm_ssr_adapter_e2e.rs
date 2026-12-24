@@ -387,8 +387,11 @@ fn ssr_default_import_of_a_glue_resource_fails_with_the_missing_export() {
         !output.status.success(),
         "a default import of a glue resource in SSR must fail the build\n{combined}"
     );
+    // Rolldown's MISSING_EXPORT message, as 10.1.0 prints it.
     assert!(
-        combined.contains("\"default\"") && combined.contains("runtime-glue.zfb-resource.mjs"),
+        combined.contains(
+            "\"default\" is not exported by \"components/runtime-glue.zfb-resource.mjs\""
+        ),
         "the error must name the missing default export and the glue module\n{combined}"
     );
 }
