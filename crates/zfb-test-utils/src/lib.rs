@@ -3,6 +3,7 @@ pub use test_tasks::{with_test_tasks, TestTasks};
 mod http_probe;
 pub use http_probe::{http_get_before, poll_before, HttpBodyReadFailure};
 mod cross_binary_lock;
+mod dev_tick_log;
 mod html_normalize;
 mod module_entry_probe;
 mod sse;
@@ -11,6 +12,11 @@ mod test_phase;
 mod tool_skip;
 mod watcher_handshake;
 pub use cross_binary_lock::CrossBinaryE2eLock;
+pub use dev_tick_log::{
+    broadcasts_between, collect_sse_events_until, fence_dev_ticks, observe_fenced_edit,
+    parse_dev_ticks, wait_for_dev_idle, wait_for_dev_tick, DevTick, FencedEdit, ReleaseBarrier,
+    TICK_LOG_ENV,
+};
 pub use html_normalize::normalize_html;
 pub use module_entry_probe::{module_entry_urls, probe_module_entries, ModuleEntryProbe};
 pub use sse::{

@@ -127,6 +127,8 @@ fn spawn_dev(root: PathBuf) -> DevSession {
         .current_dir(&root)
         .stdout(Stdio::from(stdout))
         .stderr(Stdio::from(stderr))
+        // Orchestrator idle marker for the settle step (#5224).
+        .env(zfb_test_utils::TICK_LOG_ENV, "1")
         .env_remove("ZFB_DEV_EAGER")
         .env_remove("ZFB_LAZY_DEV_RENDER")
         .env_remove("ZFB_DEV_DEFER_BUNDLE")
@@ -288,32 +290,13 @@ async fn wait_for_css_state(
 }
 
 /// Wait until the watcher has no in-flight handshake tick before the real
-/// source sequence. This is event-driven quiescence, not a fixed settle sleep.
-async fn drain_ticks_until_quiescent(base: &str, session: &DevSession) {
-    const QUIET_GAP: Duration = Duration::from_millis(1500);
-    const DRAIN_DEADLINE: Duration = Duration::from_secs(20);
-    let start = Instant::now();
-    while start.elapsed() < DRAIN_DEADLINE {
-        let response = open_sse(base).await;
-        assert_eq!(
-            response.status().as_u16(),
-            200,
-            "reload SSE endpoint must remain available while draining"
-        );
-        match next_sse_event_name(response, QUIET_GAP).await {
-            Ok(Some(_)) => continue,
-            Ok(None) => return,
-            Err(error) => panic!(
-                "failed to drain watcher ticks before an edit: {error:#}\n{}",
-                session.logs()
-            ),
-        }
-    }
-    panic!(
-        "watcher did not become quiescent within {}s.\n{}",
-        DRAIN_DEADLINE.as_secs(),
-        session.logs()
-    );
+/// source sequence: the orchestrator reports that it is idle (no tick
+/// running, change channel empty). #5224 replaced the 1.5 s SSE quiet
+/// window this used to wait out.
+async fn drain_ticks_until_quiescent(session: &DevSession) {
+    zfb_test_utils::wait_for_dev_idle(&session.stderr_path, Duration::from_secs(20))
+        .await
+        .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
 }
 
 fn remove_handshake_markers(root: &Path, markers_written: u32) {
@@ -366,7 +349,7 @@ async fn warm_source_sequence_matches_a_fresh_dev_session_byte_for_byte() {
     else {
         return;
     };
-    drain_ticks_until_quiescent(&warm_base, &warm_session).await;
+    drain_ticks_until_quiescent(&warm_session).await;
 
     let initial_css = wait_for_css_state(
         &warm_client,
@@ -535,7 +518,7 @@ async fn warm_source_sequence_matches_a_fresh_dev_session_byte_for_byte() {
     // session's source tree have the same watched-root contents. They were
     // .probe files with no candidate-shaped content and never contributed.
     remove_handshake_markers(&warm_root, warm_marker_count);
-    drain_ticks_until_quiescent(&warm_base, &warm_session).await;
+    drain_ticks_until_quiescent(&warm_session).await;
     let warm_css = wait_for_css_state(
         &warm_client,
         &warm_base,
@@ -564,7 +547,7 @@ async fn warm_source_sequence_matches_a_fresh_dev_session_byte_for_byte() {
         return;
     };
     remove_handshake_markers(&clean_session.root, clean_marker_count);
-    drain_ticks_until_quiescent(&clean_base, &clean_session).await;
+    drain_ticks_until_quiescent(&clean_session).await;
     let clean_css = wait_for_css_state(
         &clean_client,
         &clean_base,

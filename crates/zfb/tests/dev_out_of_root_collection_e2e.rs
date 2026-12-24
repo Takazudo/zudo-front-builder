@@ -244,6 +244,8 @@ fn spawn_dev(root: PathBuf, extra_env: &[(&str, &str)]) -> DevSession {
         .current_dir(&root)
         .stdout(Stdio::from(stdout_file))
         .stderr(Stdio::from(stderr_file));
+    // Orchestrator idle marker for the settle step (#5224).
+    cmd.env(zfb_test_utils::TICK_LOG_ENV, "1");
     cmd.env_remove("ZFB_DEV_EAGER")
         .env_remove("ZFB_LAZY_DEV_RENDER")
         .env_remove("ZFB_DEV_DEFER_BUNDLE")
@@ -381,23 +383,16 @@ async fn subscribe_sse(base: &str) -> reqwest::Response {
     resp
 }
 
-/// Drain any in-flight watcher ticks until the SSE stream stays quiet for
-/// `quiet_gap` (or `cap` elapses). See
-/// `dev_dep_invalidation_1284_e2e.rs::drain_ticks_until_quiescent` for the
-/// full rationale (a trailing warmup-handshake tick can otherwise race a
-/// scenario's own edit and alias its skip-key short-circuit, #1301).
-async fn drain_ticks_until_quiescent(base: &str, quiet_gap: Duration, cap: Duration) {
-    let start = Instant::now();
-    while start.elapsed() < cap {
-        let sse = subscribe_sse(base).await;
-        match next_sse_event_name(sse, quiet_gap).await {
-            Ok(Some(_)) => continue,
-            // The quiet gap is only a settling aid; the file/HTTP polls in
-            // each scenario remain the authoritative gates.
-            Ok(None) => break,
-            Err(error) => panic!("SSE read failed while draining watcher ticks: {error:#}"),
-        }
-    }
+/// Settle before an edit: wait until the orchestrator reports that it is
+/// idle (no tick running, change channel empty), so a trailing
+/// warmup-handshake tick cannot race a scenario's own edit and alias its
+/// skip-key short-circuit (#1301). #5224 replaced the 1.5 s SSE quiet window
+/// this used to wait out; the file/HTTP polls in each scenario remain the
+/// authoritative gates.
+async fn drain_ticks_until_quiescent(session: &DevSession) {
+    zfb_test_utils::wait_for_dev_idle(&session.stderr_path, Duration::from_secs(20))
+        .await
+        .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
 }
 
 enum ScenarioOutcome {
@@ -645,8 +640,7 @@ async fn e2e_out_of_root_edit_narrows_rerender_and_discovers_new_entry() {
 
         // Drain trailing warmup-handshake ticks first so the edit's tick is
         // not raced into a skip-key short-circuit (see drain fn docs).
-        drain_ticks_until_quiescent(&base, Duration::from_millis(1500), Duration::from_secs(20))
-            .await;
+        drain_ticks_until_quiescent(&session).await;
 
         // Snapshot the sibling's disk output BEFORE the edit. This is the
         // authoritative "narrowing engaged" proof (see module doc).
@@ -732,8 +726,7 @@ async fn e2e_out_of_root_edit_narrows_rerender_and_discovers_new_entry() {
         // Scenario (b) — discovery: a brand-new out-of-root entry is served
         // without a dev-server restart.
         // ------------------------------------------------------------------
-        drain_ticks_until_quiescent(&base, Duration::from_millis(1500), Duration::from_secs(20))
-            .await;
+        drain_ticks_until_quiescent(&session).await;
         let sse = subscribe_sse(&base).await;
         fs::write(
             shared_content_posts.join("gamma.mdx"),
