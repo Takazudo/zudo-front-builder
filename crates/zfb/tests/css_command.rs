@@ -3126,7 +3126,7 @@ fn wind_library_manifest_reaches_a_packed_consumer() {
         .output()
         .is_ok_and(|output| output.status.success());
     if !npm {
-        eprintln!("[wind_library_consumer] npm unavailable; skipping");
+        zfb_test_utils::skip_or_fail("wind_library_consumer", "npm is unavailable");
         return;
     }
     let temp = tempfile::Builder::new()

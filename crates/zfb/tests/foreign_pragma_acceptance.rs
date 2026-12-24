@@ -196,7 +196,7 @@ fn tools() -> bool {
         .output()
         .is_ok_and(|output| output.status.success());
     if !npm {
-        eprintln!("[foreign_pragma_acceptance] npm unavailable; skipping");
+        zfb_test_utils::skip_or_fail("foreign_pragma_acceptance", "npm is unavailable");
     }
     npm
 }

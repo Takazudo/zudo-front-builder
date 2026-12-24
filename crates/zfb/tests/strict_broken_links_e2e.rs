@@ -144,7 +144,7 @@ fn write_fixture(root: &Path, config_json: &str) {
 /// V8/esbuild unavailable) rather than a genuine failure — same pattern as
 /// `content_snapshot_no_deferred.rs` / `end_to_end_basic_blog_build.rs`.
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("strict_broken_links_e2e", combined)
 }
 
 fn combined_output(output: &Output) -> String {

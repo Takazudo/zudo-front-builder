@@ -35,11 +35,7 @@ use zfb_test_utils::zfb_binary;
 
 /// `true` when `node` is on PATH (the plugin host needs it).
 fn node_available() -> bool {
-    Command::new("node")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    zfb_test_utils::require_node("build_package_routes")
 }
 
 /// Symlink `node_modules/` to the extracted embedded `@takazudo` tree so
@@ -110,7 +106,7 @@ fn run_zfb_build(root: &Path) -> std::process::Output {
 /// `true` when the non-zero build is a known-skip (no embedded V8 / no esbuild),
 /// matching the skip pattern in the sibling build tests.
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("build_package_routes", combined)
 }
 
 /// Recursively collect files under `dir` with the given extension.

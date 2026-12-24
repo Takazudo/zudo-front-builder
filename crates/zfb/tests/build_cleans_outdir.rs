@@ -328,13 +328,7 @@ fn child_symlink_in_dist_is_unlinked_target_untouched() {
 /// `preBuild`, not after (see build.rs ordering comment for zfb#805).
 #[test]
 fn prebuild_plugin_emitted_file_survives_wipe() {
-    if Command::new("node")
-        .arg("--version")
-        .output()
-        .map(|o| !o.status.success())
-        .unwrap_or(true)
-    {
-        eprintln!("[build_cleans_outdir] node not on PATH; skipping preBuild ordering test.");
+    if !zfb_test_utils::require_node("build_cleans_outdir") {
         return;
     }
 

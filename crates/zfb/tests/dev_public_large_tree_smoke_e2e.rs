@@ -274,7 +274,7 @@ async fn dev_boots_and_serves_under_large_public_tree() {
                 read_log(&session.stdout_path),
                 read_log(&session.stderr_path)
             );
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("dev_public_large_tree_smoke_e2e", &combined) {
                 eprintln!(
                     "[large_public_tree_smoke] `zfb dev` exited with a known-skip indicator \
                      (V8/esbuild unavailable); skipping.\n{}",
