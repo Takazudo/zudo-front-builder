@@ -754,8 +754,7 @@ pub fn build_production_islands_asset(
 
     let relative_path = PathBuf::from(DIST_ASSETS_DIR).join(STABLE_ISLANDS_FILENAME);
 
-    let chunks = output
-        .chunks
+    let chunks = retain_reachable_chunks(&bytes, &output.workers, output.chunks)
         .into_iter()
         .map(|c| IslandsChunk {
             filename: c.filename,
@@ -789,6 +788,48 @@ pub fn build_production_islands_asset(
         workers,
         resources,
     }))
+}
+
+/// Keep only the chunks that the emitted code can still load (#5193).
+///
+/// Rolldown fixes the chunk set before the minifier drops dead branches, so a
+/// dynamic `import()` whose only call site was eliminated (for example
+/// `if (FLAG) import("./panel")` with `FLAG = false` imported from another
+/// module) still leaves its chunk subtree behind. Its metafile keeps listing
+/// the dead edge, so reachability is read from the final bytes instead: a
+/// chunk is live when its flat, self-hashed filename appears in the entry, a
+/// worker, or another live chunk. A textual match can only keep a chunk too
+/// many, never drop one that is imported.
+fn retain_reachable_chunks(
+    entry: &[u8],
+    workers: &[BundleChunk],
+    chunks: Vec<BundleChunk>,
+) -> Vec<BundleChunk> {
+    let mut live = vec![false; chunks.len()];
+    let mut queue: Vec<&[u8]> = std::iter::once(entry)
+        .chain(workers.iter().map(|worker| worker.bytes.as_slice()))
+        .collect();
+    while let Some(code) = queue.pop() {
+        for (index, chunk) in chunks.iter().enumerate() {
+            if !live[index] && contains_bytes(code, chunk.filename.as_bytes()) {
+                live[index] = true;
+                queue.push(chunk.bytes.as_slice());
+            }
+        }
+    }
+    chunks
+        .into_iter()
+        .zip(live)
+        .filter_map(|(chunk, live)| live.then_some(chunk))
+        .collect()
+}
+
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    !needle.is_empty()
+        && haystack.len() >= needle.len()
+        && haystack
+            .windows(needle.len())
+            .any(|window| window == needle)
 }
 
 #[cfg(test)]
@@ -1074,23 +1115,129 @@ mod tests {
         );
     }
 
+    fn chunk(filename: &str, bytes: &str) -> BundleChunk {
+        BundleChunk {
+            filename: filename.into(),
+            bytes: bytes.as_bytes().to_vec(),
+        }
+    }
+
+    fn names(chunks: &[BundleChunk]) -> Vec<&str> {
+        chunks.iter().map(|c| c.filename.as_str()).collect()
+    }
+
+    #[test]
+    fn retain_reachable_chunks_drops_subtree_of_eliminated_dynamic_import() {
+        // #5193: the minifier removed `if (ENABLED) import(...)`, so the entry
+        // no longer names the panel chunk, which itself imports two more.
+        let chunks = vec![
+            chunk(
+                "islands-chunk-PANEL1.js",
+                r#"import{a}from"./islands-chunk-DEPA11.js";import("./islands-chunk-DEPB11.js");"#,
+            ),
+            chunk("islands-chunk-DEPA11.js", "export const a=1;"),
+            chunk("islands-chunk-DEPB11.js", "export const b=2;"),
+        ];
+        let kept = retain_reachable_chunks(b"console.log(1);", &[], chunks);
+        assert!(
+            kept.is_empty(),
+            "kept unreachable chunks: {:?}",
+            names(&kept)
+        );
+    }
+
+    #[test]
+    fn retain_reachable_chunks_keeps_live_dynamic_subtree() {
+        let chunks = vec![
+            chunk(
+                "islands-chunk-PANEL1.js",
+                r#"import{a}from"./islands-chunk-DEPA11.js";import("./islands-chunk-DEPB11.js");"#,
+            ),
+            chunk("islands-chunk-DEPA11.js", "export const a=1;"),
+            chunk("islands-chunk-DEPB11.js", "export const b=2;"),
+        ];
+        let kept = retain_reachable_chunks(
+            br#"import("./islands-chunk-PANEL1.js").then(m=>m.mount());"#,
+            &[],
+            chunks.clone(),
+        );
+        assert_eq!(kept, chunks, "every live chunk keeps its bytes and order");
+    }
+
+    #[test]
+    fn retain_reachable_chunks_keeps_chunk_shared_with_a_live_import() {
+        // DEAD1 and LIVE11 both import SHARED; only LIVE11 is still imported.
+        let chunks = vec![
+            chunk(
+                "islands-chunk-DEAD11.js",
+                r#"import"./islands-chunk-SHARED.js";"#,
+            ),
+            chunk(
+                "islands-chunk-LIVE11.js",
+                r#"import"./islands-chunk-SHARED.js";"#,
+            ),
+            chunk("islands-chunk-SHARED.js", "export const s=1;"),
+        ];
+        let kept = retain_reachable_chunks(br#"import("./islands-chunk-LIVE11.js");"#, &[], chunks);
+        assert_eq!(
+            names(&kept),
+            vec!["islands-chunk-LIVE11.js", "islands-chunk-SHARED.js"]
+        );
+    }
+
+    #[test]
+    fn retain_reachable_chunks_follows_worker_references() {
+        let workers = vec![chunk(
+            "worker-src-s-a-d-ts.js",
+            r#"import("./islands-chunk-WORKER.js");"#,
+        )];
+        let chunks = vec![chunk("islands-chunk-WORKER.js", "")];
+        let kept = retain_reachable_chunks(b"", &workers, chunks);
+        assert_eq!(names(&kept), vec!["islands-chunk-WORKER.js"]);
+    }
+
+    #[test]
+    fn build_production_islands_asset_prunes_unreachable_chunks() {
+        let dir = tempfile::tempdir().unwrap();
+        let bundler = RecordingBundler::new(br#"import("./islands-chunk-LIVE11.js");"#.to_vec())
+            .with_companions(
+                vec![
+                    chunk("islands-chunk-DEAD11.js", "export{}"),
+                    chunk("islands-chunk-LIVE11.js", "export{}"),
+                ],
+                Vec::new(),
+                Vec::new(),
+            );
+        let cfg = BundleConfig::production().with_outdir(dir.path());
+        let asset = build_production_islands_asset(
+            &bundler,
+            &[Island::new("Panel", dir.path().join("Panel.tsx"))],
+            &cfg,
+        )
+        .unwrap()
+        .unwrap();
+        let kept: Vec<&str> = asset.chunks.iter().map(|c| c.filename.as_str()).collect();
+        assert_eq!(kept, vec!["islands-chunk-LIVE11.js"]);
+    }
+
     #[test]
     fn build_production_islands_asset_keeps_companion_classes_separate() {
         let dir = tempfile::tempdir().unwrap();
-        let bundler = RecordingBundler::new(b"entry".to_vec()).with_companions(
-            vec![BundleChunk {
-                filename: "islands-chunk-AAAA.js".into(),
-                bytes: b"chunk".to_vec(),
-            }],
-            vec![BundleChunk {
-                filename: "worker-src-s-search-d-ts.js".into(),
-                bytes: b"worker".to_vec(),
-            }],
-            vec![BundleResource {
-                filename: "islands-resource-zfb_md_wasm_bg-AAAA.wasm".into(),
-                bytes: b"wasm".to_vec(),
-            }],
-        );
+        let bundler = RecordingBundler::new(b"import(\"./islands-chunk-AAAA.js\")".to_vec())
+            .with_companions(
+                vec![BundleChunk {
+                    filename: "islands-chunk-AAAA.js".into(),
+                    bytes: b"chunk".to_vec(),
+                }],
+                vec![BundleChunk {
+                    filename: "worker-src-s-search-d-ts.js".into(),
+                    bytes: b"worker".to_vec(),
+                }],
+                vec![BundleResource {
+                    filename: "islands-resource-zfb_md_wasm_bg-AAAA.wasm".into(),
+                    bytes: b"wasm".to_vec(),
+                }],
+            );
         let cfg = BundleConfig::production().with_outdir(dir.path());
         let asset = build_production_islands_asset(
             &bundler,
