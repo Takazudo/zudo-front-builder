@@ -123,7 +123,7 @@ error: could not resolve the latest prerelease tag from GitHub API (no prereleas
 
 **Cause:** zfb ships prebuilt, glibc-linked platform binaries only — no `@takazudo/zfb-linux-*-musl` package exists. The npm wrapper (`packages/zfb/bin/detect-musl.mjs`) detects a musl runtime (Alpine's `/lib/ld-musl-*` dynamic loader, or the absence of a glibc version in Node's own runtime report) and fails with this friendly message instead of letting the glibc binary crash with an opaque dynamic-loader error. The standalone curl/PowerShell installers can't detect musl this way (they only check OS/CPU) and will download a glibc binary that then fails to execute outright.
 
-**Fix:** use a glibc-based Linux base image (Debian, Ubuntu) instead of Alpine — in a Dockerfile, a CI runner, or any container image. There is no workaround that runs zfb natively on musl today; see [Installation](../../getting-started/installation.mdx#supported-platforms) and [Install without Node](../../getting-started/installation.mdx#supported-platforms) for the supported platform matrix.
+**Fix:** use a glibc-based Linux base image (Debian, Ubuntu) instead of Alpine — in a Dockerfile, a CI runner, or any container image. There is no workaround that runs zfb natively on musl today; see [Installation](../../getting-started/installation.mdx#supported-platforms) and [Install without Node](../../getting-started/installation.mdx#standalone-supported-platforms) for the supported platform matrix.
 
 ## GLIBC not found on Linux
 

@@ -60,10 +60,31 @@ A short description of the project.
 バックします。より具体的なタイトルが必要なときはフロントマターの `title:`
 を使ってください。
 
-### 相対リンク
+### ページ間のリンク
 
-相対 Markdown リンクは標準の MDX パイプラインを通り、ソースファイルを基準に
-解決されます。
+`.md` ページのリンクは、書いたとおりに HTML へ出力されます。`[Two](./two.md)`
+の href は `./two.md` のままで、ビルド後のページは `/two/index.html` なので
+404 になります。代わりにルートの URL へリンクします（`[Two](/two/)`）。
+[`resolveMarkdownLinks`](../../markdown-features/resolve-links.mdx) が書き換えるのは、
+設定したディレクトリの中のリンクだけです。
+
+### `.md` ページで使えないもの
+
+`pages/` に置いた `.md` や `.mdx` は、コンテンツコレクションが受ける準備なしで
+コンパイルされます。
+
+- `mdx-components.tsx` のコンポーネントは渡されません。`pages/n.mdx` に
+  `<Note>` を書くと ``MDX requires `Note` to be passed via the `components` prop``
+  で失敗します。
+- GitHub のアラート、ディレクティブ、コードタブは描画されません。`> [!NOTE]`
+  はただの引用になります。
+- 波括弧には MDX の規則が当てはまります。`{name}` は JavaScript の式として
+  評価され、`name is not defined` でビルドが失敗します。波括弧を文字として
+  書くには `\{name}` とします。
+
+これらが必要なページでは、Markdown を
+[コンテンツコレクション](../content-data/content-collections.mdx)に置き、
+`.tsx` のページから `ctx.content.prepare()` で描画します。
 
 ### v1 のレイアウトの制限
 
@@ -71,9 +92,11 @@ v1 では `.md` ページに **レイアウトシステムがありません**�
 `layout:` キーは効果を持ちません。エンジンは常に MDX 本文を包む素の HTML
 ドキュメントを生成します — `<DefaultLayout>` も、カスタムラッパーもありません。
 
-共有レイアウト（ナビゲーション、ヘッダー、フッター）が必要なら、代わりに
-`.tsx` ページを書いて Markdown コンテンツをコンポーネントとして import するか、
-コンテンツコレクションを使ってください。
+共有レイアウト（ナビゲーション、ヘッダー、フッター）が必要なら、`.tsx`
+ページから描画するコンテンツコレクションを使うか、内容を `.mdx` で書いて
+`.tsx` ページにコンポーネントとして import します。フロントマターのある
+`.md` ファイルを TSX から import すると、
+`[PARSE_ERROR] Cannot assign to this expression` で失敗します。
 
 <Warning title="v1 では .md ページにレイアウトサポートがありません">
 

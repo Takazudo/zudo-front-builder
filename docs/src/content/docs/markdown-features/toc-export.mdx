@@ -10,7 +10,13 @@ The `tocExport` feature walks the document's headings and injects an MDX named e
 export const toc: TocEntry[];
 ```
 
-Frameworks consume `entry.toc` to render sidebars and floating-TOC components without scraping rendered HTML — the same pattern used by [Fumadocs](https://fumadocs.vercel.app/) and similar documentation frameworks.
+Import `toc` from an `.mdx` file to render sidebars and floating-TOC components without scraping rendered HTML — the same pattern used by [Fumadocs](https://fumadocs.vercel.app/) and similar documentation frameworks. See [Consuming `toc` in a TSX page](#consuming-toc-in-a-tsx-page).
+
+<Note title="Not available through content collections">
+
+The export exists only on a module you import directly. A content-collection entry has no `toc`: `ctx.content.prepare()` returns `meta`, `Content`, `headings` and `representation`. Build a nested table of contents from the flat [`headings`](../api/get-collection.mdx) list instead.
+
+</Note>
 
 ## Enable
 

@@ -116,7 +116,7 @@ zfb には、壊れたリンクを扱う仕組みがもう 1 つ、完全に独�
 |---|---|---|
 | 設定パス | `markdown.features.linkValidation` | `resolveMarkdownLinks` |
 | severity のつまみ | `failOnBroken`、および `strictBrokenLinks` / `--strict-broken` | `onBrokenLinks: "warn" \| "error" \| "ignore"` |
-| 診断の文言 | `broken link: …` | `broken markdown link in {file}: … could not be resolved…` |
+| 診断の文言 | `broken link: …` | `broken markdown link: {url} could not be resolved to a known doc URL` |
 
 `strictBrokenLinks` と `--strict-broken` は `onBrokenLinks` には影響しません。解決できないマークダウンリンクでもビルドを失敗させたい場合は、あわせて `onBrokenLinks: "error"` を設定してください。
 

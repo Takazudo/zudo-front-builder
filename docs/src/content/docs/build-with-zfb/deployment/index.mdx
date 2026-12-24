@@ -28,7 +28,7 @@ zfb preview
 
 `zfb preview` uses the same output-directory precedence and serves that directory over HTTP. Preview's `--port` flag wins over config `port`. When neither is set, preview uses `4321`. An explicit `--outdir` on either command overrides the configured directory.
 
-Publish by uploading that directory with the host's tools. zfb does not copy the output to a host.
+Publish by uploading that directory with the host's tools. zfb does not copy the output to a host. Upload only after `zfb build` exits with code 0: a failed build can leave a partial directory (see [`zfb build`](../../api/cli.mdx#zfb-build)).
 
 ### Route paths with non-ASCII text, spaces or punctuation
 
@@ -66,7 +66,23 @@ Set `base` to the public URL prefix, for example `base: "/pj/my-site/"`. `base` 
 
 Then open the built HTML and confirm that page links and asset URLs include the prefix. A URL that still starts at `/assets/...` 404s when the site is mounted at `/pj/my-site/`.
 
-`copyPublicWithBase` defaults to `true`, which copies `public/` under the `base` segment inside the output directory. Set it to `false` only when the deploy step moves the whole output tree into the prefix (`cp -a dist/. deploy-root/pj/site/`). Otherwise the path is nested twice. See [Static assets](../styles-assets/static-assets.mdx).
+Pages and `assets/` are always written at the root of the output directory. `copyPublicWithBase` decides where the `public/` files go:
+
+- `copyPublicWithBase: false` copies `public/` to the output root too. The whole output directory is then one tree that you upload or mount at the prefix. Use this for a host that serves a folder under a sub-path, such as a GitHub Pages project site (`https://<user>.github.io/<repo>/`) or a deploy step that runs `cp -a dist/. deploy-root/pj/my-site/`.
+- `copyPublicWithBase: true` (the default) copies `public/` under the `base` segment, for example `dist/pj/my-site/logo.svg`. Then no single mount of the output directory serves the whole site: mounted at the prefix, pages work but public files 404; mounted at the domain root, only public files are found. The default suits a host that serves the output root and maps the prefix for pages separately.
+
+For a GitHub Pages project site:
+
+```ts title="zfb.config.ts"
+import { defineConfig } from "zfb/config";
+
+export default defineConfig({
+  base: "/my-repo/",
+  copyPublicWithBase: false,
+});
+```
+
+Upload the contents of `dist/` as the Pages artifact. See [Static assets](../styles-assets/static-assets.mdx#configuration-flat-copy-for-deploy-relocation-pipelines).
 
 Static `zfb preview` serves the output directory as written and does not strip `base`. Check the prefixed links in the built files. The [`zfb preview` note](../../api/cli.mdx#zfb-preview) describes how `_redirects` matches a custom `base`.
 
