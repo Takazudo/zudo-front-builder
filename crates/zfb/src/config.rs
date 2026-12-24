@@ -2226,12 +2226,6 @@ fn default_compiler_worker() -> Result<zfb_config_loader::WorkerLauncher> {
         .context("config loader: cannot locate the zfb executable to start its compiler worker")
 }
 
-/// Unit tests run inside the libtest harness, which has no worker mode, so
-/// they start the `zfb` binary Cargo uplifts into `<target>/<profile>/`. The
-/// test executable sits at `<profile>/deps/zfb-<hash>` up to Cargo 1.99 and at
-/// `<profile>/build/zfb/<hash>/out/zfb-<hash>` under Cargo 1.100's build-dir
-/// layout, so search the nearest few ancestors.
-
 /// A framed `invalid config JSON` error at serde_json's line and column.
 fn config_json_error(
     json_path: &Path,
@@ -2253,6 +2247,11 @@ fn config_json_error(
     .into_anyhow()
 }
 
+/// Unit tests run inside the libtest harness, which has no worker mode, so
+/// they start the `zfb` binary Cargo uplifts into `<target>/<profile>/`. The
+/// test executable sits at `<profile>/deps/zfb-<hash>` up to Cargo 1.99 and at
+/// `<profile>/build/zfb/<hash>/out/zfb-<hash>` under Cargo 1.100's build-dir
+/// layout, so search the nearest few ancestors.
 #[cfg(test)]
 fn default_compiler_worker() -> Result<zfb_config_loader::WorkerLauncher> {
     let exe = std::env::current_exe().context("locate the unit-test executable")?;
