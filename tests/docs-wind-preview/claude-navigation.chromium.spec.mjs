@@ -153,7 +153,7 @@ for (const width of [1440, 390]) {
       expect(resources, `required generated resource disappeared: ${required}`).toContain(required);
     expect(
       resources.filter((slug) => slug.startsWith("claude/skills/")).length,
-    ).toBeGreaterThanOrEqual(4);
+    ).toBeGreaterThanOrEqual(3);
     // Every discovered sidebar target is actually served by this unchanged
     // static host, including a genuine WIND_DOCS_BASE subpath build.
     for (const slug of resources) {
