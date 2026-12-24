@@ -37,7 +37,7 @@
   },
   "scripts": {
     "test": "vp test run",
-    "test:watch": "vp test"
+    "test:watch": "vp test watch"
   },
   "dependencies": {
     "@takazudo/zfb": "workspace:10.1.0"

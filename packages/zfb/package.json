@@ -185,7 +185,7 @@
     "build": "tsc",
     "prepublishOnly": "pnpm build && pnpm test",
     "test": "vp test run && tsc -p tsconfig.zudo-react-fixture.json && tsc -p tsconfig.zudo-react-dev-fixture.json && tsc -p tsconfig.zudo-react-sdk-fixture.json",
-    "test:watch": "vp test",
+    "test:watch": "vp test watch",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
