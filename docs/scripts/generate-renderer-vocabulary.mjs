@@ -388,6 +388,8 @@ ${tagTable(v.svgTags, "en")}
 
 The lists below are flat name sets, not per-tag HTML tables. A name in the HTML set is accepted on any supported HTML tag; a name in the SVG set is accepted on any supported SVG tag. Some names occur in more than one set.
 
+The HTML set covers every name in the [attribute index of the HTML Standard](https://html.spec.whatwg.org/multipage/indices.html#attributes-3) except the declarative shadow DOM names (\`shadowrootmode\` and the other \`shadowroot*\` names), \`customelementregistry\`, and \`is\`. The SVG set includes the presentation and geometry attributes that drawing tools export for icons. zfb 10.1.0 and earlier accept a smaller set (84 HTML and 44 SVG names); there, names such as \`autocorrect\`, \`list\`, \`clip-path\`, or \`stroke-miterlimit\` fail with \`ZR_ATTRIBUTE\`.
+
 | Name group | Count | Names |
 | --- | ---: | --- |
 ${attributeRows(v, "en")}
@@ -470,6 +472,8 @@ ${tagTable(v.svgTags, "ja")}
 ## 属性名
 
 以下はタグごとの HTML 属性表ではなく、名前の集合です。HTML の名前は対応するすべての HTML タグで、SVG の名前は対応するすべての SVG タグで使えます。複数の集合に含まれる名前もあります。
+
+HTML の集合には、[HTML Standard の属性索引](https://html.spec.whatwg.org/multipage/indices.html#attributes-3)にあるすべての名前が入っています。ただし、宣言的シャドウ DOM の名前（\`shadowrootmode\` などの \`shadowroot*\`）、\`customelementregistry\`、\`is\` は除きます。SVG の集合には、描画ツールがアイコン用に書き出す表示属性と形状の属性が入っています。zfb 10.1.0 以前が受け付ける集合はこれより小さく（HTML 84、SVG 44）、\`autocorrect\`、\`list\`、\`clip-path\`、\`stroke-miterlimit\` などの名前は \`ZR_ATTRIBUTE\` で失敗します。
 
 | 名前の集合 | 件数 | 名前 |
 | --- | ---: | --- |

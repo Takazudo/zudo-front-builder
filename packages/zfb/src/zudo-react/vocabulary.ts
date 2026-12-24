@@ -4,22 +4,24 @@ export const voidTags = words(
   "area base br col embed hr img input link meta param source track wbr",
 );
 export const booleanAttrs = words(
-  "hidden inert readonly autofocus required disabled checked selected multiple open controls muted loop autoplay novalidate formnovalidate allowfullscreen reversed async defer playsinline",
+  "hidden inert readonly autofocus required disabled checked selected multiple open controls muted loop autoplay novalidate formnovalidate allowfullscreen reversed async defer playsinline alpha default headingreset ismap itemscope nomodule switch",
 );
-export const enumeratedBooleanAttrs = words("spellcheck contenteditable draggable");
+export const enumeratedBooleanAttrs = words(
+  "spellcheck contenteditable draggable writingsuggestions",
+);
 export const overloadedBooleanAttrs = words("download");
 export const numericAttrs = words("start");
 const stringAttrs = words(
-  "property itemprop hreflang as integrity nonce popover popovertarget popovertargetaction srcdoc fetchpriority inputmode autocapitalize enterkeyhint form label preload wrap closedby xmlns xmlns:xlink href focusable stroke-dasharray text-anchor",
+  "property itemprop hreflang as integrity nonce popover popovertarget popovertargetaction srcdoc fetchpriority inputmode autocapitalize enterkeyhint form label preload wrap closedby xmlns xmlns:xlink href focusable stroke-dasharray text-anchor autocorrect",
 );
 export const commonAttrs = words(
   "id class title lang dir slot role style hidden inert contenteditable draggable spellcheck tabindex accesskey translate onclick onload onerror",
 );
 export const htmlAttrs = words(
-  "href target rel download src alt width height type name value placeholder for charset datetime readonly autofocus required disabled checked selected multiple open controls muted loop autoplay novalidate formnovalidate maxlength minlength min max step pattern autocomplete accept accept-charset http-equiv content media method action enctype rows cols colspan rowspan scope cite poster loading decoding sizes srcset crossorigin referrerpolicy sandbox allow allowfullscreen start reversed property itemprop hreflang as integrity async defer nonce popover popovertarget popovertargetaction srcdoc fetchpriority inputmode autocapitalize enterkeyhint form label preload playsinline wrap closedby",
+  "href target rel download src alt width height type name value placeholder for charset datetime readonly autofocus required disabled checked selected multiple open controls muted loop autoplay novalidate formnovalidate maxlength minlength min max step pattern autocomplete accept accept-charset http-equiv content media method action enctype rows cols colspan rowspan scope cite poster loading decoding sizes srcset crossorigin referrerpolicy sandbox allow allowfullscreen start reversed property itemprop hreflang as integrity async defer nonce popover popovertarget popovertargetaction srcdoc fetchpriority inputmode autocapitalize enterkeyhint form label preload playsinline wrap closedby autocorrect writingsuggestions headingoffset headingreset list dirname size formaction formenctype formmethod formtarget alpha colorspace switch command commandfor kind srclang default usemap ismap shape coords imagesrcset imagesizes span headers abbr ping blocking nomodule color data low high optimum itemscope itemtype itemid itemref",
 );
 export const svgAttrs = words(
-  "width height viewBox preserveAspectRatio gradientUnits gradientTransform markerWidth markerHeight refX refY xlink:href xml:lang xmlns xmlns:xlink href focusable stroke-width fill-rule clip-rule stroke-linecap stroke-linejoin stop-color stop-opacity fill-opacity stroke-dasharray text-anchor fill stroke d x y x1 x2 y1 y2 cx cy r rx ry points transform opacity offset",
+  "width height viewBox preserveAspectRatio gradientUnits gradientTransform markerWidth markerHeight refX refY xlink:href xml:lang xmlns xmlns:xlink href focusable stroke-width fill-rule clip-rule stroke-linecap stroke-linejoin stop-color stop-opacity fill-opacity stroke-dasharray text-anchor fill stroke d x y x1 x2 y1 y2 cx cy r rx ry points transform opacity offset clip-path mask filter stroke-miterlimit stroke-dashoffset stroke-opacity font-size font-family font-weight font-style font-variant dx dy fx fy fr marker-start marker-mid marker-end spreadMethod clipPathUnits maskUnits maskContentUnits patternUnits patternContentUnits patternTransform filterUnits primitiveUnits markerUnits orient pathLength textLength lengthAdjust rotate dominant-baseline alignment-baseline baseline-shift letter-spacing word-spacing visibility display color overflow vector-effect shape-rendering image-rendering text-rendering text-decoration writing-mode direction paint-order transform-origin pointer-events",
 );
 export const svgTags = words(
   "svg g path circle ellipse rect line polyline polygon text tspan defs symbol use clipPath mask linearGradient radialGradient stop title desc foreignObject pattern filter marker image",
