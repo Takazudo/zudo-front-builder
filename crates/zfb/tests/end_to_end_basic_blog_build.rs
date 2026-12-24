@@ -946,3 +946,98 @@ fn widened_workspace_shadow_fills_in_missing_zfb_packages() {
         .collect();
     assert_eq!(runtimes.len(), 1, "{runtimes:?}");
 }
+
+/// Every file under `dir`, recursively.
+fn files_under(dir: &Path) -> Vec<PathBuf> {
+    let mut files = Vec::new();
+    for entry in fs::read_dir(dir).unwrap_or_else(|e| panic!("{}: {e}", dir.display())) {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files.extend(files_under(&path));
+        } else {
+            files.push(path);
+        }
+    }
+    files
+}
+
+/// Product guarantee: a site whose pages use no islands ships no JavaScript,
+/// neither as an emitted file nor as a `<script>` tag. This used to be
+/// asserted only by the retired island-size lane (`no-island` fixture). It is
+/// checked with the embedded packages and with `@takazudo/zfb` installed,
+/// and the page imports `Island` without using it, as that fixture did.
+#[test]
+fn a_site_without_islands_ships_no_javascript() {
+    for zfb_installed in [false, true] {
+        let case = format!("zfb installed={zfb_installed}");
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("site");
+        fs::create_dir_all(root.join("pages")).unwrap();
+        fs::create_dir_all(root.join("components")).unwrap();
+        fs::write(root.join("zfb.config.json"), r#"{ "wind": false }"#).unwrap();
+        fs::write(
+            root.join("components/greeting.tsx"),
+            "export function Greeting(props: { name: string }) {\n  return <p id=\"greeting\">Hello {props.name}</p>;\n}\n",
+        )
+        .unwrap();
+        fs::write(
+            root.join("pages/index.tsx"),
+            r#"import { Island } from "@takazudo/zfb";
+import { Greeting } from "../components/greeting";
+export default function Home() {
+  return (
+    <html lang="en">
+      <head><meta charset="utf-8" /><title>No islands</title></head>
+      <body><main><Greeting name="static" /></main></body>
+    </html>
+  );
+}"#,
+        )
+        .unwrap();
+        if zfb_installed {
+            install_workspace_package(&root, "zfb");
+            install_workspace_package(&root, "zfb-slugify");
+        }
+        let output = Command::new(zfb_binary!())
+            .arg("build")
+            .current_dir(&root)
+            .output()
+            .expect("spawn zfb build");
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() && is_known_skip(&combined) {
+            return;
+        }
+        assert!(output.status.success(), "{case}: build failed:\n{combined}");
+
+        let dist = root.join("dist");
+        let html = fs::read_to_string(dist.join("index.html"))
+            .unwrap_or_else(|e| panic!("{case}: index.html: {e}"));
+        assert!(html.contains("Hello static"), "{case}: {html}");
+        let files = files_under(&dist);
+        let scripts: Vec<_> = files
+            .iter()
+            .filter(|path| {
+                matches!(
+                    path.extension().and_then(|ext| ext.to_str()),
+                    Some("js" | "mjs" | "cjs")
+                )
+            })
+            .collect();
+        assert!(scripts.is_empty(), "{case}: emitted JavaScript {scripts:?}");
+        for path in files
+            .iter()
+            .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("html"))
+        {
+            let page = fs::read_to_string(path).unwrap();
+            assert!(
+                !page.to_ascii_lowercase().contains("<script"),
+                "{case}: {} has a script tag:\n{page}",
+                path.display()
+            );
+        }
+    }
+}
