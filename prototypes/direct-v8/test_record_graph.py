@@ -2,6 +2,7 @@
 """Offline graph-classifier controls with a fake cargo; not a real dependency resolution."""
 import importlib.util
 import json
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -45,12 +46,19 @@ class Command(unittest.TestCase):
     def run_with(self, tree, *argv):
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
-            cargo = tmp / "cargo"
             log = tmp / "argv.json"
-            cargo.write_text("#!/usr/bin/env python3\nimport json, sys\n"
-                             f"json.dump(sys.argv[1:], open({str(log)!r}, 'w'))\n"
-                             f"sys.stdout.write({tree!r})\n")
-            cargo.chmod(0o755)
+            fake = tmp / "fake_cargo.py"
+            fake.write_text("import json, sys\n"
+                            f"json.dump(sys.argv[1:], open({str(log)!r}, 'w'))\n"
+                            f"sys.stdout.write({tree!r})\n")
+            if os.name == "nt":
+                # Windows runs no shebang scripts: a .cmd wrapper is what `--cargo` can start there.
+                cargo = tmp / "cargo.cmd"
+                cargo.write_text(f'@"{sys.executable}" "{fake}" %*\r\n')
+            else:
+                cargo = tmp / "cargo"
+                cargo.write_text("#!/usr/bin/env python3\n" + fake.read_text())
+                cargo.chmod(0o755)
             out = tmp / "report.json"
             result = subprocess.run([sys.executable, str(SCRIPT), "--cargo", str(cargo), "--output", str(out), *argv],
                                     capture_output=True, text=True)
