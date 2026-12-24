@@ -386,3 +386,22 @@ async fn text_encoder_matches_the_encoding_standard_natively_and_in_the_fallback
         serde_json::json!({ "native": expected, "fallback": expected, "isView": true })
     );
 }
+
+/// `URL`, `TextDecoder` and `structuredClone` give Node 26's results for the
+/// recorded case table (#5216).
+#[tokio::test(flavor = "current_thread")]
+async fn web_apis_match_the_recorded_node_results() {
+    let mut host = NativeHost::new_services().unwrap();
+    let expected: serde_json::Value =
+        serde_json::from_str(include_str!("web_standard_cases.expected.json")).unwrap();
+    assert_eq!(
+        run(
+            &mut host,
+            include_str!("web_standard_cases.js")
+                .trim_end()
+                .trim_end_matches(';')
+        )
+        .await,
+        expected
+    );
+}

@@ -40,7 +40,7 @@ export default async function AccountPage(
   const { env } = getCloudflareContext<Env>();
 
   if (request.method === "POST") {
-    const form = await request.formData();
+    const form = new URLSearchParams(await request.text());
     await updateProfile(env, form);
     return new Response(null, { status: 303, headers: { location: "/account" } });
   }

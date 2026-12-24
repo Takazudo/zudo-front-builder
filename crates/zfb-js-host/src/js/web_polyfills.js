@@ -10,9 +10,10 @@
 //
 // - `Request` / `Response` / `Headers` constructible from the shapes
 //   they document.
-// - `URL` / `URLSearchParams` (bare V8 has no WHATWG URL global; we
-//   provide a minimal one here).
-// - `TextEncoder` / `TextDecoder` for body encoding.
+// - `URL` / `URLSearchParams` (bare V8 has no WHATWG URL global; the
+//   URL Standard's parser runs natively through `__zfbWeb`).
+// - `TextEncoder` / `TextDecoder` for body encoding (every Encoding
+//   Standard label decodes natively).
 // - `atob` / `btoa` for base64.
 // - `structuredClone` for object cloning (workerd ships it; some
 //   user libraries assume its presence).
@@ -240,8 +241,12 @@
   }
   // encode: encodeURIComponent renders a space as `%20`; form-urlencoded
   // serialization renders it as `+` instead.
+  // The application/x-www-form-urlencoded byte serializer keeps only
+  // `*-._` and alphanumerics, and a lone surrogate becomes U+FFFD.
   function encodeFormUrlComponent(str) {
-    return encodeURIComponent(str).replace(/%20/g, "+");
+    return encodeURIComponent(String(str).toWellFormed())
+      .replace(/[!'()~]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase())
+      .replace(/%20/g, "+");
   }
   class URLSearchParams {
     constructor(init) {
@@ -276,8 +281,17 @@
     _update() {
       if (this._url) {
         const query = this.toString();
-        this._url.search = query ? "?" + query : "";
+        this._url._parts = webOp("urlSet")(this._url._parts[0], "search", query);
       }
+    }
+    _replace(search) {
+      this._pairs = new URLSearchParams(search)._pairs;
+    }
+    get size() {
+      return this._pairs.length;
+    }
+    forEach(callback, thisArg) {
+      for (const [k, v] of this._pairs) callback.call(thisArg, v, k, this);
     }
     append(k, v) {
       this._pairs.push([String(k), String(v)]);
@@ -337,118 +351,96 @@
 
   // ---- URL -------------------------------------------------------
   //
-  // We don't fully reimplement WHATWG URL parsing in pure JS — that
-  // would be 1000+ lines. Instead we use a minimal parser that
-  // covers the cases workerd-style routers see:
-  //   "http://example.com/path?q=1#frag"
-  //   "https://example.com/blog/[slug]"
-  //   relative resolution against a base URL is rare on the SSG
-  //   path; we support the simple `/path` + base case.
-  //
-  // The tradeoff: the polyfill's parser is *less strict* than the
-  // WHATWG spec — it does not normalise paths, does not encode
-  // userinfo, and accepts inputs that would round-trip differently
-  // through Chrome. The SSG renderer always feeds it
-  // already-validated URLs from the route table, so the relaxed
-  // parser is safe in practice.
+  // The URL Standard's parser and setters run natively (`__zfbWeb`, the
+  // `url` crate's WHATWG API, #5216); this class keeps the parsed parts.
+  const URL_PARTS = [
+    "href",
+    "origin",
+    "protocol",
+    "username",
+    "password",
+    "host",
+    "hostname",
+    "port",
+    "pathname",
+    "search",
+    "hash",
+  ];
+  function webOp(name) {
+    const web = globalThis.__zfbWeb;
+    const op = web ? web[name] : undefined;
+    if (typeof op !== "function") {
+      throw new TypeError(name + " is not available in this zfb runtime");
+    }
+    return op;
+  }
+  function usvString(value) {
+    return String(value).toWellFormed();
+  }
+  function parseUrl(input, base) {
+    return base === undefined
+      ? webOp("urlParse")(usvString(input))
+      : webOp("urlParse")(usvString(input), usvString(base));
+  }
   class URL {
     constructor(input, base) {
-      let resolved;
-      if (base != null && !/^[a-z][a-z0-9+\-.]*:/i.test(input)) {
-        // Relative URL — resolve against base.
-        const baseUrl = base instanceof URL ? base : new URL(base);
-        if (input.startsWith("//")) {
-          resolved = baseUrl.protocol + input;
-        } else if (input.startsWith("/")) {
-          resolved = baseUrl.protocol + "//" + baseUrl.host + input;
-        } else if (input.startsWith("?") || input.startsWith("#")) {
-          resolved = baseUrl.protocol + "//" + baseUrl.host + baseUrl.pathname + input;
-        } else {
-          // Drop last path segment of base.
-          const lastSlash = baseUrl.pathname.lastIndexOf("/");
-          const dir = lastSlash >= 0 ? baseUrl.pathname.slice(0, lastSlash + 1) : "/";
-          resolved = baseUrl.protocol + "//" + baseUrl.host + dir + input;
-        }
-      } else {
-        resolved = String(input);
+      if (arguments.length === 0) throw new TypeError("URL constructor requires a URL");
+      const parts = parseUrl(input, base);
+      if (parts === null) {
+        throw new TypeError("Invalid URL: " + String(input));
       }
-      // Parse: scheme://host:port/path?query#fragment
-      const schemeMatch = /^([a-z][a-z0-9+\-.]*:)(\/\/)?/i.exec(resolved);
-      if (!schemeMatch) {
-        throw new TypeError("Invalid URL: " + resolved);
-      }
-      this.protocol = schemeMatch[1].toLowerCase();
-      let rest = resolved.slice(schemeMatch[0].length);
-      const hashIdx = rest.indexOf("#");
-      let hash = "";
-      if (hashIdx >= 0) {
-        hash = rest.slice(hashIdx);
-        rest = rest.slice(0, hashIdx);
-      }
-      const queryIdx = rest.indexOf("?");
-      let search = "";
-      if (queryIdx >= 0) {
-        search = rest.slice(queryIdx);
-        rest = rest.slice(0, queryIdx);
-      }
-      let host = "";
-      let pathname = rest;
-      if (schemeMatch[2] === "//") {
-        const slashIdx = rest.indexOf("/");
-        if (slashIdx < 0) {
-          host = rest;
-          pathname = "/";
-        } else {
-          host = rest.slice(0, slashIdx);
-          pathname = rest.slice(slashIdx);
-          if (pathname === "") pathname = "/";
-        }
-      }
-      this.host = host;
-      const colonIdx = host.indexOf(":");
-      if (colonIdx < 0) {
-        this.hostname = host;
-        this.port = "";
-      } else {
-        this.hostname = host.slice(0, colonIdx);
-        this.port = host.slice(colonIdx + 1);
-      }
-      this.pathname = pathname || "/";
-      this.search = search;
-      this.hash = hash;
-      this.searchParams = new URLSearchParams(search);
-      Object.defineProperty(this.searchParams, "_url", { value: this });
+      Object.defineProperty(this, "_parts", { value: parts, writable: true });
+      const params = new URLSearchParams(parts[9]);
+      Object.defineProperty(params, "_url", { value: this });
+      Object.defineProperty(this, "_params", { value: params });
     }
-    get origin() {
-      return this.protocol + "//" + this.host;
+    static canParse(input, base) {
+      return parseUrl(input, base) !== null;
     }
-    get href() {
-      return this.toString();
+    static parse(input, base) {
+      try {
+        return new URL(input, base);
+      } catch {
+        return null;
+      }
     }
-    set href(_) {
-      throw new Error("URL.href setter not implemented");
+    _set(name, value) {
+      const parts = webOp("urlSet")(this._parts[0], name, usvString(value));
+      if (parts === null) throw new TypeError("Invalid URL: " + String(value));
+      this._parts = parts;
+      if (name === "href" || name === "search") this._params._replace(parts[9]);
+    }
+    get searchParams() {
+      return this._params;
     }
     toString() {
-      return (
-        this.protocol +
-        (this.host ? "//" + this.host : "") +
-        this.pathname +
-        this.search +
-        this.hash
-      );
+      return this._parts[0];
     }
     toJSON() {
-      return this.toString();
+      return this._parts[0];
     }
   }
+  URL_PARTS.forEach((name, index) => {
+    const descriptor = {
+      get() {
+        return this._parts[index];
+      },
+      enumerable: true,
+      configurable: true,
+    };
+    if (name !== "origin") {
+      descriptor.set = function (value) {
+        this._set(name, value);
+      };
+    }
+    Object.defineProperty(URL.prototype, name, descriptor);
+  });
 
   // ---- TextEncoder / TextDecoder --------------------------------
   //
-  // UTF-8 encode/decode. Encoding goes through the host's native encoder
-  // when it is installed; the JS loop is the fallback. Both write U+FFFD for
-  // an unpaired surrogate, as the Encoding Standard requires. We do not
-  // implement decoding of non-UTF-8 labels (the embedded renderer does not
-  // ask for that).
+  // Encoding goes through the host's native encoder when it is installed;
+  // the JS loop is the fallback. Both write U+FFFD for an unpaired
+  // surrogate, as the Encoding Standard requires.
   class TextEncoder {
     constructor() {
       this.encoding = "utf-8";
@@ -488,58 +480,75 @@
     }
   }
 
+  // Decoding runs natively (`encoding_rs`, the Encoding Standard's decoders;
+  // #5216). A `stream: true` call keeps its decoder natively until the next
+  // call without it.
+  const decoderCleanup =
+    typeof FinalizationRegistry === "function"
+      ? new FinalizationRegistry((id) => {
+          const web = globalThis.__zfbWeb;
+          if (web) web.decoderFree(id);
+        })
+      : null;
+  function decoderInputBytes(input) {
+    if (input === undefined) return new Uint8Array(0);
+    if (ArrayBuffer.isView(input)) {
+      return new Uint8Array(input.buffer, input.byteOffset, input.byteLength);
+    }
+    if (
+      input instanceof ArrayBuffer ||
+      (typeof SharedArrayBuffer === "function" && input instanceof SharedArrayBuffer)
+    ) {
+      return new Uint8Array(input);
+    }
+    throw new TypeError("TextDecoder.decode requires an ArrayBuffer or ArrayBufferView");
+  }
   class TextDecoder {
     constructor(label, options) {
-      this.encoding = (label || "utf-8").toLowerCase();
-      this.fatal = !!(options && options.fatal);
-      this.ignoreBOM = !!(options && options.ignoreBOM);
-    }
-    decode(input) {
-      if (input == null) return "";
-      const bytes = input instanceof Uint8Array ? input : new Uint8Array(input.buffer || input);
-      let out = "";
-      let i = 0;
-      while (i < bytes.length) {
-        const b = bytes[i];
-        if (b < 0x80) {
-          out += String.fromCharCode(b);
-          i++;
-        } else if (b < 0xc0) {
-          // continuation byte at start — invalid; emit replacement.
-          out += "�";
-          i++;
-        } else if (b < 0xe0) {
-          if (i + 1 >= bytes.length) {
-            out += "�";
-            break;
-          }
-          const c = ((b & 0x1f) << 6) | (bytes[i + 1] & 0x3f);
-          out += String.fromCharCode(c);
-          i += 2;
-        } else if (b < 0xf0) {
-          if (i + 2 >= bytes.length) {
-            out += "�";
-            break;
-          }
-          const c = ((b & 0x0f) << 12) | ((bytes[i + 1] & 0x3f) << 6) | (bytes[i + 2] & 0x3f);
-          out += String.fromCharCode(c);
-          i += 3;
-        } else {
-          if (i + 3 >= bytes.length) {
-            out += "�";
-            break;
-          }
-          let c =
-            ((b & 0x07) << 18) |
-            ((bytes[i + 1] & 0x3f) << 12) |
-            ((bytes[i + 2] & 0x3f) << 6) |
-            (bytes[i + 3] & 0x3f);
-          c -= 0x10000;
-          out += String.fromCharCode(0xd800 + (c >> 10), 0xdc00 + (c & 0x3ff));
-          i += 4;
-        }
+      const requested = label === undefined ? "utf-8" : String(label);
+      const name = webOp("encodingName")(requested.trim());
+      if (name === null) {
+        throw new RangeError("The encoding label provided ('" + requested + "') is invalid.");
       }
-      return out;
+      Object.defineProperty(this, "_name", { value: name });
+      Object.defineProperty(this, "_fatal", { value: !!(options && options.fatal) });
+      Object.defineProperty(this, "_ignoreBOM", { value: !!(options && options.ignoreBOM) });
+      Object.defineProperty(this, "_stream", { value: null, writable: true });
+    }
+    get encoding() {
+      return this._name;
+    }
+    get fatal() {
+      return this._fatal;
+    }
+    get ignoreBOM() {
+      return this._ignoreBOM;
+    }
+    decode(input, options) {
+      const bytes = decoderInputBytes(input);
+      const stream = !!(options && options.stream);
+      if (this._stream === null && !stream) {
+        return webOp("decode")(this._name, bytes, this._fatal, this._ignoreBOM);
+      }
+      if (this._stream === null) {
+        this._stream = webOp("decoderOpen")(this._name, this._ignoreBOM);
+        if (decoderCleanup) decoderCleanup.register(this, this._stream, this);
+      }
+      const id = this._stream;
+      if (!stream) {
+        this._stream = null;
+        if (decoderCleanup) decoderCleanup.unregister(this);
+      }
+      try {
+        return webOp("decoderStep")(id, bytes, !stream, this._fatal);
+      } catch (error) {
+        // A fatal error ends the stream; the native decoder is gone.
+        if (this._stream === id) {
+          this._stream = null;
+          if (decoderCleanup) decoderCleanup.unregister(this);
+        }
+        throw error;
+      }
     }
   }
 
@@ -1355,29 +1364,14 @@
 
   // ---- structuredClone ------------------------------------------
   //
-  // Shallow JSON-safe deep clone. Real `structuredClone` handles
-  // Map / Set / Date / typed arrays and circular references; this
-  // version covers JSON-shaped data plus typed arrays. If user
-  // bundles surface a regression, expand here.
+  // V8's own serializer, as in Node (#5216): Map, Set, Date, RegExp, typed
+  // arrays, errors and cycles survive; functions and symbols throw an
+  // Error named DataCloneError.
   function structuredClone(input) {
-    if (input === null || typeof input !== "object") return input;
-    if (input instanceof Uint8Array) {
-      return new Uint8Array(input);
+    if (arguments.length === 0) {
+      throw new TypeError("structuredClone requires a value");
     }
-    if (input instanceof ArrayBuffer) {
-      return input.slice(0);
-    }
-    if (input instanceof Date) {
-      return new Date(input.getTime());
-    }
-    if (Array.isArray(input)) {
-      return input.map((v) => structuredClone(v));
-    }
-    const out = {};
-    for (const k of Object.keys(input)) {
-      out[k] = structuredClone(input[k]);
-    }
-    return out;
+    return webOp("structuredClone")(input);
   }
 
   // ---- crypto ---------------------------------------------------
