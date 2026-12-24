@@ -354,7 +354,7 @@ pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
                     display_path(&css.file),
                     css.line,
                     css.column,
-                    format!("CSS: {}", css.message),
+                    format!("CSS: {}", relative_paths_in(&css.message)),
                 )
                 .try_attach_source_from_disk(&css.file),
             );
@@ -587,6 +587,21 @@ fn from_config_eval_error(err: &zfb_config_loader::ConfigEvalError) -> Diagnosti
     )
     .try_attach_source_from_disk(&err.file)
     .with_note("while evaluating the project configuration")
+}
+
+/// `text` with the working directory's absolute prefix removed from every
+/// path in it, so a message names files the way the frame does.
+fn relative_paths_in(text: &str) -> String {
+    let mut out = text.to_string();
+    let cwd = std::env::current_dir().ok();
+    let canonical = cwd.as_deref().and_then(|c| c.canonicalize().ok());
+    for root in [cwd, canonical].into_iter().flatten() {
+        let root = root.to_string_lossy().into_owned();
+        if root.len() > 1 {
+            out = out.replace(&format!("{root}{}", std::path::MAIN_SEPARATOR), "");
+        }
+    }
+    out
 }
 
 /// `pages/a.tsx:3:16` → (`pages/a.tsx`, 3, 16).
