@@ -21,7 +21,7 @@ import {
 import ignore from "ignore";
 
 import { MODULE_MANIFEST } from "./emit-worker.mjs";
-import { acquirePackagingLock, PRESERVED_MARKER, removeStaleStages } from "./packaging-lock.mjs";
+import { acquirePackagingLock, cleanStaleStages, PRESERVED_MARKER } from "./packaging-lock.mjs";
 
 async function readAssetExclusions(directory) {
   try {
@@ -86,7 +86,15 @@ export async function packageBuildOutput({
   try {
     // Staging directories exist only under the lock, so any left here
     // belong to a run that died holding it.
-    await removeStaleStages(parent, [".zfb-stage-"]);
+    const cleanup = await cleanStaleStages(parent, [".zfb-stage-"], destination);
+    for (const restored of cleanup.restored) {
+      process.stderr.write(
+        `zfb-adapter-cloudflare: restored the previous output to ${restored} from an interrupted run\n`,
+      );
+    }
+    for (const warning of cleanup.warnings) {
+      process.stderr.write(`zfb-adapter-cloudflare: warning: ${warning}\n`);
+    }
     const { config } = await loadAndParseConfig(join(root, "cloudflare.config.ts"), buildContext);
     if (!config.worker || Object.keys(config.workers ?? {}).length > 0) {
       throw new Error(

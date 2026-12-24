@@ -12,7 +12,7 @@
 
 import { randomBytes } from "node:crypto";
 import { readlinkSync } from "node:fs";
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
 
@@ -102,6 +102,17 @@ async function writeOwner(dir, tool, self) {
   return token;
 }
 
+// A lock this run created but could not record (a full disk, say) would
+// block every later run as an unknown owner, so remove it before failing.
+async function writeOwnerOrRemove(lock, tool, self) {
+  try {
+    return await writeOwner(lock, tool, self);
+  } catch (error) {
+    await rm(lock, { recursive: true, force: true });
+    throw error;
+  }
+}
+
 async function create(dir) {
   try {
     await mkdir(dir);
@@ -129,7 +140,7 @@ async function takeOver(lock, stale, tool, self) {
     if (!(await create(lock))) {
       throw new Error(lockedMessage(lock, await ownerStatus(lock, self)));
     }
-    return await writeOwner(lock, tool, self);
+    return await writeOwnerOrRemove(lock, tool, self);
   } finally {
     await rm(takeover, { recursive: true, force: true });
   }
@@ -144,7 +155,7 @@ export async function acquirePackagingLock(lock, tool, self = currentIdentity())
   let token;
   let tookOver = false;
   if (await create(lock)) {
-    token = await writeOwner(lock, tool, self);
+    token = await writeOwnerOrRemove(lock, tool, self);
   } else {
     const status = await ownerStatus(lock, self);
     if (status.state !== "dead") throw new Error(lockedMessage(lock, status));
@@ -160,32 +171,58 @@ export async function acquirePackagingLock(lock, tool, self = currentIdentity())
   };
 }
 
+async function exists(path) {
+  try {
+    await lstat(path);
+    return true;
+  } catch (error) {
+    if (error?.code === "ENOENT") return false;
+    throw error;
+  }
+}
+
 /**
- * Remove staging directories left by a run that died while holding the lock.
- * Call only while holding it: staging directories are created under the lock,
- * so any other one belongs to a dead holder. A directory preserved as the only
- * copy of a previous output (it holds PRESERVED_MARKER) is kept.
+ * Clean up staging directories left by a run that died while holding the
+ * lock. Call only while holding it: staging directories are created under the
+ * lock, so any other one belongs to a dead holder.
+ *
+ * A run killed while publishing can leave `destination` missing with the
+ * previous output only in a stage's `previous`; that copy is moved back to
+ * `destination` first. A directory preserved as the only copy of a previous
+ * output (it holds PRESERVED_MARKER) is otherwise kept. A directory that
+ * cannot be restored or removed is reported in `warnings` and left in place,
+ * so a cleanup failure never stops the run.
  */
-export async function removeStaleStages(parent, prefixes) {
+export async function cleanStaleStages(parent, prefixes, destination) {
+  const result = { removed: [], restored: [], warnings: [] };
   let entries;
   try {
     entries = await readdir(parent, { withFileTypes: true });
   } catch (error) {
-    if (error?.code === "ENOENT") return [];
-    throw error;
+    if (error?.code !== "ENOENT") {
+      result.warnings.push(
+        `could not read ${parent} to remove left-over staging directories: ${error.message}`,
+      );
+    }
+    return result;
   }
-  const removed = [];
   for (const entry of entries) {
     if (!entry.isDirectory() || !prefixes.some((prefix) => entry.name.startsWith(prefix))) continue;
     const dir = join(parent, entry.name);
     try {
-      await stat(join(dir, PRESERVED_MARKER));
-      continue;
-    } catch {
-      // Not preserved.
+      const previous = join(dir, "previous");
+      let restored = false;
+      if ((await exists(previous)) && !(await exists(destination))) {
+        await rename(previous, destination);
+        result.restored.push(destination);
+        restored = true;
+      }
+      if (!restored && (await exists(join(dir, PRESERVED_MARKER)))) continue;
+      await rm(dir, { recursive: true, force: true });
+      result.removed.push(dir);
+    } catch (error) {
+      result.warnings.push(`left ${dir} in place: ${error.message}`);
     }
-    await rm(dir, { recursive: true, force: true });
-    removed.push(dir);
   }
-  return removed;
+  return result;
 }
