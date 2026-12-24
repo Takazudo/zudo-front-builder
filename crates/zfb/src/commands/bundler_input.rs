@@ -323,7 +323,7 @@ pub(crate) fn assemble_bundler_input(
         // (`npm i dayjs`) has no `@takazudo/zfb-runtime` to resolve. Fill in
         // the embedded packages it lacks; an install that has the runtime is
         // left exactly as it was.
-        if !runtime_installed_for(project_root) {
+        if !runtime_installed_for(project_root, &nm) {
             match merged_node_modules_view_for(project_root, &nm) {
                 Ok(view) => {
                     bundler_input.node_modules_dir = Some(view.path().join("node_modules"));
@@ -637,13 +637,59 @@ pub(crate) fn assemble_bundler_input(
     })
 }
 
-/// Whether `@takazudo/zfb-runtime` is installed where the bundler looks: the
-/// project's own `node_modules` or an ancestor install.
-fn runtime_installed_for(project_root: &Path) -> bool {
-    const RUNTIME: &str = "@takazudo/zfb-runtime/package.json";
-    std::iter::once(project_root.join("node_modules"))
+/// R13: the merged view for a browser (islands) bundle. Its entry imports
+/// `@takazudo/zfb/runtime` and a client router imports
+/// `@takazudo/zfb-runtime`, so the view is needed unless both are installed.
+/// Returns `None`, after a warning when building it failed, when no view is
+/// needed or none could be built.
+pub(crate) fn sdk_node_modules_view(
+    project_root: &Path,
+    project: &Path,
+) -> Option<Arc<tempfile::TempDir>> {
+    if package_installed_for(project_root, project, "@takazudo/zfb")
+        && package_installed_for(project_root, project, "@takazudo/zfb-runtime")
+    {
+        return None;
+    }
+    match merged_node_modules_view_for(project_root, project) {
+        Ok(view) => Some(view),
+        Err(e) => {
+            crate::output::warn(format!(
+                "{} lacks the zfb packages and the embedded copies could not be added \
+                 ({e:#}); install them with your package manager \
+                 (for example `npm i @takazudo/zfb @takazudo/zfb-runtime`)",
+                project.display()
+            ));
+            None
+        }
+    }
+}
+
+/// Whether `@takazudo/zfb-runtime` is installed where the bundler looks.
+fn runtime_installed_for(project_root: &Path, install: &Path) -> bool {
+    package_installed_for(project_root, install, "@takazudo/zfb-runtime")
+}
+
+/// Whether `package` is installed where the bundlers look: the project's own
+/// `node_modules`, the install that was found for it (a workspace root's when
+/// the project has none), an ancestor install, or a `NODE_PATH` directory.
+fn package_installed_for(project_root: &Path, install: &Path, package: &str) -> bool {
+    let node_path = std::env::var_os("NODE_PATH").unwrap_or_default();
+    package_installed_in(project_root, install, package, &node_path)
+}
+
+fn package_installed_in(
+    project_root: &Path,
+    install: &Path,
+    package: &str,
+    node_path: &std::ffi::OsStr,
+) -> bool {
+    [project_root.join("node_modules"), install.to_path_buf()]
+        .into_iter()
         .chain(zfb_types::ancestor_node_modules_dirs(project_root))
-        .any(|dir| dir.join(RUNTIME).is_file())
+        .chain(std::env::split_paths(node_path))
+        .filter(|dir| !dir.as_os_str().is_empty())
+        .any(|dir| dir.join(package).join("package.json").is_file())
 }
 
 /// Keeps merged node_modules views alive for one `zfb dev` session so every
@@ -1103,12 +1149,58 @@ mod merged_view_tests {
         let tmp = tempfile::tempdir().unwrap();
         let project = tmp.path().join("ws/site");
         fs::create_dir_all(project.join("node_modules/dayjs")).unwrap();
-        assert!(!runtime_installed_for(&project));
+        assert!(!runtime_installed_for(
+            &project,
+            &project.join("node_modules")
+        ));
         package(
             &tmp.path().join("ws/node_modules"),
             "@takazudo/zfb-runtime",
             "x",
         );
-        assert!(runtime_installed_for(&project));
+        assert!(runtime_installed_for(
+            &project,
+            &project.join("node_modules")
+        ));
+    }
+
+    #[test]
+    fn a_workspace_root_install_counts_when_the_project_has_none() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("ws/apps/site");
+        fs::create_dir_all(&project).unwrap();
+        let root_install = tmp.path().join("ws/node_modules");
+        package(&root_install, "@takazudo/zfb", "x");
+        package(&root_install, "@takazudo/zfb-runtime", "x");
+        assert!(sdk_node_modules_view(&project, &root_install).is_none());
+        assert!(package_installed_in(
+            &project,
+            &root_install,
+            "@takazudo/zfb-runtime",
+            std::ffi::OsStr::new("")
+        ));
+    }
+
+    #[test]
+    fn node_path_directories_count_as_installs() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().join("site");
+        let install = project.join("node_modules");
+        package(&install, "dayjs", "x");
+        let shared = tmp.path().join("shared/node_modules");
+        package(&shared, "@takazudo/zfb-runtime", "x");
+        let node_path = std::env::join_paths([tmp.path().join("missing"), shared.clone()]).unwrap();
+        assert!(!package_installed_in(
+            &project,
+            &install,
+            "@takazudo/zfb-runtime",
+            std::ffi::OsStr::new("")
+        ));
+        assert!(package_installed_in(
+            &project,
+            &install,
+            "@takazudo/zfb-runtime",
+            &node_path
+        ));
     }
 }
