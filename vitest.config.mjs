@@ -29,15 +29,12 @@ const SUBPROCESS_SUITES = [
   "scripts/dev-browser-observe/__tests__/lock-helper-lifecycle.test.mjs",
   "scripts/dev-browser-observe/__tests__/subprocess-children.test.mjs",
   "scripts/__tests__/docs-dev-supervisor.test.mjs",
-  "scripts/__tests__/harvest-supervisor-timelines.test.mjs",
   "scripts/__tests__/install-playwright-linux.test.mjs",
   "scripts/__tests__/plugin-logger-diagnostics.test.mjs",
   "scripts/__tests__/promote-release-channel-wait.test.mjs",
   "scripts/__tests__/release-context-scripts.test.mjs",
   "scripts/__tests__/release-darwin-admission.test.mjs",
   "scripts/__tests__/release-hosted-recovery.test.mjs",
-  "scripts/__tests__/supervisor-watch-handoff.test.mjs",
-  "scripts/__tests__/supervisor-watch.test.mjs",
   "scripts/__tests__/zfb-build-rs-rerun.test.mjs",
 ];
 
