@@ -1093,3 +1093,82 @@ async fn dev_keeps_serving_after_its_output_reader_exits() {
         "`zfb dev` must still run"
     );
 }
+
+// ── R3 (#5215): an unclosed tag above `---` must not end `zfb dev` ───────
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_survives_saving_an_unclosed_tag_above_a_setext_underline() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev(&tmp, &[]);
+    let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
+        return; // recognized environmental skip
+    };
+
+    let draft = session.root.join("content/posts/draft.md");
+    fs::write(
+        &draft,
+        "---\ntitle: Draft\n---\n\ntext <b>bold\n---\n\nnext\n",
+    )
+    .expect("write broken draft");
+
+    // The parse error is reported with the file and line, and the server
+    // keeps running (10.1.0 panicked in markdown-rs and the watcher task died,
+    // taking the process down).
+    let start = Instant::now();
+    loop {
+        if let Some(status) = session.guard.try_exit_status() {
+            panic!(
+                "`zfb dev` exited after saving the draft: {status:?}\n{}",
+                session.logs()
+            );
+        }
+        let stderr = read_log(&session.stderr_path);
+        if stderr.contains("draft.md") && stderr.contains("6:1") {
+            break;
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "no parse error naming draft.md:6:1 within {HANDSHAKE_DEADLINE:?}\n{}",
+            session.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    assert!(
+        !read_log(&session.stderr_path).contains("expected heading on stack"),
+        "the markdown-rs panic must not surface\n{}",
+        session.logs()
+    );
+
+    // Fixing the draft is picked up by the same session.
+    fs::write(
+        &draft,
+        "---\ntitle: Draft Fixed\n---\n\ntext <b>bold</b>\n---\n\nnext\n",
+    )
+    .expect("fix draft");
+    let start = Instant::now();
+    loop {
+        assert!(
+            session.guard.try_exit_status().is_none(),
+            "`zfb dev` exited\n{}",
+            session.logs()
+        );
+        if let Ok(resp) = client.get(format!("{base}/")).send().await {
+            if resp
+                .text()
+                .await
+                .is_ok_and(|body| body.contains("Draft Fixed"))
+            {
+                break;
+            }
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "the fixed draft never reached GET / within {HANDSHAKE_DEADLINE:?}\n{}",
+            session.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
