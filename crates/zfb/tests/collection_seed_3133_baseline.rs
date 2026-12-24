@@ -720,40 +720,6 @@ async fn boot_dev_and_wait_ready(project_root: &Path) -> Option<DevReadyOutcome>
     })
 }
 
-/// One-time measurement of the `control`-variant dev-ready distribution —
-/// the evidence behind #3146's decision (#3150) to carry no per-variant
-/// latency bound. NOT a regression guard (a `verification:` test, see
-/// `crates/CLAUDE.md`) — run once by
-/// hand only when proposing a latency bound (e.g. after a change that
-/// legitimately shifts dev-boot cost):
-///
-/// ```text
-/// cargo test -p zfb --test collection_seed_3133_baseline \
-///   -- --ignored --exact measure_control_dev_ready_distribution --nocapture
-/// ```
-#[cfg(unix)]
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "verification: one-time measurement of the control dev-ready distribution recorded \
-            on #3146 (#3143, #3149); re-run only when proposing a latency bound"]
-async fn measure_control_dev_ready_distribution() {
-    let mut samples = Vec::new();
-    for i in 0..5 {
-        let (_tmp, project_root) = materialise_fixture(&Variant::Control);
-        let Some(outcome) = boot_dev_and_wait_ready(&project_root).await else {
-            eprintln!("[measure] run {i}: known-skip; aborting measurement.");
-            return;
-        };
-        eprintln!(
-            "[measure] control run {i}: dev-ready in {} ms",
-            outcome.elapsed_ms
-        );
-        samples.push(outcome.elapsed_ms);
-    }
-    let max = samples.iter().max().copied().unwrap_or(0);
-    let mean = samples.iter().sum::<u128>() / samples.len() as u128;
-    eprintln!("[measure] control dev-ready samples: {samples:?} mean={mean}ms max={max}ms");
-}
-
 /// Falsifiability: temporarily reverting #3142's `bundler.rs` seed-filter
 /// change (`git show a87b8ea -- crates/zfb-build/src/bundler.rs | git apply
 /// -R`, see this file's header and the fixture README) makes

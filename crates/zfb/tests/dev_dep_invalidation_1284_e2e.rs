@@ -429,7 +429,7 @@ async fn boot_and_handshake(session: &mut DevSession) -> Option<(String, reqwest
                 read_log(&session.stdout_path),
                 read_log(&session.stderr_path)
             );
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("dev_dep_invalidation_1284_e2e", &combined) {
                 eprintln!(
                     "[dep_inval_e2e] `zfb dev` exited with a known-skip indicator \
                      (V8/esbuild unavailable); skipping test.\n{}",
@@ -532,7 +532,7 @@ async fn boot_and_handshake(session: &mut DevSession) -> Option<(String, reqwest
 /// selection), no tick fires / the bundle is not refreshed and the route keeps
 /// serving the old marker until timeout.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — Level-4 e2e; spawns a full `zfb dev` server + esbuild + embedded V8 (wind selected in each fixture); too slow / port-bound for the T1 gate"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
 async fn e2e_src_component_edit_rerenders_route() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -741,7 +741,7 @@ export default function HomePage({ posts }: Props) {
 /// symlinked dep edit is observed by nobody and `/assets/styles.css` stays
 /// stale until timeout.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — Level-4 e2e; spawns a full `zfb dev` server + esbuild + embedded V8 (wind selected in each fixture); too slow / port-bound for the T1 gate"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
 async fn e2e_transitive_css_import_refreshes_stylesheet() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -934,7 +934,7 @@ async fn e2e_transitive_css_import_refreshes_stylesheet() {
 /// `node_modules` symlink, and each edit is written once; the served CSS marker
 /// condition is the authoritative watcher/rebuild signal.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — Level-4 e2e; spawns a full `zfb dev` server + esbuild + embedded V8 (wind selected in the fixture); too slow / port-bound for the T1 gate"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
 async fn e2e_package_css_export_remap_refreshes_stylesheet() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1080,7 +1080,7 @@ async fn e2e_package_css_export_remap_refreshes_stylesheet() {
 /// roots, the class never enters the content scan and the stylesheet never
 /// gains the rule.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — Level-4 e2e; spawns a full `zfb dev` server + esbuild + embedded V8 (wind selected in each fixture); too slow / port-bound for the T1 gate"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
 async fn e2e_new_utility_class_in_component_is_emitted() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;

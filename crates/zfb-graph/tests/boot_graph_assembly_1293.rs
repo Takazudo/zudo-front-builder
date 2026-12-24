@@ -106,36 +106,6 @@ fn module_edges_survive_persisted_graph_load() {
     );
 }
 
-/// Regression: the old `*g = persisted` path. Demonstrates what broke before
-/// the fix: Module edges are lost when the whole graph is replaced.
-/// This test ASSERTS THE BUG to lock the regression boundary so a revert is
-/// immediately visible.
-#[test]
-fn replace_not_merge_loses_module_edges_regression_anchor() {
-    let mut live = DependencyGraph::new();
-    live.upsert(PageDeps::new(
-        pid("/proj/pages/index.tsx"),
-        vec![(p("/proj/components/Header.tsx"), DepKind::Module)],
-    ));
-
-    let mut persisted = DependencyGraph::new();
-    persisted.upsert(PageDeps::new(
-        pid("/proj/pages/index.tsx"),
-        vec![(p("/proj/content/post.md"), DepKind::Content)],
-    ));
-
-    // Simulate the OLD bug: wholesale replace drops Module edges.
-    live = persisted;
-
-    let dirty = live.dirty_pages(&p("/proj/components/Header.tsx"));
-    assert_eq!(
-        dirty,
-        DirtySet::Specific(Default::default()),
-        "BUG ANCHOR: wholesale replace loses Module edges — if this assertion \
-         fails the regression has been introduced again"
-    );
-}
-
 /// Globals from the persisted graph are merged into live.
 #[test]
 fn globals_are_merged_from_persisted() {

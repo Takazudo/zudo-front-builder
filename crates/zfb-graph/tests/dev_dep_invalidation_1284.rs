@@ -20,23 +20,15 @@
 //!   Same graph gap: no `DepKind::Style` edge for a transitively-imported CSS
 //!   path, so `dirty_pages(css)` is empty.
 //!
-//! The CURRENT (buggy) behaviour queries returned empty; the fixed-behaviour
-//! tests originally asserted non-empty behind `#[ignore]` pending #1284's fix
-//! waves (#1287/#1288). Both landed and are now CLOSED, so none of the tests
-//! in this file carry `#[ignore]` any more — all five pass unconditionally
-//! (confirmed during the #1337 audit). See `research/1284-dev-dep-invalidation.md`.
-//!
-//! NOTE TO FIX AUTHORS (#1287/#1288, both closed): the `current_bug_*` tests assert TODAY's
-//! broken behaviour and are intentionally NOT ignored (they lock the regression
-//! boundary). Once your fix lands they WILL fail — that is expected. **Replace
-//! (do not just delete) each `current_bug_*` test with its fixed-behaviour
-//! sibling** (un-ignore the matching fixed test), so coverage moves forward
-//! rather than vanishing. A failing `current_bug_*` after your fix is a signal
-//! to migrate it, not a regression.
+//! The fixes (#1287/#1288) landed, so the tests below assert the fixed
+//! behaviour on a graph that carries the edges the fixes record. The former
+//! `current_bug_*` tests asserted the pre-fix empty set on an edge-less graph,
+//! which no product change can fail, and were removed (#5256). See
+//! `research/1284-dev-dep-invalidation.md`.
 
 use std::path::PathBuf;
 
-use zfb_graph::{DependencyGraph, DirtySet, PageDeps, PageId};
+use zfb_graph::{DependencyGraph, PageDeps, PageId};
 
 fn p(s: &str) -> PathBuf {
     PathBuf::from(s)
@@ -46,33 +38,9 @@ fn pid(s: &str) -> PageId {
     PageId::new(p(s))
 }
 
-/// Mirror the DEV graph seed exactly: page nodes with NO dep edges
-/// (`dev.rs` boot seed `PageDeps::new(page_id, vec![])`).
-fn dev_seeded_graph() -> DependencyGraph {
-    let mut g = DependencyGraph::new();
-    g.upsert(PageDeps::new(pid("/proj/pages/index.tsx"), vec![]));
-    g.upsert(PageDeps::new(pid("/proj/pages/about.tsx"), vec![]));
-    g
-}
-
-/// SYMPTOM A — current bug: a component edit maps to NO consuming page,
-/// because the dev graph has no Module edges. This test documents the
-/// present (broken) state and MUST pass today so the regression boundary is
-/// explicit. It is intentionally NOT ignored.
-#[test]
-fn current_bug_component_edit_maps_to_no_page() {
-    let g = dev_seeded_graph();
-    let dirty = g.dirty_pages(&p("/proj/components/Header.tsx"));
-    assert_eq!(
-        dirty,
-        DirtySet::Specific(Default::default()),
-        "dev graph has no Module edges, so a component maps to the empty set today"
-    );
-}
-
 /// SYMPTOM A (fixed behaviour) — after #1287 populates per-route module-dep
 /// edges, editing a directly-imported component dirties exactly its consumer
-/// route. Ignored until the fix lands.
+/// route.
 #[test]
 fn component_edit_dirties_consuming_route() {
     // The fix populates Module edges; model the post-fix graph.
@@ -93,7 +61,7 @@ fn component_edit_dirties_consuming_route() {
 
 /// SYMPTOM A (transitive) — a component imported only via another component
 /// must still dirty the route. The metafile `inputs` map is transitive, so
-/// the fix records the leaf→route edge directly. Ignored until the fix lands.
+/// the fix records the leaf→route edge directly.
 #[test]
 fn transitively_imported_component_dirties_route() {
     // pages/index -> components/Header -> components/Logo
@@ -113,20 +81,6 @@ fn transitively_imported_component_dirties_route() {
         dirty.as_pages().unwrap(),
         vec![pid("/proj/pages/index.tsx")],
         "a transitively-imported component must dirty its ultimate consumer route"
-    );
-}
-
-/// SYMPTOM B — current bug: a transitively-imported CSS file maps to NO page
-/// because the dev graph has no Style edges. Present (broken) state; not
-/// ignored.
-#[test]
-fn current_bug_transitive_css_maps_to_no_page() {
-    let g = dev_seeded_graph();
-    let dirty = g.dirty_pages(&p("/proj/styles/theme.css"));
-    assert_eq!(
-        dirty,
-        DirtySet::Specific(Default::default()),
-        "dev graph has no Style edges for transitively-imported CSS today"
     );
 }
 

@@ -206,7 +206,7 @@ fn named_client_router_import_in_ssr_layout_ships_runtime_with_zero_islands() {
     // without the direct-v8 feature) — same skip pattern as
     // content_snapshot_no_deferred.rs.
     if !output.status.success()
-        && (combined.contains("direct-v8 = off") || combined.contains("no esbuild"))
+        && zfb_test_utils::skip_if_v8_off("client_router_autoinclude_build", &combined)
     {
         eprintln!(
             "[client_router_autoinclude_build] zfb build exited non-zero with a \

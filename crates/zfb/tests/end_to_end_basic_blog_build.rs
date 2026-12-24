@@ -47,8 +47,8 @@
 //!
 //! ## Skip behaviour
 //!
-//! Guards against missing embedded V8 or esbuild using the same known-skip
-//! indicators as sibling build-command tests: `"direct-v8 = off"` and `"no esbuild"`.
+//! A zfb built without the embedded V8 host (`"direct-v8 = off"`) skips
+//! through `zfb_test_utils::skip_if_v8_off`: locally only, it fails in CI.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -131,7 +131,7 @@ fn template_dir() -> PathBuf {
 /// esbuild binary), matching the skip pattern used
 /// across the sibling build-command tests.
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("end_to_end_basic_blog_build", &combined)
 }
 
 /// Recursive directory copy (files only; creates target subdirs as needed).

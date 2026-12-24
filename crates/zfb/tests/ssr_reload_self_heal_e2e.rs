@@ -258,7 +258,7 @@ async fn wait_for_binding_port(session: &mut DevSession) -> Option<u16> {
     loop {
         if let Some(status) = session.guard.try_exit_status() {
             let combined = session.combined();
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("ssr_reload_self_heal_e2e", &combined) {
                 eprintln!(
                     "[ssr_reload_self_heal] `zfb dev` exited with a known-skip indicator \
                      (V8/esbuild unavailable); skipping test.\n{}",
@@ -395,10 +395,7 @@ async fn poll_until_contains(
 /// publish tells an already-open tab to reload, at the same moment the SSR
 /// route becomes servable.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: cargo test -p zfb --test ssr_reload_self_heal_e2e \
-            -- --ignored --exact ssr_only_healthy_deferred_publish_reloads_open_tab \
-            (spawns a real zfb dev). GREEN as of issue #2002 — see epic #1999 / \
-            issue #1826."]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
 async fn ssr_only_healthy_deferred_publish_reloads_open_tab() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -519,10 +516,7 @@ async fn ssr_only_healthy_deferred_publish_reloads_open_tab() {
 /// `ssr_routes_published` bit through the same seam the healthy path uses,
 /// so the two heal identically rather than one healing better.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: cargo test -p zfb --test ssr_reload_self_heal_e2e \
-            -- --ignored --exact ssr_only_cold_bootstrap_recovery_reloads_open_tab \
-            (spawns a real zfb dev). GREEN as of issue #2002 — see epic #1999 / \
-            issue #1826 / issue #1809."]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb dev` (embedded V8, native Rolldown) and polls it over HTTP; stays weekly until #5224 is on main (#5256)"]
 async fn ssr_only_cold_bootstrap_recovery_reloads_open_tab() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
