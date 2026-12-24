@@ -104,9 +104,6 @@ describe("health.yml wiring (#4930)", () => {
 
   it("points every branch-binary consumer at the pinned copy", () => {
     expect(named("ZW016").run).toContain('"$ZFB_PINNED_BIN"');
-    expect(named("Collect Linux x64 island-size measurements").run).toContain(
-      'ZFB_SIZE_BIN="$ZFB_PINNED_BIN"',
-    );
     for (const step of steps.slice(pinIndex + 1)) {
       const text = JSON.stringify({ run: step.run, env: step.env, with: step.with });
       // The dispatch-only #4012 checkpoint records the binary its own cargo

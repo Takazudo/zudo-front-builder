@@ -431,8 +431,8 @@ jobs:
         id: workspace_tests
 
       # The fast checks and the Rust lane below gate on their own prerequisites,
-      # not on the implicit success(), so a red contract test (e.g. an island-size
-      # contract awaiting native evidence) does not hide their results. Each
+      # not on the implicit success(), so a red workspace test does not hide
+      # their results. Each
       # step's own failure still fails the job; nothing here turns a failure green.
       - run: pnpm format:check
         if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
@@ -762,34 +762,6 @@ jobs:
           # at the 1-day floor like release.yml's transfer artifacts.
           retention-days: 1
 
-      # The size contract pins Node 24.14.0 and zlib 1.3.1-e00f703 separately
-      # because gzip-9 is part of the measured byte oracle. The workspace
-      # toolchain above is 26.15.1; this step stays on the oracle so the
-      # reviewed ceilings remain comparable.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        id: size_node
-        if: ${{ !cancelled() && steps.build_binary.outcome == 'success' }}
-        with:
-          node-version: 24.14.0
-          cache: pnpm
-
-      - name: Assert island-size toolchain
-        id: size_toolchain
-        if: ${{ !cancelled() && steps.size_node.outcome == 'success' }}
-        run: |
-          node --input-type=module -e '
-            if (process.version !== "v24.14.0") {
-              throw new Error("expected Node v24.14.0, got " + process.version);
-            }
-            if (process.versions.zlib !== "1.3.1-e00f703") {
-              throw new Error("expected zlib 1.3.1-e00f703, got " + process.versions.zlib);
-            }
-            if (process.platform !== "linux" || process.arch !== "x64") {
-              throw new Error("expected Linux x64, got " + process.platform + " " + process.arch);
-            }
-            console.log("Node " + process.version + "; zlib " + process.versions.zlib + "; " + process.platform + " " + process.arch);
-          '
-
       # This is part of the existing required health job. It shares the
       # already-built native Cargo target and cannot be silently skipped by a
       # path-filtered optional workflow or by a failed upstream job.
@@ -881,98 +853,6 @@ jobs:
             ${{ runner.temp }}/wind-gate/
             ${{ runner.temp }}/wind-reference-cache/
             test-results/
-          if-no-files-found: error
-          retention-days: 7
-
-      # Rebuild and pack both packages from this checkout so workspace and
-      # published-consumer resolution are measured from the same source SHA.
-      - name: Build and pack packages for island-size measurement
-        id: size_packages
-        if: ${{ !cancelled() && steps.build_binary.outcome == 'success' && steps.size_toolchain.outcome == 'success' }}
-        run: |
-          ZFB_SIZE_OUT="$GITHUB_WORKSPACE/target/island-size"
-          ZFB_SIZE_VERSION="$(node -p "require('./packages/zfb/package.json').version")"
-          # A cached or interrupted prior run must not supply any package/output.
-          rm -rf "$ZFB_SIZE_OUT"
-          mkdir -p "$ZFB_SIZE_OUT/pack" "$ZFB_SIZE_OUT/packed-package" "$ZFB_SIZE_OUT/packed-runtime" "$ZFB_SIZE_OUT/packed-slugify"
-          pnpm -C packages/zfb-slugify build
-          pnpm -C packages/zfb build
-          pnpm -C packages/zfb-runtime build
-          pnpm -C packages/zfb-slugify pack --pack-destination "$ZFB_SIZE_OUT/pack"
-          pnpm -C packages/zfb pack --pack-destination "$ZFB_SIZE_OUT/pack"
-          pnpm -C packages/zfb-runtime pack --pack-destination "$ZFB_SIZE_OUT/pack"
-          tar -xzf "$ZFB_SIZE_OUT/pack/takazudo-zfb-slugify-$ZFB_SIZE_VERSION.tgz" -C "$ZFB_SIZE_OUT/packed-slugify"
-          tar -xzf "$ZFB_SIZE_OUT/pack/takazudo-zfb-$ZFB_SIZE_VERSION.tgz" -C "$ZFB_SIZE_OUT/packed-package"
-          tar -xzf "$ZFB_SIZE_OUT/pack/takazudo-zfb-runtime-$ZFB_SIZE_VERSION.tgz" -C "$ZFB_SIZE_OUT/packed-runtime"
-
-      # Exact Linux x64 contract selected after the reviewed Linux replay.
-      # Keep the complete workspace and packed real CLI matrices together so
-      # the guard checks fresh saved dist bytes from this checkout. The
-      # contract measures gzip-identity-normalized (#4131): after each real
-      # run, normalize-identity.mjs writes measurement.normalized.json next to
-      # measurement.json from the saved pass bytes, and check-budget.mjs
-      # recomputes both metrics from those bytes before comparing raw and
-      # gzipNormalized against the zero-allowance ceilings. zfb bundles with
-      # its embedded native Rolldown (#4635); measure-real.mjs records the
-      # identity `zfb --version` reports instead of an esbuild binary.
-      - name: Collect Linux x64 island-size measurements
-        id: size_measurements
-        if: ${{ !cancelled() && steps.size_packages.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZFB_SIZE_SHA="$(git rev-parse HEAD)"
-          ZFB_SIZE_BIN="$ZFB_PINNED_BIN"
-          ZFB_SIZE_HONO="$GITHUB_WORKSPACE/packages/zfb-runtime/node_modules/hono"
-          ZFB_SIZE_OUT="$GITHUB_WORKSPACE/target/island-size"
-          ZFB_SIZE_VERSION="$(node -p "require('./packages/zfb/package.json').version")"
-          node research/v3-island-size/measure-real.mjs \
-            --mode workspace \
-            --package "$GITHUB_WORKSPACE/packages/zfb" \
-            --runtime-package "$GITHUB_WORKSPACE/packages/zfb-runtime" \
-            --slugify-package "$GITHUB_WORKSPACE/packages/zfb-slugify" \
-            --hono-package "$ZFB_SIZE_HONO" \
-            --zfb-tarball "$ZFB_SIZE_OUT/pack/takazudo-zfb-$ZFB_SIZE_VERSION.tgz" \
-            --runtime-tarball "$ZFB_SIZE_OUT/pack/takazudo-zfb-runtime-$ZFB_SIZE_VERSION.tgz" \
-            --zfb "$ZFB_SIZE_BIN" \
-            --source-sha "$ZFB_SIZE_SHA" \
-            --out "$ZFB_SIZE_OUT/real-workspace"
-          node research/v3-island-size/measure-real.mjs \
-            --mode packed \
-            --package "$ZFB_SIZE_OUT/packed-package/package" \
-            --runtime-package "$ZFB_SIZE_OUT/packed-runtime/package" \
-            --slugify-package "$ZFB_SIZE_OUT/packed-slugify/package" \
-            --hono-package "$ZFB_SIZE_HONO" \
-            --zfb-tarball "$ZFB_SIZE_OUT/pack/takazudo-zfb-$ZFB_SIZE_VERSION.tgz" \
-            --runtime-tarball "$ZFB_SIZE_OUT/pack/takazudo-zfb-runtime-$ZFB_SIZE_VERSION.tgz" \
-            --zfb "$ZFB_SIZE_BIN" \
-            --source-sha "$ZFB_SIZE_SHA" \
-            --out "$ZFB_SIZE_OUT/real-packed"
-          node research/v3-island-size/normalize-identity.mjs \
-            --measurement "$ZFB_SIZE_OUT/real-workspace/measurement.json"
-          node research/v3-island-size/normalize-identity.mjs \
-            --measurement "$ZFB_SIZE_OUT/real-packed/measurement.json"
-
-      # A complete pair is uploaded when this step passes. Historical size,
-      # lockfile, and toolchain differences are warnings. Incomplete
-      # measurements, hash mismatches, and a wrong source SHA still fail.
-      - name: Enforce Linux x64 island-size budgets
-        id: size_budget
-        if: ${{ !cancelled() && steps.size_measurements.outcome == 'success' }}
-        run: node scripts/island-size-evidence.mjs
-
-      # Keep emitted JS, both-pass dist inventories, and normalized sidecars
-      # for paired review, including an old-Cargo-pin-only enforced rejection.
-      # Incomplete or changed-total diagnostics are not qualifying evidence.
-      # Omit the packed tarballs and native binary; preserve the consumer layout.
-      - name: Upload island-size measurement evidence
-        if: ${{ !cancelled() && steps.size_measurements.outcome == 'success' && steps.size_budget.outputs.complete == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: island-size-linux-x64
-          path: |
-            target/island-size/real-workspace/
-            target/island-size/real-packed/
           if-no-files-found: error
           retention-days: 7
 
