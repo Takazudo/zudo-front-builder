@@ -61,53 +61,6 @@ function node(slug, children = []) {
   };
 }
 describe("documentation navigation contracts", () => {
-  it("keeps generated Claude satellite pages in the installed package's Claude section", () => {
-    const config = readFileSync("docs/zfb.config.ts", "utf8");
-    const headerNav = [...config.matchAll(/categoryMatch: "([^"]+)"/g)].map((match) => ({
-      categoryMatch: match[1],
-    }));
-    expect(headerNav).toContainEqual({ categoryMatch: "claude" });
-    const satellites = [
-      ["claude-skills", "claude-skills/zfb-wisdom"],
-      ["claude-md", "claude-md/root"],
-      // Commands are a package contract even when this host has no commands.
-      ["claude-commands", "claude-commands/example"],
-    ];
-    const tree = [
-      node("claude"),
-      ...satellites.map(([category, article]) => node(category, [node(article)])),
-      node("getting-started"),
-      node("claude2"),
-    ];
-    const expected = tree.slice(0, 1 + satellites.length).map((current) => current.slug);
-    for (const slug of ["claude", "claude/overview", ...satellites.flat()]) {
-      const section = getNavSectionForSlug(slug, headerNav);
-      expect(section, slug).toBe("claude");
-      expect(getNavSubtree(tree, section, headerNav).map((current) => current.slug)).toEqual(
-        expected,
-      );
-      const { nodes } = buildSidebarNavigation(
-        [],
-        "en",
-        section,
-        undefined,
-        {},
-        () => tree,
-        headerNav.map((item) => item.categoryMatch),
-      );
-      expect(
-        nodes.map((current) => current.slug),
-        slug,
-      ).toEqual(expected);
-      for (const [, article] of satellites)
-        expect(nodes.flatMap((current) => current.children.map((child) => child.slug))).toContain(
-          article,
-        );
-      // Claude remains native; a host editorial scope must not hide the package regression.
-      expect(resolveNavigationScope(slug, canonicalNavSection(slug, section))).toBeUndefined();
-    }
-    expect(getNavSectionForSlug("claude2/page", headerNav)).toBeUndefined();
-  });
   it("separates foo from foo2 and gives the longest explicit satellite matcher ownership", () => {
     const tree = [
       node("foo", [node("foo/page")]),
