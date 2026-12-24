@@ -6,9 +6,64 @@
 
 use minify_html::{minify, Cfg};
 
-use super::mermaid_preserve;
+use super::{html_attr_shield, mermaid_preserve};
 
+/// The result of [`minify_rendered_html`]: the bytes to write, and why the
+/// page was left unminified when it was.
+pub(crate) struct MinifiedHtml {
+    pub(crate) bytes: Vec<u8>,
+    pub(crate) fallback: Option<MinifyFallback>,
+}
+
+/// Why a page was written with its original bytes instead of minified ones.
+/// Each case is reported, so that nobody loses minification without noticing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum MinifyFallback {
+    /// Unresolvable markup in a page that carries mermaid content.
+    UnresolvedMermaidMarkup,
+    /// A mermaid body could not be put back after minifying.
+    MermaidRestore,
+    /// The page already contains the temporary attribute-name marker.
+    AttributeMarkerInPage,
+    /// An attribute could not be put back after minifying.
+    AttributeRestore,
+}
+
+impl std::fmt::Display for MinifyFallback {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::UnresolvedMermaidMarkup => {
+                "the page carries mermaid content and has markup the minifier guard cannot resolve"
+            }
+            Self::MermaidRestore => "a mermaid diagram body did not survive minification",
+            Self::AttributeMarkerInPage => {
+                "the page contains the text `data-zfbattrq7x3k`, which the minifier guard reserves"
+            }
+            Self::AttributeRestore => "an attribute did not survive minification",
+        })
+    }
+}
+
+pub(crate) fn minify_rendered_html(html: &[u8]) -> MinifiedHtml {
+    let result = minify_with_guards(html);
+    match result {
+        Ok(bytes) => MinifiedHtml {
+            bytes,
+            fallback: None,
+        },
+        Err(fallback) => MinifiedHtml {
+            bytes: html.to_vec(),
+            fallback: Some(fallback),
+        },
+    }
+}
+
+#[cfg(test)]
 pub(crate) fn minify_rendered_html_bytes(html: &[u8]) -> Vec<u8> {
+    minify_rendered_html(html).bytes
+}
+
+fn minify_with_guards(html: &[u8]) -> Result<Vec<u8>, MinifyFallback> {
     let preservation = mermaid_preserve::extract(html);
     if preservation.is_malformed() {
         // The scanner abandoned extraction wholesale because it met an
@@ -16,30 +71,22 @@ pub(crate) fn minify_rendered_html_bytes(html: &[u8]) -> Vec<u8> {
         // per the helper's own "Malformed HTML" policy, an unresolved mermaid
         // body may still be sitting in `html` unextracted. Minifying it
         // directly could collapse that body's whitespace, so the whole
-        // document passes through untouched instead.
-        //
-        // Warn rather than bail silently: this drops minification for a whole
-        // page, and the only other symptom is a larger file. It is not
-        // reachable at all for a page with no `data-mermaid` element, so it
-        // cannot become routine noise.
-        tracing::warn!(
-            bytes = html.len(),
-            "html minify: skipped — unresolvable markup in a page carrying mermaid content"
-        );
-        return html.to_vec();
+        // document passes through untouched instead. It is not reachable at
+        // all for a page with no `data-mermaid` element.
+        return Err(MinifyFallback::UnresolvedMermaidMarkup);
     }
     if preservation.is_empty() {
         // No mermaid body is at risk — safe to minify normally.
         return minify_keeping_escaped_ampersands(html);
     }
 
-    let minified = minify_keeping_escaped_ampersands(preservation.html());
+    let minified = minify_keeping_escaped_ampersands(preservation.html())?;
     // A placeholder that fails to round-trip means minification mangled it in
     // a way `restore` cannot resolve safely — the module's own docs call the
     // original bytes the only safe fallback in that case.
     preservation
         .restore(&minified)
-        .unwrap_or_else(|_| html.to_vec())
+        .map_err(|_| MinifyFallback::MermaidRestore)
 }
 
 /// Stand-in for `&amp;` while minify-html runs. ASCII letters and digits
@@ -59,8 +106,9 @@ const INLINE_ELEMENTS: &[&[u8]] = &[
     b"var",
 ];
 
-/// Runs the conservative minifier without letting it unescape `&amp;` or
-/// drop the whitespace between two inline elements.
+/// Runs the conservative minifier without letting it unescape `&amp;`,
+/// drop the whitespace between two inline elements, or remove or change an
+/// authored attribute.
 ///
 /// minify-html decodes every character reference and re-encodes an `&`
 /// only where the WHATWG parser would read it as the start of a reference,
@@ -74,9 +122,14 @@ const INLINE_ELEMENTS: &[&[u8]] = &[
 /// that whitespace is a rendered space, so `<nav><a>Home</a> <a>Blog</a>`
 /// would read "HomeBlog" (#5120). Each such run is replaced by an indexed
 /// placeholder word before minifying and restored verbatim afterwards.
-fn minify_keeping_escaped_ampersands(html: &[u8]) -> Vec<u8> {
+///
+/// minify-html removes attributes it considers redundant, such as an empty
+/// `sandbox` (#5194); [`html_attr_shield`] carries every attribute across.
+fn minify_keeping_escaped_ampersands(html: &[u8]) -> Result<Vec<u8>, MinifyFallback> {
     const AMP: &[u8] = b"&amp;";
     let (shielded, whitespace) = shield_inline_whitespace(html);
+    let (shielded, attributes) =
+        html_attr_shield::shield(&shielded).ok_or(MinifyFallback::AttributeMarkerInPage)?;
     let shield_amp = contains(&shielded, AMP) && !contains(&shielded, AMP_PLACEHOLDER);
     let input = if shield_amp {
         replace_all(&shielded, AMP, AMP_PLACEHOLDER)
@@ -87,7 +140,10 @@ fn minify_keeping_escaped_ampersands(html: &[u8]) -> Vec<u8> {
     if shield_amp {
         minified = replace_all(&minified, AMP_PLACEHOLDER, AMP);
     }
-    restore_inline_whitespace(&minified, &whitespace)
+    let minified = attributes
+        .restore(&minified)
+        .map_err(|_| MinifyFallback::AttributeRestore)?;
+    Ok(restore_inline_whitespace(&minified, &whitespace))
 }
 
 /// Replace each whitespace-only run that sits between the end of an inline
@@ -573,6 +629,187 @@ mod tests {
         let baseline = String::from_utf8(minify(input.as_bytes(), &conservative_cfg())).unwrap();
 
         assert_eq!(output, baseline);
+    }
+
+    /// #5194: an attribute whose empty or keyword value has meaning must
+    /// survive minification. Every row of the issue's tables.
+    #[test]
+    fn html_minify_keeps_attributes_whose_empty_or_keyword_value_has_meaning() {
+        let lost: Vec<String> = [
+            (r#"<iframe sandbox="" src="/x"></iframe>"#, " sandbox"),
+            (r#"<iframe srcdoc="" src="/x"></iframe>"#, " srcdoc"),
+            (r#"<input type="checkbox" name="n" value="">"#, " value"),
+            (r#"<input type="radio" name="n" value="">"#, " value"),
+            (r#"<input type="submit" value="">"#, " value"),
+            (r#"<input form="" name="n">"#, " form"),
+            (r#"<input pattern="" name="n">"#, " pattern"),
+            (r#"<button formmethod="">x</button>"#, " formmethod"),
+            (r#"<p lang="">x</p>"#, " lang"),
+            (r#"<p title="">x</p>"#, " title"),
+            (r#"<progress value=""></progress>"#, " value"),
+            (r#"<button formtarget="">x</button>"#, " formtarget"),
+            (r#"<button type="submit">x</button>"#, " type=submit"),
+            (
+                r#"<button formenctype="application/x-www-form-urlencoded">x</button>"#,
+                "formenctype=application/x-www-form-urlencoded",
+            ),
+            (
+                r#"<iframe referrerpolicy="no-referrer-when-downgrade"></iframe>"#,
+                "referrerpolicy=no-referrer-when-downgrade",
+            ),
+            (
+                concat!("<", r#"img crossorigin="use-credentials" src="/a">"#),
+                "use-credentials",
+            ),
+            (r#"<div hidden="until-found">x</div>"#, "until-found"),
+            (r#"<input type="file" capture="user">"#, "capture=user"),
+            (
+                r#"<base target="_blank"><a target="_self" href="/x">x</a>"#,
+                "_self",
+            ),
+            (r#"<a download="" href="/f">x</a>"#, " download"),
+            (
+                concat!("<", r#"img crossorigin="" alt="" src="/a">"#),
+                " crossorigin",
+            ),
+            (
+                concat!("<", r#"img crossorigin="" alt="" src="/a">"#),
+                " alt",
+            ),
+            (r#"<div popover="" inert="" data-x="">x</div>"#, " popover"),
+            (r#"<div popover="" inert="" data-x="">x</div>"#, " inert"),
+            (r#"<div popover="" inert="" data-x="">x</div>"#, " data-x"),
+            (
+                concat!("<", r#"video controls="" src="/v"></"#, "video>"),
+                " controls",
+            ),
+            (r#"<option value="">x</option>"#, " value"),
+            (r#"<svg viewBox="0 0 1 1"></svg>"#, " viewBox="),
+        ]
+        .iter()
+        .filter_map(|(input, kept)| {
+            let output = minify_rendered_html_string(input);
+            (!output.contains(kept)).then(|| format!("{input} -> {output}"))
+        })
+        .collect();
+        assert!(lost.is_empty(), "lost:\n{}", lost.join("\n"));
+    }
+
+    /// Every element keeps its attributes (names, and values as the browser
+    /// decodes them) across minification. The minifier sorts attributes by
+    /// name, so each list is compared sorted.
+    #[test]
+    fn html_minify_keeps_every_attribute_list_of_the_minifier_fixtures() {
+        let fixtures = [
+            concat!(
+                "<!doctype html><html lang=\"en\"><head><title>T</title>",
+                "<meta charset=\"utf-8\"><link rel=\"stylesheet\" href=\"/a.css\" media=\"\">",
+                "<script type=\"module\" src=\"/m.js\" async=\"\"></script>",
+                "<script>const s = '<b c=d>';</script></head>",
+                "<body class=\"  a   b \" style=\"color: red ; \">",
+                "<form method=\"get\" action=\"\" enctype=\"application/x-www-form-urlencoded\">",
+                "<input type=\"text\" name=\"q\" value=\"\" autocomplete=\"on\">",
+                "<input type=\"checkbox\" checked=\"\" value=\"\">",
+                "<button type=\"submit\" formmethod=\"get\">Go</button>",
+                "<select name=\"s\"><option value=\"\" selected=\"selected\">x</option></select>",
+                "<textarea name=\"t\" wrap=\"soft\">a <b c=d></textarea></form>",
+                "<a href=\"/search?a=1&amp;b=2\" title=\"Tom &amp; Jerry\" target=\"_self\">x</a>",
+                "<iframe sandbox=\"\" srcdoc=\"\" loading=\"eager\" referrerpolicy=\"\"></iframe>",
+                "<svg viewBox=\"0 0 24 24\" fill=\"none\"><path d=\"M0 0h24\" stroke-width=\"2\"/></svg>",
+                "<div class=\"mermaid\" data-mermaid=\"\">graph TD;\n  A --&gt; B\n</div>",
+                "<!-- <p hidden=\"\"> -->",
+                "</body></html>"
+            ),
+            "<main>\n  <h1 id=\"x\"> Hello </h1>\n  <p dir=\"auto\" translate=\"yes\">  Welcome </p>\n</main>",
+        ];
+        for input in fixtures {
+            let output = minify_rendered_html_string(input);
+            assert_eq!(
+                attribute_lists(&output),
+                attribute_lists(input),
+                "attribute lists differ:\n{input}\n->\n{output}"
+            );
+        }
+    }
+
+    #[test]
+    fn html_minify_falls_back_to_the_original_bytes_when_the_marker_is_in_the_page() {
+        let input = "<p title=\"\"> data-zfbattrq7x3k </p>";
+        let result = minify_rendered_html(input.as_bytes());
+        assert_eq!(result.bytes, input.as_bytes());
+        assert_eq!(result.fallback, Some(MinifyFallback::AttributeMarkerInPage));
+        assert!(minify_rendered_html(b"<p title=\"\"> x </p>")
+            .fallback
+            .is_none());
+    }
+
+    /// `(element, [(name, decoded value)])` for every start tag outside raw
+    /// text and comments, using a minimal tokenizer that matches the HTML
+    /// rules for quoted, unquoted and missing values.
+    fn attribute_lists(html: &str) -> Vec<(String, Vec<(String, String)>)> {
+        let b = html.as_bytes();
+        let mut out = Vec::new();
+        let mut i = 0;
+        let decode = |v: &str| {
+            v.replace("&amp;", "&")
+                .replace("&quot;", "\"")
+                .replace("&gt;", ">")
+        };
+        while let Some(off) = html[i..].find('<') {
+            i += off;
+            if html[i..].starts_with("<!--") {
+                i += html[i..].find("-->").unwrap() + 3;
+                continue;
+            }
+            if !b.get(i + 1).is_some_and(u8::is_ascii_alphabetic) {
+                i += 1;
+                continue;
+            }
+            let mut p = i + 1;
+            while !matches!(b[p], b' ' | b'\n' | b'\t' | b'>' | b'/') {
+                p += 1;
+            }
+            let name = html[i + 1..p].to_ascii_lowercase();
+            let mut attrs = Vec::new();
+            loop {
+                while b[p].is_ascii_whitespace() || b[p] == b'/' {
+                    p += 1;
+                }
+                if b[p] == b'>' {
+                    p += 1;
+                    break;
+                }
+                let s = p;
+                while !matches!(b[p], b' ' | b'\n' | b'\t' | b'>' | b'/' | b'=') {
+                    p += 1;
+                }
+                let attr = html[s..p].to_string();
+                let mut value = String::new();
+                if b[p] == b'=' {
+                    p += 1;
+                    if b[p] == b'"' || b[p] == b'\'' {
+                        let q = b[p];
+                        let e = p + 1 + b[p + 1..].iter().position(|&c| c == q).unwrap();
+                        value = decode(&html[p + 1..e]);
+                        p = e + 1;
+                    } else {
+                        let s = p;
+                        while !b[p].is_ascii_whitespace() && b[p] != b'>' {
+                            p += 1;
+                        }
+                        value = decode(&html[s..p]);
+                    }
+                }
+                attrs.push((attr, value));
+            }
+            attrs.sort();
+            i = p;
+            if matches!(name.as_str(), "script" | "style" | "textarea" | "title") {
+                i += html[i..].find(&format!("</{name}")).unwrap();
+            }
+            out.push((name, attrs));
+        }
+        out
     }
 
     const AMP_PLACEHOLDER_STR: &str = match std::str::from_utf8(AMP_PLACEHOLDER) {
