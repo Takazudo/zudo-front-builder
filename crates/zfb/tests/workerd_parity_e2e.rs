@@ -98,7 +98,6 @@ use tokio::net::TcpListener;
 
 use zfb_test_utils::{require_node, zfb_binary, CrossBinaryE2eLock};
 
-use zfb_toolchain_pins::EXPECTED_WRANGLER_VERSION;
 const BOOT_DEADLINE: Duration = Duration::from_secs(90);
 const RESPONSE_DEADLINE: Duration = Duration::from_secs(60);
 const POLL_INTERVAL: Duration = Duration::from_millis(100);
@@ -278,15 +277,29 @@ fn locate_pinned_wrangler() -> Option<PathBuf> {
     })
 }
 
+/// The exact `wrangler` devDependency in the root `package.json` is the one pin.
+fn pinned_wrangler_version() -> String {
+    let path = workspace_root().join("package.json");
+    let manifest = std::fs::read_to_string(&path)
+        .unwrap_or_else(|error| panic!("read {}: {error}", path.display()));
+    let json: serde_json::Value = serde_json::from_str(&manifest)
+        .unwrap_or_else(|error| panic!("parse {}: {error}", path.display()));
+    json["devDependencies"]["wrangler"]
+        .as_str()
+        .expect("root package.json pins wrangler in devDependencies")
+        .to_owned()
+}
+
 fn assert_pinned_wrangler_version(wrangler: &Path) {
+    let expected = pinned_wrangler_version();
     let output = Command::new(wrangler)
         .arg("--version")
         .output()
         .unwrap_or_else(|error| panic!("run {} --version: {error}", wrangler.display()));
     let version = String::from_utf8_lossy(&output.stdout);
     assert!(
-        output.status.success() && version.trim() == EXPECTED_WRANGLER_VERSION,
-        "expected workspace-pinned wrangler {EXPECTED_WRANGLER_VERSION}, got status {} / stdout {:?} / stderr {:?}",
+        output.status.success() && version.trim() == expected,
+        "expected workspace-pinned wrangler {expected}, got status {} / stdout {:?} / stderr {:?}",
         output.status,
         version.trim(),
         String::from_utf8_lossy(&output.stderr).trim(),

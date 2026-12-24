@@ -122,20 +122,20 @@ zfb uses Workerd for Cloudflare adapter preview and Wrangler for internal parity
 
 The pin sources are:
 
-| Tool        | Version source                                                                                  | Checksum / lock source                                                                                                      | Package-side pin                                      |
-| ----------- | ----------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| wrangler    | `EXPECTED_WRANGLER_VERSION` in `crates/zfb-toolchain-pins/src/lib.rs`                           | `pnpm-lock.yaml`                                                                                                            | Exact `wrangler` devDependency in root `package.json` |
-| workerd     | `EXPECTED_WORKERD_VERSION` in `crates/zfb-toolchain-pins/src/lib.rs`                            | `pnpm-lock.yaml` transitive dependency from wrangler                                                                         | Transitive only                                       |
+| Tool     | Version source                                        | Lock source                                         |
+| -------- | ----------------------------------------------------- | --------------------------------------------------- |
+| wrangler | Exact `wrangler` devDependency in root `package.json` | `pnpm-lock.yaml`                                    |
+| workerd  | Transitive only, through wrangler                     | `pnpm-lock.yaml` transitive dependency from wrangler |
 
 Hono is a runtime package rather than a build tool: `packages/zfb-runtime/package.json` declares it, `pnpm-lock.yaml` resolves it, and `crates/zfb/build.rs` embeds its published tree for consumers without `node_modules`.
 
 ### Bumping wrangler / workerd
 
-1. Pick the new versions you want (typically a coordinated wrangler + workerd set; see the [wrangler changelog](https://github.com/cloudflare/workers-sdk/releases?q=wrangler) for matched sets).
-2. Edit the `wrangler` entry in `package.json` to the new exact version.
-3. Edit `EXPECTED_WRANGLER_VERSION` and `EXPECTED_WORKERD_VERSION` in `crates/zfb-toolchain-pins/src/lib.rs` to match.
-4. Run `pnpm install` to refresh `pnpm-lock.yaml`. Confirm the resolved `workerd` version in the lockfile matches the constant you just set.
-5. Commit `package.json`, `pnpm-lock.yaml`, and the constants change in one commit so the pin moves atomically.
+1. Pick the new wrangler version (see the [wrangler changelog](https://github.com/cloudflare/workers-sdk/releases?q=wrangler)); it brings its matching workerd.
+2. Edit the `wrangler` entry in the root `package.json` to the new exact version.
+3. Run `pnpm install` to refresh `pnpm-lock.yaml`, and commit both together.
+
+The wrangler parity tests read the pin from the root `package.json` and fail when the installed wrangler reports another version.
 
 The Wrangler pin applies to internal parity fixtures such as `crates/zfb/tests/workerd_parity_e2e.rs`. For adapter preview, configure `cloudflare.config.ts`, run `zfb build` and `pnpm exec zfb-adapter-cloudflare package --mode preview`, then run `zfb preview` to serve the packaged Build Output with Workerd. Cloudflare project deployment uses the pinned `cf` CLI.
 

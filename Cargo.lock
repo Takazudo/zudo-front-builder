@@ -6853,7 +6853,6 @@ dependencies = [
  "zfb-router",
  "zfb-server",
  "zfb-test-utils",
- "zfb-toolchain-pins",
  "zfb-types",
  "zfb-watcher",
 ]
@@ -7181,10 +7180,6 @@ dependencies = [
  "tempfile",
  "tokio",
 ]
-
-[[package]]
-name = "zfb-toolchain-pins"
-version = "0.0.0"
 
 [[package]]
 name = "zfb-types"
