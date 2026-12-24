@@ -124,10 +124,16 @@ pub async fn run(args: &BuildArgs) -> Result<()> {
         (Err(build), _) => Err(build),
         (Ok(_), Some(Err(report))) => Err(report),
         (Ok(pages_built), _) => {
+            let total = started.elapsed();
             output::success(format!(
                 "{pages_built} pages built in {:.2}s",
-                started.elapsed().as_secs_f64()
+                total.as_secs_f64()
             ));
+            if let Some(table) = super::build_timing::take_table() {
+                for line in table.render(total) {
+                    eprintln!("{line}");
+                }
+            }
             Ok(())
         }
     }
@@ -252,7 +258,8 @@ async fn run_inner(
     args: &BuildArgs,
     sink: &zfb_types::build_diagnostic_sink::BuildDiagnosticSink,
 ) -> Result<usize> {
-    let timing_enabled = build_timing_enabled();
+    super::build_timing::configure(build_timing_enabled(), args.timing);
+    let timing_enabled = super::build_timing::event_lines() || args.timing;
 
     let project_root =
         zfb_types::current_dir_long().context("failed to read current working directory")?;
@@ -428,10 +435,12 @@ async fn run_inner(
                 // preBuild: routes absent (undefined in JS) — spec AC for #262.
                 routes: None,
             };
+            let phase_started = build_phase_start("plugin-pre-build", timing_enabled);
             host.run_pre_build(&ctx)
                 .await
                 .map_err(zfb_build::annotate_with_plugin_error)
                 .context("preBuild lifecycle hook")?;
+            emit_build_phase_timing("plugin-pre-build", phase_started);
         }
 
         // #1193 — package-owned routes. Resolve the build pages root: with no
@@ -545,10 +554,18 @@ async fn run_inner(
                 // postBuild: routes present with all emitted URLs (#262).
                 routes: Some(route_manifest),
             };
+            let phase_started = build_phase_start("plugin-post-build", timing_enabled);
             host.run_post_build(&ctx)
                 .await
                 .map_err(zfb_build::annotate_with_plugin_error)
                 .context("postBuild lifecycle hook")?;
+            emit_build_phase_timing("plugin-post-build", phase_started);
+            if super::build_timing::table_enabled() {
+                match host.hook_timings().await {
+                    Ok(hooks) => super::build_timing::record_plugin_hooks(hooks),
+                    Err(err) => output::warn(format!("could not read plugin hook times: {err:#}")),
+                }
+            }
         }
         if let Some(stage) = stage {
             stage.publish()?;
@@ -929,8 +946,8 @@ mod warning_report_tests {
 
 /// Read `ZFB_BUILD_TIMING` once per build. Truthy values are `1` and `true`
 /// (case-insensitive); every other value is off. Each phase gates its
-/// `Instant::now()` and stderr formatting on this result, so the default path
-/// does not allocate timing state or change the command's output.
+/// `Instant::now()` on this or `--timing`, and its stderr event on this, so
+/// the default path does not allocate timing state or change the output.
 fn build_timing_enabled() -> bool {
     std::env::var("ZFB_BUILD_TIMING")
         .ok()
@@ -943,7 +960,11 @@ fn build_timing_enabled() -> bool {
 }
 
 fn build_phase_start(phase: &str, enabled: bool) -> Option<Instant> {
-    build_phase_start_with(phase, enabled, |line| eprintln!("{line}"))
+    build_phase_start_with(phase, enabled, |line| {
+        if super::build_timing::event_lines() {
+            eprintln!("{line}");
+        }
+    })
 }
 
 fn build_phase_start_with(
@@ -964,7 +985,14 @@ fn format_build_phase_start_line(phase: &str) -> String {
 }
 
 fn emit_build_phase_timing(phase: &str, started: Option<Instant>) {
-    emit_build_phase_timing_with(phase, started, |line| eprintln!("{line}"));
+    if let Some(started) = started {
+        super::build_timing::record_phase(phase, started, started.elapsed());
+    }
+    emit_build_phase_timing_with(phase, started, |line| {
+        if super::build_timing::event_lines() {
+            eprintln!("{line}");
+        }
+    });
 }
 
 fn emit_build_phase_timing_with(phase: &str, started: Option<Instant>, emit: impl FnOnce(String)) {

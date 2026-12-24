@@ -626,8 +626,6 @@ fn from_config_eval_error(err: &zfb_config_loader::ConfigEvalError) -> Diagnosti
     .with_note("while evaluating the project configuration")
 }
 
-/// `text` with the working directory's absolute prefix removed from every
-/// path in it, so a message names files the way the frame does.
 /// The first line of a plugin failure. A user error is only its message;
 /// a bug names the plugin and the hook (#5196).
 fn plugin_headline(err: &zfb_build::plugin_runner::PluginError) -> String {
@@ -740,6 +738,8 @@ pub fn plain_plugin_report(err: &anyhow::Error) -> Option<(String, Vec<String>)>
     Some((headline, plugin_notes(plugin)))
 }
 
+/// `text` with the working directory's absolute prefix removed from every
+/// path in it, so a message names files the way the frame does.
 fn relative_paths_in(text: &str) -> String {
     let mut out = text.to_string();
     let cwd = std::env::current_dir().ok();
@@ -1043,7 +1043,7 @@ mod tests {
         let err = zfb_build::plugin_runner::PluginError {
             file: Some(file.to_string_lossy().into_owned()),
             line: Some(2),
-            // Byte 6 is the closing quote after the three-byte `名`.
+            // Byte column 7 is the closing quote after the three-byte `名`.
             byte_column: Some(7),
             cause: Some("SyntaxError: bad".into()),
             ..plugin_error(true)

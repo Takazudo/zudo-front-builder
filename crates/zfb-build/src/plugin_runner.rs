@@ -347,6 +347,18 @@ pub struct PluginError {
     pub location: Option<PluginErrorLocation>,
 }
 
+/// Wall time one plugin spent in one hook, summed over its calls, as the
+/// host measured it (`zfb build --timing`, #5199). `hook` uses the names of
+/// plugin errors: `init` is loading the module, a virtual-module loader is
+/// `virtual module "<specifier>"`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PluginHookTiming {
+    pub plugin: String,
+    pub hook: String,
+    pub calls: u64,
+    pub ms: f64,
+}
+
 /// An absolute source position from a JS stack frame. `column` is the
 /// one-based column V8 reports (characters, not bytes).
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -968,6 +980,19 @@ impl PluginHost {
             .request_typed::<serde_json::Value>("postBuild", serde_json::json!({ "ctx": ctx }))
             .await?;
         Ok(())
+    }
+
+    /// The time each plugin has spent in each hook so far, in first-call
+    /// order (#5199).
+    pub async fn hook_timings(&self) -> Result<Vec<PluginHookTiming>> {
+        #[derive(Deserialize)]
+        struct Reply {
+            hooks: Vec<PluginHookTiming>,
+        }
+        let reply = self
+            .request_typed::<Reply>("hookTimings", serde_json::json!({}))
+            .await?;
+        Ok(reply.hooks)
     }
 
     /// Run every plugin's new `setup` hook (in declaration order) and

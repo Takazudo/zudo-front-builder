@@ -473,6 +473,11 @@ pub struct BuildArgs {
         conflicts_with = "emit_render_artifacts"
     )]
     no_emit_render_artifacts: bool,
+
+    /// After a successful build, print to stderr how long each build phase
+    /// took and how long each plugin spent in each of its hooks.
+    #[arg(long)]
+    pub timing: bool,
 }
 
 impl BuildArgs {

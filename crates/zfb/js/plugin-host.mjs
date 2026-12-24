@@ -81,6 +81,11 @@
 //           an actual `zfb dev` watch that triggers this is a later
 //           sub-issue; this host only implements the protocol.
 //
+//   { "id": <number>, "kind": "hookTimings" }
+//        -- replies with `{ hooks: [{ plugin, hook, calls, ms }] }`: the
+//           wall time spent inside each plugin's hooks so far, summed per
+//           plugin and hook, in first-call order (`zfb build --timing`, #5199).
+//
 //   { "id": <number>, "kind": "shutdown" }
 //
 // Each command receives one reply on stdout, also newline-delimited:
@@ -345,7 +350,44 @@ let lastPluginContext;
 function runAsPlugin(pluginName, hook, fn) {
   const store = { plugin: pluginName, hook };
   lastPluginContext = store;
-  return pluginContext.run(store, fn);
+  const started = performance.now();
+  let result;
+  try {
+    result = pluginContext.run(store, fn);
+  } catch (err) {
+    recordHookTime(pluginName, hook, started);
+    throw err;
+  }
+  if (result !== null && typeof result?.then === "function") {
+    return Promise.resolve(result).finally(() => recordHookTime(pluginName, hook, started));
+  }
+  recordHookTime(pluginName, hook, started);
+  return result;
+}
+
+// Wall time inside each plugin's hooks, keyed by plugin and hook, for the
+// `hookTimings` request. A hook that awaits includes the time it waited.
+const hookTimes = new Map();
+
+// The module is loaded under its config name; once it declares its own
+// name, its load time is listed under that name like its other hooks.
+function renameHookTimes(from, to) {
+  const entry = hookTimes.get(JSON.stringify([from, "init"]));
+  if (entry === undefined || from === to) return;
+  hookTimes.delete(JSON.stringify([from, "init"]));
+  entry.plugin = String(to);
+  hookTimes.set(JSON.stringify([to, "init"]), entry);
+}
+
+function recordHookTime(plugin, hook, started) {
+  const key = JSON.stringify([plugin, hook]);
+  let entry = hookTimes.get(key);
+  if (entry === undefined) {
+    entry = { plugin: String(plugin), hook, calls: 0, ms: 0 };
+    hookTimes.set(key, entry);
+  }
+  entry.calls += 1;
+  entry.ms += performance.now() - started;
 }
 
 // Backs the `Console` instance below: one `Writable` per stream side,
@@ -679,6 +721,7 @@ async function handleInit(id, msg) {
       return;
     }
     warnUnknownHooks(def.name ?? entry.name ?? entry.module, def);
+    if (def.name !== undefined) renameHookTimes(entry.name ?? entry.module, def.name);
     plugins.push({
       module: entry.module,
       // Prefer the plugin's self-declared name; fall back to the
@@ -1218,6 +1261,9 @@ rl.on("line", (line) => {
       break;
     case "virtualLoad":
       handleVirtualLoad(msg.id, msg);
+      break;
+    case "hookTimings":
+      sendOk(msg.id, { hooks: [...hookTimes.values()] });
       break;
     case "shutdown":
       sendOk(msg.id, { bye: true });

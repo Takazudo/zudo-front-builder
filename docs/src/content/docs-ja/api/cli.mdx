@@ -149,7 +149,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
           [--strict-content-bridge | --no-strict-content-bridge]
           [--strict-plain-css-imports | --no-strict-plain-css-imports]
           [--emit-render-artifacts | --no-emit-render-artifacts]
-          [--scratch-dir <path>] [--warnings-json <file>]
+          [--scratch-dir <path>] [--warnings-json <file>] [--timing]
           [--define <KEY=EXPR>]...
 ```
 
@@ -170,6 +170,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 | `--no-emit-render-artifacts` | boolean flag | config/default | このビルドではレンダーアーティファクトを出力しません。config や preset の `emitRenderArtifacts: true` より優先されます。 |
 | `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | このビルド専用の、zfb の生成物を置くディレクトリを指定します。出力ディレクトリは引き続き共有されます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
 | `--warnings-json` | path | なし | ビルド診断を schemaVersion 1 の JSON ファイルに書き込みます。失敗したビルドのレポートは部分的な場合があります。 |
+| `--timing` | boolean flag | オフ | ビルドが成功したあと、各フェーズにかかった時間と、各プラグインが各フックで使った時間を stderr に表示します。[ビルドの所要時間](#zfb-build-ビルドの所要時間)を参照してください。 |
 | `--define` | `KEY=EXPR`（複数指定可） | なし | このビルドに限ったバンドラーの define を追加し、`bundle.define` をキー単位で上書きします。[呼び出し単位の define](#呼び出し単位の-define) を参照してください。 |
 
 HTML ミニファイは、`minifyHtml: true` を設定するか `--minify-html` を渡さない限りデフォルトでオフです。zfb の Rust 側の後処理パイプライン内で実行され、Node.js のミニファイ subprocess は起動しません。初回バージョンは保守的で、レンダリングされた HTML ページだけを対象候補にし、ソースが `.html` の passthrough ページはそのまま残し、HTML 以外の出力はスキップします。
@@ -201,8 +202,35 @@ zfb build --strict-plain-css-imports
 zfb build --no-strict-plain-css-imports
 zfb build --emit-render-artifacts
 zfb build --no-emit-render-artifacts
+zfb build --timing
 zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.com"'
 ```
+
+### ビルドの所要時間
+
+`zfb build --timing` は、成功の行のあとに表を stderr に出します。各行はビルドのフェーズで、経過時間とビルド全体に占める割合を示します。`production-assets` の中の `css` のように、別のフェーズの中にあるフェーズは字下げされます。`other` は、どの最上位のフェーズにも含まれない時間です。2 つ目の表は、プラグインとフックごとに、フックが動いた回数と、その中で使った経過時間（await で待った時間を含む）を示します。`init` はプラグインのモジュールの読み込みで、仮想モジュールのローダーは、プラグインのエラーと同じく `virtual module "<specifier>"` と表示されます。
+
+```text
+✓ 1135 pages built in 346.44s
+build timing:
+  phase                                     time   share
+  config-load                             0.012s    0.0%
+  plugin-host-spawn                       0.061s    0.0%
+  plugin-setup                            0.420s    0.1%
+  plugin-pre-build                        3.215s    0.9%
+  ...
+  plugin-post-build                      12.804s    3.7%
+  other                                   0.390s    0.1%
+  total                                 346.440s  100.0%
+
+plugin hooks:
+  plugin        hook       calls       time
+  search-index  postBuild      1    12.790s
+```
+
+フラグがなければ何も表示されず、出力ディレクトリも変わりません。失敗したビルドは表を出しません。フェーズの名前は版によって変わることがあります。表はビルドの時間がどこにかかっているかを調べるためのもので、決まった形式として扱わないでください。以前からある環境変数 `ZFB_BUILD_TIMING=1` は、引き続き各フェーズの開始と終了ごとに `[zfb-build-timing]` の行を 1 つ出します。zfb 10.1.0 には `--timing` フラグも、プラグインごとの時間もありません。
+
+変更の前後でビルドを比べるには、zfb のリポジトリにある `scripts/bench-build.mjs` を使います。ビルドを何度か動かして中央値を示し、`-- --timing` を付けると各フェーズと各プラグインフックの中央値も示します。
 
 ### ビルド警告 JSON
 

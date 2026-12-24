@@ -149,7 +149,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
           [--strict-content-bridge | --no-strict-content-bridge]
           [--strict-plain-css-imports | --no-strict-plain-css-imports]
           [--emit-render-artifacts | --no-emit-render-artifacts]
-          [--scratch-dir <path>] [--warnings-json <file>]
+          [--scratch-dir <path>] [--warnings-json <file>] [--timing]
           [--define <KEY=EXPR>]...
 ```
 
@@ -170,6 +170,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 | `--no-emit-render-artifacts` | boolean flag | config/default | Do not write render artifacts for this build. Overrides `emitRenderArtifacts: true` from config or presets. |
 | `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | Give this build its own directory for zfb's generated artifacts. The output directory is still shared. See [Scratch dirs](#scratch-dirs). |
 | `--warnings-json` | path | none | Write build diagnostics to a schemaVersion 1 JSON file. Failed build reports may be partial. |
+| `--timing` | boolean flag | off | After a successful build, print to stderr how long each phase took and how long each plugin spent in each hook. See [Build timing](#zfb-build-build-timing). |
 | `--define` | `KEY=EXPR`, repeatable | none | Add a bundler define for this build, overriding `bundle.define` per key. See [Per-invocation defines](#per-invocation-defines). |
 
 HTML minification is off by default unless `minifyHtml: true` is set or `--minify-html` is passed. It runs inside zfb's Rust post-processing pipeline and does not spawn a Node.js minifier subprocess. The first version is conservative: rendered HTML pages are candidates, source `.html` passthrough pages remain verbatim, and non-HTML outputs are skipped.
@@ -201,8 +202,35 @@ zfb build --strict-plain-css-imports
 zfb build --no-strict-plain-css-imports
 zfb build --emit-render-artifacts
 zfb build --no-emit-render-artifacts
+zfb build --timing
 zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.com"'
 ```
+
+### Build timing
+
+`zfb build --timing` prints a table to stderr after the success line. Each row is a build phase with its wall time and its share of the whole build; a phase inside another, such as `css` inside `production-assets`, is indented, and `other` is the time no top-level phase covers. A second table lists, for each plugin and hook, how many times the hook ran and the wall time spent inside it, including time it spent awaiting. `init` is loading the plugin module, and a virtual-module loader is listed as `virtual module "<specifier>"`, the name plugin errors use.
+
+```text
+✓ 1135 pages built in 346.44s
+build timing:
+  phase                                     time   share
+  config-load                             0.012s    0.0%
+  plugin-host-spawn                       0.061s    0.0%
+  plugin-setup                            0.420s    0.1%
+  plugin-pre-build                        3.215s    0.9%
+  ...
+  plugin-post-build                      12.804s    3.7%
+  other                                   0.390s    0.1%
+  total                                 346.440s  100.0%
+
+plugin hooks:
+  plugin        hook       calls       time
+  search-index  postBuild      1    12.790s
+```
+
+Without the flag nothing is printed and the output directory is the same. A failed build prints no table. The phase names may change between versions; use the table to find where a build spends its time, not as a stable format. The older `ZFB_BUILD_TIMING=1` environment variable still prints one `[zfb-build-timing]` line as each phase starts and ends. zfb 10.1.0 has no `--timing` flag and no per-plugin times.
+
+To compare builds before and after a change, `scripts/bench-build.mjs` in the zfb repository runs a build several times and reports medians; `-- --timing` adds the median of every phase and plugin hook.
 
 ### Build warning JSON
 
