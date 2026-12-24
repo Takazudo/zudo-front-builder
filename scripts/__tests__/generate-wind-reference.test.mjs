@@ -645,6 +645,7 @@ describe("source-pinned compatibility pages", () => {
     const enCounts = statuses(en.get("index.mdx"), [
       "Works",
       "Needs a token",
+      "Values not checked",
       "Needs configuration",
       "Partly",
       "Works, differs",
@@ -656,12 +657,25 @@ describe("source-pinned compatibility pages", () => {
       statuses(ja.get("index.mdx"), [
         "使える",
         "トークンが必要",
+        "値は未確認",
         "設定が必要",
         "一部",
         "使える（相違あり）",
         "未対応",
       ]),
     ).toEqual(enCounts);
+    const rootOnly = inventory.rows.filter(
+      (row) => row.windMapping?.kind === "root-only-unverified",
+    );
+    expect(rootOnly.length).toBeGreaterThan(0);
+    const enLines = en.get("index.mdx").split("\n");
+    for (const row of rootOnly) {
+      const name = row.upstream.representation ?? row.upstream.name;
+      const line = enLines.find((candidate) => candidate.startsWith(`| \`${name}\` |`));
+      expect(line, name).toBeDefined();
+      expect(line).not.toContain(" | Works | ");
+      expect(line).not.toContain("Pattern domain requires case-specific source review");
+    }
   });
 
   it("rejects stale support pins and missing upstream rows", () => {

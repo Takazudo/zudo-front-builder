@@ -15,7 +15,7 @@ generated: true
 
 上流の登録: `1288`. Wind カタログ項目: `470`.
 
-状態の意味: **使える** はソースの確認で Wind の対応が見つかり、ほかに必要なものがないこと。**トークンが必要** は名前付きトークンを設定すれば使えること。**設定が必要** はバリアントやブレークポイントの有効化が必要なこと。**一部** は「必要な設定」の列にある範囲だけを Wind が受け付けること。**使える（相違あり）** は記載の相違つきで対応していること。**未対応** は Wind に対応がないこと。いずれもソースの確認によるもので、ブラウザーでのテストの結果ではありません。
+状態の意味: **使える** はソースの確認で Wind の対応が見つかり、ほかに必要なものがないこと。**トークンが必要** は Wind にこのクラスの基部があり、設定した名前付きトークンを受け付けること（任意の値やほかの値は確認していません）。**値は未確認** は Wind にこのクラスの基部はあるものの、どの値を受け付けるかは確認していないこと。**設定が必要** はバリアントやブレークポイントの有効化が必要なこと。**一部** は「必要な設定」の列にある範囲だけを Wind が受け付けること。**使える（相違あり）** は記載の相違つきで対応していること。**未対応** は Wind に対応がないこと。いずれもソースの確認によるもので、ブラウザーでのテストの結果ではありません。
 
 ## 検索例
 
@@ -89,77 +89,77 @@ generated: true
 | `-translate-y-full` | `-translate-y-full` ([translate](../utilities/translate.mdx)) | 使える | — | — |  |
 | `-translate-y-px` | `-translate-y-px` ([translate](../utilities/translate.mdx)) | 使える | — | — |  |
 | `-translate-z-px` | — | 未対応 | — | — |  |
-| `-backdrop-hue-rotate-<value>` | `-backdrop-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-bg-conic-<value>` | `-bg-conic-<value>` ([gradient](../utilities/gradient.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-bg-linear-<value>` | `-bg-linear-<value>` ([gradient](../utilities/gradient.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-bottom-<value>` | `-bottom-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-backdrop-hue-rotate-<value>` | `-backdrop-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-bg-conic-<value>` | `-bg-conic-<value>` ([gradient](../utilities/gradient.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-bg-linear-<value>` | `-bg-linear-<value>` ([gradient](../utilities/gradient.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-bottom-<value>` | `-bottom-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `-col-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-col-end-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-col-start-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-end-<value>` | `-end-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-hue-rotate-<value>` | `-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `-end-<value>` | `-end-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-hue-rotate-<value>` | `-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `-indent-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-inset-<value>` | `-inset-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-inset-be-<value>` | `-inset-be-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-inset-bs-<value>` | `-inset-bs-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-inset-e-<value>` | `-inset-e-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-inset-s-<value>` | `-inset-s-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-inset-x-<value>` | `-inset-x-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の inset-inline は論理軸、Wind の left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `-inset-y-<value>` | `-inset-y-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の inset-block は論理軸、Wind の top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `-left-<value>` | `-left-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-m-<value>` | `-m-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-mask-conic-<value>` | `-mask-conic-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-mask-linear-<value>` | `-mask-linear-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-mb-<value>` | `-mb-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-mbe-<value>` | `-mbe-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-mbs-<value>` | `-mbs-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-me-<value>` | `-me-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-ml-<value>` | `-ml-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-mr-<value>` | `-mr-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-ms-<value>` | `-ms-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-mt-<value>` | `-mt-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-mx-<value>` | `-mx-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の margin-inline は論理軸、Wind の margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `-my-<value>` | `-my-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の margin-block は論理軸、Wind の margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `-inset-<value>` | `-inset-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-inset-be-<value>` | `-inset-be-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-inset-bs-<value>` | `-inset-bs-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-inset-e-<value>` | `-inset-e-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-inset-s-<value>` | `-inset-s-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-inset-x-<value>` | `-inset-x-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の inset-inline は論理軸、Wind の left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `-inset-y-<value>` | `-inset-y-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の inset-block は論理軸、Wind の top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `-left-<value>` | `-left-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-m-<value>` | `-m-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-mask-conic-<value>` | `-mask-conic-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-mask-linear-<value>` | `-mask-linear-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-mb-<value>` | `-mb-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-mbe-<value>` | `-mbe-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-mbs-<value>` | `-mbs-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-me-<value>` | `-me-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-ml-<value>` | `-ml-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-mr-<value>` | `-mr-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-ms-<value>` | `-ms-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-mt-<value>` | `-mt-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-mx-<value>` | `-mx-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の margin-inline は論理軸、Wind の margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `-my-<value>` | `-my-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の margin-block は論理軸、Wind の margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
 | `-order-<value>` | `-order-N (N: 0..2147483647)` ([flex-item](../utilities/flex-item.mdx)) | 一部 | Wind は 負の ASCII 整数 0..2147483647 のみに対応します。対象外: 負のキーワード、任意値、カスタムプロパティ、名前付きトークン、整数以外の接尾辞。トークン設定でこのネイティブ範囲は拡大しません。 | Wind は 負の ASCII 整数 0..2147483647 のみに対応します。対象外: 負のキーワード、任意値、カスタムプロパティ、名前付きトークン、整数以外の接尾辞。ソースとカタログ上の対応だけではブラウザーの一致は証明されません。 | 残す形式の order は CSS に記述してください。; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
-| `-outline-offset-<value>` | `-outline-offset-<value>` ([outline-width](../utilities/outline-width.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-right-<value>` | `-right-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-rotate-<value>` | `-rotate-<value>` ([rotate](../utilities/rotate.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `-outline-offset-<value>` | `-outline-offset-<value>` ([outline-width](../utilities/outline-width.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-right-<value>` | `-right-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-rotate-<value>` | `-rotate-<value>` ([rotate](../utilities/rotate.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `-rotate-x-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-rotate-y-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-rotate-z-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-row-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-row-end-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-row-start-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-scale-<value>` | `-scale-<value>` ([scale](../utilities/scale.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-scale-x-<value>` | `-scale-x-<value>` ([scale](../utilities/scale.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-scale-y-<value>` | `-scale-y-<value>` ([scale](../utilities/scale.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-scale-z-<value>` | `-scale-z-<value>` ([scale](../utilities/scale.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-scroll-m-<value>` | `-scroll-m-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-scroll-mb-<value>` | `-scroll-mb-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-scale-<value>` | `-scale-<value>` ([scale](../utilities/scale.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-scale-x-<value>` | `-scale-x-<value>` ([scale](../utilities/scale.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-scale-y-<value>` | `-scale-y-<value>` ([scale](../utilities/scale.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-scale-z-<value>` | `-scale-z-<value>` ([scale](../utilities/scale.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `-scroll-m-<value>` | `-scroll-m-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-scroll-mb-<value>` | `-scroll-mb-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `-scroll-mbe-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-scroll-mbs-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-scroll-me-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-scroll-ml-<value>` | `-scroll-ml-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-scroll-mr-<value>` | `-scroll-mr-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-scroll-ml-<value>` | `-scroll-ml-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-scroll-mr-<value>` | `-scroll-mr-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `-scroll-ms-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-scroll-mt-<value>` | `-scroll-mt-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-scroll-mx-<value>` | `-scroll-mx-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の scroll-margin-inline は論理軸、Wind の scroll-margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `-scroll-my-<value>` | `-scroll-my-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の scroll-margin-block は論理軸、Wind の scroll-margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `-scroll-mt-<value>` | `-scroll-mt-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-scroll-mx-<value>` | `-scroll-mx-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の scroll-margin-inline は論理軸、Wind の scroll-margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `-scroll-my-<value>` | `-scroll-my-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の scroll-margin-block は論理軸、Wind の scroll-margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
 | `-skew-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-skew-x-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-skew-y-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-space-x-<value>` | `-space-x-<value>` ([child-space](../utilities/child-space.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-space-y-<value>` | `-space-y-<value>` ([child-space](../utilities/child-space.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-start-<value>` | `-start-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-top-<value>` | `-top-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-tracking-<value>` | `-tracking-<value>` ([tracking](../utilities/tracking.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の letterSpacings に設定します。既定のテーマはありません。 | — |  |
+| `-space-x-<value>` | `-space-x-<value>` ([child-space](../utilities/child-space.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-space-y-<value>` | `-space-y-<value>` ([child-space](../utilities/child-space.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-start-<value>` | `-start-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-top-<value>` | `-top-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-tracking-<value>` | `-tracking-<value>` ([tracking](../utilities/tracking.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の letterSpacings に設定します。既定のテーマはありません。 | — |  |
 | `-translate-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-translate-x-<value>` | `-translate-x-<value>` ([translate](../utilities/translate.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `-translate-y-<value>` | `-translate-y-<value>` ([translate](../utilities/translate.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-translate-x-<value>` | `-translate-x-<value>` ([translate](../utilities/translate.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `-translate-y-<value>` | `-translate-y-<value>` ([translate](../utilities/translate.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `-translate-z-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `-underline-offset-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `-z-<value>` | `-z-<value>` ([z-index](../utilities/z-index.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の zIndices に設定します。既定のテーマはありません。 | — |  |
-| `@container-<value>` | `@container \| @container/NAME \| @container-normal \| @container-size` ([container](../utilities/container.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `-z-<value>` | `-z-<value>` ([z-index](../utilities/z-index.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の zIndices に設定します。既定のテーマはありません。 | — |  |
+| `@container-<value>` | `@container \| @container/NAME \| @container-normal \| @container-size` ([container](../utilities/container.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `*` | — | 未対応 | — | — |  |
 | `**` | — | 未対応 | — | — |  |
 | `@<container-name>` | — | 未対応 | — | — |  |
@@ -183,12 +183,12 @@ generated: true
 | `antialiased` | `antialiased` ([text-style](../utilities/text-style.mdx)) | 使える | — | — |  |
 | `appearance-auto` | `appearance-auto` ([interaction](../utilities/interaction.mdx)) | 使える | — | — |  |
 | `appearance-none` | `appearance-none` ([interaction](../utilities/interaction.mdx)) | 使える | — | — |  |
-| `accent-<value>` | `accent-<value>` ([interaction](../utilities/interaction.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `accent-<value>` | `accent-<value>` ([interaction](../utilities/interaction.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
 | `align-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `animate-<value>` | `animate-<value>` ([animation](../utilities/animation.mdx)) | トークンが必要 | 上流のテーマキーは --animate です。zw-tokens の名前付きトークンは Wind の animations に設定します。既定のテーマはありません。 | — |  |
-| `aspect-<value>` | `aspect-<value>` ([aspect](../utilities/aspect.mdx)) | 使える | 上流のテーマキーは --aspect です。既定のトークンがあるとは限りません。 | — |  |
-| `auto-cols-<value>` | `auto-cols-<value>` ([grid](../utilities/grid.mdx)) | 使える | 上流のテーマキーは --grid-auto-columns, --spacing です。既定のトークンがあるとは限りません。 | — |  |
-| `auto-rows-<value>` | `auto-rows-<value>` ([grid](../utilities/grid.mdx)) | 使える | 上流のテーマキーは --grid-auto-rows, --spacing です。既定のトークンがあるとは限りません。 | — |  |
+| `aspect-<value>` | `aspect-<value>` ([aspect](../utilities/aspect.mdx)) | 値は未確認 | 上流のテーマキーは --aspect です。既定のトークンがあるとは限りません。 | — |  |
+| `auto-cols-<value>` | `auto-cols-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 上流のテーマキーは --grid-auto-columns, --spacing です。既定のトークンがあるとは限りません。 | — |  |
+| `auto-rows-<value>` | `auto-rows-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 上流のテーマキーは --grid-auto-rows, --spacing です。既定のトークンがあるとは限りません。 | — |  |
 | `active` | `active` | 使える | — | — |  |
 | `after` | `after` | 使える | — | — |  |
 | `any-pointer-coarse` | — | 未対応 | — | — |  |
@@ -318,40 +318,40 @@ generated: true
 | `break-normal` | `break-normal` ([text-layout](../utilities/text-layout.mdx)) | 使える | — | — |  |
 | `break-words` | `break-words` ([text-layout](../utilities/text-layout.mdx)) | 使える | — | — |  |
 | `backdrop-blur-<value>` | `backdrop-blur-<value>` ([filter](../utilities/filter.mdx)) | トークンが必要 | 上流のテーマキーは --backdrop-blur, --blur です。zw-tokens の名前付きトークンは Wind の blurs に設定します。既定のテーマはありません。 | — |  |
-| `backdrop-brightness-<value>` | `backdrop-brightness-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --backdrop-brightness, --brightness です。既定のトークンがあるとは限りません。 | — |  |
-| `backdrop-contrast-<value>` | `backdrop-contrast-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --backdrop-contrast, --contrast です。既定のトークンがあるとは限りません。 | — |  |
-| `backdrop-filter-<value>` | `backdrop-filter-<value>` ([filter](../utilities/filter.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `backdrop-grayscale-<value>` | `backdrop-grayscale-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --backdrop-grayscale, --grayscale です。既定のトークンがあるとは限りません。 | — |  |
-| `backdrop-hue-rotate-<value>` | `backdrop-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --backdrop-hue-rotate, --hue-rotate です。既定のトークンがあるとは限りません。 | — |  |
-| `backdrop-invert-<value>` | `backdrop-invert-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --backdrop-invert, --invert です。既定のトークンがあるとは限りません。 | — |  |
-| `backdrop-opacity-<value>` | `backdrop-opacity-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --backdrop-opacity, --opacity です。既定のトークンがあるとは限りません。 | — |  |
-| `backdrop-saturate-<value>` | `backdrop-saturate-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --backdrop-saturate, --saturate です。既定のトークンがあるとは限りません。 | — |  |
-| `backdrop-sepia-<value>` | `backdrop-sepia-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --backdrop-sepia, --sepia です。既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-brightness-<value>` | `backdrop-brightness-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --backdrop-brightness, --brightness です。既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-contrast-<value>` | `backdrop-contrast-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --backdrop-contrast, --contrast です。既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-filter-<value>` | `backdrop-filter-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-grayscale-<value>` | `backdrop-grayscale-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --backdrop-grayscale, --grayscale です。既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-hue-rotate-<value>` | `backdrop-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --backdrop-hue-rotate, --hue-rotate です。既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-invert-<value>` | `backdrop-invert-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --backdrop-invert, --invert です。既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-opacity-<value>` | `backdrop-opacity-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --backdrop-opacity, --opacity です。既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-saturate-<value>` | `backdrop-saturate-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --backdrop-saturate, --saturate です。既定のトークンがあるとは限りません。 | — |  |
+| `backdrop-sepia-<value>` | `backdrop-sepia-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --backdrop-sepia, --sepia です。既定のトークンがあるとは限りません。 | — |  |
 | `basis-<value>` | `basis-auto \| basis-full \| basis-px \| basis-0 \| basis-min \| basis-max \| basis-fit \| basis-content \| basis-N/D (N,D: 1..1000000)` ([flex-item](../utilities/flex-item.mdx)) | 一部 | Wind は auto、full、px、0、min、max、fit、content と、分子・分母が 1..1000000 の正の整数の分数に対応します。対象外: 0 以外の数値スケール、名前付きトークン、任意値、無効な分数。トークン設定でこのネイティブ範囲は拡大しません。 | Wind は auto、full、px、0、min、max、fit、content と、分子・分母が 1..1000000 の正の整数の分数に対応します。対象外: 0 以外の数値スケール、名前付きトークン、任意値、無効な分数。ソースとカタログ上の対応だけではブラウザーの一致は証明されません。 | 残す形式の flex-basis は CSS に記述してください。設定済みの --zw-spacing-* または --zw-size-* 変数も使えます。; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
-| `bg-<value>` | `bg-<value>` ([background](../utilities/background.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `bg-conic-<value>` | `bg-conic-<value>` ([gradient](../utilities/gradient.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `bg-linear-<value>` | `bg-linear-<value>` ([gradient](../utilities/gradient.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `bg-position-<value>` | `bg-position-<value>` ([background](../utilities/background.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `bg-radial-<value>` | `bg-radial-<value>` ([gradient](../utilities/gradient.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `bg-size-<value>` | `bg-size-<value>` ([background](../utilities/background.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `block-<value>` | `block-<value>` ([display](../utilities/display.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `bg-<value>` | `bg-<value>` ([background](../utilities/background.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `bg-conic-<value>` | `bg-conic-<value>` ([gradient](../utilities/gradient.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `bg-linear-<value>` | `bg-linear-<value>` ([gradient](../utilities/gradient.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `bg-position-<value>` | `bg-position-<value>` ([background](../utilities/background.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `bg-radial-<value>` | `bg-radial-<value>` ([gradient](../utilities/gradient.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `bg-size-<value>` | `bg-size-<value>` ([background](../utilities/background.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `block-<value>` | `block-<value>` ([display](../utilities/display.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `blur-<value>` | `blur-<value>` ([filter](../utilities/filter.mdx)) | トークンが必要 | 上流のテーマキーは --blur, --backdrop-blur です。zw-tokens の名前付きトークンは Wind の blurs に設定します。既定のテーマはありません。 | — |  |
-| `border-<value>` | `border-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-b-<value>` | `border-b-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-be-<value>` | `border-be-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-bs-<value>` | `border-bs-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-e-<value>` | `border-e-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-l-<value>` | `border-l-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-r-<value>` | `border-r-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-s-<value>` | `border-s-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-<value>` | `border-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-b-<value>` | `border-b-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-be-<value>` | `border-be-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-bs-<value>` | `border-bs-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-e-<value>` | `border-e-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-l-<value>` | `border-l-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-r-<value>` | `border-r-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-s-<value>` | `border-s-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
 | `border-spacing-<value>` | — | 未対応 | 上流のテーマキーは --border-spacing, --spacing, --transform-origin, --perspective-origin, --perspective, --translate です。既定のトークンがあるとは限りません。 | — |  |
 | `border-spacing-x-<value>` | — | 未対応 | 上流のテーマキーは --border-spacing, --spacing, --transform-origin, --perspective-origin, --perspective, --translate です。既定のトークンがあるとは限りません。 | — |  |
 | `border-spacing-y-<value>` | — | 未対応 | 上流のテーマキーは --border-spacing, --spacing, --transform-origin, --perspective-origin, --perspective, --translate です。既定のトークンがあるとは限りません。 | — |  |
-| `border-t-<value>` | `border-t-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-x-<value>` | `border-x-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `border-y-<value>` | `border-y-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `bottom-<value>` | `bottom-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `brightness-<value>` | `brightness-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --brightness, --backdrop-brightness です。既定のトークンがあるとは限りません。 | — |  |
+| `border-t-<value>` | `border-t-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-x-<value>` | `border-x-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `border-y-<value>` | `border-y-<value>` ([border-width](../utilities/border-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `bottom-<value>` | `bottom-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `brightness-<value>` | `brightness-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --brightness, --backdrop-brightness です。既定のトークンがあるとは限りません。 | — |  |
 | `backdrop` | `backdrop` | 使える | — | — |  |
 | `before` | `before` | 使える | — | — |  |
 
@@ -429,14 +429,14 @@ generated: true
 | `cursor-zoom-out` | `cursor-zoom-out` ([interaction](../utilities/interaction.mdx)) | 使える | — | — |  |
 | `caret-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `col-<value>` | — | 未対応 | 上流のテーマキーは --grid-column です。既定のトークンがあるとは限りません。 | — |  |
-| `col-end-<value>` | `col-end-<value>` ([grid](../utilities/grid.mdx)) | 使える | 上流のテーマキーは --grid-column-end です。既定のトークンがあるとは限りません。 | — |  |
-| `col-span-<value>` | `col-span-<value>` ([grid](../utilities/grid.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `col-start-<value>` | `col-start-<value>` ([grid](../utilities/grid.mdx)) | 使える | 上流のテーマキーは --grid-column-start です。既定のトークンがあるとは限りません。 | — |  |
+| `col-end-<value>` | `col-end-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 上流のテーマキーは --grid-column-end です。既定のトークンがあるとは限りません。 | — |  |
+| `col-span-<value>` | `col-span-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `col-start-<value>` | `col-start-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 上流のテーマキーは --grid-column-start です。既定のトークンがあるとは限りません。 | — |  |
 | `columns-<value>` | — | 未対応 | 上流のテーマキーは --columns, --container です。既定のトークンがあるとは限りません。 | — |  |
 | `contain-<value>` | — | 未対応 | 上流のテーマキーは --leading, --spacing, --tracking です。既定のトークンがあるとは限りません。 | — |  |
 | `content-<value>` | — | 未対応 | 上流のテーマキーは --content です。既定のトークンがあるとは限りません。 | — |  |
-| `contrast-<value>` | `contrast-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --contrast, --backdrop-contrast です。既定のトークンがあるとは限りません。 | — |  |
-| `cursor-<value>` | `cursor-<value>` ([interaction](../utilities/interaction.mdx)) | 使える | 上流のテーマキーは --cursor です。既定のトークンがあるとは限りません。 | — |  |
+| `contrast-<value>` | `contrast-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --contrast, --backdrop-contrast です。既定のトークンがあるとは限りません。 | — |  |
+| `cursor-<value>` | `cursor-<value>` ([interaction](../utilities/interaction.mdx)) | 値は未確認 | 上流のテーマキーは --cursor です。既定のトークンがあるとは限りません。 | — |  |
 | `checked` | `checked` | 使える | — | — |  |
 | `contrast-less` | — | 未対応 | — | — |  |
 | `contrast-more` | — | 未対応 | — | — |  |
@@ -464,13 +464,13 @@ generated: true
 | `divide-y-reverse` | — | 未対応 | — | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
 | `drop-shadow-none` | `drop-shadow-none` ([filter](../utilities/filter.mdx)) | 使える | — | — |  |
 | `duration-initial` | — | 未対応 | — | — |  |
-| `decoration-<value>` | `decoration-<value>` ([text-decoration-color](../utilities/text-decoration-color.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `delay-<value>` | `delay-<value>` ([transition-delay](../utilities/transition-delay.mdx)) | 使える | 上流のテーマキーは --transition-delay, --transition-duration, --ease です。既定のトークンがあるとは限りません。 | — |  |
-| `divide-<value>` | `divide-<value>` ([divide-color](../utilities/divide-color.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `divide-x-<value>` | `divide-x-<value>` ([divide-width](../utilities/divide-width.mdx)) | 使える | 上流のテーマキーは --default-border-width, --divide-width, --border-width です。既定のトークンがあるとは限りません。 | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
-| `divide-y-<value>` | `divide-y-<value>` ([divide-width](../utilities/divide-width.mdx)) | 使える | 上流のテーマキーは --default-border-width, --divide-width, --border-width です。既定のトークンがあるとは限りません。 | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
-| `drop-shadow-<value>` | `drop-shadow-<value>` ([filter](../utilities/filter.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の dropShadows に設定します。既定のテーマはありません。 | — |  |
-| `duration-<value>` | `duration-<value>` ([duration](../utilities/duration.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `decoration-<value>` | `decoration-<value>` ([text-decoration-color](../utilities/text-decoration-color.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `delay-<value>` | `delay-<value>` ([transition-delay](../utilities/transition-delay.mdx)) | 値は未確認 | 上流のテーマキーは --transition-delay, --transition-duration, --ease です。既定のトークンがあるとは限りません。 | — |  |
+| `divide-<value>` | `divide-<value>` ([divide-color](../utilities/divide-color.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `divide-x-<value>` | `divide-x-<value>` ([divide-width](../utilities/divide-width.mdx)) | 値は未確認 | 上流のテーマキーは --default-border-width, --divide-width, --border-width です。既定のトークンがあるとは限りません。 | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
+| `divide-y-<value>` | `divide-y-<value>` ([divide-width](../utilities/divide-width.mdx)) | 値は未確認 | 上流のテーマキーは --default-border-width, --divide-width, --border-width です。既定のトークンがあるとは限りません。 | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
+| `drop-shadow-<value>` | `drop-shadow-<value>` ([filter](../utilities/filter.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の dropShadows に設定します。既定のテーマはありません。 | — |  |
+| `duration-<value>` | `duration-<value>` ([duration](../utilities/duration.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `dark` | `dark` | 設定が必要 | dark バリアントの有効化が必要です。 | — |  |
 | `data-<value>` | — | 未対応 | — | — |  |
 | `default` | — | 未対応 | — | — |  |
@@ -485,7 +485,7 @@ generated: true
 | `end-full` | `end-full` ([inset](../utilities/inset.mdx)) | 使える | — | — |  |
 | `end-px` | `end-px` ([inset](../utilities/inset.mdx)) | 使える | — | — |  |
 | `ease-<value>` | `ease-<value>` ([easing](../utilities/easing.mdx)) | トークンが必要 | 上流のテーマキーは --ease です。zw-tokens の名前付きトークンは Wind の easings に設定します。既定のテーマはありません。 | — |  |
-| `end-<value>` | `end-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `end-<value>` | `end-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `empty` | — | 未対応 | — | — |  |
 | `enabled` | — | 未対応 | — | — |  |
 | `even` | — | 未対応 | — | — |  |
@@ -527,14 +527,14 @@ generated: true
 | `forced-color-adjust-auto` | — | 未対応 | — | — | 残す形式は CSS に記述し、完全なクラス名を wind.authoredClasses に登録してください。 |
 | `forced-color-adjust-none` | — | 未対応 | — | — | 残す形式は CSS に記述し、完全なクラス名を wind.authoredClasses に登録してください。 |
 | `fill-<value>` | `fill-current \| fill-none` ([svg](../utilities/svg.mdx)) | 一部 | Wind は 正確な fill-current と fill-noneに対応します。対象外: 名前付き色、transparent、inherit、不透明度修飾子、任意値、URL。トークン設定でこのネイティブ範囲は拡大しません。 | Wind は 正確な fill-current と fill-noneに対応します。対象外: 名前付き色、transparent、inherit、不透明度修飾子、任意値、URL。ソースとカタログ上の対応だけではブラウザーの一致は証明されません。 | 残す形式の fill は CSS に記述してください。; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
-| `filter-<value>` | `filter-<value>` ([filter](../utilities/filter.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `flex-<value>` | `flex-<value>` ([display](../utilities/display.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `filter-<value>` | `filter-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `flex-<value>` | `flex-<value>` ([display](../utilities/display.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `flex-grow-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `flex-shrink-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `font-<value>` | `font-<value>` ([font-family](../utilities/font-family.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の fontFamilies, fontWeights に設定します。既定のテーマはありません。 | — |  |
+| `font-<value>` | `font-<value>` ([font-family](../utilities/font-family.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の fontFamilies, fontWeights に設定します。既定のテーマはありません。 | — |  |
 | `font-features-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `font-stretch-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `from-<value>` | `from-<value>` ([gradient](../utilities/gradient.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `from-<value>` | `from-<value>` ([gradient](../utilities/gradient.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
 | `file` | — | 未対応 | — | — |  |
 | `first` | `first` | 使える | — | — |  |
 | `first-letter` | — | 未対応 | — | — |  |
@@ -561,10 +561,10 @@ generated: true
 | `gap-<value>` | `gap-<value>` ([gap](../utilities/gap.mdx)) | トークンが必要 | 上流のテーマキーは --gap, --spacing, --space です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `gap-x-<value>` | `gap-x-<value>` ([gap](../utilities/gap.mdx)) | トークンが必要 | 上流のテーマキーは --gap, --spacing, --space です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `gap-y-<value>` | `gap-y-<value>` ([gap](../utilities/gap.mdx)) | トークンが必要 | 上流のテーマキーは --gap, --spacing, --space です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `grayscale-<value>` | `grayscale-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --grayscale, --backdrop-grayscale です。既定のトークンがあるとは限りません。 | — |  |
-| `grid-cols-<value>` | `grid-cols-<value>` ([grid](../utilities/grid.mdx)) | 使える | 上流のテーマキーは --grid-template-columns です。既定のトークンがあるとは限りません。 | — |  |
-| `grid-rows-<value>` | `grid-rows-<value>` ([grid](../utilities/grid.mdx)) | 使える | 上流のテーマキーは --grid-template-rows です。既定のトークンがあるとは限りません。 | — |  |
-| `grow-<value>` | `grow-<value>` ([flex-item](../utilities/flex-item.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `grayscale-<value>` | `grayscale-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --grayscale, --backdrop-grayscale です。既定のトークンがあるとは限りません。 | — |  |
+| `grid-cols-<value>` | `grid-cols-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 上流のテーマキーは --grid-template-columns です。既定のトークンがあるとは限りません。 | — |  |
+| `grid-rows-<value>` | `grid-rows-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 上流のテーマキーは --grid-template-rows です。既定のトークンがあるとは限りません。 | — |  |
+| `grow-<value>` | `grow-<value>` ([flex-item](../utilities/flex-item.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `group-<variant>` | `group-<one-of-wind-states>` | 設定が必要 | 状態は Wind の is_state 許可リストに含まれる必要があります。複合ネストと順序は未検証です。 | — |  |
 
 <h2 id="compat-h">H</h2>
@@ -589,8 +589,8 @@ generated: true
 | `hyphens-auto` | — | 未対応 | — | — |  |
 | `hyphens-manual` | — | 未対応 | — | — |  |
 | `hyphens-none` | — | 未対応 | — | — |  |
-| `h-<value>` | `h-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `hue-rotate-<value>` | `hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --hue-rotate です。既定のトークンがあるとは限りません。 | — |  |
+| `h-<value>` | `h-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `hue-rotate-<value>` | `hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --hue-rotate です。既定のトークンがあるとは限りません。 | — |  |
 | `has-<variant>` | — | 未対応 | — | — |  |
 | `hover` | `hover` | 使える | — | — |  |
 
@@ -649,17 +649,17 @@ generated: true
 | `items-start` | `items-start` ([alignment](../utilities/alignment.mdx)) | 使える | — | — |  |
 | `items-stretch` | `items-stretch` ([alignment](../utilities/alignment.mdx)) | 使える | — | — |  |
 | `indent-<value>` | — | 未対応 | 上流のテーマキーは --text-indent, --spacing です。既定のトークンがあるとは限りません。 | — |  |
-| `inline-<value>` | `inline-<value>` ([display](../utilities/display.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `inset-<value>` | `inset-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `inset-be-<value>` | `inset-be-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `inset-bs-<value>` | `inset-bs-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `inset-e-<value>` | `inset-e-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `inset-ring-<value>` | `inset-ring-<value>` ([ring](../utilities/ring.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `inset-s-<value>` | `inset-s-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `inline-<value>` | `inline-<value>` ([display](../utilities/display.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `inset-<value>` | `inset-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `inset-be-<value>` | `inset-be-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `inset-bs-<value>` | `inset-bs-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `inset-e-<value>` | `inset-e-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `inset-ring-<value>` | `inset-ring-<value>` ([ring](../utilities/ring.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `inset-s-<value>` | `inset-s-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `inset-shadow-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `inset-x-<value>` | `inset-x-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の inset-inline は論理軸、Wind の left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `inset-y-<value>` | `inset-y-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の inset-block は論理軸、Wind の top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `invert-<value>` | `invert-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --invert, --backdrop-invert です。既定のトークンがあるとは限りません。 | — |  |
+| `inset-x-<value>` | `inset-x-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の inset-inline は論理軸、Wind の left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `inset-y-<value>` | `inset-y-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の inset-block は論理軸、Wind の top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `invert-<value>` | `invert-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --invert, --backdrop-invert です。既定のトークンがあるとは限りません。 | — |  |
 | `in-<variant>` | — | 未対応 | — | — |  |
 | `in-range` | — | 未対応 | — | — |  |
 | `indeterminate` | — | 未対応 | — | — |  |
@@ -712,8 +712,8 @@ generated: true
 | `list-outside` | `list-outside` ([list](../utilities/list.mdx)) | 使える | — | — |  |
 | `lowercase` | `lowercase` ([text-style](../utilities/text-style.mdx)) | 使える | — | — |  |
 | `leading-<value>` | `leading-<value>` ([line-height](../utilities/line-height.mdx)) | トークンが必要 | 上流のテーマキーは --leading, --spacing です。zw-tokens の名前付きトークンは Wind の lineHeights に設定します。既定のテーマはありません。 | — |  |
-| `left-<value>` | `left-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `line-clamp-<value>` | `line-clamp-<value>` ([line-clamp](../utilities/line-clamp.mdx)) | 使える | 上流のテーマキーは --line-clamp です。既定のトークンがあるとは限りません。 | — |  |
+| `left-<value>` | `left-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `line-clamp-<value>` | `line-clamp-<value>` ([line-clamp](../utilities/line-clamp.mdx)) | 値は未確認 | 上流のテーマキーは --line-clamp です。既定のトークンがあるとは限りません。 | — |  |
 | `list-<value>` | — | 未対応 | 上流のテーマキーは --list-style-type です。既定のトークンがあるとは限りません。 | — |  |
 | `list-image-<value>` | — | 未対応 | 上流のテーマキーは --list-style-image です。既定のトークンがあるとは限りません。 | — |  |
 | `landscape` | — | 未対応 | — | — |  |
@@ -917,51 +917,51 @@ generated: true
 | `mx-px` | `mx-px` ([margin](../utilities/margin.mdx)) | 使える（相違あり） | — | Tailwind の margin-inline は論理軸、Wind の margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
 | `my-auto` | `my-auto` ([margin](../utilities/margin.mdx)) | 使える（相違あり） | — | Tailwind の margin-block は論理軸、Wind の margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
 | `my-px` | `my-px` ([margin](../utilities/margin.mdx)) | 使える（相違あり） | — | Tailwind の margin-block は論理軸、Wind の margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `m-<value>` | `m-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `mask-<value>` | `mask-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `mask-b-from-<value>` | `mask-b-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-b-to-<value>` | `mask-b-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-conic-<value>` | `mask-conic-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `mask-conic-from-<value>` | `mask-conic-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-conic-to-<value>` | `mask-conic-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-l-from-<value>` | `mask-l-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-l-to-<value>` | `mask-l-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-linear-<value>` | `mask-linear-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `mask-linear-from-<value>` | `mask-linear-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-linear-to-<value>` | `mask-linear-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-position-<value>` | `mask-position-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `mask-r-from-<value>` | `mask-r-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-r-to-<value>` | `mask-r-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-radial-<value>` | `mask-radial-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `mask-radial-at-<value>` | `mask-radial-at-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `mask-radial-from-<value>` | `mask-radial-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-radial-to-<value>` | `mask-radial-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-size-<value>` | `mask-size-<value>` ([mask](../utilities/mask.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `mask-t-from-<value>` | `mask-t-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-t-to-<value>` | `mask-t-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-x-from-<value>` | `mask-x-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-x-to-<value>` | `mask-x-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-y-from-<value>` | `mask-y-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `mask-y-to-<value>` | `mask-y-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `m-<value>` | `m-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `mask-<value>` | `mask-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `mask-b-from-<value>` | `mask-b-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-b-to-<value>` | `mask-b-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-conic-<value>` | `mask-conic-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `mask-conic-from-<value>` | `mask-conic-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-conic-to-<value>` | `mask-conic-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-l-from-<value>` | `mask-l-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-l-to-<value>` | `mask-l-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-linear-<value>` | `mask-linear-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `mask-linear-from-<value>` | `mask-linear-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-linear-to-<value>` | `mask-linear-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-position-<value>` | `mask-position-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `mask-r-from-<value>` | `mask-r-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-r-to-<value>` | `mask-r-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-radial-<value>` | `mask-radial-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `mask-radial-at-<value>` | `mask-radial-at-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `mask-radial-from-<value>` | `mask-radial-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-radial-to-<value>` | `mask-radial-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-size-<value>` | `mask-size-<value>` ([mask](../utilities/mask.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `mask-t-from-<value>` | `mask-t-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-t-to-<value>` | `mask-t-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-x-from-<value>` | `mask-x-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-x-to-<value>` | `mask-x-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-y-from-<value>` | `mask-y-from-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `mask-y-to-<value>` | `mask-y-to-<value>` ([mask](../utilities/mask.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
 | `max-block-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `max-h-<value>` | `max-h-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `max-h-<value>` | `max-h-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `max-inline-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `max-w-<value>` | `max-w-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `max-w-<value>` | `max-w-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `max-w-screen-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `mb-<value>` | `mb-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `mbe-<value>` | `mbe-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `mbs-<value>` | `mbs-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `me-<value>` | `me-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `mb-<value>` | `mb-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `mbe-<value>` | `mbe-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `mbs-<value>` | `mbs-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `me-<value>` | `me-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `min-block-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `min-h-<value>` | `min-h-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `min-h-<value>` | `min-h-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `min-inline-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `min-w-<value>` | `min-w-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `ml-<value>` | `ml-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `mr-<value>` | `mr-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `ms-<value>` | `ms-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `mt-<value>` | `mt-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `mx-<value>` | `mx-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の margin-inline は論理軸、Wind の margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `my-<value>` | `my-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の margin-block は論理軸、Wind の margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `min-w-<value>` | `min-w-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `ml-<value>` | `ml-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `mr-<value>` | `mr-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `ms-<value>` | `ms-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `mt-<value>` | `mt-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `mx-<value>` | `mx-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の margin-inline は論理軸、Wind の margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `my-<value>` | `my-<value>` ([margin](../utilities/margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の margin-block は論理軸、Wind の margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
 | `marker` | `marker` | 使える | — | — |  |
 | `max-<value>` | `max-<configured-breakpoint>` | 設定が必要 | ブレークポイント名の設定が必要です。 | — |  |
 | `min-<value>` | — | 未対応 | — | — |  |
@@ -1033,11 +1033,11 @@ generated: true
 | `overscroll-y-contain` | `overscroll-y-contain` ([overflow](../utilities/overflow.mdx)) | 使える | — | — |  |
 | `overscroll-y-none` | `overscroll-y-none` ([overflow](../utilities/overflow.mdx)) | 使える | — | — |  |
 | `object-<value>` | — | 未対応 | 上流のテーマキーは --object-position です。既定のトークンがあるとは限りません。 | — |  |
-| `opacity-<value>` | `opacity-<value>` ([opacity](../utilities/opacity.mdx)) | 使える | 上流のテーマキーは --opacity です。既定のトークンがあるとは限りません。 | — |  |
+| `opacity-<value>` | `opacity-<value>` ([opacity](../utilities/opacity.mdx)) | 値は未確認 | 上流のテーマキーは --opacity です。既定のトークンがあるとは限りません。 | — |  |
 | `order-<value>` | `order-first \| order-last \| order-none \| order-N (N: 0..2147483647)` ([flex-item](../utilities/flex-item.mdx)) | 一部 | Wind は first、last、none と ASCII 整数 0..2147483647に対応します。対象外: 任意値、カスタムプロパティ、名前付きトークン、整数以外の接尾辞。トークン設定でこのネイティブ範囲は拡大しません。 | Wind は first、last、none と ASCII 整数 0..2147483647に対応します。対象外: 任意値、カスタムプロパティ、名前付きトークン、整数以外の接尾辞。ソースとカタログ上の対応だけではブラウザーの一致は証明されません。 | 残す形式の order は CSS に記述してください。; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
-| `origin-<value>` | `origin-<value>` ([transform-origin](../utilities/transform-origin.mdx)) | 使える | 上流のテーマキーは --transform-origin です。既定のトークンがあるとは限りません。 | — |  |
-| `outline-<value>` | `outline-<value>` ([outline-width](../utilities/outline-width.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `outline-offset-<value>` | `outline-offset-<value>` ([outline-width](../utilities/outline-width.mdx)) | 使える | 上流のテーマキーは --outline-offset, --opacity です。既定のトークンがあるとは限りません。 | — |  |
+| `origin-<value>` | `origin-<value>` ([transform-origin](../utilities/transform-origin.mdx)) | 値は未確認 | 上流のテーマキーは --transform-origin です。既定のトークンがあるとは限りません。 | — |  |
+| `outline-<value>` | `outline-<value>` ([outline-width](../utilities/outline-width.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `outline-offset-<value>` | `outline-offset-<value>` ([outline-width](../utilities/outline-width.mdx)) | 値は未確認 | 上流のテーマキーは --outline-offset, --opacity です。既定のトークンがあるとは限りません。 | — |  |
 | `odd` | — | 未対応 | — | — |  |
 | `only` | — | 未対応 | — | — |  |
 | `only-of-type` | — | 未対応 | — | — |  |
@@ -1087,20 +1087,20 @@ generated: true
 | `pt-px` | `pt-px` ([padding](../utilities/padding.mdx)) | 使える | — | — |  |
 | `px-px` | `px-px` ([padding](../utilities/padding.mdx)) | 使える（相違あり） | — | Tailwind の padding-inline は論理軸、Wind の padding-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
 | `py-px` | `py-px` ([padding](../utilities/padding.mdx)) | 使える（相違あり） | — | Tailwind の padding-block は論理軸、Wind の padding-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `p-<value>` | `p-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `pb-<value>` | `pb-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `pbe-<value>` | `pbe-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `pbs-<value>` | `pbs-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `pe-<value>` | `pe-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `p-<value>` | `p-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `pb-<value>` | `pb-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `pbe-<value>` | `pbe-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `pbs-<value>` | `pbs-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `pe-<value>` | `pe-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `perspective-<value>` | — | 未対応 | 上流のテーマキーは --perspective です。既定のトークンがあるとは限りません。 | — |  |
 | `perspective-origin-<value>` | — | 未対応 | 上流のテーマキーは --perspective-origin です。既定のトークンがあるとは限りません。 | — |  |
-| `pl-<value>` | `pl-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `pl-<value>` | `pl-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `placeholder-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `pr-<value>` | `pr-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `ps-<value>` | `ps-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `pt-<value>` | `pt-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `px-<value>` | `px-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の padding-inline は論理軸、Wind の padding-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `py-<value>` | `py-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の padding-block は論理軸、Wind の padding-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `pr-<value>` | `pr-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `ps-<value>` | `ps-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `pt-<value>` | `pt-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `px-<value>` | `px-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の padding-inline は論理軸、Wind の padding-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `py-<value>` | `py-<value>` ([padding](../utilities/padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の padding-block は論理軸、Wind の padding-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
 | `peer-<variant>` | `peer-<one-of-wind-states>` | 設定が必要 | 状態は Wind の is_state 許可リストに含まれる必要があります。複合ネストと順序は未検証です。 | — |  |
 | `placeholder` | `placeholder` | 使える | — | — |  |
 | `placeholder-shown` | — | 未対応 | — | — |  |
@@ -1124,32 +1124,32 @@ generated: true
 | `right-px` | `right-px` ([inset](../utilities/inset.mdx)) | 使える | — | — |  |
 | `ring-inset` | `ring-inset` ([ring](../utilities/ring.mdx)) | 使える | — | — |  |
 | `rotate-none` | — | 未対応 | — | — |  |
-| `right-<value>` | `right-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `ring-<value>` | `ring-<value>` ([ring](../utilities/ring.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `ring-offset-<value>` | `ring-offset-<value>` ([ring](../utilities/ring.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `rotate-<value>` | `rotate-<value>` ([rotate](../utilities/rotate.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `right-<value>` | `right-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `ring-<value>` | `ring-<value>` ([ring](../utilities/ring.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `ring-offset-<value>` | `ring-offset-<value>` ([ring](../utilities/ring.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `rotate-<value>` | `rotate-<value>` ([rotate](../utilities/rotate.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `rotate-x-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `rotate-y-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `rotate-z-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `rounded-<value>` | `rounded-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
-| `rounded-b-<value>` | `rounded-b-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
-| `rounded-bl-<value>` | `rounded-bl-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
-| `rounded-br-<value>` | `rounded-br-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-<value>` | `rounded-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-b-<value>` | `rounded-b-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-bl-<value>` | `rounded-bl-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-br-<value>` | `rounded-br-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
 | `rounded-e-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `rounded-ee-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `rounded-es-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `rounded-l-<value>` | `rounded-l-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
-| `rounded-r-<value>` | `rounded-r-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-l-<value>` | `rounded-l-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-r-<value>` | `rounded-r-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
 | `rounded-s-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `rounded-se-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `rounded-ss-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `rounded-t-<value>` | `rounded-t-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
-| `rounded-tl-<value>` | `rounded-tl-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
-| `rounded-tr-<value>` | `rounded-tr-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-t-<value>` | `rounded-t-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-tl-<value>` | `rounded-tl-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
+| `rounded-tr-<value>` | `rounded-tr-<value>` ([radius](../utilities/radius.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の radii に設定します。既定のテーマはありません。 | — |  |
 | `row-<value>` | — | 未対応 | 上流のテーマキーは --grid-row です。既定のトークンがあるとは限りません。 | — |  |
-| `row-end-<value>` | `row-end-<value>` ([grid](../utilities/grid.mdx)) | 使える | 上流のテーマキーは --grid-row-end です。既定のトークンがあるとは限りません。 | — |  |
-| `row-span-<value>` | `row-span-<value>` ([grid](../utilities/grid.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `row-start-<value>` | `row-start-<value>` ([grid](../utilities/grid.mdx)) | 使える | 上流のテーマキーは --grid-row-start です。既定のトークンがあるとは限りません。 | — |  |
+| `row-end-<value>` | `row-end-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 上流のテーマキーは --grid-row-end です。既定のトークンがあるとは限りません。 | — |  |
+| `row-span-<value>` | `row-span-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `row-start-<value>` | `row-start-<value>` ([grid](../utilities/grid.mdx)) | 値は未確認 | 上流のテーマキーは --grid-row-start です。既定のトークンがあるとは限りません。 | — |  |
 | `read-only` | — | 未対応 | — | — |  |
 | `required` | — | 未対応 | — | — |  |
 | `rtl` | — | 未対応 | — | — |  |
@@ -1248,45 +1248,45 @@ generated: true
 | `sticky` | `sticky` ([position](../utilities/position.mdx)) | 使える | — | — |  |
 | `stroke-none` | `stroke-none` ([svg](../utilities/svg.mdx)) | 使える | — | — |  |
 | `subpixel-antialiased` | — | 未対応 | — | — |  |
-| `saturate-<value>` | `saturate-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --saturate, --backdrop-saturate です。既定のトークンがあるとは限りません。 | — |  |
-| `scale-<value>` | `scale-<value>` ([scale](../utilities/scale.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `scale-x-<value>` | `scale-x-<value>` ([scale](../utilities/scale.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `scale-y-<value>` | `scale-y-<value>` ([scale](../utilities/scale.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `scale-z-<value>` | `scale-z-<value>` ([scale](../utilities/scale.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `scroll-m-<value>` | `scroll-m-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-mb-<value>` | `scroll-mb-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `saturate-<value>` | `saturate-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --saturate, --backdrop-saturate です。既定のトークンがあるとは限りません。 | — |  |
+| `scale-<value>` | `scale-<value>` ([scale](../utilities/scale.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `scale-x-<value>` | `scale-x-<value>` ([scale](../utilities/scale.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `scale-y-<value>` | `scale-y-<value>` ([scale](../utilities/scale.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `scale-z-<value>` | `scale-z-<value>` ([scale](../utilities/scale.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
+| `scroll-m-<value>` | `scroll-m-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-mb-<value>` | `scroll-mb-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `scroll-mbe-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `scroll-mbs-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `scroll-me-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `scroll-ml-<value>` | `scroll-ml-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-mr-<value>` | `scroll-mr-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-ml-<value>` | `scroll-ml-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-mr-<value>` | `scroll-mr-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `scroll-ms-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `scroll-mt-<value>` | `scroll-mt-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-mx-<value>` | `scroll-mx-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の scroll-margin-inline は論理軸、Wind の scroll-margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `scroll-my-<value>` | `scroll-my-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の scroll-margin-block は論理軸、Wind の scroll-margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
-| `scroll-p-<value>` | `scroll-p-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-pb-<value>` | `scroll-pb-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-pbe-<value>` | `scroll-pbe-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-pbs-<value>` | `scroll-pbs-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-pe-<value>` | `scroll-pe-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-pl-<value>` | `scroll-pl-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-pr-<value>` | `scroll-pr-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-ps-<value>` | `scroll-ps-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-pt-<value>` | `scroll-pt-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-px-<value>` | `scroll-px-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `scroll-py-<value>` | `scroll-py-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-mt-<value>` | `scroll-mt-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-mx-<value>` | `scroll-mx-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の scroll-margin-inline は論理軸、Wind の scroll-margin-left/right は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `scroll-my-<value>` | `scroll-my-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | Tailwind の scroll-margin-block は論理軸、Wind の scroll-margin-top/bottom は物理軸を使います。横書きと縦書きを確認してください。 |  |
+| `scroll-p-<value>` | `scroll-p-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-pb-<value>` | `scroll-pb-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-pbe-<value>` | `scroll-pbe-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-pbs-<value>` | `scroll-pbs-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-pe-<value>` | `scroll-pe-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-pl-<value>` | `scroll-pl-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-pr-<value>` | `scroll-pr-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-ps-<value>` | `scroll-ps-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-pt-<value>` | `scroll-pt-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-px-<value>` | `scroll-px-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `scroll-py-<value>` | `scroll-py-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `scrollbar-thumb-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `scrollbar-track-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `sepia-<value>` | `sepia-<value>` ([filter](../utilities/filter.mdx)) | 使える | 上流のテーマキーは --sepia, --backdrop-sepia です。既定のトークンがあるとは限りません。 | — |  |
-| `shadow-<value>` | `shadow-<value>` ([shadow](../utilities/shadow.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の shadows に設定します。既定のテーマはありません。 | — |  |
-| `shrink-<value>` | `shrink-<value>` ([flex-item](../utilities/flex-item.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `sepia-<value>` | `sepia-<value>` ([filter](../utilities/filter.mdx)) | 値は未確認 | 上流のテーマキーは --sepia, --backdrop-sepia です。既定のトークンがあるとは限りません。 | — |  |
+| `shadow-<value>` | `shadow-<value>` ([shadow](../utilities/shadow.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の shadows に設定します。既定のテーマはありません。 | — |  |
+| `shrink-<value>` | `shrink-<value>` ([flex-item](../utilities/flex-item.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 | `size-<value>` | `size-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | 上流のテーマキーは --size, --spacing です。zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `skew-<value>` | — | 未対応 | 上流のテーマキーは --skew です。既定のトークンがあるとは限りません。 | — |  |
 | `skew-x-<value>` | — | 未対応 | 上流のテーマキーは --skew です。既定のトークンがあるとは限りません。 | — |  |
 | `skew-y-<value>` | — | 未対応 | 上流のテーマキーは --skew です。既定のトークンがあるとは限りません。 | — |  |
 | `space-x-<value>` | `space-x-<value>` ([child-space](../utilities/child-space.mdx)) | トークンが必要 | 上流のテーマキーは --space, --spacing です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
 | `space-y-<value>` | `space-y-<value>` ([child-space](../utilities/child-space.mdx)) | トークンが必要 | 上流のテーマキーは --space, --spacing です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
-| `start-<value>` | `start-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `start-<value>` | `start-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `stroke-<value>` | `stroke-current \| stroke-none` ([svg](../utilities/svg.mdx)) | 一部 | Wind は 正確な stroke-current と stroke-noneに対応します。対象外: 名前付き色、transparent、inherit、不透明度修飾子、任意値、URL、stroke-width。トークン設定でこのネイティブ範囲は拡大しません。 | Wind は 正確な stroke-current と stroke-noneに対応します。対象外: 名前付き色、transparent、inherit、不透明度修飾子、任意値、URL、stroke-width。ソースとカタログ上の対応だけではブラウザーの一致は証明されません。 | 残す形式の stroke または stroke-width は CSS に記述してください。; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
 | `selection` | `selection` | 使える | — | — |  |
 | `starting` | — | 未対応 | — | — |  |
@@ -1357,16 +1357,16 @@ generated: true
 | `translate-z-px` | — | 未対応 | — | — |  |
 | `truncate` | `truncate` ([text-layout](../utilities/text-layout.mdx)) | 使える | — | — |  |
 | `tab-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `text-<value>` | `text-<value>` ([font-size](../utilities/font-size.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の fontSizes, colors に設定します。既定のテーマはありません。 | — |  |
+| `text-<value>` | `text-<value>` ([font-size](../utilities/font-size.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の fontSizes, colors に設定します。既定のテーマはありません。 | — |  |
 | `text-shadow-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `to-<value>` | `to-<value>` ([gradient](../utilities/gradient.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
-| `top-<value>` | `top-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `to-<value>` | `to-<value>` ([gradient](../utilities/gradient.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `top-<value>` | `top-<value>` ([inset](../utilities/inset.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `tracking-<value>` | `tracking-<value>` ([tracking](../utilities/tracking.mdx)) | トークンが必要 | 上流のテーマキーは --tracking です。zw-tokens の名前付きトークンは Wind の letterSpacings に設定します。既定のテーマはありません。 | — |  |
 | `transform-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
-| `transition-<value>` | `transition-<value>` ([transition](../utilities/transition.mdx)) | 使える | 上流のテーマキーは --transition-property です。既定のトークンがあるとは限りません。 | — |  |
+| `transition-<value>` | `transition-<value>` ([transition](../utilities/transition.mdx)) | 値は未確認 | 上流のテーマキーは --transition-property です。既定のトークンがあるとは限りません。 | — |  |
 | `translate-<value>` | — | 未対応 | 上流のテーマキーは --translate, --spacing です。既定のトークンがあるとは限りません。 | — |  |
-| `translate-x-<value>` | `translate-x-<value>` ([translate](../utilities/translate.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `translate-y-<value>` | `translate-y-<value>` ([translate](../utilities/translate.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `translate-x-<value>` | `translate-x-<value>` ([translate](../utilities/translate.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `translate-y-<value>` | `translate-y-<value>` ([translate](../utilities/translate.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
 | `translate-z-<value>` | — | 未対応 | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
 | `target` | — | 未対応 | — | — |  |
 
@@ -1376,7 +1376,7 @@ generated: true
 | --- | --- | --- | --- | --- | --- |
 | `underline` | `underline` ([text-style](../utilities/text-style.mdx)) | 使える | — | — |  |
 | `uppercase` | `uppercase` ([text-style](../utilities/text-style.mdx)) | 使える | — | — |  |
-| `underline-offset-<value>` | `underline-offset-<value>` ([text-underline-offset](../utilities/text-underline-offset.mdx)) | 使える | 上流のテーマキーは --text-underline-offset です。既定のトークンがあるとは限りません。 | — |  |
+| `underline-offset-<value>` | `underline-offset-<value>` ([text-underline-offset](../utilities/text-underline-offset.mdx)) | 値は未確認 | 上流のテーマキーは --text-underline-offset です。既定のトークンがあるとは限りません。 | — |  |
 | `user-invalid` | — | 未対応 | — | — |  |
 | `user-valid` | — | 未対応 | — | — |  |
 
@@ -1386,7 +1386,7 @@ generated: true
 | --- | --- | --- | --- | --- | --- |
 | `via-none` | `via-none` ([gradient](../utilities/gradient.mdx)) | 使える | — | — |  |
 | `visible` | `visible` ([visibility](../utilities/visibility.mdx)) | 使える | — | — |  |
-| `via-<value>` | `via-<value>` ([gradient](../utilities/gradient.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
+| `via-<value>` | `via-<value>` ([gradient](../utilities/gradient.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の colors に設定します。既定のテーマはありません。 | — |  |
 | `valid` | — | 未対応 | — | — |  |
 | `visited` | — | 未対応 | — | — |  |
 
@@ -1420,8 +1420,8 @@ generated: true
 | `wrap-anywhere` | `wrap-anywhere` ([text-layout](../utilities/text-layout.mdx)) | 使える | — | — |  |
 | `wrap-break-word` | `wrap-break-word` ([text-layout](../utilities/text-layout.mdx)) | 使える | — | — |  |
 | `wrap-normal` | `wrap-normal` ([text-layout](../utilities/text-layout.mdx)) | 使える | — | — |  |
-| `w-<value>` | `w-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | パターンの範囲には個別のソース確認が必要です。zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
-| `will-change-<value>` | `will-change-<value>` ([interaction](../utilities/interaction.mdx)) | 使える | パターンの範囲には個別のソース確認が必要です。既定のトークンがあるとは限りません。 | — |  |
+| `w-<value>` | `w-<value>` ([sizing](../utilities/sizing.mdx)) | トークンが必要 | zw-tokens の名前付きトークンは Wind の sizes, spacing に設定します。既定のテーマはありません。数値指定に対応する場合は spacingUnit を設定できます。 | — |  |
+| `will-change-<value>` | `will-change-<value>` ([interaction](../utilities/interaction.mdx)) | 値は未確認 | 既定のトークンがあるとは限りません。 | — |  |
 
 <h2 id="compat-z">Z</h2>
 

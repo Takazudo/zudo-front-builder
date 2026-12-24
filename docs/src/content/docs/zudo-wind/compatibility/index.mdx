@@ -15,7 +15,7 @@ Published-release support: Not established by this source inventory. Inventory e
 
 Upstream registrations: `1288`. Wind catalog entries: `470`.
 
-Status: **Works** means the source review found a Wind mapping and nothing more is needed; **Needs a token** means it works once you configure the named tokens; **Needs configuration** means a variant or breakpoint must be enabled; **Partly** means Wind accepts only the subset in the Configuration column; **Works, differs** means Wind maps it with the difference described; **Not supported** means Wind has no mapping. These come from source review, not from browser tests.
+Status: **Works** means the source review found a Wind mapping and nothing more is needed; **Needs a token** means Wind has this class root and takes the named tokens you configure, while the review did not check arbitrary or other values; **Values not checked** means Wind has this class root, but which values it accepts was not reviewed; **Needs configuration** means a variant or breakpoint must be enabled; **Partly** means Wind accepts only the subset in the Configuration column; **Works, differs** means Wind maps it with the difference described; **Not supported** means Wind has no mapping. These come from source review, not from browser tests.
 
 ## Class lookup examples
 
@@ -89,77 +89,77 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `-translate-y-full` | `-translate-y-full` ([translate](../utilities/translate.mdx)) | Works | — | — |  |
 | `-translate-y-px` | `-translate-y-px` ([translate](../utilities/translate.mdx)) | Works | — | — |  |
 | `-translate-z-px` | — | Not supported | — | — |  |
-| `-backdrop-hue-rotate-<value>` | `-backdrop-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-bg-conic-<value>` | `-bg-conic-<value>` ([gradient](../utilities/gradient.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-bg-linear-<value>` | `-bg-linear-<value>` ([gradient](../utilities/gradient.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-bottom-<value>` | `-bottom-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-backdrop-hue-rotate-<value>` | `-backdrop-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-bg-conic-<value>` | `-bg-conic-<value>` ([gradient](../utilities/gradient.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-bg-linear-<value>` | `-bg-linear-<value>` ([gradient](../utilities/gradient.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-bottom-<value>` | `-bottom-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `-col-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-col-end-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-col-start-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-end-<value>` | `-end-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-hue-rotate-<value>` | `-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `-end-<value>` | `-end-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-hue-rotate-<value>` | `-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `-indent-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-inset-<value>` | `-inset-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-inset-be-<value>` | `-inset-be-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-inset-bs-<value>` | `-inset-bs-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-inset-e-<value>` | `-inset-e-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-inset-s-<value>` | `-inset-s-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-inset-x-<value>` | `-inset-x-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind inset-inline uses logical axes; Wind left/right uses physical axes. Review horizontal and vertical writing modes. |  |
-| `-inset-y-<value>` | `-inset-y-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind inset-block uses logical axes; Wind top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
-| `-left-<value>` | `-left-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-m-<value>` | `-m-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-mask-conic-<value>` | `-mask-conic-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-mask-linear-<value>` | `-mask-linear-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-mb-<value>` | `-mb-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-mbe-<value>` | `-mbe-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-mbs-<value>` | `-mbs-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-me-<value>` | `-me-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-ml-<value>` | `-ml-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-mr-<value>` | `-mr-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-ms-<value>` | `-ms-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-mt-<value>` | `-mt-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-mx-<value>` | `-mx-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind margin-inline uses logical axes; Wind margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
-| `-my-<value>` | `-my-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind margin-block uses logical axes; Wind margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
+| `-inset-<value>` | `-inset-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-inset-be-<value>` | `-inset-be-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-inset-bs-<value>` | `-inset-bs-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-inset-e-<value>` | `-inset-e-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-inset-s-<value>` | `-inset-s-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-inset-x-<value>` | `-inset-x-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind inset-inline uses logical axes; Wind left/right uses physical axes. Review horizontal and vertical writing modes. |  |
+| `-inset-y-<value>` | `-inset-y-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind inset-block uses logical axes; Wind top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
+| `-left-<value>` | `-left-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-m-<value>` | `-m-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-mask-conic-<value>` | `-mask-conic-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-mask-linear-<value>` | `-mask-linear-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-mb-<value>` | `-mb-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-mbe-<value>` | `-mbe-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-mbs-<value>` | `-mbs-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-me-<value>` | `-me-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-ml-<value>` | `-ml-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-mr-<value>` | `-mr-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-ms-<value>` | `-ms-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-mt-<value>` | `-mt-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-mx-<value>` | `-mx-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind margin-inline uses logical axes; Wind margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
+| `-my-<value>` | `-my-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind margin-block uses logical axes; Wind margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
 | `-order-<value>` | `-order-N (N: 0..2147483647)` ([flex-item](../utilities/flex-item.mdx)) | Partly | Wind supported subset: negative ASCII integer 0..2147483647 only. Retained exclusions: negative keywords, arbitrary values, custom properties, named tokens, and noninteger suffixes. No token configuration expands this native subset. | Wind supports negative ASCII integer 0..2147483647 only; retained exclusions: negative keywords, arbitrary values, custom properties, named tokens, and noninteger suffixes. Source/catalog support alone does not establish browser parity. | Author order in CSS for retained forms.; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
-| `-outline-offset-<value>` | `-outline-offset-<value>` ([outline-width](../utilities/outline-width.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-right-<value>` | `-right-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-rotate-<value>` | `-rotate-<value>` ([rotate](../utilities/rotate.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `-outline-offset-<value>` | `-outline-offset-<value>` ([outline-width](../utilities/outline-width.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-right-<value>` | `-right-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-rotate-<value>` | `-rotate-<value>` ([rotate](../utilities/rotate.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `-rotate-x-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-rotate-y-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-rotate-z-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-row-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-row-end-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-row-start-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-scale-<value>` | `-scale-<value>` ([scale](../utilities/scale.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-scale-x-<value>` | `-scale-x-<value>` ([scale](../utilities/scale.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-scale-y-<value>` | `-scale-y-<value>` ([scale](../utilities/scale.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-scale-z-<value>` | `-scale-z-<value>` ([scale](../utilities/scale.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-scroll-m-<value>` | `-scroll-m-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-scroll-mb-<value>` | `-scroll-mb-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-scale-<value>` | `-scale-<value>` ([scale](../utilities/scale.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-scale-x-<value>` | `-scale-x-<value>` ([scale](../utilities/scale.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-scale-y-<value>` | `-scale-y-<value>` ([scale](../utilities/scale.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-scale-z-<value>` | `-scale-z-<value>` ([scale](../utilities/scale.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `-scroll-m-<value>` | `-scroll-m-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-scroll-mb-<value>` | `-scroll-mb-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `-scroll-mbe-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-scroll-mbs-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-scroll-me-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-scroll-ml-<value>` | `-scroll-ml-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-scroll-mr-<value>` | `-scroll-mr-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-scroll-ml-<value>` | `-scroll-ml-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-scroll-mr-<value>` | `-scroll-mr-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `-scroll-ms-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-scroll-mt-<value>` | `-scroll-mt-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-scroll-mx-<value>` | `-scroll-mx-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind scroll-margin-inline uses logical axes; Wind scroll-margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
-| `-scroll-my-<value>` | `-scroll-my-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind scroll-margin-block uses logical axes; Wind scroll-margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
+| `-scroll-mt-<value>` | `-scroll-mt-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-scroll-mx-<value>` | `-scroll-mx-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind scroll-margin-inline uses logical axes; Wind scroll-margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
+| `-scroll-my-<value>` | `-scroll-my-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind scroll-margin-block uses logical axes; Wind scroll-margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
 | `-skew-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-skew-x-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-skew-y-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-space-x-<value>` | `-space-x-<value>` ([child-space](../utilities/child-space.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-space-y-<value>` | `-space-y-<value>` ([child-space](../utilities/child-space.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-start-<value>` | `-start-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-top-<value>` | `-top-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-tracking-<value>` | `-tracking-<value>` ([tracking](../utilities/tracking.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind letterSpacings for named tokens in zw-tokens. No default theme. | — |  |
+| `-space-x-<value>` | `-space-x-<value>` ([child-space](../utilities/child-space.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-space-y-<value>` | `-space-y-<value>` ([child-space](../utilities/child-space.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-start-<value>` | `-start-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-top-<value>` | `-top-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-tracking-<value>` | `-tracking-<value>` ([tracking](../utilities/tracking.mdx)) | Needs a token | Configure Wind letterSpacings for named tokens in zw-tokens. No default theme. | — |  |
 | `-translate-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-translate-x-<value>` | `-translate-x-<value>` ([translate](../utilities/translate.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `-translate-y-<value>` | `-translate-y-<value>` ([translate](../utilities/translate.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-translate-x-<value>` | `-translate-x-<value>` ([translate](../utilities/translate.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `-translate-y-<value>` | `-translate-y-<value>` ([translate](../utilities/translate.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `-translate-z-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `-underline-offset-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `-z-<value>` | `-z-<value>` ([z-index](../utilities/z-index.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind zIndices for named tokens in zw-tokens. No default theme. | — |  |
-| `@container-<value>` | `@container \| @container/NAME \| @container-normal \| @container-size` ([container](../utilities/container.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `-z-<value>` | `-z-<value>` ([z-index](../utilities/z-index.mdx)) | Needs a token | Configure Wind zIndices for named tokens in zw-tokens. No default theme. | — |  |
+| `@container-<value>` | `@container \| @container/NAME \| @container-normal \| @container-size` ([container](../utilities/container.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `*` | — | Not supported | — | — |  |
 | `**` | — | Not supported | — | — |  |
 | `@<container-name>` | — | Not supported | — | — |  |
@@ -183,12 +183,12 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `antialiased` | `antialiased` ([text-style](../utilities/text-style.mdx)) | Works | — | — |  |
 | `appearance-auto` | `appearance-auto` ([interaction](../utilities/interaction.mdx)) | Works | — | — |  |
 | `appearance-none` | `appearance-none` ([interaction](../utilities/interaction.mdx)) | Works | — | — |  |
-| `accent-<value>` | `accent-<value>` ([interaction](../utilities/interaction.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `accent-<value>` | `accent-<value>` ([interaction](../utilities/interaction.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
 | `align-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `animate-<value>` | `animate-<value>` ([animation](../utilities/animation.mdx)) | Needs a token | Upstream theme keys: --animate. Configure Wind animations for named tokens in zw-tokens. No default theme. | — |  |
-| `aspect-<value>` | `aspect-<value>` ([aspect](../utilities/aspect.mdx)) | Works | Upstream theme keys: --aspect. No default token guarantee. | — |  |
-| `auto-cols-<value>` | `auto-cols-<value>` ([grid](../utilities/grid.mdx)) | Works | Upstream theme keys: --grid-auto-columns, --spacing. No default token guarantee. | — |  |
-| `auto-rows-<value>` | `auto-rows-<value>` ([grid](../utilities/grid.mdx)) | Works | Upstream theme keys: --grid-auto-rows, --spacing. No default token guarantee. | — |  |
+| `aspect-<value>` | `aspect-<value>` ([aspect](../utilities/aspect.mdx)) | Values not checked | Upstream theme keys: --aspect. No default token guarantee. | — |  |
+| `auto-cols-<value>` | `auto-cols-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | Upstream theme keys: --grid-auto-columns, --spacing. No default token guarantee. | — |  |
+| `auto-rows-<value>` | `auto-rows-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | Upstream theme keys: --grid-auto-rows, --spacing. No default token guarantee. | — |  |
 | `active` | `active` | Works | — | — |  |
 | `after` | `after` | Works | — | — |  |
 | `any-pointer-coarse` | — | Not supported | — | — |  |
@@ -318,40 +318,40 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `break-normal` | `break-normal` ([text-layout](../utilities/text-layout.mdx)) | Works | — | — |  |
 | `break-words` | `break-words` ([text-layout](../utilities/text-layout.mdx)) | Works | — | — |  |
 | `backdrop-blur-<value>` | `backdrop-blur-<value>` ([filter](../utilities/filter.mdx)) | Needs a token | Upstream theme keys: --backdrop-blur, --blur. Configure Wind blurs for named tokens in zw-tokens. No default theme. | — |  |
-| `backdrop-brightness-<value>` | `backdrop-brightness-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --backdrop-brightness, --brightness. No default token guarantee. | — |  |
-| `backdrop-contrast-<value>` | `backdrop-contrast-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --backdrop-contrast, --contrast. No default token guarantee. | — |  |
-| `backdrop-filter-<value>` | `backdrop-filter-<value>` ([filter](../utilities/filter.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `backdrop-grayscale-<value>` | `backdrop-grayscale-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --backdrop-grayscale, --grayscale. No default token guarantee. | — |  |
-| `backdrop-hue-rotate-<value>` | `backdrop-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --backdrop-hue-rotate, --hue-rotate. No default token guarantee. | — |  |
-| `backdrop-invert-<value>` | `backdrop-invert-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --backdrop-invert, --invert. No default token guarantee. | — |  |
-| `backdrop-opacity-<value>` | `backdrop-opacity-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --backdrop-opacity, --opacity. No default token guarantee. | — |  |
-| `backdrop-saturate-<value>` | `backdrop-saturate-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --backdrop-saturate, --saturate. No default token guarantee. | — |  |
-| `backdrop-sepia-<value>` | `backdrop-sepia-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --backdrop-sepia, --sepia. No default token guarantee. | — |  |
+| `backdrop-brightness-<value>` | `backdrop-brightness-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --backdrop-brightness, --brightness. No default token guarantee. | — |  |
+| `backdrop-contrast-<value>` | `backdrop-contrast-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --backdrop-contrast, --contrast. No default token guarantee. | — |  |
+| `backdrop-filter-<value>` | `backdrop-filter-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `backdrop-grayscale-<value>` | `backdrop-grayscale-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --backdrop-grayscale, --grayscale. No default token guarantee. | — |  |
+| `backdrop-hue-rotate-<value>` | `backdrop-hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --backdrop-hue-rotate, --hue-rotate. No default token guarantee. | — |  |
+| `backdrop-invert-<value>` | `backdrop-invert-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --backdrop-invert, --invert. No default token guarantee. | — |  |
+| `backdrop-opacity-<value>` | `backdrop-opacity-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --backdrop-opacity, --opacity. No default token guarantee. | — |  |
+| `backdrop-saturate-<value>` | `backdrop-saturate-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --backdrop-saturate, --saturate. No default token guarantee. | — |  |
+| `backdrop-sepia-<value>` | `backdrop-sepia-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --backdrop-sepia, --sepia. No default token guarantee. | — |  |
 | `basis-<value>` | `basis-auto \| basis-full \| basis-px \| basis-0 \| basis-min \| basis-max \| basis-fit \| basis-content \| basis-N/D (N,D: 1..1000000)` ([flex-item](../utilities/flex-item.mdx)) | Partly | Wind supported subset: auto, full, px, 0, min, max, fit, content, and positive integer fractions with parts 1..1000000. Retained exclusions: nonzero numeric scale, named tokens, arbitrary values, and invalid fraction parts. No token configuration expands this native subset. | Wind supports auto, full, px, 0, min, max, fit, content, and positive integer fractions with parts 1..1000000; retained exclusions: nonzero numeric scale, named tokens, arbitrary values, and invalid fraction parts. Source/catalog support alone does not establish browser parity. | Author flex-basis in CSS for retained forms, optionally using configured --zw-spacing-* or --zw-size-* variables.; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
-| `bg-<value>` | `bg-<value>` ([background](../utilities/background.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `bg-conic-<value>` | `bg-conic-<value>` ([gradient](../utilities/gradient.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `bg-linear-<value>` | `bg-linear-<value>` ([gradient](../utilities/gradient.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `bg-position-<value>` | `bg-position-<value>` ([background](../utilities/background.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `bg-radial-<value>` | `bg-radial-<value>` ([gradient](../utilities/gradient.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `bg-size-<value>` | `bg-size-<value>` ([background](../utilities/background.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `block-<value>` | `block-<value>` ([display](../utilities/display.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `bg-<value>` | `bg-<value>` ([background](../utilities/background.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `bg-conic-<value>` | `bg-conic-<value>` ([gradient](../utilities/gradient.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `bg-linear-<value>` | `bg-linear-<value>` ([gradient](../utilities/gradient.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `bg-position-<value>` | `bg-position-<value>` ([background](../utilities/background.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `bg-radial-<value>` | `bg-radial-<value>` ([gradient](../utilities/gradient.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `bg-size-<value>` | `bg-size-<value>` ([background](../utilities/background.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `block-<value>` | `block-<value>` ([display](../utilities/display.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `blur-<value>` | `blur-<value>` ([filter](../utilities/filter.mdx)) | Needs a token | Upstream theme keys: --blur, --backdrop-blur. Configure Wind blurs for named tokens in zw-tokens. No default theme. | — |  |
-| `border-<value>` | `border-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-b-<value>` | `border-b-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-be-<value>` | `border-be-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-bs-<value>` | `border-bs-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-e-<value>` | `border-e-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-l-<value>` | `border-l-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-r-<value>` | `border-r-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-s-<value>` | `border-s-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-<value>` | `border-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-b-<value>` | `border-b-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-be-<value>` | `border-be-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-bs-<value>` | `border-bs-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-e-<value>` | `border-e-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-l-<value>` | `border-l-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-r-<value>` | `border-r-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-s-<value>` | `border-s-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
 | `border-spacing-<value>` | — | Not supported | Upstream theme keys: --border-spacing, --spacing, --transform-origin, --perspective-origin, --perspective, --translate. No default token guarantee. | — |  |
 | `border-spacing-x-<value>` | — | Not supported | Upstream theme keys: --border-spacing, --spacing, --transform-origin, --perspective-origin, --perspective, --translate. No default token guarantee. | — |  |
 | `border-spacing-y-<value>` | — | Not supported | Upstream theme keys: --border-spacing, --spacing, --transform-origin, --perspective-origin, --perspective, --translate. No default token guarantee. | — |  |
-| `border-t-<value>` | `border-t-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-x-<value>` | `border-x-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `border-y-<value>` | `border-y-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `bottom-<value>` | `bottom-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `brightness-<value>` | `brightness-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --brightness, --backdrop-brightness. No default token guarantee. | — |  |
+| `border-t-<value>` | `border-t-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-x-<value>` | `border-x-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `border-y-<value>` | `border-y-<value>` ([border-width](../utilities/border-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `bottom-<value>` | `bottom-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `brightness-<value>` | `brightness-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --brightness, --backdrop-brightness. No default token guarantee. | — |  |
 | `backdrop` | `backdrop` | Works | — | — |  |
 | `before` | `before` | Works | — | — |  |
 
@@ -429,14 +429,14 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `cursor-zoom-out` | `cursor-zoom-out` ([interaction](../utilities/interaction.mdx)) | Works | — | — |  |
 | `caret-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `col-<value>` | — | Not supported | Upstream theme keys: --grid-column. No default token guarantee. | — |  |
-| `col-end-<value>` | `col-end-<value>` ([grid](../utilities/grid.mdx)) | Works | Upstream theme keys: --grid-column-end. No default token guarantee. | — |  |
-| `col-span-<value>` | `col-span-<value>` ([grid](../utilities/grid.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `col-start-<value>` | `col-start-<value>` ([grid](../utilities/grid.mdx)) | Works | Upstream theme keys: --grid-column-start. No default token guarantee. | — |  |
+| `col-end-<value>` | `col-end-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | Upstream theme keys: --grid-column-end. No default token guarantee. | — |  |
+| `col-span-<value>` | `col-span-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `col-start-<value>` | `col-start-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | Upstream theme keys: --grid-column-start. No default token guarantee. | — |  |
 | `columns-<value>` | — | Not supported | Upstream theme keys: --columns, --container. No default token guarantee. | — |  |
 | `contain-<value>` | — | Not supported | Upstream theme keys: --leading, --spacing, --tracking. No default token guarantee. | — |  |
 | `content-<value>` | — | Not supported | Upstream theme keys: --content. No default token guarantee. | — |  |
-| `contrast-<value>` | `contrast-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --contrast, --backdrop-contrast. No default token guarantee. | — |  |
-| `cursor-<value>` | `cursor-<value>` ([interaction](../utilities/interaction.mdx)) | Works | Upstream theme keys: --cursor. No default token guarantee. | — |  |
+| `contrast-<value>` | `contrast-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --contrast, --backdrop-contrast. No default token guarantee. | — |  |
+| `cursor-<value>` | `cursor-<value>` ([interaction](../utilities/interaction.mdx)) | Values not checked | Upstream theme keys: --cursor. No default token guarantee. | — |  |
 | `checked` | `checked` | Works | — | — |  |
 | `contrast-less` | — | Not supported | — | — |  |
 | `contrast-more` | — | Not supported | — | — |  |
@@ -464,13 +464,13 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `divide-y-reverse` | — | Not supported | — | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
 | `drop-shadow-none` | `drop-shadow-none` ([filter](../utilities/filter.mdx)) | Works | — | — |  |
 | `duration-initial` | — | Not supported | — | — |  |
-| `decoration-<value>` | `decoration-<value>` ([text-decoration-color](../utilities/text-decoration-color.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `delay-<value>` | `delay-<value>` ([transition-delay](../utilities/transition-delay.mdx)) | Works | Upstream theme keys: --transition-delay, --transition-duration, --ease. No default token guarantee. | — |  |
-| `divide-<value>` | `divide-<value>` ([divide-color](../utilities/divide-color.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `divide-x-<value>` | `divide-x-<value>` ([divide-width](../utilities/divide-width.mdx)) | Works | Upstream theme keys: --default-border-width, --divide-width, --border-width. No default token guarantee. | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
-| `divide-y-<value>` | `divide-y-<value>` ([divide-width](../utilities/divide-width.mdx)) | Works | Upstream theme keys: --default-border-width, --divide-width, --border-width. No default token guarantee. | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
-| `drop-shadow-<value>` | `drop-shadow-<value>` ([filter](../utilities/filter.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind dropShadows for named tokens in zw-tokens. No default theme. | — |  |
-| `duration-<value>` | `duration-<value>` ([duration](../utilities/duration.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `decoration-<value>` | `decoration-<value>` ([text-decoration-color](../utilities/text-decoration-color.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `delay-<value>` | `delay-<value>` ([transition-delay](../utilities/transition-delay.mdx)) | Values not checked | Upstream theme keys: --transition-delay, --transition-duration, --ease. No default token guarantee. | — |  |
+| `divide-<value>` | `divide-<value>` ([divide-color](../utilities/divide-color.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `divide-x-<value>` | `divide-x-<value>` ([divide-width](../utilities/divide-width.mdx)) | Values not checked | Upstream theme keys: --default-border-width, --divide-width, --border-width. No default token guarantee. | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
+| `divide-y-<value>` | `divide-y-<value>` ([divide-width](../utilities/divide-width.mdx)) | Values not checked | Upstream theme keys: --default-border-width, --divide-width, --border-width. No default token guarantee. | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
+| `drop-shadow-<value>` | `drop-shadow-<value>` ([filter](../utilities/filter.mdx)) | Needs a token | Configure Wind dropShadows for named tokens in zw-tokens. No default theme. | — |  |
+| `duration-<value>` | `duration-<value>` ([duration](../utilities/duration.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `dark` | `dark` | Needs configuration | dark enabled | — |  |
 | `data-<value>` | — | Not supported | — | — |  |
 | `default` | — | Not supported | — | — |  |
@@ -485,7 +485,7 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `end-full` | `end-full` ([inset](../utilities/inset.mdx)) | Works | — | — |  |
 | `end-px` | `end-px` ([inset](../utilities/inset.mdx)) | Works | — | — |  |
 | `ease-<value>` | `ease-<value>` ([easing](../utilities/easing.mdx)) | Needs a token | Upstream theme keys: --ease. Configure Wind easings for named tokens in zw-tokens. No default theme. | — |  |
-| `end-<value>` | `end-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `end-<value>` | `end-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `empty` | — | Not supported | — | — |  |
 | `enabled` | — | Not supported | — | — |  |
 | `even` | — | Not supported | — | — |  |
@@ -527,14 +527,14 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `forced-color-adjust-auto` | — | Not supported | — | — | Author the retained native form in CSS and reserve its complete class with wind.authoredClasses. |
 | `forced-color-adjust-none` | — | Not supported | — | — | Author the retained native form in CSS and reserve its complete class with wind.authoredClasses. |
 | `fill-<value>` | `fill-current \| fill-none` ([svg](../utilities/svg.mdx)) | Partly | Wind supported subset: exact fill-current and fill-none. Retained exclusions: named/transparent/inherit colors, opacity modifiers, arbitrary values and URLs. No token configuration expands this native subset. | Wind supports exact fill-current and fill-none; retained exclusions: named/transparent/inherit colors, opacity modifiers, arbitrary values and URLs. Source/catalog support alone does not establish browser parity. | Author fill in CSS for retained forms.; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
-| `filter-<value>` | `filter-<value>` ([filter](../utilities/filter.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `flex-<value>` | `flex-<value>` ([display](../utilities/display.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `filter-<value>` | `filter-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `flex-<value>` | `flex-<value>` ([display](../utilities/display.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `flex-grow-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `flex-shrink-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `font-<value>` | `font-<value>` ([font-family](../utilities/font-family.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind fontFamilies, fontWeights for named tokens in zw-tokens. No default theme. | — |  |
+| `font-<value>` | `font-<value>` ([font-family](../utilities/font-family.mdx)) | Needs a token | Configure Wind fontFamilies, fontWeights for named tokens in zw-tokens. No default theme. | — |  |
 | `font-features-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `font-stretch-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `from-<value>` | `from-<value>` ([gradient](../utilities/gradient.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `from-<value>` | `from-<value>` ([gradient](../utilities/gradient.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
 | `file` | — | Not supported | — | — |  |
 | `first` | `first` | Works | — | — |  |
 | `first-letter` | — | Not supported | — | — |  |
@@ -561,10 +561,10 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `gap-<value>` | `gap-<value>` ([gap](../utilities/gap.mdx)) | Needs a token | Upstream theme keys: --gap, --spacing, --space. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `gap-x-<value>` | `gap-x-<value>` ([gap](../utilities/gap.mdx)) | Needs a token | Upstream theme keys: --gap, --spacing, --space. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `gap-y-<value>` | `gap-y-<value>` ([gap](../utilities/gap.mdx)) | Needs a token | Upstream theme keys: --gap, --spacing, --space. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `grayscale-<value>` | `grayscale-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --grayscale, --backdrop-grayscale. No default token guarantee. | — |  |
-| `grid-cols-<value>` | `grid-cols-<value>` ([grid](../utilities/grid.mdx)) | Works | Upstream theme keys: --grid-template-columns. No default token guarantee. | — |  |
-| `grid-rows-<value>` | `grid-rows-<value>` ([grid](../utilities/grid.mdx)) | Works | Upstream theme keys: --grid-template-rows. No default token guarantee. | — |  |
-| `grow-<value>` | `grow-<value>` ([flex-item](../utilities/flex-item.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `grayscale-<value>` | `grayscale-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --grayscale, --backdrop-grayscale. No default token guarantee. | — |  |
+| `grid-cols-<value>` | `grid-cols-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | Upstream theme keys: --grid-template-columns. No default token guarantee. | — |  |
+| `grid-rows-<value>` | `grid-rows-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | Upstream theme keys: --grid-template-rows. No default token guarantee. | — |  |
+| `grow-<value>` | `grow-<value>` ([flex-item](../utilities/flex-item.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `group-<variant>` | `group-<one-of-wind-states>` | Needs configuration | State must be in Wind is_state allowlist; compound nesting and ordering unverified | — |  |
 
 <h2 id="compat-h">H</h2>
@@ -589,8 +589,8 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `hyphens-auto` | — | Not supported | — | — |  |
 | `hyphens-manual` | — | Not supported | — | — |  |
 | `hyphens-none` | — | Not supported | — | — |  |
-| `h-<value>` | `h-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `hue-rotate-<value>` | `hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --hue-rotate. No default token guarantee. | — |  |
+| `h-<value>` | `h-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `hue-rotate-<value>` | `hue-rotate-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --hue-rotate. No default token guarantee. | — |  |
 | `has-<variant>` | — | Not supported | — | — |  |
 | `hover` | `hover` | Works | — | — |  |
 
@@ -649,17 +649,17 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `items-start` | `items-start` ([alignment](../utilities/alignment.mdx)) | Works | — | — |  |
 | `items-stretch` | `items-stretch` ([alignment](../utilities/alignment.mdx)) | Works | — | — |  |
 | `indent-<value>` | — | Not supported | Upstream theme keys: --text-indent, --spacing. No default token guarantee. | — |  |
-| `inline-<value>` | `inline-<value>` ([display](../utilities/display.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `inset-<value>` | `inset-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `inset-be-<value>` | `inset-be-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `inset-bs-<value>` | `inset-bs-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `inset-e-<value>` | `inset-e-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `inset-ring-<value>` | `inset-ring-<value>` ([ring](../utilities/ring.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `inset-s-<value>` | `inset-s-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `inline-<value>` | `inline-<value>` ([display](../utilities/display.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `inset-<value>` | `inset-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `inset-be-<value>` | `inset-be-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `inset-bs-<value>` | `inset-bs-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `inset-e-<value>` | `inset-e-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `inset-ring-<value>` | `inset-ring-<value>` ([ring](../utilities/ring.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `inset-s-<value>` | `inset-s-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `inset-shadow-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `inset-x-<value>` | `inset-x-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind inset-inline uses logical axes; Wind left/right uses physical axes. Review horizontal and vertical writing modes. |  |
-| `inset-y-<value>` | `inset-y-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind inset-block uses logical axes; Wind top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
-| `invert-<value>` | `invert-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --invert, --backdrop-invert. No default token guarantee. | — |  |
+| `inset-x-<value>` | `inset-x-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind inset-inline uses logical axes; Wind left/right uses physical axes. Review horizontal and vertical writing modes. |  |
+| `inset-y-<value>` | `inset-y-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind inset-block uses logical axes; Wind top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
+| `invert-<value>` | `invert-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --invert, --backdrop-invert. No default token guarantee. | — |  |
 | `in-<variant>` | — | Not supported | — | — |  |
 | `in-range` | — | Not supported | — | — |  |
 | `indeterminate` | — | Not supported | — | — |  |
@@ -712,8 +712,8 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `list-outside` | `list-outside` ([list](../utilities/list.mdx)) | Works | — | — |  |
 | `lowercase` | `lowercase` ([text-style](../utilities/text-style.mdx)) | Works | — | — |  |
 | `leading-<value>` | `leading-<value>` ([line-height](../utilities/line-height.mdx)) | Needs a token | Upstream theme keys: --leading, --spacing. Configure Wind lineHeights for named tokens in zw-tokens. No default theme. | — |  |
-| `left-<value>` | `left-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `line-clamp-<value>` | `line-clamp-<value>` ([line-clamp](../utilities/line-clamp.mdx)) | Works | Upstream theme keys: --line-clamp. No default token guarantee. | — |  |
+| `left-<value>` | `left-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `line-clamp-<value>` | `line-clamp-<value>` ([line-clamp](../utilities/line-clamp.mdx)) | Values not checked | Upstream theme keys: --line-clamp. No default token guarantee. | — |  |
 | `list-<value>` | — | Not supported | Upstream theme keys: --list-style-type. No default token guarantee. | — |  |
 | `list-image-<value>` | — | Not supported | Upstream theme keys: --list-style-image. No default token guarantee. | — |  |
 | `landscape` | — | Not supported | — | — |  |
@@ -917,51 +917,51 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `mx-px` | `mx-px` ([margin](../utilities/margin.mdx)) | Works, differs | — | Tailwind margin-inline uses logical axes; Wind margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
 | `my-auto` | `my-auto` ([margin](../utilities/margin.mdx)) | Works, differs | — | Tailwind margin-block uses logical axes; Wind margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
 | `my-px` | `my-px` ([margin](../utilities/margin.mdx)) | Works, differs | — | Tailwind margin-block uses logical axes; Wind margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
-| `m-<value>` | `m-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `mask-<value>` | `mask-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `mask-b-from-<value>` | `mask-b-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-b-to-<value>` | `mask-b-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-conic-<value>` | `mask-conic-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `mask-conic-from-<value>` | `mask-conic-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-conic-to-<value>` | `mask-conic-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-l-from-<value>` | `mask-l-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-l-to-<value>` | `mask-l-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-linear-<value>` | `mask-linear-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `mask-linear-from-<value>` | `mask-linear-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-linear-to-<value>` | `mask-linear-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-position-<value>` | `mask-position-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `mask-r-from-<value>` | `mask-r-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-r-to-<value>` | `mask-r-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-radial-<value>` | `mask-radial-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `mask-radial-at-<value>` | `mask-radial-at-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `mask-radial-from-<value>` | `mask-radial-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-radial-to-<value>` | `mask-radial-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-size-<value>` | `mask-size-<value>` ([mask](../utilities/mask.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `mask-t-from-<value>` | `mask-t-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-t-to-<value>` | `mask-t-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-x-from-<value>` | `mask-x-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-x-to-<value>` | `mask-x-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-y-from-<value>` | `mask-y-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `mask-y-to-<value>` | `mask-y-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `m-<value>` | `m-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `mask-<value>` | `mask-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `mask-b-from-<value>` | `mask-b-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-b-to-<value>` | `mask-b-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-conic-<value>` | `mask-conic-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `mask-conic-from-<value>` | `mask-conic-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-conic-to-<value>` | `mask-conic-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-l-from-<value>` | `mask-l-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-l-to-<value>` | `mask-l-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-linear-<value>` | `mask-linear-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `mask-linear-from-<value>` | `mask-linear-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-linear-to-<value>` | `mask-linear-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-position-<value>` | `mask-position-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `mask-r-from-<value>` | `mask-r-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-r-to-<value>` | `mask-r-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-radial-<value>` | `mask-radial-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `mask-radial-at-<value>` | `mask-radial-at-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `mask-radial-from-<value>` | `mask-radial-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-radial-to-<value>` | `mask-radial-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-size-<value>` | `mask-size-<value>` ([mask](../utilities/mask.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `mask-t-from-<value>` | `mask-t-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-t-to-<value>` | `mask-t-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-x-from-<value>` | `mask-x-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-x-to-<value>` | `mask-x-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-y-from-<value>` | `mask-y-from-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `mask-y-to-<value>` | `mask-y-to-<value>` ([mask](../utilities/mask.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
 | `max-block-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `max-h-<value>` | `max-h-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `max-h-<value>` | `max-h-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `max-inline-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `max-w-<value>` | `max-w-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `max-w-<value>` | `max-w-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `max-w-screen-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `mb-<value>` | `mb-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `mbe-<value>` | `mbe-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `mbs-<value>` | `mbs-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `me-<value>` | `me-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `mb-<value>` | `mb-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `mbe-<value>` | `mbe-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `mbs-<value>` | `mbs-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `me-<value>` | `me-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `min-block-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `min-h-<value>` | `min-h-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `min-h-<value>` | `min-h-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `min-inline-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `min-w-<value>` | `min-w-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `ml-<value>` | `ml-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `mr-<value>` | `mr-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `ms-<value>` | `ms-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `mt-<value>` | `mt-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `mx-<value>` | `mx-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind margin-inline uses logical axes; Wind margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
-| `my-<value>` | `my-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind margin-block uses logical axes; Wind margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
+| `min-w-<value>` | `min-w-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `ml-<value>` | `ml-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `mr-<value>` | `mr-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `ms-<value>` | `ms-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `mt-<value>` | `mt-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `mx-<value>` | `mx-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind margin-inline uses logical axes; Wind margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
+| `my-<value>` | `my-<value>` ([margin](../utilities/margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind margin-block uses logical axes; Wind margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
 | `marker` | `marker` | Works | — | — |  |
 | `max-<value>` | `max-<configured-breakpoint>` | Needs configuration | breakpoint name configured | — |  |
 | `min-<value>` | — | Not supported | — | — |  |
@@ -1033,11 +1033,11 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `overscroll-y-contain` | `overscroll-y-contain` ([overflow](../utilities/overflow.mdx)) | Works | — | — |  |
 | `overscroll-y-none` | `overscroll-y-none` ([overflow](../utilities/overflow.mdx)) | Works | — | — |  |
 | `object-<value>` | — | Not supported | Upstream theme keys: --object-position. No default token guarantee. | — |  |
-| `opacity-<value>` | `opacity-<value>` ([opacity](../utilities/opacity.mdx)) | Works | Upstream theme keys: --opacity. No default token guarantee. | — |  |
+| `opacity-<value>` | `opacity-<value>` ([opacity](../utilities/opacity.mdx)) | Values not checked | Upstream theme keys: --opacity. No default token guarantee. | — |  |
 | `order-<value>` | `order-first \| order-last \| order-none \| order-N (N: 0..2147483647)` ([flex-item](../utilities/flex-item.mdx)) | Partly | Wind supported subset: first, last, none, and ASCII integer 0..2147483647. Retained exclusions: arbitrary values, custom properties, named tokens, and noninteger suffixes. No token configuration expands this native subset. | Wind supports first, last, none, and ASCII integer 0..2147483647; retained exclusions: arbitrary values, custom properties, named tokens, and noninteger suffixes. Source/catalog support alone does not establish browser parity. | Author order in CSS for retained forms.; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
-| `origin-<value>` | `origin-<value>` ([transform-origin](../utilities/transform-origin.mdx)) | Works | Upstream theme keys: --transform-origin. No default token guarantee. | — |  |
-| `outline-<value>` | `outline-<value>` ([outline-width](../utilities/outline-width.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `outline-offset-<value>` | `outline-offset-<value>` ([outline-width](../utilities/outline-width.mdx)) | Works | Upstream theme keys: --outline-offset, --opacity. No default token guarantee. | — |  |
+| `origin-<value>` | `origin-<value>` ([transform-origin](../utilities/transform-origin.mdx)) | Values not checked | Upstream theme keys: --transform-origin. No default token guarantee. | — |  |
+| `outline-<value>` | `outline-<value>` ([outline-width](../utilities/outline-width.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `outline-offset-<value>` | `outline-offset-<value>` ([outline-width](../utilities/outline-width.mdx)) | Values not checked | Upstream theme keys: --outline-offset, --opacity. No default token guarantee. | — |  |
 | `odd` | — | Not supported | — | — |  |
 | `only` | — | Not supported | — | — |  |
 | `only-of-type` | — | Not supported | — | — |  |
@@ -1087,20 +1087,20 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `pt-px` | `pt-px` ([padding](../utilities/padding.mdx)) | Works | — | — |  |
 | `px-px` | `px-px` ([padding](../utilities/padding.mdx)) | Works, differs | — | Tailwind padding-inline uses logical axes; Wind padding-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
 | `py-px` | `py-px` ([padding](../utilities/padding.mdx)) | Works, differs | — | Tailwind padding-block uses logical axes; Wind padding-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
-| `p-<value>` | `p-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `pb-<value>` | `pb-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `pbe-<value>` | `pbe-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `pbs-<value>` | `pbs-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `pe-<value>` | `pe-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `p-<value>` | `p-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `pb-<value>` | `pb-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `pbe-<value>` | `pbe-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `pbs-<value>` | `pbs-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `pe-<value>` | `pe-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `perspective-<value>` | — | Not supported | Upstream theme keys: --perspective. No default token guarantee. | — |  |
 | `perspective-origin-<value>` | — | Not supported | Upstream theme keys: --perspective-origin. No default token guarantee. | — |  |
-| `pl-<value>` | `pl-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `pl-<value>` | `pl-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `placeholder-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `pr-<value>` | `pr-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `ps-<value>` | `ps-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `pt-<value>` | `pt-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `px-<value>` | `px-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind padding-inline uses logical axes; Wind padding-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
-| `py-<value>` | `py-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind padding-block uses logical axes; Wind padding-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
+| `pr-<value>` | `pr-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `ps-<value>` | `ps-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `pt-<value>` | `pt-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `px-<value>` | `px-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind padding-inline uses logical axes; Wind padding-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
+| `py-<value>` | `py-<value>` ([padding](../utilities/padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind padding-block uses logical axes; Wind padding-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
 | `peer-<variant>` | `peer-<one-of-wind-states>` | Needs configuration | State must be in Wind is_state allowlist; compound nesting and ordering unverified | — |  |
 | `placeholder` | `placeholder` | Works | — | — |  |
 | `placeholder-shown` | — | Not supported | — | — |  |
@@ -1124,32 +1124,32 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `right-px` | `right-px` ([inset](../utilities/inset.mdx)) | Works | — | — |  |
 | `ring-inset` | `ring-inset` ([ring](../utilities/ring.mdx)) | Works | — | — |  |
 | `rotate-none` | — | Not supported | — | — |  |
-| `right-<value>` | `right-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `ring-<value>` | `ring-<value>` ([ring](../utilities/ring.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `ring-offset-<value>` | `ring-offset-<value>` ([ring](../utilities/ring.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `rotate-<value>` | `rotate-<value>` ([rotate](../utilities/rotate.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `right-<value>` | `right-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `ring-<value>` | `ring-<value>` ([ring](../utilities/ring.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `ring-offset-<value>` | `ring-offset-<value>` ([ring](../utilities/ring.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `rotate-<value>` | `rotate-<value>` ([rotate](../utilities/rotate.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `rotate-x-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `rotate-y-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `rotate-z-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `rounded-<value>` | `rounded-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
-| `rounded-b-<value>` | `rounded-b-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
-| `rounded-bl-<value>` | `rounded-bl-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
-| `rounded-br-<value>` | `rounded-br-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-<value>` | `rounded-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-b-<value>` | `rounded-b-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-bl-<value>` | `rounded-bl-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-br-<value>` | `rounded-br-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
 | `rounded-e-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `rounded-ee-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `rounded-es-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `rounded-l-<value>` | `rounded-l-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
-| `rounded-r-<value>` | `rounded-r-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-l-<value>` | `rounded-l-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-r-<value>` | `rounded-r-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
 | `rounded-s-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `rounded-se-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `rounded-ss-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `rounded-t-<value>` | `rounded-t-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
-| `rounded-tl-<value>` | `rounded-tl-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
-| `rounded-tr-<value>` | `rounded-tr-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-t-<value>` | `rounded-t-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-tl-<value>` | `rounded-tl-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
+| `rounded-tr-<value>` | `rounded-tr-<value>` ([radius](../utilities/radius.mdx)) | Needs a token | Configure Wind radii for named tokens in zw-tokens. No default theme. | — |  |
 | `row-<value>` | — | Not supported | Upstream theme keys: --grid-row. No default token guarantee. | — |  |
-| `row-end-<value>` | `row-end-<value>` ([grid](../utilities/grid.mdx)) | Works | Upstream theme keys: --grid-row-end. No default token guarantee. | — |  |
-| `row-span-<value>` | `row-span-<value>` ([grid](../utilities/grid.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `row-start-<value>` | `row-start-<value>` ([grid](../utilities/grid.mdx)) | Works | Upstream theme keys: --grid-row-start. No default token guarantee. | — |  |
+| `row-end-<value>` | `row-end-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | Upstream theme keys: --grid-row-end. No default token guarantee. | — |  |
+| `row-span-<value>` | `row-span-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `row-start-<value>` | `row-start-<value>` ([grid](../utilities/grid.mdx)) | Values not checked | Upstream theme keys: --grid-row-start. No default token guarantee. | — |  |
 | `read-only` | — | Not supported | — | — |  |
 | `required` | — | Not supported | — | — |  |
 | `rtl` | — | Not supported | — | — |  |
@@ -1248,45 +1248,45 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `sticky` | `sticky` ([position](../utilities/position.mdx)) | Works | — | — |  |
 | `stroke-none` | `stroke-none` ([svg](../utilities/svg.mdx)) | Works | — | — |  |
 | `subpixel-antialiased` | — | Not supported | — | — |  |
-| `saturate-<value>` | `saturate-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --saturate, --backdrop-saturate. No default token guarantee. | — |  |
-| `scale-<value>` | `scale-<value>` ([scale](../utilities/scale.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `scale-x-<value>` | `scale-x-<value>` ([scale](../utilities/scale.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `scale-y-<value>` | `scale-y-<value>` ([scale](../utilities/scale.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `scale-z-<value>` | `scale-z-<value>` ([scale](../utilities/scale.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `scroll-m-<value>` | `scroll-m-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-mb-<value>` | `scroll-mb-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `saturate-<value>` | `saturate-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --saturate, --backdrop-saturate. No default token guarantee. | — |  |
+| `scale-<value>` | `scale-<value>` ([scale](../utilities/scale.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `scale-x-<value>` | `scale-x-<value>` ([scale](../utilities/scale.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `scale-y-<value>` | `scale-y-<value>` ([scale](../utilities/scale.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `scale-z-<value>` | `scale-z-<value>` ([scale](../utilities/scale.mdx)) | Values not checked | No default token guarantee. | — |  |
+| `scroll-m-<value>` | `scroll-m-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-mb-<value>` | `scroll-mb-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `scroll-mbe-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `scroll-mbs-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `scroll-me-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `scroll-ml-<value>` | `scroll-ml-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-mr-<value>` | `scroll-mr-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-ml-<value>` | `scroll-ml-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-mr-<value>` | `scroll-mr-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `scroll-ms-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `scroll-mt-<value>` | `scroll-mt-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-mx-<value>` | `scroll-mx-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind scroll-margin-inline uses logical axes; Wind scroll-margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
-| `scroll-my-<value>` | `scroll-my-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind scroll-margin-block uses logical axes; Wind scroll-margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
-| `scroll-p-<value>` | `scroll-p-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-pb-<value>` | `scroll-pb-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-pbe-<value>` | `scroll-pbe-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-pbs-<value>` | `scroll-pbs-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-pe-<value>` | `scroll-pe-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-pl-<value>` | `scroll-pl-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-pr-<value>` | `scroll-pr-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-ps-<value>` | `scroll-ps-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-pt-<value>` | `scroll-pt-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-px-<value>` | `scroll-px-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `scroll-py-<value>` | `scroll-py-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-mt-<value>` | `scroll-mt-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-mx-<value>` | `scroll-mx-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind scroll-margin-inline uses logical axes; Wind scroll-margin-left/right uses physical axes. Review horizontal and vertical writing modes. |  |
+| `scroll-my-<value>` | `scroll-my-<value>` ([scroll-margin](../utilities/scroll-margin.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | Tailwind scroll-margin-block uses logical axes; Wind scroll-margin-top/bottom uses physical axes. Review horizontal and vertical writing modes. |  |
+| `scroll-p-<value>` | `scroll-p-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-pb-<value>` | `scroll-pb-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-pbe-<value>` | `scroll-pbe-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-pbs-<value>` | `scroll-pbs-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-pe-<value>` | `scroll-pe-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-pl-<value>` | `scroll-pl-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-pr-<value>` | `scroll-pr-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-ps-<value>` | `scroll-ps-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-pt-<value>` | `scroll-pt-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-px-<value>` | `scroll-px-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `scroll-py-<value>` | `scroll-py-<value>` ([scroll-padding](../utilities/scroll-padding.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `scrollbar-thumb-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `scrollbar-track-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `sepia-<value>` | `sepia-<value>` ([filter](../utilities/filter.mdx)) | Works | Upstream theme keys: --sepia, --backdrop-sepia. No default token guarantee. | — |  |
-| `shadow-<value>` | `shadow-<value>` ([shadow](../utilities/shadow.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind shadows for named tokens in zw-tokens. No default theme. | — |  |
-| `shrink-<value>` | `shrink-<value>` ([flex-item](../utilities/flex-item.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `sepia-<value>` | `sepia-<value>` ([filter](../utilities/filter.mdx)) | Values not checked | Upstream theme keys: --sepia, --backdrop-sepia. No default token guarantee. | — |  |
+| `shadow-<value>` | `shadow-<value>` ([shadow](../utilities/shadow.mdx)) | Needs a token | Configure Wind shadows for named tokens in zw-tokens. No default theme. | — |  |
+| `shrink-<value>` | `shrink-<value>` ([flex-item](../utilities/flex-item.mdx)) | Values not checked | No default token guarantee. | — |  |
 | `size-<value>` | `size-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Upstream theme keys: --size, --spacing. Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `skew-<value>` | — | Not supported | Upstream theme keys: --skew. No default token guarantee. | — |  |
 | `skew-x-<value>` | — | Not supported | Upstream theme keys: --skew. No default token guarantee. | — |  |
 | `skew-y-<value>` | — | Not supported | Upstream theme keys: --skew. No default token guarantee. | — |  |
 | `space-x-<value>` | `space-x-<value>` ([child-space](../utilities/child-space.mdx)) | Needs a token | Upstream theme keys: --space, --spacing. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
 | `space-y-<value>` | `space-y-<value>` ([child-space](../utilities/child-space.mdx)) | Needs a token | Upstream theme keys: --space, --spacing. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — | [#3386](https://github.com/Takazudo/zudo-front-builder/issues/3386) |
-| `start-<value>` | `start-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `start-<value>` | `start-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `stroke-<value>` | `stroke-current \| stroke-none` ([svg](../utilities/svg.mdx)) | Partly | Wind supported subset: exact stroke-current and stroke-none. Retained exclusions: named/transparent/inherit colors, opacity modifiers, arbitrary values, URLs and stroke-width. No token configuration expands this native subset. | Wind supports exact stroke-current and stroke-none; retained exclusions: named/transparent/inherit colors, opacity modifiers, arbitrary values, URLs and stroke-width. Source/catalog support alone does not establish browser parity. | Author stroke or stroke-width in CSS for retained forms.; [#3812](https://github.com/Takazudo/zudo-front-builder/issues/3812) |
 | `selection` | `selection` | Works | — | — |  |
 | `starting` | — | Not supported | — | — |  |
@@ -1357,16 +1357,16 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `translate-z-px` | — | Not supported | — | — |  |
 | `truncate` | `truncate` ([text-layout](../utilities/text-layout.mdx)) | Works | — | — |  |
 | `tab-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `text-<value>` | `text-<value>` ([font-size](../utilities/font-size.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind fontSizes, colors for named tokens in zw-tokens. No default theme. | — |  |
+| `text-<value>` | `text-<value>` ([font-size](../utilities/font-size.mdx)) | Needs a token | Configure Wind fontSizes, colors for named tokens in zw-tokens. No default theme. | — |  |
 | `text-shadow-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `to-<value>` | `to-<value>` ([gradient](../utilities/gradient.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
-| `top-<value>` | `top-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `to-<value>` | `to-<value>` ([gradient](../utilities/gradient.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `top-<value>` | `top-<value>` ([inset](../utilities/inset.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `tracking-<value>` | `tracking-<value>` ([tracking](../utilities/tracking.mdx)) | Needs a token | Upstream theme keys: --tracking. Configure Wind letterSpacings for named tokens in zw-tokens. No default theme. | — |  |
 | `transform-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
-| `transition-<value>` | `transition-<value>` ([transition](../utilities/transition.mdx)) | Works | Upstream theme keys: --transition-property. No default token guarantee. | — |  |
+| `transition-<value>` | `transition-<value>` ([transition](../utilities/transition.mdx)) | Values not checked | Upstream theme keys: --transition-property. No default token guarantee. | — |  |
 | `translate-<value>` | — | Not supported | Upstream theme keys: --translate, --spacing. No default token guarantee. | — |  |
-| `translate-x-<value>` | `translate-x-<value>` ([translate](../utilities/translate.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `translate-y-<value>` | `translate-y-<value>` ([translate](../utilities/translate.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `translate-x-<value>` | `translate-x-<value>` ([translate](../utilities/translate.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `translate-y-<value>` | `translate-y-<value>` ([translate](../utilities/translate.mdx)) | Needs a token | Configure Wind spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
 | `translate-z-<value>` | — | Not supported | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
 | `target` | — | Not supported | — | — |  |
 
@@ -1376,7 +1376,7 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | --- | --- | --- | --- | --- | --- |
 | `underline` | `underline` ([text-style](../utilities/text-style.mdx)) | Works | — | — |  |
 | `uppercase` | `uppercase` ([text-style](../utilities/text-style.mdx)) | Works | — | — |  |
-| `underline-offset-<value>` | `underline-offset-<value>` ([text-underline-offset](../utilities/text-underline-offset.mdx)) | Works | Upstream theme keys: --text-underline-offset. No default token guarantee. | — |  |
+| `underline-offset-<value>` | `underline-offset-<value>` ([text-underline-offset](../utilities/text-underline-offset.mdx)) | Values not checked | Upstream theme keys: --text-underline-offset. No default token guarantee. | — |  |
 | `user-invalid` | — | Not supported | — | — |  |
 | `user-valid` | — | Not supported | — | — |  |
 
@@ -1386,7 +1386,7 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | --- | --- | --- | --- | --- | --- |
 | `via-none` | `via-none` ([gradient](../utilities/gradient.mdx)) | Works | — | — |  |
 | `visible` | `visible` ([visibility](../utilities/visibility.mdx)) | Works | — | — |  |
-| `via-<value>` | `via-<value>` ([gradient](../utilities/gradient.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
+| `via-<value>` | `via-<value>` ([gradient](../utilities/gradient.mdx)) | Needs a token | Configure Wind colors for named tokens in zw-tokens. No default theme. | — |  |
 | `valid` | — | Not supported | — | — |  |
 | `visited` | — | Not supported | — | — |  |
 
@@ -1420,8 +1420,8 @@ The source tag is observed; its link to the npm artifact is unverified. Browser 
 | `wrap-anywhere` | `wrap-anywhere` ([text-layout](../utilities/text-layout.mdx)) | Works | — | — |  |
 | `wrap-break-word` | `wrap-break-word` ([text-layout](../utilities/text-layout.mdx)) | Works | — | — |  |
 | `wrap-normal` | `wrap-normal` ([text-layout](../utilities/text-layout.mdx)) | Works | — | — |  |
-| `w-<value>` | `w-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Pattern domain requires case-specific source review. Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
-| `will-change-<value>` | `will-change-<value>` ([interaction](../utilities/interaction.mdx)) | Works | Pattern domain requires case-specific source review. No default token guarantee. | — |  |
+| `w-<value>` | `w-<value>` ([sizing](../utilities/sizing.mdx)) | Needs a token | Configure Wind sizes, spacing for named tokens in zw-tokens. No default theme. Numeric spacingUnit is optional where applicable. | — |  |
+| `will-change-<value>` | `will-change-<value>` ([interaction](../utilities/interaction.mdx)) | Values not checked | No default token guarantee. | — |  |
 
 <h2 id="compat-z">Z</h2>
 
