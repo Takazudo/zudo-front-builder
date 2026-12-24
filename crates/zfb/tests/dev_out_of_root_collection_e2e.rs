@@ -244,6 +244,8 @@ fn spawn_dev(root: PathBuf, extra_env: &[(&str, &str)]) -> DevSession {
         .current_dir(&root)
         .stdout(Stdio::from(stdout_file))
         .stderr(Stdio::from(stderr_file));
+    // Orchestrator idle marker for the settle step (#5224).
+    cmd.env(zfb_test_utils::TICK_LOG_ENV, "1");
     cmd.env_remove("ZFB_DEV_EAGER")
         .env_remove("ZFB_LAZY_DEV_RENDER")
         .env_remove("ZFB_DEV_DEFER_BUNDLE")
@@ -381,23 +383,19 @@ async fn subscribe_sse(base: &str) -> reqwest::Response {
     resp
 }
 
-/// Drain any in-flight watcher ticks until the SSE stream stays quiet for
-/// `quiet_gap` (or `cap` elapses). See
-/// `dev_dep_invalidation_1284_e2e.rs::drain_ticks_until_quiescent` for the
-/// full rationale (a trailing warmup-handshake tick can otherwise race a
-/// scenario's own edit and alias its skip-key short-circuit, #1301).
-async fn drain_ticks_until_quiescent(base: &str, quiet_gap: Duration, cap: Duration) {
-    let start = Instant::now();
-    while start.elapsed() < cap {
-        let sse = subscribe_sse(base).await;
-        match next_sse_event_name(sse, quiet_gap).await {
-            Ok(Some(_)) => continue,
-            // The quiet gap is only a settling aid; the file/HTTP polls in
-            // each scenario remain the authoritative gates.
-            Ok(None) => break,
-            Err(error) => panic!("SSE read failed while draining watcher ticks: {error:#}"),
-        }
-    }
+/// Settle before an edit: wait until the orchestrator reports that it is
+/// idle (no tick running, change channel empty), so a trailing
+/// warmup-handshake tick cannot race a scenario's own edit and alias its
+/// skip-key short-circuit (#1301). #5224 replaced the 1.5 s SSE quiet window
+/// this used to wait out; the file/HTTP polls in each scenario remain the
+/// authoritative gates. The idle marker cannot see a change still inside the
+/// watcher's debounce window, so both callers run only after their own
+/// writes were observed: the handshake waits for its last warmup tick, and
+/// scenario (b) follows scenario (a)'s disk and HTTP polls.
+async fn drain_ticks_until_quiescent(session: &DevSession) {
+    zfb_test_utils::wait_for_dev_idle(&session.stderr_path, Duration::from_secs(20))
+        .await
+        .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
 }
 
 enum ScenarioOutcome {
@@ -510,10 +508,13 @@ async fn boot_and_handshake(
         let stop = Arc::new(AtomicBool::new(false));
         let writer = {
             let warmup_entry = warmup_entry.clone();
+            let stderr = session.stderr_path.clone();
             let stop = Arc::clone(&stop);
             tokio::spawn(async move {
                 let mut i = 0u32;
+                let mut last_write_offset = 0usize;
                 while !stop.load(Ordering::SeqCst) {
+                    last_write_offset = fs::metadata(&stderr).map_or(0, |meta| meta.len() as usize);
                     let _ = fs::write(
                         &warmup_entry,
                         format!(
@@ -524,19 +525,31 @@ async fn boot_and_handshake(
                     i += 1;
                     tokio::time::sleep(Duration::from_millis(400)).await;
                 }
+                last_write_offset
             })
         };
         let first = next_sse_event_name(sse, SSE_DEADLINE)
             .await
             .expect("read SSE stream during watcher-live handshake");
         stop.store(true, Ordering::SeqCst);
-        let _ = writer.await;
+        let last_write_offset = writer.await.expect("warmup writer task");
         assert!(
             first.is_some(),
             "watcher never became live: no warmup-induced SSE event within {}s\n{}",
             SSE_DEADLINE.as_secs(),
             session.logs(),
         );
+        // The last warmup write may still be inside the watcher's debounce
+        // window: wait for its tick, then for idle, so it cannot race the
+        // first scenario edit (#1301).
+        zfb_test_utils::wait_for_dev_tick_then_idle(
+            &session.stderr_path,
+            last_write_offset,
+            "__warmup.mdx",
+            Duration::from_secs(20),
+        )
+        .await
+        .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
     }
 
     Some((base, client))
@@ -645,8 +658,7 @@ async fn e2e_out_of_root_edit_narrows_rerender_and_discovers_new_entry() {
 
         // Drain trailing warmup-handshake ticks first so the edit's tick is
         // not raced into a skip-key short-circuit (see drain fn docs).
-        drain_ticks_until_quiescent(&base, Duration::from_millis(1500), Duration::from_secs(20))
-            .await;
+        drain_ticks_until_quiescent(&session).await;
 
         // Snapshot the sibling's disk output BEFORE the edit. This is the
         // authoritative "narrowing engaged" proof (see module doc).
@@ -732,8 +744,7 @@ async fn e2e_out_of_root_edit_narrows_rerender_and_discovers_new_entry() {
         // Scenario (b) — discovery: a brand-new out-of-root entry is served
         // without a dev-server restart.
         // ------------------------------------------------------------------
-        drain_ticks_until_quiescent(&base, Duration::from_millis(1500), Duration::from_secs(20))
-            .await;
+        drain_ticks_until_quiescent(&session).await;
         let sse = subscribe_sse(&base).await;
         fs::write(
             shared_content_posts.join("gamma.mdx"),

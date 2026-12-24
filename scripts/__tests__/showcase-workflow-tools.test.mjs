@@ -116,9 +116,13 @@ describe("showcase workflow tool provenance", () => {
     expect(production).toContain("needs: showcase-package");
   });
 
-  it("alerts on production packaging or deploy failure", () => {
+  it("alerts on a main Scaffold E2E, packaging or deploy failure", () => {
     const notify = job("showcase-notify");
-    expect(notify).toContain("needs: [showcase-package, showcase-deploy]");
+    expect(notify).toContain("needs: [scaffold-e2e, showcase-package, showcase-deploy]");
+    // #5223: a red scaffold-e2e skips showcase-package; that must not be silent.
+    expect(notify).toContain("needs.scaffold-e2e.result == 'failure'");
+    expect(notify).toContain("SCAFFOLD_RESULT: ${{ needs.scaffold-e2e.result }}");
+    expect(job("showcase-package")).toContain("needs: scaffold-e2e");
     expect(notify).toContain("needs.showcase-package.result == 'failure'");
     expect(notify).toContain("needs.showcase-deploy.result == 'failure'");
   });

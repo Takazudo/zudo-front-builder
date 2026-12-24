@@ -20,21 +20,15 @@
 //!
 //! ## The exactly-one-`page`-event assertion (binding shape for this epic)
 //!
-//! An SSE subscriber connects BEFORE the content edit, reads events
-//! through the completed tick, then holds a BOUNDED quiet window open
-//! that:
-//! - REJECTS a second `page` event arriving in that window, while
-//! - STILL ALLOWS the expected `css`/`islands` events to arrive normally.
-//!
-//! `zfb_test_utils::next_sse_event_name` closes its connection after the
-//! FIRST observed event, which is the right shape for a single-event
-//! handshake but the wrong shape here: a single tick's `page`/`css`/
-//! `islands` companions are pushed to the broadcast channel back-to-back,
-//! and resubscribing between reads would silently drop whichever land in
-//! the gap. `collect_tick_events` below keeps ONE subscription open
-//! across the whole tick instead, reusing
-//! `zfb_test_utils::decode_utf8_incremental` for the same incremental
-//! UTF-8 decoding `next_sse_event_name` uses internally.
+//! An SSE subscriber connects BEFORE the content edit. Once the edit's
+//! tick has finished, the test rewrites the warmup entry (a fence) and
+//! waits for that tick to finish too. Ticks run one after another, so every
+//! event broadcast between the edit and the fence tick belongs to the edit:
+//! the assertion REJECTS a second `page` event there while STILL ALLOWING
+//! `css`/`islands` companions. The dev server's test-only broadcast record
+//! (`ZFB_DEV_TEST_TICK_LOG`) says what was sent; the subscription must have
+//! received exactly that. Until #5224 this was a bounded 3 s quiet window
+//! held open after the tick, which a slow host could also outlast.
 //!
 //! This is exercised on BOTH the default boot mode and Cold boot
 //! (`ZFB_DEV_BOOT_LAZY=cold`) — see the two `#[tokio::test]` functions at
@@ -112,7 +106,8 @@ use std::sync::{Arc, LazyLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use zfb_test_utils::{
-    decode_utf8_incremental, next_sse_event_name, open_sse, zfb_binary, CrossBinaryE2eLock,
+    collect_sse_events_until, fence_dev_ticks, observe_fenced_edit, open_sse, zfb_binary,
+    CrossBinaryE2eLock, TICK_LOG_ENV,
 };
 
 // Sub #2094 (variant matrix) additions below use these directly rather
@@ -133,24 +128,6 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 /// all — generous, matching the sibling aggregate-cold-boot harness's own
 /// `SSE_DEADLINE` this file is modeled on.
 const SSE_FIRST_EVENT_DEADLINE: Duration = Duration::from_secs(30);
-
-/// The bounded "quiet window" the epic's assertion shape calls for: once
-/// the tick's first event lands, held open long enough that a genuine
-/// same-tick `css`/`islands` companion (or an unwanted duplicate `page`)
-/// would show up, short enough to keep both boot-mode runs fast.
-const SSE_QUIET_WINDOW: Duration = Duration::from_secs(3);
-
-/// Per-iteration SSE quiet window inside `drain_ticks_until_quiescent`.
-const DRAIN_QUIET_WINDOW: Duration = Duration::from_millis(1500);
-
-/// Consecutive quiet+stable iterations `drain_ticks_until_quiescent`
-/// requires before declaring the pipeline idle — see its doc comment for
-/// why one window is not enough (silent gaps inside a running tick).
-const DRAIN_STABLE_ROUNDS: u32 = 2;
-
-/// Overall bound on `drain_ticks_until_quiescent` (failure to settle is
-/// a readiness failure, never permission to start measuring an edit).
-const DRAIN_DEADLINE: Duration = Duration::from_secs(20);
 
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR"))
@@ -254,6 +231,8 @@ fn spawn_dev(root: PathBuf, boot_lazy: Option<&str>) -> DevSession {
         // signal (see `wait_for_tick_mentioning`'s doc comment). Same
         // env var / pattern as `mirror_css_scan_mdx_e2e.rs`'s `spawn_dev`.
         .env("ZFB_DEV_TIMING", "1")
+        // Tick and broadcast markers for the fences (#5224).
+        .env(TICK_LOG_ENV, "1")
         .env_remove("ZFB_DEV_EAGER")
         .env_remove("ZFB_LAZY_DEV_RENDER")
         .env_remove("ZFB_DEV_BOOT_LAZY")
@@ -286,160 +265,61 @@ async fn subscribe_sse(base: &str) -> reqwest::Response {
     response
 }
 
-/// Additional settling window AFTER the single warmup edit has been
-/// delivered, completed, and served. This is not a readiness proof by
-/// itself: silence cannot rule out delayed native notifications (#3091).
-///
-/// Require consecutive windows with both no SSE and no stderr growth.
-/// This catches trailing publication activity without adding more writes.
-/// The explicit warmup delivery/outcome/content handshake is load-bearing:
-/// even several seconds of silence can occur inside a running tick.
-/// Bounded by [`DRAIN_DEADLINE`]; timeout fails with full logs rather than
-/// allowing an unsettled warmup into the measured event window.
-async fn drain_ticks_until_quiescent(session: &DevSession, base: &str) {
-    let start = Instant::now();
-    let mut stable_rounds = 0u32;
-    let mut last_len = read_log(&session.stderr_path).len();
-    while start.elapsed() < DRAIN_DEADLINE {
-        let sse = subscribe_sse(base).await;
-        let observed_event = match next_sse_event_name(sse, DRAIN_QUIET_WINDOW).await {
-            Ok(Some(_)) => true,
-            // A quiet window is only a settling aid; each scenario's
-            // subsequent HTTP freshness and SSE contract assertions remain
-            // authoritative.
-            Ok(None) => false,
-            Err(error) => panic!(
-                "SSE read failed while draining watcher ticks: {error:#}\n{}",
-                session.logs(),
-            ),
-        };
-        let cur_len = read_log(&session.stderr_path).len();
-        let stderr_grew = cur_len != last_len;
-        last_len = cur_len;
-        if observed_event || stderr_grew {
-            stable_rounds = 0;
-            continue;
-        }
-        stable_rounds += 1;
-        if stable_rounds >= DRAIN_STABLE_ROUNDS {
-            return;
-        }
-    }
-    panic!(
-        "[dev_content_reload_2063_e2e] drain_ticks_until_quiescent: pipeline never went \
-         quiet+stable for {DRAIN_STABLE_ROUNDS} consecutive {}ms windows within {}s \
-         (stable_rounds={stable_rounds} at deadline).\n{}",
-        DRAIN_QUIET_WINDOW.as_millis(),
-        DRAIN_DEADLINE.as_secs(),
-        session.logs(),
+/// Settles the pipeline before an edit is measured: rewrites the warmup
+/// entry and waits for that tick to finish. Ticks run one after another, so
+/// every trailing boot/handshake tick has finished — and broadcast — by
+/// then. Replaced a "two quiet 1.5 s SSE windows" drain (#5224); a fence
+/// that never completes fails at its deadline.
+async fn fence_on_warmup(session: &DevSession, warmup_path: &Path, revision: u32, label: &str) {
+    fence_dev_ticks(
+        &session.stderr_path,
+        warmup_path,
+        &render_mdx_warmup_revision(revision),
+        SSE_FIRST_EVENT_DEADLINE,
+    )
+    .await
+    .unwrap_or_else(|error| {
+        panic!(
+            "[{label}] settling fence on the warmup entry failed: {error}\n{}",
+            session.logs()
+        )
+    });
+}
+
+/// The edit's SSE traffic, bounded by a fence on the warmup entry instead of
+/// a quiet window (#5224): every event broadcast after `offset` and before
+/// the fence tick belongs to the edit (ticks are serial), and the
+/// subscription must have received exactly what was broadcast through the
+/// fence. See `zfb_test_utils::observe_fenced_edit`.
+async fn fenced_edit_events(
+    session: &DevSession,
+    sse: reqwest::Response,
+    offset: usize,
+    warmup_path: &Path,
+    label: &str,
+) -> Vec<String> {
+    let fenced = observe_fenced_edit(
+        &session.stderr_path,
+        sse,
+        offset,
+        "alpha.mdx",
+        warmup_path,
+        &render_mdx_warmup_revision(FENCE_AFTER_EDIT_REVISION),
+        SSE_FIRST_EVENT_DEADLINE,
+    )
+    .await
+    .unwrap_or_else(|error| panic!("[{label}] {error}\n{}", session.logs()));
+    eprintln!(
+        "[dev_content_reload_2063_e2e] [{label}] SSE through the fence tick: {:?}",
+        fenced.wire
     );
+    fenced.edit_events
 }
 
-/// Read the SSE stream `resp` through the edit's completed tick, then hold
-/// a bounded quiet window open on the SAME subscription, returning every
-/// event name observed.
-///
-/// Deliberately does NOT resubscribe between reads (unlike
-/// `next_sse_event_name` / `drain_ticks_until_quiescent` above, which only
-/// ever need the FIRST event per subscription): a single tick's `page`/
-/// `css`/`islands` companions can be pushed to the broadcast channel
-/// back-to-back, and a fresh subscription would miss whichever land in
-/// the resubscribe gap.
-///
-/// `first_event_deadline` bounds the wait for the tick to start producing
-/// SSE traffic at all. `quiet_window` is the bounded quiet window applied
-/// AFTER the first event: it (re)starts fresh every time a REAL event
-/// line is parsed, so a same-tick `css`/`islands` companion extends the
-/// read instead of being cut off, while an unwanted extra `page` event
-/// still lands inside it.
-///
-/// Both windows are tracked as absolute `Instant` deadlines, advanced
-/// only when a genuine `event:` line is parsed — never merely on chunk
-/// arrival. The dev-server SSE stream is an axum `Sse` stream with a 15s
-/// `KeepAlive` (`crates/zfb-server/src/livereload.rs`), which periodically
-/// sends a `: `-comment chunk carrying no `event:` line at all. A
-/// per-chunk-relative timeout (reset on every chunk, keepalives
-/// included) would let that comment repeatedly re-arm the deadline —
-/// turning the one outcome this baseline exists to be able to observe
-/// (zero `page` events, ever) into a near-infinite hang instead of a
-/// bounded, clearly-failing assertion.
-///
-/// Uses `reqwest::Response::chunk` (not `bytes_stream`) so this file needs
-/// no `futures`/`futures-util` dependency of its own; reuses
-/// `zfb_test_utils::decode_utf8_incremental` for the same incremental
-/// UTF-8 handling `next_sse_event_name` relies on (a multibyte character
-/// split across a chunk boundary must not corrupt or drop an already-
-/// decoded `event:` line). A transport error is returned to the scenario as a
-/// harness failure; only a clean deadline or EOF is treated as no more events.
-async fn collect_tick_events(
-    mut resp: reqwest::Response,
-    first_event_deadline: Duration,
-    quiet_window: Duration,
-) -> anyhow::Result<Vec<String>> {
-    let mut buf = Vec::<u8>::new();
-    let mut decoded_up_to = 0usize;
-    let mut pending_line = String::new();
-    let mut events: Vec<String> = Vec::new();
-
-    let mut phase_deadline = Instant::now() + first_event_deadline;
-
-    loop {
-        let remaining = phase_deadline.saturating_duration_since(Instant::now());
-        if remaining.is_zero() {
-            break;
-        }
-        let chunk = match tokio::time::timeout(remaining, resp.chunk()).await {
-            Ok(Ok(Some(bytes))) => bytes,
-            // EOF is no more SSE traffic; the caller's freshness and
-            // exactly-one-`page` assertions remain authoritative.
-            Ok(Ok(None)) => break,
-            Ok(Err(error)) => {
-                return Err(anyhow::Error::new(error).context("read SSE stream"));
-            }
-            // A clean deadline is the bounded no-more-events window; the
-            // caller's freshness and exactly-one-`page` assertions remain
-            // authoritative.
-            Err(_elapsed) => break,
-        };
-        buf.extend_from_slice(&chunk);
-
-        let (decoded_str, new_decoded_up_to) = decode_utf8_incremental(&buf, decoded_up_to);
-        decoded_up_to = new_decoded_up_to;
-
-        let to_scan = if pending_line.is_empty() {
-            decoded_str
-        } else {
-            let mut s = std::mem::take(&mut pending_line);
-            s.push_str(&decoded_str);
-            s
-        };
-
-        let mut lines = to_scan.split('\n').peekable();
-        while let Some(line) = lines.next() {
-            if lines.peek().is_none() {
-                // Last segment — may be an incomplete line (no trailing
-                // newline yet). Save it for the next chunk.
-                if !line.is_empty() {
-                    pending_line = line.to_string();
-                }
-                break;
-            }
-            let trimmed = line.trim_end_matches('\r');
-            if let Some(rest) = trimmed.strip_prefix("event:") {
-                let name = rest.trim().to_string();
-                if !name.is_empty() {
-                    events.push(name);
-                    // A genuine event was parsed — (re)arm the quiet
-                    // window from NOW. Only a real `event:` line moves
-                    // this deadline; a keepalive comment chunk never
-                    // does (see the function doc comment above).
-                    phase_deadline = Instant::now() + quiet_window;
-                }
-            }
-        }
-    }
-    Ok(events)
-}
+/// Warmup revisions: the watcher-live handshake writes 1, the settling
+/// fence before the edit writes 2, and the fence after the edit writes 3.
+const FENCE_BEFORE_EDIT_REVISION: u32 = 2;
+const FENCE_AFTER_EDIT_REVISION: u32 = 3;
 
 fn tick_line_mentions(line: &str, filename: &str) -> bool {
     line.strip_prefix("[zfb-timing] tick(): kinds=[")
@@ -653,11 +533,9 @@ async fn confirm_watcher_live(
     let offset = edit_log_offset(session, warmup_path);
     fs::write(warmup_path, render_mdx_warmup_revision(1)).expect("edit existing warmup entry");
 
-    // Start SSE observation at the edit, concurrently with correlation.
-    // Its 30s first-event budget and subsequent 3s quiet window are
-    // separate phases. Wrapping their sum in another 30s timeout rejects
-    // a valid first event near that deadline while draining its quiet
-    // window, and hides which readiness condition actually failed.
+    // Start SSE observation at the edit, concurrently with correlation. It
+    // reads until the warmup's `page` event arrives, within its own 30s
+    // budget, so a failure names which readiness condition failed.
     let started = Instant::now();
     let (tick, events) = tokio::join!(
         async {
@@ -683,9 +561,16 @@ async fn confirm_watcher_live(
             );
             tick
         },
-        collect_tick_events(sse, SSE_FIRST_EVENT_DEADLINE, SSE_QUIET_WINDOW),
+        collect_sse_events_until(sse, SSE_FIRST_EVENT_DEADLINE, |events| {
+            events.iter().any(|event| event == "page")
+        }),
     );
-    let events = events.expect("read SSE stream during watcher-live handshake");
+    let events = events.unwrap_or_else(|error| {
+        panic!(
+            "warmup tick produced no page SSE: {error}\n{}",
+            session.logs()
+        )
+    });
     assert!(
         events.iter().any(|event| event == "page"),
         "warmup tick produced no page SSE: {events:?}\n{}",
@@ -817,7 +702,7 @@ async fn run_scenario(boot_lazy: Option<&str>, label: &str) {
         // in-flight tick. Settle before subscribing for the assertion
         // below — otherwise a late handshake `page` event could be
         // misattributed as the edit's own SSE traffic.
-        drain_ticks_until_quiescent(&session, &base).await;
+        fence_on_warmup(&session, &warmup_path, FENCE_BEFORE_EDIT_REVISION, label).await;
 
         let sse = subscribe_sse(&base).await;
         let entry_path = session.root.join("content/posts/alpha.mdx");
@@ -830,10 +715,9 @@ async fn run_scenario(boot_lazy: Option<&str>, label: &str) {
 
         let ((tick_line, _), events) = tokio::join!(
             wait_for_tick_mentioning(&session, "alpha.mdx", edit_log_offset),
-            collect_tick_events(sse, SSE_FIRST_EVENT_DEADLINE, SSE_QUIET_WINDOW),
+            fenced_edit_events(&session, sse, edit_log_offset, &warmup_path, label),
         );
         eprintln!("[dev_content_reload_2063_e2e] [{label}] observed delivery: {tick_line}");
-        let events = events.expect("read SSE stream after content edit");
         // The deliverable: the observed SSE sequence is printed regardless
         // of pass/fail so a healthy-baseline PASS is still recorded data
         // for sub #2094's variant hunt.
@@ -1043,7 +927,7 @@ async fn run_matrix_scenario(fixture: &MatrixFixture, boot_lazy: Option<&str>, l
 
         // Settle any trailing boot/handshake tick before subscribing —
         // see `run_scenario`'s identical step for why.
-        drain_ticks_until_quiescent(&session, &base).await;
+        fence_on_warmup(&session, &warmup_path, FENCE_BEFORE_EDIT_REVISION, label).await;
 
         let sse = subscribe_sse(&base).await;
         let edit_log_offset = edit_log_offset(&session, &entry_path);
@@ -1051,15 +935,9 @@ async fn run_matrix_scenario(fixture: &MatrixFixture, boot_lazy: Option<&str>, l
 
         let ((tick_line, _), events) = tokio::join!(
             wait_for_tick_mentioning(&session, "alpha.mdx", edit_log_offset),
-            collect_tick_events(sse, SSE_FIRST_EVENT_DEADLINE, SSE_QUIET_WINDOW),
+            fenced_edit_events(&session, sse, edit_log_offset, &warmup_path, label),
         );
         eprintln!("[dev_content_reload_2063_e2e] [{label}] observed delivery: {tick_line}");
-        let events = events.unwrap_or_else(|error| {
-            panic!(
-                "[{label}] reading the SSE stream after the content edit failed: {error:#}\n{}",
-                session.logs(),
-            )
-        });
         // The deliverable for every matrix cell: the observed SSE sequence
         // is printed regardless of pass/fail, so a red cell's exact
         // symptom (and a healthy cell's confirmation) both become
@@ -1217,6 +1095,9 @@ async fn run_injected_matrix_scenario(boot_lazy: Option<&str>, label: &str) {
 
     let project_root = family_root.join("project");
     let entry_path = family_root.join("shared-content/posts/alpha.mdx");
+    // Fence sentinel only (#5224): this cell has no SSE handshake, and the
+    // collection entry is never served by the single injected route.
+    let warmup_path = family_root.join("shared-content/posts/__warmup.mdx");
 
     let mut session = spawn_dev(project_root, boot_lazy);
     let pgid = session.guard.pgid;
@@ -1269,6 +1150,9 @@ async fn run_injected_matrix_scenario(boot_lazy: Option<&str>, label: &str) {
         )
         .await;
 
+        // Settle the boot/deferred-publish tick before subscribing, so its
+        // broadcast cannot be read as the edit's.
+        fence_on_warmup(&session, &warmup_path, FENCE_BEFORE_EDIT_REVISION, label).await;
         let sse = subscribe_sse(&base).await;
         let edit_log_offset = edit_log_offset(&session, &entry_path);
         fs::write(
@@ -1283,7 +1167,7 @@ async fn run_injected_matrix_scenario(boot_lazy: Option<&str>, label: &str) {
         // #2063 SSE-dark regression under test.
         let ((tick_line, _), events) = tokio::join!(
             wait_for_tick_mentioning(&session, "alpha.mdx", edit_log_offset),
-            collect_tick_events(sse, SSE_FIRST_EVENT_DEADLINE, SSE_QUIET_WINDOW),
+            fenced_edit_events(&session, sse, edit_log_offset, &warmup_path, label),
         );
         eprintln!("[dev_content_reload_2063_e2e] [{label}] observed delivery: {tick_line}");
         assert!(
@@ -1293,12 +1177,6 @@ async fn run_injected_matrix_scenario(boot_lazy: Option<&str>, label: &str) {
             session.logs(),
         );
 
-        let events = events.unwrap_or_else(|error| {
-            panic!(
-                "[{label}] reading the SSE stream after the content edit failed: {error:#}\n{}",
-                session.logs(),
-            )
-        });
         eprintln!(
             "[dev_content_reload_2063_e2e] [{label}] observed SSE event sequence after the \
              content edit: {events:?}"
