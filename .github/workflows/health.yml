@@ -629,7 +629,8 @@ jobs:
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.workspace_nextest.outcome == 'success' }}
         run: pnpm exec playwright test --config tests/ssr-shared-assets/playwright.config.mjs
 
-      # #3939 runs the documented MDX recipe as a packed external consumer.
+      # #3939 runs the MDX components recipe (a fixture since #5211) and the
+      # docs recipes as a packed external consumer.
       # Its JS packages are packed from this checkout, and the Rust binary
       # built above must match the exact checked-out source SHA.
       - name: SDK alias packed consumer and dev rebundle (#3939)
