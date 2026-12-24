@@ -4,10 +4,11 @@
 inputs:
   # tests/sdk-alias-consumer/run.mjs (health.yml) builds these fenced
   # tsx recipes in a packed consumer.
-  - "docs/src/content/docs/build-with-zfb/components-interactivity/mdx-components.mdx"
   - "docs/src/content/docs/recipes/admonitions.mdx"
   - "docs/src/content/docs/recipes/enlargeable-images.mdx"
   - "docs/src/content/docs/recipes/page-transitions.mdx"
   - "docs/src/content/docs-ja/recipes/admonitions.mdx"
   - "docs/src/content/docs-ja/recipes/enlargeable-images.mdx"
   - "docs/src/content/docs-ja/recipes/page-transitions.mdx"
+  - "docs/src/content/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx"
+  - "docs/src/content/docs-ja/build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx"
