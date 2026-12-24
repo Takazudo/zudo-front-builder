@@ -2,8 +2,8 @@
 #
 # scripts/report-flaky-tests.sh — flaky-test telemetry (issue #1341).
 #
-# CLAUDE.md's flaky-test policy says "pass-on-retry is a triage signal, not a
-# success — record it and schedule the fix." Issue #1340 made cargo-nextest
+# A test that passes only on retry is reported as exactly that, never as a
+# pass (CLAUDE.md, "Red CI and honest reports"). Issue #1340 made cargo-nextest
 # RECORD that signal (CI profile `retries = 1`, JUnit output). This script is
 # the CONSUMER: it parses the JUnit report(s) nextest writes, finds every test
 # that failed then passed on retry ("flaky" — nextest/quick-junit nests a
@@ -33,7 +33,7 @@
 #   GH_TOKEN               — required by `gh` whenever the workflow's default
 #                             permissions don't include write access (health.yml
 #                             sets this explicitly on the job/step that calls
-#                             this script — see CLAUDE.md's Permissions note).
+#                             this script).
 #   GITHUB_RUN_URL          — URL of the CI run, linked in the issue body.
 #   GITHUB_REPOSITORY       — owner/repo, passed to `gh --repo` when set.
 #
@@ -250,7 +250,7 @@ Run: ${RUN_URL}"
   else
     body="A test failed on its first attempt and passed on retry under cargo-nextest's CI retry budget.
 
-Detected by \`scripts/report-flaky-tests.sh\` (issue #1341, per CLAUDE.md's flaky-test policy: \"pass-on-retry is a triage signal, not a success\").
+Detected by \`scripts/report-flaky-tests.sh\` (issue #1341). A pass on retry is a triage signal, not a success.
 
 Run: ${RUN_URL}"
     if [ "$DRY_RUN" = "1" ]; then
