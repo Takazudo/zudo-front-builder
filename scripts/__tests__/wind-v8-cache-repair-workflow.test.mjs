@@ -128,9 +128,15 @@ function profileFixture(base, profile, { archive }) {
   }
 }
 
-const removedRunFingerprint = (profile) => `target/${profile}/.fingerprint/${V8_RUN}/`;
-const withoutRunFingerprint = (tree, profile) =>
-  tree.filter((entry) => !entry.startsWith(removedRunFingerprint(profile)));
+const V8_UNITS = [V8_BUILD_SCRIPT, V8_LIB, V8_RUN];
+const v8Fingerprints = (profile) =>
+  V8_UNITS.map((unit) => `target/${profile}/.fingerprint/${unit}/`);
+const withoutV8Fingerprints = (tree, profile) =>
+  tree.filter((entry) => !v8Fingerprints(profile).some((prefix) => entry.startsWith(prefix)));
+const rebuildLog = (profile) =>
+  v8Fingerprints(profile)
+    .map((path) => `rebuild v8: ${path}\n`)
+    .join("");
 
 // The same tree under Cargo 1.100's build-dir layout (measured with cargo
 // 1.100.0): each unit lives in <profile>/build/<pkg>/<hash>/ with its own
@@ -170,7 +176,7 @@ function newLayoutFixture(base, profile, { archive }) {
   }
 }
 
-const newRunFingerprint = (profile) => `target/${profile}/build/v8/${NEW_V8_RUN}/fingerprint/`;
+const newV8Dir = (profile) => `target/${profile}/build/v8/`;
 
 describe("wind-computed-style v8 build-script re-run step", () => {
   it("extracts a non-trivial script that parses under bash -n", () => {
@@ -188,25 +194,25 @@ describe("wind-computed-style v8 build-script re-run step", () => {
     const before = snapshot(base);
     const result = runStep(base);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).not.toMatch(/re-run/);
+    expect(result.stdout).not.toMatch(/rebuild/);
     expect(snapshot(base)).toEqual(before);
   });
 
-  it("drops only v8's build-script-run fingerprint when the archive is absent", () => {
+  // Dropping only the run fingerprint left the v8 rlib fresh for the first cargo
+  // command and stale for the next one, which rebuilt V8 a second time (#5209).
+  it("drops every v8 unit fingerprint when the archive is absent", () => {
     const base = workspace();
     profileFixture(base, "debug", { archive: false });
     const before = snapshot(base);
     const result = runStep(base);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe(`re-run v8 build script: target/debug/.fingerprint/${V8_RUN}/\n`);
-    expect(existsSync(join(base, removedRunFingerprint("debug")))).toBe(false);
+    expect(result.stdout).toBe(rebuildLog("debug"));
+    for (const path of v8Fingerprints("debug")) expect(existsSync(join(base, path))).toBe(false);
 
     const after = snapshot(base);
-    expect(after).toEqual(withoutRunFingerprint(before, "debug"));
+    expect(after).toEqual(withoutV8Fingerprints(before, "debug"));
     // Spell out the survivors the repair must not touch.
     for (const path of [
-      `target/debug/.fingerprint/${V8_LIB}/lib-v8`,
-      `target/debug/.fingerprint/${V8_BUILD_SCRIPT}/build-script-build-script-build`,
       `target/debug/.fingerprint/${SERDE_RUN}/run-build-script-build-script-build`,
       `target/debug/.fingerprint/${SERDE_RUN}/run-build-script-build-script-build.json`,
       `target/debug/build/${V8_RUN}/out/gn_out/args.gn`,
@@ -236,16 +242,24 @@ describe("wind-computed-style v8 build-script re-run step", () => {
     expect(snapshot(base)).toEqual(before);
   });
 
-  it("is a no-op when no v8 fingerprint has a run-build-script entry", () => {
+  it("drops a v8 library fingerprint even without a build-script run entry", () => {
     const base = workspace();
     touch(base, `target/debug/.fingerprint/${V8_LIB}/lib-v8`);
     touch(base, `target/debug/.fingerprint/${V8_BUILD_SCRIPT}/build-script-build-script-build`);
     touch(base, "target/debug/deps/libv8-5566778899aabbcc.rlib");
-    const before = snapshot(base);
     const result = runStep(base);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe("");
-    expect(snapshot(base)).toEqual(before);
+    expect(result.stdout).toBe(
+      `rebuild v8: target/debug/.fingerprint/${V8_BUILD_SCRIPT}/\n` +
+        `rebuild v8: target/debug/.fingerprint/${V8_LIB}/\n`,
+    );
+    expect(snapshot(base)).toEqual([
+      "target/",
+      "target/debug/",
+      "target/debug/.fingerprint/",
+      "target/debug/deps/",
+      "target/debug/deps/libv8-5566778899aabbcc.rlib",
+    ]);
   });
 
   it("skips a profile dir without a .fingerprint directory", () => {
@@ -266,9 +280,9 @@ describe("wind-computed-style v8 build-script re-run step", () => {
     const before = snapshot(base);
     const result = runStep(base);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe(`re-run v8 build script: target/debug/.fingerprint/${V8_RUN}/\n`);
-    expect(snapshot(base)).toEqual(withoutRunFingerprint(before, "debug"));
-    expect(existsSync(join(base, removedRunFingerprint("release")))).toBe(true);
+    expect(result.stdout).toBe(rebuildLog("debug"));
+    expect(snapshot(base)).toEqual(withoutV8Fingerprints(before, "debug"));
+    for (const path of v8Fingerprints("release")) expect(existsSync(join(base, path))).toBe(true);
   });
 
   it("is idempotent: a second run logs and changes nothing", () => {
@@ -307,8 +321,8 @@ describe("wind-computed-style v8 build-script re-run step", () => {
     const before = snapshot(base);
     const result = runStep(base);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe(`re-run v8 build script: target/debug/.fingerprint/${V8_RUN}/\n`);
-    expect(snapshot(base)).toEqual(withoutRunFingerprint(before, "debug"));
+    expect(result.stdout).toBe(rebuildLog("debug"));
+    expect(snapshot(base)).toEqual(withoutV8Fingerprints(before, "debug"));
   });
   it("leaves an intact Cargo 1.100 restore with the archive untouched", () => {
     const base = workspace();
@@ -320,23 +334,19 @@ describe("wind-computed-style v8 build-script re-run step", () => {
     expect(snapshot(base)).toEqual(before);
   });
 
-  it("drops only v8's build-script-run fingerprint under the Cargo 1.100 layout", () => {
+  it("drops the whole v8 package dir under the Cargo 1.100 layout", () => {
     const base = workspace();
     newLayoutFixture(base, "debug", { archive: false });
     const before = snapshot(base);
     const result = runStep(base);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe(`re-run v8 build script: ${newRunFingerprint("debug")}\n`);
-    expect(snapshot(base)).toEqual(
-      before.filter((entry) => !entry.startsWith(newRunFingerprint("debug"))),
-    );
+    expect(result.stdout).toBe(`rebuild v8: ${newV8Dir("debug")}\n`);
+    expect(snapshot(base)).toEqual(before.filter((entry) => !entry.startsWith(newV8Dir("debug"))));
     const after = snapshot(base);
     for (const path of [
-      `target/debug/build/v8/${NEW_V8_LIB}/fingerprint/lib-v8`,
-      `target/debug/build/v8/${NEW_V8_BUILD_SCRIPT}/fingerprint/build-script-build-script-build`,
       `target/debug/build/serde/${NEW_SERDE_RUN}/fingerprint/run-build-script-build-script-build`,
-      `target/debug/build/v8/${NEW_V8_RUN}/run/output`,
-      `target/debug/build/v8/${NEW_V8_RUN}/out/gn_root`,
+      `target/debug/build/serde/${NEW_SERDE_RUN}/run/output`,
+      "target/debug/build/gn_out/args.gn",
     ]) {
       expect(after).toContain(path);
     }
@@ -348,7 +358,7 @@ describe("wind-computed-style v8 build-script re-run step", () => {
     touch(base, "target/debug/gn_out/obj/librusty_v8.a");
     const result = runStep(base);
     expect(result.status, result.stderr).toBe(0);
-    expect(result.stdout).toBe(`re-run v8 build script: ${newRunFingerprint("debug")}\n`);
+    expect(result.stdout).toBe(`rebuild v8: ${newV8Dir("debug")}\n`);
   });
 
   it("is idempotent under the Cargo 1.100 layout", () => {
