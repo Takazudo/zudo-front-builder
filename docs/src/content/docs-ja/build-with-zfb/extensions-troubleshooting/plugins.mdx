@@ -35,6 +35,40 @@ zfb <level>: ZB010 plugin:<name>: <message>
 
 `ctx.logger.info/warn/error` は任意の第 2 引数で `{ code, sourceId, file, line, byteColumn }` を受け取ります。たとえば `ctx.logger.warn("missing asset", { code: "my-plugin/missing-asset", file: "src/page.mdx", line: 4, byteColumn: 2 })` と書けます。`ZfbPluginDiagnosticMetadata` 型は `@takazudo/zfb/plugins` とパッケージルートの両方から export されます。コード未指定時は ZB010、`sourceId` 未指定時は `plugin:<name>` です。`line` と `byteColumn` は正の整数で、`byteColumn` は 1 始まりの UTF-8 バイト列です。プラグイン固有コードは名前空間を付け、ZB / ZW は zfb 用に予約されています。生のホスト出力は ZB006 です。
 
+## プラグインからのエラーの報告
+
+プラグインを使う人の誤り（データファイルの不正な値など）は、`PluginUserError` を投げて知らせます。zfb は、渡した場所とメッセージだけをスタックトレースなしで表示し、ビルドを止めます。
+
+```ts
+import { PluginUserError } from "@takazudo/zfb/plugins";
+
+throw new PluginUserError("name is missing", { file: "planner.json", line: 3, byteColumn: 5 });
+```
+
+```text
+error: name is missing
+ --> planner.json:3:5
+  |
+3 |   "name": "",
+  |     ^
+  |
+  = reported by plugin `planner` in hook `setup`
+```
+
+- オプション名は `ctx.logger` と同じです。`file`（プロジェクトルートからの相対パスか絶対パス）、`line`、`byteColumn`（1 始まりの UTF-8 バイト列）で、どれも省略できます。`cause` を渡すと、元のエラーが `caused by:` の行に出ます。
+- zfb はクラスではなく登録済みシンボル `Symbol.for("zfb.pluginUserError")` でこのエラーを見分けます。そのため、バンドルされたクラスの複製でも働きます。古い zfb にも対応するプラグインは、普通の `Error` にこのシンボルを付けられます（`err[Symbol.for("zfb.pluginUserError")] = true`、`file`・`line`・`byteColumn` はプロパティとして設定）。
+
+それ以外にフックが投げたものは、プラグインの不具合として扱います。zfb は、プラグイン名・フック名・メッセージを 1 回だけ、プラグインの最初のスタックフレームの位置に枠付きで表示し、その下にはプラグイン自身と依存先のフレームだけを出します（`plugin-host.mjs` や Node のフレームは出しません）。どちらの失敗も、`--warnings-json` のレポートに `sourceId: "plugin:<name>"` の ZB033 レコードを 1 件追加します。
+
+プラグインホストは、次の場合も扱います。
+
+- プラグインの `process.stdout.write(...)` や、`stdio: "inherit"` で起動した子プロセスの出力は、`ZB006 plugin-host:stdout` の警告になり、ビルドは続きます。
+- 読み込めないプラグインは、そのことを示すエラーになります。`.js` / `.mjs` のプラグインの構文エラーは、その行に枠付きで表示されます。
+- プラグインのコードでの `process.exit()`、タイマーからの捕捉されない例外、処理されない Promise の拒否は、そのとき動いていたプラグインとフックを名指しするエラーでビルドを止めます。
+- `prebuild` のようにフック名に近い名前の関数は呼ばれません。zfb は ZB034 で警告します。
+
+zfb 10.1.0 以前は、投げられたエラーのスタックを `plugin-host.mjs` や Node のフレームまで含めてすべて表示し、想定内のエラーを区別する方法がありませんでした（回避策は `err.stack = ""`）。stdout への余計な書き込みがあると、次のフックがタイムアウトまで待ちました。読み込みの失敗は「failed to spawn the plugin host」と表示され、`process.exit()` や遅れて投げられた例外の後はプラグイン `(host)`・フック `(none)` と表示され、フック名の綴り間違いは何も言われずに無視されていました。
+
 ## 中間ファイル用のスクラッチ領域
 
 すべてのフックコンテキスト（`setup`、`preBuild`/`postBuild`、`devMiddleware`、`previewMiddleware`）には `ctx.scratchDir` があります。これは、キャッシュ、生成したインデックス、ダウンロードしたデータなど、プラグイン自身だけが読み戻す中間ファイルを置くためのディレクトリです。

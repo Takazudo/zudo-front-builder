@@ -527,6 +527,22 @@ pub fn from_wind_errors(err: &zfb_css::WindDiagnosticsError) -> Option<Diagnosti
     }
     diag.help = help;
     for other in errors {
+        // Count the note's column in characters too, like the frame above.
+        let mut other = other.clone();
+        if let (Some(path), Some(line), Some(column)) =
+            (&other.origin.path, other.origin.line, other.origin.column)
+        {
+            if let Some(text) = std::fs::read_to_string(path)
+                .ok()
+                .and_then(|src| src.split('\n').nth(line.checked_sub(1)?).map(str::to_owned))
+            {
+                let mut end = column.saturating_sub(1).min(text.len());
+                while !text.is_char_boundary(end) {
+                    end -= 1;
+                }
+                other.origin.column = Some(text[..end].chars().count() + 1);
+            }
+        }
         diag.notes
             .push(format!("also: {}", relative_paths_in(&other.render())));
     }
@@ -1079,6 +1095,38 @@ mod tests {
         assert_eq!(
             plain_plugin_report(&load).unwrap().0,
             "plugin `demo` could not be loaded: Error: Cannot find module"
+        );
+    }
+
+    #[test]
+    fn wind_frame_and_also_notes_count_columns_in_characters() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("card.tsx");
+        std::fs::write(&file, "<p title=\"日本\" class=\"a b\" />\n").unwrap();
+        // `a` is at byte 26 (character 22); `b` at byte 28 (character 24).
+        let diagnostic = |candidate: &str, column: usize| zfb_css::CssDiagnostic {
+            collision: None,
+            code: "ZW006".into(),
+            severity: zfb_css::CssDiagnosticSeverity::Error,
+            message: "unknown value".into(),
+            candidate: Some(candidate.into()),
+            origin: zfb_css::CssDiagnosticOrigin {
+                path: Some(file.clone()),
+                line: Some(1),
+                column: Some(column),
+                ..Default::default()
+            },
+        };
+        let err = zfb_css::WindDiagnosticsError {
+            diagnostics: vec![diagnostic("a", 26), diagnostic("b", 28)],
+        };
+        let diag = from_wind_errors(&err).unwrap();
+        assert_eq!((diag.line, diag.col), (1, 22));
+        assert_eq!(diag.notes.len(), 1);
+        assert!(
+            diag.notes[0].contains("card.tsx:1:24: ZW006 b: "),
+            "{:?}",
+            diag.notes
         );
     }
 }

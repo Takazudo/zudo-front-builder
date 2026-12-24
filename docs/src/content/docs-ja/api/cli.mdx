@@ -210,7 +210,7 @@ zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.
 
 診断のない成功したビルドは `diagnostics: []` を書き込みます。ビルドを始める前に、zfb は診断のない `incomplete` レポートを書き込み、前のレポートを置き換えます。そのため、書き込めないパスを指定するとコマンドはすぐに失敗します。出力先の親ディレクトリは事前に存在している必要があります。書き込み失敗は報告され、ビルドコマンドも失敗します。
 
-`failed` レポートには、失敗までに得られた診断と、その後ろにビルドを止めたエラーを表す ZB033 のレコード（`severity: "error"`）が 1 つ入ります。エラーが書いたファイルを指すときは `file`、`line`、`byteColumn` も入ります。エラーの重大度のレコード（たとえば Wind の ZW006）がすでにその失敗を表しているときは、ZB033 は加えません。zfb 10.1.0 以前は `failed` レポートにエラーを含めず、ビルドが終わるまでレポートを書きませんでした。
+`failed` レポートには、失敗までに得られた診断と、その後ろにビルドを止めたエラーを表す ZB033 のレコード（`severity: "error"`）が 1 つ入ります。エラーが書いたファイルを指すときは `file`、`line`、`byteColumn` も入ります。エラーの重大度のレコード（たとえば Wind の ZW006）がすでにその失敗を表しているときは、ZB033 は加えません。プラグインの失敗のレコードには `sourceId: "plugin:<name>"` が入り、`PluginUserError` では、プラグインが渡した `file`、`line`、`byteColumn` がそのまま入ります。zfb 10.1.0 以前は `failed` レポートにエラーを含めず、ビルドが終わるまでレポートを書きませんでした。
 
 各レコードには `code`、`severity`、`message` があり、`sourceId`、`file`、`line`、`byteColumn` は分かる場合のみ付きます。`byteColumn` は 1 始まりの UTF-8 バイト列です。`sourceId` は不透明な識別子で、必ずしもパスではありません。文言ではなくコードを機械処理に使い、未知のコードも許容してください。
 
@@ -249,6 +249,7 @@ zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.
 | ZB031 | Markdown frontmatter fallback |
 | ZB032 | File under `pages/` skipped |
 | ZB033 | Build failure |
+| ZB034 | Misspelled plugin hook name |
 
 ZW001–ZW014 は既存の Wind 診断コードです。Wind の `sourceId` は不透明です。監査専用の ZW015 と ZW016 はビルド警告 JSON に入りません。
 

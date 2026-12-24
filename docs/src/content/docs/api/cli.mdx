@@ -210,7 +210,7 @@ zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.
 
 A successful build with no diagnostics writes `diagnostics: []`. Before the build starts, zfb writes an `incomplete` report with no diagnostics, replacing any earlier report, so a path it cannot write fails the command at once. The report path's parent directory must already exist; a write failure is reported and makes the build command fail.
 
-A `failed` report holds the diagnostics observed before the failure, followed by one ZB033 record with `severity: "error"` for the error that stopped the build. It carries `file`, `line` and `byteColumn` when the error points at an authored file. When an error-severity record already names the failure (for example a Wind ZW006), no ZB033 record is added. zfb 10.1.0 and earlier left the error out of a `failed` report, and wrote no report until the build ended.
+A `failed` report holds the diagnostics observed before the failure, followed by one ZB033 record with `severity: "error"` for the error that stopped the build. It carries `file`, `line` and `byteColumn` when the error points at an authored file. When an error-severity record already names the failure (for example a Wind ZW006), no ZB033 record is added. A plugin failure's record carries `sourceId: "plugin:<name>"`, and a `PluginUserError` keeps exactly the `file`, `line` and `byteColumn` the plugin gave. zfb 10.1.0 and earlier left the error out of a `failed` report, and wrote no report until the build ended.
 
 Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, and `byteColumn` are optional. `byteColumn` is a one-based UTF-8 byte column; `sourceId` is opaque and is not necessarily a path. Use codes rather than message text in automation, and allow unknown future codes.
 
@@ -249,6 +249,7 @@ Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, a
 | ZB031 | Markdown frontmatter fallback |
 | ZB032 | File under `pages/` skipped |
 | ZB033 | Build failure |
+| ZB034 | Misspelled plugin hook name |
 
 ZW001–ZW014 retain their existing Wind meanings. Wind `sourceId` values are opaque. Audit-only ZW015 and ZW016 do not appear in build warning JSON.
 
