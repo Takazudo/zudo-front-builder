@@ -607,7 +607,8 @@ pub fn parse_mdast(
     parse_options.constructs.gfm_footnote_definition = resolved_gfm.footnote_definition;
     parse_options.constructs.gfm_label_start_footnote = resolved_gfm.footnote_definition;
     parse_options.constructs.frontmatter = options.frontmatter;
-    markdown::to_mdast(input, &parse_options).map_err(|m| PipelineError::Parse(m.to_string()))
+    zfb_md_ast::to_mdast_guarded(input, &parse_options)
+        .map_err(|m| PipelineError::Parse(m.to_string()))
 }
 
 /// Parse into the open recursive interoperability carrier.

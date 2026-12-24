@@ -42,6 +42,10 @@
 //! consumer, …) never observes a half-written file. The pipeline ships
 //! [`atomic_write`] for crates that need the same guarantee.
 
+// Closed stdout/stderr pipes must not panic (R16).
+#[cfg_attr(not(test), macro_use(eprintln))]
+extern crate zfb_types;
+
 pub mod adapter;
 pub mod atomic;
 pub mod bundler;

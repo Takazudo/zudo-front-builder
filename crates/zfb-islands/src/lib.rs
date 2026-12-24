@@ -21,6 +21,10 @@
 //! plus asset paths. Wiring into the full render orchestrator happens in
 //! Epic 7.
 
+// Closed stdout/stderr pipes must not panic (R16).
+#[cfg_attr(not(test), macro_use(eprintln))]
+extern crate zfb_types;
+
 pub mod bundle_job;
 pub mod bundler;
 pub mod client_scripts;

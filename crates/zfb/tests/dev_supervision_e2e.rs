@@ -948,3 +948,227 @@ async fn graceful_sigint_exits_zero_and_persists_the_graph() {
         session.logs(),
     );
 }
+
+// ── R16 (#5215): a closed output pipe must not take the CLI down ─────────
+
+/// A pipe whose read end is already closed, so every write the child makes
+/// to it fails with `EPIPE` (std ignores `SIGPIPE`, so the child is not
+/// killed by the signal).
+fn closed_pipe() -> std::io::PipeWriter {
+    let (reader, writer) = std::io::pipe().expect("create pipe");
+    drop(reader);
+    writer
+}
+
+/// A free local port: `zfb dev`'s ready banner cannot be read back through
+/// a closed pipe, so the port is chosen up front.
+fn free_port() -> u16 {
+    std::net::TcpListener::bind("127.0.0.1:0")
+        .and_then(|listener| listener.local_addr())
+        .expect("bind an ephemeral port")
+        .port()
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn build_with_closed_stdout_and_stderr_exits_zero() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let root = tmp.path().canonicalize().expect("canonicalize");
+    copy_dir(&fixture_dir(), &root).expect("copy fixture");
+
+    let mut child = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .stdout(Stdio::from(closed_pipe()))
+        .stderr(Stdio::from(closed_pipe()))
+        .process_group(0)
+        .spawn()
+        .expect("spawn `zfb build`");
+    let pgid = child.id() as libc::pid_t;
+    let start = Instant::now();
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("try_wait") {
+            break status;
+        }
+        if start.elapsed() > OVERALL_DEADLINE {
+            unsafe {
+                libc::kill(-pgid, libc::SIGKILL);
+            }
+            let _ = child.wait();
+            panic!("`zfb build` did not exit within {OVERALL_DEADLINE:?}");
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    };
+    assert!(
+        status.success(),
+        "`zfb build` with closed output pipes must exit 0 (10.1.0 panicked with \
+         exit 101): {status:?}"
+    );
+    assert!(
+        root.join("dist/index.html").is_file(),
+        "build output missing"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_keeps_serving_after_its_output_reader_exits() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let root = tmp.path().canonicalize().expect("canonicalize");
+    copy_dir(&fixture_dir(), &root).expect("copy fixture");
+    let port = free_port();
+
+    let mut cmd = Command::new(zfb_binary!());
+    cmd.arg("dev")
+        .arg("--port")
+        .arg(port.to_string())
+        .current_dir(&root)
+        .stdout(Stdio::from(closed_pipe()))
+        .stderr(Stdio::from(closed_pipe()))
+        .env_remove("ZFB_DEV_TEST_ORCH_PANIC_ON_TICK")
+        .env_remove("ZFB_DEV_TEST_ORCH_STOP_MS")
+        .process_group(0);
+    let child = cmd.spawn().expect("spawn `zfb dev`");
+    let pgid = child.id() as libc::pid_t;
+    let mut guard = DevServerGuard { child, pgid };
+
+    let client = reqwest::Client::builder()
+        .connect_timeout(Duration::from_secs(5))
+        .timeout(Duration::from_secs(15))
+        .build()
+        .expect("build reqwest client");
+    let url = format!("http://127.0.0.1:{port}/");
+    let get_body = |client: reqwest::Client, url: String| async move {
+        match client.get(&url).send().await {
+            Ok(resp) if resp.status().as_u16() == 200 => resp.text().await.ok(),
+            _ => None,
+        }
+    };
+
+    let start = Instant::now();
+    while get_body(client.clone(), url.clone()).await.is_none() {
+        if let Some(status) = guard.try_exit_status() {
+            panic!("`zfb dev` exited before serving: {status:?}");
+        }
+        assert!(
+            start.elapsed() < BOOT_DEADLINE,
+            "`zfb dev` never answered GET / within {BOOT_DEADLINE:?}"
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+
+    // A new entry makes dev rebuild and log again, all into the closed pipe;
+    // the listing must still pick it up.
+    fs::write(
+        root.join("content/posts/closed-pipe.md"),
+        "---\ntitle: Closed Pipe Marker\n---\n\nbody\n",
+    )
+    .expect("write new post");
+    let start = Instant::now();
+    loop {
+        if let Some(status) = guard.try_exit_status() {
+            panic!(
+                "`zfb dev` exited after its output reader went away (10.1.0 panicked \
+                 on the first write): {status:?}"
+            );
+        }
+        if get_body(client.clone(), url.clone())
+            .await
+            .is_some_and(|body| body.contains("Closed Pipe Marker"))
+        {
+            break;
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "the edit never reached GET / within {HANDSHAKE_DEADLINE:?}"
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    assert!(
+        guard.try_exit_status().is_none(),
+        "`zfb dev` must still run"
+    );
+}
+
+// ── R3 (#5215): an unclosed tag above `---` must not end `zfb dev` ───────
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_survives_saving_an_unclosed_tag_above_a_setext_underline() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev(&tmp, &[]);
+    let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
+        return; // recognized environmental skip
+    };
+
+    let draft = session.root.join("content/posts/draft.md");
+    fs::write(
+        &draft,
+        "---\ntitle: Draft\n---\n\ntext <b>bold\n---\n\nnext\n",
+    )
+    .expect("write broken draft");
+
+    // The parse error is reported with the file and line, and the server
+    // keeps running (10.1.0 panicked in markdown-rs and the watcher task died,
+    // taking the process down).
+    let start = Instant::now();
+    loop {
+        if let Some(status) = session.guard.try_exit_status() {
+            panic!(
+                "`zfb dev` exited after saving the draft: {status:?}\n{}",
+                session.logs()
+            );
+        }
+        let stderr = read_log(&session.stderr_path);
+        if stderr.contains("draft.md") && stderr.contains("6:1") {
+            break;
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "no parse error naming draft.md:6:1 within {HANDSHAKE_DEADLINE:?}\n{}",
+            session.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    assert!(
+        !read_log(&session.stderr_path).contains("expected heading on stack"),
+        "the markdown-rs panic must not surface\n{}",
+        session.logs()
+    );
+
+    // Fixing the draft is picked up by the same session.
+    fs::write(
+        &draft,
+        "---\ntitle: Draft Fixed\n---\n\ntext <b>bold</b>\n---\n\nnext\n",
+    )
+    .expect("fix draft");
+    let start = Instant::now();
+    loop {
+        assert!(
+            session.guard.try_exit_status().is_none(),
+            "`zfb dev` exited\n{}",
+            session.logs()
+        );
+        if let Ok(resp) = client.get(format!("{base}/")).send().await {
+            if resp
+                .text()
+                .await
+                .is_ok_and(|body| body.contains("Draft Fixed"))
+            {
+                break;
+            }
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "the fixed draft never reached GET / within {HANDSHAKE_DEADLINE:?}\n{}",
+            session.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
