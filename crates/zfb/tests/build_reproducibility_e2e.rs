@@ -589,9 +589,26 @@ fn assert_no_path_leaks(snapshot: &BuildSnapshot, root: &Path, scratch_dir: Opti
         add_path(scratch_dir);
     }
     add_path(&std::env::temp_dir());
+    // A home folder such as `/root` is also an ordinary substring
+    // (`zudo-react/root-v1`), so only a home path followed by a separator leaks.
     for var in ["HOME", "USERPROFILE"] {
-        if let Some(home) = std::env::var_os(var) {
-            add_path(Path::new(&home));
+        let Some(home) = std::env::var_os(var) else {
+            continue;
+        };
+        let home = PathBuf::from(home);
+        let mut texts = vec![home.to_string_lossy().into_owned()];
+        if let Ok(canonical) = fs::canonicalize(&home) {
+            texts.push(canonical.to_string_lossy().into_owned());
+        }
+        for text in texts {
+            let text = text.trim_end_matches(['/', '\\']);
+            if text.is_empty() {
+                continue;
+            }
+            for spelling in path_spellings(text) {
+                add_text(format!("{spelling}/"));
+                add_text(format!("{spelling}\\"));
+            }
         }
     }
     forbidden.push("// ../".to_owned());
