@@ -7004,6 +7004,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tokio",
+ "zfb-types",
 ]
 
 [[package]]
