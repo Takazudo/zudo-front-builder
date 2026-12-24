@@ -62,7 +62,7 @@ const PLATFORM_IMPORTERS = [
 const PACKAGE_MOCKER =
   "@vitest/mocker@5.1.2(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.16)(typescript@7.1.2)(yaml@2.9.0))";
 const ROOT_VITE_PLUS =
-  "vite-plus@1.11.1(@types/node@22.19.17)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.16)(typescript@6.0.3)(yaml@2.9.0))(esbuild@0.28.2)(happy-dom@15.11.7)(playwright@1.61.0)(tsx@4.23.16)(typescript@6.0.3)(vitest@5.1.2)(yaml@2.9.0)";
+  "vite-plus@1.11.1(@types/node@22.19.17)(@vitest/browser-preview@5.1.2)(@vitest/ui@5.1.2)(@voidzero-dev/vite-plus-core@8.4.4001(@types/node@22.19.17)(esbuild@0.28.2)(tsx@4.23.16)(typescript@6.0.3)(yaml@2.9.0))(esbuild@0.28.2)(happy-dom@21.0.4)(jsdom@31.3.0)(playwright@1.61.0)(tsx@4.23.16)(typescript@6.0.3)(vitest@5.1.2)(yaml@2.9.0)";
 const tempRoots = [];
 
 afterEach(() => {

@@ -3,6 +3,8 @@
 # including the private docs/ workspace. The docs site is publicly deployed via
 # Cloudflare Pages, so a compromised dep in docs/ is a real supply-chain risk for
 # site visitors — not just a private-workspace internal concern.
+# audit-full (#5188) runs plain `pnpm audit` beside it: development dependencies
+# included and every severity counted, so the full tree is expected to stay at 0.
 
 # pin-update: every `uses: <action>@<sha>` line is pinned to an immutable 40-char
 # commit SHA per OpenSSF best practice. The trailing `# vX.Y.Z` comment names the
@@ -58,6 +60,32 @@ jobs:
           PNPM_AUDIT_EXHAUSTION_EXIT: "1"
         run: bash scripts/pnpm-audit-with-retry.sh
 
+  audit-full:
+    # Full-tree audit (#5188): development dependencies included and every
+    # severity counted. The production job above keeps its own scope and
+    # level; this one catches advisories in test and build tooling that the
+    # production audit never sees.
+    name: pnpm audit (full tree)
+    runs-on: ubuntu-latest
+    # Same budget and retry script as the production job above.
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup Node.js
+        uses: ./.github/actions/setup-node-pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: pnpm audit (all dependencies, all severities)
+        # Fail closed on exhaustion for the same reason as the production job.
+        env:
+          PNPM_AUDIT_SCOPE: full
+          PNPM_AUDIT_EXHAUSTION_EXIT: "1"
+        run: bash scripts/pnpm-audit-with-retry.sh
+
   cargo-deny:
     name: cargo deny (Rust supply chain)
     runs-on: ubuntu-latest
@@ -95,7 +123,7 @@ jobs:
     # and `cargo-deny` fail NORMALLY (no synthetic rc-capture-then-exit-0
     # trick), so this reads `needs.*.result` directly instead of a job output.
     name: File/close security-audit tracking issue
-    needs: [audit, cargo-deny]
+    needs: [audit, audit-full, cargo-deny]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -108,19 +136,23 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: File or comment on tracking issue (failure)
-        if: ${{ needs.audit.result == 'failure' || needs.cargo-deny.result == 'failure' }}
+        if: ${{ needs.audit.result == 'failure' || needs.audit-full.result == 'failure' || needs.cargo-deny.result == 'failure' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          LEG: >-
-            ${{
-              (needs.audit.result == 'failure' && needs.cargo-deny.result == 'failure') && 'pnpm audit (prod) AND cargo deny (both failed)' ||
-              (needs.audit.result == 'failure' && 'pnpm audit (prod)') ||
-              'cargo deny (Rust supply chain)'
-            }}
-        run: bash scripts/file-exam-issue.sh "Security Audit"
+          AUDIT_RESULT: ${{ needs.audit.result }}
+          AUDIT_FULL_RESULT: ${{ needs.audit-full.result }}
+          CARGO_DENY_RESULT: ${{ needs.cargo-deny.result }}
+        run: |
+          legs=()
+          [ "$AUDIT_RESULT" = "failure" ] && legs+=("pnpm audit (prod)")
+          [ "$AUDIT_FULL_RESULT" = "failure" ] && legs+=("pnpm audit (full tree)")
+          [ "$CARGO_DENY_RESULT" = "failure" ] && legs+=("cargo deny (Rust supply chain)")
+          LEG=$(IFS=,; printf '%s' "${legs[*]}" | sed 's/,/ AND /g')
+          export LEG
+          bash scripts/file-exam-issue.sh "Security Audit"
 
       - name: Close tracking issue (green)
-        if: ${{ needs.audit.result == 'success' && needs.cargo-deny.result == 'success' }}
+        if: ${{ needs.audit.result == 'success' && needs.audit-full.result == 'success' && needs.cargo-deny.result == 'success' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: bash scripts/file-exam-issue.sh "Security Audit" --green
@@ -132,7 +164,7 @@ jobs:
     # drift-net.yml's / exam.yml's `notify` job (issue #1335), keyed on
     # needs.*.result for the same reason as the file-or-close job above.
     name: Notify via IFTTT on failure
-    needs: [audit, cargo-deny]
+    needs: [audit, audit-full, cargo-deny]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -143,6 +175,7 @@ jobs:
         if: env.IFTTT_PROD_NOTIFY != ''
         env:
           AUDIT_RESULT: ${{ needs.audit.result }}
+          AUDIT_FULL_RESULT: ${{ needs.audit-full.result }}
           CARGO_DENY_RESULT: ${{ needs.cargo-deny.result }}
           SERVER_URL: ${{ github.server_url }}
           REPO: ${{ github.repository }}
@@ -151,6 +184,13 @@ jobs:
           FAILED_JOB=""
           if [ "$AUDIT_RESULT" = "failure" ]; then
             FAILED_JOB="pnpm audit (prod)"
+          fi
+          if [ "$AUDIT_FULL_RESULT" = "failure" ]; then
+            if [ -n "$FAILED_JOB" ]; then
+              FAILED_JOB="${FAILED_JOB}, pnpm audit (full tree)"
+            else
+              FAILED_JOB="pnpm audit (full tree)"
+            fi
           fi
           if [ "$CARGO_DENY_RESULT" = "failure" ]; then
             if [ -n "$FAILED_JOB" ]; then
@@ -161,7 +201,7 @@ jobs:
           fi
 
           if [ -z "$FAILED_JOB" ]; then
-            echo "No failed job among audit/cargo-deny — skipping notification."
+            echo "No failed job among audit/audit-full/cargo-deny — skipping notification."
             exit 0
           fi
 
@@ -171,6 +211,6 @@ jobs:
             -H 'Content-Type: application/json' \
             -d "{
               \"value1\": \"Security audit failed (${FAILED_JOB})\",
-              \"value2\": \"weekly pnpm audit + cargo deny\",
+              \"value2\": \"weekly pnpm audit (prod + full tree) + cargo deny\",
               \"value3\": \"${RUN_URL}\"
             }" || echo "::warning::IFTTT notification failed"

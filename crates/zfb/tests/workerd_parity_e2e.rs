@@ -67,7 +67,7 @@
 //!
 //! ## Tiering
 //!
-//! `#[ignore]`d as `env-gate: wrangler` (workspace-pinned 4.85.0, same
+//! `#[ignore]`d as `env-gate: wrangler` (workspace-pinned 4.177.0, same
 //! pin as `wasm_ssr_adapter_e2e.rs`) — it needs a real `wrangler dev`
 //! process, which is heavier than the `deploy --dry-run` that file uses.
 //! Spawns a real `zfb build`, a real `zfb dev --port 0`, AND a real
@@ -548,7 +548,7 @@ fn assert_valid_v4_uuid(uuid: &str, runtime_label: &str) {
 // ---------------------------------------------------------------------------
 
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "env-gate: wrangler — workspace-pinned 4.85.0; run cargo test -p zfb --test workerd_parity_e2e -- --ignored"]
+#[ignore = "env-gate: wrangler — workspace-pinned 4.177.0; run cargo test -p zfb --test workerd_parity_e2e -- --ignored"]
 async fn embedded_host_matches_real_workerd_for_supported_rows_and_documented_divergences() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
 
