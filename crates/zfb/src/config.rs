@@ -2364,8 +2364,8 @@ async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
     // who explicitly sets a scalar to its type default still beats a
     // preset, and the merge recurses to arbitrary depth. The syntax error
     // here keeps the line/column message.
-    let mut user_value: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|e| config_json_error(json_path, &text, &e, ""))?;
+    let mut user_value: serde_json::Value =
+        serde_json::from_str(&text).map_err(|e| config_json_error(json_path, &text, &e, ""))?;
     // #1196 — split out `presets`. When there are none, deserialize from
     // the original `text` so a TYPE/schema error keeps the line/column
     // message (`from_value` on a merged Value loses position info). Only

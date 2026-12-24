@@ -8816,7 +8816,9 @@ fn build_content_snapshot_with_cache(
 fn warn_content_snapshot_failed(error: &str) {
     warn_build(
         codes::CONTENT_SNAPSHOT,
-        format!("content snapshot build failed ({error}); the content view will see empty collections"),
+        format!(
+            "content snapshot build failed ({error}); the content view will see empty collections"
+        ),
     );
 }
 

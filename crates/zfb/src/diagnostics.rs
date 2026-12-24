@@ -511,9 +511,12 @@ pub fn from_wind_errors(err: &zfb_css::WindDiagnosticsError) -> Option<Diagnosti
 fn wind_source_file(source_id: &str) -> Option<std::path::PathBuf> {
     let (label, relative) = source_id.split_once(':')?;
     let root = label.split_once('/').map_or(label, |(_, root)| root);
-    [Path::new(root).join(relative), Path::new(label).join(relative)]
-        .into_iter()
-        .find(|candidate| candidate.is_file())
+    [
+        Path::new(root).join(relative),
+        Path::new(label).join(relative),
+    ]
+    .into_iter()
+    .find(|candidate| candidate.is_file())
 }
 
 /// Frame `<path>: L:C[-L:C]: <reason> (<source>:<rule>)`, the shape of a
@@ -558,7 +561,10 @@ pub fn from_markdown_parse_message(text: &str) -> Option<Diagnostic> {
 pub fn display_path(path: &Path) -> String {
     let cwd = std::env::current_dir().ok();
     let canonical_cwd = cwd.as_deref().and_then(|c| c.canonicalize().ok());
-    for root in [cwd.as_deref(), canonical_cwd.as_deref()].into_iter().flatten() {
+    for root in [cwd.as_deref(), canonical_cwd.as_deref()]
+        .into_iter()
+        .flatten()
+    {
         if path.starts_with(root) {
             return project_relative(path, Some(root));
         }
