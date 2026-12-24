@@ -129,18 +129,30 @@ the cloud session of 2026-10-19 had about 30 GB writable and 15 GiB RAM. On such
 - leave full builds and the full Rust suite to the hosted Linux CI (`health.yml`);
 - a build that stops for lack of disk or memory ran zero tests: record it as not run.
 
-The agent-facing rules for this are in [CLAUDE.md](./CLAUDE.md#codex-cloud-disk-capacity-and-broad-rust-verification).
+Keep the toolchain choice on the command; never change the machine default.
 
 ## Native verification on macOS and Windows
 
-CI runs the Rust suite on Linux on every PR; macOS runs weekly in `exam.yml`, and no CI job
-runs the Rust suite on Windows. A Linux result, an emulated run or a WSL run does not stand in
-for native macOS or Windows. Native runs follow [CLAUDE.md](./CLAUDE.md#moving-development-and-frozen-qualification):
-check out one immutable SHA, keep `CARGO_BUILD_JOBS=1` and the heavy guard on the command,
-run commands serially with zero retries, and record the toolchain, commands and first
-results. Use [`scripts/capture-nextest-evidence.py`](./scripts/capture-nextest-evidence.py)
+CI runs the Rust suite on Linux on every PR and on macOS weekly in `exam.yml`. On Windows only
+the `zfb-build` and `zfb-content` lib tests run (`windows-lib-tests.yml`). A Linux result, an
+emulated run or a WSL run does not stand in for native macOS or Windows. Native runs check out
+one immutable SHA and stay on it while development moves on, keep `CARGO_BUILD_JOBS=1` and the
+heavy guard on the command, run commands serially with zero retries, and record the toolchain,
+commands and first results. A compile that times out means the tests did not run, not that
+they failed or passed. Use [`scripts/capture-nextest-evidence.py`](./scripts/capture-nextest-evidence.py)
 (nextest 0.9.140, Python 3.11+) to keep each command's original JUnit report. The current
 native status and pending Mac prompts are tracked in the issues.
+
+### darwin-x64 on an Apple Silicon Mac
+
+There is no Intel Mac in the loop. Build `x86_64-apple-darwin` on the owner's Apple Silicon Mac
+and run the binary and its tests under `arch -x86_64`. The clean-room smoke needs
+`ZFB_SMOKE_ALLOW_ROSETTA=1`, and the x64 JS platform packages come from `pnpm install --cpu=x64`.
+Record `sysctl.proc_translated=1` from inside the translated process, `file` on each binary,
+the host's arm64 identity and the first result, and label the result **Rosetta-translated**.
+It proves function only: performance, timing budgets and CPU-specific paths need their own
+qualification. Cargo and nextest can copy a test binary to a new inode, so each invocation pays
+the first-run translation again; keep timeout evidence as it came.
 
 ### Rosetta worker-host qualification
 

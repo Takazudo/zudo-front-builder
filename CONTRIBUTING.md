@@ -2,7 +2,7 @@
 
 ## Development checkpoints and qualification
 
-Follow the [canonical development policy](./CLAUDE.md#development-strategy-integrate-first-use-ci-to-find-regressions):
+Follow the [canonical development policy](./CLAUDE.md#one-manager-many-children):
 focused topic checks and review, manager-batched Linux verification on a non-publishing
 integration checkpoint, and native qualification on a separately selected immutable SHA.
 Keep aggregation PRs draft so the existing preview-upload guards apply. Main pushes are a
