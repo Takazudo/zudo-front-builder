@@ -361,6 +361,8 @@ export const prerender = computeFlag();
 pnpm add -D @takazudo/zfb-adapter-cloudflare cf
 ```
 
+`zfb build` と `zfb preview` は、`node_modules` にあるアダプターの `bin` を Node.js で直接起動します。`node_modules` を作るパッケージマネージャーならどれでも使え、pnpm が `PATH` に無くてもかまいません。zfb 10.1.0 以前は `pnpm exec` でアダプターを起動していたため、pnpm が無いと失敗しました。
+
 ZFB の設定に `"adapter": "@takazudo/zfb-adapter-cloudflare"` を指定し、ルートに `cloudflare.config.ts` を置きます。
 
 ```ts

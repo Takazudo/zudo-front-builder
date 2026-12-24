@@ -260,11 +260,82 @@ function localizedNote(value, locale, field) {
 // #5154 decoded output paths: Cargo.lock only. The zfb package record gains
 // icu_normalizer and unicase (both already locked); neither edge is reachable
 // from zudo-wind. File count, catalog and the reviewed support pin are unchanged.
-// Wind revision 15 at c1df62a includes 125 reviewed files.
+// Wind revision 15 at c1df62a includes 123 reviewed files under crates/zudo-wind.
+// Since #5210 the digest covers only what can change Wind: those files, the root
+// [workspace.dependencies] entries zudo-wind inherits, and the Cargo.lock records
+// reachable from zudo-wind (every edge kind and target, as the lock records them).
+// A lock or manifest change outside that closure no longer needs a refresh.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "9724d8f9495613d83695d5ac2b94472271a0fcdaeb672ee9244e74cc4e03863b";
-export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
-  if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
+  "7e22ea39d5d0e7b6151e17848da6b03f1a354a619b8fa461a33f3c27e64fa217";
+const WIND_PACKAGE = "zudo-wind";
+const WIND_SOURCE_FILE_COUNT = 123;
+
+function parseCargoLock(text) {
+  const records = [];
+  for (const block of text.split(/^\[\[package\]\]\r?\n/m).slice(1)) {
+    const raw = block.trimEnd();
+    const field = (key) => raw.match(new RegExp(`^${key} = "([^"]*)"$`, "m"))?.[1];
+    const list = raw.match(/^dependencies = \[([\s\S]*?)\]$/m)?.[1] ?? "";
+    const record = {
+      raw,
+      name: field("name"),
+      version: field("version"),
+      source: field("source"),
+      dependencies: [...list.matchAll(/"([^"]*)"/g)].map((match) => match[1]),
+    };
+    if (!record.name || !record.version) throw Error("Unsupported Cargo.lock package record");
+    records.push(record);
+  }
+  return records;
+}
+
+// Cargo.lock names a dependency as "name", "name version" or "name version (source)",
+// using the shortest form that is unique in the lock.
+function resolveLockDependency(records, spec) {
+  const [, name, version, source] = spec.match(/^(\S+)(?: (\S+))?(?: \((.+)\))?$/) ?? [];
+  const matches = records.filter(
+    (record) =>
+      record.name === name &&
+      (version === undefined || record.version === version) &&
+      (source === undefined || record.source === source),
+  );
+  if (matches.length !== 1) throw Error(`Ambiguous Cargo.lock dependency ${spec}`);
+  return matches[0];
+}
+
+function windLockRecords(lockText) {
+  const records = parseCargoLock(lockText);
+  const roots = records.filter((record) => record.name === WIND_PACKAGE && !record.source);
+  if (roots.length !== 1) throw Error(`Cargo.lock has no single ${WIND_PACKAGE} record`);
+  const reached = new Set();
+  const pending = [roots[0]];
+  while (pending.length) {
+    const record = pending.pop();
+    if (reached.has(record)) continue;
+    reached.add(record);
+    for (const spec of record.dependencies) pending.push(resolveLockDependency(records, spec));
+  }
+  return [...reached].map((record) => record.raw).sort();
+}
+
+function windWorkspaceDependencies(rootManifest, windManifest) {
+  const names = [...windManifest.matchAll(/^([\w-]+) = \{ workspace = true \}$/gm)].map(
+    (match) => match[1],
+  );
+  const section = rootManifest.match(/^\[workspace\.dependencies\]\r?\n([\s\S]*?)(?=^\[)/m)?.[1];
+  if (!section || !names.length) throw Error("Unsupported Wind workspace dependency layout");
+  return names.sort().map((name) => {
+    const lines = section.split("\n").filter((line) => line.startsWith(`${name} =`));
+    if (
+      lines.length !== 1 ||
+      (lines[0].match(/[{[]/g)?.length ?? 0) !== (lines[0].match(/[}\]]/g)?.length ?? 0)
+    )
+      throw Error(`Unsupported workspace dependency entry for ${name}`);
+    return lines[0].trimEnd();
+  });
+}
+
+export function windSourceDigest(root) {
   const paths = [];
   const walk = (directory) => {
     for (const entry of readdirSync(join(root, directory), { withFileTypes: true })) {
@@ -275,7 +346,6 @@ export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIN
     }
   };
   walk("crates/zudo-wind");
-  paths.push("Cargo.toml", "Cargo.lock");
   paths.sort();
   const digest = createHash("sha256");
   for (const path of paths) {
@@ -285,7 +355,30 @@ export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIN
       .update(readFileSync(join(root, path)))
       .update("\0");
   }
-  if (paths.length !== 125 || digest.digest("hex") !== expectedDigest)
+  const read = (path) => readFileSync(join(root, path), "utf8");
+  const manifestEntries = windWorkspaceDependencies(
+    read("Cargo.toml"),
+    read("crates/zudo-wind/Cargo.toml"),
+  );
+  const lockRecords = windLockRecords(read("Cargo.lock"));
+  for (const [label, entries] of [
+    ["Cargo.toml [workspace.dependencies]", manifestEntries],
+    ["Cargo.lock", lockRecords],
+  ]) {
+    digest.update(label).update("\0");
+    for (const entry of entries) digest.update(entry).update("\0");
+  }
+  return {
+    fileCount: paths.length,
+    lockRecordCount: lockRecords.length,
+    digest: digest.digest("hex"),
+  };
+}
+
+export function assertCurrentWindSource(root, pin, expectedDigest = REVIEWED_WIND_SOURCE_DIGEST) {
+  if (pin !== WIND_SOURCE_SHA) throw Error(`Unreviewed Wind support pin ${pin}`);
+  const { fileCount, digest } = windSourceDigest(root);
+  if (fileCount !== WIND_SOURCE_FILE_COUNT || digest !== expectedDigest)
     throw Error(`Wind source differs from reviewed support pin ${pin}`);
 }
 

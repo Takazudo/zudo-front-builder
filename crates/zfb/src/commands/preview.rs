@@ -57,7 +57,7 @@ use axum::extract::State;
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode, Uri};
 use axum::response::{IntoResponse, Response};
 use axum::Router;
-use zfb_build::{AdapterChoice, PNPM_PROGRAM};
+use zfb_build::{node_program, resolve_package_bin, AdapterChoice};
 use zfb_server::{
     dispatch_plugin, origin_gate, DevMiddlewareSet, HostValidation, PluginDispatchAttempt,
     RedirectOutcome, Redirects, ServerMode,
@@ -714,12 +714,12 @@ async fn run_cloudflare_preview(project_root: &Path, host: &str, port: u16) -> R
         "preview: handing off packaged Cloudflare output to zfb-adapter-cloudflare preview (host {host}, port {port})"
     ));
     let outcome = supervise(
-        build_cloudflare_command(project_root, host, port),
+        build_cloudflare_command(project_root, host, port)?,
         SuperviseOptions::default(),
     )
     .await
     .context(
-        "running `pnpm exec zfb-adapter-cloudflare preview`; install pnpm and the local Cloudflare adapter",
+        "running `node <zfb-adapter-cloudflare bin> preview`; install Node.js and the local Cloudflare adapter",
     )?;
     cloudflare_result(outcome)
 }
@@ -752,24 +752,25 @@ fn is_shutdown_signal(_signal: i32) -> bool {
     false
 }
 
-fn build_cloudflare_command(project_root: &Path, host: &str, port: u16) -> tokio::process::Command {
-    let mut cmd = tokio::process::Command::new(PNPM_PROGRAM);
+/// Starts the adapter's declared bin with `node` directly (no pnpm), matching
+/// the adapter step of `zfb build`.
+fn build_cloudflare_command(
+    project_root: &Path,
+    host: &str,
+    port: u16,
+) -> Result<tokio::process::Command> {
+    let script = resolve_package_bin(CLOUDFLARE_ADAPTER, project_root)?;
+    let mut cmd = tokio::process::Command::new(node_program());
     let host = if host == DEFAULT_PREVIEW_HOST {
         "127.0.0.1"
     } else {
         host
     };
-    cmd.args([
-        "exec",
-        "zfb-adapter-cloudflare",
-        "preview",
-        "--host",
-        host,
-        "--port",
-    ])
-    .arg(port.to_string())
-    .current_dir(project_root);
-    cmd
+    cmd.arg(script)
+        .args(["preview", "--host", host, "--port"])
+        .arg(port.to_string())
+        .current_dir(project_root);
+    Ok(cmd)
 }
 
 // ---------------------------------------------------------------------------
@@ -1355,24 +1356,45 @@ mod tests {
 
     #[test]
     fn cloudflare_preview_forwards_port_and_bind_address() {
-        let root = Path::new("/project");
+        let fixture = TempDir::new().unwrap();
+        let root = fixture.path();
+        let package = root.join("node_modules").join(CLOUDFLARE_ADAPTER);
+        fs::create_dir_all(package.join("bin")).unwrap();
+        fs::write(
+            package.join("package.json"),
+            r#"{"bin":{"zfb-adapter-cloudflare":"./bin/cli.mjs"}}"#,
+        )
+        .unwrap();
+        fs::write(package.join("bin/cli.mjs"), "").unwrap();
+        let script = package.join("bin").join("cli.mjs");
         for (host, ip) in [(DEFAULT_PREVIEW_HOST, "127.0.0.1"), ("0.0.0.0", "0.0.0.0")] {
-            let command = build_cloudflare_command(root, host, 8788);
-            assert_eq!(command.as_std().get_program(), PNPM_PROGRAM);
+            let command = build_cloudflare_command(root, host, 8788).unwrap();
+            assert_eq!(command.as_std().get_program(), node_program().as_os_str());
             assert_eq!(command.as_std().get_current_dir(), Some(root));
             assert_eq!(
                 command.as_std().get_args().collect::<Vec<_>>(),
                 [
-                    "exec",
-                    "zfb-adapter-cloudflare",
-                    "preview",
-                    "--host",
-                    ip,
-                    "--port",
-                    "8788",
+                    script.as_os_str(),
+                    "preview".as_ref(),
+                    "--host".as_ref(),
+                    ip.as_ref(),
+                    "--port".as_ref(),
+                    "8788".as_ref(),
                 ]
             );
         }
+    }
+
+    #[test]
+    fn cloudflare_preview_reports_a_missing_adapter_with_an_install_command() {
+        let fixture = TempDir::new().unwrap();
+        let err = build_cloudflare_command(fixture.path(), DEFAULT_PREVIEW_HOST, 8788)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("pnpm add -D @takazudo/zfb-adapter-cloudflare"),
+            "{err}"
+        );
     }
 
     // -------------------------------------------------------------------

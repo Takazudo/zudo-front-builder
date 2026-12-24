@@ -8,6 +8,7 @@ mod module_entry_probe;
 mod sse;
 mod sse_client;
 mod test_phase;
+mod tool_skip;
 mod watcher_handshake;
 pub use cross_binary_lock::CrossBinaryE2eLock;
 pub use html_normalize::normalize_html;
@@ -18,6 +19,7 @@ pub use sse::{
 };
 pub use sse_client::{open_sse, sse_client};
 pub use test_phase::TestPhase;
+pub use tool_skip::{require_node, skip_or_fail};
 pub use watcher_handshake::{watcher_live_handshake, HandshakeOpts, HandshakeResult};
 
 use std::path::{Path, PathBuf};

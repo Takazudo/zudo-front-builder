@@ -14,7 +14,7 @@
 //! entries and an injected package route): they keep the stable-to-final URL
 //! rewrite but get no automatic CSS or islands tags.
 //!
-//! Requires `node` and `pnpm`; skips with a log line when either is absent.
+//! Requires `node`; skips with a log line when it is absent (fails in CI).
 //! Serialized by nextest's `e2e-heavy-unlocked` group.
 
 use std::fs;
@@ -95,20 +95,6 @@ impl Project {
         link_dir(
             &workspace_root().join("packages/zfb-adapter-cloudflare"),
             &scope.join("zfb-adapter-cloudflare"),
-        )
-        .unwrap();
-        let bin_dir = node_modules.join(".bin");
-        fs::create_dir_all(&bin_dir).unwrap();
-        #[cfg(unix)]
-        std::os::unix::fs::symlink(
-            "../@takazudo/zfb-adapter-cloudflare/bin/cli.mjs",
-            bin_dir.join("zfb-adapter-cloudflare"),
-        )
-        .unwrap();
-        #[cfg(windows)]
-        fs::write(
-            bin_dir.join("zfb-adapter-cloudflare.cmd"),
-            "@node \"%~dp0\\..\\@takazudo\\zfb-adapter-cloudflare\\bin\\cli.mjs\" %*\r\n",
         )
         .unwrap();
         link_dir(&node_modules, &root.join("node_modules")).unwrap();

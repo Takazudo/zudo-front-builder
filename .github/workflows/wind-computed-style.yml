@@ -91,9 +91,10 @@ jobs:
       # rusty_v8's build script writes librusty_v8.a three levels above its OUT_DIR,
       # which rust-cache does not keep. An exact restore's v8 rlib bundles it, but a
       # partial restore can recompile v8 while its build-script run stays fresh, so
-      # the link fails (#4638). Since gn_out/ is never restored, this drops v8's
-      # build-script-run fingerprints after any restore: one archive fetch and a v8
-      # rebuild (~40 s measured in run 42423734546).
+      # the link fails (#4638). Since gn_out/ is never restored, this drops every v8
+      # unit (library, build script and its run) after any restore: one archive
+      # fetch and one v8 rebuild. Dropping only the run fingerprint left the rlib
+      # fresh for the first cargo command and stale for the next one (#5209).
       # Cargo <= 1.99 keeps fingerprints in <profile>/.fingerprint/<pkg>-<hash>/ and
       # the archive in <profile>/gn_out/. Cargo 1.100's build-dir layout moves them
       # to <profile>/build/<pkg>/<hash>/fingerprint/ and <profile>/build/gn_out/.
@@ -103,22 +104,14 @@ jobs:
           for profile in target/*/; do
             profile="${profile%/}"
             if [[ -d "$profile/.fingerprint" && ! -f "$profile/gn_out/obj/librusty_v8.a" ]]; then
-              for fingerprint in "$profile"/.fingerprint/v8-*/; do
-                runs=("$fingerprint"run-build-script-*)
-                if (( ${#runs[@]} )); then
-                  echo "re-run v8 build script: $fingerprint"
-                  rm -rf "$fingerprint"
-                fi
+              for unit in "$profile"/.fingerprint/v8-*/; do
+                echo "rebuild v8: $unit"
+                rm -rf "$unit"
               done
             fi
             if [[ -d "$profile/build/v8" && ! -f "$profile/build/gn_out/obj/librusty_v8.a" ]]; then
-              for fingerprint in "$profile"/build/v8/*/fingerprint/; do
-                runs=("$fingerprint"run-build-script-*)
-                if (( ${#runs[@]} )); then
-                  echo "re-run v8 build script: $fingerprint"
-                  rm -rf "$fingerprint"
-                fi
-              done
+              echo "rebuild v8: $profile/build/v8/"
+              rm -rf "$profile/build/v8"
             fi
           done
 
