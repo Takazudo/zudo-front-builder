@@ -16,7 +16,7 @@ category: Recipes
 
 <Warning title="キャッシュのヒットはデプロイした Worker でしか起きない">
 
-ローカルのプレビューでも Worker は動き、約束どおりのヘッダーを返しますが、Workers Cache は再現しません。何度リクエストしても描画し直し、描画の時刻は毎回変わり、`Cf-Cache-Status` も付きません。ローカルには `ctx.cache` も無いので、削除のルートは削除したふりをせず、`cache_context_unavailable` 付きの `501` を返します。
+ローカルのプレビューでも Worker は動き、約束どおりのヘッダーを返しますが、Workers Cache は再現しません。何度リクエストしても描画し直し、描画の時刻は毎回変わり、`Cf-Cache-Status` も付きません。ローカルで `POST /api/purge` を送ると、秘密の値を設定していないので、まず `missing_purge_token` 付きの `503` が返ります。コミットしない `.dev.vars` ファイルに `PURGE_TOKEN` を書き、同じ値を `X-Purge-Token` ヘッダーで送ると、今度は `cache_context_unavailable` 付きの `501` が返ります。ローカルには `ctx.cache` も無いので、削除のルートは削除したふりをしません。
 
 </Warning>
 

@@ -21,8 +21,10 @@ lists the current tool versions.
 
 Local preview runs the Worker and returns the promised headers, but it does not simulate Workers
 Cache. Repeated requests re-render, the render time changes each time, and `Cf-Cache-Status` is
-absent. `ctx.cache` is also missing locally, so the purge route answers `501` with
-`cache_context_unavailable` instead of pretending to purge.
+absent. A local `POST /api/purge` first answers `503` with `missing_purge_token`, because no
+secret is set. With `PURGE_TOKEN` in an uncommitted `.dev.vars` file and the matching
+`X-Purge-Token` header, it answers `501` with `cache_context_unavailable` instead of pretending to
+purge, because `ctx.cache` is missing locally too.
 
 </Warning>
 
