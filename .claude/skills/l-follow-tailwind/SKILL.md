@@ -43,7 +43,7 @@ test "$before" = "$(git status --porcelain=v1 --untracked-files=all)"
 
 Read accepted.json and reviewed-through.json independently. Use the detector
 to identify the latest eligible stable release. Report off-track versions
-separately. Keep detection dispatch-only. A user-pinned stable version remains
+separately. Run detection by hand only; no workflow runs it. A user-pinned stable version remains
 the target even when a newer release exists. Set VERSION to that exact semver.
 Use a single Node executable for the entire evidence chain.
 
