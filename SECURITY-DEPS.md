@@ -57,7 +57,9 @@ fields are intentionally separate from third-party production `dependencies`.
 
 ### `@takazudo/zfb-adapter-cloudflare`
 
-**Runtime deps for the adapter CLI:** The `bundle` subcommand uses Node built-ins. The `package` subcommand uses the exact-pinned `@cloudflare/config` loader, `@cloudflare/build-output-utils` writer and reader, and `ignore` for the asset exclusion policy. The `preview` subcommand uses Vite and the official Cloudflare Vite plugin to run Build Output in Workerd. These dependencies stay in the adapter CLI and outside the generated Worker and standalone ZFB binary.
+**Runtime deps for the adapter CLI:** The `bundle` subcommand uses Node built-ins. The `package` subcommand uses the `@cloudflare/config` loader, `@cloudflare/build-output-utils` writer and reader, and the exact-pinned `ignore` for the asset exclusion policy. The `preview` subcommand uses Vite and the official Cloudflare Vite plugin to run Build Output in Workerd. These dependencies stay in the adapter CLI and outside the generated Worker and standalone ZFB binary.
+
+**Why the Cloudflare toolchain uses caret ranges (#5200):** `@cloudflare/build-output-utils`, `@cloudflare/config`, `@cloudflare/vite-plugin` and `vite` are caret ranges, not exact pins. A consumer that also depends on wrangler or `cf` must be able to share one `workerd` (about 150 MB per copy) and one Vite with the adapter; exact pins forced a second copy of each, and pnpm cannot deduplicate them. They are regular dependencies, not optional peers, so `zfb preview` keeps working in the common case without extra installs. The protection an exact pin gave against a bad upstream release comes from tests instead: a unit test keeps the four ranges as carets, `docs-checks.yml` requests a page through `zfb preview` with the lockfile's versions, and the weekly `drift-net.yml` leg installs the Cloudflare template without a lockfile, previews it and counts the `workerd` copies.
 
 ### `@takazudo/zfb-md-wasm`
 

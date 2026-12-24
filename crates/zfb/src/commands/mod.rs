@@ -13,6 +13,7 @@ pub(crate) mod css_source_plan;
 pub(crate) mod css_support;
 pub mod dev;
 pub(crate) mod dev_companion_ledger;
+pub(crate) mod html_attr_shield;
 pub(crate) mod html_minify;
 pub mod island_marker_check;
 pub mod link_base_rewrite;
