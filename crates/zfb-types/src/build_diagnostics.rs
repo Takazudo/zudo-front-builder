@@ -40,6 +40,7 @@ pub mod codes {
     pub const DEV_CLIENT_SCRIPT_CLEANUP: &str = "ZB029";
     pub const DEV_CLIENT_SCRIPT_COLLISION: &str = "ZB030";
     pub const MARKDOWN_FRONTMATTER_FALLBACK: &str = "ZB031";
+    pub const SKIPPED_PAGE_FILE: &str = "ZB032";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

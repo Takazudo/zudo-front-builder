@@ -3771,7 +3771,7 @@ fn validate(cfg: &Config, dir: &Path) -> Result<()> {
         }
     }
     for warning in validate_css_config(cfg, dir)? {
-        tracing::warn!("{warning}");
+        crate::output::warn(warning);
     }
     if let Some(rml) = &cfg.resolve_markdown_links {
         if !rml.docs_dir.as_os_str().is_empty() {
@@ -3869,17 +3869,17 @@ fn validate(cfg: &Config, dir: &Path) -> Result<()> {
             );
         }
         if interval < 100 {
-            tracing::warn!(
+            crate::output::warn(format!(
                 "watchPollIntervalMs {interval} is below the recommended 100ms \
                  floor; a re-scan interval this short can add noticeable CPU \
                  cost on large project trees"
-            );
+            ));
         }
         if !cfg.watch_poll_fallback {
-            tracing::warn!(
+            crate::output::warn(
                 "watchPollIntervalMs is set but watchPollFallback is not \
                  \"true\"; the interval has no effect until watchPollFallback \
-                 is enabled"
+                 is enabled",
             );
         }
     }

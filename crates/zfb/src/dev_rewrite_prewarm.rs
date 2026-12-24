@@ -279,12 +279,10 @@ pub(crate) fn prewarm_rewrite_targets_now(
         .filter(|s| s.reason == PrewarmSkipReason::ExternalTarget)
         .count();
     if external > 0 {
-        tracing::warn!(
-            site = "rewrite_prewarm",
-            count = external,
+        crate::output::warn(format!(
             "_redirects: {external} `200` rule(s) target an external URL; a rewrite cannot \
-             proxy another origin, so those rules serve nothing locally",
-        );
+             proxy another origin, so those rules serve nothing locally"
+        ));
     }
 
     report
