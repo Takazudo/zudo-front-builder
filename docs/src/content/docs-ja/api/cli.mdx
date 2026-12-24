@@ -47,7 +47,7 @@ zfb は 3 つのテンプレートを同梱しており、いずれもコンパ�
 
 ### 次のコマンド
 
-`zfb new` は最後に、開発サーバーを起動するコマンドを、自分を起動したパッケージマネージャー（`npm create zfb`、`pnpm create zfb`、`yarn create zfb`、`bun create zfb`）に合わせて表示します。例: `Next: cd my-site && npm run dev`。依存をインストールできなかったとき（pnpm が無い、または `pnpm install` が失敗したとき）は、先にインストールのコマンドが入ります: `Next: cd my-site && npm install && npm run dev`。`node-free` のプロジェクトでは、公開版の CLI を動かすコマンド（例: `npx @takazudo/zfb dev`）を、単体のバイナリから作ったときは `zfb dev` を表示します。引用符が必要なフォルダ名は引用符で囲みます。zfb 10.1.0 までは常に `Next: cd <name> && zfb dev` を表示していたため、`npm create zfb` の後では `zfb` が `PATH` に無く失敗していました。
+`zfb new` は最後に、開発サーバーを起動するコマンドを、自分を起動したパッケージマネージャー（`npm create zfb`、`pnpm create zfb`、`yarn create zfb`、`bun create zfb`）に合わせて表示します。例: `Next: cd my-site && npm run dev`。依存をインストールできなかったとき（pnpm が無い、または `pnpm install` が失敗したとき）は、先にインストールのコマンドが入ります: `Next: cd my-site && npm install && npm run dev`。Yarn 2 以降の `yarn create zfb` では、インストールが成功したときは `pnpm dev` を表示します。`zfb new` は pnpm でインストールし、Yarn 2 以降は `yarn.lock` に無いプロジェクトのスクリプトを動かさないためです。`node-free` のプロジェクトでは、公開版の CLI を動かすコマンド（例: `npx @takazudo/zfb dev`）を、単体のバイナリから作ったときは `zfb dev` を表示します。引用符が必要なフォルダ名は引用符で囲みます。zfb 10.1.0 までは常に `Next: cd <name> && zfb dev` を表示していたため、`npm create zfb` の後では `zfb` が `PATH` に無く失敗していました。
 
 ### 例
 

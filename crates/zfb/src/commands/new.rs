@@ -271,13 +271,15 @@ fn next_steps(
                 .to_string(),
         );
     } else {
-        // Without a launcher, dependencies were installed with pnpm; when that
-        // failed, npm is the one package manager every Node install has.
-        let pm = launcher.unwrap_or(if installed {
-            PackageManager::Pnpm
-        } else {
-            PackageManager::Npm
-        });
+        // Dependencies are installed with pnpm. Yarn 2+ refuses to run a
+        // script in a project missing from yarn.lock, so after that install
+        // it gets pnpm's command too. Without a launcher, a failed install
+        // falls back to npm, the one package manager every Node install has.
+        let pm = match launcher {
+            Some(PackageManager::YarnBerry) | None if installed => PackageManager::Pnpm,
+            Some(pm) => pm,
+            None => PackageManager::Npm,
+        };
         if !installed {
             steps.push(pm.install().to_string());
         }
@@ -1137,7 +1139,7 @@ mod tests {
             ),
             (
                 YarnBerry,
-                "cd my-site && yarn dev",
+                "cd my-site && pnpm dev",
                 "cd my-site && yarn install && yarn dev",
             ),
             (
