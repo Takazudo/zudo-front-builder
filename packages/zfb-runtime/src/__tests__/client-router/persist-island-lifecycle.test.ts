@@ -257,7 +257,7 @@ describe("persist island lifecycle end-to-end (#1389)", () => {
 
   it("opting out of prop-copy keeps the instance and its old props without a remount", () => {
     // shouldCopyProps copies only when data-zfb-transition-persist-props is absent
-    // or "false" (port-spec §4). Any other value (here "keep") suppresses the copy:
+    // or "false" (client-router/DESIGN.md §4). Any other value (here "keep") suppresses the copy:
     // the persisted node keeps its live instance AND its original props.
     document.body.innerHTML = `
       <div ${PERSIST}="stateful" data-zfb-transition-persist-props="keep" data-zfb-island="Stateful" ${ownedAttrs()} data-props='{"v":1}' data-when="load"></div>

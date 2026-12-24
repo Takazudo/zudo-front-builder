@@ -677,7 +677,7 @@ emit_trust_downgrade_advisory() {
     *) return 0 ;;
   esac
 
-  echo "::warning title=npm provenance trust downgrade::${scope} is being published WITHOUT npm provenance. ${warning} Affected pnpm resolutions may report ERR_PNPM_TRUST_DOWNGRADE. See RELEASE_DAY_CHECKLIST.md and docs troubleshooting."
+  echo "::warning title=npm provenance trust downgrade::${scope} is being published WITHOUT npm provenance. ${warning} Affected pnpm resolutions may report ERR_PNPM_TRUST_DOWNGRADE. See RELEASING.md (provenance contract) and docs troubleshooting."
 
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
@@ -688,7 +688,7 @@ emit_trust_downgrade_advisory() {
       echo "${warning} Affected pnpm resolutions may report \`ERR_PNPM_TRUST_DOWNGRADE\`;"
       echo "an optional carrier can be omitted even when publication succeeded."
       echo
-      echo "${follow_up} npm versions are immutable. See \`RELEASE_DAY_CHECKLIST.md\`"
+      echo "${follow_up} npm versions are immutable. See \`RELEASING.md\` (provenance contract)"
       echo "and the EN/JA troubleshooting guides."
     } >>"$GITHUB_STEP_SUMMARY" || true # an advisory must never fail the publish job
   fi

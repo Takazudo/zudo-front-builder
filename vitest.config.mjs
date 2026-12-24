@@ -18,8 +18,7 @@ import { defaultExclude, defineConfig } from "vite-plus";
 // a suite that blocked on execFileSync was immune to testTimeout -- #3061
 // measured changelog-layout at 30.1 s on a saturated host, passing. Vitest 4+
 // also fails a test whose elapsed time reached the timeout once it returns, so
-// 5 s now bounds those synchronous suites too (see
-// research/toolchain-modernization/STAGE-3-VITEST.md).
+// 5 s now bounds those synchronous suites too (#3630).
 //
 // To add a suite here, check that it awaits (not execFileSync-blocks) a child
 // process, then add it to this one list -- it is the only place either project

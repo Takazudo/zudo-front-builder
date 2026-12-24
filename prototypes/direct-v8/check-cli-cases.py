@@ -335,7 +335,7 @@ def serve_dist(root):
             pass
 
         def do_GET(self):
-            # Chromium asks for a favicon the fixtures do not ship, as check-generated.py does.
+            # Chromium asks for a favicon the fixtures do not ship.
             if self.path == "/favicon.ico":
                 self.send_response(204)
                 self.end_headers()

@@ -13,8 +13,6 @@ Related references, not substitutes:
   sections before a release.
 - [`scripts/darwin-artifact-contract.md`](scripts/darwin-artifact-contract.md) — the Darwin
   release-input contract, receipt schema and admission rules.
-- [`RELEASE_DAY_CHECKLIST.md`](RELEASE_DAY_CHECKLIST.md) — channel policy, asset layout and
-  preserved incident history.
 - [`research/npm-oidc-cutover.md`](research/npm-oidc-cutover.md) — the owner's npm trusted
   publisher setup, live-proof checklist and credential retirement runbook.
 
@@ -984,8 +982,10 @@ The Homebrew script needs a checkout of `Takazudo/homebrew-tap` (`--tap-path`, `
 clone from `ZFB_TAP_REMOTE`) and push access to it. With `--push` it first fast-forwards an existing
 checkout to its upstream, and refuses a diverged one without writing anything; reconcile that by hand.
 It is idempotent; retry once at most. A session
-without tap credentials (typical in Cloud) reports the exact command for the owner instead. A
-Homebrew failure does not undo a verified release; report it separately.
+without tap credentials (typical in Cloud) reports the exact command for the owner instead. Run
+the same command by hand when nothing watches `release.yml`: after a recovery, a `--confirm` run or
+a Release published from the web page. A Homebrew failure does not undo a verified release; report
+it separately.
 
 Then read the channels back and report them **separately** from delivery:
 
