@@ -315,10 +315,9 @@ describe.each(LANES)(
   },
 );
 
-describe("health.yml Chromium install and linked-dist rows (#4200)", () => {
+describe("health.yml Chromium install (#4200)", () => {
   const steps = laneSteps(LANES[0]);
   const { chromium, stepBlock } = steps;
-  const linkedDist = () => stepBlock("name: Declared linked dist dev watch row (#3931)");
 
   it("installs Chromium only after this run's successful build", () => {
     expect(stepBlock("id: build_binary")).toContain("run: cargo build --workspace --all-targets");
@@ -350,40 +349,7 @@ describe("health.yml Chromium install and linked-dist rows (#4200)", () => {
     );
   });
 
-  it.each([false, true])(
-    "runs linked-dist coverage with a successful build, prior failure=%s",
-    (failed) => {
-      expect(runs(linkedDist(), { outcomes: { build_binary: "success" }, failed })).toBe(true);
-    },
-  );
-
-  it.each(["failure", "skipped", "cancelled", undefined])(
-    "does not run linked-dist coverage with build outcome %s",
-    (build) => {
-      expect(runs(linkedDist(), { outcomes: { build_binary: build }, failed: true })).toBe(false);
-    },
-  );
-
-  it("does not run linked-dist coverage after cancellation even with a successful build", () => {
-    expect(
-      runs(linkedDist(), {
-        outcomes: { build_binary: "success" },
-        cancelled: true,
-      }),
-    ).toBe(false);
-  });
-
-  it("retains declared linked-dist Rust coverage and independent browser installations", () => {
-    expect(stepIf(linkedDist())).toBe("!cancelled() && steps.build_binary.outcome == 'success'");
-    expect(linkedDist()).not.toContain("continue-on-error");
-    for (const name of [
-      "e2e_3163_nested_site_compiled_dist_sibling_edit_is_served",
-      "e2e_3926_ignored_undeclared_sibling_writes_do_not_tick",
-    ]) {
-      expect(linkedDist()).toContain(
-        `cargo test -p zfb --test dev_sibling_watch_1678_e2e ${name} -- --include-ignored`,
-      );
-    }
+  it("keeps independent browser installations", () => {
     // Two separate helper invocations: the early Chromium stage and the
     // later Wind stage keep independent outcomes and receipts.
     expect(stepBlock("name: Install profile browser engines")).toContain(
@@ -410,5 +376,30 @@ describe("Scaffold E2E pins its release binary for the fixtures (#5223)", () => 
       expect(runs(pin, { outcomes: { binary }, failed: true })).toBe(false);
     }
     expect(runs(pin, { outcomes: { binary: "success" }, cancelled: true })).toBe(false);
+  });
+});
+
+describe("declared linked-dist rows run in the workspace nextest (#5225)", () => {
+  const source = read("crates/zfb/tests/dev_sibling_watch_1678_e2e.rs");
+  const names = [
+    "e2e_3163_nested_site_compiled_dist_sibling_edit_is_served",
+    "e2e_3926_ignored_undeclared_sibling_writes_do_not_tick",
+  ];
+
+  it.each(names)("%s is a normal tokio test with no #[ignore]", (name) => {
+    const at = source.indexOf(`async fn ${name}()`);
+    expect(at).toBeGreaterThan(0);
+    const attributes = source.slice(source.lastIndexOf("\n\n", at), at);
+    expect(attributes).toContain('#[tokio::test(flavor = "multi_thread")]');
+    expect(attributes).not.toContain("#[ignore");
+  });
+
+  it("leaves no separate cargo test step or exam.yml entry for them", () => {
+    const exam = read(".github/workflows/exam.yml");
+    for (const name of names) {
+      expect(LANES[0].workflow).not.toContain(name);
+      expect(exam).not.toContain(name);
+    }
+    expect(LANES[0].workflow).not.toContain("Declared linked dist dev watch row");
   });
 });

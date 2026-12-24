@@ -137,11 +137,6 @@ describe("Linux collection orchestration (synthetic outcomes)", () => {
       expect(run.result).toBe("cancelled");
     });
   }
-  it("does not run linked-watch native tests on cancellation or failed build", () => {
-    const name = "Declared linked dist dev watch row (#3931)";
-    expect(simulate({}, name).seen).not.toContain(name);
-    expect(simulate({ build_binary: "failure" }).seen).not.toContain(name);
-  });
   const fastChecks = [
     "pnpm format:check",
     "Wind policy, inventory, accounting and mutation contracts",

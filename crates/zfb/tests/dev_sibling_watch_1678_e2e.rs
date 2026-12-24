@@ -32,7 +32,8 @@
 //!   `client_script_siblings` registry threaded end-to-end in #1710 closes
 //!   the dev loop for this third sibling shape too.
 //!
-//! `#[ignore]`d (`heavy:`): it spawns a real `zfb dev --port 0` with embedded
+//! Most tests here are `#[ignore]`d (`heavy:`); two linked-sibling rows run in
+//! the ordinary workspace nextest (#5225). Each test spawns a real `zfb dev --port 0` with embedded
 //! V8 + a real esbuild subprocess, polls it over HTTP, and is serialized with
 //! the other heavy zfb process-spawning binaries by the nextest `e2e-heavy`
 //! test-group. Run locally with
@@ -1138,8 +1139,8 @@ async fn e2e_3163_nested_site_ssr_workspace_deps_including_post_boot_import_are_
 /// Scenario (c) — nested site consuming a compiled-JS-only sibling whose
 /// `exports` point into `dist/` (#3161 keeps that `dist/` when staging): an
 /// edit of `packages/lib/dist/value.js` is served.
+// Not ignored (#5225): the workspace nextest runs it on every PR.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — Level-4 e2e; spawns a real `zfb dev --port 0` with embedded V8 + esbuild and polls over HTTP; too slow / port-bound for the T1 gate"]
 async fn e2e_3163_nested_site_compiled_dist_sibling_edit_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
@@ -1786,8 +1787,8 @@ export default function SlowPage() {
 /// imported dist/index.js is deliberately an overlapping SSR dependency and
 /// must still reach the tick. No raw/worker/plain client import, plugin watch
 /// file, or extraWatchPaths names test-results.
+// Not ignored (#5225): the workspace nextest runs it on every PR.
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — Level-4 real dev watcher, V8 and esbuild; too slow for T1"]
 async fn e2e_3926_ignored_undeclared_sibling_writes_do_not_tick() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
