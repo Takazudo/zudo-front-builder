@@ -153,14 +153,6 @@ Tailwind ディレクティブが残っていると、<code>wind</code> が <cod
 
 </Details>
 
-<Details title={"表示用の補助 CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 Tailwind の import も同じスタイルシート検査で ZW009 になります。
@@ -200,14 +192,6 @@ Tailwind の import も同じスタイルシート検査で ZW009 になりま�
 
 </Details>
 
-<Details title={"表示用の補助 CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 `float-left` は引き続き ZW014 の対象です。既存のスタイルを調べる間は警告のままにし、クラス位置での未解決の使用をエラーにする段階で strict モードを有効にします。
@@ -241,19 +225,9 @@ Tailwind の import も同じスタイルシート検査で ZW009 になりま�
 
 </Details>
 
-<Details title={"表示用の補助 CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 移行できないセレクタや宣言は手書き CSS または CSS Module に記述します。以下の詳細にはリセットの正確な差、詳細度、配置の同点、未対応構文の代替策を残します。
-
-<Details title="技術リファレンス">
 
 ## 主な変更点
 
@@ -613,5 +587,3 @@ export default defineConfig({
 - 実行時に組み立てる候補や正規表現のセーフリストはありません。有限のリテラルマップ、所有者キー付きセーフリスト、厳格なバージョン付きパッケージマニフェストを使います。
 
 v1 カタログは[ユーティリティリファレンス](./utilities/index.mdx)、候補と移行エラーの調査は[診断とツール](./diagnostics-and-tools.mdx)を参照してください。
-
-</Details>

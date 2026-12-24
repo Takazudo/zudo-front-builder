@@ -134,14 +134,6 @@ Expected diagnostics: `ZW010 (error)`
 
 </Details>
 
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 {/* wind-preview: guide-sources-and-candidates/excluded-partial "Some matches excluded: warning" */}
@@ -180,14 +172,6 @@ Expected diagnostics: `ZW010 (warning)`
     }
   }
 }
-```
-
-</Details>
-
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
 ```
 
 </Details>
@@ -273,8 +257,6 @@ Safelisted entries are resolved like found candidates, so every token they name 
 zudo-wind is not a Tailwind CSS implementation. Its configuration keys, defaults, and token names are its own, and a Tailwind config or default palette does not carry over; see [Coming from Tailwind](./coming-from-tailwind.mdx).
 
 The extractor also reads `className` attributes, so it can find candidates in source written for another JSX runtime, for example while migrating. That does not make `className` valid in zudo-react, whose JSX uses `class`.
-
-<Details title="Technical reference">
 
 ## The source plan
 
@@ -387,5 +369,3 @@ The source index tracks which owners supplied each candidate. Additions, removal
 - [Utility grammar](./utility-grammar.mdx)
 - [Diagnostics and tools](./diagnostics-and-tools.mdx)
 - [Utility reference](./utilities/index.mdx)
-
-</Details>

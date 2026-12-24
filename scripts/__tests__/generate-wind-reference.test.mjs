@@ -617,7 +617,9 @@ describe("source-pinned compatibility pages", () => {
       );
       const rows = page.split("\n").filter((line) => line.startsWith("| `"));
       expect(rows).toHaveLength(1288);
-      for (const row of rows) expect(row.split(/(?<!\\)\|/)).toHaveLength(10);
+      for (const row of rows) expect(row.split(/(?<!\\)\|/)).toHaveLength(8);
+      expect(page).not.toContain("source-inspected` |");
+      expect(page).not.toContain("No configuration established");
       expect(page.match(/accepted\.json/g)).toHaveLength(1);
       expect(page.match(/coming-from-tailwind\.mdx/g)).toHaveLength(1);
     }
@@ -633,6 +635,47 @@ describe("source-pinned compatibility pages", () => {
       "Examples with unmapped roots: `float-left`, `clear-both`, `snap-center`",
     );
     expect(en.get("index.mdx")).toContain("`contents`");
+    const statuses = (page, labels) =>
+      labels.map(
+        (label) =>
+          page
+            .split("\n")
+            .filter((line) => line.startsWith("| `") && line.includes(` | ${label} | `)).length,
+      );
+    const enCounts = statuses(en.get("index.mdx"), [
+      "Works",
+      "Needs a token",
+      "Values not checked",
+      "Needs configuration",
+      "Partly",
+      "Works, differs",
+      "Not supported",
+    ]);
+    expect(enCounts.reduce((sum, count) => sum + count, 0)).toBe(1288);
+    expect(enCounts.every((count) => count > 0)).toBe(true);
+    expect(
+      statuses(ja.get("index.mdx"), [
+        "使える",
+        "トークンが必要",
+        "値は未確認",
+        "設定が必要",
+        "一部",
+        "使える（相違あり）",
+        "未対応",
+      ]),
+    ).toEqual(enCounts);
+    const rootOnly = inventory.rows.filter(
+      (row) => row.windMapping?.kind === "root-only-unverified",
+    );
+    expect(rootOnly.length).toBeGreaterThan(0);
+    const enLines = en.get("index.mdx").split("\n");
+    for (const row of rootOnly) {
+      const name = row.upstream.representation ?? row.upstream.name;
+      const line = enLines.find((candidate) => candidate.startsWith(`| \`${name}\` |`));
+      expect(line, name).toBeDefined();
+      expect(line).not.toContain(" | Works | ");
+      expect(line).not.toContain("Pattern domain requires case-specific source review");
+    }
   });
 
   it("rejects stale support pins and missing upstream rows", () => {

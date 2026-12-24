@@ -134,14 +134,6 @@ zfb css --input input.css --output compiled.css --config zfb.config.json --proje
 
 </Details>
 
-<Details title={"表示用の補助 CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 {/* wind-preview: guide-sources-and-candidates/excluded-partial "一部の一致を除外: 警告" */}
@@ -180,14 +172,6 @@ zfb css --input input.css --output compiled.css --config zfb.config.json --proje
     }
   }
 }
-```
-
-</Details>
-
-<Details title={"表示用の補助 CSS"}>
-
-```css
-
 ```
 
 </Details>
@@ -273,8 +257,6 @@ wind: {
 zudo-wind は Tailwind CSS の実装ではありません。設定キー、デフォルト、トークン名は独自のもので、Tailwind の設定やデフォルトのパレットは引き継がれません。[Tailwind からの移行](./coming-from-tailwind.mdx)を参照してください。
 
 抽出器は `className` 属性も読むため、移行中などに別の JSX ランタイム向けに書かれたソースからも候補を見つけられます。だからといって zudo-react で `className` が有効になるわけではありません。zudo-react の JSX は `class` を使います。
-
-<Details title="技術リファレンス">
 
 ## ソースプラン
 
@@ -387,5 +369,3 @@ CSS で自分で書くルールのために、完全な候補表記を予約す�
 - [ユーティリティの文法](./utility-grammar.mdx)
 - [診断とツール](./diagnostics-and-tools.mdx)
 - [ユーティリティリファレンス](./utilities/index.mdx)
-
-</Details>
