@@ -84,6 +84,8 @@ export function rawHtmlReserved(payload: string, tag: string): boolean {
 // it does not close the element. Incomplete names and `<!--` tails must be
 // evaluated with the suffix attached, rather than classified by payload alone.
 function scriptConsumesClosingTag(payload: string): boolean {
+  // Every state that can swallow the closing tag is reached through `<!--`.
+  if (!payload.includes("<!--")) return false;
   // The HTML input stream normalizes CR and CRLF to LF before tokenization.
   const source = `${payload.replace(/\r\n?/g, "\n")}</script>`;
   type State =

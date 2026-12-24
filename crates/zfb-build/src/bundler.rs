@@ -4828,6 +4828,7 @@ pub fn bundle_with_session(
         module_worker_dependencies: RefCell::new(BTreeSet::new()),
         worker_build_context,
         raw_preflight_complete: Cell::new(false),
+        markdown_compiles: MarkdownCompiles::default(),
         // #1151: the SHA-accurate collection-skip signal, parsed once per
         // bundle from the snapshot JSON the bundler already received.
         snapshot_specifiers: snapshot_specifier_set(input.content_snapshot_json.as_deref()),
@@ -5991,6 +5992,18 @@ pub fn bundle_with_session(
             }
         }
     }
+
+    // `linkValidation` and `resolveMarkdownLinks` both report an unresolved
+    // link; report each link once, with the stricter severity (#5198).
+    merge_double_link_reports(
+        &mut all_markdown_diagnostics,
+        &mut all_broken_links,
+        input
+            .resolve_markdown_links
+            .as_ref()
+            .map(|s| s.on_broken_links)
+            .unwrap_or(OnBrokenLinks::Warn),
+    );
 
     // 2c. Handle markdown diagnostics (transclude errors, imageDimensions
     // warnings, linkValidation findings) collected across all materialise calls.
@@ -10495,6 +10508,9 @@ struct MaterialiseCtx<'a, 's> {
     /// graph-wide batch. Direct unit helpers leave this false, causing each
     /// standalone materialise call to preflight its own tree.
     raw_preflight_complete: Cell<bool>,
+    /// Which Markdown sources a collection pass compiled, and which sources
+    /// already reported their diagnostics in this bundle (#5198).
+    markdown_compiles: MarkdownCompiles,
     /// SHA-256-accurate skip signal for collection `.mdx` (#1151). The set
     /// of every `module_specifier` in the per-tick content snapshot the
     /// bundler already receives (`BundlerInput.content_snapshot_json`) —
@@ -10773,9 +10789,17 @@ fn materialise_shadow(
             // set each tick. Body is stripped with the local
             // `strip_yaml_frontmatter` (this pass has no snapshot-parity
             // constraint — it emits no bridge specifier).
+            //
+            // A source a collection pass already compiled is stripped the
+            // collection's way instead, so this compile hits the cache rather
+            // than compiling the same document a second time (#5198).
             let raw =
                 fs::read_to_string(from).with_context(|| format!("read mdx {}", from.display()))?;
-            let body = strip_yaml_frontmatter(&raw).to_string();
+            let body = if ctx.markdown_compiles.is_collection_source(from) {
+                collection_markdown_body(from, &raw)
+            } else {
+                strip_yaml_frontmatter(&raw).to_string()
+            };
             materialise_mdx_with_skip(
                 from,
                 &to,
@@ -11442,6 +11466,155 @@ enum ImportDecision {
     DoNotCache,
 }
 
+/// Pair each `resolveMarkdownLinks` broken link with a `linkValidation`
+/// broken-link diagnostic for the same file and href, and drop the less
+/// severe of the two, so one link is reported (and counted) once (#5198).
+/// Pairing is one-to-one: two identical broken links in a file stay two.
+fn merge_double_link_reports(
+    markdown_diagnostics: &mut Vec<MarkdownDiagnostic>,
+    broken_links: &mut Vec<(String, String)>,
+    on_broken: OnBrokenLinks,
+) {
+    let broken_severity = match on_broken {
+        // Ignored broken links are never reported, so nothing doubles.
+        OnBrokenLinks::Ignore => return,
+        OnBrokenLinks::Warn => DiagnosticSeverity::Warning,
+        OnBrokenLinks::Error => DiagnosticSeverity::Error,
+    };
+    let mut paired = vec![false; markdown_diagnostics.len()];
+    let mut drop_diagnostic = vec![false; markdown_diagnostics.len()];
+    broken_links.retain(|(file, href)| {
+        let file = normalize_path_lexical(Path::new(file));
+        let partner = markdown_diagnostics.iter().enumerate().position(|(i, d)| {
+            !paired[i]
+                && matches!(
+                    d,
+                    MarkdownDiagnostic::BrokenLink { url, location: Some(loc), .. }
+                        if url == href
+                            && loc.path.as_deref().map(normalize_path_lexical).as_ref() == Some(&file)
+                )
+        });
+        let Some(i) = partner else {
+            return true;
+        };
+        paired[i] = true;
+        if markdown_diagnostics[i].severity() >= broken_severity {
+            false
+        } else {
+            drop_diagnostic[i] = true;
+            true
+        }
+    });
+    let mut index = 0;
+    markdown_diagnostics.retain(|_| {
+        let keep = !drop_diagnostic[index];
+        index += 1;
+        keep
+    });
+}
+
+#[cfg(test)]
+mod merge_double_link_reports_tests {
+    use super::*;
+
+    fn link(severity: DiagnosticSeverity, file: &str, url: &str) -> MarkdownDiagnostic {
+        MarkdownDiagnostic::BrokenLink {
+            severity,
+            url: url.to_string(),
+            location: Some(SourceLocation::from_path(PathBuf::from(file))),
+        }
+    }
+
+    #[test]
+    fn the_stricter_report_of_a_doubled_link_is_kept_and_pairing_is_one_to_one() {
+        let mut diagnostics = vec![
+            link(DiagnosticSeverity::Error, "/p/a.mdx", "./x.mdx"),
+            link(DiagnosticSeverity::Error, "/p/a.mdx", "./x.mdx"),
+            link(DiagnosticSeverity::Error, "/p/b.mdx", "./x.mdx"),
+        ];
+        let mut broken = vec![
+            ("/p/a.mdx".to_string(), "./x.mdx".to_string()),
+            ("/p/a.mdx".to_string(), "./x.mdx".to_string()),
+            ("/p/c.mdx".to_string(), "./x.mdx".to_string()),
+        ];
+        merge_double_link_reports(&mut diagnostics, &mut broken, OnBrokenLinks::Warn);
+        assert_eq!(diagnostics.len(), 3);
+        assert_eq!(
+            broken,
+            vec![("/p/c.mdx".to_string(), "./x.mdx".to_string())]
+        );
+    }
+
+    #[test]
+    fn an_erroring_resolver_outranks_a_warning_link_validation() {
+        let mut diagnostics = vec![link(DiagnosticSeverity::Warning, "/p/a.mdx", "./x.mdx")];
+        let mut broken = vec![("/p/a.mdx".to_string(), "./x.mdx".to_string())];
+        merge_double_link_reports(&mut diagnostics, &mut broken, OnBrokenLinks::Error);
+        assert!(diagnostics.is_empty());
+        assert_eq!(broken.len(), 1);
+    }
+
+    #[test]
+    fn ignored_resolver_reports_leave_link_validation_alone() {
+        let mut diagnostics = vec![link(DiagnosticSeverity::Warning, "/p/a.mdx", "./x.mdx")];
+        let mut broken = vec![("/p/a.mdx".to_string(), "./x.mdx".to_string())];
+        merge_double_link_reports(&mut diagnostics, &mut broken, OnBrokenLinks::Ignore);
+        assert_eq!((diagnostics.len(), broken.len()), (1, 1));
+    }
+}
+
+/// Bookkeeping that keeps one Markdown source to one compile and one set of
+/// diagnostics per bundle (#5198).
+///
+/// A collection under a directory the extra-dir pass mirrors (for example
+/// `src/content/docs`) is compiled by its collection pass and again by the
+/// mirror pass, because a page may import the file by its path. Overlapping
+/// collections compile a shared file once per collection. Each compile
+/// reports the file's broken links and other diagnostics, so without this a
+/// single broken link was counted once per compile.
+#[derive(Default)]
+struct MarkdownCompiles {
+    /// Sources a collection pass compiled. The mirror pass strips their
+    /// frontmatter the way the collection pass does, so its compile is a
+    /// cache hit instead of a second full compile.
+    collection_sources: RefCell<HashSet<PathBuf>>,
+    /// Sources whose diagnostics were already reported by an earlier pass.
+    reported: RefCell<HashSet<PathBuf>>,
+}
+
+impl MarkdownCompiles {
+    fn record_collection_source(&self, from: &Path) {
+        self.collection_sources
+            .borrow_mut()
+            .insert(normalize_path_lexical(from));
+    }
+
+    fn is_collection_source(&self, from: &Path) -> bool {
+        self.collection_sources
+            .borrow()
+            .contains(&normalize_path_lexical(from))
+    }
+
+    /// `true` the first time `from` is compiled in this bundle.
+    fn first_report(&self, from: &Path) -> bool {
+        self.reported
+            .borrow_mut()
+            .insert(normalize_path_lexical(from))
+    }
+}
+
+/// The body a collection pass compiles: frontmatter removed with
+/// `zfb_frontmatter::extract`, the stripper the content snapshot uses, so the
+/// compiled module hashes to the snapshot's specifier.
+fn collection_markdown_body(from: &Path, raw: &str) -> String {
+    match zfb_frontmatter::extract(from, raw) {
+        Ok(uf) => uf.body.unwrap_or_default(),
+        // The snapshot reports the same parse failure for this file, so its
+        // bridge entry is missing either way.
+        Err(_) => strip_yaml_frontmatter(raw).to_string(),
+    }
+}
+
 /// Shared incremental-materialise core for a single `.md`/`.mdx` content
 /// file (zfb#1148), used by BOTH [`materialise_collection`] (bridge pass)
 /// and [`materialise_shadow`]'s `.mdx` branch (the `src/`
@@ -11479,6 +11652,28 @@ fn materialise_mdx_with_skip(
     file_headings_out: &mut Vec<FileHeadings>,
     import_decision: impl FnOnce(&CompiledMdx) -> ImportDecision,
 ) -> Result<bool> {
+    // A source compiled a second time in this bundle reports nothing: its
+    // first compile already reported every diagnostic it has (#5198).
+    let mut repeat_broken = Vec::new();
+    let mut repeat_diagnostics = Vec::new();
+    let mut repeat_cross_links = Vec::new();
+    let mut repeat_headings = Vec::new();
+    let (broken_links_out, markdown_diagnostics_out, cross_file_links_out, file_headings_out) =
+        if ctx.markdown_compiles.first_report(from) {
+            (
+                broken_links_out,
+                markdown_diagnostics_out,
+                cross_file_links_out,
+                file_headings_out,
+            )
+        } else {
+            (
+                &mut repeat_broken,
+                &mut repeat_diagnostics,
+                &mut repeat_cross_links,
+                &mut repeat_headings,
+            )
+        };
     // The cache is keyed by the DEST shadow-relative path. Compute it
     // once (used both for the lookup/store key and for the
     // visited-on-skip mark). In session mode `rel_of` must succeed (the
@@ -11706,7 +11901,7 @@ fn decide_content_bridge_import(
 ) -> ImportDecision {
     if let Some(parse_err) = jsx_module_parse_failure(&compiled.jsx_source) {
         eprintln!(
-            "zfb bundler: skipping MDX content bridge for {} — compiled JSX does not parse ({parse_err}). The page will render via the <pre data-zfb-content-fallback> shape.",
+            "zfb bundler: skipping MDX content bridge for {} — compiled JSX does not parse ({parse_err}). Preparing this entry fails with prepare-failed until the source is fixed.",
             from.display(),
         );
         // #2220 — report this fallback regardless of any
@@ -11950,17 +12145,8 @@ fn materialise_collection(
             // misses and the page renders the raw-markdown fallback.
             let raw =
                 fs::read_to_string(from).with_context(|| format!("read mdx {}", from.display()))?;
-            let body = match zfb_frontmatter::extract(from, &raw) {
-                Ok(uf) => uf.body.unwrap_or_default(),
-                Err(_) => {
-                    // Frontmatter parse failures fall back to the local
-                    // stripper — the snapshot's `walk_collection` would
-                    // surface the same error up its CollectionError path,
-                    // so missing this file in the bridge is a no-op (the
-                    // snapshot entry is missing too).
-                    strip_yaml_frontmatter(&raw).to_string()
-                }
-            };
+            let body = collection_markdown_body(from, &raw);
+            ctx.markdown_compiles.record_collection_source(from);
             let rel_str = path_to_posix_string(rel);
             let shadow_rel_path = format!("content/{}/{}", collection_name, rel_str);
             let entry_id = zfb_content::collection::derive_slug_for_file(src, from, &filter)
@@ -21302,6 +21488,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             snapshot_specifiers,
             content_bridge_fallbacks: RefCell::new(Vec::new()),
         };
@@ -21373,6 +21560,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             // This dual-pass helper exercises the source/`materialise_shadow`
             // path (`import: None`), which is not snapshot-gated; `None` here.
             snapshot_specifiers: None,
@@ -23083,6 +23271,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             snapshot_specifiers: None,
             content_bridge_fallbacks: RefCell::new(Vec::new()),
         };
@@ -23136,6 +23325,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             snapshot_specifiers: None,
             content_bridge_fallbacks: RefCell::new(Vec::new()),
         };
@@ -23196,6 +23386,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             snapshot_specifiers: None,
             content_bridge_fallbacks: RefCell::new(Vec::new()),
         };
@@ -23254,6 +23445,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             snapshot_specifiers: None,
             content_bridge_fallbacks: RefCell::new(Vec::new()),
         };
@@ -23534,6 +23726,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             snapshot_specifiers: None,
             content_bridge_fallbacks: RefCell::new(Vec::new()),
         };
@@ -23590,6 +23783,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             snapshot_specifiers: None,
             content_bridge_fallbacks: RefCell::new(Vec::new()),
         };
@@ -23937,6 +24131,7 @@ mod tests {
                 module_worker_dependencies: RefCell::new(BTreeSet::new()),
                 worker_build_context: ModuleWorkerBuildContext::default(),
                 raw_preflight_complete: Cell::new(false),
+                markdown_compiles: MarkdownCompiles::default(),
                 snapshot_specifiers: None,
                 content_bridge_fallbacks: RefCell::new(Vec::new()),
             };
@@ -28908,6 +29103,7 @@ mod tests {
                 module_worker_dependencies: RefCell::new(BTreeSet::new()),
                 worker_build_context: ModuleWorkerBuildContext::default(),
                 raw_preflight_complete: Cell::new(false),
+                markdown_compiles: MarkdownCompiles::default(),
                 snapshot_specifiers: None,
                 content_bridge_fallbacks: RefCell::new(Vec::new()),
             };
@@ -28942,6 +29138,7 @@ mod tests {
                 module_worker_dependencies: RefCell::new(BTreeSet::new()),
                 worker_build_context: ModuleWorkerBuildContext::default(),
                 raw_preflight_complete: Cell::new(false),
+                markdown_compiles: MarkdownCompiles::default(),
                 snapshot_specifiers: None,
                 content_bridge_fallbacks: RefCell::new(Vec::new()),
             };
@@ -29676,6 +29873,7 @@ mod tests {
             module_worker_dependencies: RefCell::new(BTreeSet::new()),
             worker_build_context: ModuleWorkerBuildContext::default(),
             raw_preflight_complete: Cell::new(false),
+            markdown_compiles: MarkdownCompiles::default(),
             // Passthrough/sessionless never skips, so the snapshot gate is
             // irrelevant here.
             snapshot_specifiers: None,

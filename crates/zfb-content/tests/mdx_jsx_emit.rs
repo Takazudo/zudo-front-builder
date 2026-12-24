@@ -516,6 +516,27 @@ fn unterminated_jsx_returns_parse_error_not_panic() {
     );
 }
 
+/// R3 (#5215): an unclosed tag above `---`/`===` used to panic inside
+/// markdown-rs ("expected heading on stack"); it is a parse error naming the
+/// file and the underline's line, like the same mistake without the underline.
+#[test]
+fn unclosed_tag_above_setext_underline_returns_parse_error_not_panic() {
+    for (src, line) in [
+        ("text <b>bold\n---\n\nnext\n", 2),
+        ("Hello <b>bold\n===\n", 2),
+        ("intro\n\n<Note>Some text\n---\n", 4),
+    ] {
+        let err = mdx_to_jsx_module(src, MdxJsxOptions::default().with_filename("draft.mdx"))
+            .expect_err("expected parse error");
+        let PipelineError::Parse(msg) = err;
+        assert!(
+            msg.starts_with(&format!("draft.mdx: {line}:")),
+            "{src:?}: {msg}"
+        );
+        assert!(msg.contains("unclosed tag"), "{src:?}: {msg}");
+    }
+}
+
 #[test]
 fn unbalanced_brace_expression_returns_parse_error() {
     // `{` without matching `}` is invalid MDX.

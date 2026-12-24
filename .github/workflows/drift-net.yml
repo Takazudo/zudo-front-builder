@@ -35,7 +35,7 @@
 # tracking issue and an IFTTT alert out of a non-event. While a soak IS active,
 # release.yml smokes `next` on every publish, which is the tighter loop anyway.
 #
-# Five legs (three registry legs, then the two fixture legs described last):
+# Six legs (three registry legs, the two fixture legs, then the Cloudflare template leg):
 #   - latest / ubuntu-latest — matches what release.yml runs every release.
 #   - latest / macos-15 (PINNED, not macos-latest — that label drifts
 #     unpredictably across major OS versions without notice) — darwin-arm64 is
@@ -55,10 +55,18 @@
 #     (ZFB_PRESET_BINARY=installed). Windows is confirmed on a windows-latest
 #     runner; there is deliberately no macOS leg (Mac is confirmed by hand).
 #
+#   - cloudflare-template-latest (#5200) — scaffolds the Cloudflare template with
+#     `create-zfb@latest` and no lockfile, so every caret range resolves fresh, then
+#     builds, packages and requests a page through `zfb preview`. It counts the
+#     installed workerd copies: report-only while the installed adapter exact-pins
+#     @cloudflare/vite-plugin (10.1.0 always brings two), enforced once it declares
+#     a caret range (scripts/count-workerd-copies.mjs).
+#
 # workflow_dispatch `legs`: `all` (default) or `preset-carrier`. preset-carrier
-# skips the three registry legs and BOTH the tracking-issue and IFTTT jobs, so a
+# skips the three registry legs, the Cloudflare template leg, and BOTH the
+# tracking-issue and IFTTT jobs, so a
 # partial evidence run can neither file nor close the issue. Schedules are
-# always `all`. The issue closes only when all five jobs succeed
+# always `all`. The issue closes only when all six jobs succeed
 # (scripts/drift-net-verdict.mjs); skipped means not run and never closes.
 #
 # The provenance leg fails on regressions and on every package that has never
@@ -214,13 +222,44 @@ jobs:
           if-no-files-found: warn
           retention-days: 14
 
+  cloudflare-template-latest:
+    # #5200: a fresh install of the Cloudflare template from `latest`, no lockfile.
+    name: Cloudflare template fresh install (latest)
+    if: ${{ github.event.inputs.legs != 'preset-carrier' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: ./.github/actions/setup-node-pnpm
+        with:
+          pnpm-cache: "false"
+
+      - name: Scaffold the Cloudflare template without a lockfile
+        working-directory: ${{ runner.temp }}
+        run: npm create --yes zfb@latest cf-site -- --template cloudflare
+
+      - name: Build and package for preview
+        working-directory: ${{ runner.temp }}/cf-site
+        run: |
+          pnpm build
+          pnpm package:cloudflare --mode preview
+
+      - name: Request a page through zfb preview
+        run: node scripts/cloudflare-preview-smoke.mjs --cwd "$RUNNER_TEMP/cf-site" --port 4329
+
+      - name: Count workerd and vite copies
+        run: node scripts/count-workerd-copies.mjs "$RUNNER_TEMP/cf-site"
+
   file-or-close-issue:
     # Single deduped tracking issue per workflow (not per run): stays open
     # while the workflow is red, gets a comment on each subsequent red run,
     # and is closed automatically on the next green run. See
     # scripts/file-exam-issue.sh and the zudo-test-wisdom T3 exam pattern.
     # Skipped entirely on a `legs=preset-carrier` dispatch. The decision lives in
-    # scripts/drift-net-verdict.mjs: close only when all five jobs succeeded.
+    # scripts/drift-net-verdict.mjs: close only when all six jobs succeeded.
     name: File/close exam tracking issue
     needs:
       - smoke-latest-ubuntu
@@ -228,6 +267,7 @@ jobs:
       - provenance-latest
       - preset-installed-carrier-ubuntu
       - preset-installed-carrier-windows
+      - cloudflare-template-latest
     if: ${{ !cancelled() && github.event.inputs.legs != 'preset-carrier' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -248,6 +288,7 @@ jobs:
           R_PROVENANCE: ${{ needs.provenance-latest.result }}
           R_PRESET_UBUNTU: ${{ needs.preset-installed-carrier-ubuntu.result }}
           R_PRESET_WINDOWS: ${{ needs.preset-installed-carrier-windows.result }}
+          R_CLOUDFLARE_TEMPLATE: ${{ needs.cloudflare-template-latest.result }}
         run: |
           node scripts/drift-net-verdict.mjs --legs "$LEGS" \
             --result "smoke-latest-ubuntu=$R_SMOKE_UBUNTU" \
@@ -255,6 +296,7 @@ jobs:
             --result "provenance-latest=$R_PROVENANCE" \
             --result "preset-installed-carrier-ubuntu=$R_PRESET_UBUNTU" \
             --result "preset-installed-carrier-windows=$R_PRESET_WINDOWS" \
+            --result "cloudflare-template-latest=$R_CLOUDFLARE_TEMPLATE" \
             --github-output "$GITHUB_OUTPUT"
 
       - name: File or comment on tracking issue (failure)
@@ -264,7 +306,7 @@ jobs:
           LEG: ${{ steps.verdict.outputs.failed }}
         run: bash scripts/file-exam-issue.sh "Drift net"
 
-      - name: Close tracking issue (all five jobs green)
+      - name: Close tracking issue (all six jobs green)
         if: ${{ steps.verdict.outputs.action == 'close' }}
         env:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -283,6 +325,7 @@ jobs:
       - provenance-latest
       - preset-installed-carrier-ubuntu
       - preset-installed-carrier-windows
+      - cloudflare-template-latest
     if: ${{ !cancelled() && github.event.inputs.legs != 'preset-carrier' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -300,6 +343,7 @@ jobs:
           R_PROVENANCE: ${{ needs.provenance-latest.result }}
           R_PRESET_UBUNTU: ${{ needs.preset-installed-carrier-ubuntu.result }}
           R_PRESET_WINDOWS: ${{ needs.preset-installed-carrier-windows.result }}
+          R_CLOUDFLARE_TEMPLATE: ${{ needs.cloudflare-template-latest.result }}
         run: |
           node scripts/drift-net-verdict.mjs --legs "$LEGS" \
             --result "smoke-latest-ubuntu=$R_SMOKE_UBUNTU" \
@@ -307,6 +351,7 @@ jobs:
             --result "provenance-latest=$R_PROVENANCE" \
             --result "preset-installed-carrier-ubuntu=$R_PRESET_UBUNTU" \
             --result "preset-installed-carrier-windows=$R_PRESET_WINDOWS" \
+            --result "cloudflare-template-latest=$R_CLOUDFLARE_TEMPLATE" \
             --github-output "$GITHUB_OUTPUT"
 
       - name: Notify via IFTTT on failure
@@ -323,6 +368,6 @@ jobs:
             -H 'Content-Type: application/json' \
             -d "{
               \"value1\": \"Drift net failed (${FAILED_JOB})\",
-              \"value2\": \"registry: latest (ubuntu+macos+provenance); fixture: pinned preset tuple (ubuntu+windows)\",
+              \"value2\": \"registry: latest (ubuntu+macos+provenance); fixture: pinned preset tuple (ubuntu+windows); cloudflare template: latest fresh install\",
               \"value3\": \"${RUN_URL}\"
             }" || echo "::warning::IFTTT notification failed"

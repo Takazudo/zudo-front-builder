@@ -1305,7 +1305,9 @@ fn leave_publication_pending_for_failures(
 pub async fn run(args: &DevArgs) -> Result<()> {
     #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
     let capture = renderer_memory::Capture::start();
+    let node_modules_views = super::bundler_input::DevNodeModulesViews::activate();
     let result = run_dev(args).await;
+    drop(node_modules_views);
     #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
     if let Some(capture) = capture {
         capture.finish();
@@ -6070,7 +6072,7 @@ fn deferred_bundle_failure_message(mode: BootLazyMode, err_chain: &str) -> Strin
 /// case/whitespace insensitivity) → [`BootLazyMode::Cold`].
 /// Unset uses seedless lazy boot; explicit `0`/`false` and unrecognized
 /// values retain the legacy eager behavior.
-fn resolve_boot_lazy(var: Option<&str>) -> BootLazyMode {
+pub(crate) fn resolve_boot_lazy(var: Option<&str>) -> BootLazyMode {
     match var {
         Some(raw) => {
             let t = raw.trim();

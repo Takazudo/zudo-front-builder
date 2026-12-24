@@ -60,6 +60,34 @@ tmp=$(mktemp -d)
 
 # ── Platform detection ────────────────────────────────────────────────────────
 
+# Same rule as the npm package (packages/zfb/bin/detect-musl.mjs): a glibc
+# runtime wins, so a Debian/Ubuntu host with the musl package installed still
+# installs; otherwise a musl loader in /lib means Alpine-like musl.
+MUSL_LOADER_DIR="/lib"
+
+is_glibc() {
+  if getconf GNU_LIBC_VERSION >/dev/null 2>&1; then
+    return 0
+  fi
+  ldd --version 2>&1 | grep -qiE 'glibc|gnu libc'
+}
+
+has_musl_loader() {
+  for _loader in "$MUSL_LOADER_DIR"/ld-musl-*; do
+    if [ -e "$_loader" ]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+is_musl_linux() {
+  if is_glibc; then
+    return 1
+  fi
+  has_musl_loader
+}
+
 detect_target() {
   _os=$(uname -s)
   _arch=$(uname -m)
@@ -73,6 +101,10 @@ detect_target() {
       esac
       ;;
     Linux)
+      if is_musl_linux; then
+        err "musl/Alpine is not supported yet — zfb has no musl build.
+       Use a glibc-based Linux image (e.g. Debian/Ubuntu) instead of Alpine."
+      fi
       case "$_arch" in
         aarch64|arm64)  printf '%s' "aarch64-unknown-linux-gnu" ; return ;;
         x86_64|amd64)   printf '%s' "x86_64-unknown-linux-gnu"  ; return ;;

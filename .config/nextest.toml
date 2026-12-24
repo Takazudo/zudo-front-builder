@@ -28,6 +28,8 @@
 # its real `zfb build` and `zfb dev` tests take the cross-binary flock.
 # 2026-11-27 (#4887): `ssr_shared_assets_e2e` joins e2e-heavy-unlocked;
 # its real adapter-backed `zfb build` processes do not take the flock.
+# 2026-12-24 (#5217): `cloudflare_lock_e2e` joins e2e-heavy-unlocked;
+# its real adapter-backed `zfb build` processes do not take the flock.
 
 # ── Two-lane admission control for process and V8/bundler e2e tests ──────
 # #4635 removed esbuild: every `locate_esbuild()` self-skip mentioned below is
@@ -44,9 +46,9 @@
 # at most one flock adopter and one non-adopter concurrently: this preserves
 # serialization within each contention class while allowing genuine two-way
 # progress across the classes.
-# The measured split is 59 = 32 flock-adopting + 27 unlocked.
+# The measured split is 60 = 32 flock-adopting + 28 unlocked.
 # `scripts/__tests__/nextest-heavy-binary-drift.test.mjs` re-derives the exact
-# 59-member union from `crates/zfb/tests/*.rs` and fails the workspace Vitest
+# 60-member union from `crates/zfb/tests/*.rs` and fails the workspace Vitest
 # gate if the two explicit filters collectively drift.
 #
 # `preview_signal_supervision_e2e` spawns zfb preview but no V8/esbuild or
@@ -435,11 +437,11 @@ slow-timeout = { period = "120s", terminate-after = 5 }
 [[profile.default.overrides]]
 # These build-command binaries and the preview-signal process binary have no
 # flock; the unlocked lane is their cross-binary CPU/memory admission gate.
- filter = 'package(zfb) & (binary(=build_cleans_outdir) | binary(=build_dynamic_paths_validation) | binary(=build_package_routes) | binary(=build_package_routes_consumer) | binary(=build_reproducibility_e2e) | binary(=build_warnings_json) | binary(=client_router_autoinclude_build) | binary(=content_snapshot_no_deferred) | binary(=css_command) | binary(=css_modules_components_build) | binary(=end_to_end_basic_blog_build) | binary(=framework_packages_no_pnpm) | binary(=gfm_footnotes_tasklists_confirm_build) | binary(=html_minify_build) | binary(=markdown_output) | binary(=npm_workspace_hoisted_runtime) | binary(=page_extension_route_table_build) | binary(=plugin_diagnostics_confirm_2375_e2e) | binary(=preview_signal_supervision_e2e) | binary(=render_artifact_confirm_build) | binary(=render_artifact_determinism_build) | binary(=sibling_css_module_command_layer_build) | binary(=ssr_shared_assets_e2e) | binary(=strict_broken_links_e2e) | binary(=wasm_ssr_adapter_e2e) | binary(=wind_real_build_confirm_build) | binary(=zudo_react_build) | test(=render_pipeline::tests::eval_deferred_paths_via_worker_embedded_v8_non_literal_paths) | test(=version_stamp_from_env) | test(/^v8_host_adapter::tests::/))'
+ filter = 'package(zfb) & (binary(=build_cleans_outdir) | binary(=build_dynamic_paths_validation) | binary(=build_package_routes) | binary(=build_package_routes_consumer) | binary(=build_reproducibility_e2e) | binary(=build_warnings_json) | binary(=client_router_autoinclude_build) | binary(=cloudflare_lock_e2e) | binary(=content_snapshot_no_deferred) | binary(=css_command) | binary(=css_modules_components_build) | binary(=end_to_end_basic_blog_build) | binary(=framework_packages_no_pnpm) | binary(=gfm_footnotes_tasklists_confirm_build) | binary(=html_minify_build) | binary(=markdown_output) | binary(=npm_workspace_hoisted_runtime) | binary(=page_extension_route_table_build) | binary(=plugin_diagnostics_confirm_2375_e2e) | binary(=preview_signal_supervision_e2e) | binary(=render_artifact_confirm_build) | binary(=render_artifact_determinism_build) | binary(=sibling_css_module_command_layer_build) | binary(=ssr_shared_assets_e2e) | binary(=strict_broken_links_e2e) | binary(=wasm_ssr_adapter_e2e) | binary(=wind_real_build_confirm_build) | binary(=zudo_react_build) | test(=render_pipeline::tests::eval_deferred_paths_via_worker_embedded_v8_non_literal_paths) | test(=version_stamp_from_env) | test(/^v8_host_adapter::tests::/))'
 test-group = 'e2e-heavy-unlocked'
 # The three shared-target predicate classes hold no flock, so they belong in
 # this lane deliberately. This lane is their CPU/memory admission control and
-# is the sole serialization guard for all 27 unlocked binaries above.
+# is the sole serialization guard for all 28 unlocked binaries above.
 slow-timeout = { period = "120s", terminate-after = 5 }
 
 # ── CI profile: the authoritative T1 gate (health.yml) ───────────────────────

@@ -2280,7 +2280,7 @@ impl Pipeline {
     /// # Errors
     /// Returns [`PipelineError::Parse`] if markdown-rs rejects the input.
     pub fn run(&mut self, input: &str) -> Result<HastNode, PipelineError> {
-        let mut mdast = markdown::to_mdast(input, &self.parse_options)
+        let mut mdast = zfb_md_ast::to_mdast_guarded(input, &self.parse_options)
             .map_err(|m| PipelineError::Parse(m.to_string()))?;
         crate::reference_links::resolve(&mut mdast);
         self.normalize_nested_links(&mut mdast);
@@ -2325,7 +2325,7 @@ impl Pipeline {
         input: &str,
         ctx: &mut BuildContext<'_>,
     ) -> Result<HastNode, PipelineError> {
-        let mut mdast = markdown::to_mdast(input, &self.parse_options)
+        let mut mdast = zfb_md_ast::to_mdast_guarded(input, &self.parse_options)
             .map_err(|m| PipelineError::Parse(m.to_string()))?;
         crate::reference_links::resolve(&mut mdast);
         self.normalize_nested_links(&mut mdast);
@@ -3579,6 +3579,28 @@ mod tests {
 
     fn run(input: &str) -> HastNode {
         Pipeline::new().run(input).expect("parse ok")
+    }
+
+    /// R3 (#5215): an unclosed tag above a setext underline used to panic
+    /// inside markdown-rs; every pipeline entry point now returns a parse
+    /// error naming the underline's line.
+    #[test]
+    fn unclosed_tag_above_setext_underline_is_a_parse_error() {
+        let input = "text <b>bold\n---\n\nnext\n";
+        for mut p in [Pipeline::new(), Pipeline::with_mdx()] {
+            match p.run(input) {
+                Err(PipelineError::Parse(message)) => {
+                    assert!(message.starts_with("2:1"), "{message}");
+                    assert!(message.contains("unclosed tag"), "{message}");
+                }
+                other => panic!("expected a parse error, got {other:?}"),
+            }
+            let mut ctx = BuildContext::for_paths("/p/a.md", "/p", "/p/public");
+            assert!(matches!(
+                p.run_with_context(input, &mut ctx),
+                Err(PipelineError::Parse(_))
+            ));
+        }
     }
 
     fn root_children(node: &HastNode) -> &[HastNode] {

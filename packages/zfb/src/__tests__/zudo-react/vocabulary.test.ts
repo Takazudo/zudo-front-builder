@@ -19,6 +19,7 @@ import {
   svgTags,
 } from "../../zudo-react/vocabulary.js";
 import type { Diagnostic, Signal } from "../../zudo-react/index.js";
+import { htmlStandardAttributes, notSupported } from "./html-standard-attributes.js";
 // @ts-expect-error The private docs generator is exercised here without adding it to the runtime API.
 import {
   extractVocabulary,
@@ -533,5 +534,180 @@ describe("finite HTML/SVG vocabulary", () => {
     });
     expect(handle).toBeNull();
     expect(diagnostics[0]?.code).toBe("ZR_TAG");
+  });
+
+  describe("HTML Standard and icon SVG attribute names (#5201)", () => {
+    const sample = (name: string): unknown =>
+      booleanAttrs.has(name)
+        ? true
+        : enumeratedBooleanAttrs.has(name) || overloadedBooleanAttrs.has(name)
+          ? "true"
+          : numericAttrs.has(name) || name === "tabindex"
+            ? 2
+            : name === "style"
+              ? "color: red"
+              : "x";
+    const accepted = htmlStandardAttributes.filter((name) => !(name in notSupported));
+    const svgNames = [
+      "clip-path mask filter stroke-miterlimit stroke-dashoffset stroke-opacity font-size",
+      "font-family font-weight font-style font-variant dx dy fx fy fr marker-start marker-mid",
+      "marker-end spreadMethod clipPathUnits maskUnits maskContentUnits patternUnits",
+      "patternContentUnits patternTransform filterUnits primitiveUnits markerUnits orient",
+      "pathLength textLength lengthAdjust rotate dominant-baseline alignment-baseline",
+      "baseline-shift letter-spacing word-spacing visibility display color overflow vector-effect",
+      "shape-rendering image-rendering text-rendering text-decoration writing-mode direction",
+      "paint-order transform-origin pointer-events",
+    ]
+      .join(" ")
+      .split(" ");
+
+    function roundTrip(tag: string, props: Record<string, unknown>) {
+      const html = renderToString(h(tag, props));
+      const diagnostics: Diagnostic[] = [];
+      const options = { identity, report: (item: Diagnostic) => diagnostics.push(item) };
+      const server = containerFor(tag, props);
+      const serverHtml = server.innerHTML;
+      const hydrated = hydrate(h(Vocabulary, { tag, props }), server, options);
+      const mounted = mount(h(Vocabulary, { tag, props }), containerFor(tag, props), options);
+      hydrated?.dispose();
+      mounted?.dispose();
+      return { html, hydrated, mounted, diagnostics, serverHtml, after: server.innerHTML };
+    }
+
+    it("lists every standard name as accepted or as left out with a reason", () => {
+      for (const name of htmlStandardAttributes) {
+        const known = commonAttrs.has(name) || htmlAttrs.has(name);
+        expect(known !== name in notSupported, name).toBe(true);
+      }
+      for (const name of Object.keys(notSupported))
+        expect(htmlStandardAttributes, name).toContain(name);
+    });
+
+    it.each(accepted)("renders, hydrates and mounts the HTML attribute %s", (name) => {
+      const result = roundTrip("div", { [name]: sample(name) });
+      expect(result.html).toMatch(new RegExp(`^<div ${name}[ =>]`));
+      expect(result.diagnostics).toEqual([]);
+      expect(result.hydrated).not.toBeNull();
+      expect(result.mounted).not.toBeNull();
+      expect(result.after).toBe(result.serverHtml);
+    });
+
+    it.each(svgNames)("renders, hydrates and mounts the SVG attribute %s", (name) => {
+      const value = name === "orient" ? "auto" : "1";
+      function Icon(props: { name: string; value: string }) {
+        return h("div", null, h("svg", null, h("path", { [props.name]: props.value })));
+      }
+      const iconIdentity = { component: "Icon", build: "b1" };
+      expect(renderToString(h("svg", null, h("path", { [name]: value })))).toBe(
+        `<svg><path ${name}="${value}"></path></svg>`,
+      );
+      const diagnostics: Diagnostic[] = [];
+      const options = {
+        identity: iconIdentity,
+        report: (item: Diagnostic) => diagnostics.push(item),
+      };
+      const roots: Element[] = [];
+      for (let index = 0; index < 2; index++) {
+        const host = document.createElement("div");
+        document.body.append(host);
+        host.innerHTML = renderToString(
+          islandRoot(h(Icon, { name, value }), { identity: iconIdentity }),
+        );
+        roots.push(host.firstElementChild!);
+      }
+      const hydrated = hydrate(h(Icon, { name, value }), roots[0]!, options);
+      roots[1]!.replaceChildren();
+      const mounted = mount(h(Icon, { name, value }), roots[1]!, options);
+      expect(diagnostics).toEqual([]);
+      expect(hydrated).not.toBeNull();
+      expect(mounted).not.toBeNull();
+      expect(roots[1]!.querySelector("path")?.getAttribute(name)).toBe(value);
+      hydrated?.dispose();
+      mounted?.dispose();
+    });
+
+    it("serializes the added boolean and string-only names by their category", () => {
+      expect(renderToString(h("script", { nomodule: true, blocking: "render" }))).toBe(
+        '<script nomodule blocking="render"></script>',
+      );
+      expect(renderToString(h("track", { kind: "captions", srclang: "en", default: false }))).toBe(
+        '<track kind="captions" srclang="en">',
+      );
+      expect(renderToString(h("input", { type: "checkbox", switch: true }))).toBe(
+        '<input type="checkbox" switch>',
+      );
+      expect(renderToString(h("div", { writingsuggestions: false }))).toBe(
+        '<div writingsuggestions="false"></div>',
+      );
+      expect(renderToString(h("input", { type: "text", autocorrect: "off" }))).toBe(
+        '<input type="text" autocorrect="off">',
+      );
+      expect(attributeError("autocorrect", false, false)).toBe("requires a string");
+      expect(attributeError("itemscope", "", false)).toBe("requires a boolean");
+    });
+
+    it("hydrates elements that need the added names to work", () => {
+      function Markup() {
+        return h(
+          "div",
+          null,
+          h("input", { type: "text", list: "choices", autocorrect: "off" }),
+          h("datalist", { id: "choices" }, h("option", { value: "a" })),
+          h("img", { src: "/m.png", alt: "", usemap: "#m" }),
+          h("map", { name: "m" }, h("area", { shape: "rect", coords: "0,0,1,1", alt: "a" })),
+          h("video", null, h("track", { kind: "captions", srclang: "en", default: true })),
+          h(
+            "table",
+            null,
+            h("colgroup", null, h("col", { span: 2 })),
+            h(
+              "tbody",
+              null,
+              h("tr", null, h("th", { abbr: "N", id: "n" }, "Name"), h("td", { headers: "n" })),
+            ),
+          ),
+          h("meter", { value: "0.5", low: 0.2, high: 0.8, optimum: 0.5 }),
+          h("button", { command: "show-modal", commandfor: "d" }, "Open"),
+          h("svg", null, h("path", { "clip-path": "url(#c)", "stroke-miterlimit": 4 })),
+        );
+      }
+      const markupId = { component: "Markup", build: "b1" };
+      const host = document.createElement("div");
+      document.body.append(host);
+      host.innerHTML = renderToString(islandRoot(h(Markup, {}), { identity: markupId }));
+      const container = host.firstElementChild!;
+      const html = container.innerHTML;
+      const diagnostics: Diagnostic[] = [];
+      const handle = hydrate(h(Markup, {}), container, {
+        identity: markupId,
+        report: (item) => diagnostics.push(item),
+      });
+      expect(diagnostics).toEqual([]);
+      expect(handle).not.toBeNull();
+      expect(container.innerHTML).toBe(html);
+      expect(container.querySelector("input")?.getAttribute("list")).toBe("choices");
+      expect(container.querySelector("track")?.hasAttribute("default")).toBe(true);
+      handle?.dispose();
+    });
+
+    it.each([...Object.keys(notSupported), "unknownattribute"])(
+      "still rejects %s on the server, in mount() and in hydrate()",
+      (name) => {
+        const props = { [name]: "x" };
+        expect(() => renderToString(h("div", props))).toThrow(/ZR_ATTRIBUTE/);
+        const diagnostics: Diagnostic[] = [];
+        const options = { identity, report: (item: Diagnostic) => diagnostics.push(item) };
+        expect(
+          mount(h(Vocabulary, { tag: "div", props }), containerFor("div"), options),
+        ).toBeNull();
+        expect(
+          hydrate(h(Vocabulary, { tag: "div", props }), containerFor("div"), options),
+        ).toBeNull();
+        expect(diagnostics.map((item) => [item.code, item.actual])).toEqual([
+          ["ZR_ATTRIBUTE", name],
+          ["ZR_ATTRIBUTE", name],
+        ]);
+      },
+    );
   });
 });
