@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Capture one nextest 0.9.140 invocation; see capture-nextest-evidence.md."""
+"""Capture one nextest 0.9.154 invocation; see capture-nextest-evidence.md."""
 
 import argparse
 import datetime as dt
@@ -112,8 +112,8 @@ def check_nextest(args):
         raise EvidenceError("Miri profile selection is not supported by this capture helper")
     version = subprocess.check_output([args.cargo, "nextest", "--version"], text=True).strip()
     # Fail closed if upstream changes store/config semantics; no guessed path fallback.
-    if not re.match(r"^cargo-nextest 0\.9\.140(?:\s|$)", version):
-        raise EvidenceError(f"unsupported nextest version (audited: 0.9.140): {version}")
+    if not re.match(r"^cargo-nextest 0\.9\.154(?:\s|$)", version):
+        raise EvidenceError(f"unsupported nextest version (audited: 0.9.154): {version}")
     return version
 
 
@@ -123,11 +123,17 @@ def resolve(args, metadata):
     dirty = subprocess.check_output(["git", "-C", str(workspace), "status", "--porcelain=v1", "-uall"], text=True)
     config = {"store": {"dir": "target/nextest"}, "profile": {"default": {}}}
     paths = []
-    for spec in reversed(args.tool_config_file):
+    tools = set()
+    for spec in args.tool_config_file:
         tool, separator, path = spec.partition(":")
         if not tool or not separator or not Path(path).is_absolute():
             raise EvidenceError("tool config must be TOOL:ABSOLUTE_PATH")
-        paths.append((Path(path), True))
+        # nextest 0.9.154 refuses a second config file for the same tool.
+        if tool in tools:
+            raise EvidenceError(f"duplicate tool config for {tool}")
+        tools.add(tool)
+    for spec in reversed(args.tool_config_file):
+        paths.append((Path(spec.partition(":")[2]), True))
     paths.append((Path(args.config_file) if args.config_file else workspace / ".config/nextest.toml", bool(args.config_file)))
     configs = []
     for path, required in paths:
@@ -159,7 +165,7 @@ def resolve(args, metadata):
     store = config["store"]["dir"]
     if not isinstance(store, str) or not store:
         raise EvidenceError("invalid nextest store.dir")
-    # Upstream 0.9.140: workspace_root.join(store.dir).join(profile).join(junit.path).
+    # Upstream 0.9.154: workspace_root.join(store.dir).join(profile).join(junit.path).
     report = Path(os.path.abspath(workspace / store / profile / junit_path))
     identity["junit_destination"] = str(report)
     return report, identity

@@ -148,7 +148,7 @@ jobs:
       - name: Install cargo-nextest
         uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
-          tool: nextest@0.9.140
+          tool: nextest@0.9.154
 
       # Rust cache identity (#4924). rust-cache v2.9.3 keys only on the OS name
       # and arch, the rustc versions and CARGO*/RUST* env (restore key), plus
@@ -381,7 +381,7 @@ jobs:
       - name: Install cargo-nextest
         uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
-          tool: nextest@0.9.140
+          tool: nextest@0.9.154
 
       # Separate cache key from the ubuntu jobs — the target/ trees are not
       # interchangeable across OS/arch.
