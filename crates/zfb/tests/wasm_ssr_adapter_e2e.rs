@@ -347,6 +347,52 @@ fn build_keeps_ssg_and_ssr_wasm_assets_in_their_respective_passes() {
     let _runtime_asset = assert_wasm_two_pass_contract(&root);
 }
 
+/// SSR does not install the browser islands' compound file loader, so a
+/// request-time page that imports the default export (the file URL) of a
+/// `.zfb-resource.mjs` glue module fails the build, and the error names the
+/// missing `default` export and the module. Moved from the retired Rolldown
+/// production prototype's `limitation-ssr-glue-url` case (#5254).
+#[test]
+fn ssr_default_import_of_a_glue_resource_fails_with_the_missing_export() {
+    if !require_node("wasm_ssr_adapter_e2e") {
+        return;
+    }
+    let adapter = workspace_adapter_package();
+    let (_temp, _node_modules, root) = scaffold_fixture(&adapter);
+    fs::create_dir_all(root.join("components")).expect("create components directory");
+    fs::write(
+        root.join("components/runtime-glue.zfb-resource.mjs"),
+        "export const answer = () => 42;\n",
+    )
+    .expect("write glue module");
+    fs::write(
+        root.join("pages/glue-url.tsx"),
+        "import glueURL from \"../components/runtime-glue.zfb-resource.mjs\";\n\
+         export const prerender = false;\n\
+         export default function GlueUrlPage() {\n  return <html><body><span id=\"glue\">{glueURL}</span></body></html>;\n}\n",
+    )
+    .expect("write SSR page");
+
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .output()
+        .expect("spawn `zfb build`");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    assert!(
+        !output.status.success(),
+        "a default import of a glue resource in SSR must fail the build\n{combined}"
+    );
+    assert!(
+        combined.contains("\"default\"") && combined.contains("runtime-glue.zfb-resource.mjs"),
+        "the error must name the missing default export and the glue module\n{combined}"
+    );
+}
+
 /// Paths that `git check-ignore` reports as ignored by `policy`, used as the
 /// gitignore-style reference matcher for the rule subset the adapter emits
 /// (root-anchored literals) plus plain user globs, anchors and negations.
