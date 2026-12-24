@@ -39,7 +39,6 @@
       "why-filenames-stay-stable-in-dev",
       "what-this-means-in-practice",
       "boot-is-bind-first",
-      "boot-is-bind-first-the-post-ready-watcher-arming-window",
       "related",
       "page-loading-overlay"
     ]
@@ -426,7 +425,6 @@
       "なぜ-dev-ではファイル名が安定したままなのか",
       "実際にはどういう意味になるのか",
       "ブートは-bind-ファースト",
-      "ブートは-bind-ファースト-準備完了直後のウォッチャー準備期間",
       "関連",
       "page-loading-overlay"
     ]
