@@ -721,6 +721,38 @@ pub(crate) enum RewriteTargetMark {
     Unresolved,
 }
 
+/// Test-only broadcast record (`ZFB_DEV_TEST_TICK_LOG`): one stderr line per
+/// batch of reload events handed to the SSE broadcast, so a process test can
+/// attribute SSE traffic to the orchestrator tick that sent it instead of
+/// waiting out a quiet window. Inert when the variable is unset.
+#[cfg(feature = "direct-v8")]
+fn log_test_broadcast(events: &[ReloadEvent]) {
+    static ENABLED: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
+    if !*ENABLED.get_or_init(|| std::env::var_os("ZFB_DEV_TEST_TICK_LOG").is_some()) {
+        return;
+    }
+    let names = events
+        .iter()
+        .map(ReloadEvent::name)
+        .collect::<Vec<_>>()
+        .join(",");
+    eprintln!("[zfb-test] broadcast: {names}");
+}
+
+/// Test-only phase barrier: blocks until the test-owned file named by `var`
+/// exists, after printing `<phase> waiting for test release` so the test can
+/// observe the hold. Inert when `var` is unset.
+#[cfg(feature = "direct-v8")]
+fn wait_for_test_release_file(var: &str, phase: &str) {
+    if let Some(release) = std::env::var_os(var) {
+        let release = PathBuf::from(release);
+        eprintln!("{phase} waiting for test release");
+        while !release.exists() {
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+}
+
 /// Route one tick's reload events, deciding whether the cold-bootstrap
 /// recovery pre-warm has to run first (issue #2004, Dev Self Heal epic
 /// #1999).
@@ -762,6 +794,7 @@ fn dispatch_outcome_events(
             }))
         }
         None => {
+            log_test_broadcast(&events);
             for ev in events {
                 let _ = tx.send(ev);
             }
@@ -854,6 +887,7 @@ impl RewritePrewarmWiring {
         }
         impl Drop for FlushOnDrop {
             fn drop(&mut self) {
+                log_test_broadcast(&self.events);
                 for ev in self.events.drain(..) {
                     let _ = self.tx.send(ev);
                 }
@@ -3459,6 +3493,9 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             // an unobserved window and the test fail. Blocking sleep is fine:
             // the dev server's request handling runs on other runtime workers
             // (the multi-thread `#[tokio::main]`), so the port keeps serving.
+            // Same window as a release-file barrier: the test edits a source
+            // while the hold is observed, then releases the boot render.
+            wait_for_test_release_file("ZFB_DEV_TEST_BOOT_RENDER_RELEASE_FILE", "boot render");
             if let Ok(raw) = std::env::var("ZFB_DEV_TEST_SLOW_BOOT_RENDER_MS") {
                 if let Ok(ms) = raw.trim().parse::<u64>() {
                     if ms > 0 {
@@ -3491,6 +3528,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             //    is fine for the same reason the boot-render slow-step above
             //    is: request handling runs on other multi-thread runtime
             //    workers. Independent of the digest / boot-render slow-steps.
+            wait_for_test_release_file("ZFB_DEV_TEST_ISLANDS_RELEASE_FILE", "islands bundle");
             if let Ok(raw) = std::env::var("ZFB_DEV_TEST_SLOW_ISLANDS_MS") {
                 if let Ok(ms) = raw.trim().parse::<u64>() {
                     if ms > 0 {
@@ -3535,6 +3573,10 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             // deterministically assert `ready=false` in the exact historical
             // entry-written/document-pending window.
             if islands_info.is_some() {
+                wait_for_test_release_file(
+                    "ZFB_DEV_TEST_POST_ISLANDS_RELEASE_FILE",
+                    "post-islands publication",
+                );
                 if let Ok(raw) = std::env::var("ZFB_DEV_TEST_SLOW_POST_ISLANDS_MS") {
                     if let Ok(ms) = raw.trim().parse::<u64>() {
                         if ms > 0 {

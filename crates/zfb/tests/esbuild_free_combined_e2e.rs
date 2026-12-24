@@ -60,8 +60,8 @@ mod process_guard;
 
 use process_guard::ProcessTreeGuard;
 use zfb_test_utils::{
-    decode_utf8_incremental, next_sse_event_name, open_sse, watcher_live_handshake, zfb_binary,
-    CrossBinaryE2eLock, HandshakeOpts,
+    decode_utf8_incremental, next_sse_event_name, open_sse, require_node, watcher_live_handshake,
+    zfb_binary, CrossBinaryE2eLock, HandshakeOpts,
 };
 
 const WASM_ANSWER: u8 = 41;
@@ -93,23 +93,6 @@ const POLL_INTERVAL: Duration = Duration::from_millis(100);
 
 fn fixture_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/esbuild-free-combined")
-}
-
-fn node_available() -> bool {
-    Command::new("node")
-        .arg("--version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .is_ok_and(|status| status.success())
-}
-
-fn require_node(test: &str) -> bool {
-    if node_available() {
-        return true;
-    }
-    eprintln!("[esbuild_free_combined_e2e] {test}: node is not on PATH; skipping");
-    false
 }
 
 fn copy_dir(source: &Path, target: &Path) {
@@ -354,7 +337,7 @@ fn version_names_the_embedded_rolldown_backend() {
 
 #[test]
 fn build_bundles_every_surface_natively_and_the_output_runs() {
-    if !require_node("build") {
+    if !require_node("esbuild_free_combined_e2e build") {
         return;
     }
     let _e2e_lock = CrossBinaryE2eLock::acquire();
@@ -525,7 +508,7 @@ fn build_bundles_every_surface_natively_and_the_output_runs() {
 
 #[test]
 fn build_failures_point_at_the_original_typescript_source() {
-    if !require_node("build failures") {
+    if !require_node("esbuild_free_combined_e2e build failures") {
         return;
     }
     let _e2e_lock = CrossBinaryE2eLock::acquire();
@@ -794,7 +777,7 @@ async fn expect_page_event(mut sse: reqwest::Response, session: &DevSession, pha
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn dev_serves_every_surface_and_recovers_from_a_syntax_error() {
-    if !require_node("dev") {
+    if !require_node("esbuild_free_combined_e2e dev") {
         return;
     }
     let _e2e_lock = CrossBinaryE2eLock::acquire();

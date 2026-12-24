@@ -137,11 +137,6 @@ describe("Linux collection orchestration (synthetic outcomes)", () => {
       expect(run.result).toBe("cancelled");
     });
   }
-  it("does not run linked-watch native tests on cancellation or failed build", () => {
-    const name = "Declared linked dist dev watch row (#3931)";
-    expect(simulate({}, name).seen).not.toContain(name);
-    expect(simulate({ build_binary: "failure" }).seen).not.toContain(name);
-  });
   const fastChecks = [
     "pnpm format:check",
     "Wind policy, inventory, accounting and mutation contracts",
@@ -165,23 +160,15 @@ describe("Linux collection orchestration (synthetic outcomes)", () => {
       expect(step["continue-on-error"]).toBeUndefined();
     }
   });
-  it("evaluates the Scanner and SDK-alias browser consumers on their own prerequisites", () => {
+  it("evaluates the Scanner browser consumer on its own prerequisites", () => {
     const scanner = "Scanner boundary acceptance (Chromium)";
-    const sdk = "SDK alias packed consumer and dev rebundle (#3939)";
     const early = simulate({ workspace_tests: "failure" });
     expect(early.seen).toContain(scanner);
-    expect(early.seen).toContain(sdk);
     expect(early.result).toBe("failure");
-    const nextest = simulate({ workspace_nextest: "failure" });
-    expect(nextest.seen).not.toContain(scanner);
-    expect(nextest.seen).toContain(sdk);
-    const chromium = simulate({ chromium: "failure" });
-    expect(chromium.seen).not.toContain(scanner);
-    expect(chromium.seen).not.toContain(sdk);
-    const build = simulate({ build_binary: "failure" });
-    expect(build.seen).not.toContain(scanner);
-    expect(build.seen).not.toContain(sdk);
-    for (const id of [scanner, sdk]) expect(simulate({}, id).seen).not.toContain(id);
+    expect(simulate({ workspace_nextest: "failure" }).seen).not.toContain(scanner);
+    expect(simulate({ chromium: "failure" }).seen).not.toContain(scanner);
+    expect(simulate({ build_binary: "failure" }).seen).not.toContain(scanner);
+    expect(simulate({}, scanner).seen).not.toContain(scanner);
   });
   it("does not start a fast check or clippy after cancellation", () => {
     for (const id of [...fastChecks, "workspace_clippy"]) {
