@@ -24,7 +24,7 @@ h では可変長引数の子が props.children より優先されます。可�
 
 table と select の構造規則は、静的描画、ハイドレーション、新規マウントで共通です。静的描画では、table の直下に置けるのは `caption`、`colgroup`、`thead`、`tbody`、`tfoot` です。`table` の直下に `tr` を置くと `ZR_PARSER_CONTEXT` で失敗します。raw HTML の `<table><tr>` に対して HTML パーサーが `<tbody>` を補う場合でも、`<tbody>` を明示してください。サーバー出力とハイドレーションで採用する DOM の構造を一致させられます。`tbody`、`thead`、`tfoot` には `tr`、`tr` には `td` または `th`、select には `option` または `optgroup`、`optgroup` には `option` が必要です。`<Row />` のようなコンポーネント、Fragment、`For` の領域は、これらの位置の直接の子にはできません。option、title、textarea の内容には静的なスカラー文字列だけを使えます。textarea に動的な内容を渡すときは、シグナルを子にせず `value` または `modelValue` を使います。静的描画では、不正な子の位置を `ZR_PARSER_CONTEXT` で報告します。
 
-構造上の子は、組み込み要素の記述を返す通常の関数を呼び出して作ります。`rowElement(row)` が tr を返す形は使えますが、`<Row />` を tbody の子にする形は使えません。select の直下に置く option や optgroup にも同じ方法を使います。リアクティブなテーブル行については[条件分岐とリスト](./conditionals-and-lists.mdx)を参照してください。
+構造上の子は、組み込み要素の記述を返す通常の関数を呼び出して作ります。`rowElement(row)` が tr を返す形は使えますが、`<Row />` を tbody の子にする形は使えません。select の直下に置く option や optgroup にも同じ方法を使います。これらの位置では、`items.map(...)` のような組み込み要素の配列を、ほかの子と並べて置けます。たとえば、固定の `<option value="all">` のあとに map した option を続けたり、`<th>` のあとに map した `<td>` を続けたりできます。option と title の文字列には、`<option>Item {x}</option>` のように静的な文字列と数値を混ぜて書けます。これらは 1 つのテキストノードにまとめられます。zfb 10.1.0 以前では、どちらの形もサーバーでは描画されますが、ハイドレーションで失敗します（`ZR_HYDRATION_MISMATCH` または `ZR_CHILD`）。その場合は、リスト全体を 1 つの `.map()` で作り、ラベルは `` {`Item ${x}`} `` のように 1 つの文字列で書いてください。リアクティブなテーブル行については[条件分岐とリスト](./conditionals-and-lists.mdx)を参照してください。
 
 ~~~tsx
 function rowElement(row: { name: string }) {

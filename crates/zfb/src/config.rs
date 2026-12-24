@@ -2927,7 +2927,7 @@ fn strip_presets(mut value: serde_json::Value) -> serde_json::Value {
 const REMOVED_TOP_LEVEL_KEYS: &[(&str, &str)] = &[
 (
     "tailwind",
-    "the tailwind key was removed in zfb 3; utilities are compiled by the built-in zudo-wind engine. Replace tailwind: { enabled: false } with wind: false, or delete the key. See the v3 migration guide",
+    "the tailwind key was removed in zfb 3; utilities are compiled by the built-in zudo-wind engine. Replace tailwind: { enabled: false } with wind: false, or delete the key",
 ),
 ("framework", "the framework key was removed in zfb 3; delete the key. zfb now uses zudo-react."),
 ];

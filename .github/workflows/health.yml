@@ -629,6 +629,20 @@ jobs:
         if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.workspace_nextest.outcome == 'success' }}
         run: pnpm exec playwright test --config tests/ssr-shared-assets/playwright.config.mjs
 
+      # #5194: html_minify_build preserves a minified and an unminified build
+      # of the same page; Chromium must read every form, frame and link
+      # property identically from both. A missing build is a failure.
+      - name: HTML minify attributes (Chromium)
+        if: ${{ !cancelled() && steps.chromium.outcome == 'success' && steps.workspace_nextest.outcome == 'success' }}
+        run: |
+          for build in on off; do
+            if [ ! -f "target/html-minify-chromium/$build/index.html" ]; then
+              echo "::error::target/html-minify-chromium/$build/index.html is missing; html_minify_build did not preserve its builds"
+              exit 1
+            fi
+          done
+          pnpm exec playwright test --config tests/html-minify-chromium/playwright.config.mjs
+
       # #3939 runs the MDX components recipe (a fixture since #5211) and the
       # docs recipes as a packed external consumer.
       # Its JS packages are packed from this checkout, and the Rust binary

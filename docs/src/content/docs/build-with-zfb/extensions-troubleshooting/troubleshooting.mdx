@@ -121,7 +121,7 @@ error: could not resolve the latest prerelease tag from GitHub API (no prereleas
       Use a glibc-based Linux image (e.g. Debian/Ubuntu) instead of Alpine.
 ```
 
-**Cause:** zfb ships prebuilt, glibc-linked platform binaries only — no `@takazudo/zfb-linux-*-musl` package exists. The npm wrapper (`packages/zfb/bin/detect-musl.mjs`) detects a musl runtime (Alpine's `/lib/ld-musl-*` dynamic loader, or the absence of a glibc version in Node's own runtime report) and fails with this friendly message instead of letting the glibc binary crash with an opaque dynamic-loader error. The standalone curl/PowerShell installers can't detect musl this way (they only check OS/CPU) and will download a glibc binary that then fails to execute outright.
+**Cause:** zfb ships prebuilt, glibc-linked platform binaries only — no `@takazudo/zfb-linux-*-musl` package exists. The npm wrapper (`packages/zfb/bin/detect-musl.mjs`) detects a musl runtime (Alpine's `/lib/ld-musl-*` dynamic loader, or the absence of a glibc version in Node's own runtime report) and fails with this friendly message instead of letting the glibc binary crash with an opaque dynamic-loader error. The curl installer (`install.sh`) applies the same rule and stops with `error: musl/Alpine is not supported yet — zfb has no musl build.` before downloading anything.
 
 **Fix:** use a glibc-based Linux base image (Debian, Ubuntu) instead of Alpine — in a Dockerfile, a CI runner, or any container image. There is no workaround that runs zfb natively on musl today; see [Installation](../../getting-started/installation.mdx#supported-platforms) and [Install without Node](../../getting-started/installation.mdx#supported-platforms) for the supported platform matrix.
 
@@ -256,8 +256,7 @@ raw-mirrored glob target/subtree files would ship to the browser unexpanded and
 throw at hydration: <file> — ... Follow the remediation above for each file,
 use the eager string-literal form where applicable, replace the glob with
 explicit static imports, or move the usage to a server-only (non-"use client")
-module. Tracked at https://github.com/Takazudo/zudo-front-builder/issues/1385
-and https://github.com/Takazudo/zudo-front-builder/issues/1412.
+module.
 ```
 
 **Cause:** `import.meta.glob` is a Vite-only build-time macro, so zfb expands the one supported shape itself before the islands bundler ever sees the file. Only `import.meta.glob("<string-literal>", { eager: true })`, with the pattern resolving under the importing file's own directory, is supported when the glob call is in an island-reachable module that zfb writes as a real expanded shadow-copy file. Everything else — the default lazy form, `{ eager: false }`, a non-literal pattern, the `import`/`query`/`as` options, or a `../`-escaping pattern — is rejected. zfb also rejects a glob inside a JS-like file that is reachable only as a raw-mirrored glob target or subtree companion, because that file would otherwise ship to the browser unexpanded and throw during hydration.
@@ -355,7 +354,7 @@ package-specific tooling. See
 
 **Cause:** zfb builds by shadow-copying the project root into a temporary directory before running the bundler. A relative import that walks above the project root (e.g. `../../../../packages/ui/src/button.tsx`) resolves outside that shadow copy and cannot be found. This is diagnose-only, not a resolvable bug — the underlying escape stays unsupported; zfb only makes the *reported* error name the real (non-shadow) path and explain the workaround instead of leaking a meaningless temp-directory path.
 
-**Fix:** expose the out-of-root target as a package import instead of a relative one — add a wildcard `exports` entry to the target package's `package.json` (e.g. `"./src/*": "./src/*"`) and import it by package specifier (e.g. `@scope/pkg/src/button.tsx`). `node_modules` (including `file:`/workspace-linked packages) IS included in the shadow copy, so package-specifier imports resolve normally. Full details: [`defineConfig`: Watching paths outside the project root](../../api/define-config.mdx#watching-paths-outside-the-project-root); tracked at [issue #1385](https://github.com/Takazudo/zudo-front-builder/issues/1385).
+**Fix:** expose the out-of-root target as a package import instead of a relative one — add a wildcard `exports` entry to the target package's `package.json` (e.g. `"./src/*": "./src/*"`) and import it by package specifier (e.g. `@scope/pkg/src/button.tsx`). `node_modules` (including `file:`/workspace-linked packages) IS included in the shadow copy, so package-specifier imports resolve normally. Full details: [`defineConfig`: Watching paths outside the project root](../../api/define-config.mdx#watching-paths-outside-the-project-root).
 
 ## An embedded `zfb-server` says a `.ts` config needs a compiler worker
 

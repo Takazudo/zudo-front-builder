@@ -134,10 +134,14 @@ pub async fn run(args: &BuildArgs) -> Result<()> {
 
 #[cfg(feature = "direct-v8")]
 struct CloudflareBuildStage {
+    // Dropped in order: the staging directory goes before the lock is released.
     directory: Option<tempfile::TempDir>,
     destination: PathBuf,
-    lock: PathBuf,
+    _lock: super::cloudflare_lock::CloudflareLock,
 }
+
+#[cfg(feature = "direct-v8")]
+const CLOUDFLARE_STAGE_PREFIX: &str = ".zfb-cloudflare-stage-";
 
 #[cfg(feature = "direct-v8")]
 impl CloudflareBuildStage {
@@ -156,16 +160,46 @@ impl CloudflareBuildStage {
             .parent()
             .context("Cloudflare build output has no parent")?;
         std::fs::create_dir_all(parent)?;
+        // R24: the lock comes first, so a staging directory only ever exists
+        // under it and any found now belongs to a run that died holding it.
+        let cloudflare_output = root.join(".cloudflare/output");
+        let lock = super::cloudflare_lock::CloudflareLock::acquire(
+            &cloudflare_output.join(".zfb-packaging"),
+            "zfb build",
+        )?;
+        if lock.took_over() {
+            output::info("took over the Cloudflare build lock left by an interrupted run");
+        }
+        use super::cloudflare_lock::{clean_stale_stages, StageScope};
+        // Another project may share `parent`, so its stages go by their own
+        // owner records; the adapter's stages exist only under this lock.
+        let v1 = cloudflare_output.join("v1");
+        for cleanup in [
+            clean_stale_stages(parent, CLOUDFLARE_STAGE_PREFIX, StageScope::RecordedOwner),
+            clean_stale_stages(
+                &cloudflare_output,
+                ".zfb-stage-",
+                StageScope::HeldLock { destination: &v1 },
+            ),
+        ] {
+            for restored in &cleanup.restored {
+                output::info(format!(
+                    "restored the previous output to {} from an interrupted run",
+                    restored.display()
+                ));
+            }
+            for warning in &cleanup.warnings {
+                output::warn(warning);
+            }
+        }
         let directory = tempfile::Builder::new()
-            .prefix(".zfb-cloudflare-stage-")
+            .prefix(CLOUDFLARE_STAGE_PREFIX)
             .tempdir_in(parent)?;
-        let lock = root.join(".cloudflare/output/.zfb-packaging");
-        std::fs::create_dir_all(lock.parent().expect("lock parent"))?;
-        std::fs::create_dir(&lock).context("acquiring Cloudflare build/package lock")?;
+        super::cloudflare_lock::write_stage_owner(directory.path(), &destination)?;
         Ok(Self {
             directory: Some(directory),
             destination,
-            lock,
+            _lock: lock,
         })
     }
 
@@ -194,6 +228,11 @@ impl CloudflareBuildStage {
                 if let Err(restore) = std::fs::rename(&backup, &self.destination) {
                     // Preserve the only complete copy for recovery.
                     let preserved = self.directory.take().expect("staging directory").keep();
+                    // Later runs must not clean up the only complete copy.
+                    let _ = std::fs::write(
+                        preserved.join(super::cloudflare_lock::PRESERVED_MARKER),
+                        "",
+                    );
                     anyhow::bail!("publishing Cloudflare build: {error}; restoring previous build: {restore}; copy preserved in {}", preserved.display());
                 }
             }
@@ -204,13 +243,6 @@ impl CloudflareBuildStage {
             self.destination.display()
         ));
         Ok(())
-    }
-}
-
-#[cfg(feature = "direct-v8")]
-impl Drop for CloudflareBuildStage {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir(&self.lock);
     }
 }
 
@@ -921,10 +953,10 @@ pub(crate) fn resolve_v8_mode(
                     "config sets `output: \"static\"` but route {route} \
                      exports `prerender = false`{extra}, which requires \
                      a V8-bearing runtime. Either remove `output: \"static\"` \
-                     from zfb.config.ts (defaults to detection-driven `auto`) \
-                     or change the route to `prerender = true`. \
-                     See https://github.com/Takazudo/zudo-front-builder/blob/main/docs/src/content/docs/architecture/build-engine.mdx \
-                     for the gate decision table.",
+                     from zfb.config.* (the default `auto` allows SSR routes) \
+                     or change the route to `prerender = true`. `static` accepts \
+                     only prerendered routes. See \
+                     https://zfb.zudolab.dev/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings/",
                     route = first.route_key,
                     extra = extra,
                 ))
@@ -2600,6 +2632,9 @@ struct IslandsShadow {
     /// whole tree, so the caller MUST hold this until after
     /// `build_production_islands_asset` returns.
     _tempdir: tempfile::TempDir,
+    /// R13: the merged `node_modules` view linked into the shadow, kept alive
+    /// with it.
+    _sdk_view: Option<std::sync::Arc<tempfile::TempDir>>,
     /// Map from a real island `source_path` (as it appears in the scanner's
     /// islands set) to its shadow copy. Islands whose source lives outside
     /// the mirrored tree (e.g. a workspace package under `node_modules`) are
@@ -4231,6 +4266,8 @@ fn materialise_islands_shadow_with_worker_context(
     // guard (b) (issue #1705/#1707) is the esbuild-time backstop — a
     // per-subprocess metafile audit that rejects it even if a lower-level
     // bundler invocation ever bypassed guard (a).
+    let (first_party_node_modules, project_node_modules, sdk_view) =
+        with_sdk_view_install(project_root, first_party_node_modules, project_node_modules);
     if let Some(nm) = first_party_node_modules {
         let shadow_nm = shadow_root.join("node_modules");
         shadow_symlink(&nm, &shadow_nm).with_context(|| {
@@ -4285,6 +4322,7 @@ fn materialise_islands_shadow_with_worker_context(
 
     Ok(IslandsShadowOutcome::Ready(IslandsShadow {
         _tempdir: tempdir,
+        _sdk_view: sdk_view,
         remap,
         preserve_symlinks,
         bundle_working_dir: shadow_project_dir,
@@ -4656,8 +4694,7 @@ fn audit_unenrolled_first_party_macro_leak(
          expanded), replace the glob with explicit static imports, or move the usage to a \
          server-only (non-\"use client\") module. If more than one package is listed, the \
          leaked macro came from at least one of them — zfb runs no esbuild `--metafile` \
-         on this bundling path, so it can name every candidate but not single one out. \
-         Tracked at https://github.com/Takazudo/zudo-front-builder/issues/2048.",
+         on this bundling path, so it can name every candidate but not single one out.",
         offenders.join(", ")
     ))
 }
@@ -5123,9 +5160,7 @@ pub(crate) fn prepare_default_islands_payload(
                      at hydration: {files}. Follow the remediation above for each file, \
                      use the eager string-literal form where applicable, replace the glob \
                      with explicit static imports, or move the usage to a server-only \
-                     (non-\"use client\") module. Tracked at \
-                     https://github.com/Takazudo/zudo-front-builder/issues/1385 and \
-                     https://github.com/Takazudo/zudo-front-builder/issues/1412."
+                     (non-\"use client\") module."
                 );
                 match islands_glob_policy {
                     IslandsGlobPolicy::HardError => {
@@ -5311,10 +5346,15 @@ pub(crate) fn prepare_default_islands_payload(
     if let Some(boundary) = islands_tsconfig_boundary {
         esbuild_cfg = esbuild_cfg.with_tsconfig_search_boundary(boundary);
     }
-    if detect_project_node_modules(project_root).is_some()
-        || detect_project_node_modules(&zfb_types::first_party_root_for(project_root)).is_some()
+    let mut _sdk_view = None;
+    if let Some(node_modules) = detect_project_node_modules(project_root)
+        .or_else(|| detect_project_node_modules(&zfb_types::first_party_root_for(project_root)))
     {
         _embedded_nm_handle = None;
+        if _islands_shadow.is_none() {
+            (esbuild_cfg, _sdk_view) =
+                with_sdk_view_node_path(esbuild_cfg, project_root, &node_modules);
+        }
     } else {
         match crate::render_pipeline::embedded_node_modules_for_project(project_root) {
             Ok(lease) => {
@@ -5560,6 +5600,8 @@ fn production_islands_asset_to_payload(
 #[derive(Debug)]
 struct ClientScriptsPreprocessStage {
     _tempdir: tempfile::TempDir,
+    /// R13: the merged `node_modules` view linked into the stage.
+    _sdk_view: Option<std::sync::Arc<tempfile::TempDir>>,
     /// Stage root and tsconfig search boundary. In a workspace-widened stage
     /// (issue #1674) this is the mirrored WORKSPACE first-party root, above the
     /// mirrored project dir; without a workspace marker it equals the mirrored
@@ -6258,6 +6300,8 @@ fn stage_client_script_preprocessing_with_worker_context(
     // this symlink is even created; guard (b) (issue #1705/#1707) is the
     // esbuild-time backstop — a per-subprocess metafile audit that rejects
     // it even if a lower-level bundler invocation ever bypassed guard (a).
+    let (first_party_node_modules, project_node_modules, sdk_view) =
+        with_sdk_view_install(project_root, first_party_node_modules, project_node_modules);
     if let Some(node_modules) = &first_party_node_modules {
         shadow_symlink(node_modules, &root.join("node_modules")).with_context(|| {
             format!(
@@ -6385,6 +6429,7 @@ fn stage_client_script_preprocessing_with_worker_context(
 
     Ok(Some(ClientScriptsPreprocessStage {
         _tempdir: tempdir,
+        _sdk_view: sdk_view,
         root,
         bundle_working_dir: stage_project_dir,
         entries: staged_entries,
@@ -6569,10 +6614,15 @@ pub(crate) fn build_default_client_scripts_payloads_with_plugin_config(
     if let Some(boundary) = client_tsconfig_boundary {
         esbuild_cfg = esbuild_cfg.with_tsconfig_search_boundary(boundary);
     }
-    if detect_project_node_modules(project_root).is_some()
-        || detect_project_node_modules(&zfb_types::first_party_root_for(project_root)).is_some()
+    let mut _sdk_view = None;
+    if let Some(node_modules) = detect_project_node_modules(project_root)
+        .or_else(|| detect_project_node_modules(&zfb_types::first_party_root_for(project_root)))
     {
         _embedded_nm_handle = None;
+        if preprocess_stage.is_none() {
+            (esbuild_cfg, _sdk_view) =
+                with_sdk_view_node_path(esbuild_cfg, project_root, &node_modules);
+        }
     } else {
         match crate::render_pipeline::embedded_node_modules_for_project(project_root) {
             Ok(lease) => {
@@ -7244,10 +7294,15 @@ pub(crate) fn build_dev_client_scripts_to_disk_with_plugin_config(
     if let Some(boundary) = client_tsconfig_boundary {
         esbuild_cfg = esbuild_cfg.with_tsconfig_search_boundary(boundary);
     }
-    if detect_project_node_modules(project_root).is_some()
-        || detect_project_node_modules(&zfb_types::first_party_root_for(project_root)).is_some()
+    let mut _sdk_view = None;
+    if let Some(node_modules) = detect_project_node_modules(project_root)
+        .or_else(|| detect_project_node_modules(&zfb_types::first_party_root_for(project_root)))
     {
         _embedded_nm_handle = None;
+        if preprocess_stage.is_none() {
+            (esbuild_cfg, _sdk_view) =
+                with_sdk_view_node_path(esbuild_cfg, project_root, &node_modules);
+        }
     } else {
         match crate::render_pipeline::embedded_node_modules_for_project(project_root) {
             Ok(lease) => {
@@ -7685,8 +7740,8 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // byte-identical to before this field existed.
     if config.strict_content_bridge && !bundler_out.content_bridge_fallback_pages.is_empty() {
         let mut msg = format!(
-            "{} content-bridge fallback(s) found — the page(s) below render via \
-             <pre data-zfb-content-fallback> because their compiled JSX does not parse:\n",
+            "content entries that cannot be prepared ({}): their compiled JSX does \
+             not parse, so ctx.content.prepare() fails with prepare-failed:\n",
             bundler_out.content_bridge_fallback_pages.len()
         );
         for page in &bundler_out.content_bridge_fallback_pages {
@@ -7694,7 +7749,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         }
         msg.push_str(
             "Fix the offending Markdown/MDX source, or set strictContentBridge: false \
-             (or pass --no-strict-content-bridge) to allow the fallback.",
+             (or pass --no-strict-content-bridge) to only warn.",
         );
         anyhow::bail!(msg.trim_end().to_string());
     }
@@ -7929,7 +7984,8 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // passthrough pages; filter it further to HTML-ish extensions so XML feeds
     // and other non-HTML SSG outputs are never passed to the HTML minifier.
     if minify_html {
-        minify_rendered_html_files(&post_processable_pages).context("HTML minification failed")?;
+        minify_rendered_html_files(outdir, &post_processable_pages)
+            .context("HTML minification failed")?;
     }
 
     // 3.8. Island-marker check (issue #984 / #990).
@@ -8373,15 +8429,22 @@ fn build_prod_rendered_files(
     out
 }
 
-fn minify_rendered_html_files(paths: &[std::path::PathBuf]) -> Result<()> {
+fn minify_rendered_html_files(outdir: &Path, paths: &[std::path::PathBuf]) -> Result<()> {
     for path in paths {
         if !is_html_output_path(path) {
             continue;
         }
         let bytes = std::fs::read(path)
             .with_context(|| format!("failed to read HTML for minification: {}", path.display()))?;
-        let minified = crate::commands::html_minify::minify_rendered_html_bytes(&bytes);
-        zfb_build::atomic_write(path, &minified).with_context(|| {
+        let minified = crate::commands::html_minify::minify_rendered_html(&bytes);
+        if let Some(reason) = minified.fallback {
+            let shown = path.strip_prefix(outdir).unwrap_or(path);
+            crate::output::warn(format!(
+                "minifyHtml: {} was written unminified: {reason}",
+                shown.display()
+            ));
+        }
+        zfb_build::atomic_write(path, &minified.bytes).with_context(|| {
             format!(
                 "failed to write minified HTML atomically: {}",
                 path.display()
@@ -8450,6 +8513,67 @@ pub(crate) fn detect_project_node_modules(project_root: &Path) -> Option<std::pa
         Some(candidate)
     } else {
         None
+    }
+}
+
+/// R13: a staged browser bundle (islands shadow, client-script stage) links
+/// its `node_modules`. When that install lacks the zfb packages, link the
+/// merged view in its place (the project's own install when there are two),
+/// so staged modules, installed packages and the embedded fill-ins all share
+/// one spelling. Returns the install roots to link and the view to keep alive.
+fn with_sdk_view_install(
+    project_root: &Path,
+    first_party: Option<PathBuf>,
+    project: Option<PathBuf>,
+) -> (
+    Option<PathBuf>,
+    Option<PathBuf>,
+    Option<std::sync::Arc<tempfile::TempDir>>,
+) {
+    let view = project
+        .as_deref()
+        .or(first_party.as_deref())
+        .and_then(|nm| crate::commands::bundler_input::sdk_node_modules_view(project_root, nm));
+    let Some(view) = view else {
+        return (first_party, project, None);
+    };
+    let root = view.path().join("node_modules");
+    if project.is_some() {
+        (first_party, Some(root), Some(view))
+    } else {
+        (Some(root), None, Some(view))
+    }
+}
+
+/// R13: an unstaged browser bundle resolves from the project's real files, so
+/// the merged view is searched after the project's install, followed by the
+/// user's own `NODE_PATH`. The bundler resolves real paths, so the embedded
+/// fill-ins reach the project's zudo-react through the view's links.
+fn with_sdk_view_node_path(
+    cfg: IslandsBundlerConfig,
+    project_root: &Path,
+    node_modules: &Path,
+) -> (
+    IslandsBundlerConfig,
+    Option<std::sync::Arc<tempfile::TempDir>>,
+) {
+    let Some(view) =
+        crate::commands::bundler_input::sdk_node_modules_view(project_root, node_modules)
+    else {
+        return (cfg, None);
+    };
+    let mut dirs = vec![view.path().join("node_modules")];
+    if let Some(inherited) = cfg
+        .node_path
+        .clone()
+        .or_else(|| std::env::var_os("NODE_PATH"))
+        .filter(|value| !value.is_empty())
+    {
+        dirs.extend(std::env::split_paths(&inherited));
+    }
+    match std::env::join_paths(dirs) {
+        Ok(joined) => (cfg.with_node_path(joined), Some(view)),
+        Err(_) => (cfg, None),
     }
 }
 
@@ -13730,8 +13854,8 @@ mod tests {
             "error must name the offending file; got: {message}"
         );
         assert!(
-            message.contains("1385"),
-            "error must link the tracked follow-up issue #1385; got: {message}"
+            !message.contains("/issues/"),
+            "user-facing errors must not point at issues; got: {message}"
         );
     }
 
@@ -17421,6 +17545,9 @@ mod tests {
             "node_modules/.project-marker",
             "project nested",
         );
+        // An ordinary install: with zfb's own packages present, the R13
+        // merged view is not needed and the project install is linked as is.
+        write_zfb_packages(&project_root.join("node_modules"));
 
         let stage = stage_client_script_preprocessing(&project_root, &entries)
             .unwrap()
@@ -17449,6 +17576,58 @@ mod tests {
         assert_eq!(
             std::fs::read_link(&project_link).unwrap(),
             project_root.join("node_modules")
+        );
+    }
+
+    fn write_zfb_packages(node_modules: &Path) {
+        for package in ["@takazudo/zfb", "@takazudo/zfb-runtime"] {
+            write_reroot_ws_file(
+                node_modules,
+                &format!("{package}/package.json"),
+                &format!("{{\"name\":\"{package}\",\"version\":\"0.0.0\"}}"),
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn client_script_stage_without_zfb_links_the_project_through_the_merged_view() {
+        // R13 (#5215): a project install without zfb's own packages is linked
+        // through the merged view, which still reaches the project's packages;
+        // the workspace-hoisted install stays linked as is.
+        let workspace = tempdir().unwrap();
+        let (project_root, entries) = write_reroot_workspace_client_fixture(workspace.path());
+        write_reroot_ws_file(
+            workspace.path(),
+            "node_modules/.workspace-marker",
+            "workspace hoisted",
+        );
+        write_reroot_ws_file(
+            &project_root,
+            "node_modules/project-dep/package.json",
+            "{\"name\":\"project-dep\"}",
+        );
+
+        let stage = stage_client_script_preprocessing(&project_root, &entries)
+            .unwrap()
+            .expect("the sibling raw graph still needs a stage");
+
+        let workspace_link = stage.root.join("node_modules");
+        assert_eq!(
+            std::fs::read_link(&workspace_link).unwrap(),
+            workspace.path().join("node_modules")
+        );
+        let project_link = stage.bundle_working_dir.join("node_modules");
+        let view = std::fs::read_link(&project_link).unwrap();
+        assert_ne!(view, project_root.join("node_modules"));
+        assert!(
+            view.join("@takazudo/zfb-runtime/package.json").is_file(),
+            "the view fills in zfb's own packages"
+        );
+        assert_eq!(
+            std::fs::read_to_string(view.join("project-dep/package.json")).unwrap(),
+            "{\"name\":\"project-dep\"}",
+            "the view reaches the project's own packages"
         );
     }
 
@@ -18368,8 +18547,7 @@ mod tests {
             message.contains("widgets/a.tsx"),
             "names offender: {message}"
         );
-        assert!(message.contains("1385"), "links #1385: {message}");
-        assert!(message.contains("1412"), "links #1412: {message}");
+        assert!(!message.contains("/issues/"), "no issue links: {message}");
     }
 
     #[test]

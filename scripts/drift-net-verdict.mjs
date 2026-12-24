@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Drift net tracking-issue verdict (#4533). Pure decision over the five job
+// Drift net tracking-issue verdict (#4533). Pure decision over the six job
 // results so the truth table is unit-testable instead of living in YAML.
 //
 // Usage: node scripts/drift-net-verdict.mjs --legs <all|preset-carrier|""> \
@@ -15,10 +15,11 @@ export const DRIFT_NET_JOBS = [
   "provenance-latest",
   "preset-installed-carrier-ubuntu",
   "preset-installed-carrier-windows",
+  "cloudflare-template-latest",
 ];
 
 // A partial dispatch never touches the tracking issue; a skipped job is NOT RUN
-// and never counts toward closing; only five successes close.
+// and never counts toward closing; only six successes close.
 export function driftNetVerdict({ legs, results }) {
   if (legs === "preset-carrier") return { action: "none", failed: [] };
   const failed = DRIFT_NET_JOBS.filter(

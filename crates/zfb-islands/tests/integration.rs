@@ -757,6 +757,124 @@ fn splitting_emits_chunk_for_dynamic_import() {
     );
 }
 
+/// Regression (#5193): Rolldown fixes the chunk set before the minifier
+/// removes `if (ENABLED) import(...)` when `ENABLED = false` comes from
+/// another module, so the panel chunk and the chunk it imports used to ship
+/// with nothing referencing them. With the flag on, the same chunks ship and
+/// every one is referenced. A chunk the dead panel shares with a live import
+/// stays in both cases.
+#[test]
+fn production_asset_drops_chunks_of_dead_dynamic_import() {
+    fn build(enabled: bool) -> zfb_islands::ProductionIslandsAsset {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        stage_minimal_node_modules(root);
+        std::fs::write(
+            root.join("flags.js"),
+            format!("export const ENABLED = {enabled};\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("shared.js"),
+            "export const SHARED = \"zfb_shared_marker\";\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("deep.js"),
+            "export const DEEP = \"zfb_deep_marker\";\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("panel.js"),
+            "import { SHARED } from \"./shared.js\";\n\
+             export function mount() {\n  \
+               return import(\"./deep.js\").then((m) => [SHARED, m.DEEP, \"zfb_panel_marker\"]);\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("live.js"),
+            "import { SHARED } from \"./shared.js\";\n\
+             export const LIVE = () => SHARED + \"zfb_live_marker\";\n",
+        )
+        .unwrap();
+        let island_src = root.join("island.tsx");
+        std::fs::write(
+            &island_src,
+            "import { ENABLED } from \"./flags.js\";\n\
+             export default function Island() {\n  \
+               if (ENABLED) {\n    import(\"./panel.js\").then((m) => m.mount());\n  }\n  \
+               return import(\"./live.js\").then((m) => m.LIVE());\n}\n",
+        )
+        .unwrap();
+        let bundler = IslandsBundler::new(IslandsBundlerConfig::default().with_working_dir(root));
+        let cfg = BundleConfig::production()
+            .with_zudo_react_build(Some(TEST_BUILD_TOKEN.to_string()))
+            .with_outdir(root.join("dist"));
+        zfb_islands::build_production_islands_asset(
+            &bundler,
+            &[Island::new("Island", island_src)],
+            &cfg,
+        )
+        .expect("real splitting bundle")
+        .expect("islands asset")
+    }
+
+    fn referenced(asset: &zfb_islands::ProductionIslandsAsset, filename: &str) -> bool {
+        std::iter::once(&asset.bytes)
+            .chain(asset.chunks.iter().map(|c| &c.bytes))
+            .any(|code| String::from_utf8_lossy(code).contains(filename))
+    }
+
+    fn chunk_with(asset: &zfb_islands::ProductionIslandsAsset, marker: &str) -> Option<String> {
+        asset
+            .chunks
+            .iter()
+            .find(|c| String::from_utf8_lossy(&c.bytes).contains(marker))
+            .map(|c| c.filename.clone())
+    }
+
+    let off = build(false);
+    let on = build(true);
+
+    for asset in [&off, &on] {
+        for chunk in &asset.chunks {
+            assert!(
+                referenced(asset, &chunk.filename),
+                "{} is shipped but no emitted code references it",
+                chunk.filename
+            );
+        }
+    }
+
+    assert_eq!(chunk_with(&off, "zfb_panel_marker"), None);
+    assert_eq!(chunk_with(&off, "zfb_deep_marker"), None);
+    assert!(chunk_with(&off, "zfb_live_marker").is_some());
+    assert!(
+        chunk_with(&off, "zfb_shared_marker").is_some(),
+        "the chunk shared with the live import must stay"
+    );
+
+    for marker in [
+        "zfb_panel_marker",
+        "zfb_deep_marker",
+        "zfb_live_marker",
+        "zfb_shared_marker",
+    ] {
+        assert!(
+            chunk_with(&on, marker).is_some(),
+            "flag on: {marker} must ship in a chunk"
+        );
+    }
+    let off_names: std::collections::BTreeSet<_> =
+        off.chunks.iter().map(|c| c.filename.clone()).collect();
+    let on_names: std::collections::BTreeSet<_> =
+        on.chunks.iter().map(|c| c.filename.clone()).collect();
+    assert!(
+        off_names.is_subset(&on_names),
+        "{off_names:?} vs {on_names:?}"
+    );
+}
+
 /// Regression (#4367): a chunk holding a plugin virtual module keeps its
 /// content-hashed name across identical rebuilds of one project. esbuild
 /// hashes input paths into chunk names, and the virtual module used to be

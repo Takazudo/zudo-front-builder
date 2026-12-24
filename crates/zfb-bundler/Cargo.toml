@@ -12,6 +12,8 @@ native = ["dep:rolldown", "dep:rolldown_common", "dep:tokio", "dep:anyhow", "dep
 anyhow = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+# Its console macros drop output to a closed pipe instead of panicking (R16).
+zfb-types = { path = "../zfb-types" }
 tokio = { version = "1", features = ["rt-multi-thread"], optional = true }
 rolldown = { git = "https://github.com/rolldown/rolldown", rev = "24bc2d0b5c9a8c87ac8d1ce8cb9a2df61b8624b9", optional = true }
 rolldown_common = { git = "https://github.com/rolldown/rolldown", rev = "24bc2d0b5c9a8c87ac8d1ce8cb9a2df61b8624b9", optional = true }

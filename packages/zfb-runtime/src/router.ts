@@ -235,11 +235,10 @@ const DEFAULT_CONTENT_TYPE = "text/html; charset=utf-8";
 function ensureHtml5Doctype(body: string, contentType: string): string {
   if (mediaType(contentType) !== "text/html") return body;
   // Strip optional BOM and leading whitespace to inspect the root element.
-  const stripped = body.replace(/^﻿/, "").trimStart();
-  if (!stripped.toLowerCase().startsWith("<!doctype")) {
-    if (stripped.toLowerCase().startsWith("<html")) {
-      return `<!doctype html>\n${body}`;
-    }
+  // Only the first nine characters decide, so only they are lower-cased.
+  const head = body.replace(/^﻿/, "").trimStart().slice(0, 9).toLowerCase();
+  if (!head.startsWith("<!doctype") && head.startsWith("<html")) {
+    return `<!doctype html>\n${body}`;
   }
   return body;
 }
