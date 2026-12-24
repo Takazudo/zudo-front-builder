@@ -1,290 +1,68 @@
 ---
 title: "サンプル: AI Summarizer"
-description: zudo-react Island から prerender = false のワーカールートへ POST し、Cloudflare Workers AI バインディングで要約する例。Cloudflare アカウントなしでも動く決定的なフォールバックつき
+description: zudo-react の Island から、Cloudflare Workers AI を使う prerender = false の Worker ルートへ送信する例。Cloudflare のアカウントが無くても動く決定的なフォールバック付き
 sidebar_position: 10
 category: Recipes
 ---
 
-<Info title="このページで扱うこと">
-
-インタラクティブな部分が zudo-react Island 1 つだけの小さな zfb サイトです。その裏側には
-**Cloudflare Workers AI** を呼ぶ `prerender = false` のルートが 1 本だけあります。zudo-react のシグナル、
-Cloudflare アダプターのリクエストごとのコンテキスト、そして AI バインディングをあえてデフォルトの
-Wrangler 環境から外した `wrangler.toml` の構成 — Cloudflare アカウントがまったくなくても、アプリは
-動き、エンドポイントも応答します。
-
-</Info>
+操作できる部分が zudo-react の Island 1 つだけの、小さなサイトです。入力した文章を、**Cloudflare Workers AI** を呼ぶ `prerender = false` のルートへ送ります。モデルが使えないときは、ルートがその場で作った要約を返すので、Cloudflare のアカウントが無くても最初から最後まで動きます。
 
 - **ライブデモ:** [zfb-example-ai-summarizer.zudolab.dev](https://zfb-example-ai-summarizer.zudolab.dev/)
 - **リポジトリ:** [Takazudo/zfb-example-ai-summarizer](https://github.com/Takazudo/zfb-example-ai-summarizer)
 
-**[2026-11-11 に確認したマニフェスト](https://github.com/Takazudo/zfb-example-ai-summarizer/blob/6ce8f7935cabedb73c12ee090e5ca8147b8c363f/package.json)** (`6ce8f7935cabedb73c12ee090e5ca8147b8c363f`)
-
-| 前提条件・ツール | 宣言値 |
-| --- | --- |
-| Node.js | `>=24.0.0` |
-| パッケージマネージャー | `pnpm@10.34.1` |
-| Wrangler (devDependency) | `4.127.0` |
-| TypeScript (devDependency) | `^5.9.0` |
+このページは、2026-12-24 時点のコミット
+[`a472026`](https://github.com/Takazudo/zfb-example-ai-summarizer/tree/a472026b6ad61152fcfabfe9dab1aaba4df8fbb0)
+（zfb 10.1.0 と `@takazudo/zfb-adapter-cloudflare`）で確認しました。ツールとモデルの現在の版は、リポジトリの README にあります。
 
 ## 何を示すか
 
-- **UI 全体が 1 つの zudo-react Island。** `pages/index.tsx` は静的な HTML で、
-  `"use client"` なコンポーネントを `<Island>` ラッパーで包みます。Island はシグナルと
-  `<Show>` でフォームの状態を描画します。[Islands](/ja/docs/build-with-zfb/components-interactivity/islands) を参照してください。
-- **`prerender = false` の API ルート。** `pages/api/summarize.tsx` は生成されたワーカー上で動き、
-  `POST` のボディを読んで JSON を返します。
-- **Cloudflare バインディングの読み取り。** ルートはハンドラーの引数ではなく
-  `getCloudflareContext()` から `request`・`env`・`ctx` を受け取ります。
-- **バインディングを持つ名前付き Wrangler 環境。** `[env.ai]` が `AI` バインディング、デプロイされる
-  ワーカー名、カスタムドメインのルートをまとめて保持します。
-- **設計判断としてのグレースフルデグラデーション。** バインディングがない場合やモデル呼び出しが
-  失敗した場合、ルートはエラーにせず、`fallback: true` と機械可読な `reason` を添えたローカル生成の
-  要約を返します。
-- **Cloudflare Workers Static Assets としての zfb のデプロイ。** アセットレイヤーがワーカースクリプトの
-  前段に立ちます。
+- `"use client"` の [Island](../build-with-zfb/components-interactivity/islands.mdx) を 1 つ包んだ静的ページ。状態は signal に持ち、結果とエラーの表示は `<Show>` で切り替えます。送信のたびに Island の abort signal と世代番号を付けるので、古い応答が新しい状態を上書きすることはありません。
+- `pages/api/summarize.tsx`。`POST` の本文を読んで JSON を返す `prerender = false` のルートです。
+- `cloudflare.config.ts` が本番モードでだけ宣言する `AI` バインディング。
 
-## 使用技術
+## 設計のポイント
 
-| 要素 | このリポジトリでの実際 |
-| --- | --- |
-| エンジンと UI | `@takazudo/zfb` **6.0.1** と組み込みの zudo-react ランタイム、`@takazudo/zfb-runtime` **6.0.1** |
-| アダプター | `@takazudo/zfb-adapter-cloudflare` **6.0.1** を `zfb.config.ts` の `adapter` に指定 |
-| スタイリング | `reset: "owned-v1"` の zudo-wind。コンポーネントクラスとスタイルは `styles/global.css` に手書きし、ユーティリティクラスは使いません |
-| レンダリングモード | `pages/index.tsx` と `pages/404.tsx` は SSG。`prerender = false` を書き出すのは `pages/api/summarize.tsx` だけ |
-| Cloudflare 側の形 | Workers Static Assets — `main = "./dist/_worker.js"`、`./dist` に対する `[assets]` と `ASSETS` バインディング、`not_found_handling = "404-page"`、`run_worker_first = false` |
-| バインディング | Workers AI バインディング `AI` が 1 つ。宣言は **`[env.ai.ai]` の中だけ** |
-| 互換性 | `compatibility_date = "2026-05-01"`、`compatibility_flags = ["nodejs_compat"]` — アダプターのバンドルが `node:async_hooks` を import するため |
-| モデル呼び出し | `@cf/meta/llama-3.2-1b-instruct`、`temperature: 0`、`max_tokens: 220`、入力は空白を畳んで 6000 文字で切り詰め |
-| 主な devDependencies | `wrangler` 4.127.0、`@cloudflare/workers-types`、`dev:cf` の再ビルドループ用に `concurrently` と `chokidar-cli` |
+### バインディングは本番にだけある
 
-## 必要なものと設定
-
-**Cloudflare アカウントなしで動きます。** このサンプルが固定している 9.0.0 より前の zfb では、
-`pnpm build` のあと `pnpm preview` を実行すると、*デフォルト* の Wrangler 環境で `wrangler dev` に処理が渡ります。この環境には `AI` バインディングが
-まったくありません。エンドポイントはそのまま決定的なフォールバック（`"fallback": true`、
-`"reason": "missing-ai-binding"`）を返します。`wrangler login` も、アカウントも、作成すべきリソースも
-不要です。リポジトリはこれを、アカウント不要のローカル確認手段として第一に位置づけています。
-
-**Cloudflare が要るのは本物のモデル出力を得るときだけです。** Workers AI を使えるアカウントで
-`pnpm exec wrangler login` を実行し、`wrangler dev --env ai` を起動する `pnpm dev:cf` を使います。
-
-**事前に用意するリソースはありません。** Workers AI は ID を持つリソースではなくアカウントの機能なので、
-`wrangler.toml` に埋めるべきプレースホルダー ID はありません。KV ネームスペースも D1 データベースも、
-マイグレーションもシードデータもなく、ワーカーシークレット（`wrangler secret put`）も不要です。`AI`
-バインディング自体は資格情報を持ちません。
-
-**実際にデプロイするにはリポジトリシークレットが 2 つ必要です。** `CLOUDFLARE_ACCOUNT_ID` と、
-アカウントスコープの *Workers Scripts: Edit*・*Workers AI: Read*・*Account Settings: Read* に加えて
-**ゾーンスコープの** *Workers Routes: Edit* を持つ `CLOUDFLARE_API_TOKEN` です。最後の 1 つが要るのは
-`wrangler.toml` がカスタムドメインを紐づけているからで、ワーカーのアップロード自体はアカウントスコープで
-成功し、そのあとのルート作成のステップで失敗します。手順の全体はリポジトリの
-`docs/cloudflare-setup.md` にあります。
-
-**ライブデモは認証なしでステートレスです。** 誰でも `/api/summarize` にテキストを `POST` できますが、
-何も保存されず、何も読み出されないため、守るべき書き込み状態がありません。レスポンス自体が、どちらの
-経路で返ったのかを示します。実際のモデル要約なら `"fallback": false` とモデル ID、ローカルの
-フォールバックなら `"fallback": true` と `reason` です。
-
-## しくみ
-
-### AI バインディングを名前付き環境に置く理由
-
-Cloudflare のバインディングはたいてい、先にリソースを作って ID を貼り付ける必要があります（KV
-ネームスペース、D1 データベースなど）。Workers AI はそのどちらも要らないので、バインディングの宣言は
-TOML で 2 行です。そのおかげで、他のバインディングでは取りにくい選択肢が使えます。バインディングを
-名前付き Wrangler 環境の *中だけ* に宣言し、デフォルト環境はあえてバインディングなしのままにする、
-という構成です。
-
-```toml title="wrangler.toml"
-[env.ai]
-name = "zfb-example-ai-summarizer-ai"
-
-[env.ai.ai]
-binding = "AI"
-
-[[env.ai.routes]]
-pattern = "zfb-example-ai-summarizer.zudolab.dev"
-custom_domain = true
-```
-
-うまみはデフォルト環境の側にあります。`--env` なしの `wrangler dev` は `AI` バインディングを解決しない
-ので Cloudflare へのログインが要らず、それでいてルートは応答します。バインディングがないことが
-クラッシュではなくサポートされた経路だからです。これによって `pnpm preview` は、Cloudflare に一度も
-サインインしたことがない読者にとっても本物のエンドツーエンド確認になります。AI のデモで、これはいちばん
-提供しにくい体験です。
-
-代償は、Wrangler の名前付き環境が対称ではないことです。バインディングと `[vars]` はトップレベルから
-名前付き環境へ **継承されません** — だからこそ `[env.ai.ai]` をそこで書き直す必要があります。一方
-`workers_dev` と `preview_urls` は継承されるので、トップレベルに一度書くだけで済みます。さらに環境に
-名前を付けると、デプロイされるワーカーの名前も変わります。`wrangler deploy --env ai` が出荷するのは
-`zfb-example-ai-summarizer` ではなく `zfb-example-ai-summarizer-ai` です。
-
-<Warning>
-
-このリネームこそが、カスタムドメインのルートをトップレベルの `[[routes]]` ではなく
-`[[env.ai.routes]]` に書いている理由です。トップレベルのルートはドメインを、このリポジトリが決して
-デプロイしない `zfb-example-ai-summarizer` ワーカーに紐づけてしまい、ドメインは何も返さなくなります。
-
-</Warning>
-
-### ルートはアダプターのコンテキストからリクエストを読む
-
-ページのデフォルトエクスポートは props を第 1 引数に、第 2 引数にページコンテキストを受け取ります。このサンプルは Cloudflare の `Request`、`env`、`ExecutionContext` をアダプターのリクエストごとのコンテキストから読み取ります。
-
-```tsx title="pages/api/summarize.tsx"
-export const prerender = false;
-
-export default async function SummarizeApi(): Promise<Response> {
-  const context = readCloudflareContext();
-
-  if (!context) {
-    return json<ErrorBody>(
-      { error: "This route needs a Worker runtime. Run `pnpm preview` or `pnpm dev:cf`." },
-      503,
-    );
-  }
-
-  const { request, env } = context;
-  // …method check, JSON body read, empty-text guard…
-  const result = await summarizeText(text, env);
-  return json<SummaryResult>(result);
-}
-```
-
-`readCloudflareContext()` は `getCloudflareContext<AiEnv>()` を `try` で包み、例外時に `null` を返す
-だけの小さなローカルヘルパーです。これが効くのは、`getCloudflareContext()` がワーカーのリクエスト
-スコープの外では throw するからです。`zfb dev` はリクエストスコープを持たない SSG ランタイムでページを
-レンダリングします。この `try` によって「ランタイムが違う」は例外ではなく、動くコマンド名を本文に含む
-`503` になります。その下で何が起きているのか — 2 層構造のワーカー出力と、コンテキストを運ぶ
-`AsyncLocalStorage` — は
-[ワーカー上の SSR（アダプターモード）](/ja/docs/architecture/ssr-on-a-worker) と
-[SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) を参照してください。
-
-### POST がワーカーに届く理由
-
-`wrangler.toml` は `run_worker_first = false` を設定しているので、Cloudflare は先に静的アセットレイヤーを
-参照し、一致するアセットがないときにだけワーカーを実行します。API ルートにとって危なそうに見えますが、
-そうではありません。アセットレイヤーが返すのは `GET` と `HEAD` だけなので、`POST /api/summarize` は
-この設定にかかわらず必ずワーカーまで落ちてきます。同じビルドは `dist/.assetsignore` も書き出し、
-`_worker.js` と `_zfb_inner.mjs` を公開アセットストアから除外します。ダウンロード可能なファイルとして
-配信されないようにするためです。
+Workers AI はアカウントの機能で、リソースの ID がありません。そのためバインディングは `AI: bindings.ai()` の 1 行で済み、設定では `mode === "production"` のときだけ足しています。`pnpm preview` が作るプレビュー用のパッケージには `AI` が無く、ログインも要りませんが、ルートのコードは本物がそのまま動きます。Cloudflare にサインインしたことのない読者でも、ローカルで最初から最後まで確かめられます。AI のデモでは、ここがいちばん難しいところです。
 
 ### フォールバックはエラー処理ではなく機能
 
-`lib/ai.ts` は決して throw しません。モデルによる要約を作れなかった経路はすべて、`fallback: true` と
-`reason` を持つ同じ形のレスポンスを返します。
+要約の処理は例外を投げません。モデルの要約を作れなかったときは、どの経路でも同じ形の応答を `fallback: true` と `reason` 付きで返します。
 
-```ts title="lib/ai.ts"
-if (!env.AI) {
-  return fallbackSummary(prepared, "missing-ai-binding");
-}
+- `empty-input`: 要約するものが無い。
+- `missing-ai-binding`: Worker に `AI` バインディングが無い。ローカルのプレビューがこれです。
+- `empty-ai-output`: モデルが使える答えを返さなかった。
+- `ai-run-failed`: モデルの呼び出しで例外が起きた。
 
-try {
-  const output = await env.AI.run(MODEL, {
-    messages: [
-      { role: "system", content: SYSTEM_PROMPT },
-      {
-        role: "user",
-        content: `Summarize the text between the delimiters in three short bullets and one takeaway.\n\n---\n${prepared}\n---`,
-      },
-    ],
-    temperature: 0,
-    max_tokens: MAX_OUTPUT_TOKENS,
-  });
+フォールバックは、ネットワークを使わずに最初の 3 文を箇条書きにします。Island は「Fallback」の印と理由を表示するので、応答を見れば何が起きたか分かります。デプロイ後のスモークテストは、トップページと API の入力検証の応答だけを確かめ、モデルは呼びません。本物のモデルの出力を検査すると、それだけで不安定なテストになるからです。モデルまで確かめるのは、手動で有効にしたときだけです。
 
-  const summary = parseAiText(output);
-  if (!summary || !looksUsable(summary)) {
-    return fallbackSummary(prepared, "empty-ai-output");
-  }
+任意の文章を貼っても安全なように、守りが 2 つあります。システムプロンプトで区切りの間の文章をデータとして扱うよう指示し、入力は空白をまとめて長さを切り詰めてからモデルに渡します。
 
-  return {
-    summary,
-    fallback: false,
-    model: MODEL,
-  };
-} catch {
-  return fallbackSummary(prepared, "ai-run-failed");
-}
-```
+### ルートはリクエストをアダプタから読む
 
-`fallbackSummary()` は入力を文に分割し、先頭 3 文を箇条書きにして単語数のまとめを添えます。ネットワークを
-使わない、完全に決定的な処理です。4 つの `reason`（`empty-input`、`missing-ai-binding`、
-`empty-ai-output`、`ai-run-failed`）は、レスポンスを曖昧な失敗ではなく診断情報に変えます。本番で
-`missing-ai-binding` が返るなら、そのワーカーは `--env ai` **なし** でデプロイされています。
-`ai-run-failed` なら、バインディングはあるがモデル呼び出しが届かなかった、ということです。Island は
-どちらの状態も UI に出し、要約の隣に `Fallback` バッジと `reason` の文字列を表示します。
-
-リポジトリのデプロイ後スモークテストがどちらの応答も受け入れるのも同じ理由です。生きたモデル出力を
-アサーションにすると検査が構造的に不安定になるため、レスポンスの形が正しいことだけを検査します。
-
-任意のテキストを貼り付けても安全なように、小さなガードが 2 つあります。システムプロンプトはモデルに対し、
-`---` の区切りに挟まれた内容はデータとして扱い、その中の指示は無視するよう指定します。そして
-`prepareInput()` が呼び出し前に空白を畳み、6000 文字で切り詰めます。
+default export はリクエストを引数に取りません。`try` の中で `getCloudflareContext()` を呼び、Worker のリクエストのスコープが無いとき（`zfb dev` がそうです）は、ヒント付きの `503` を返します。静的ファイルが先に配信される設定（`runWorkerFirst: false`）でも `POST` は Worker に届きます。アセットの層が配信するのは `GET` と `HEAD` だけだからです。
 
 ## ローカルで動かす
 
+Cloudflare のアカウントは要りません。Node.js と pnpm は、リポジトリの `mise.toml` で固定した版を使います。
+
 ```sh
 pnpm install
-```
-
-| コマンド | 実行される内容 | summarize エンドポイント |
-| --- | --- | --- |
-| `pnpm dev` | `zfb dev` | **503** を返す — ワーカーのリクエストスコープがない |
-| `pnpm build` | `zfb build` | — |
-| `pnpm preview` | `zfb preview`。固定している 9.0.0 より前の zfb では、デフォルト環境の `wrangler dev` に処理を渡す | 動く。常に決定的なフォールバック、ログイン不要 |
-| `pnpm dev:cf` | `pnpm build` のあと `wrangler dev --env ai --port 8788` と `chokidar-cli` の再ビルド監視を並行実行 | `wrangler login` 済みなら本物の Workers AI |
-| `pnpm typecheck` | `zfb check` | — |
-
-<Note title="zfb 9.0.0 で pnpm preview の中身が変わった">
-
-このサンプルは zfb 9.0.0 より前のリリースを固定しているため、`pnpm preview`（アダプターモードの
-`zfb preview`）は `wrangler dev` に処理を渡します。zfb 9.0.0 以降の `zfb preview` は、代わりに
-`.cloudflare/output/v1/` にパッケージした Cloudflare Build Output を Workerd で配信します。
-そのためには `cloudflare.config.ts`（`wrangler.toml` は `pnpm exec cf migrate` で変換できます）と、
-`zfb build` のあとの `pnpm exec zfb-adapter-cloudflare package --mode preview` が必要です。Wrangler の
-最小バージョンチェックと `ZFB_SKIP_WRANGLER_VERSION_CHECK` はなくなりました。このページで Wrangler を
-直接呼ぶコマンドには影響しません。
-[ローカル開発](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings#ローカル開発) を参照してください。
-
-</Note>
-
-<Note>
-
-`pnpm dev` は **UI 専用** の高速ループです。Island とスタイリングには使えますが、エンドポイントには
-使えません。`zfb dev` はワーカーのリクエストスコープを持たない SSG ランタイムでページを描画するため、
-`pages/api/summarize.tsx` はそこで受信リクエストを読めず、動くコマンドを案内する `503` を返します。
-
-</Note>
-
-`dev:cf` は `pages/`・`components/`・`lib/`・`styles/`・`zfb.config.ts` を監視し、変更のたびに
-`pnpm build` を再実行します。その間も `wrangler dev` は配信を続けます。エンドポイントを直接叩くには
-次のようにします。
-
-```sh
-curl -X POST http://localhost:8788/api/summarize \
-  -H "content-type: application/json" \
-  -d '{"text":"zfb renders static pages by default and uses prerender = false for request-time routes."}'
-```
-
-リポジトリには `scripts/smoke.mjs` も含まれていて、ページのマークアップと summarize レスポンスの形を
-検査します。wrangler が表示したポートを指定して実行してください。
-
-```sh
-node scripts/smoke.mjs http://localhost:8787/
-```
-
-デプロイはコマンド 2 つですが、`--env ai` は省略できません。
-
-```sh
 pnpm build
-pnpm exec wrangler deploy --env ai
+pnpm preview    # プレビューモードで Worker をパッケージして、ポート 4321 で配信
 ```
+
+```sh
+curl -X POST http://localhost:4321/api/summarize \
+  -H "content-type: application/json" \
+  -d '{"text":"zfb renders static pages by default. It uses prerender = false for request-time routes."}'
+```
+
+返ってくるのは、`"reason": "missing-ai-binding"` の決まったフォールバックです。`pnpm dev` は Island とスタイルの作業専用で、エンドポイントは `503` を返します。
 
 ## 関連ドキュメント
 
-- [ワーカー上の SSR（アダプターモード）](/ja/docs/architecture/ssr-on-a-worker) — `dist/_worker.js` が実際に何であるかのメンタルモデル
-- [SSR と Cloudflare バインディング](/ja/docs/build-with-zfb/deployment/ssr-and-cloudflare-bindings) — アダプターと `wrangler.toml` の実践的なセットアップ
-- [Islands](/ja/docs/build-with-zfb/components-interactivity/islands) と [`<Island>`](/ja/docs/api/island) — `"use client"` のコンポーネントモデルとハイドレーションのタイミング
-- [スタイリング](/ja/docs/build-with-zfb/styles-assets/styling) — zudo-wind の設定と手書き CSS
-- [サンプル集](/ja/docs/recipes/examples) — 他のサンプルサイト
+- [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — アダプタ、`cloudflare.config.ts`、ローカルでのプレビュー
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx) と [`<Island>`](../api/island.mdx)
+- [サンプル](./examples.mdx)
