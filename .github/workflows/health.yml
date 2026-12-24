@@ -176,9 +176,138 @@ jobs:
           echo "docs_only=${docs_only} (event=${EVENT_NAME} base=${BASE_REF:-<unset>} code=${CODE_CHANGED:-<unset>} files=${FILE_COUNT:-<unset>} test_inputs=${TEST_INPUTS_CHANGED:-<unset>})"
           echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
 
-  health:
-    # Skipped (which a required check reads as success) only for a docs-only
-    # PR (#4372). `!cancelled()` keeps a failed detector from skipping it.
+  # health is split (#5258): health-scripts runs the checks that need no Rust
+  # build, health-rust builds and tests the workspace, and the `health` job
+  # below keeps the required check name and passes only when both did. The
+  # two run side by side, so a red check in one never hides the other's
+  # results.
+  health-scripts:
+    # Skipped only for a docs-only PR (#4372). `!cancelled()` keeps a failed
+    # detector from skipping it; the `health` gate then fails closed.
+    needs: changed-files
+    if: ${{ !cancelled() && needs.changed-files.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Syntax-only fail-fast gate (issue #791), kept before any toolchain
+      # setup. bash -n is a pure parse check (bash parses the POSIX-sh scripts
+      # fine) needing no node/toolchain, catching syntax errors in install.sh,
+      # scripts/*.sh, and tests/unit/*.sh before paying for setup.
+      - name: Shell script syntax check
+        run: |
+          for f in install.sh scripts/*.sh tests/unit/*.sh; do
+            bash -n "$f"
+          done
+
+      - uses: ./.github/actions/setup-node-pnpm
+
+      # Offline shell unit tests (issue #791). tests/unit/install-prerelease.sh
+      # pins install.sh's prerelease tag resolution (jq path + awk fallback +
+      # brace-injection fail-loud, added by #788) but was never executed by any
+      # workflow. Runs here, after setup-node, because
+      # tests/unit/publish-npm-packages.sh and tests/unit/check-sse-endpoint.sh
+      # invoke `node` and must use the pinned node-version above, not whatever
+      # node the runner image happens to preinstall (#2929). No `command -v
+      # node` guard: if node is missing, the step must fail loudly rather than
+      # silently skip. The glob auto-wires future tests/unit/*.sh files —
+      # #791's root cause was a test that existed but was never wired.
+      - name: Run offline shell unit tests
+        run: |
+          for t in tests/unit/*.sh; do
+            echo "+ sh $t"
+            sh "$t"
+          done
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+
+      # cargo-machete (issue #2752) — a fast workspace dependency audit. Keep
+      # the exact crates.io release pinned through the same checksum-verified
+      # prebuilt-tool action as cargo-nextest; the metadata mode honors the
+      # build.rs false-positive allowlist in crates/zfb/Cargo.toml.
+      - name: Install cargo-machete (pinned)
+        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        with:
+          tool: cargo-machete@0.9.2
+
+      - name: Dead-dependency check (cargo-machete)
+        run: cargo machete --with-metadata
+
+      # Fmt gate (issue #988): near-free fail-fast check before the expensive
+      # rust-cache restore + V8 build. Note: cargo fmt --check on the stable
+      # toolchain can change behaviour on a future toolchain bump — accepted
+      # cost; same posture as `clippy -D warnings` (a future stable rustfmt
+      # can change defaults and turn CI red with zero code changes).
+      - run: cargo fmt --all --check
+
+      - run: pnpm install --frozen-lockfile
+
+      # TypeScript typecheck gate (issue #1332): b4push has run this since its
+      # inception, but CI never did — the `pnpm test:workspace` lane below only runs vitest,
+      # which transpiles (via esbuild/swc) without type-checking, so a type
+      # error could merge green. `--if-present` mirrors b4push's invocation:
+      # packages without a `typecheck` script are skipped rather than failing.
+      # @takazudo/zfb-md-wasm is excluded: its src/index.ts type-imports the
+      # wasm-bindgen-generated ./wasm/zfb_md_wasm.js glue, which does not
+      # exist until the crate has been compiled for wasm32-unknown-unknown —
+      # this job never installs that target. The wasm-md job below builds
+      # the package (which runs `tsc` as its own final step, catching the
+      # same type errors) so coverage isn't lost, just relocated.
+      - run: pnpm typecheck:workspace
+
+      # Capture successful setup before contract tests: their verdict must not
+      # prevent the existing native build from collecting size evidence.
+      - name: Record successful native build prerequisites
+        id: native_prerequisites
+        run: echo "Native setup and package installation succeeded"
+
+      # Run JS/TS suites across the SDK, runtime, and slugify helper. The
+      # helper's parity tests consume the shared Rust fixture, while the SDK
+      # tests prove its root and subpath compatibility exports.
+      # @takazudo/zfb-md-wasm is excluded for the same reason as the
+      # typecheck step above — its tests import the built `dist/index.js`,
+      # which needs the wasm32 toolchain this job doesn't have. Covered by
+      # the wasm-md job below instead.
+      # The canonical `pnpm test:workspace` script passes --include-workspace-root;
+      # a plain recursive invocation skips the root, so the scripts/** vitest
+      # suite (vitest.config.mjs, scoped to scripts/**/__tests__) would silently
+      # never run here.
+      - run: pnpm test:workspace
+        id: workspace_tests
+
+      # The fast checks and the Rust lane below gate on their own prerequisites,
+      # not on the implicit success(), so a red workspace test does not hide
+      # their results. Each
+      # step's own failure still fails the job; nothing here turns a failure green.
+      - run: pnpm format:check
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+
+      - name: Wind policy, inventory, accounting and mutation contracts
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+        run: |
+          node scripts/wind-compatibility/inventory-cli.mjs validate
+          node --test tests/wind-compatibility/*.test.mjs tests/wind-compatibility/reference/*.test.mjs tests/wind-compatibility/empty-token/*.test.mjs tests/wind-compatibility/corpus/*.test.mjs
+
+      # SSE endpoint literal guard (issue #2644): reqwest's `.timeout()` bounds
+      # the whole streaming response while the server keep-alive is 15s, so a
+      # hand-written `/__zfb/reload` subscriber can time out. Keep the literal
+      # confined to its route/helper source homes and the one bounded Embed
+      # probe; tests must use zfb_test_utils::open_sse(). This is an offline
+      # source scan and mirrors scripts/run-b4push.sh's cheap guard step.
+      - name: Check SSE endpoint literal ownership
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+        run: node scripts/check-sse-endpoint.mjs
+
+  health-rust:
+    # Skipped only for a docs-only
+    # PR (#4372). `!cancelled()` keeps a failed detector from skipping it;
+    # the `health` gate then fails closed.
     needs: changed-files
     if: ${{ !cancelled() && needs.changed-files.outputs.docs_only != 'true' }}
     # Profile 1.5 admits the exact Ubuntu 24.04 x64 browser matrix.
@@ -210,16 +339,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Syntax-only fail-fast gate (issue #791), kept before any toolchain
-      # setup. bash -n is a pure parse check (bash parses the POSIX-sh scripts
-      # fine) needing no node/toolchain, catching syntax errors in install.sh,
-      # scripts/*.sh, and tests/unit/*.sh before paying for setup.
-      - name: Shell script syntax check
-        run: |
-          for f in install.sh scripts/*.sh tests/unit/*.sh; do
-            bash -n "$f"
-          done
-
       # Keep a cleanup fallback before the rust-cache restore + V8 first-compile
       # (issue #687), but do not pay its 1m20s cost on a healthy runner. The
       # ubuntu-latest image is ~145 GB; run 33177844413 observed ~86 GB free
@@ -231,7 +350,7 @@ jobs:
       # Haskell, CodeQL) plus the Docker image cache. Cleanup uses plain sudo
       # rm -rf rather than a third-party action to preserve this workflow's
       # SHA-pinned-`uses` / least-privilege posture (see the pin-update header).
-      # Scoped to `health` only — the build-no-v8 job has no V8 to compile and
+      # Scoped to `health-rust` only — the build-no-v8 job has no V8 to compile and
       # stays light. Pure infra hardening: no build/test/lint behavior changes.
       - name: Free disk space for V8 build (issue #687)
         run: |
@@ -267,23 +386,6 @@ jobs:
 
       - uses: ./.github/actions/setup-node-pnpm
 
-      # Offline shell unit tests (issue #791). tests/unit/install-prerelease.sh
-      # pins install.sh's prerelease tag resolution (jq path + awk fallback +
-      # brace-injection fail-loud, added by #788) but was never executed by any
-      # workflow. Runs here, after setup-node, because
-      # tests/unit/publish-npm-packages.sh and tests/unit/check-sse-endpoint.sh
-      # invoke `node` and must use the pinned node-version above, not whatever
-      # node the runner image happens to preinstall (#2929). No `command -v
-      # node` guard: if node is missing, the step must fail loudly rather than
-      # silently skip. The glob auto-wires future tests/unit/*.sh files —
-      # #791's root cause was a test that existed but was never wired.
-      - name: Run offline shell unit tests
-        run: |
-          for t in tests/unit/*.sh; do
-            echo "+ sh $t"
-            sh "$t"
-          done
-
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
         with:
           toolchain: stable
@@ -299,25 +401,6 @@ jobs:
         uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
         with:
           tool: nextest@0.9.140
-
-      # cargo-machete (issue #2752) — a fast workspace dependency audit. Keep
-      # the exact crates.io release pinned through the same checksum-verified
-      # prebuilt-tool action as cargo-nextest; the metadata mode honors the
-      # build.rs false-positive allowlist in crates/zfb/Cargo.toml.
-      - name: Install cargo-machete (pinned)
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
-        with:
-          tool: cargo-machete@0.9.2
-
-      - name: Dead-dependency check (cargo-machete)
-        run: cargo machete --with-metadata
-
-      # Fmt gate (issue #988): near-free fail-fast check before the expensive
-      # rust-cache restore + V8 build. Note: cargo fmt --check on the stable
-      # toolchain can change behaviour on a future toolchain bump — accepted
-      # cost; same posture as `clippy -D warnings` (a future stable rustfmt
-      # can change defaults and turn CI red with zero code changes).
-      - run: cargo fmt --all --check
 
       # Rust cache identity (#4924). rust-cache v2.9.3 keys only on the OS name
       # and arch, the rustc versions and CARGO*/RUST* env (restore key), plus
@@ -397,61 +480,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # TypeScript typecheck gate (issue #1332): b4push has run this since its
-      # inception, but CI never did — the `pnpm test:workspace` lane below only runs vitest,
-      # which transpiles (via esbuild/swc) without type-checking, so a type
-      # error could merge green. `--if-present` mirrors b4push's invocation:
-      # packages without a `typecheck` script are skipped rather than failing.
-      # @takazudo/zfb-md-wasm is excluded: its src/index.ts type-imports the
-      # wasm-bindgen-generated ./wasm/zfb_md_wasm.js glue, which does not
-      # exist until the crate has been compiled for wasm32-unknown-unknown —
-      # this job never installs that target. The wasm-md job below builds
-      # the package (which runs `tsc` as its own final step, catching the
-      # same type errors) so coverage isn't lost, just relocated.
-      - run: pnpm typecheck:workspace
-
-      # Run JS/TS suites across the SDK, runtime, and slugify helper. The
-      # helper's parity tests consume the shared Rust fixture, while the SDK
-      # tests prove its root and subpath compatibility exports.
-      # @takazudo/zfb-md-wasm is excluded for the same reason as the
-      # typecheck step above — its tests import the built `dist/index.js`,
-      # which needs the wasm32 toolchain this job doesn't have. Covered by
-      # the wasm-md job below instead.
-      # The canonical `pnpm test:workspace` script passes --include-workspace-root;
-      # a plain recursive invocation skips the root, so the scripts/** vitest
-      # suite (vitest.config.mjs, scoped to scripts/**/__tests__) would silently
-      # never run here.
-      # Capture successful setup before contract tests: their verdict must not
-      # prevent the existing native build from collecting size evidence.
+      # Setup and package installation succeeded. The Rust lane below gates on
+      # this, not on the implicit success(), so its steps keep their own
+      # prerequisites.
       - name: Record successful native build prerequisites
         id: native_prerequisites
         run: echo "Native setup and package installation succeeded"
-
-      - run: pnpm test:workspace
-        id: workspace_tests
-
-      # The fast checks and the Rust lane below gate on their own prerequisites,
-      # not on the implicit success(), so a red workspace test does not hide
-      # their results. Each
-      # step's own failure still fails the job; nothing here turns a failure green.
-      - run: pnpm format:check
-        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
-
-      - name: Wind policy, inventory, accounting and mutation contracts
-        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
-        run: |
-          node scripts/wind-compatibility/inventory-cli.mjs validate
-          node --test tests/wind-compatibility/*.test.mjs tests/wind-compatibility/reference/*.test.mjs tests/wind-compatibility/empty-token/*.test.mjs tests/wind-compatibility/corpus/*.test.mjs
-
-      # SSE endpoint literal guard (issue #2644): reqwest's `.timeout()` bounds
-      # the whole streaming response while the server keep-alive is 15s, so a
-      # hand-written `/__zfb/reload` subscriber can time out. Keep the literal
-      # confined to its route/helper source homes and the one bounded Embed
-      # probe; tests must use zfb_test_utils::open_sse(). This is an offline
-      # source scan and mirrors scripts/run-b4push.sh's cheap guard step.
-      - name: Check SSE endpoint literal ownership
-        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
-        run: node scripts/check-sse-endpoint.mjs
 
       # Compiles every target (incl. benches/examples). Since #4635 the zfb
       # build stages no external bundler: native Rolldown is linked into zfb.
@@ -762,7 +796,7 @@ jobs:
           # at the 1-day floor like release.yml's transfer artifacts.
           retention-days: 1
 
-      # This is part of the existing required health job. It shares the
+      # This is part of health-rust, which the required `health` gate needs. It shares the
       # already-built native Cargo target and cannot be silently skipped by a
       # path-filtered optional workflow or by a failed upstream job.
       - name: Route required Wind compatibility evidence
@@ -868,11 +902,65 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # The required check `health` (scripts/apply-main-ruleset.sh,
+  # scripts/release/verify-source-ci.mjs): it keeps the job id and the name
+  # `health`, and passes only when every child below succeeded, or, on a
+  # docs-only PR, when every child was skipped by design. A failed detector,
+  # or a child that failed, was cancelled or skipped otherwise, fails it, as
+  # in docs-checks.yml's Docs gate. Every child of health is listed in
+  # `needs` and in HEALTH_CHILDREN; scripts/__tests__/health-gate.test.mjs
+  # keeps the two equal.
+  health:
+    name: health
+    needs: [changed-files, health-scripts, health-rust]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report gate verdict
+        env:
+          DETECTOR_RESULT: ${{ needs.changed-files.result }}
+          DOCS_ONLY: ${{ needs.changed-files.outputs.docs_only }}
+          HEALTH_CHILDREN: health-scripts health-rust
+          RESULT_HEALTH_SCRIPTS: ${{ needs.health-scripts.result }}
+          RESULT_HEALTH_RUST: ${{ needs.health-rust.result }}
+        run: |
+          set -euo pipefail
+          echo "changed-files: result=${DETECTOR_RESULT} docs_only=${DOCS_ONLY:-<unset>}"
+          if [ "${DETECTOR_RESULT}" != "success" ]; then
+            echo "::error::health: the changed-files detector ended '${DETECTOR_RESULT}', so the docs-only scope cannot be proven."
+            exit 1
+          fi
+          status=0
+          for child in ${HEALTH_CHILDREN}; do
+            var="RESULT_$(printf '%s' "${child}" | tr 'a-z-' 'A-Z_')"
+            result="${!var:-<unset>}"
+            case "${result}" in
+              success)
+                echo "health: ${child} passed."
+                ;;
+              skipped)
+                # Fail closed unless the detector said exactly "true".
+                if [ "${DOCS_ONLY}" = "true" ]; then
+                  echo "health: ${child} skipped on a docs-only change."
+                else
+                  echo "::error::health: ${child} was skipped, but docs_only='${DOCS_ONLY:-<unset>}'."
+                  status=1
+                fi
+                ;;
+              *)
+                echo "::error::health: ${child} ended '${result}'."
+                status=1
+                ;;
+            esac
+          done
+          exit "${status}"
+
   # V8-off feature matrix (issue #371, sub-task 4.1a).
   #
   # Without this job the `direct-v8` runtime feature gate can rot
   # silently — a missing gate on a
-  # new V8 reference would still pass the V8-on health job above,
+  # new V8 reference would still pass the V8-on health-rust job above,
   # leaving the V8-off path broken until a downstream consumer notices.
   #
   # We build the `zfb` binary with --no-default-features here as the
@@ -930,7 +1018,7 @@ jobs:
       # `--lib` here (unit tests only, including the render_pipeline/config
       # coverage that exercises the no-v8 fallback paths); the workspace's
       # full integration coverage for those subcommands still runs under V8
-      # in the `health` job above.
+      # in the `health-rust` job above.
       # `--features syntect-onig`: since zfb#1576 the syntect regex backend
       # is independently selectable on zfb-render (its zfb-content edge is
       # default-features = false so wasm consumers can pick syntect-fancy),
@@ -1156,8 +1244,9 @@ jobs:
     # direct need so this job uses the same job-level path gate; when the
     # matrix is skipped, its normal needs semantics skip this job before any
     # artifact download, rather than waiting for or failing on a missing
-    # zfb-md-wasm tarball.
-    needs: [health, wasm-md, changed-files]
+    # zfb-md-wasm tarball. It waits for health-rust, the job that uploads the
+    # zfb binary, not for the whole health gate (#5258 K12).
+    needs: [health-rust, wasm-md, changed-files]
     if: ${{ needs.changed-files.outputs.wasm_md == 'true' && needs.changed-files.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20

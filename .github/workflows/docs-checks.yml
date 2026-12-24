@@ -350,7 +350,7 @@ jobs:
   # health.yml's JS/format subset for a docs-only PR (#4372). health.yml
   # skips its jobs on such a PR, but scripts and docs tests read the Markdown
   # it may touch, so the same commands still run here and `docs-gate` fails
-  # unless they pass. Keep these steps in step with health.yml's `health` job.
+  # unless they pass. Keep these steps in step with health.yml's `health-scripts` job.
   docs-only-checks:
     name: Docs-only checks (health JS subset)
     needs: changed-files

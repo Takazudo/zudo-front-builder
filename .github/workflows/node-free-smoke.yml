@@ -322,7 +322,7 @@ jobs:
       # two plus this workflow's two matrix legs — it missed exam.yml, which
       # also calls Swatinem/rust-cache (`grep -rn "Swatinem/rust-cache"
       # .github/workflows/` — 5 call sites today). The real, current count of
-      # distinct cache families is FIVE: health.yml's `health` job
+      # distinct cache families is FIVE: health.yml's `health-rust` job
       # (V8-enabled) and exam.yml's `quarantine-heavy` job now deliberately
       # SHARE one family via a common `shared-key` (both run the identical
       # `cargo build --workspace --all-targets`, so the target/ tree really is

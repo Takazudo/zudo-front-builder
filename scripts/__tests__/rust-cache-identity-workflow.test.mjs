@@ -17,7 +17,7 @@ const OLD_PIN = "e18b497796c12c097a38f9edb9d0641fb99eee32";
 const IDENTITY = "Compute Rust cache identity";
 const REPAIR = "Re-run the v8 build script when its archive is absent";
 const FAMILIES = [
-  [".github/workflows/health.yml", "health"],
+  [".github/workflows/health.yml", "health-rust"],
   [".github/workflows/exam.yml", "quarantine-heavy"],
 ];
 

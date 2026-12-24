@@ -88,7 +88,7 @@ describe("pin-health-binary", () => {
 
 describe("health.yml wiring (#4930)", () => {
   const jobs = parse(readFileSync(join(root, ".github/workflows/health.yml"), "utf8")).jobs;
-  const steps = jobs.health.steps;
+  const steps = jobs["health-rust"].steps;
   const at = (predicate) => steps.findIndex(predicate);
   const named = (fragment) => steps.find((step) => String(step.name ?? "").includes(fragment));
   const pinIndex = at((step) => step.id === "pin_binary");
