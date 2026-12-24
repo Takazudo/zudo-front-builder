@@ -104,9 +104,10 @@ struct BlockingRenderHook {
 
 #[async_trait]
 impl RenderOnRequestHook for BlockingRenderHook {
-    async fn render_if_stale(&self, _url_path: &str) {
+    async fn render_if_stale(&self, _url_path: &str) -> Option<zfb_server::RenderFailure> {
         self.entered.notify_one();
         self.release.notified().await;
+        None
     }
 }
 

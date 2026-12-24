@@ -1404,6 +1404,9 @@ async fn serve_page(
                 let result = std::panic::AssertUnwindSafe(hook.render_if_stale(&url_path))
                     .catch_unwind()
                     .await;
+                if let Ok(Some(failure)) = &result {
+                    return dev_render_error_response(state, &failure.message, lr_prefix);
+                }
                 if let Err(e) = result {
                     let msg = if let Some(s) = e.downcast_ref::<&str>() {
                         (*s).to_string()
@@ -1423,6 +1426,33 @@ async fn serve_page(
     }
 
     serve_from_waterfall(state, trimmed, lr_prefix, WaterfallEntry::Request).await
+}
+
+/// HTTP 500 for a page whose render failed, with the escaped error and the
+/// live-reload script, so the tab reloads once a rebuild fixes it.
+fn dev_render_error_page(message: &str) -> String {
+    format!(
+        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+         <title>zfb dev — render error</title></head><body>\
+         <h1>500 — this page failed to render</h1>\
+         <pre>{}</pre><p>Fix the error and save; this page reloads.</p></body></html>",
+        escape_html(message)
+    )
+}
+
+fn dev_render_error_response(state: &AppState, message: &str, lr_prefix: &str) -> Response {
+    page_response_bytes(
+        StatusCode::INTERNAL_SERVER_ERROR,
+        dev_render_error_page(message).into_bytes(),
+        "text/html; charset=utf-8",
+        true,
+        lr_prefix,
+        state.trailing_slash,
+        state.mode,
+        true,
+        state.islands_bundle_url.as_ref(),
+        current_css_bundle_url(&state.css_bundle_url).as_deref(),
+    )
 }
 
 /// Page-cache / on-disk waterfall: `PageCache` → `html_root` →
@@ -5667,8 +5697,12 @@ mod tests {
         struct CountingHook(Arc<Counters>);
         #[async_trait::async_trait]
         impl RenderOnRequestHook for CountingHook {
-            async fn render_if_stale(&self, _url_path: &str) {
+            async fn render_if_stale(
+                &self,
+                _url_path: &str,
+            ) -> Option<crate::render_hook::RenderFailure> {
                 self.0.hook.fetch_add(1, Ordering::SeqCst);
+                None
             }
         }
 
