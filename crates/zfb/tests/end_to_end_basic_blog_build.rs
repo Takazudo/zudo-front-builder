@@ -961,8 +961,10 @@ fn files_under(dir: &Path) -> Vec<PathBuf> {
     files
 }
 
-/// Product guarantee: a site whose pages use no islands ships no JavaScript,
-/// neither as an emitted file nor as a `<script>` tag. This used to be
+/// Product guarantee: a site whose pages use no islands at all ships no
+/// JavaScript: no emitted `.js`/`.mjs`/`.cjs`/`.wasm` file, no `<script>` tag
+/// and no `modulepreload` link. This is about a whole site without islands,
+/// not about one page of a site that has some. This used to be
 /// asserted only by the retired island-size lane (`no-island` fixture). It is
 /// checked with the embedded packages and with `@takazudo/zfb` installed,
 /// and the page imports `Island` without using it, as that fixture did.
@@ -1008,9 +1010,7 @@ export default function Home() {
             String::from_utf8_lossy(&output.stdout),
             String::from_utf8_lossy(&output.stderr)
         );
-        if !output.status.success() && is_known_skip(&combined) {
-            return;
-        }
+        // No known-skip escape: health runs this with V8, so any failure is red.
         assert!(output.status.success(), "{case}: build failed:\n{combined}");
 
         let dist = root.join("dist");
@@ -1023,21 +1023,26 @@ export default function Home() {
             .filter(|path| {
                 matches!(
                     path.extension().and_then(|ext| ext.to_str()),
-                    Some("js" | "mjs" | "cjs")
+                    Some("js" | "mjs" | "cjs" | "wasm")
                 )
             })
             .collect();
-        assert!(scripts.is_empty(), "{case}: emitted JavaScript {scripts:?}");
+        assert!(
+            scripts.is_empty(),
+            "{case}: emitted JavaScript or Wasm {scripts:?}"
+        );
         for path in files
             .iter()
             .filter(|path| path.extension().and_then(|ext| ext.to_str()) == Some("html"))
         {
-            let page = fs::read_to_string(path).unwrap();
-            assert!(
-                !page.to_ascii_lowercase().contains("<script"),
-                "{case}: {} has a script tag:\n{page}",
-                path.display()
-            );
+            let page = fs::read_to_string(path).unwrap().to_ascii_lowercase();
+            for needle in ["<script", "modulepreload"] {
+                assert!(
+                    !page.contains(needle),
+                    "{case}: {} contains {needle}:\n{page}",
+                    path.display()
+                );
+            }
         }
     }
 }
