@@ -1222,7 +1222,7 @@ struct BuildArgsResolved<'a, R: BuildRunner, A: AdapterRunner> {
     config: &'a Config,
     routes: &'a [zfb_router::Route],
     runner: &'a R,
-    /// Indirection over `pnpm exec <adapter-bin>` so unit tests can
+    /// Indirection over starting the adapter bin with `node` so unit tests can
     /// assert dispatch shape without spawning a real subprocess.
     adapter_runner: &'a A,
     /// Plugin-registered import aliases to thread into the main bundler's
