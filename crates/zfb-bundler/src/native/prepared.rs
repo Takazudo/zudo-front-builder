@@ -13,16 +13,22 @@ use std::{
 
 /// Owned boundary: the planned job's policies, not a public backend API.
 pub(super) struct Request {
-    /// The caller's spelling of the working directory. Every user-visible path
-    /// (output files, metafile keys) keeps it.
+    /// The caller's spelling of the working directory, except that on Windows
+    /// a verbatim (`\\?\`) prefix becomes its ordinary form, the spelling of
+    /// Rolldown's module ids, which graph keys are made relative to.
     pub(super) cwd: PathBuf,
     /// The engine's working directory, `BundlerOptions.cwd`: physical outside
     /// Windows, because Rolldown's module ids are, and it spells ids relative
     /// to its cwd inside the hashed chunk bytes (`//#region <id>`, #4479).
     pub(super) physical_cwd: PathBuf,
-    /// The output directory in the caller's spelling.
+    /// The output directory in [`Self::cwd`]'s spelling, for graph keys.
     pub(super) outdir: Option<PathBuf>,
+    /// The output directory in the caller's own spelling, verbatim prefix
+    /// included: the keys of `Generated::files`, so `Generated::file` and the
+    /// compiler worker's destination check see the paths the caller asked for.
+    pub(super) files_dir: Option<PathBuf>,
     pub(super) options: BundlerOptions,
+    /// The graph file in the caller's own spelling.
     pub(super) metafile: Option<PathBuf>,
     pub(super) file_extensions: Vec<String>,
     pub(super) external_packages: bool,
@@ -39,6 +45,7 @@ impl Request {
         } else {
             request.cwd.clone()
         };
+        let caller_cwd = cwd.clone();
         let cwd = if windows {
             let cwd = cwd.into_os_string().into_string().map_err(|cwd| {
                 anyhow!(
@@ -73,6 +80,7 @@ impl Request {
             engine_spelling(joined.to_string_lossy().into_owned())
         };
         let outdir;
+        let files_dir;
         let mut options = BundlerOptions {
             cwd: Some(physical_cwd.clone()),
             code_splitting: Some(rolldown_common::CodeSplittingMode::Bool(false)),
@@ -120,6 +128,7 @@ impl Request {
                 outdir = PathBuf::from(logical_join(file)?)
                     .parent()
                     .map(Path::to_path_buf);
+                files_dir = caller_cwd.join(file).parent().map(Path::to_path_buf);
                 if let Some(value) = asset_names {
                     options.asset_filenames = Some(format!("{value}[extname]").into());
                 }
@@ -132,6 +141,7 @@ impl Request {
             } => {
                 options.dir = Some(engine_join(dir)?);
                 outdir = Some(PathBuf::from(logical_join(dir)?));
+                files_dir = Some(caller_cwd.join(dir));
                 if let Some(value) = entry_names {
                     options.entry_filenames = Some(format!("{value}.js").into());
                 }
@@ -146,7 +156,7 @@ impl Request {
         if request.splitting && matches!(request.output, OutputLayout::File { .. }) {
             bail!("bundler code splitting requires a directory output");
         }
-        let metafile = request.graph.as_ref().map(|path| cwd.join(path));
+        let metafile = request.graph.as_ref().map(|path| caller_cwd.join(path));
         let tsconfig = match &request.tsconfig {
             Some(value) => {
                 let path = PathBuf::from(engine_join(value)?);
@@ -292,6 +302,7 @@ impl Request {
             cwd,
             physical_cwd,
             outdir,
+            files_dir,
             options,
             metafile,
             file_extensions,
@@ -519,6 +530,42 @@ mod tests {
         assert_eq!(
             options.resolve.as_ref().unwrap().alias.as_ref().unwrap()[0].1,
             vec![Some(r"C:\shadow\alias.mjs".to_string())]
+        );
+    }
+
+    #[test]
+    fn windows_host_keys_generated_files_in_the_callers_verbatim_spelling() {
+        let verbatim = Path::new(r"\\?\C:\shadow");
+        let mut caller = prepared(r"\\?\C:\shadow");
+        caller.graph = Some("meta.json".into());
+        let request = Request::plan_for_host(&caller, true).unwrap();
+        // Rolldown and the graph keys get the ordinary spelling ...
+        assert_eq!(request.cwd, PathBuf::from(r"C:\shadow"));
+        assert_eq!(
+            request.outdir,
+            Path::new(r"C:\shadow")
+                .join("out/route.js")
+                .parent()
+                .map(Path::to_path_buf)
+        );
+        // ... and the files the caller gets back keep the caller's own, so
+        // `Generated::file(&cwd.join(..))` finds them (#5264).
+        assert_eq!(
+            request.files_dir,
+            verbatim
+                .join("out/route.js")
+                .parent()
+                .map(Path::to_path_buf)
+        );
+        assert_eq!(request.metafile, Some(verbatim.join("meta.json")));
+
+        let mut dir = prepared(r"\\?\C:\shadow");
+        dir.output = OutputLayout::dir("out/client");
+        let request = Request::plan_for_host(&dir, true).unwrap();
+        assert_eq!(request.files_dir, Some(verbatim.join("out/client")));
+        assert_eq!(
+            request.outdir,
+            Some(Path::new(r"C:\shadow").join("out/client"))
         );
     }
 
