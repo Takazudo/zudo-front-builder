@@ -57,5 +57,7 @@
   "clone": [true, true, [1, 2], true, 0],
   "cycle": true,
   "regexp": "/a+/gi",
-  "fnThrows": "DataCloneError"
+  "fnThrows": "DataCloneError",
+  "typedArray": [true, [2, 3], 2, 6, true],
+  "error": [true, "RangeError", "bad", "why", true]
 }

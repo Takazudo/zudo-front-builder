@@ -142,5 +142,23 @@
       return e.name;
     }
   })();
+  const view = new Uint16Array([1, 2, 3]).subarray(1);
+  const viewClone = structuredClone(view);
+  out.typedArray = [
+    viewClone instanceof Uint16Array,
+    Array.from(viewClone),
+    viewClone.byteOffset,
+    viewClone.buffer.byteLength,
+    viewClone.buffer !== view.buffer,
+  ];
+  const error = new RangeError("bad", { cause: "why" });
+  const errorClone = structuredClone(error);
+  out.error = [
+    errorClone instanceof RangeError,
+    errorClone.name,
+    errorClone.message,
+    errorClone.cause,
+    errorClone !== error,
+  ];
   return out;
 })();
