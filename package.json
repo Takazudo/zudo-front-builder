@@ -62,7 +62,7 @@
     "preact": "10.29.1",
     "rolldown": "1.2.13",
     "sigstore": "5.0.3",
-    "wrangler": "4.85.0",
+    "wrangler": "4.177.0",
     "ws": "^8.23.4",
     "vite-plus": "catalog:",
     "yaml": "2.9.0"

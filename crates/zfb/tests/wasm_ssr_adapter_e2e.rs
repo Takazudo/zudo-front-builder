@@ -493,7 +493,7 @@ fn subpath_build_keeps_public_assetsignore_at_root_with_generated_exclusions_las
 /// ignored by default because it is a platform/tooling env-gate, but when the
 /// tool is present it must prove the final Wasm import is a compiled module.
 #[test]
-#[ignore = "env-gate: wrangler — workspace-pinned 4.85.0; run cargo test -p zfb --test wasm_ssr_adapter_e2e -- --ignored"]
+#[ignore = "env-gate: wrangler — workspace-pinned 4.177.0; run cargo test -p zfb --test wasm_ssr_adapter_e2e -- --ignored"]
 fn wrangler_dry_run_attaches_runtime_wasm_as_compiled_module() {
     let Some(wrangler) = locate_pinned_wrangler() else {
         eprintln!(

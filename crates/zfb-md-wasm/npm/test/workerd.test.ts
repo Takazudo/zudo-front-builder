@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { Miniflare } from "miniflare";
+import { Miniflare, convertV4MiniflareOptions } from "miniflare";
 import { afterAll, describe, expect, it } from "vite-plus/test";
 
 import { assertPackedArchive } from "../scripts/assert-packed.mjs";
@@ -136,13 +136,20 @@ export default { async fetch() {
     expect(wasmFiles).toHaveLength(2);
     for (const wasm of wasmFiles) expect(text).toContain(`./${wasm}`);
 
-    miniflare = new Miniflare({
-      modules: true,
-      scriptPath: bundlePath,
-      modulesRoot: outDir,
-      modulesRules: [{ type: "CompiledWasm", include: ["**/*.wasm"] }],
-      compatibilityDate: "2026-05-01",
-    });
+    // Miniflare 5 cannot convert v4 `modulesRules`, so list the modules explicitly.
+    miniflare = new Miniflare(
+      convertV4MiniflareOptions({
+        modules: [
+          { type: "ESModule", path: bundlePath },
+          ...readdirSync(outDir)
+            .filter((name) => name !== "worker.js" && /\.m?js$/.test(name))
+            .map((name) => ({ type: "ESModule" as const, path: join(outDir, name) })),
+          ...wasmFiles.map((wasm) => ({ type: "CompiledWasm" as const, path: join(outDir, wasm) })),
+        ],
+        modulesRoot: outDir,
+        compatibilityDate: "2026-05-01",
+      }),
+    );
     async function request(path: string) {
       const response = await miniflare!.dispatchFetch(`http://localhost${path}`);
       const data = await response.json();
