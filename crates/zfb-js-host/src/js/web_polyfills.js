@@ -444,15 +444,19 @@
 
   // ---- TextEncoder / TextDecoder --------------------------------
   //
-  // Pure-JS UTF-8 encode/decode. Suffices for the SSG path's HTML
-  // serialisation; we do not implement decoding of non-UTF-8
-  // labels (the embedded renderer does not ask for that).
+  // UTF-8 encode/decode. Encoding goes through the host's native encoder
+  // when it is installed; the JS loop is the fallback. Both write U+FFFD for
+  // an unpaired surrogate, as the Encoding Standard requires. We do not
+  // implement decoding of non-UTF-8 labels (the embedded renderer does not
+  // ask for that).
   class TextEncoder {
     constructor() {
       this.encoding = "utf-8";
     }
     encode(input) {
       const str = input == null ? "" : String(input);
+      const host = globalThis.__zfbHost;
+      if (host && typeof host.encodeUtf8 === "function") return host.encodeUtf8(str);
       const out = [];
       for (let i = 0; i < str.length; i++) {
         let c = str.charCodeAt(i);
@@ -463,6 +467,7 @@
             i++;
           }
         }
+        if (c >= 0xd800 && c <= 0xdfff) c = 0xfffd;
         if (c < 0x80) {
           out.push(c);
         } else if (c < 0x800) {

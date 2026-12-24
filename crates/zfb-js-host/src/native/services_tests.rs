@@ -351,3 +351,38 @@ async fn timeout_and_settled_response_win_over_late_cancel() {
     assert_eq!(host.pending_fetches(), 0);
     assert_eq!(server.request_count(), 3);
 }
+
+/// `TextEncoder` matches Node's encoder (the Encoding Standard) for ASCII,
+/// 2-, 3- and 4-byte text and unpaired surrogates, through the native
+/// encoder and through the JS fallback alike (#5212).
+#[tokio::test(flavor = "current_thread")]
+async fn text_encoder_matches_the_encoding_standard_natively_and_in_the_fallback() {
+    let mut host = NativeHost::new_services().unwrap();
+    let source = r#"(()=>{
+        const cases = ["abc", "\u00e9", "\u20ac", "\ud83d\ude00", "\ud83d", "\ude00",
+            "a\ud83db", "\ude00\ud83d", "\ud83d\ude00".slice(0, 1) + "x", ""];
+        const encode = () => cases.map((s) => Array.from(new TextEncoder().encode(s)));
+        const native = encode();
+        const saved = __zfbHost.encodeUtf8;
+        __zfbHost.encodeUtf8 = undefined;
+        const fallback = encode();
+        __zfbHost.encodeUtf8 = saved;
+        return { native, fallback, isView: new TextEncoder().encode("x") instanceof Uint8Array };
+    })()"#;
+    let expected = serde_json::json!([
+        [97, 98, 99],
+        [195, 169],
+        [226, 130, 172],
+        [240, 159, 152, 128],
+        [239, 191, 189],
+        [239, 191, 189],
+        [97, 239, 191, 189, 98],
+        [239, 191, 189, 239, 191, 189],
+        [239, 191, 189, 120],
+        []
+    ]);
+    assert_eq!(
+        run(&mut host, source).await,
+        serde_json::json!({ "native": expected, "fallback": expected, "isView": true })
+    );
+}
