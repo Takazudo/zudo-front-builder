@@ -53,10 +53,10 @@ const RUN_PARALLEL_PATH = join(
   "bin",
   "run-parallel.mjs",
 );
-// Budget calibrated 2026-09-07 (#2887, R-C) against measured pre-UP (spawn -> UP), case=up+boom:
+// Budget calibrated 2026-09-07 (#2887) against measured pre-UP (spawn -> UP), case=up+boom:
 // ubuntu health.yml n=2 max=1757ms; macOS arm64 6-core/8GB real-condition replay n=20 max=2425ms.
-// R-B line = 0.75 x budget = 7500ms; observed max = 24% of budget. Change only by measurement.
-// 2026-09 concurrent-workspace re-measure (#3067): K=1..4, 42 batches, 81 up+boom records (79 observed UP, 2 censored), max pre-UP=7553ms at K=4 (75.53% of old 10s; 47.21% of 16s); current R-B=12000ms.
+// Observed max = 24% of the then 10s budget (warning line at 75% = 7500ms). Change only by measurement.
+// 2026-09 concurrent-workspace re-measure (#3067): K=1..4, 42 batches, 81 up+boom records (79 observed UP, 2 censored), max pre-UP=7553ms at K=4 (75.53% of old 10s; 47.21% of 16s); 75% of the current budget is 12000ms.
 const PROCESS_TIMEOUT_MS = 16_000;
 const POLL_INTERVAL_MS = 20;
 

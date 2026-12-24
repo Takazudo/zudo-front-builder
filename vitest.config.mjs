@@ -97,9 +97,9 @@ export default defineConfig({
           // case measured over 10 runs (one `yes` burner per core on a 10-core Mac)
           // -- #3058, findings on #3061 -- remains below this outer guard. The
           // loaded median is 3-10 s and the quiet-host max is 1.1 s, so this is a
-          // hang guardrail, not a budget. Harvest keeps its tighter 20 s
-          // describe-level timeout; docs-dev-supervisor's describe-level timeout
-          // matches this outer guard so its inner waits still name their phase.
+          // hang guardrail, not a budget. docs-dev-supervisor's describe-level
+          // timeout matches this outer guard so its inner waits still name their
+          // phase.
           testTimeout: 90_000,
         },
       },
