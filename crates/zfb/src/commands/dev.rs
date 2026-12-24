@@ -721,31 +721,6 @@ pub(crate) enum RewriteTargetMark {
     Unresolved,
 }
 
-/// Route one tick's reload events, deciding whether the cold-bootstrap
-/// recovery pre-warm has to run first (issue #2004, Dev Self Heal epic
-/// #1999).
-///
-/// This is a named function rather than a `match` inlined in
-/// `on_outcome` so the ordering it encodes is reachable from a test.
-/// The epic review found the recovery arm sending the tick's events
-/// BEFORE the pre-warm ran — the tab reloaded onto the dev 404 and the
-/// pass's marks then landed in an already-drained tick-stale buffer, so
-/// no second reload was guaranteed. `run_and_broadcast` is what fixes
-/// that, but a test driving `run_and_broadcast` directly cannot tell
-/// whether this call site still USES it: restoring the old ordering
-/// here left every such test green. Keeping the decision in one
-/// addressable place closes that gap.
-///
-/// Two things this must not do, both load-bearing:
-/// - **Never send `events` itself on the recovery path.** They are
-///   handed to the pass so they leave together with its own marks.
-/// - **Never render inline.** The pass blocks on V8 and `on_outcome`
-///   runs on the async worker that awaited the tick's `spawn_blocking`,
-///   not on the blocking pool — rendering here would stall a runtime
-///   worker serving HTTP and SSE. Hence the pass's own `spawn_blocking`.
-///
-/// The healthy path (no latch) is the untouched inline send.
-///
 /// Test-only broadcast record (`ZFB_DEV_TEST_TICK_LOG`): one stderr line per
 /// batch of reload events handed to the SSE broadcast, so a process test can
 /// attribute SSE traffic to the orchestrator tick that sent it instead of
@@ -778,6 +753,31 @@ fn wait_for_test_release_file(var: &str, phase: &str) {
     }
 }
 
+/// Route one tick's reload events, deciding whether the cold-bootstrap
+/// recovery pre-warm has to run first (issue #2004, Dev Self Heal epic
+/// #1999).
+///
+/// This is a named function rather than a `match` inlined in
+/// `on_outcome` so the ordering it encodes is reachable from a test.
+/// The epic review found the recovery arm sending the tick's events
+/// BEFORE the pre-warm ran — the tab reloaded onto the dev 404 and the
+/// pass's marks then landed in an already-drained tick-stale buffer, so
+/// no second reload was guaranteed. `run_and_broadcast` is what fixes
+/// that, but a test driving `run_and_broadcast` directly cannot tell
+/// whether this call site still USES it: restoring the old ordering
+/// here left every such test green. Keeping the decision in one
+/// addressable place closes that gap.
+///
+/// Two things this must not do, both load-bearing:
+/// - **Never send `events` itself on the recovery path.** They are
+///   handed to the pass so they leave together with its own marks.
+/// - **Never render inline.** The pass blocks on V8 and `on_outcome`
+///   runs on the async worker that awaited the tick's `spawn_blocking`,
+///   not on the blocking pool — rendering here would stall a runtime
+///   worker serving HTTP and SSE. Hence the pass's own `spawn_blocking`.
+///
+/// The healthy path (no latch) is the untouched inline send.
+///
 /// Returns the spawned task on the recovery path so a test can await
 /// it; production ignores it (the pass is fire-and-forget by design).
 #[cfg(feature = "direct-v8")]

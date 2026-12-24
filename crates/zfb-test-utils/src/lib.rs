@@ -14,8 +14,8 @@ mod watcher_handshake;
 pub use cross_binary_lock::CrossBinaryE2eLock;
 pub use dev_tick_log::{
     broadcasts_between, collect_sse_events_until, fence_dev_ticks, observe_fenced_edit,
-    parse_dev_ticks, wait_for_dev_idle, wait_for_dev_tick, DevTick, FencedEdit, ReleaseBarrier,
-    TICK_LOG_ENV,
+    parse_dev_ticks, wait_for_dev_idle, wait_for_dev_tick, wait_for_dev_tick_then_idle, DevTick,
+    FencedEdit, ReleaseBarrier, TICK_LOG_ENV,
 };
 pub use html_normalize::normalize_html;
 pub use module_entry_probe::{module_entry_urls, probe_module_entries, ModuleEntryProbe};

@@ -166,7 +166,9 @@ pub async fn wait_for_dev_tick(
 /// Waits until the orchestrator's most recent tick-log marker in the log at
 /// `log_path` is `[zfb-test] idle`: no tick is running and its change
 /// channel was empty when it last went to wait. Changes still inside the
-/// watcher's debounce window are not visible to this check.
+/// watcher's debounce window are not visible to this check, so do not call
+/// it right after your own write: wait for that write's tick first with
+/// [`wait_for_dev_tick`], or use [`wait_for_dev_tick_then_idle`].
 pub async fn wait_for_dev_idle(log_path: &Path, deadline: Duration) -> Result<(), String> {
     let started = Instant::now();
     loop {
@@ -188,6 +190,21 @@ pub async fn wait_for_dev_idle(log_path: &Path, deadline: Duration) -> Result<()
         }
         tokio::time::sleep(POLL).await;
     }
+}
+
+/// Waits until a finished tick that mentions `file_name` starts after byte
+/// `from` of the log at `log_path`, then until the orchestrator is idle.
+/// Take `from` before writing the file, so the write is observed before
+/// the idle check can pass. Both waits share `deadline`.
+pub async fn wait_for_dev_tick_then_idle(
+    log_path: &Path,
+    from: usize,
+    file_name: &str,
+    deadline: Duration,
+) -> Result<(), String> {
+    let started = Instant::now();
+    wait_for_dev_tick(log_path, from, file_name, deadline).await?;
+    wait_for_dev_idle(log_path, deadline.saturating_sub(started.elapsed())).await
 }
 
 /// Writes `contents` to `sentinel` and waits for the tick that carries it to
@@ -482,6 +499,29 @@ mod tests {
             .await
             .expect_err("an unfinished tick must not satisfy the wait");
         assert!(error.contains("a.mdx"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn tick_then_idle_ignores_an_idle_marker_from_before_the_write() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let log = dir.path().join("stderr.log");
+        std::fs::write(&log, "[zfb-test] idle\n").expect("write log");
+        let from = read_log(&log).len();
+        let error = wait_for_dev_tick_then_idle(&log, from, "b.md", Duration::from_millis(100))
+            .await
+            .expect_err("an idle marker written before the edit must not count");
+        assert!(error.contains("b.md"), "{error}");
+        let mut text = read_log(&log);
+        text.push_str("[zfb-test] tick start:\t/p/b.md\n[zfb-test] tick end\n");
+        std::fs::write(&log, &text).expect("append tick");
+        wait_for_dev_tick_then_idle(&log, from, "b.md", Duration::from_millis(100))
+            .await
+            .expect_err("a finished tick without a later idle marker must not count");
+        text.push_str("[zfb-test] idle\n");
+        std::fs::write(&log, text).expect("append idle");
+        wait_for_dev_tick_then_idle(&log, from, "b.md", Duration::from_secs(5))
+            .await
+            .expect("tick then idle observed");
     }
 
     #[tokio::test]

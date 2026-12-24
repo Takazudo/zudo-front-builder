@@ -516,10 +516,34 @@ async fn subscribe_sse(base: &str) -> reqwest::Response {
 /// replaced the 1.5 s SSE quiet window this used to wait out; the file polls
 /// after each caller's edit remain the authoritative gates, and failing to
 /// go idle within 20 s is now a failure instead of a silent fall-through.
+/// The idle marker cannot see a change still inside the watcher's debounce
+/// window, so call this only once every file the test wrote has been
+/// observed (a poll on its output, its SSE event or its tick); right after
+/// a write, use [`settle_after_write`] instead.
 async fn settle_until_idle(session: &DevSession) {
-    zfb_test_utils::wait_for_dev_idle(&session.stderr_path, Duration::from_secs(20))
+    zfb_test_utils::wait_for_dev_idle(&session.stderr_path, SETTLE_DEADLINE)
         .await
         .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
+}
+
+/// Settles after the test's own write of `file_name`: waits for a finished
+/// tick naming it after stderr byte `from` (taken before the write), then
+/// for the orchestrator to go idle.
+async fn settle_after_write(session: &DevSession, from: usize, file_name: &str) {
+    zfb_test_utils::wait_for_dev_tick_then_idle(
+        &session.stderr_path,
+        from,
+        file_name,
+        SETTLE_DEADLINE,
+    )
+    .await
+    .unwrap_or_else(|error| panic!("{error}\n{}", session.logs()));
+}
+
+const SETTLE_DEADLINE: Duration = Duration::from_secs(20);
+
+fn stderr_len(path: &Path) -> usize {
+    fs::metadata(path).map_or(0, |meta| meta.len() as usize)
 }
 
 /// Shared by both handshake variants below: parse the ready port from the
@@ -568,10 +592,13 @@ async fn confirm_watcher_live(session: &DevSession, base: &str) {
     let stop = Arc::new(AtomicBool::new(false));
     let writer = {
         let warmup = session.root.join("content/posts/__warmup.md");
+        let stderr = session.stderr_path.clone();
         let stop = Arc::clone(&stop);
         tokio::spawn(async move {
             let mut revision = 0u32;
+            let mut last_write_offset = 0usize;
             while !stop.load(Ordering::SeqCst) {
+                last_write_offset = stderr_len(&stderr);
                 fs::write(
                     &warmup,
                     format!(
@@ -582,19 +609,23 @@ async fn confirm_watcher_live(session: &DevSession, base: &str) {
                 revision += 1;
                 tokio::time::sleep(Duration::from_millis(400)).await;
             }
+            last_write_offset
         })
     };
     let first = next_sse_event_name(sse, SSE_DEADLINE)
         .await
         .expect("read SSE stream during watcher-live handshake");
     stop.store(true, Ordering::SeqCst);
-    let _ = writer.await;
+    let last_write_offset = writer.await.expect("warmup writer task");
     assert!(
         first.is_some(),
         "watcher never became live: no edit-induced SSE event within {}s.\n{}",
         SSE_DEADLINE.as_secs(),
         session.logs(),
     );
+    // The last warmup write may still be inside the watcher's debounce
+    // window: wait for its tick before the caller's first edit (#1301).
+    settle_after_write(session, last_write_offset, "__warmup.md").await;
 }
 
 /// Banner-only sibling of [`confirm_watcher_live`]: proves the watch stream
@@ -616,30 +647,42 @@ async fn confirm_watcher_live(session: &DevSession, base: &str) {
 async fn confirm_watcher_live_via_data_probe(session: &DevSession, base: &str, probe_path: &Path) {
     let sse = subscribe_sse(base).await;
     let stop = Arc::new(AtomicBool::new(false));
+    let probe_name = probe_path
+        .file_name()
+        .and_then(|name| name.to_str())
+        .expect("data probe has a UTF-8 file name")
+        .to_string();
     let writer = {
         let probe_path = probe_path.to_path_buf();
+        let stderr = session.stderr_path.clone();
         let stop = Arc::clone(&stop);
         tokio::spawn(async move {
             let mut revision = 0u32;
+            let mut last_write_offset = 0usize;
             while !stop.load(Ordering::SeqCst) {
+                last_write_offset = stderr_len(&stderr);
                 fs::write(&probe_path, format!("{{\"revision\":{revision}}}\n"))
                     .expect("edit handshake data probe");
                 revision += 1;
                 tokio::time::sleep(Duration::from_millis(400)).await;
             }
+            last_write_offset
         })
     };
     let first = next_sse_event_name(sse, SSE_DEADLINE)
         .await
         .expect("read SSE stream during banner-only watcher-live handshake");
     stop.store(true, Ordering::SeqCst);
-    let _ = writer.await;
+    let last_write_offset = writer.await.expect("data probe writer task");
     assert!(
         first.is_some(),
         "watcher never became live: no edit-induced SSE event within {}s.\n{}",
         SSE_DEADLINE.as_secs(),
         session.logs(),
     );
+    // As in `confirm_watcher_live`: the last probe write may still be inside
+    // the debounce window.
+    settle_after_write(session, last_write_offset, &probe_name).await;
 }
 
 fn build_reqwest_client() -> reqwest::Client {
@@ -2288,7 +2331,7 @@ async fn run_empty_collection_recovery(variant: EmptyCollectionRecovery) {
             "[{variant:?}] the rejected snapshot must be reported as ZB024\n{}",
             session.logs()
         );
-        settle_until_idle(&session).await;
+        settle_after_write(&session, offset, "beta.md").await;
         let response = client.get(&index_url).send().await.expect("GET index");
         let status = response.status().as_u16();
         let text = response.text().await.unwrap_or_default();
@@ -2666,7 +2709,7 @@ async fn cold_lazy_memoized_helper_invalid_frontmatter_keeps_last_good_and_recov
             "the rejected snapshot must be reported as ZB024\n{}",
             session.logs()
         );
-        settle_until_idle(&session).await;
+        settle_after_write(&session, offset, "b.md").await;
         for (url, marker) in [
             (&home_url, "Alpha Memo V1"),
             (&home_url, "Beta Memo V1"),
@@ -2688,8 +2731,9 @@ async fn cold_lazy_memoized_helper_invalid_frontmatter_keeps_last_good_and_recov
             session.logs()
         );
 
+        let offset = read_log(&session.stderr_path).len();
         write_in_place(&b_md, &original_b);
-        settle_until_idle(&session).await;
+        settle_after_write(&session, offset, "b.md").await;
         poll_until_body_matches(&client, &home_url, |body| {
             home_lists(body, &["Alpha Memo V1", "Beta Memo V1"])
         })
@@ -3097,7 +3141,7 @@ async fn cold_lazy_failed_paths_keeps_last_good_route_table() {
             "filename-only rename rejected",
         )
         .await;
-        settle_until_idle(&session).await;
+        settle_after_write(&session, offset, "a-renamed.md").await;
         for (target, marker) in [
             (url("a"), "Alpha Slug"),
             (url("b"), "Beta Slug"),
