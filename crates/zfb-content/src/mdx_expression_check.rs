@@ -40,8 +40,7 @@ fn attributes(attributes: &[AttributeContent], node: &Node) -> Option<InvalidExp
 
 fn locate(value: &str, kind: &MdxExpressionKind, node: &Node) -> Option<InvalidExpression> {
     // The emitter turns these `{\letter…}` leaks into string literals (#1779).
-    if crate::mdx_jsx_emit::expression_fragment_breaks_downstream_parser(&format!("{{{value}}}"))
-    {
+    if crate::mdx_jsx_emit::expression_fragment_breaks_downstream_parser(&format!("{{{value}}}")) {
         return None;
     }
     let MdxSignal::Error(message, offset, ..) = check(value, kind) else {
@@ -58,7 +57,10 @@ fn locate(value: &str, kind: &MdxExpressionKind, node: &Node) -> Option<InvalidE
                     before[nl + 1..].chars().count() + 1,
                 ),
                 // `+ 1` steps over the opening `{`.
-                None => (start.start.line, start.start.column + 1 + before.chars().count()),
+                None => (
+                    start.start.line,
+                    start.start.column + 1 + before.chars().count(),
+                ),
             }
         }
         _ => (start.start.line, start.start.column),
@@ -179,7 +181,10 @@ mod tests {
     fn locates_the_first_invalid_expression_in_the_body() {
         let found = compile_error("Intro\n\n## Heading {#custom}\n\nText {1 + 2}\n").unwrap();
         assert_eq!((found.line, found.column), (3, 13));
-        assert!(found.message.contains("only valid inside a class"), "{found:?}");
+        assert!(
+            found.message.contains("only valid inside a class"),
+            "{found:?}"
+        );
         let found = compile_error("Some text {a b} more\n").unwrap();
         assert_eq!((found.line, found.column), (1, 14));
         assert!(compile_error("Fine {props.x} and <B c={1} {...d} />\n").is_none());
@@ -191,7 +196,14 @@ mod tests {
 
     #[test]
     fn accepts_valid_and_empty_expressions() {
-        for value in ["1 + 2", "props.title", "", "  ", "/* note */", "x => <b>{x}</b>"] {
+        for value in [
+            "1 + 2",
+            "props.title",
+            "",
+            "  ",
+            "/* note */",
+            "x => <b>{x}</b>",
+        ] {
             assert!(matches!(prose(value), MdxSignal::Ok), "{value:?}");
         }
         assert!(matches!(

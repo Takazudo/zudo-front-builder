@@ -326,15 +326,14 @@ pub fn bundle_authored_css(
     authored_css: &str,
 ) -> anyhow::Result<String> {
     let entry_real = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
-    let import_ordered = order_authored_imports(authored_css).map_err(|error| {
-        match parse_failure_at(entry) {
+    let import_ordered =
+        order_authored_imports(authored_css).map_err(|error| match parse_failure_at(entry) {
             Some(located) => anyhow::Error::new(located),
             None => anyhow::anyhow!(
                 "failed to prepare authored CSS imports at {}: {error}",
                 entry.display()
             ),
-        }
-    })?;
+        })?;
     let provider = AuthoredCssSourceProvider::new(&entry_real, project_root, &import_ordered);
     let mut bundler = Bundler::new(&provider, None, ParserOptions::default());
     let stylesheet = bundler
@@ -360,15 +359,14 @@ pub fn bundle_authored_css_with_assets(
 ) -> anyhow::Result<AuthoredCssBundle> {
     let entry_real = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
     reject_forbidden_imports(authored_css, &entry_real)?;
-    let import_ordered = order_authored_imports(authored_css).map_err(|error| {
-        match parse_failure_at(entry) {
+    let import_ordered =
+        order_authored_imports(authored_css).map_err(|error| match parse_failure_at(entry) {
             Some(located) => anyhow::Error::new(located),
             None => anyhow::anyhow!(
                 "failed to prepare authored CSS imports at {}: {error}",
                 entry.display()
             ),
-        }
-    })?;
+        })?;
     let provider =
         AuthoredCssSourceProvider::new_with_assets(&entry_real, project_root, &import_ordered);
     let mut bundler = Bundler::new(&provider, None, ParserOptions::default());

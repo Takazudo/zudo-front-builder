@@ -41,8 +41,7 @@ pub mod node_resolve;
 pub use loader::{
     load_from_ts_file, output_bounded, output_bounded_with, resolve_plugin_path_to_file_url,
     AttemptFut, ConfigEvalError, LoadOptions, LoadedTsConfig, CONFIG_SUBPROCESS_TIMEOUT,
-    ETXTBSY_MAX_RETRIES,
-    ETXTBSY_RETRY_DELAY,
+    ETXTBSY_MAX_RETRIES, ETXTBSY_RETRY_DELAY,
 };
 pub use node_resolve::{
     resolve_node_bare_specifier, resolve_package_dir, resolve_plugin_from_anchors,
