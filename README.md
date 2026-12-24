@@ -69,8 +69,8 @@ The documentation site lives under [`docs/`](./docs) and is published at <https:
 
 The normal workflow uses reviewed development checkpoints and separately frozen native
 qualification SHAs. Slow Mac qualification does not freeze independent development. See the
-[development policy](./CLAUDE.md#moving-development-and-frozen-qualification) and
-[current queue/evidence](./research/development-queue.md); integration is not release approval.
+[development policy](./CLAUDE.md#moving-development-and-frozen-qualification); integration is
+not release approval.
 
 See [BUILDING.md](./BUILDING.md) for the toolchain, first-build setup, and local development workflow.
 

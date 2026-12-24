@@ -982,7 +982,7 @@ describe("island shipped-size budget", () => {
     expect([...read("pnpm-lock.yaml").matchAll(/^  hono@([^:]+):$/gm)].map((m) => m[1])).toEqual([
       version,
     ]);
-    for (const workflow of ["rolldown-plugin-publication", "rolldown-probes-linux"]) {
+    for (const workflow of ["rolldown-probes-linux"]) {
       expect(read(`.github/workflows/${workflow}.yml`)).toContain(` hono@${version} `);
     }
   });

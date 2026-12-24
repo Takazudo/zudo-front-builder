@@ -1,6 +1,5 @@
 #!/usr/bin/env node
-// Linux CI provisioning for the locked Playwright browsers (see the CI section
-// of research/development-queue.md, 2026-11-07 checkpoint).
+// Linux CI provisioning for the locked Playwright browsers.
 //
 // Phases, each recorded in a JSON receipt that is rewritten after every phase:
 //   identity  locked Playwright version, host platform, runner/source identity

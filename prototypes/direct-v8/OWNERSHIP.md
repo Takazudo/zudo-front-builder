@@ -51,15 +51,7 @@ Any new `unsafe` in this crate needs the same SAFETY comment and review.
 
 ## Harness watchdog limitation (#4289)
 
-The qualification checkers' POSIX watchdog drains output best-effort at the
-deadline (#4383, `WATCHDOG-OWNERSHIP-4350.md`):
-
-- Bytes a killed child wrote are recovered within one shared one-second
-  window, and `watchdog_cleanup.drain_complete` says whether the drain
-  finished.
-- Descendant cleanup (U5) and `accept.py` containment (U6) are not claimed.
-  `accept.py` is archived with the Deno host.
-- Windows keeps `subprocess.run`.
-
-This is a limitation of the evidence harness, not of the shipped CLI. Treat a
-best-effort drain as incomplete evidence, never as a pass.
+The archived comparison harness and its POSIX watchdog drain (#4383) were
+removed with the phase-1 evidence. A qualification checker that hits its
+deadline reports a failed or limited observation, never a pass. This is a
+limitation of the evidence tooling, not of the shipped CLI.

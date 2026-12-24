@@ -199,8 +199,7 @@ clean-room logs, the CLI case reports and logs, the Rolldown prototype test log,
 the GLIBC record and disk snapshots, kept for 14 days. The runner uses the
 current stable Rust, so the exact toolchain of a row comes from its `row.json`,
 and a CI row is evidence for that exact SHA and toolchain only.
-The arm64 shipping `cross` recipe (QEMU) is not part of this lane. The separate
-`harness-macos` job runs only the offline Python harness.
+The arm64 shipping `cross` recipe (QEMU) is not part of this lane.
 
 ### Darwin rows (owner-run, local Mac)
 
