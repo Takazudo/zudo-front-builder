@@ -6,7 +6,7 @@ The docs site uses the released zudo-doc preset and zfb toolchain pinned in `doc
 
 - `pnpm docs:dev` runs zfb on port 4321 and doc-history-server on 4322 through zudo-doc's `run-parallel`. Use `pnpm --filter docs dev:network` for LAN access. The supervisor accepts literal script names only. Any replacement must forward signals to descendants, preserve the failing exit code, and reap both children on Ctrl-C.
 - `pnpm docs:check` type-checks the host and validates collections. `pnpm docs:build` writes `docs/dist/` with strict broken-link checking. `pnpm --filter docs check:html` validates the emitted HTML. `pnpm docs:preview` serves the build.
-- Use `pnpm --filter docs check:islands` and `pnpm --filter docs check:wrangler-pin` where relevant. From `docs/`, run `pnpm exec zfb wind audit --project-root . --plan build --fail-on error` for changes to CSS or Wind inputs.
+- Use `pnpm --filter docs check:islands` and `pnpm --filter docs check:cloudflare-pin` where relevant. From `docs/`, run `pnpm exec zfb wind audit --project-root . --plan build --fail-on error` for changes to CSS or Wind inputs.
 - `bash docs/scripts/setup-zfb-wisdom.sh` installs the fixed `zfb-wisdom` Claude Code skill. `pnpm --filter docs setup:doc-skill` installs a separate project-named skill interactively.
 
 ## Host and package boundaries
@@ -22,18 +22,17 @@ The docs site uses the released zudo-doc preset and zfb toolchain pinned in `doc
 
 ### Routes and chrome
 
-The two doc catch-all stubs shadow package-injected routes, use the package route/chrome entry points, and build context per content revision with `createChromeLoader`. Do not build it at module scope. Retain their static imports of `chrome-bindings` for island discovery and the explicit `DocHistoryBoundary` merge for history hydration. The locale stub keeps locale content and EN fallback, including the history `docsDir`. The locale home keeps EN-only links with locale-filtered tag counts. The root home re-exports the package route.
-
-Register the host Header/Sidebar in `src/chrome-bindings.tsx` through `routeBindings` per revision. `src/config/navigation-groups.mjs` is the editorial membership source for the sidebar and bilingual overview cards. Sync them with `node docs/scripts/sync-navigation-indexes.mjs` from the root and verify with `--check`.
-
-Keep real page-backed parent rows in the editorial forests, with separate disclosure and a single link to each overview. Editorial membership controls ancestry and scope. Preserve the local view for Wind, Architecture and Build with zfb, including scoped cross-links. Troubleshooting has one home, under Extensions & troubleshooting. Deployment is the seventh Build chapter, not a header section. The root scope hides the toolbar. Architecture selects its two group rows with children mode and its overview with node mode. Build with zfb uses node mode. Use `canonicalNavSection` for ownership: `architecture/*` stays Architecture even when Deployment lists Three ways to run zfb, and `build-with-zfb/*` is owned by Build. Keep each chrome cache scope tied to one forest and baseline. zudo-doc owns scope expand/collapse persistence, filtering, Broaden, Restore, URL breadcrumbs and pagination. Verify the contract with `scripts/__tests__/docs-navigation-structure.test.mjs` and the built-site navigation tests under `tests/docs-wind-preview/`.
+- Build route context per content revision with `createChromeLoader`, never at module scope.
+- The two doc catch-all stubs keep their static `chrome-bindings` import (island discovery) and the explicit `DocHistoryBoundary` merge (history hydration). The locale stub keeps locale content and the EN fallback, including the history `docsDir`.
+- Sidebar and overview-card membership comes from `src/config/navigation-groups.mjs`. Sync with `node docs/scripts/sync-navigation-indexes.mjs` from the root and verify with `--check`.
+- The navigation contract (scopes, modes, ownership, cache scopes) is owned by `scripts/__tests__/docs-navigation-structure.test.mjs` and the built-site navigation tests under `tests/docs-wind-preview/`. Change it there.
 
 Renamed headings and paths do not get compatibility anchors or redirects. Update internal links to the current generated id or path.
 
 ## Content
 
 - Japanese terminology is [`TRANSLATION.md`](./TRANSLATION.md). Read it before writing or translating Japanese docs. Do not restate that policy in this file or in a skill.
-- Write English in `src/content/docs/` (`/docs/…`) and Japanese in `src/content/docs-ja/` (`/ja/docs/…`). Missing Japanese pages use the EN fallback. Changelog and generated Claude resources are EN-only, as listed in `defaultLocaleOnlyPrefixes`. Keep paired authored pages and navigation aligned.
+- Write English in `src/content/docs/` (`/docs/…`) and Japanese in `src/content/docs-ja/` (`/ja/docs/…`). Missing Japanese pages use the EN fallback. The changelog is EN-only, as listed in `defaultLocaleOnlyPrefixes`. Keep paired authored pages and navigation aligned.
 - `docs/.claude/skills/zudo-doc-translate/SKILL.md` is upstream zudo-doc skill output with a repo pointer at the top. On a skill refresh, keep that pointer to `TRANSLATION.md`. Do not copy the policy back into the skill. The structural notes in the skill (component names, code, paths, commands, frontmatter keys) stay; terminology does not.
 - Give each article one primary home. Link from another chapter only with the context for why the reader is leaving. Give parent pages the choice, the comparison, or the procedure; child pages keep the detail. Name one canonical page for a spec or version that can change, and link to it from the other pages.
 - Each file needs a `title` string. Optional fields include `description`, numeric `sidebar_position`, `sidebar_label`, `category`, and `tags`. Top-level category metadata belongs in each locale's `index.mdx`, never a `_category_.json` sidecar. `category_sort_order` defaults to `"asc"`; changelog lanes use descending order. Avoid `category_no_page: true` for a header navigation target because the page disappears while the header still links to it.
@@ -41,4 +40,4 @@ Renamed headings and paths do not get compatibility anchors or redirects. Update
 - Begin at h2 because the frontmatter title supplies h1. Retain hierarchical heading IDs. A flat-ID override breaks the renderer/TOC agreement. For a Japanese link target, check emitted HTML or the installed `@takazudo/zudo-doc/dist/extract-headings/index.js` allocator: CJK punctuation survives slugging. `docs check` does not validate fragments. After a heading id changes, update internal links to the new id. Use the existing built anchor/link audits on affected Wind and adjacent pages.
 - Available MDX components include `Note`, `Tip`, `Info`, `Warning`, `Danger`, `Caution`, and `Details`, each with an optional `title`.
 - Edit generated Wind references through their editorial sources under `docs/scripts/wind-reference-editorial/`, examples, or generator. Regenerate and check their output instead of hand-editing generated MDX.
-- The changelog has five package lanes in this stable order: `zfb`, `zfb-runtime`, `zfb-adapter-cloudflare`, `create-zfb`, and `zfb-md-wasm`. Follow the root changelog contract in `CLAUDE.md`. Lane pages use `src/content/docs/changelog/<lane>/v<version>.mdx`. Assign the next position with `scripts/next-changelog-sidebar-position.mjs`. The oldest release stops its pager with `pagination_next: null`. The parent header owns `categoryMatch: "changelog"`; lane children omit it.
+- Changelog pages are written by the release procedure in the root `RELEASING.md` (A6, `scripts/release/changelog-pages.mjs`). The parent header owns `categoryMatch: "changelog"`; lane children omit it.

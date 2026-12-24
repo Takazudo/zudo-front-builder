@@ -52,6 +52,7 @@ import {
   loadPolicyAtRef,
 } from "../check-provenance-preflight.mjs";
 import { PUBLISHED_PACKAGES } from "../retire-next-dist-tag.mjs";
+import { LANE_NAMES } from "./changelog-pages.mjs";
 import { GhError, execGh, isMain, parseJsonLines, repoFromEnv } from "./gh.mjs";
 import { collectStatus } from "./release-status.mjs";
 
@@ -91,13 +92,7 @@ export const PACKAGE_MANIFESTS = {
   "@takazudo/zfb-md-wasm": "crates/zfb-md-wasm/npm/package.json",
 };
 
-export const CHANGELOG_LANES = [
-  "zfb",
-  "zfb-runtime",
-  "zfb-adapter-cloudflare",
-  "create-zfb",
-  "zfb-md-wasm",
-];
+export const CHANGELOG_LANES = LANE_NAMES;
 
 export const SHIPPED_SIZES_PATH = "crates/zfb-md-wasm/shipped-sizes.json";
 
@@ -316,9 +311,12 @@ export function checkCandidate(io, { version, sha }) {
     else if (manifest.version !== version)
       errors.push(`${name} is ${manifest.version} at the candidate, not ${version}`);
   }
-  for (const lane of CHANGELOG_LANES) {
-    const path = `docs/src/content/docs/changelog/${lane}/v${version}.mdx`;
-    if (gitShow(io, sha, path) === null) errors.push(`changelog lane page ${path} is missing`);
+  // A lane has a page only when its package changed, so one page is the minimum.
+  const lanePages = CHANGELOG_LANES.map(
+    (lane) => `docs/src/content/docs/changelog/${lane}/v${version}.mdx`,
+  );
+  if (lanePages.every((path) => gitShow(io, sha, path) === null)) {
+    errors.push(`no changelog page exists for v${version} (${lanePages.join(", ")})`);
   }
   for (const contract of CANDIDATE_CONTRACTS) {
     const text = gitShow(io, sha, contract.path);
