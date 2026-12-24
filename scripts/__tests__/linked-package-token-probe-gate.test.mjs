@@ -11,18 +11,9 @@ const read = (path) => readFileSync(join(root, path), "utf8");
 const recorderPath = join(root, "scripts/linked-package-token-probe-skip.mjs");
 const temporaryDirectories = [];
 
-// #5223: the probe runs in health (debug build) and in Scaffold E2E (release
-// build) until the evidence of both matches; each lane names its own
-// prerequisite step ids and binary path.
+// #5223: the probe runs in Scaffold E2E on the release binary; health ran it on
+// its debug build until the evidence of both lanes matched.
 const LANES = [
-  {
-    lane: "health.yml",
-    workflow: read(".github/workflows/health.yml"),
-    job: "health",
-    bin: "build_binary",
-    binaryPath: "${{ runner.temp }}/zfb-pinned/zfb",
-    chromiumMarker: "name: Install Chromium for scanner boundary acceptance",
-  },
   {
     lane: "node-free-smoke.yml scaffold-e2e",
     workflow: read(".github/workflows/node-free-smoke.yml"),
@@ -316,18 +307,15 @@ describe.each(LANES)(
 );
 
 describe("health.yml Chromium install (#4200)", () => {
-  const steps = laneSteps(LANES[0]);
-  const { chromium, stepBlock } = steps;
+  const health = read(".github/workflows/health.yml");
+  const stepBlock = (marker) => workflowStepBlock(health, marker);
+  const chromium = stepBlock("name: Install Chromium for scanner boundary acceptance");
 
   it("installs Chromium only after this run's successful build", () => {
+    expect(chromium).toMatch(/^ {8}id: chromium$/m);
     expect(stepBlock("id: build_binary")).toContain("run: cargo build --workspace --all-targets");
     expect(runs(chromium, { outcomes: { build_binary: "success" }, failed: true })).toBe(true);
-    expect(
-      runs(chromium, {
-        outcomes: { build_binary: "success" },
-        cancelled: true,
-      }),
-    ).toBe(false);
+    expect(runs(chromium, { outcomes: { build_binary: "success" }, cancelled: true })).toBe(false);
   });
 
   it.each(["failure", "skipped", "cancelled", undefined])(
@@ -336,10 +324,6 @@ describe("health.yml Chromium install (#4200)", () => {
       expect(runs(chromium, { outcomes: { build_binary }, failed: true })).toBe(false);
     },
   );
-
-  it("documents that a hard cancel can interrupt cleanup", () => {
-    expect(LANES[0].workflow).toContain("A hard cancel\n      # can interrupt them too");
-  });
 
   it("models GitHub's implicit success check for conditions without a status function", () => {
     const state = { outcomes: { build_binary: "success" }, failed: true };
@@ -360,10 +344,21 @@ describe("health.yml Chromium install (#4200)", () => {
     );
     expect(stepBlock("name: Install profile browser engines")).not.toMatch(/^ {8}id: chromium$/m);
   });
+
+  it("leaves the linked-package probe and SDK alias consumer to Scaffold E2E (#5223)", () => {
+    for (const script of [
+      "scripts/linked-package-token-probe.mjs",
+      "scripts/linked-package-token-probe-skip.mjs",
+      "tests/sdk-alias-consumer/run.mjs",
+    ]) {
+      expect(health).not.toContain(script);
+    }
+    expect(LANES[0].workflow).toContain("node tests/sdk-alias-consumer/run.mjs");
+  });
 });
 
 describe("Scaffold E2E pins its release binary for the fixtures (#5223)", () => {
-  const { stepBlock } = laneSteps(LANES[1]);
+  const { stepBlock } = laneSteps(LANES[0]);
   const pin = stepBlock("name: Pin the release zfb for fixture consumers (#5223)");
 
   it("copies the downloaded release binary read-only, only after this run's download", () => {
@@ -396,10 +391,62 @@ describe("declared linked-dist rows run in the workspace nextest (#5225)", () =>
 
   it("leaves no separate cargo test step or exam.yml entry for them", () => {
     const exam = read(".github/workflows/exam.yml");
+    const health = read(".github/workflows/health.yml");
     for (const name of names) {
-      expect(LANES[0].workflow).not.toContain(name);
+      expect(health).not.toContain(name);
       expect(exam).not.toContain(name);
     }
-    expect(LANES[0].workflow).not.toContain("Declared linked dist dev watch row");
+    expect(health).not.toContain("Declared linked dist dev watch row");
+  });
+});
+
+describe("SDK alias consumer gate in Scaffold E2E (#3939, #5223)", () => {
+  const { stepBlock } = laneSteps(LANES[0]);
+  const sdk = stepBlock("name: SDK alias packed consumer and dev rebundle (#3939)");
+  const upload = stepBlock("name: Upload SDK alias consumer evidence (#3939)");
+  const ok = { release_binary: "success", chromium: "success" };
+
+  it("runs this commit's release binary with its source SHA, as a hard failure", () => {
+    expect(stepIf(sdk)).toBe(
+      "!cancelled() && steps.release_binary.outcome == 'success' && steps.chromium.outcome == 'success'",
+    );
+    expect(sdk).toContain('ZFB_BINARY="$RUNNER_TEMP/zfb-release/zfb" \\');
+    expect(sdk).toContain('ZFB_BINARY_SOURCE_SHA="$(git rev-parse HEAD)" \\');
+    expect(sdk).toContain("node tests/sdk-alias-consumer/run.mjs");
+    expect(sdk).toContain("ZFB_SDK_ALIAS_EVIDENCE_DIR: ${{ runner.temp }}/sdk-alias-consumer");
+    expect(sdk).not.toContain("continue-on-error");
+    expect(stepIf(sdk)).not.toContain("always()");
+  });
+
+  it.each([false, true])("runs with successful prerequisites, prior failure=%s", (failed) => {
+    expect(runs(sdk, { outcomes: ok, failed })).toBe(true);
+  });
+
+  it.each([
+    ["failure", "success"],
+    ["skipped", "success"],
+    ["success", "failure"],
+    ["success", "skipped"],
+    [undefined, undefined],
+  ])("does not run with release_binary=%s Chromium=%s", (binary, browser) => {
+    const outcomes = { release_binary: binary, chromium: browser };
+    expect(runs(sdk, { outcomes, failed: true })).toBe(false);
+  });
+
+  it("does not start on cancellation", () => {
+    expect(runs(sdk, { outcomes: ok, cancelled: true })).toBe(false);
+  });
+
+  it("always attempts the evidence upload and keeps missing files visible", () => {
+    expect(stepIf(upload)).toBe("always()");
+    expect(upload).toContain("path: ${{ runner.temp }}/sdk-alias-consumer/");
+    expect(upload).toContain("if-no-files-found: warn");
+    for (const state of [
+      { outcomes: ok },
+      { outcomes: ok, failed: true },
+      { outcomes: ok, cancelled: true },
+    ]) {
+      expect(runs(upload, state)).toBe(true);
+    }
   });
 });
