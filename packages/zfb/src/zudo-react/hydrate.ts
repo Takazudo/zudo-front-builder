@@ -1321,9 +1321,13 @@ function execute(
         "different child component",
         rootPath(container),
       );
+    let reports = 0;
     scope = new RuntimeScope({
       component: options.identity.component,
-      reporter: (value) => report(options, value),
+      reporter: (value) => {
+        reports++;
+        report(options, value);
+      },
       protocol,
       build: options.identity.build,
       path: rootPath(container),
@@ -1379,21 +1383,28 @@ function execute(
     const owned = rootOwned(container, context, map);
     context.dynamicRanges.length = 0;
     const handle = createRoot(container, options, scope, cleanups, owned);
+    const reportsBeforeActivation = reports;
     try {
       scope.activate();
     } catch (error) {
-      handle.dispose();
-      report(
-        options,
-        diagnostic(
+      const reported = reports !== reportsBeforeActivation;
+      // A mounted subtree has no server HTML to keep readable, so remove it: the caller gets
+      // `null` and an empty container instead of a dead copy of the island (#5197).
+      if (mode === "mount") handle.unmount();
+      else handle.dispose();
+      // The failing scope normally reports the error itself; report it only once (#5197).
+      if (!reported)
+        report(
           options,
-          "ZR_ACTIVATION_ERROR",
-          "activation",
-          rootPath(container),
-          "activation",
-          String(error),
-        ),
-      );
+          diagnostic(
+            options,
+            "ZR_ACTIVATION_ERROR",
+            "activation",
+            rootPath(container),
+            "activation",
+            String(error),
+          ),
+        );
       return null;
     }
     return handle;

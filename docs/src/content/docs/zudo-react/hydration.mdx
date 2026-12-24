@@ -174,7 +174,7 @@ A direct mount gets none of zfb's island integration, so the caller owns each of
 - **JSX transformation.** Compile the component with the automatic JSX runtime and `@takazudo/zfb/zudo-react` as its import source, or build descriptions with `h` as the example does.
 - **The wrapper.** Create it, set the four attributes above, and connect it to the document before calling `mount`.
 - **Identity.** Pass an identity whose component name and build string match the wrapper attributes.
-- **Failure.** Treat a `null` result as "not mounted", and show your own fallback; the `report` callback receives the diagnostic.
+- **Failure.** Treat a `null` result as "not mounted", and show your own fallback; the `report` callback receives the diagnostic once. After a setup or validation failure the wrapper still holds its previous children. After an activation failure (for example, an `onActivate` callback throws) the wrapper is empty. In 10.1.0 and earlier, an activation failure left the new, inert subtree in the wrapper and reported the diagnostic twice; call `replaceChildren()` on the wrapper after `null` if you still support those versions.
 - **Lifecycle.** Call `dispose()` to stop listeners and scopes while keeping the DOM, `unmount()` to remove the subtree as well, and remove the wrapper when the boundary goes away for good.
 - **Scheduling.** Decide when to mount. The load, idle, visible, and media timings belong to zfb-generated islands, not to direct calls. Pass an `AbortSignal` as `RootOptions.signal` to cancel a mount that is no longer wanted.
 
