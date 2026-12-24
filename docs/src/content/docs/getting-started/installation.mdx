@@ -215,13 +215,11 @@ Releases up to and including 3.1.0 required glibc 2.35 instead — see
 
 <Note title="musl/Alpine Linux is not supported">
 
-There is no musl-linked binary. `install.sh` detects OS and CPU architecture
-only — it cannot tell glibc from musl — so on Alpine (or another musl-based
-distro) it downloads the glibc `x86_64-unknown-linux-gnu` binary, which then
-fails to execute with a raw dynamic-loader error rather than a clear message.
-Use a glibc-based Linux image (e.g. Debian/Ubuntu) instead. (The npm install
-path detects musl and fails with a friendlier message — see
-[Installation](../getting-started/installation.mdx#supported-platforms).)
+There is no musl-linked binary. On Alpine (or another musl-based distro),
+`install.sh` stops before downloading anything, with
+`musl/Alpine is not supported yet`, the same explanation the npm package gives.
+A glibc host that also has a musl loader installed is not affected. Use a
+glibc-based Linux image (e.g. Debian/Ubuntu) instead.
 
 </Note>
 
@@ -361,6 +359,14 @@ The following features require Node in `PATH`:
 Without plugins or adapters that require Node, building, the dev server,
 islands, zudo-wind, MDX, content collections, and `zfb.config.ts` evaluation
 run Node-free.
+
+A `node_modules` folder without the zfb packages (for example after
+`npm i dayjs` in a node-free project) does not stop the build: zfb resolves
+your installed packages first and adds its own copy of the zfb packages that
+folder lacks, for pages, islands and client scripts alike. Packages found
+through `NODE_PATH` count as installed. zfb 10.1.0 and earlier failed in that
+case with `Could not resolve "@takazudo/zfb-runtime/server"`, or with
+`Could not resolve "@takazudo/zfb/runtime"` for islands.
 
 ## Upgrading zfb
 

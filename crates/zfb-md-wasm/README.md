@@ -257,8 +257,8 @@ stay correct under a hashed island bundle.
 ## Shipped artifact sizes and locked ceilings
 
 A Mac build of this crate measures different bytes than CI for reasons that
-have nothing to do with a regression; see `LOCAL-VS-CI-SIZES.md` in this
-directory for the current per-artifact comparison and the local workflow.
+have nothing to do with a regression (the toolchains generate different code),
+so compare sizes only between CI builds.
 
 ### Historical measurements
 
@@ -322,17 +322,29 @@ comparison to #2447 is unchanged from 2.14.2.
 ## Wasm-target blockers and their resolutions
 
 Every blocker met on the way to `wasm32-unknown-unknown`, and what resolved
-it (details: `SPIKE-FINDINGS.md` in this directory for the swc half):
+it:
 
 | Blocker                                                                                                                                                                                   | Resolution                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `onig_sys` (C oniguruma) via syntect's default `regex-onig` backend                                                                                                                       | zfb-content grew `syntect-onig`/`syntect-fancy` backend features (zfb#1573); this crate selects `syntect-fancy` (pure Rust). Native builds keep onig — when feature unification enables both, syntect gives regex-onig precedence, so native output stays byte-identical.                                                                                                                                                      |
 | `zfb-render → zfb-content` edge re-unified `syntect-onig` into every downstream graph (dependency default features cannot be subtracted)                                                  | zfb#1576 made that edge `default-features = false` and added forwarding features `syntect-onig` (in zfb-render's default set — native builds unchanged) / `syntect-fancy` to zfb-render. Consequence: syntect does not compile with NO backend selected, so health.yml's `cargo test --no-default-features -p zfb-render` step now pins `--features syntect-onig` (that step tests the V8-off toggle, not the backend choice). |
 | `v8` + `tokio` (embedded V8 host)                                                                                                                                                         | Behind zfb-render's default `direct-v8` feature (the deno_core host was removed in #4395); this crate depends on zfb-render with `default-features = false` (a CI-tested configuration — the `build (no-v8)` job).                                                                                                                                                                                                                                                     |
-| swc_core on wasm (the historical unknown)                                                                                                                                                 | The zfb#1575 spike proved swc_core `=64.0.0` with zfb-render's exact feature set compiles AND executes on `wasm32-unknown-unknown` with zero special configuration — no rustflags, no `.cargo/config.toml`, no version pins. See `SPIKE-FINDINGS.md`.                                                                                                                                                                          |
-| `getrandom` (usual wasm suspect)                                                                                                                                                          | **Not in the graph** (all three majors in the workspace lock are pulled only by native-only tooling; wasm-bindgen adds none). Do not add workarounds preemptively — if a future dep drags getrandom ≥0.3 in, the known-good target-scoped cfg is documented in `SPIKE-FINDINGS.md`.                                                                                                                                            |
+| swc_core on wasm (the historical unknown)                                                                                                                                                 | The zfb#1575 spike proved swc_core `=64.0.0` with zfb-render's exact feature set compiles AND executes on `wasm32-unknown-unknown` with zero special configuration — no rustflags, no `.cargo/config.toml`, no version pins.                                                                                                                                                                          |
+| `getrandom` (usual wasm suspect)                                                                                                                                                          | **Not in the graph** (all three majors in the workspace lock are pulled only by native-only tooling; wasm-bindgen adds none). Do not add workarounds preemptively — if a future dep drags getrandom ≥0.3 in, the known-good target-scoped cfg is below.                                                                                                                                            |
 | `clippy::needless_return` in `zfb-types::module_workers` fired only under the wasm cfg (a `return` whose following `#[cfg(windows)]` block compiles away on non-unix non-windows targets) | Restructured to `let … else` so the diverging `return` is required on every target (zfb#1576).                                                                                                                                                                                                                                                                                                                                 |
 | `std::time::Instant` (panics at runtime on wasm32 if called)                                                                                                                              | Not called on the exercised parse→transform→codegen path (execution-proven by the spike). Compile-green everywhere; unexercised swc branches remain a rule-4 residual risk.                                                                                                                                                                                                                                                    |
+
+If getrandom 0.3 or newer ever enters the wasm graph, this is the known-good
+shape. It is target-scoped, so it cannot leak into native builds or other CI
+jobs; also enable `features = ["wasm_js"]` on that getrandom dependency edge.
+Do not commit it while nothing consumes it.
+
+```toml
+# getrandom >=0.3 selects its wasm backend via a cfg, not a cargo feature:
+# https://docs.rs/getrandom/latest/getrandom/#webassembly-support
+[target.wasm32-unknown-unknown]
+rustflags = ['--cfg', 'getrandom_backend="wasm_js"']
+```
 
 The graph stays clean by assertion, not eyeballing:
 `scripts/assert-zfb-md-wasm-graph.sh` greps

@@ -18,6 +18,16 @@
  * update callback must never emit after-swap or page-load.
  *
  * ============================================================
+ * EARLIER FLAKE: A HARNESS RACE, NOT A PRODUCT BUG
+ * ============================================================
+ * An earlier version of this spec failed intermittently. The cause was the
+ * harness: waitForURL() sees the same-document history update from outside
+ * the page before Chromium delivers popstate, so it cannot guarantee that the
+ * native View Transition still holds the old DOM when the test resumes. The
+ * router's abort boundary was correct in every run and must not move to fit
+ * the test; hold the transition with a test-only gate instead.
+ *
+ * ============================================================
  * DEFLAKING DISCIPLINE (issue #1346)
  * ============================================================
  * Every wait is keyed on router lifecycle events, router-set transition state,

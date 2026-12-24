@@ -401,8 +401,7 @@ function run(cmd, args, opts = {}) {
   execFileSync(cmd, args, { stdio: "inherit", cwd: repoRoot, ...opts });
 }
 
-// Local-machine quirk (not a CI concern, see crates/zfb-md-wasm/SPIKE-FINDINGS.md
-// "Local-machine quirk"): on some Macs, Homebrew's rustc shadows the
+// Local-machine quirk (not a CI concern, found in the #1575 spike): on some Macs, Homebrew's rustc shadows the
 // rustup-managed toolchain on PATH even under `rustup run`, breaking wasm
 // target resolution. Prepending the active rustup toolchain's own bin dir
 // (when present) fixes this without affecting CI. Ask rustup which toolchain

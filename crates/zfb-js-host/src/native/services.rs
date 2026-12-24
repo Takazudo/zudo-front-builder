@@ -7,7 +7,7 @@ use std::rc::Rc;
 
 use crate::crypto::{EntropySource, OsEntropy};
 use crate::dispatch_mode::DispatchMode;
-use crate::fetch::{build_fetch_client, FetchConfig, FetchError, FetchOutcome, SubrequestCounter};
+use crate::fetch::{FetchConfig, FetchError, FetchOutcome, LazyFetchClient, SubrequestCounter};
 
 pub(super) type Transport = Pin<Box<dyn Future<Output = Result<FetchOutcome, FetchError>>>>;
 pub(super) struct PendingFetch {
@@ -22,7 +22,7 @@ pub(super) struct Services {
     pub mode: DispatchMode,
     pub budget: Rc<SubrequestCounter>,
     pub config: FetchConfig,
-    pub client: Option<reqwest::Client>,
+    pub client: LazyFetchClient,
     pub entropy: Rc<dyn EntropySource>,
     pub pending: Vec<PendingFetch>,
     pub cancellations: HashMap<u32, u64>,
@@ -34,7 +34,7 @@ impl Services {
             mode: DispatchMode::BuildTime,
             budget: Rc::new(SubrequestCounter::new()),
             config,
-            client: build_fetch_client().ok(),
+            client: LazyFetchClient::default(),
             entropy,
             pending: Vec::new(),
             cancellations: HashMap::new(),

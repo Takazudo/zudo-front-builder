@@ -167,7 +167,7 @@ The default `direct-v8` feature propagates to `zfb-render`, `zfb-build`,
 `zfb-server`, and `zfb-config-loader` and selects the direct V8 host from
 `zfb-js-host` (the pinned `v8` crate; the ICU data is vendored in
 `zfb-js-host`) for in-process TS-config evaluation and SSR dispatch; see
-[`prototypes/direct-v8/CLI.md`](../../prototypes/direct-v8/CLI.md). With it,
+[`crates/zfb-js-host/README.md`](../zfb-js-host/README.md). With it,
 `main` initializes V8 on the main thread before it starts the Tokio runtime.
 The former deno_core host and its `embed_v8` rollback were removed in #4395.
 

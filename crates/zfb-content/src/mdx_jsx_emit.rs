@@ -308,7 +308,7 @@ fn mdx_to_jsx_module_inner(
         })),
         ..markdown::ParseOptions::default()
     };
-    let mut root = markdown::to_mdast(input, &parse_options).map_err(|mut m| {
+    let mut root = zfb_md_ast::to_mdast_guarded(input, &parse_options).map_err(|mut m| {
         if let Some(path) = opts.source_path.as_deref() {
             let offset = body_line_offset(path, input);
             if offset > 0 {
@@ -4443,7 +4443,7 @@ fn astro_client_attribute_warnings(input: &str, file_path: &Path) -> Vec<Markdow
         mdx_esm_parse: Some(Box::new(|_: &str| markdown::MdxSignal::Ok)),
         ..markdown::ParseOptions::default()
     };
-    let Ok(root) = markdown::to_mdast(input, &options) else {
+    let Ok(root) = zfb_md_ast::to_mdast_guarded(input, &options) else {
         return Vec::new();
     };
     let original = std::fs::read_to_string(file_path).ok();

@@ -388,3 +388,30 @@ fn foreign_pragma_with_a_resolvable_runtime_is_named_before_the_render_failure()
     assert!(warning < render, "{output}");
     assert!(!output.contains("Could not resolve"), "{output}");
 }
+
+/// #5212: half of a surrogate pair (a summary cut in the middle of an emoji)
+/// is written as U+FFFD, as the Encoding Standard says, instead of failing
+/// the whole build with "stream did not contain valid UTF-8".
+#[test]
+fn a_lone_surrogate_in_rendered_text_builds_as_a_replacement_character() {
+    let temp = tempfile::tempdir().unwrap();
+    fs::create_dir_all(temp.path().join("pages")).unwrap();
+    fs::write(
+        temp.path().join("pages/index.tsx"),
+        "export default function Page() {\n  const cut = \"\\u{1F600} smile\".slice(0, 1);\n  return <html><body><p>{cut}|{\"ok\"}</p></body></html>;\n}\n",
+    )
+    .unwrap();
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(temp.path())
+        .output()
+        .expect("spawn zfb build");
+    assert!(
+        output.status.success(),
+        "zfb build failed:\n{}\n{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let html = fs::read_to_string(temp.path().join("dist/index.html")).expect("read index");
+    assert!(html.contains("<p>\u{FFFD}|ok</p>"), "{html}");
+}

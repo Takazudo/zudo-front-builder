@@ -261,63 +261,34 @@ pub struct NewArgs {
     pub template: String,
 }
 
+pub(crate) const DEV_ENV_HELP: &str = "Environment variables:
+  ZFB_DEV_EAGER=1          Disable lazy dev rendering: render every route at
+                           boot and re-render every affected route on each
+                           file change.
+  ZFB_LAZY_DEV_RENDER=0|1  Precise override of the lazy dev-render switch
+                           (1|true forces lazy, 0|false forces eager). Takes
+                           precedence over ZFB_DEV_EAGER when both are set.
+  ZFB_DEV_BOOT_LAZY=cold   Default. Serve at once and render each route on its
+                           first request. Until then a route serves the dev
+                           404 page (with livereload), or the possibly stale
+                           bytes of a dist/ left by an earlier build.
+  ZFB_DEV_BOOT_LAZY=1      Serve a valid prebuilt dist/ at once and render each
+                           route on its first request. Without a servable
+                           dist/ it warns and renders every route at boot.
+  ZFB_DEV_BOOT_LAZY=0      Render every route at boot.
+  ZFB_DEV_DEFER_BUNDLE=0   Build the renderer before the server listens, so
+                           SSR routes do not serve the dev 404 page while it
+                           builds, at the cost of a slower first response.
+                           Deferred by default while boot-lazy is active.";
+
 /// Arguments for `zfb dev`.
 ///
 /// `host` and `port` are intentionally `Option<_>` (no clap `default_value`)
 /// so the command body can layer "CLI > config > built-in default" cleanly.
 /// Adding a clap default would erase the distinction between "user passed
 /// --port 8080" and "user accepted the default 3000".
-///
-/// The `after_help` block documents the lazy dev-render environment
-/// switches (issue #1027): the dev server defaults to lazy rendering
-/// (changed routes are marked stale and re-rendered on first request);
-/// `ZFB_DEV_EAGER=1` is the user-facing escape hatch back to fully
-/// eager per-tick rendering, and `ZFB_LAZY_DEV_RENDER=0|1` is the
-/// precise override that wins over `ZFB_DEV_EAGER` when both are set.
-/// `ZFB_DEV_BOOT_LAZY=1` (issue #1057) additionally defers the BOOT
-/// render: a valid prebuilt `dist/` is served immediately and each route
-/// re-renders on its first request; with no servable `dist/` it warns and
-/// falls back to the eager boot render (hinting `cold`). `ZFB_DEV_BOOT_LAZY=cold`
-/// (issue #1806) is the seedless variant: it defers the same way with no
-/// `dist/` required at all, at the cost of every route serving the dev 404
-/// page (with livereload) until its own first request — unless a `dist/`
-/// from an unrelated prior build happens to already sit on disk, in which
-/// case the server's disk waterfall keeps serving those (possibly stale)
-/// bytes for not-yet-rendered routes, same as Auto's seed does today.
-/// `ZFB_DEV_DEFER_BUNDLE=0` (issue #1188) opts out of the #1182 bundle
-/// deferral under boot-lazy (either variant), so the renderer is built
-/// before bind (no SSR-only 404 window) at the cost of a slower
-/// first-accept.
 #[derive(Debug, Args)]
-#[command(after_help = "Environment variables:
-  ZFB_DEV_EAGER=1          Disable lazy dev rendering: re-render every affected
-                           route eagerly on each file change (escape hatch
-                           restoring the pre-lazy behaviour).
-  ZFB_LAZY_DEV_RENDER=0|1  Precise override of the lazy dev-render switch
-                           (1|true forces lazy, 0|false forces eager). Takes
-                           precedence over ZFB_DEV_EAGER when both are set.
-  ZFB_DEV_BOOT_LAZY=1      Opt-in fast boot: when a valid prebuilt `dist/` is
-                           present, serve it immediately and defer per-route
-                           rendering to the first request, instead of rendering
-                           every route at boot. Requires lazy rendering (no-op
-                           when ZFB_DEV_EAGER is set). Warns and falls back to
-                           the eager boot render (hinting `cold`) when no
-                           servable `dist/` exists. Off by default.
-  ZFB_DEV_BOOT_LAZY=cold   Seedless boot-lazy: defers per-route rendering to
-                           the first request the same way, but WITHOUT
-                           requiring a prebuilt `dist/` — a route with no
-                           fallback artifact on disk serves the dev 404 page
-                           (with livereload) until its first request; a
-                           leftover `dist/` from an unrelated prior build (not
-                           required or checked here) still serves its
-                           possibly-stale bytes first, same as Auto's seed
-                           does. Use when no `dist/` exists yet; `=1` would
-                           warn and fall back to the eager boot render in
-                           that case instead.
-  ZFB_DEV_DEFER_BUNDLE=0   Opt out of the #1182 boot-lazy bundle deferral: build
-                           the renderer before bind (no SSR-only 404 window)
-                           at the cost of a slower first-accept. On by default
-                           when boot-lazy is active.")]
+#[command(after_help = DEV_ENV_HELP)]
 pub struct DevArgs {
     #[command(flatten)]
     pub scratch: ScratchDirArg,
@@ -326,15 +297,13 @@ pub struct DevArgs {
     pub define: DefineArgs,
 
     /// Port to bind the dev server to. Falls back to `port` from
-    /// `zfb.config.json`, then to `3000`.
+    /// `zfb.config.*`, then to `3000`.
     #[arg(long)]
     pub port: Option<u16>,
 
     /// Host interface to bind the dev server to. Falls back to `host`
-    /// from `zfb.config.json`, then to `localhost`. Bare `--host` (no value)
-    /// is a Vite-style shortcut for `0.0.0.0` (expose to the LAN); an absent
-    /// flag stays `None` so the "CLI > config > built-in default" layering
-    /// above is preserved.
+    /// from `zfb.config.*`, then to `localhost`. Bare `--host` (no value)
+    /// is a shortcut for `0.0.0.0` (expose to the LAN).
     #[arg(long, num_args = 0..=1, default_missing_value = "0.0.0.0")]
     pub host: Option<String>,
 }
@@ -426,7 +395,7 @@ pub struct BuildArgs {
     /// Force-enables link validation with its default configuration when
     /// `markdown.features.link_validation` is otherwise unset, so this flag
     /// always has an effect rather than silently doing nothing on a bare
-    /// project. See issue #2112 (Link Gating epic).
+    /// project.
     #[arg(
         long = "strict-broken",
         action = ArgAction::SetTrue,
@@ -443,11 +412,10 @@ pub struct BuildArgs {
     )]
     no_strict_broken: bool,
 
-    /// Fail the build (non-zero exit) when a content-collection `.md`/`.mdx`
-    /// entry falls back to `<pre data-zfb-content-fallback>` because its
-    /// compiled JSX does not parse. Off by default: the fallback always
-    /// warns and the build always exits 0 unless this (or the config
-    /// `strictContentBridge` field) is enabled. See issue #2220.
+    /// Fail the build (non-zero exit) when the compiled JSX of a
+    /// content-collection `.md`/`.mdx` entry does not parse. Off by default:
+    /// zfb warns, and preparing that entry fails with `prepare-failed`,
+    /// unless this (or the config `strictContentBridge` field) is enabled.
     #[arg(
         long = "strict-content-bridge",
         action = ArgAction::SetTrue,
@@ -455,7 +423,7 @@ pub struct BuildArgs {
     )]
     strict_content_bridge: bool,
 
-    /// Do not fail the build on a content-bridge fallback, even if
+    /// Do not fail the build on an unparseable content entry, even if
     /// `strictContentBridge` is enabled in `zfb.config.*`.
     #[arg(
         long = "no-strict-content-bridge",
@@ -484,8 +452,7 @@ pub struct BuildArgs {
 
     /// Write a JSON render artifact for every markdown/MDX-backed HTML
     /// route whose page renders exactly one top-level content region. See
-    /// the config `emitRenderArtifacts` field for the full contract
-    /// (Render Artifact Export epic #2421).
+    /// the config `emitRenderArtifacts` field for the full contract.
     #[arg(
         long = "emit-render-artifacts",
         action = ArgAction::SetTrue,
@@ -678,24 +645,20 @@ pub struct PreviewArgs {
     pub scratch: ScratchDirArg,
 
     /// Port to bind the preview server to. Falls back to `port` from
-    /// `zfb.config.json`, then to `4321`.
+    /// `zfb.config.*`, then to `4321`.
     #[arg(long)]
     pub port: Option<u16>,
 
     /// Host interface to bind the preview server to. Falls back to `host`
-    /// from `zfb.config.json`, then to `localhost`. Pass `0.0.0.0` to expose
+    /// from `zfb.config.*`, then to `localhost`. Pass `0.0.0.0` to expose
     /// the built site to other devices on the LAN — or just bare `--host`
-    /// (no value), a Vite-style shortcut for the same `0.0.0.0`. An absent
-    /// flag stays `None` so the "CLI > config > built-in default" layering
-    /// is preserved.
+    /// (no value), a shortcut for the same `0.0.0.0`.
     #[arg(long, num_args = 0..=1, default_missing_value = "0.0.0.0")]
     pub host: Option<String>,
 
     /// Directory to serve the previously built artifacts from. Falls back to
-    /// `outDir` from `zfb.config.*`, then to `dist`. In adapter mode this is
-    /// only an existence pre-check — `wrangler dev` serves the directories
-    /// named in the project's wrangler config, and a non-default selected
-    /// value triggers a warning to that effect.
+    /// `outDir` from `zfb.config.*`, then to `dist`. Ignored when an
+    /// adapter is configured.
     #[arg(long)]
     pub outdir: Option<PathBuf>,
 }
@@ -1161,64 +1124,124 @@ mod tests {
         );
     }
 
-    /// Issue #1027 — `zfb dev --help` documents the lazy-render env
-    /// switches: the `ZFB_DEV_EAGER=1` escape hatch and the
-    /// `ZFB_LAZY_DEV_RENDER` precise override (with its precedence).
-    #[test]
-    fn dev_help_documents_lazy_render_env_switches() {
+    fn long_help(path: &[&str]) -> String {
         use clap::CommandFactory;
         let mut cmd = Cli::command();
-        let dev = cmd
-            .find_subcommand_mut("dev")
-            .expect("dev subcommand exists");
-        let help = dev.render_long_help().to_string();
+        let mut current = &mut cmd;
+        for name in path {
+            current = current
+                .find_subcommand_mut(name)
+                .unwrap_or_else(|| panic!("{name} subcommand exists"));
+        }
+        current.render_long_help().to_string()
+    }
+
+    fn help_entry<'a>(help: &'a str, label: &str) -> &'a str {
+        let start = help
+            .find(&format!("  {label} "))
+            .unwrap_or_else(|| panic!("help documents {label}:\n{help}"));
+        let rest = &help[start + 2..];
+        let end = rest[1..].find("\n  ZFB_").map_or(rest.len(), |i| i + 1);
+        &rest[..end]
+    }
+
+    #[test]
+    fn dev_help_matches_boot_lazy_default() {
+        use crate::commands::dev::{resolve_boot_lazy, BootLazyMode};
+        let help = long_help(&["dev"]);
+        let default_label = match resolve_boot_lazy(None) {
+            BootLazyMode::Cold => "ZFB_DEV_BOOT_LAZY=cold",
+            BootLazyMode::Auto => "ZFB_DEV_BOOT_LAZY=1",
+            BootLazyMode::Off => "ZFB_DEV_BOOT_LAZY=0",
+        };
+        for label in [
+            "ZFB_DEV_BOOT_LAZY=cold",
+            "ZFB_DEV_BOOT_LAZY=1",
+            "ZFB_DEV_BOOT_LAZY=0",
+        ] {
+            let entry = help_entry(&help, label);
+            assert_eq!(
+                entry.contains("Default."),
+                label == default_label,
+                "only {default_label} may be called the default:\n{entry}"
+            );
+        }
+        assert_eq!(resolve_boot_lazy(Some("0")), BootLazyMode::Off);
+        assert_eq!(resolve_boot_lazy(Some("1")), BootLazyMode::Auto);
+        assert_eq!(resolve_boot_lazy(Some("cold")), BootLazyMode::Cold);
+        assert!(!help.contains("Opt-in"), "{help}");
+        assert!(!help.contains("Off by default"), "{help}");
+        for label in [
+            "ZFB_DEV_EAGER=1",
+            "ZFB_LAZY_DEV_RENDER=0|1",
+            "ZFB_DEV_DEFER_BUNDLE=0",
+        ] {
+            help_entry(&help, label);
+        }
+    }
+
+    #[test]
+    fn preview_help_matches_defaults_and_adapter_behavior() {
+        use crate::commands::preview::{DEFAULT_PREVIEW_HOST, DEFAULT_PREVIEW_PORT};
+        let help = long_help(&["preview"]);
         assert!(
-            help.contains("ZFB_DEV_EAGER=1"),
-            "dev help must document the ZFB_DEV_EAGER escape hatch:\n{help}"
+            help.contains(&format!("then to `{DEFAULT_PREVIEW_PORT}`")),
+            "{help}"
         );
         assert!(
-            help.contains("ZFB_LAZY_DEV_RENDER"),
-            "dev help must document the ZFB_LAZY_DEV_RENDER override:\n{help}"
+            help.contains(&format!("then to `{DEFAULT_PREVIEW_HOST}`")),
+            "{help}"
         );
+        assert!(!help.contains("wrangler"), "{help}");
         assert!(
-            help.contains("precedence over ZFB_DEV_EAGER"),
-            "dev help must state the precedence rule:\n{help}"
+            help.contains("Ignored when an adapter is configured"),
+            "{help}"
         );
     }
 
-    /// Issue #1057 — `zfb dev --help` documents the opt-in boot-lazy switch.
-    /// Issue #1806/#1810 — also documents the seedless `cold` variant.
     #[test]
-    fn dev_help_documents_boot_lazy_env_switch() {
-        use clap::CommandFactory;
-        let mut cmd = Cli::command();
-        let dev = cmd
-            .find_subcommand_mut("dev")
-            .expect("dev subcommand exists");
-        let help = dev.render_long_help().to_string();
-        assert!(
-            help.contains("ZFB_DEV_BOOT_LAZY=1"),
-            "dev help must document the ZFB_DEV_BOOT_LAZY opt-in switch:\n{help}"
-        );
-        assert!(
-            help.contains("ZFB_DEV_BOOT_LAZY=cold"),
-            "dev help must document the ZFB_DEV_BOOT_LAZY=cold seedless variant:\n{help}"
-        );
+    fn build_help_describes_the_real_content_bridge_failure() {
+        let help = long_help(&["build"]);
+        assert!(!help.contains("data-zfb-content-fallback"), "{help}");
+        assert!(help.contains("prepare-failed"), "{help}");
     }
 
-    /// Issue #1188 — `zfb dev --help` documents the bundle-deferral opt-out.
+    /// Help is for users: no tracker references or internal notes.
     #[test]
-    fn dev_help_documents_defer_bundle_optout() {
+    fn no_help_text_mentions_issue_numbers_or_internals() {
         use clap::CommandFactory;
-        let mut cmd = Cli::command();
-        let dev = cmd
-            .find_subcommand_mut("dev")
-            .expect("dev subcommand exists");
-        let help = dev.render_long_help().to_string();
-        assert!(
-            help.contains("ZFB_DEV_DEFER_BUNDLE=0"),
-            "dev help must document the ZFB_DEV_DEFER_BUNDLE opt-out:\n{help}"
-        );
+        fn walk(cmd: &mut clap::Command, path: String, out: &mut Vec<(String, String)>) {
+            out.push((path.clone(), cmd.render_long_help().to_string()));
+            let names: Vec<String> = cmd
+                .get_subcommands()
+                .map(|c| c.get_name().to_string())
+                .collect();
+            for name in names {
+                let sub = cmd.find_subcommand_mut(&name).expect("listed subcommand");
+                walk(sub, format!("{path} {name}"), out);
+            }
+        }
+        let mut helps = Vec::new();
+        walk(&mut Cli::command(), "zfb".to_string(), &mut helps);
+        let issue_ref = |text: &str| {
+            text.char_indices().any(|(i, c)| {
+                c == '#'
+                    && text[i + 1..]
+                        .chars()
+                        .take_while(char::is_ascii_digit)
+                        .count()
+                        >= 3
+            })
+        };
+        for (path, help) in helps {
+            assert!(!issue_ref(&help), "`{path} --help` names an issue:\n{help}");
+            for word in ["issue", "epic", "None`", "Vite-style"] {
+                assert!(
+                    !help.to_lowercase().contains(&word.to_lowercase()),
+                    "`{path} --help` contains {word:?}:\n{help}"
+                );
+            }
+        }
     }
 
     fn css_args(argv: &[&str]) -> CssArgs {

@@ -84,6 +84,8 @@ If any island uses a dynamic `import()` internally, the bundler may also emit co
 dist/assets/islands-chunk-<hash>.js
 ```
 
+A chunk is shipped only when the emitted code still imports it. When the minifier removes the only `import()` of a module, for example `if (ENABLED) import("./panel")` with `ENABLED = false` imported from another module, that chunk and the chunks only it imports are left out of `dist/`. zfb 10.1.0 and earlier still wrote them, unreferenced.
+
 The bundle registers each island by its static marker name and calls `mountIslands()` at the end of the module. The runtime checks each wrapper's identity and schedules the corresponding client entry to adopt its child DOM.
 
 **One build step owns the hashing.** The bundler writes a stable `islands.js` first; the production asset step then performs the hash-rename and rewrites the injected script URL in the emitted HTML. Nothing downstream has to guess the filename.

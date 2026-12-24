@@ -38,7 +38,7 @@
 #     reason.)
 #
 # Archive / checksum contract (LOCKED — must match release.yml exactly, see the
-# header of .github/workflows/release.yml and RELEASE_DAY_CHECKLIST.md):
+# header of .github/workflows/release.yml):
 #   Archive name:  zfb-{semver}-x86_64-apple-darwin.tar.gz
 #     {semver} = packages/zfb/package.json .version, no leading "v"
 #   Contents:      exactly one file at the archive root — "zfb" (no nested dir),
