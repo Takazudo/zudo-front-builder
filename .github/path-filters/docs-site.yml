@@ -27,6 +27,8 @@ docs:
   - "pnpm-lock.yaml"
   - "pnpm-workspace.yaml"
   - ".npmrc"
+  - "mise.toml"
+  - ".github/actions/setup-node-pnpm/**"
   - "crates/zudo-wind/catalog/zudo-wind-catalog.v1.json"
   - "tests/wind-compatibility/inventory.v1.json"
   - "tests/wind-compatibility/profile.json"

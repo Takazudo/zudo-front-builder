@@ -18,9 +18,9 @@ function misePin(tool) {
   return match[1];
 }
 
-// Node lines other than the workspace one are deliberate oracles or floors
-// (24.0.0 native-addon floor, 24.14.0 island-size byte oracle).
-const workspaceMajor = () => misePin("node").split(".")[0];
+// Deliberate non-workspace Node pins: the 24.0.0 native-addon floor and the
+// 24.14.0 island-size byte oracle. Every other literal must equal mise.toml.
+const NODE_ORACLE_PINS = new Set(["24.0.0", "24.14.0"]);
 
 function workflowSteps() {
   const dir = join(rootDir, ".github", "workflows");
@@ -45,12 +45,11 @@ describe("mise.toml toolchain pins", () => {
     expect(packageManager.split("+")[0]).toBe(`pnpm@${misePin("pnpm")}`);
   });
 
-  it("matches every literal workspace-line node-version in workflows", () => {
+  it("matches every literal node-version in workflows except the oracle pins", () => {
     const mismatched = workflowSteps()
       .filter(({ step }) => String(step.uses ?? "").startsWith("actions/setup-node@"))
       .map(({ where, step }) => ({ where, version: String(step.with?.["node-version"] ?? "") }))
-      .filter(({ version }) => version.split(".")[0] === workspaceMajor())
-      .filter(({ version }) => version !== misePin("node"));
+      .filter(({ version }) => !NODE_ORACLE_PINS.has(version) && version !== misePin("node"));
     expect(mismatched).toEqual([]);
   });
 

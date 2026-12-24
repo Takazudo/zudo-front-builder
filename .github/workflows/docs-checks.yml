@@ -146,6 +146,8 @@ jobs:
               - 'package.json'
               - '.npmrc'
               - '.github/workflows/docs-checks.yml'
+              - 'mise.toml'
+              - '.github/actions/setup-node-pnpm/**'
 
       # Docs-only scope (#4372). Both filter files come from the base-commit
       # checkout above; a base without them never resolves docs-only.
