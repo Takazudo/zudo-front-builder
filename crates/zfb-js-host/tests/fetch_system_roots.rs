@@ -31,6 +31,9 @@ async fn spawn_https_server() -> String {
         .collect::<Result<Vec<_>, _>>()
         .expect("parse server.pem");
     let key = PrivateKeyDer::from_pem_file(fixture("server.key")).expect("read server.key");
+    // Deprecated only for lacking post-quantum key exchange; this is a loopback
+    // test server and the test's rustls dependency enables only ring.
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ServerConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()
