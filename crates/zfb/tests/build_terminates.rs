@@ -25,7 +25,7 @@
 //!
 //! ## Why process-group kill is required
 //!
-//! The fixture adapter script deliberately detaches a grandchild (`sleep 60`)
+//! The fixture adapter script deliberately leaves a grandchild (`sleep 60`)
 //! that outlives the adapter process.  On timeout, killing only the direct
 //! `zfb` child would leave the grandchild alive, and the test process itself
 //! would stay hung waiting for that grandchild's inherited fds to close.
@@ -48,15 +48,11 @@
 //!   (same technique used by `css_modules_components_build.rs`'s
 //!   `corp_shape_with_real_node_modules_and_no_tsconfig_paths_builds`).
 //!   This allows `detect_project_node_modules` to resolve the framework packages
-//!   while still giving us a writable `node_modules/.bin/` for the stub adapter.
-//! - `node_modules/.bin/zfb-adapter-stub` — a `#!/bin/sh` script that writes
-//!   `dist/_worker.js`, detaches a `sleep 60` grandchild holding the inherited
-//!   stdout/stderr fds, then exits 0.  This is the exact shape Candidate A
-//!   was sensitive to.
-//! - `node_modules/zfb-adapter-stub/package.json` — declares the `bin` entry
-//!   so `pnpm exec zfb-adapter-stub` resolves the script.
-//! - `package.json` at the fixture root — required by `pnpm exec` to
-//!   identify the local workspace root and discover `node_modules/.bin/`.
+//!   while still giving us a writable tree for the stub adapter package.
+//! - `node_modules/zfb-adapter-stub/` — a package whose `bin` is a Node script
+//!   that writes `dist/_worker.js`, leaves a `sleep 60` grandchild holding the
+//!   inherited stdout/stderr fds, then exits 0.  This is the exact shape
+//!   Candidate A was sensitive to.  `zfb build` starts that bin with `node`.
 //!
 //! Note: because the project has a real `node_modules/` present,
 //! `detect_project_node_modules` returns `Some(...)` and the build uses it for
@@ -66,12 +62,11 @@
 #![cfg(unix)]
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
 use std::os::unix::process::CommandExt;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
+use zfb_test_utils::{require_node, zfb_binary, CrossBinaryE2eLock};
 
 /// Wall-clock deadline for the build.
 ///
@@ -91,9 +86,8 @@ const BUILD_TIMEOUT: Duration = Duration::from_secs(120);
 /// - `node_modules/` — symlinked to the extracted embedded `@takazudo` tree so
 ///   `detect_project_node_modules` returns `Some(...)` and esbuild can resolve
 ///   `@takazudo/zfb-runtime`, `@takazudo/zfb/zudo-react`, etc.
-/// - `node_modules/.bin/zfb-adapter-stub` (mode 0o755) — stub adapter bin that
-///   writes `dist/_worker.js` and detaches a `sleep 60` grandchild.
-/// - `node_modules/zfb-adapter-stub/package.json` — declares the bin entry.
+/// - `node_modules/zfb-adapter-stub/` — stub adapter package whose Node bin
+///   writes `dist/_worker.js` and leaves a `sleep 60` grandchild behind.
 fn scaffold_fixture(root: &std::path::Path) -> tempfile::TempDir {
     // Config: adapter + zudo-react runtime.
     fs::write(
@@ -103,8 +97,6 @@ fn scaffold_fixture(root: &std::path::Path) -> tempfile::TempDir {
     )
     .unwrap();
 
-    // package.json at project root — required by `pnpm exec` to locate the
-    // local node_modules/.bin when run from this directory.
     fs::write(
         root.join("package.json"),
         r#"{ "name": "build-terminates-fixture", "version": "0.0.1", "private": true }
@@ -140,77 +132,61 @@ export default function Page() {
     std::os::unix::fs::symlink(&embedded_nm_path, root.join("node_modules"))
         .expect("symlink node_modules");
 
-    // Stub adapter bin.
+    // Stub adapter package.
     //
-    // The script:
+    // The bin script:
     //   1. Creates the outdir and writes a minimal dist/_worker.js so zfb does
     //      not reject the adapter output.
-    //   2. Spawns a `sleep 60` grandchild that inherits stdout/stderr, then
-    //      immediately detaches it (& in sh) and exits 0.
+    //   2. Spawns a `sleep 60` grandchild that inherits stdout/stderr, unrefs
+    //      it so Node does not wait for it, and exits 0.
     //
     // This is the exact shape Candidate A (#651) was sensitive to: a grandchild
     // holds the inherited pipe write-ends open, so Command::output() would block
     // until that grandchild exits (~60 s later).  The fixed run_capturing() uses
     // temp files + wait() on the direct child only, so the grandchild is
-    // irrelevant to the build's exit.
+    // irrelevant to the build's exit.  The grandchild stays in zfb's process
+    // group, so the group kill below collects it.
     //
-    // Note: the symlinked node_modules/ is read-only (embedded tree), so we
-    // create the .bin and stub package entries through the symlink target, which
-    // works because embedded_nm_path itself is a freshly-extracted tempdir we own.
-    let bin_dir = embedded_nm_path.join(".bin");
-    fs::create_dir_all(&bin_dir).unwrap();
-    let bin_path = bin_dir.join("zfb-adapter-stub");
-    // argv from DefaultAdapterRunner: bundle <input> --outdir <outdir>
-    //   $1 = "bundle"  $2 = <input>  $3 = "--outdir"  $4 = <outdir>
-    fs::write(
-        &bin_path,
-        r#"#!/bin/sh
-# stub adapter for build_terminates e2e (#654)
-# argv: bundle <input> --outdir <outdir>
-OUTDIR="$4"
-mkdir -p "$OUTDIR"
-printf 'export default { fetch(r){return new Response("ok")} }\n' > "$OUTDIR/_worker.js"
-# Written for fidelity with the real adapter's Workers Static Assets output
-# shape; the test only asserts the build terminates, not on filenames.
-printf '_worker.js\n' > "$OUTDIR/.assetsignore"
-# Detach a grandchild that holds inherited stdout/stderr fds open.
-# Pre-fix code (Command::output()) would hang here waiting for this fd to close.
-# Fixed code (temp-file redirect + wait-on-direct-child) is unaffected.
-sleep 60 &
-exit 0
-"#,
-    )
-    .unwrap();
-    fs::set_permissions(&bin_path, fs::Permissions::from_mode(0o755)).unwrap();
-
-    // Package metadata so pnpm exec can resolve the bin name.
+    // Note: the package is created through the symlink target, which works
+    // because embedded_nm_path itself is a freshly-extracted tempdir we own.
     let pkg_dir = embedded_nm_path.join("zfb-adapter-stub");
-    fs::create_dir_all(&pkg_dir).unwrap();
+    fs::create_dir_all(pkg_dir.join("bin")).unwrap();
     fs::write(
         pkg_dir.join("package.json"),
         r#"{
   "name": "zfb-adapter-stub",
   "version": "0.0.1",
+  "type": "module",
   "bin": {
-    "zfb-adapter-stub": "../.bin/zfb-adapter-stub"
+    "zfb-adapter-stub": "./bin/cli.mjs"
   }
 }
 "#,
     )
     .unwrap();
+    // argv from DefaultAdapterRunner: bundle <input> --outdir <outdir>
+    fs::write(
+        pkg_dir.join("bin/cli.mjs"),
+        r#"// stub adapter for build_terminates e2e (#654)
+import { spawn } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+
+const outdir = process.argv[process.argv.indexOf("--outdir") + 1];
+mkdirSync(outdir, { recursive: true });
+writeFileSync(join(outdir, "_worker.js"), 'export default { fetch(r){return new Response("ok")} }\n');
+// Written for fidelity with the real adapter's Workers Static Assets output
+// shape; the test only asserts the build terminates, not on filenames.
+writeFileSync(join(outdir, ".assetsignore"), "_worker.js\n");
+// Leave a grandchild that holds inherited stdout/stderr fds open.
+// Pre-fix code (Command::output()) would hang here waiting for this fd to close.
+// Fixed code (temp-file redirect + wait-on-direct-child) is unaffected.
+spawn("sleep", ["60"], { stdio: "inherit" }).unref();
+"#,
+    )
+    .unwrap();
 
     nm_handle
-}
-
-/// Check whether `pnpm` is available on PATH without spawning a shell.
-fn pnpm_available() -> bool {
-    Command::new("pnpm")
-        .arg("--version")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()
-        .map(|s| s.success())
-        .unwrap_or(false)
 }
 
 /// Assert that `zfb build` exits within [`BUILD_TIMEOUT`] on an adapter +
@@ -228,8 +204,7 @@ fn zfb_build_terminates_with_adapter_and_ssr_route() {
 
     // --- skip-guards ---
 
-    if !pnpm_available() {
-        eprintln!("[build_terminates] pnpm not found on PATH; skipping.");
+    if !require_node("build_terminates") {
         return;
     }
 

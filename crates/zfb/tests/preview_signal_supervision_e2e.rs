@@ -3,8 +3,9 @@
 //! The harness owns each zfb process group and records the child group for
 //! emergency cleanup in Drop if an assertion fails.
 //! The stop under test targets the recorded zfb PID alone. The supervisor owns
-//! the separate pnpm child group and its listener grandchild. A pnpm wrapper
-//! that discards signals instead of waiting is outside this scenario.
+//! the separate adapter child group (zfb starts the adapter bin with `node`,
+//! faked here on PATH) and its listener grandchild. A launcher that discards
+//! signals instead of waiting is outside this scenario.
 #![cfg(unix)]
 
 use std::fs::{self, File};
@@ -87,7 +88,7 @@ struct Preview {
     child: Child,
     port: u16,
     pid_file: PathBuf,
-    pnpm_pid_file: PathBuf,
+    launcher_pid_file: PathBuf,
     stderr: PathBuf,
 }
 
@@ -107,14 +108,25 @@ impl Preview {
             "{}",
         )
         .unwrap();
+        let adapter = fixture
+            .path()
+            .join("node_modules/@takazudo/zfb-adapter-cloudflare");
+        fs::create_dir_all(adapter.join("bin")).unwrap();
+        fs::write(
+            adapter.join("package.json"),
+            r#"{"bin":{"zfb-adapter-cloudflare":"./bin/cli.mjs"}}"#,
+        )
+        .unwrap();
+        fs::write(adapter.join("bin/cli.mjs"), "").unwrap();
         let bin_dir = fixture.path().join("bin");
         fs::create_dir(&bin_dir).unwrap();
-        let pnpm = bin_dir.join("pnpm");
+        let node = bin_dir.join("node");
         fs::write(
-            &pnpm,
+            &node,
             r#"#!/bin/sh
-if [ "$1" = exec ] && [ "$2" = zfb-adapter-cloudflare ] && [ "$3" = preview ]; then
-  echo $$ > "$PREVIEW_PNPM_PID_FILE"
+case "$1" in */zfb-adapter-cloudflare/bin/cli.mjs) script=yes ;; *) script=no ;; esac
+if [ "$script" = yes ] && [ "$2" = preview ]; then
+  echo $$ > "$PREVIEW_LAUNCHER_PID_FILE"
   case "$PREVIEW_MODE" in
     exit0) exit 0 ;;
     exit7) exit 7 ;;
@@ -127,10 +139,10 @@ exit 86
 "#,
         )
         .unwrap();
-        fs::set_permissions(&pnpm, fs::Permissions::from_mode(0o755)).unwrap();
+        fs::set_permissions(&node, fs::Permissions::from_mode(0o755)).unwrap();
         let port = free_port();
         let pid_file = fixture.path().join("grandchild.pid");
-        let pnpm_pid_file = fixture.path().join("pnpm.pid");
+        let launcher_pid_file = fixture.path().join("launcher.pid");
         let stderr = fixture.path().join("stderr.log");
         let stdout = fixture.path().join("stdout.log");
         let path = format!("{}:{}", bin_dir.display(), std::env::var("PATH").unwrap());
@@ -143,7 +155,7 @@ exit 86
             .env("PREVIEW_GRANDCHILD", "1")
             .env("PREVIEW_PORT", port.to_string())
             .env("PREVIEW_PID_FILE", &pid_file)
-            .env("PREVIEW_PNPM_PID_FILE", &pnpm_pid_file)
+            .env("PREVIEW_LAUNCHER_PID_FILE", &launcher_pid_file)
             .process_group(0)
             .stdin(Stdio::null())
             .stdout(Stdio::from(File::create(stdout).unwrap()))
@@ -155,7 +167,7 @@ exit 86
             child,
             port,
             pid_file,
-            pnpm_pid_file,
+            launcher_pid_file,
             stderr,
         }
     }
@@ -221,9 +233,9 @@ exit 86
 
 impl Drop for Preview {
     fn drop(&mut self) {
-        if let Ok(pid) = fs::read_to_string(&self.pnpm_pid_file) {
+        if let Ok(pid) = fs::read_to_string(&self.launcher_pid_file) {
             if let Ok(pid) = pid.trim().parse::<i32>() {
-                // SAFETY: the supervisor created this separate pnpm process group.
+                // SAFETY: the supervisor created this separate adapter process group.
                 if pid > 1 && pid != unsafe { libc::getpgrp() } {
                     unsafe { libc::kill(-pid, libc::SIGKILL) };
                 }

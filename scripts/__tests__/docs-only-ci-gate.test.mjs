@@ -62,8 +62,13 @@ describe("docs-only path filter", () => {
           "docs/src/content/" + locale + "/recipes/" + recipe + ".mdx",
         );
       }
+      // tests/sdk-alias-consumer/request-recipe.mjs runs this guide's echo route.
+      expect(testInputs.inputs).toContain(
+        "docs/src/content/" + locale + "/build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx",
+      );
     }
-    expect(testInputs.inputs).toContain(
+    // The mdx-components recipe moved to a test fixture (#5211); its prose page is plain docs.
+    expect(testInputs.inputs).not.toContain(
       "docs/src/content/docs/build-with-zfb/components-interactivity/mdx-components.mdx",
     );
   });
