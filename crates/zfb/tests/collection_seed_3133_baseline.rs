@@ -202,7 +202,7 @@ fn find_pnpm_store_package(pnpm_dir: &Path, prefix: &str, package_name: &str) ->
 /// esbuild binary) — same convention as
 /// `end_to_end_basic_blog_build.rs`'s `is_known_skip`.
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("collection_seed_3133_baseline", combined)
 }
 
 /// Recursive directory copy (files only; creates target subdirs as needed).

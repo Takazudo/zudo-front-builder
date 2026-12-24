@@ -262,7 +262,7 @@ async fn wait_for_port_signal(
     loop {
         if let Some(status) = session.guard.try_status() {
             let logs = session.logs();
-            if logs.contains("direct-v8 = off") || logs.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("dev_sibling_watch_1678_e2e", &logs) {
                 eprintln!(
                     "[dev_sibling_watch_1678] `zfb dev` exited with a known-skip indicator \
                      (V8/esbuild unavailable); skipping test.\n{logs}"
@@ -1665,10 +1665,7 @@ async fn e2e_3210_static_html_page_edit_before_the_watcher_is_armed_is_served() 
 async fn e2e_3210_injected_route_entrypoint_edit_before_the_watcher_is_armed_is_served() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
-    if Command::new("node").arg("--version").output().is_err() {
-        eprintln!(
-            "[dev_sibling_watch_1678 #3210] no `node` on PATH for the preset plugin; skipping."
-        );
+    if !zfb_test_utils::require_node("dev_sibling_watch_1678 #3210") {
         return;
     }
     let tmp = tempfile::tempdir().expect("#3210 fixture tempdir");
