@@ -216,6 +216,108 @@ fn read_package_manifest(
     Ok(Some(json))
 }
 
+/// A CSS parse or `@import` failure at an authored file position.
+#[derive(Debug)]
+pub struct CssSourceError {
+    /// The stylesheet that holds the mistake.
+    pub file: PathBuf,
+    /// 1-based line.
+    pub line: usize,
+    /// 1-based column.
+    pub column: usize,
+    /// The reason, without the position.
+    pub message: String,
+}
+
+impl std::fmt::Display for CssSourceError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "{}:{}:{}: {}",
+            self.file.display(),
+            self.line,
+            self.column,
+            self.message
+        )
+    }
+}
+
+impl std::error::Error for CssSourceError {}
+
+fn css_bundle_error(
+    entry: &Path,
+    error: lightningcss::error::Error<
+        lightningcss::bundler::BundleErrorKind<'_, AuthoredCssSourceError>,
+    >,
+) -> anyhow::Error {
+    if let lightningcss::bundler::BundleErrorKind::ResolverError(
+        AuthoredCssSourceError::Prepare { path, .. },
+    ) = &error.kind
+    {
+        if let Some(located) = parse_failure_at(path) {
+            return anyhow::Error::new(located);
+        }
+    }
+    let message = error.kind.to_string();
+    let Some(loc) = error.loc else {
+        return anyhow::anyhow!(
+            "failed to parse or bundle authored CSS at {}: {message}",
+            entry.display()
+        );
+    };
+    let file = PathBuf::from(&loc.filename);
+    // Lightning CSS counts lines from 0. An unresolved `@import` is reported
+    // at the start of the importing file; point at the import instead.
+    let (line, column) = import_position(&file, &message)
+        .unwrap_or((loc.line as usize + 1, loc.column.max(1) as usize));
+    anyhow::Error::new(CssSourceError {
+        file,
+        line,
+        column,
+        message,
+    })
+}
+
+/// Re-parse `file` to locate its syntax error. `None` when it parses, or
+/// when hoisting external imports moved its lines (the position would be
+/// of the rewritten text).
+fn parse_failure_at(file: &Path) -> Option<CssSourceError> {
+    let css = std::fs::read_to_string(file).ok()?;
+    let hoisted = crate::pipeline::hoist_external_imports(&css);
+    if hoisted != css {
+        return None;
+    }
+    let error = StyleSheet::parse(&css, ParserOptions::default()).err()?;
+    let loc = error.loc?;
+    Some(CssSourceError {
+        file: file.to_path_buf(),
+        line: loc.line as usize + 1,
+        column: loc.column.max(1) as usize,
+        message: error.kind.to_string(),
+    })
+}
+
+/// The 1-based position of the `@import` whose quoted specifier `message`
+/// names, when `message` is about an import.
+fn import_position(file: &Path, message: &str) -> Option<(usize, usize)> {
+    if !message.contains("import") {
+        return None;
+    }
+    let source = std::fs::read_to_string(file).ok()?;
+    let specifier = message.split('"').nth(1)?;
+    source.lines().enumerate().find_map(|(index, line)| {
+        let at = line.find("@import")?;
+        line[at..]
+            .contains(&format!("\"{specifier}\""))
+            .then_some((index + 1, at + 1))
+            .or_else(|| {
+                line[at..]
+                    .contains(&format!("'{specifier}'"))
+                    .then_some((index + 1, at + 1))
+            })
+    })
+}
+
 /// Bundle every resolvable local/package `@import` in authored CSS while
 /// preserving URL-like imports for the pipeline's external-import hoist.
 pub fn bundle_authored_css(
@@ -225,19 +327,19 @@ pub fn bundle_authored_css(
 ) -> anyhow::Result<String> {
     let entry_real = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
     let import_ordered = order_authored_imports(authored_css).map_err(|error| {
-        anyhow::anyhow!(
-            "failed to prepare authored CSS imports at {}: {error}",
-            entry.display()
-        )
+        match parse_failure_at(entry) {
+            Some(located) => anyhow::Error::new(located),
+            None => anyhow::anyhow!(
+                "failed to prepare authored CSS imports at {}: {error}",
+                entry.display()
+            ),
+        }
     })?;
     let provider = AuthoredCssSourceProvider::new(&entry_real, project_root, &import_ordered);
     let mut bundler = Bundler::new(&provider, None, ParserOptions::default());
-    let stylesheet = bundler.bundle(&entry_real).map_err(|error| {
-        anyhow::anyhow!(
-            "failed to parse or bundle authored CSS at {}: {error}",
-            entry.display()
-        )
-    })?;
+    let stylesheet = bundler
+        .bundle(&entry_real)
+        .map_err(|error| css_bundle_error(entry, error))?;
     stylesheet
         .to_css(PrinterOptions::default())
         .map_err(|error| {
@@ -259,20 +361,20 @@ pub fn bundle_authored_css_with_assets(
     let entry_real = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
     reject_forbidden_imports(authored_css, &entry_real)?;
     let import_ordered = order_authored_imports(authored_css).map_err(|error| {
-        anyhow::anyhow!(
-            "failed to prepare authored CSS imports at {}: {error}",
-            entry.display()
-        )
+        match parse_failure_at(entry) {
+            Some(located) => anyhow::Error::new(located),
+            None => anyhow::anyhow!(
+                "failed to prepare authored CSS imports at {}: {error}",
+                entry.display()
+            ),
+        }
     })?;
     let provider =
         AuthoredCssSourceProvider::new_with_assets(&entry_real, project_root, &import_ordered);
     let mut bundler = Bundler::new(&provider, None, ParserOptions::default());
-    let stylesheet = bundler.bundle(&entry_real).map_err(|error| {
-        anyhow::anyhow!(
-            "failed to parse or bundle authored CSS at {}: {error}",
-            entry.display()
-        )
-    })?;
+    let stylesheet = bundler
+        .bundle(&entry_real)
+        .map_err(|error| css_bundle_error(entry, error))?;
     let css = stylesheet
         .to_css(PrinterOptions::default())
         .map_err(|error| {
@@ -538,10 +640,13 @@ impl Drop for AuthoredCssSourceProvider<'_> {
 fn reject_forbidden_imports(css: &str, source: &Path) -> anyhow::Result<()> {
     let prepared = crate::pipeline::hoist_external_imports(css);
     let stylesheet = StyleSheet::parse(&prepared, ParserOptions::default()).map_err(|error| {
-        anyhow::anyhow!(
-            "failed to inspect authored CSS imports at {}: {error}",
-            source.display()
-        )
+        match parse_failure_at(source) {
+            Some(located) => anyhow::Error::new(located),
+            None => anyhow::anyhow!(
+                "failed to inspect authored CSS imports at {}: {error}",
+                source.display()
+            ),
+        }
     })?;
     let forbidden: Vec<_> = stylesheet
         .rules

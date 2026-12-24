@@ -342,6 +342,17 @@ pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
                 return Some(diag);
             }
         }
+        if let Some(css) = cause.downcast_ref::<zfb_css::css_imports::CssSourceError>() {
+            return Some(
+                Diagnostic::new(
+                    display_path(&css.file),
+                    css.line,
+                    css.column,
+                    format!("CSS: {}", css.message),
+                )
+                .try_attach_source_from_disk(&css.file),
+            );
+        }
         if let Some(eval) = cause.downcast_ref::<zfb_config_loader::ConfigEvalError>() {
             return Some(from_config_eval_error(eval));
         }
