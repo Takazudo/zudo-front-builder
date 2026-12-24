@@ -67,7 +67,7 @@ lightningcss = "1.0.0-alpha.72"
 swc_core = { version = "74" }
 
 [profile.release]
-# Strip debug symbols to keep release binaries small (< 25 MB per platform).
+# Strip debug symbols to keep release binaries smaller (they still embed V8).
 # Applied workspace-wide — member crate [profile.release] blocks are ignored
 # by Cargo when a workspace root profile is present.
 strip = "symbols"
