@@ -1,5 +1,5 @@
-# Shared definition of a "docs-only" pull request (#4372; see CLAUDE.md
-# "Docs-only pull requests"). The changed-files detectors in health.yml,
+# Shared definition of a "docs-only" pull request (#4372; see .github/CLAUDE.md
+# "Path filters"). The changed-files detectors in health.yml,
 # node-free-smoke.yml and docs-checks.yml read this file from the PR's BASE
 # commit, so a PR cannot widen the list for itself, with
 # `predicate-quantifier: every`: a changed file is `code` unless one of the
@@ -22,5 +22,7 @@ code:
   - "!packages/*/README.md"
   - "!prototypes/**/*.md"
   - "!.claude/**/*.md"
+  - "!.github/*.md"
+  - "!.agents/**/*.md"
 all:
   - "**"

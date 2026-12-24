@@ -19,9 +19,6 @@
 // stub below implements the public `D1Database` surface
 // (`prepare → bind → first/all/run`) so the page-side code reads
 // exactly as it would against a real binding.
-//
-// The `__inbox/s2-ssr-d1-findings.md` doc records the live
-// `wrangler dev` / `wrangler d1` lifecycle a real deploy uses.
 
 import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";

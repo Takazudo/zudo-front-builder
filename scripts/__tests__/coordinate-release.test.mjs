@@ -511,9 +511,13 @@ describe("gate (the dry run): read-only", () => {
       /create-zfb is 6\.1\.0/,
     ],
     [
-      "a missing changelog lane",
-      (w) => delete w.files[`docs/src/content/docs/changelog/zfb-runtime/v${VERSION}.mdx`],
-      /zfb-runtime\/v6\.2\.0\.mdx is missing/,
+      "a version with no changelog page",
+      (w) => {
+        for (const lane of CHANGELOG_LANES) {
+          delete w.files[`docs/src/content/docs/changelog/${lane}/v${VERSION}.mdx`];
+        }
+      },
+      /no changelog page exists for v6\.2\.0/,
     ],
     [
       "a candidate whose release.yml predates the coordinator",
@@ -526,6 +530,16 @@ describe("gate (the dry run): read-only", () => {
     const error = await rejectsWith(gate(makeIo(world).io, inputs), "CANDIDATE_INVALID");
     expect(error.message).toMatch(pattern);
     expect(writes(world)).toEqual([]);
+  });
+
+  it("accepts a candidate whose unchanged lanes have no page", async () => {
+    const world = makeWorld((w) => {
+      for (const lane of CHANGELOG_LANES.slice(1)) {
+        delete w.files[`docs/src/content/docs/changelog/${lane}/v${VERSION}.mdx`];
+      }
+    });
+    const result = await gate(makeIo(world).io, inputs);
+    expect(result.candidate).toBe(SHA);
   });
 
   it("accepts a historical measuredOnVersion that is not the release version", async () => {

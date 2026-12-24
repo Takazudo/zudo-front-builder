@@ -33,8 +33,7 @@ zfb-plugin-resolver = { path = "../zfb-plugin-resolver" }
 # would otherwise silently drag V8 into this crate's
 # dependency surface. `metafile_deps` (the only module used here) is a
 # pure/no-`cfg` module, so it compiles fine without `direct-v8` — this
-# keeps zfb-islands the "light, no V8" crate the test strategy relies on
-# (see CLAUDE.md's Testing section).
+# keeps zfb-islands the "light, no V8" crate that cheap child checks rely on.
 zfb-build = { path = "../zfb-build", default-features = false }
 
 # Workspace-shared helpers.

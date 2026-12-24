@@ -501,16 +501,34 @@ pub fn from_wind_errors(err: &zfb_css::WindDiagnosticsError) -> Option<Diagnosti
             message,
         )
         .try_attach_source_from_disk(file),
+        // `location()` already ends in `:line:column`; the frame adds them.
         None => Diagnostic::new(
-            origin.location().unwrap_or_else(|| "<wind>".to_string()),
+            origin
+                .source_id
+                .clone()
+                .or_else(|| origin.label.clone())
+                .unwrap_or_else(|| "<wind>".to_string()),
             origin.line.unwrap_or(1),
             origin.column.unwrap_or(1),
             message,
         ),
     };
+    // Wind columns count UTF-8 bytes; the frame's caret counts characters.
+    if let Some(text) = diag
+        .source
+        .as_deref()
+        .and_then(|src| src.split('\n').nth(diag.line.checked_sub(1)?))
+    {
+        let mut end = diag.col.saturating_sub(1).min(text.len());
+        while !text.is_char_boundary(end) {
+            end -= 1;
+        }
+        diag.col = text[..end].chars().count() + 1;
+    }
     diag.help = help;
     for other in errors {
-        diag.notes.push(format!("also: {}", other.render()));
+        diag.notes
+            .push(format!("also: {}", relative_paths_in(&other.render())));
     }
     Some(diag)
 }

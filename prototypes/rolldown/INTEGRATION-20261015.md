@@ -4,7 +4,7 @@ The requested direction is an explicitly experimental opt-in for dogfooding,
 with esbuild still the default. This pass prepares existing PR #4120 for the
 owner's merge decision; it does not mark ready, merge, deploy or publish.
 This Cloud session owns verification and CI triage under
-`CLAUDE.md#development-strategy-integrate-first-use-ci-to-find-regressions`.
+`CLAUDE.md`.
 
 ## Approved repair increment
 
