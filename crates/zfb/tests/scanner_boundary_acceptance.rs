@@ -790,6 +790,43 @@ async fn wait_for_dev_log(
     }
 }
 
+const TICK_KINDS_PREFIX: &str = "[zfb-timing] tick(): kinds=[";
+
+/// Wait for the tick's normalized-kinds line that names `file_name`, and
+/// return that line.
+async fn wait_for_tick_kinds_of(
+    session: &mut DevSession,
+    old_stdout: &str,
+    old_stderr: &str,
+    file_name: &str,
+) -> String {
+    let needle = format!("{file_name}:");
+    let started = Instant::now();
+    let deadline = Duration::from_secs(60);
+    loop {
+        if let Some(status) = session.guard.try_exit_status() {
+            panic!(
+                "zfb dev exited while waiting for the tick kinds of {file_name} ({status:?})\n{}",
+                session.logs()
+            );
+        }
+        let appended = appended_logs(session, old_stdout, old_stderr);
+        if let Some(line) = appended
+            .lines()
+            .find(|line| line.starts_with(TICK_KINDS_PREFIX) && line.contains(&needle))
+        {
+            return line.to_string();
+        }
+        assert!(
+            started.elapsed() < deadline,
+            "zfb dev did not log the tick kinds of {file_name} within {}s\n{}",
+            deadline.as_secs(),
+            session.logs()
+        );
+        tokio::time::sleep(Duration::from_millis(100)).await;
+    }
+}
+
 async fn wait_for_dev_page_marker(session: &mut DevSession, port: u16, marker: &str) -> String {
     wait_for_dev_page_marker_at(session, port, "/", marker).await
 }
@@ -2052,9 +2089,21 @@ async fn dynamic_page_route_rebuild(force_created: bool) {
             tick_logs.contains("[zfb-timing] test-forced Created:"),
             "{tick_logs}"
         );
+        // Read the planner's own normalized kinds, not the watcher's raw
+        // intake line: a raw `[slug].tsx:Modified` intake also contains this
+        // text, and the watcher can deliver the edit as `Created` (#5231).
+        // The tick logs its kinds after discovery, which can be after the
+        // beta page is already served, so wait for that line.
+        let kinds = wait_for_tick_kinds_of(
+            &mut session,
+            &before_beta_stdout,
+            &before_beta_stderr,
+            "[slug].tsx",
+        )
+        .await;
         assert!(
-            tick_logs.contains("[slug].tsx:Modified"),
-            "the forced Created must normalize before planning: {tick_logs}"
+            kinds.contains("[slug].tsx:Modified") && !kinds.contains("[slug].tsx:Created"),
+            "the forced Created must normalize before planning: {kinds}\n{tick_logs}"
         );
         assert!(
             !tick_logs.contains(&format!("discovery: created=[{:?}]", forced_path)),

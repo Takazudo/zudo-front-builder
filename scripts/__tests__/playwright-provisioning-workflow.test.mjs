@@ -98,28 +98,25 @@ describe("health Chromium stage", () => {
     const wind = health.indexOf("      - name: Install profile browser engines\n");
     const consumers = [
       "name: Scanner boundary acceptance (Chromium)",
-      "name: Linked-package token identity probe and hydration (#3931)",
-      "name: Published-preset runtime identity fixture (#3331)",
+      "name: SSR shared assets (Chromium)",
     ];
     for (const marker of consumers) {
       expect(health.indexOf(`      - ${marker}\n`)).toBeLessThan(wind);
-    }
-    for (const marker of consumers.slice(1)) {
       const condition = stepIf(healthStep(marker));
       expect(condition).toBe(
-        "!cancelled() && steps.build_binary.outcome == 'success' && steps.chromium.outcome == 'success'",
+        "!cancelled() && steps.chromium.outcome == 'success' && steps.workspace_nextest.outcome == 'success'",
       );
       // Chromium ready, then any later (e.g. Firefox/WebKit) failure: the
       // consumer has already been decided by its own prerequisites.
       expect(
         runs(healthStep(marker), {
-          outcomes: { build_binary: "success", chromium: "success" },
+          outcomes: { chromium: "success", workspace_nextest: "success" },
           failed: true,
         }),
       ).toBe(true);
       expect(
         runs(healthStep(marker), {
-          outcomes: { build_binary: "success", chromium: "failure" },
+          outcomes: { chromium: "failure", workspace_nextest: "success" },
           failed: true,
         }),
       ).toBe(false);

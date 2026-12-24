@@ -139,14 +139,13 @@
 //! fault, via `zfb_test_utils::watcher_live_handshake` — reusing the
 //! promoted #1338 helper rather than re-inlining the pattern:
 //!
-//! - **`ZFB_DEV_TEST_ORCH_STOP_MS`** is time-based (its deadline is
-//!   established only after the boot hook completes — see #2100's doc
-//!   comment on `orch_stop_ms_decision`), so the handshake's `signal_seen`
-//!   is the ordinary SSE-page-event predicate from `dev_serve_e2e.rs`: a
-//!   ticked warmup file is written and its SSE event observed, which both
-//!   proves the watcher is live and proves that starting point has been
-//!   reached, comfortably inside the STOP_MS window. The fault fires only
-//!   later, once the channel goes idle past the deadline.
+//! - **The silent stop** (`ZFB_DEV_TEST_ORCH_STOP_FILE` since #5224; the
+//!   clock-based `ZFB_DEV_TEST_ORCH_STOP_MS` it replaced in this test still
+//!   exists) fires when the test creates its stop file, so the handshake's
+//!   `signal_seen` is the ordinary SSE-page-event predicate from
+//!   `dev_serve_e2e.rs`: a ticked warmup file is written and its SSE event
+//!   observed, which proves the watcher is live. The test creates the stop
+//!   file only after that, so no deadline has to outlast the boot.
 //! - **`ZFB_DEV_TEST_ORCH_PANIC_ON_TICK`** fires on the very NEXT
 //!   dispatched tick after boot — there is no tick that can happen first
 //!   without ALSO being the trigger. So proving watcher liveness and
@@ -194,13 +193,8 @@ const OVERALL_DEADLINE: Duration = Duration::from_secs(180);
 const BOOT_DEADLINE: Duration = Duration::from_secs(90);
 
 /// Deadline for the watcher-live handshake (SSE-event flavor, used by the
-/// STOP_MS test) and its warmup marker cadence.
+/// silent-stop test) and its warmup marker cadence.
 const HANDSHAKE_DEADLINE: Duration = Duration::from_secs(30);
-
-/// `ZFB_DEV_TEST_ORCH_STOP_MS` value used by the silent-stop test — large
-/// enough that boot + the SSE handshake comfortably finish first (typical
-/// local/CI boot is well under this), small enough to keep the test fast.
-const STOP_MS: u64 = 6_000;
 
 /// Desired post-fix deadline for the process to exit once its fault has
 /// fired — generous (this is a hard failure to reap, not a race).
@@ -325,7 +319,7 @@ impl DevSession {
 /// otherwise silently swallow an env var the caller's shell happens to
 /// export. `extra_env` is applied AFTER the strip, so this file's own
 /// tests must pass `ZFB_DEV_TEST_ORCH_PANIC_ON_TICK` /
-/// `ZFB_DEV_TEST_ORCH_STOP_MS` there explicitly to re-inject them.
+/// `ZFB_DEV_TEST_ORCH_STOP_FILE` there explicitly to re-inject them.
 fn spawn_dev(tmp: &tempfile::TempDir, extra_env: &[(&str, &str)]) -> DevSession {
     // macOS /tmp is a symlink to /private/tmp; notify reports canonical
     // paths, so every path the dev process and this test compare must
@@ -355,7 +349,8 @@ fn spawn_dev(tmp: &tempfile::TempDir, extra_env: &[(&str, &str)]) -> DevSession 
         // The two #2100 fault-injection knobs this file drives — stripped
         // here so only this file's own `extra_env` (below) can arm them.
         .env_remove("ZFB_DEV_TEST_ORCH_PANIC_ON_TICK")
-        .env_remove("ZFB_DEV_TEST_ORCH_STOP_MS");
+        .env_remove("ZFB_DEV_TEST_ORCH_STOP_MS")
+        .env_remove("ZFB_DEV_TEST_ORCH_STOP_FILE");
     for (k, v) in extra_env {
         cmd.env(k, v);
     }
@@ -671,22 +666,18 @@ async fn orch_panic_on_tick_takes_the_whole_process_down() {
 }
 
 // ---------------------------------------------------------------------------
-// Test 2 — ZFB_DEV_TEST_ORCH_STOP_MS: a silent channel-close-shaped stop
+// Test 2 — the orchestrator's silent stop: a channel-close-shaped stop
 // must ALSO take the whole process down.
 // ---------------------------------------------------------------------------
 
 /// Issue #2101, depends on #2100; flipped green by #2102 (the
 /// supervision-link sub), confirmed by #2105.
 ///
-/// Boots a real `zfb dev` with `ZFB_DEV_TEST_ORCH_STOP_MS` armed (its
-/// deadline is established only after the boot hook completes — see
-/// #2100's doc comment on `orch_stop_ms_decision`). Proves watcher
-/// liveness with the ordinary SSE-page-event handshake from
-/// `dev_serve_e2e.rs` — a fresh warmup marker's SSE event is observed
-/// well inside the `STOP_MS` window, which both proves the watcher is
-/// live and proves the STOP_MS deadline's own starting point (boot hook
-/// completion) has been reached. The fault then fires later on its own,
-/// once the channel goes idle past the deadline — the same silent
+/// Boots a real `zfb dev` with `ZFB_DEV_TEST_ORCH_STOP_FILE` armed (#5224
+/// replaced the 6 s `ZFB_DEV_TEST_ORCH_STOP_MS` deadline here). Proves
+/// watcher liveness with the ordinary SSE-page-event handshake from
+/// `dev_serve_e2e.rs`, then creates the stop file; the drain loop notices
+/// it while idle and returns — the same silent
 /// `Ok(())`-return shape an ordinary watcher-dropped-elsewhere exit
 /// takes, which is exactly the shape that must ALSO take the whole
 /// process down, not just quietly end the drain loop.
@@ -704,21 +695,26 @@ async fn orch_stop_ms_takes_the_whole_process_down() {
 
     let overall_start = Instant::now();
     let tmp = tempfile::tempdir().expect("create tempdir");
+    // The stop file lives outside the watched project, so creating it is
+    // not itself a watcher event.
+    let stop_dir = tempfile::tempdir().expect("create stop-file tempdir");
+    let stop_file = stop_dir.path().join("orch-stop");
     let mut session = spawn_dev(
         &tmp,
-        &[("ZFB_DEV_TEST_ORCH_STOP_MS", STOP_MS.to_string().as_str())],
+        &[(
+            "ZFB_DEV_TEST_ORCH_STOP_FILE",
+            stop_file.to_str().expect("UTF-8 stop-file path"),
+        )],
     );
 
     let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
         return; // recognized environmental skip
     };
 
-    const FIRED_MARKER: &str = "[zfb-timing] fault fired: ZFB_DEV_TEST_ORCH_STOP_MS";
+    const FIRED_MARKER: &str = "[zfb-timing] fault fired: ZFB_DEV_TEST_ORCH_STOP_FILE";
 
     // Phase: ordinary SSE-page-event watcher-live handshake (proves
-    // liveness AND that the STOP_MS deadline's starting point — boot hook
-    // completion — has been reached), comfortably inside the STOP_MS
-    // window. Adapted from `dev_serve_e2e.rs`'s `boot_and_handshake` Phase
+    // liveness before the stop file exists). Adapted from `dev_serve_e2e.rs`'s `boot_and_handshake` Phase
     // C: subscribe to SSE first, then write fresh-named warmup files on a
     // background timer until the first SSE event arrives.
     {
@@ -744,22 +740,17 @@ async fn orch_stop_ms_takes_the_whole_process_down() {
         assert!(
             first.is_some(),
             "watcher never became live: no warmup-induced SSE event within {}s \
-             (either the watch stream never started delivering events, or the \
-             STOP_MS deadline fired before the boot hook's starting point was \
-             even reached).\n{}",
+             (the watch stream never started delivering events).\n{}",
             HANDSHAKE_DEADLINE.as_secs(),
             session.logs(),
         );
     }
 
-    // Now wait past STOP_MS for the fault to fire on its own (channel
-    // idle, no further edits), then assert the desired post-fix
-    // supervision contract.
-    let status = wait_for_exit(
-        &mut session,
-        Duration::from_millis(STOP_MS) + FAULT_EXIT_DEADLINE,
-    )
-    .await;
+    // Liveness is proven, so fire the silent stop now (channel idle, no
+    // further edits) instead of waiting out a clock deadline sized for a
+    // slow boot, then assert the desired post-fix supervision contract.
+    fs::write(&stop_file, "").expect("create the orchestrator stop file");
+    let status = wait_for_exit(&mut session, FAULT_EXIT_DEADLINE).await;
     let Some(status) = status else {
         let diag = diagnose_non_exit(&client, &base, FIRED_MARKER, &session).await;
         panic!("{diag}");
@@ -773,7 +764,7 @@ async fn orch_stop_ms_takes_the_whole_process_down() {
     assert_desired_supervision_contract(status, port_refused, &session.logs());
     assert!(
         session.logs().contains(FIRED_MARKER),
-        "process exited but the ZFB_DEV_TEST_ORCH_STOP_MS fault's own \
+        "process exited but the ZFB_DEV_TEST_ORCH_STOP_FILE fault's own \
          `fault fired:` marker never appeared — the exit must be caused BY \
          this fault, not some unrelated crash.\n{}",
         session.logs(),
