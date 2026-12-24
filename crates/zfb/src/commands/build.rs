@@ -134,10 +134,14 @@ pub async fn run(args: &BuildArgs) -> Result<()> {
 
 #[cfg(feature = "direct-v8")]
 struct CloudflareBuildStage {
+    // Dropped in order: the staging directory goes before the lock is released.
     directory: Option<tempfile::TempDir>,
     destination: PathBuf,
-    lock: PathBuf,
+    _lock: super::cloudflare_lock::CloudflareLock,
 }
+
+#[cfg(feature = "direct-v8")]
+const CLOUDFLARE_STAGE_PREFIX: &str = ".zfb-cloudflare-stage-";
 
 #[cfg(feature = "direct-v8")]
 impl CloudflareBuildStage {
@@ -156,16 +160,25 @@ impl CloudflareBuildStage {
             .parent()
             .context("Cloudflare build output has no parent")?;
         std::fs::create_dir_all(parent)?;
+        // R24: the lock comes first, so a staging directory only ever exists
+        // under it and any found now belongs to a run that died holding it.
+        let cloudflare_output = root.join(".cloudflare/output");
+        let lock = super::cloudflare_lock::CloudflareLock::acquire(
+            &cloudflare_output.join(".zfb-packaging"),
+            "zfb build",
+        )?;
+        if lock.took_over() {
+            output::info("took over the Cloudflare build lock left by an interrupted run");
+        }
+        super::cloudflare_lock::remove_stale_stages(parent, &[CLOUDFLARE_STAGE_PREFIX])?;
+        super::cloudflare_lock::remove_stale_stages(&cloudflare_output, &[".zfb-stage-"])?;
         let directory = tempfile::Builder::new()
-            .prefix(".zfb-cloudflare-stage-")
+            .prefix(CLOUDFLARE_STAGE_PREFIX)
             .tempdir_in(parent)?;
-        let lock = root.join(".cloudflare/output/.zfb-packaging");
-        std::fs::create_dir_all(lock.parent().expect("lock parent"))?;
-        std::fs::create_dir(&lock).context("acquiring Cloudflare build/package lock")?;
         Ok(Self {
             directory: Some(directory),
             destination,
-            lock,
+            _lock: lock,
         })
     }
 
@@ -194,6 +207,11 @@ impl CloudflareBuildStage {
                 if let Err(restore) = std::fs::rename(&backup, &self.destination) {
                     // Preserve the only complete copy for recovery.
                     let preserved = self.directory.take().expect("staging directory").keep();
+                    // Later runs must not clean up the only complete copy.
+                    let _ = std::fs::write(
+                        preserved.join(super::cloudflare_lock::PRESERVED_MARKER),
+                        "",
+                    );
                     anyhow::bail!("publishing Cloudflare build: {error}; restoring previous build: {restore}; copy preserved in {}", preserved.display());
                 }
             }
@@ -204,13 +222,6 @@ impl CloudflareBuildStage {
             self.destination.display()
         ));
         Ok(())
-    }
-}
-
-#[cfg(feature = "direct-v8")]
-impl Drop for CloudflareBuildStage {
-    fn drop(&mut self) {
-        let _ = std::fs::remove_dir(&self.lock);
     }
 }
 
