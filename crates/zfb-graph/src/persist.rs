@@ -4,18 +4,17 @@
 //!
 //! ## Wire format
 //!
-//! `MAGIC (4) || VERSION (2 LE) || DIGEST (32) || bincode(DependencyGraph)`
+//! `MAGIC (4) || VERSION (2 LE) || DIGEST (32) || postcard(DependencyGraph)`
 //!
 //! Magic + version let us reject foreign files and stale formats
 //! without misreading bytes as a graph. The digest is checked against
 //! the caller's freshly-computed [`ManifestDigest`] before any
 //! deserialisation work happens; if they disagree, the file is
-//! discarded. Bincode is used because it's already tiny, fast, and
+//! discarded. Postcard is used because it's tiny, fast, and
 //! serde-native — no extra ceremony needed for the graph types that
-//! already derive `Serialize`/`Deserialize`. The codec was migrated
-//! from bincode 1 to bincode 2's serde integration (`bincode::serde`)
-//! since bincode 1 is unmaintained (RUSTSEC-2025-0141); [`VERSION`]
-//! was bumped alongside so old on-disk caches are a graceful
+//! already derive `Serialize`/`Deserialize`. bincode was dropped
+//! because it is unmaintained (RUSTSEC-2025-0141); each codec change
+//! bumps [`VERSION`], so an old on-disk cache is a graceful
 //! cache-miss rather than a decode error.
 //!
 //! ## Manifest digest — what invalidates the graph
@@ -59,18 +58,9 @@ use crate::DependencyGraph;
 const MAGIC: &[u8; 4] = b"ZFBG";
 
 /// On-disk format version. Bump on any backwards-incompatible
-/// change to the wire format or to fields that bincode round-trips.
-/// Bumped 1 -> 2 for the bincode 1 -> bincode 2 codec migration (the
-/// wire encoding differs even though the Rust types didn't change);
-/// see [`bincode_config`].
-const VERSION: u16 = 2;
-
-/// Shared bincode 2 configuration for both [`save_to_disk`] and
-/// [`load_from_disk`] — encode and decode must agree on this or
-/// round-trips silently corrupt.
-fn bincode_config() -> impl bincode::config::Config {
-    bincode::config::standard()
-}
+/// change to the wire format or to fields that the codec round-trips.
+/// 2 was bincode 2; 3 is postcard 1 (the Rust types did not change).
+const VERSION: u16 = 3;
 
 /// Stable hash over the inputs that determine graph identity.
 ///
@@ -298,7 +288,7 @@ pub fn save_to_disk(
         }
     }
 
-    let body = bincode::serde::encode_to_vec(graph, bincode_config())?;
+    let body = postcard::to_allocvec(graph).map_err(GraphError::Encode)?;
     let mut buf: Vec<u8> = Vec::with_capacity(4 + 2 + 32 + body.len());
     buf.extend_from_slice(MAGIC);
     buf.extend_from_slice(&VERSION.to_le_bytes());
@@ -374,8 +364,7 @@ pub fn load_from_disk(
 
     let mut body = Vec::new();
     f.read_to_end(&mut body)?;
-    let (graph, _): (DependencyGraph, usize) =
-        bincode::serde::decode_from_slice(&body, bincode_config())?;
+    let graph: DependencyGraph = postcard::from_bytes(&body).map_err(GraphError::Decode)?;
     Ok(Some(graph))
 }
 
@@ -445,23 +434,25 @@ mod tests {
 
     #[test]
     fn old_version_cache_is_a_graceful_miss_not_an_error() {
-        // Regression for the bincode 1 -> 2 migration: a cache file
-        // written by the old VERSION (1, bincode-1-encoded body)
-        // must be rejected as a cache-miss (Ok(None)) rather than
-        // failing to decode as bincode 2, since the version check
-        // happens before the body is ever touched.
+        // Regression for codec migrations: a cache file written by an
+        // old VERSION must be rejected as a cache-miss (Ok(None))
+        // rather than failing to decode with the current codec, since
+        // the version check happens before the body is ever touched.
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("graph.bin");
         let digest = ManifestDigest::from_bytes([9u8; 32]);
 
-        let mut buf: Vec<u8> = Vec::new();
-        buf.extend_from_slice(MAGIC);
-        buf.extend_from_slice(&1u16.to_le_bytes()); // old, pre-migration VERSION
-        buf.extend_from_slice(digest.as_bytes());
-        buf.extend_from_slice(b"stale bincode-1-encoded body, never read");
-        std::fs::write(&path, &buf).unwrap();
+        // 1 = bincode 1, 2 = bincode 2.
+        for old_version in [1u16, 2u16] {
+            let mut buf: Vec<u8> = Vec::new();
+            buf.extend_from_slice(MAGIC);
+            buf.extend_from_slice(&old_version.to_le_bytes());
+            buf.extend_from_slice(digest.as_bytes());
+            buf.extend_from_slice(b"stale bincode-encoded body, never read");
+            std::fs::write(&path, &buf).unwrap();
 
-        assert!(load_from_disk(&path, &digest).unwrap().is_none());
+            assert!(load_from_disk(&path, &digest).unwrap().is_none());
+        }
     }
 
     #[test]

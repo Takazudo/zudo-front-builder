@@ -1,8 +1,10 @@
 [package]
 name = "zfb-md-ast"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "zfb-md-ast: shared MdastVisitor / HastVisitor traits and HastNode type"
 
 [lib]
@@ -15,10 +17,13 @@ serde = { workspace = true }
 # Hashing for the read-recorder dependency manifest (zfb#942). Same
 # crate+version pair as `zfb-content` / `zfb-css::pipeline::hash_8` so
 # the project speaks one hashing dialect.
-sha2 = "0.10"
-hex = "0.4"
+sha2 = { workspace = true }
+hex = { workspace = true }
 
 [dev-dependencies]
 serde_json = { workspace = true }
 # read_recorder unit tests create real files to probe/hash.
 tempfile = { workspace = true }
+
+[lints]
+workspace = true

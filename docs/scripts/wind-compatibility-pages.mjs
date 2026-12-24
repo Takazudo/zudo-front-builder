@@ -265,8 +265,15 @@ function localizedNote(value, locale, field) {
 // [workspace.dependencies] entries zudo-wind inherits, and the Cargo.lock records
 // reachable from zudo-wind (every edge kind and target, as the lock records them).
 // A lock or manifest change outside that closure no longer needs a refresh.
+// #5228 workspace tables: crates/zudo-wind/Cargo.toml inherits edition, license,
+// publish, rust-version and lints from [workspace.package]/[workspace.lints]. No
+// dependency, source file, catalog entry or the reviewed support pin changes.
+// #5228 compatible Cargo updates: Cargo.lock only (33 semver-compatible bumps).
+// ahash, indexmap, libc, rustc-hash, rustix, siphasher and smallvec are reachable
+// from zudo-wind; crates/zudo-wind, the catalog and the reviewed support pin are
+// unchanged, and zudo-wind's 391 tests pass on the updated lock.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "7e22ea39d5d0e7b6151e17848da6b03f1a354a619b8fa461a33f3c27e64fa217";
+  "4b33c03d966f3646030523468e3e019621ccb93f161d87aa3aa438cde5b7c565";
 const WIND_PACKAGE = "zudo-wind";
 const WIND_SOURCE_FILE_COUNT = 123;
 

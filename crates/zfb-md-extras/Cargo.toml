@@ -1,8 +1,10 @@
 [package]
 name = "zfb-md-extras"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "zfb markdown extras: remark/rehype plugin ports (GFM, footnotes, etc.)"
 
 [lib]
@@ -98,3 +100,6 @@ tempfile = { workspace = true }
 # zfb-content).
 zfb-content = { path = "../zfb-content" }
 zfb-md-ast = { path = "../zfb-md-ast" }
+
+[lints]
+workspace = true
