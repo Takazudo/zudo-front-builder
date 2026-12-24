@@ -327,6 +327,9 @@ pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
         if let Some(framed) = cause.downcast_ref::<FramedError>() {
             return Some(framed.0.clone());
         }
+        if let Some(eval) = cause.downcast_ref::<zfb_config_loader::ConfigEvalError>() {
+            return Some(from_config_eval_error(eval));
+        }
         if let Some(diag) = cause
             .downcast_ref::<zfb_build::renderer::RendererError>()
             .and_then(from_renderer_error)
@@ -341,6 +344,13 @@ pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
 /// projected through the bundle's source map. `None` when no authored
 /// frame was found, so the caller keeps the full message.
 pub fn from_renderer_error(err: &zfb_build::renderer::RendererError) -> Option<Diagnostic> {
+    if let zfb_build::renderer::RendererError::BundleLoadFailed {
+        message,
+        user_location,
+    } = err
+    {
+        return Some(from_bundle_load_failure(message, user_location));
+    }
     let zfb_build::renderer::RendererError::RenderFailed {
         url,
         body,
@@ -367,6 +377,45 @@ pub fn from_renderer_error(err: &zfb_build::renderer::RendererError) -> Option<D
         diag.notes.push(format!("caused by: {cause}"));
     }
     Some(diag)
+}
+
+/// Code at module scope runs once, when the page bundle loads during the
+/// build, before any page renders.
+fn from_bundle_load_failure(message: &str, user_location: &str) -> Diagnostic {
+    let error = message
+        .lines()
+        .next()
+        .unwrap_or(message)
+        .trim_start_matches("bundle load failed: ")
+        .trim_start_matches("module evaluation error: ")
+        .to_string();
+    let (file, line, col) =
+        split_location(user_location).unwrap_or((user_location.to_string(), 1, 1));
+    let mut diag = Diagnostic::new(file.clone(), line, col, error.clone())
+        .try_attach_source_from_disk(std::path::Path::new(&file))
+        .with_note("while loading the page bundle: module-scope code runs during the build");
+    if let Some(global) = ["window", "document", "localStorage", "navigator"]
+        .into_iter()
+        .find(|g| error.contains(&format!("{g} is not defined")))
+    {
+        diag.help = Some(format!(
+            "`{global}` exists only in the browser; read it inside an event handler or effect"
+        ));
+    }
+    diag
+}
+
+fn from_config_eval_error(err: &zfb_config_loader::ConfigEvalError) -> Diagnostic {
+    let root = std::env::current_dir().ok();
+    let root = root.as_deref().and_then(|r| r.canonicalize().ok());
+    Diagnostic::new(
+        project_relative(&err.file, root.as_deref()),
+        err.line,
+        err.col,
+        err.message.clone(),
+    )
+    .try_attach_source_from_disk(&err.file)
+    .with_note("while evaluating the project configuration")
 }
 
 /// `pages/a.tsx:3:16` → (`pages/a.tsx`, 3, 16).
