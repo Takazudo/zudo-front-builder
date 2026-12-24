@@ -641,7 +641,6 @@ pub(crate) fn assemble_bundler_input(
     })
 }
 
-/// Validate the full target list before reducing it to SSR's name-only set.
 /// Whether `@takazudo/zfb-runtime` is installed where the bundler looks: the
 /// project's own `node_modules` or an ancestor install.
 fn runtime_installed_for(project_root: &Path) -> bool {
@@ -652,14 +651,18 @@ fn runtime_installed_for(project_root: &Path) -> bool {
 }
 
 /// Build `<tempdir>/node_modules`: a link to every package directory of the
-/// project's install, then a link to each embedded package the install lacks.
+/// project's install, then a copy of each embedded package the install lacks.
 /// Scope directories (`@takazudo/`) present in both are real directories whose
 /// entries are merged the same way. Project packages are linked, never copied,
-/// so they resolve to their real paths and keep one identity. Loose files at
-/// the install root (lockfile metadata) are not needed for resolution and are
-/// left out. The view is rebuilt on every assembly, so a dependency added or
-/// removed during `zfb dev` is reflected by the next bundle, and it is removed
-/// when the returned `TempDir` drops.
+/// so they resolve to their real paths and keep one identity. Embedded packages
+/// are copied so that their real paths are inside the view: a bare import from
+/// them (the runtime's `@takazudo/zfb/zudo-react`) then walks up into this
+/// view and reaches the project's package, not the embedded copy, even when
+/// the bundler resolves real paths (tsconfig `paths`). Loose files at the
+/// install root (lockfile metadata) are not needed for resolution and are left
+/// out. The view is rebuilt on every assembly, so a dependency added or removed
+/// during `zfb dev` is reflected by the next bundle, and it is removed when the
+/// returned `TempDir` drops.
 fn merged_node_modules_view(project: &Path, embedded: &Path) -> Result<tempfile::TempDir> {
     let view = tempfile::Builder::new()
         .prefix("zfb-node-modules-view-")
@@ -667,12 +670,18 @@ fn merged_node_modules_view(project: &Path, embedded: &Path) -> Result<tempfile:
         .context("creating the merged node_modules view")?;
     let root = view.path().join("node_modules");
     std::fs::create_dir(&root)?;
-    link_entries(project, &root, true)?;
-    link_entries(embedded, &root, false)?;
+    merge_entries(project, &root, Source::Project)?;
+    merge_entries(embedded, &root, Source::Embedded)?;
     Ok(view)
 }
 
-fn link_entries(source: &Path, dest: &Path, primary: bool) -> Result<()> {
+#[derive(Clone, Copy, PartialEq)]
+enum Source {
+    Project,
+    Embedded,
+}
+
+fn merge_entries(source: &Path, dest: &Path, from: Source) -> Result<()> {
     for entry in
         std::fs::read_dir(source).with_context(|| format!("reading {}", source.display()))?
     {
@@ -689,21 +698,42 @@ fn link_entries(source: &Path, dest: &Path, primary: bool) -> Result<()> {
                 std::fs::create_dir(&link)?;
             }
             if link.is_dir() && !std::fs::symlink_metadata(&link)?.file_type().is_symlink() {
-                link_entries(&target, &link, primary)?;
+                merge_entries(&target, &link, from)?;
             }
             continue;
         }
         if std::fs::symlink_metadata(&link).is_ok() {
             // Already provided by the project install: the project wins.
-            debug_assert!(!primary, "duplicate entry {}", link.display());
+            debug_assert!(from == Source::Embedded, "duplicate entry {}", link.display());
             continue;
         }
-        zfb_types::directory_link::create(&target, &link)
-            .with_context(|| format!("linking {} -> {}", link.display(), target.display()))?;
+        match from {
+            Source::Project => zfb_types::directory_link::create(&target, &link)
+                .with_context(|| format!("linking {} -> {}", link.display(), target.display()))?,
+            Source::Embedded => copy_tree(&target, &link)?,
+        }
     }
     Ok(())
 }
 
+fn copy_tree(source: &Path, dest: &Path) -> Result<()> {
+    std::fs::create_dir(dest).with_context(|| format!("creating {}", dest.display()))?;
+    for entry in
+        std::fs::read_dir(source).with_context(|| format!("reading {}", source.display()))?
+    {
+        let entry = entry?;
+        let to = dest.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_tree(&entry.path(), &to)?;
+        } else {
+            std::fs::copy(entry.path(), &to)
+                .with_context(|| format!("copying {}", entry.path().display()))?;
+        }
+    }
+    Ok(())
+}
+
+/// Validate the full target list before reducing it to SSR's name-only set.
 fn validated_island_names(islands: &[zfb_islands::Island]) -> Result<Vec<String>> {
     let manifest = zfb_islands::Manifest::from_islands(islands);
     if let Some(collision) = manifest.collisions().first() {
@@ -957,6 +987,14 @@ mod merged_view_tests {
             fs::canonicalize(project.join("dayjs")).unwrap()
         );
         assert!(!root.join(".package-lock.json").exists());
+        // An embedded package is a real directory inside the view, so its
+        // bare imports walk up into the view and reach the project's packages.
+        let runtime = fs::canonicalize(root.join("@takazudo/zfb-runtime")).unwrap();
+        assert!(
+            runtime.starts_with(fs::canonicalize(&root).unwrap()),
+            "{}",
+            runtime.display()
+        );
 
         let path = view.path().to_path_buf();
         drop(view);
