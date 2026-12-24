@@ -17548,6 +17548,9 @@ mod tests {
             "node_modules/.project-marker",
             "project nested",
         );
+        // An ordinary install: with zfb's own packages present, the R13
+        // merged view is not needed and the project install is linked as is.
+        write_zfb_packages(&project_root.join("node_modules"));
 
         let stage = stage_client_script_preprocessing(&project_root, &entries)
             .unwrap()
@@ -17576,6 +17579,58 @@ mod tests {
         assert_eq!(
             std::fs::read_link(&project_link).unwrap(),
             project_root.join("node_modules")
+        );
+    }
+
+    fn write_zfb_packages(node_modules: &Path) {
+        for package in ["@takazudo/zfb", "@takazudo/zfb-runtime"] {
+            write_reroot_ws_file(
+                node_modules,
+                &format!("{package}/package.json"),
+                &format!("{{\"name\":\"{package}\",\"version\":\"0.0.0\"}}"),
+            );
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn client_script_stage_without_zfb_links_the_project_through_the_merged_view() {
+        // R13 (#5215): a project install without zfb's own packages is linked
+        // through the merged view, which still reaches the project's packages;
+        // the workspace-hoisted install stays linked as is.
+        let workspace = tempdir().unwrap();
+        let (project_root, entries) = write_reroot_workspace_client_fixture(workspace.path());
+        write_reroot_ws_file(
+            workspace.path(),
+            "node_modules/.workspace-marker",
+            "workspace hoisted",
+        );
+        write_reroot_ws_file(
+            &project_root,
+            "node_modules/project-dep/package.json",
+            "{\"name\":\"project-dep\"}",
+        );
+
+        let stage = stage_client_script_preprocessing(&project_root, &entries)
+            .unwrap()
+            .expect("the sibling raw graph still needs a stage");
+
+        let workspace_link = stage.root.join("node_modules");
+        assert_eq!(
+            std::fs::read_link(&workspace_link).unwrap(),
+            workspace.path().join("node_modules")
+        );
+        let project_link = stage.bundle_working_dir.join("node_modules");
+        let view = std::fs::read_link(&project_link).unwrap();
+        assert_ne!(view, project_root.join("node_modules"));
+        assert!(
+            view.join("@takazudo/zfb-runtime/package.json").is_file(),
+            "the view fills in zfb's own packages"
+        );
+        assert_eq!(
+            std::fs::read_to_string(view.join("project-dep/package.json")).unwrap(),
+            "{\"name\":\"project-dep\"}",
+            "the view reaches the project's own packages"
         );
     }
 
