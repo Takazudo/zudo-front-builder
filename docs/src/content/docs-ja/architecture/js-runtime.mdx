@@ -14,6 +14,8 @@ sidebar_position: 31
 
 組み込みホストでは、プリレンダリング中の外向き `fetch` を拒否します。dev のリクエスト時 SSR は、埋め込みホストの制限内でネットワークを使えます。CPU を占有する JavaScript の割り込みには対応していません。
 
+リクエスト時 SSR の HTTPS の `fetch` は、同梱の Mozilla のルート証明書に加えて、OS の証明書ストアも信頼します。OS のストアは `SSL_CERT_FILE` と `SSL_CERT_DIR` に従います。TLS を検査するプロキシを使うときは、その CA を OS のストアに入れるか、`SSL_CERT_FILE` で指定します。zfb 10.1.0 以前は同梱の一覧だけを信頼します。
+
 ## ホスト間の `fetch` 契約
 
 プリレンダリングでは zfb が合成リクエストを送り、dev の SSR では実際のリクエストを渡します。Cloudflare へのデプロイでは、別のバンドルをアダプターでラップして同じ形のエントリを workerd で実行します。バインディングはデプロイ先のランタイムが供給します。アダプターの `node:async_hooks` には `nodejs_compat` が必要です。出力ファイルとホストの制約は [Worker での SSR](./ssr-on-a-worker.mdx) を参照してください。
