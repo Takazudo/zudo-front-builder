@@ -265,8 +265,11 @@ function localizedNote(value, locale, field) {
 // [workspace.dependencies] entries zudo-wind inherits, and the Cargo.lock records
 // reachable from zudo-wind (every edge kind and target, as the lock records them).
 // A lock or manifest change outside that closure no longer needs a refresh.
+// #5228 workspace tables: crates/zudo-wind/Cargo.toml inherits edition, license,
+// publish, rust-version and lints from [workspace.package]/[workspace.lints]. No
+// dependency, source file, catalog entry or the reviewed support pin changes.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "7e22ea39d5d0e7b6151e17848da6b03f1a354a619b8fa461a33f3c27e64fa217";
+  "6947c3c2a318c600e6c7dd563966d12ef0f2a28b331b39e5f72e71246dbc7092";
 const WIND_PACKAGE = "zudo-wind";
 const WIND_SOURCE_FILE_COUNT = 123;
 
