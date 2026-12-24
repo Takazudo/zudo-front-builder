@@ -16,6 +16,7 @@
 //! failure policy is selected via [`CssModuleFailMode`].
 
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex, Weak};
 
 use anyhow::{Context, Result};
 use zfb_build::bundler::{BundleMode, BundlerInput};
@@ -181,7 +182,7 @@ pub(crate) struct AssembledBundlerInput {
 #[derive(Default)]
 pub(crate) struct NodeModulesHandle {
     _lease: Option<crate::render_pipeline::embedded_node_modules_cache::EmbeddedNodeModulesLease>,
-    _merged_view: Option<tempfile::TempDir>,
+    _merged_view: Option<Arc<tempfile::TempDir>>,
 }
 
 /// #4750: `zfb dev` (Development) with `trailingSlash: true` routes an eligible
@@ -323,16 +324,11 @@ pub(crate) fn assemble_bundler_input(
         // the embedded packages it lacks; an install that has the runtime is
         // left exactly as it was.
         if !runtime_installed_for(project_root) {
-            match crate::render_pipeline::embedded_node_modules_for_project(project_root).and_then(
-                |lease| {
-                    let view = merged_node_modules_view(&nm, lease.node_modules())?;
-                    Ok((lease, view))
-                },
-            ) {
-                Ok((lease, view)) => {
+            match merged_node_modules_view_for(project_root, &nm) {
+                Ok(view) => {
                     bundler_input.node_modules_dir = Some(view.path().join("node_modules"));
                     _node_modules_handle = NodeModulesHandle {
-                        _lease: Some(lease),
+                        _lease: None,
                         _merged_view: Some(view),
                     };
                 }
@@ -650,6 +646,100 @@ fn runtime_installed_for(project_root: &Path) -> bool {
         .any(|dir| dir.join(RUNTIME).is_file())
 }
 
+/// Keeps merged node_modules views alive for one `zfb dev` session so every
+/// re-bundle reuses the same view while the install's package list is
+/// unchanged: the files keep their paths and timestamps, and no embedded-cache
+/// lease or tempdir churn is paid per save. Dropping the returned guard (dev
+/// exit) removes the cached views. Without an active guard (`zfb build`), each
+/// assembly builds its own view.
+pub(crate) struct DevNodeModulesViews {
+    cached: Mutex<Option<CachedView>>,
+}
+
+struct CachedView {
+    project: PathBuf,
+    packages: Vec<std::ffi::OsString>,
+    view: Arc<tempfile::TempDir>,
+}
+
+static ACTIVE_DEV_VIEWS: Mutex<Weak<DevNodeModulesViews>> = Mutex::new(Weak::new());
+
+impl DevNodeModulesViews {
+    pub(crate) fn activate() -> Arc<Self> {
+        let views = Arc::new(Self {
+            cached: Mutex::new(None),
+        });
+        *ACTIVE_DEV_VIEWS.lock().unwrap_or_else(|e| e.into_inner()) = Arc::downgrade(&views);
+        views
+    }
+}
+
+fn merged_node_modules_view_for(
+    project_root: &Path,
+    project: &Path,
+) -> Result<Arc<tempfile::TempDir>> {
+    let build = || -> Result<Arc<tempfile::TempDir>> {
+        let lease = crate::render_pipeline::embedded_node_modules_for_project(project_root)?;
+        // The view holds copies of the embedded packages, so the lease is
+        // only needed while they are copied.
+        Ok(Arc::new(merged_node_modules_view(
+            project,
+            lease.node_modules(),
+        )?))
+    };
+    let active = ACTIVE_DEV_VIEWS
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .upgrade();
+    let Some(views) = active else {
+        return build();
+    };
+    let packages = installed_package_names(project)?;
+    let mut cached = views.cached.lock().unwrap_or_else(|e| e.into_inner());
+    if let Some(hit) = cached
+        .as_ref()
+        .filter(|c| c.project == project && c.packages == packages)
+    {
+        return Ok(Arc::clone(&hit.view));
+    }
+    let view = build()?;
+    *cached = Some(CachedView {
+        project: project.to_path_buf(),
+        packages,
+        view: Arc::clone(&view),
+    });
+    Ok(view)
+}
+
+/// The package directories of an install, scoped ones as `@scope/name`: what
+/// decides the shape of a merged view. Package contents are reached through
+/// links, so they need no tracking.
+fn installed_package_names(project: &Path) -> Result<Vec<std::ffi::OsString>> {
+    let mut names = Vec::new();
+    for entry in
+        std::fs::read_dir(project).with_context(|| format!("reading {}", project.display()))?
+    {
+        let entry = entry?;
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let name = entry.file_name();
+        if name.to_string_lossy().starts_with('@') {
+            for scoped in std::fs::read_dir(&path)? {
+                let scoped = scoped?;
+                if scoped.path().is_dir() {
+                    names.push(Path::new(&name).join(scoped.file_name()).into_os_string());
+                }
+            }
+        } else {
+            names.push(name);
+        }
+    }
+    names.sort();
+    Ok(names)
+}
+
 /// Build `<tempdir>/node_modules`: a link to every package directory of the
 /// project's install, then a copy of each embedded package the install lacks.
 /// Scope directories (`@takazudo/`) present in both are real directories whose
@@ -660,9 +750,8 @@ fn runtime_installed_for(project_root: &Path) -> bool {
 /// view and reaches the project's package, not the embedded copy, even when
 /// the bundler resolves real paths (tsconfig `paths`). Loose files at the
 /// install root (lockfile metadata) are not needed for resolution and are left
-/// out. The view is rebuilt on every assembly, so a dependency added or removed
-/// during `zfb dev` is reflected by the next bundle, and it is removed when the
-/// returned `TempDir` drops.
+/// out. The view is removed when the returned `TempDir` drops; `zfb dev`
+/// rebuilds it when a package is added or removed ([`DevNodeModulesViews`]).
 fn merged_node_modules_view(project: &Path, embedded: &Path) -> Result<tempfile::TempDir> {
     let view = tempfile::Builder::new()
         .prefix("zfb-node-modules-view-")
@@ -704,7 +793,11 @@ fn merge_entries(source: &Path, dest: &Path, from: Source) -> Result<()> {
         }
         if std::fs::symlink_metadata(&link).is_ok() {
             // Already provided by the project install: the project wins.
-            debug_assert!(from == Source::Embedded, "duplicate entry {}", link.display());
+            debug_assert!(
+                from == Source::Embedded,
+                "duplicate entry {}",
+                link.display()
+            );
             continue;
         }
         match from {
