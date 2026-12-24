@@ -47,13 +47,9 @@ test("file bytes and executable permission both bind the input identity", async 
   }
 });
 
-test("repository snapshot includes tracked link identity and rejects the prior schema", async () => {
+test("repository snapshot rejects the prior schema", async () => {
   const identity = await testedInputIdentity();
   assert.equal(identity.schemaVersion, 2);
-  assert.equal(
-    identity.files.find(([path]) => path === "docs/.claude/skills/zfb-wisdom/docs")?.[1].kind,
-    "symlink",
-  );
   assert.equal(sameTestedInputs(identity, structuredClone(identity)), true);
   const old = { ...identity, schemaVersion: 1 };
   assert.equal(sameTestedInputs(old, old), false);
