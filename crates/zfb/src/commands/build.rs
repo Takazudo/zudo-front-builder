@@ -1408,7 +1408,14 @@ impl BuildRunner for DefaultRunner {
         .inspect_err(|error| {
             if let Some(wind) = error.downcast_ref::<zfb_css::WindDiagnosticsError>() {
                 for diagnostic in &wind.diagnostics {
-                    emit_wind_diagnostic(diagnostic);
+                    // Errors are printed once, by the failing build's report.
+                    if diagnostic.severity == zfb_css::CssDiagnosticSeverity::Error {
+                        zfb_types::build_diagnostic_sink::record(wind_diagnostic_record(
+                            diagnostic,
+                        ));
+                    } else {
+                        emit_wind_diagnostic(diagnostic);
+                    }
                 }
             }
         })

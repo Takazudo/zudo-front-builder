@@ -342,6 +342,12 @@ pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
                 return Some(diag);
             }
         }
+        if let Some(diag) = cause
+            .downcast_ref::<zfb_css::WindDiagnosticsError>()
+            .and_then(from_wind_errors)
+        {
+            return Some(diag);
+        }
         if let Some(css) = cause.downcast_ref::<zfb_css::css_imports::CssSourceError>() {
             return Some(
                 Diagnostic::new(
@@ -456,6 +462,58 @@ pub fn frontmatter_diagnostic_from_disk(path: &Path) -> Option<Diagnostic> {
     let mut diag = from_frontmatter_error(path, &source, &err);
     diag.file = display_path(path);
     Some(diag)
+}
+
+/// Frame the first Wind error; the others follow as one note line each.
+pub fn from_wind_errors(err: &zfb_css::WindDiagnosticsError) -> Option<Diagnostic> {
+    let mut errors = err
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == zfb_css::CssDiagnosticSeverity::Error);
+    let first = errors.next()?;
+    let origin = &first.origin;
+    let file = origin
+        .path
+        .clone()
+        .or_else(|| wind_source_file(origin.source_id.as_deref()?));
+    let (summary, help) = match first.message.split_once(". ") {
+        Some((summary, help)) => (summary, Some(help.trim_end_matches('.').to_string())),
+        None => (first.message.as_str(), None),
+    };
+    let message = match &first.candidate {
+        Some(candidate) => format!("{} {candidate}: {summary}", first.code),
+        None => format!("{}: {summary}", first.code),
+    };
+    let mut diag = match &file {
+        Some(file) => Diagnostic::new(
+            display_path(file),
+            origin.line.unwrap_or(1),
+            origin.column.unwrap_or(1),
+            message,
+        )
+        .try_attach_source_from_disk(file),
+        None => Diagnostic::new(
+            origin.location().unwrap_or_else(|| "<wind>".to_string()),
+            origin.line.unwrap_or(1),
+            origin.column.unwrap_or(1),
+            message,
+        ),
+    };
+    diag.help = help;
+    for other in errors {
+        diag.notes.push(format!("also: {}", other.render()));
+    }
+    Some(diag)
+}
+
+/// Wind source ids are `<group>/<root>:<path>` (`default/pages:index.tsx`).
+/// Find the project file they name, when the root is a project folder.
+fn wind_source_file(source_id: &str) -> Option<std::path::PathBuf> {
+    let (label, relative) = source_id.split_once(':')?;
+    let root = label.split_once('/').map_or(label, |(_, root)| root);
+    [Path::new(root).join(relative), Path::new(label).join(relative)]
+        .into_iter()
+        .find(|candidate| candidate.is_file())
 }
 
 /// Frame `<path>: L:C[-L:C]: <reason> (<source>:<rule>)`, the shape of a

@@ -281,6 +281,27 @@ mod tests {
     }
 
     #[test]
+    fn unknown_value_suggests_a_close_keyword_or_token() {
+        let tokens = TokenConfig {
+            shadows: BTreeMap::from([("lg".to_owned(), "0 1px 2px #000".to_owned())]),
+            ..TokenConfig::default()
+        }
+        .validate()
+        .expect("test tokens are valid");
+        let message = |text: &str| match resolve_with(text, &tokens) {
+            Resolution::Diagnostic(diagnostic) => diagnostic.message,
+            other => panic!("{text}: {other:?}"),
+        };
+        assert!(
+            message("shadow-lgg").contains("token lgg (did you mean `shadow-lg`?)"),
+            "{}",
+            message("shadow-lgg")
+        );
+        assert!(message("justify-centr").contains("did you mean `justify-center`"));
+        assert!(!message("shadow-unrelated").contains("did you mean"));
+    }
+
+    #[test]
     fn complete_catalog_is_valid_and_ordered() {
         let catalog = Catalog::v1();
         assert!(!catalog.entries().is_empty());
