@@ -1,0 +1,8 @@
+{
+  "page": "parser-restricted-arrays",
+  "roots": [
+    { "component": "component.tsx", "props": { "variant": "select" }, "mode": "hydrate" },
+    { "component": "component.tsx", "props": { "variant": "table" }, "mode": "hydrate" },
+    { "component": "component.tsx", "props": { "variant": "table" }, "mode": "mount" }
+  ]
+}

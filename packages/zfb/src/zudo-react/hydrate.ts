@@ -637,8 +637,8 @@ function element(
   ) {
     const value = String(read(props.modelValue ?? props.defaultValue));
     element.textContent = value;
-  } else if (tag === "textarea") {
-    // RCDATA, as on the server: only static text, which merges into one text node (#5133).
+  } else if (tag === "textarea" || tag === "title" || tag === "option") {
+    // As on the server: only static text, which merges into one text node (#5133, #5202).
     const text = (value: unknown, at: string): string => {
       if (Array.isArray(value))
         return value.map((item, index) => text(item, `${at}[${index}]`)).join("");
@@ -648,13 +648,6 @@ function element(
     };
     const value = text(props.children, `${path}/${tag}`);
     if (value) append(element, context.document.createTextNode(value));
-  } else if (restricted.has(tag)) {
-    if (tag === "title" || tag === "option") {
-      const value = props.children;
-      if (isReactive(value) || isDescription(value))
-        fail("ZR_UNSUPPORTED_POSITION", "preflight", "static text", tag, path);
-      append(element, context.document.createTextNode(scalar(value, path)));
-    } else children(props.children, element, context, childNamespace, tag, `${path}/${tag}`);
   } else children(props.children, element, context, childNamespace, tag, `${path}/${tag}`);
   if (tag === "select" && (props.modelValue !== undefined || props.defaultValue !== undefined)) {
     const value = String(read(props.modelValue ?? props.defaultValue));
@@ -678,9 +671,12 @@ function render(
 ): void {
   if (value == null || typeof value === "boolean") return;
   if (Array.isArray(value)) {
-    marker(context, parent, "f", () =>
-      children(value, parent, context, namespace, parentTag, path),
-    );
+    // As on the server: no region comments directly inside select, table and the like (#5202).
+    if (restricted.has(parentTag)) children(value, parent, context, namespace, parentTag, path);
+    else
+      marker(context, parent, "f", () =>
+        children(value, parent, context, namespace, parentTag, path),
+      );
     return;
   }
   if (isReactive(value)) {
