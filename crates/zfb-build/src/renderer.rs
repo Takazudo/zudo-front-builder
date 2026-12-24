@@ -894,13 +894,8 @@ pub fn render_all(input: RendererInput) -> Result<RendererOutput, RendererError>
     drop(handle);
 
     if let Some(err) = last_err {
-        // Surface embedded V8 host logs so the operator can see what
-        // the worker printed before the 500. Without this, the logs
-        // are discarded and the user sees only "Internal Server Error"
-        // with no context.
-        if !logs.trim().is_empty() {
-            eprintln!("[zfb] backend logs at render failure:\n{logs}");
-        }
+        // The worker's console lines already reached stderr live through
+        // the host's passthrough; printing the buffer again doubled them.
         return Err(err);
     }
 
@@ -1072,13 +1067,9 @@ pub fn render_one(
     // Drain the console-capture buffer after every dev-mode render so a
     // long-lived session does not pin stale logs at the buffer cap
     // (which would silently stop capturing fresh ones — issue #700).
-    // The lines already reached stdout live via the host's console
-    // passthrough; on failure, surface them next to the error the same
-    // way `render_all` does.
-    let logs = state.handle.collect_logs();
-    if result.is_err() && !logs.trim().is_empty() {
-        eprintln!("[zfb] backend logs at render failure:\n{logs}");
-    }
+    // The lines already reached stderr live via the host's console
+    // passthrough, so the drained copy is not printed again.
+    let _ = state.handle.collect_logs();
     result
 }
 

@@ -395,15 +395,21 @@ pub fn from_renderer_error(err: &zfb_build::renderer::RendererError) -> Option<D
     };
     let (file, line, col) = split_location(user_location.as_deref()?)?;
     let parsed = parse_runtime_failure(body);
-    let message = match diagnostic {
-        Some(d) => d.summary_line(),
-        None => match parsed.what {
-            Some(what) => format!("{what} threw: {}", parsed.error),
-            None => parsed.error.clone(),
-        },
+    let thrown = match &parsed.what {
+        Some(what) => format!("{what} threw: {}", parsed.error),
+        None => parsed.error.clone(),
+    };
+    let (message, structured) = match diagnostic {
+        Some(d) => (d.summary_line(), true),
+        None => (thrown.clone(), false),
     };
     let mut diag = Diagnostic::new(file.clone(), line, col, message)
         .try_attach_source_from_disk(std::path::Path::new(&file));
+    if structured {
+        // The structured summary names the element; the thrown error keeps
+        // the component path and render phase.
+        diag.notes.push(thrown);
+    }
     diag.notes.push(format!("while rendering {url}"));
     for cause in parsed.causes {
         diag.notes.push(format!("caused by: {cause}"));

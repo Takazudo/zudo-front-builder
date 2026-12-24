@@ -104,18 +104,19 @@ use zfb_types::build_diagnostics::{codes, BuildDiagnostic, DiagnosticSeverity};
 pub async fn run(args: &BuildArgs) -> Result<()> {
     let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
     let started = Instant::now();
-    // Clear stale evidence before configuration or setup can fail.
+    // Replace stale evidence with an `incomplete` report before
+    // configuration or setup can fail, so a bad path fails at once.
     if let Some(path) = &args.warnings_json {
-        if path.is_file() {
-            std::fs::remove_file(path)
-                .with_context(|| format!("removing prior diagnostic report {}", path.display()))?;
-        }
+        write_diagnostic_report(path, &sink, ReportOutcome::Started)?;
     }
     let result = run_inner(args, &sink).await;
-    let report_result = args
-        .warnings_json
-        .as_ref()
-        .map(|path| write_diagnostic_report(path, &sink, result.is_ok()));
+    let report_result = args.warnings_json.as_ref().map(|path| {
+        let outcome = match &result {
+            Ok(_) => ReportOutcome::Succeeded,
+            Err(err) => ReportOutcome::Failed(err),
+        };
+        write_diagnostic_report(path, &sink, outcome)
+    });
     match (result, report_result) {
         (Err(build), Some(Err(report))) => Err(anyhow!(
             "build failed: {build:#}; diagnostic report failed: {report:#}"
@@ -611,20 +612,70 @@ fn wind_diagnostic_record(diagnostic: &zfb_css::CssDiagnostic) -> BuildDiagnosti
     record
 }
 
+/// ZB033: the error that stopped the build, located at the authored source
+/// when the error output shows a frame.
+fn build_failure_record(err: &anyhow::Error) -> BuildDiagnostic {
+    let Some(diag) = crate::diagnostics::diagnostic_for(err) else {
+        let message = format!("{err:#}");
+        let message = output::strip_ansi(message.lines().next().unwrap_or_default());
+        return BuildDiagnostic::new(codes::BUILD_FAILURE, DiagnosticSeverity::Error, message);
+    };
+    let mut record = BuildDiagnostic::new(
+        codes::BUILD_FAILURE,
+        DiagnosticSeverity::Error,
+        output::strip_ansi(&diag.message),
+    );
+    record.file = Some(diag.file.clone());
+    record.line = u32::try_from(diag.line).ok();
+    // `col` counts characters (the frame's caret does too); the report
+    // promises a UTF-8 byte column, so convert through the source line.
+    record.byte_column = diag.source.as_deref().and_then(|source| {
+        let text = source.split('\n').nth(diag.line.checked_sub(1)?)?;
+        let bytes: usize = text
+            .chars()
+            .take(diag.col.saturating_sub(1))
+            .map(char::len_utf8)
+            .sum();
+        u32::try_from(bytes + 1).ok()
+    });
+    record
+}
+
+/// Where the build stands when its `--warnings-json` report is written.
+enum ReportOutcome<'a> {
+    /// Written before the build starts: `incomplete`, no diagnostics.
+    Started,
+    Succeeded,
+    Failed(&'a anyhow::Error),
+}
+
 fn write_diagnostic_report(
     path: &Path,
     sink: &zfb_types::build_diagnostic_sink::BuildDiagnosticSink,
-    success: bool,
+    outcome: ReportOutcome<'_>,
 ) -> Result<()> {
     use zfb_types::build_diagnostics::{BuildDiagnosticStatus, BuildDiagnosticsReport};
-    let status = if !success {
-        BuildDiagnosticStatus::Failed
-    } else if !sink.is_complete() {
-        BuildDiagnosticStatus::Incomplete
-    } else {
-        BuildDiagnosticStatus::Success
+    let report = match outcome {
+        ReportOutcome::Started => {
+            BuildDiagnosticsReport::new(BuildDiagnosticStatus::Incomplete, Vec::new())
+        }
+        ReportOutcome::Failed(err) => {
+            let mut diagnostics = sink.snapshot_sorted();
+            if !diagnostics
+                .iter()
+                .any(|d| d.severity == DiagnosticSeverity::Error)
+            {
+                diagnostics.push(build_failure_record(err));
+            }
+            BuildDiagnosticsReport::new(BuildDiagnosticStatus::Failed, diagnostics)
+        }
+        ReportOutcome::Succeeded if !sink.is_complete() => {
+            BuildDiagnosticsReport::new(BuildDiagnosticStatus::Incomplete, sink.snapshot_sorted())
+        }
+        ReportOutcome::Succeeded => {
+            BuildDiagnosticsReport::new(BuildDiagnosticStatus::Success, sink.snapshot_sorted())
+        }
     };
-    let report = BuildDiagnosticsReport::new(status, sink.snapshot_sorted());
     let bytes = serde_json::to_vec_pretty(&report)?;
     // A previous invocation's report must not survive a failed write.
     if path.exists() {
@@ -741,7 +792,7 @@ mod warning_report_tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("warnings.json");
         let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
-        write_diagnostic_report(&path, &sink, true).unwrap();
+        write_diagnostic_report(&path, &sink, ReportOutcome::Succeeded).unwrap();
         let report: BuildDiagnosticsReport =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
@@ -754,14 +805,65 @@ mod warning_report_tests {
             DiagnosticSeverity::Warning,
             "empty",
         ));
-        write_diagnostic_report(&path, &sink, false).unwrap();
+        write_diagnostic_report(&path, &sink, ReportOutcome::Failed(&anyhow!("boom"))).unwrap();
         let report: BuildDiagnosticsReport =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
             report.status,
             zfb_types::build_diagnostics::BuildDiagnosticStatus::Failed
         );
-        assert_eq!(report.diagnostics.len(), 1);
+        assert_eq!(report.diagnostics.len(), 2);
+        let last = report.diagnostics.last().unwrap();
+        assert_eq!(last.code, codes::BUILD_FAILURE);
+        assert_eq!(last.severity, DiagnosticSeverity::Error);
+        assert_eq!(last.message, "boom");
+    }
+
+    #[test]
+    fn report_starts_incomplete_and_an_error_record_is_not_doubled() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("warnings.json");
+        std::fs::write(&path, "stale").unwrap();
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        write_diagnostic_report(&path, &sink, ReportOutcome::Started).unwrap();
+        let report: BuildDiagnosticsReport =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(
+            report.status,
+            zfb_types::build_diagnostics::BuildDiagnosticStatus::Incomplete
+        );
+        assert!(report.diagnostics.is_empty());
+
+        sink.push(BuildDiagnostic::new(
+            "ZW006",
+            DiagnosticSeverity::Error,
+            "wind",
+        ));
+        write_diagnostic_report(&path, &sink, ReportOutcome::Failed(&anyhow!("wind failed")))
+            .unwrap();
+        let report: BuildDiagnosticsReport =
+            serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!(report.diagnostics.len(), 1, "{:?}", report.diagnostics);
+        assert_eq!(report.diagnostics[0].code, "ZW006");
+    }
+
+    #[test]
+    fn build_failure_record_locates_a_framed_error_in_bytes() {
+        let diag = crate::diagnostics::Diagnostic::with_source(
+            "pages/a.tsx",
+            2,
+            8,
+            "boom",
+            "x\nconst é = 1;\n",
+        );
+        let err = anyhow::Error::new(crate::diagnostics::FramedError(diag)).context("stage");
+        let record = build_failure_record(&err);
+        assert_eq!(record.code, codes::BUILD_FAILURE);
+        assert_eq!(record.file.as_deref(), Some("pages/a.tsx"));
+        assert_eq!(record.line, Some(2));
+        // Character column 8 is the space after `é`, which takes two bytes.
+        assert_eq!(record.byte_column, Some(9));
+        assert_eq!(record.message, "boom");
     }
 
     #[test]
@@ -770,14 +872,14 @@ mod warning_report_tests {
         let path = dir.path().join("warnings.json");
         let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
         sink.mark_incomplete();
-        write_diagnostic_report(&path, &sink, true).unwrap();
+        write_diagnostic_report(&path, &sink, ReportOutcome::Succeeded).unwrap();
         let report: BuildDiagnosticsReport =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
             report.status,
             zfb_types::build_diagnostics::BuildDiagnosticStatus::Incomplete
         );
-        write_diagnostic_report(&path, &sink, false).unwrap();
+        write_diagnostic_report(&path, &sink, ReportOutcome::Failed(&anyhow!("boom"))).unwrap();
         let report: BuildDiagnosticsReport =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
         assert_eq!(
@@ -793,7 +895,7 @@ mod warning_report_tests {
         assert!(write_diagnostic_report(
             &dir.path().join("missing").join("warnings.json"),
             &sink,
-            false
+            ReportOutcome::Started
         )
         .is_err());
     }
@@ -873,7 +975,7 @@ pub async fn run(args: &BuildArgs) -> Result<()> {
          (`cargo build`) or with `--features direct-v8` to enable this command."
     );
     if let Some(path) = &args.warnings_json {
-        write_diagnostic_report(path, &sink, false).map_err(|report| {
+        write_diagnostic_report(path, &sink, ReportOutcome::Failed(&error)).map_err(|report| {
             anyhow!("build failed: {error:#}; diagnostic report failed: {report:#}")
         })?;
     }
@@ -8035,15 +8137,8 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         &registered_marker_names,
     );
 
-    // Surface embedded V8 host runtime logs (console output from the
-    // worker) on a green build — they are often informative about
-    // deprecations or routing oddities.
-    if !render_out.runtime_logs.trim().is_empty() {
-        output::info("runtime logs:");
-        for line in render_out.runtime_logs.lines() {
-            output::info(format!("  {line}"));
-        }
-    }
+    // `render_out.runtime_logs` is not printed: the worker's console lines
+    // already reached stderr live through the host's passthrough.
 
     // 3. Assemble the adapter input.
     //
