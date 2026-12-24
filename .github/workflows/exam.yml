@@ -1,8 +1,8 @@
 # exam.yml
 #
 # Weekly "exam" lane (issue #1344, zudo-test-wisdom T3 scheduled exam). Gives
-# the #[ignore]d quarantine/heavy manifest (audited + tagged by issue #1337,
-# see crates/CLAUDE.md's "`#[ignore]` manifest table") a scheduled home where
+# the #[ignore]d quarantine/heavy tests (audited + tagged by issue #1337,
+# see crates/CLAUDE.md, "Ignored tests") a scheduled home where
 # it "must still run somewhere, allowed-to-fail" — today these tests only run
 # ad hoc on a developer's machine. It also adds the ONE platform-bound
 # coverage zfb otherwise lacks entirely: a full-workspace test run on macOS.
@@ -10,12 +10,9 @@
 # macOS only ever builds the release binary + runs `--version` (release.yml) —
 # the dev-server/watcher test suite has never executed on macOS in CI.
 #
-# THIS IS THE THIN PRE-RELEASE LANE, not the full T3 upgrade. Per
-# CLAUDE.md's "Execution tiers" table, standing up a proper nightly scheduled
-# re-exam is deferred until release (zfb is pre-release WIP and this is a
-# public repo, so no self-hosted/blacksmith runners). The full nightly T3
-# cutover manifest is a future sub-task (#1349) — this workflow only covers
-# what #1344 asks for: the #1337 manifest + one macOS leg, both weekly and
+# It runs weekly, not nightly, on standard GitHub-hosted runners (a public
+# repo, so no self-hosted/blacksmith runners). This workflow covers what
+# #1344 asks for: the #1337 manifest + one macOS leg, both weekly and
 # allowed-to-fail.
 #
 # Two independent jobs, neither gates anything (schedule + workflow_dispatch
@@ -26,8 +23,8 @@
 #     filterset (`-E`) so any pending-feature-tagged #[ignore]d tests would be
 #     excluded. As of #1504's reconciliation, none remain: the former #1354
 #     pending-feature tests were either activated (un-ignored) or, for the
-#     render_pipeline case, retagged `heavy` and folded into this filterset —
-#     see crates/CLAUDE.md's manifest table. Every test name below was verified
+#     render_pipeline case, retagged `heavy` and folded into this filterset.
+#     Every test name below was verified
 #     workspace-unique
 #     (`grep -rln 'fn <name>' crates/` → exactly one file each), so the
 #     exact-match filterset alone is sufficient scoping — no `-p`/package
@@ -238,11 +235,8 @@ jobs:
       - run: cargo build --workspace --all-targets
 
       # The reconciled manifest, env-gate + heavy tags only (31 exact-name
-      # entries after issue #4635 — see crates/CLAUDE.md's manifest table for
-      # the authoritative list; this filterset's own count has drifted from
-      # that table's total before, so re-measure both rather than trusting
-      # either — scripts/check-exam-ignore-parity.sh (issue #2072) now does
-      # that re-measurement mechanically instead of by manual audit). No
+      # entries after issue #4635). scripts/check-exam-ignore-parity.sh
+      # (issue #2072) prints the authoritative list and fails on a gap. No
       # pending-feature-tagged tests exist as of #1504's
       # reconciliation, so there is nothing left to deliberately exclude here
       # — a future pending-feature #[ignore] would still be left out of this
@@ -300,8 +294,8 @@ jobs:
       # Flaky telemetry (issue #1394): this job runs under `--profile ci`
       # (retries = 1, same as health.yml) but until now discarded
       # target/nextest/ci/junit.xml entirely — a pass-on-retry here left zero
-      # trace, violating CLAUDE.md's "pass-on-retry is a triage signal, not a
-      # success" policy on the lane most likely to actually flake (heavy e2e +
+      # trace, although a pass on retry is a triage signal, not a success,
+      # on the lane most likely to actually flake (heavy e2e +
       # a full recompile). Mirrors health.yml's "Upload nextest JUnit reports"
       # step (~:281-290): `if: always()` uploads on every run, not just
       # failures, since a pass-on-retry only shows up in an otherwise-green run.
