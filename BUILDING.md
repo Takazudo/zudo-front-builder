@@ -140,7 +140,7 @@ check out one immutable SHA, keep `CARGO_BUILD_JOBS=1` and the heavy guard on th
 run commands serially with zero retries, and record the toolchain, commands and first
 results. Use [`scripts/capture-nextest-evidence.py`](./scripts/capture-nextest-evidence.py)
 (nextest 0.9.140, Python 3.11+) to keep each command's original JUnit report. The current
-native status and pending Mac prompts are in [research/development-queue.md](./research/development-queue.md).
+native status and pending Mac prompts are tracked in the issues.
 
 ### Rosetta worker-host qualification
 
