@@ -337,6 +337,14 @@ Node 専用 API は評価器内では利用できません。TypeScript の型�
 Node を必要とするプラグインやアダプタを使わなければ、ビルド、開発サーバー、islands、
 zudo-wind、MDX、コンテンツコレクション、`zfb.config.ts` の評価は Node なしで動作します。
 
+`@takazudo/zfb-runtime` の無い `node_modules` フォルダがあっても（たとえば
+node-free のプロジェクトで `npm i dayjs` を実行した後）、ページのビルドは止まりません。
+zfb は、入れたパッケージを先に使い、そのフォルダに無いランタイムのパッケージだけを
+自分の同梱分で補います。zfb 10.1.0 までは、この場合
+`Could not resolve "@takazudo/zfb-runtime/server"` で失敗していました。
+Island を使うプロジェクトでこのようなフォルダがあるときは、今のところ
+`@takazudo/zfb` を入れる必要があります。
+
 ## zfb のアップグレード
 
 `zfb upgrade` サブコマンドはありません。

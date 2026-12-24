@@ -450,3 +450,77 @@ export default function Page({ prepared }) {
         }
     }
 }
+
+/// R13 (#5215): the node-free starter keeps building after an unrelated
+/// package is installed. 10.1.0 used the embedded runtime only when the
+/// project had no `node_modules` at all, so `npm i dayjs` made every build
+/// fail with `Could not resolve "@takazudo/zfb-runtime/server"`.
+#[test]
+fn node_free_project_builds_after_an_unrelated_install() {
+    let tmp = tempfile::tempdir().unwrap();
+    let scaffold = Command::new(zfb_binary!())
+        .args(["new", "site", "--template", "node-free"])
+        .current_dir(tmp.path())
+        .env("PATH", tmp.path())
+        .output()
+        .unwrap();
+    assert!(scaffold.status.success(), "{scaffold:?}");
+    let root = tmp.path().join("site");
+    let dayjs = root.join("node_modules/dayjs");
+    fs::create_dir_all(&dayjs).unwrap();
+    fs::write(
+        dayjs.join("package.json"),
+        r#"{"name":"dayjs","version":"1.0.0","main":"index.js"}"#,
+    )
+    .unwrap();
+    fs::write(
+        dayjs.join("index.js"),
+        "module.exports = { stamp: () => \"DAYJS_FROM_PROJECT\" };\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("pages/installed.tsx"),
+        r#"import dayjs from "dayjs";
+export default function Page() {
+  return <html><body><main><p id="mark">{dayjs.stamp()}</p></main></body></html>;
+}"#,
+    )
+    .unwrap();
+
+    // The merged module view lives in the temp dir and must be gone after.
+    let scratch_tmp = tmp.path().join("tmp");
+    fs::create_dir_all(&scratch_tmp).unwrap();
+    let output = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(&root)
+        .env("TMPDIR", &scratch_tmp)
+        .output()
+        .expect("spawn zfb build");
+    let combined = format!(
+        "{}{}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    if !output.status.success() && is_known_skip(&combined) {
+        return;
+    }
+    assert!(output.status.success(), "build failed:\n{combined}");
+    let html = fs::read_to_string(root.join("dist/installed/index.html"))
+        .or_else(|_| fs::read_to_string(root.join("dist/installed.html")))
+        .expect("installed page emitted");
+    assert!(html.contains("DAYJS_FROM_PROJECT"), "{html}");
+    assert!(
+        root.join("dist/index.html").is_file(),
+        "node-free home missing"
+    );
+    let leftovers: Vec<_> = fs::read_dir(&scratch_tmp)
+        .unwrap()
+        .filter_map(Result::ok)
+        .map(|entry| entry.file_name())
+        .filter(|name| name.to_string_lossy().starts_with("zfb-node-modules-view-"))
+        .collect();
+    assert!(
+        leftovers.is_empty(),
+        "module view left behind: {leftovers:?}"
+    );
+}

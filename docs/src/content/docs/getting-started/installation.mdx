@@ -362,6 +362,13 @@ Without plugins or adapters that require Node, building, the dev server,
 islands, zudo-wind, MDX, content collections, and `zfb.config.ts` evaluation
 run Node-free.
 
+A `node_modules` folder without `@takazudo/zfb-runtime` (for example after
+`npm i dayjs` in a node-free project) does not stop the page build: zfb
+resolves your installed packages first and adds its own copy of the runtime
+packages that folder lacks. zfb 10.1.0 and earlier failed in that case with
+`Could not resolve "@takazudo/zfb-runtime/server"`. A project with islands
+and such a folder still needs `@takazudo/zfb` installed for now.
+
 ## Upgrading zfb
 
 There is no `zfb upgrade` subcommand. To update,
