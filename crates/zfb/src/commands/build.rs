@@ -7929,7 +7929,8 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // passthrough pages; filter it further to HTML-ish extensions so XML feeds
     // and other non-HTML SSG outputs are never passed to the HTML minifier.
     if minify_html {
-        minify_rendered_html_files(&post_processable_pages).context("HTML minification failed")?;
+        minify_rendered_html_files(outdir, &post_processable_pages)
+            .context("HTML minification failed")?;
     }
 
     // 3.8. Island-marker check (issue #984 / #990).
@@ -8373,15 +8374,22 @@ fn build_prod_rendered_files(
     out
 }
 
-fn minify_rendered_html_files(paths: &[std::path::PathBuf]) -> Result<()> {
+fn minify_rendered_html_files(outdir: &Path, paths: &[std::path::PathBuf]) -> Result<()> {
     for path in paths {
         if !is_html_output_path(path) {
             continue;
         }
         let bytes = std::fs::read(path)
             .with_context(|| format!("failed to read HTML for minification: {}", path.display()))?;
-        let minified = crate::commands::html_minify::minify_rendered_html_bytes(&bytes);
-        zfb_build::atomic_write(path, &minified).with_context(|| {
+        let minified = crate::commands::html_minify::minify_rendered_html(&bytes);
+        if let Some(reason) = minified.fallback {
+            let shown = path.strip_prefix(outdir).unwrap_or(path);
+            crate::output::warn(format!(
+                "minifyHtml: {} was written unminified: {reason}",
+                shown.display()
+            ));
+        }
+        zfb_build::atomic_write(path, &minified.bytes).with_context(|| {
             format!(
                 "failed to write minified HTML atomically: {}",
                 path.display()
