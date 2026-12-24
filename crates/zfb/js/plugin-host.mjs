@@ -19,7 +19,7 @@
 //   { "id": <number>, "kind": "init", "plugins": [
 //        { "module": "<file-url>", "name": "<display>", "options": {...} },
 //        ...
-//      ] }
+//      ], "hookTimings"?: boolean }
 //
 //   { "id": <number>, "kind": "setup", "ctx": { "projectRoot", "scratchDir",
 //        "command": "build" | "dev" | "preview", "config" } }
@@ -85,6 +85,7 @@
 //        -- replies with `{ hooks: [{ plugin, hook, calls, ms }] }`: the
 //           wall time spent inside each plugin's hooks so far, summed per
 //           plugin and hook, in first-call order (`zfb build --timing`, #5199).
+//           Empty unless `init` carried `"hookTimings": true`.
 //
 //   { "id": <number>, "kind": "shutdown" }
 //
@@ -350,6 +351,7 @@ let lastPluginContext;
 function runAsPlugin(pluginName, hook, fn) {
   const store = { plugin: pluginName, hook };
   lastPluginContext = store;
+  if (!hookTimingsEnabled) return pluginContext.run(store, fn);
   const started = performance.now();
   let result;
   try {
@@ -367,16 +369,26 @@ function runAsPlugin(pluginName, hook, fn) {
 
 // Wall time inside each plugin's hooks, keyed by plugin and hook, for the
 // `hookTimings` request. A hook that awaits includes the time it waited.
+// Measured only when `init` asks for it (`zfb build --timing`).
+let hookTimingsEnabled = false;
 const hookTimes = new Map();
 
 // The module is loaded under its config name; once it declares its own
 // name, its load time is listed under that name like its other hooks.
+// Two modules may declare the same name; their load times are added up.
 function renameHookTimes(from, to) {
   const entry = hookTimes.get(JSON.stringify([from, "init"]));
   if (entry === undefined || from === to) return;
   hookTimes.delete(JSON.stringify([from, "init"]));
-  entry.plugin = String(to);
-  hookTimes.set(JSON.stringify([to, "init"]), entry);
+  const key = JSON.stringify([to, "init"]);
+  const existing = hookTimes.get(key);
+  if (existing === undefined) {
+    entry.plugin = String(to);
+    hookTimes.set(key, entry);
+  } else {
+    existing.calls += entry.calls;
+    existing.ms += entry.ms;
+  }
 }
 
 function recordHookTime(plugin, hook, started) {
@@ -685,6 +697,7 @@ async function handleInit(id, msg) {
   // Load every plugin module up front. A failure on any one is fatal —
   // the build cannot run with a partially-initialised plugin set.
   plugins = [];
+  hookTimingsEnabled = msg.hookTimings === true;
   for (const [index, entry] of (msg.plugins ?? []).entries()) {
     let mod;
     try {

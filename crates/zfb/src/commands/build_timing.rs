@@ -2,6 +2,7 @@
 //! after a successful build, and the switch for the older
 //! `ZFB_BUILD_TIMING` event lines (#2687).
 
+use std::cmp::Reverse;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -31,6 +32,7 @@ pub(crate) struct TimingTable {
 /// stderr events, `table` collects rows for [`take_table`].
 pub(crate) fn configure(event_lines: bool, table: bool) {
     EVENT_LINES.store(event_lines, Ordering::Relaxed);
+    zfb_build::plugin_runner::set_hook_timings(table);
     *lock() = table.then(|| TimingTable {
         origin: Instant::now(),
         phases: Vec::new(),
@@ -86,7 +88,9 @@ pub(crate) fn render(
     total: Duration,
 ) -> Vec<String> {
     let mut rows = phases.to_vec();
-    rows.sort_by_key(|row| row.start);
+    // An outer phase that starts at the same instant as an inner one comes
+    // first, so the inner one is nested under it.
+    rows.sort_by_key(|row| (row.start, Reverse(row.elapsed)));
     let depths: Vec<usize> = rows
         .iter()
         .enumerate()
@@ -230,6 +234,23 @@ mod tests {
                 "  plugin        hook                           calls       time",
                 "  search-index  postBuild                          1     0.250s",
                 "  data          virtual module \"virtual:data\"      2     0.013s",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_phase_starting_with_its_parent_is_nested_and_counted_once() {
+        let phases = [phase("css", 100, 200), phase("production-assets", 100, 500)];
+        let lines = render(&phases, &[], Duration::from_millis(1000));
+        assert_eq!(
+            lines,
+            [
+                "build timing:",
+                "  phase                   time   share",
+                "  production-assets     0.500s   50.0%",
+                "    css                 0.200s   20.0%",
+                "  other                 0.500s   50.0%",
+                "  total                 1.000s  100.0%",
             ]
         );
     }

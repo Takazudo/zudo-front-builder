@@ -1,9 +1,10 @@
 //! `zfb build --timing` on a real project with one plugin (#5199, ask 1).
 //!
 //! The flag prints a phase table and the time each plugin spent in each
-//! hook. The plugin's `preBuild` waits 300 ms, so its row and the
-//! `plugin-pre-build` phase must each be at least that long. Without the
-//! flag the build prints no table, and both builds write the same `dist/`.
+//! hook. The plugin's `preBuild` waits 350 ms (a Node timer can fire a
+//! little early), so its row and the `plugin-pre-build` phase must each be
+//! at least 0.3 s. Without the flag the build prints no table, and both
+//! builds write the same `dist/`.
 //!
 //! Runs real `zfb build` processes without the cross-binary flock, so the
 //! binary is in nextest's `e2e-heavy-unlocked` group.
@@ -20,7 +21,7 @@ const PLUGIN: &str = r#"export default {
     ctx.addVirtualModule("virtual:data", () => "export default 'from-plugin';");
   },
   async preBuild() {
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    await new Promise((resolve) => setTimeout(resolve, 350));
   },
   postBuild() {},
 };

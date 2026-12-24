@@ -347,6 +347,15 @@ pub struct PluginError {
     pub location: Option<PluginErrorLocation>,
 }
 
+static HOOK_TIMINGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ask plugin hosts spawned from now on to measure hook times for
+/// [`PluginHost::hook_timings`]. Off by default, so the host does no
+/// timing work unless `zfb build --timing` asks for it.
+pub fn set_hook_timings(enabled: bool) {
+    HOOK_TIMINGS.store(enabled, Ordering::Relaxed);
+}
+
 /// Wall time one plugin spent in one hook, summed over its calls, as the
 /// host measured it (`zfb build --timing`, #5199). `hook` uses the names of
 /// plugin errors: `init` is loading the module, a virtual-module loader is
@@ -938,6 +947,7 @@ impl PluginHost {
                 "init",
                 serde_json::json!({
                     "plugins": plugins,
+                    "hookTimings": HOOK_TIMINGS.load(Ordering::Relaxed),
                 }),
             )
             .await
@@ -983,7 +993,8 @@ impl PluginHost {
     }
 
     /// The time each plugin has spent in each hook so far, in first-call
-    /// order (#5199).
+    /// order (#5199). Empty unless [`set_hook_timings`] was on when this
+    /// host was spawned.
     pub async fn hook_timings(&self) -> Result<Vec<PluginHookTiming>> {
         #[derive(Deserialize)]
         struct Reply {
@@ -1984,6 +1995,47 @@ mod tests {
         let post = tokio::fs::read_to_string(&marker_post).await.unwrap();
         assert!(pre.ends_with("dist"), "pre marker: {pre}");
         assert!(post.ends_with("dist"), "post marker: {post}");
+    }
+
+    /// Two modules that declare the same name are one plugin in the hook
+    /// times, their load times added up (#5199). Hook timing is a process
+    /// flag; other tests in this binary only ever gain measurements from it.
+    #[tokio::test]
+    async fn hook_timings_add_up_modules_that_declare_the_same_name() {
+        if !host_node_available() {
+            eprintln!("skipping: node not on PATH");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let mut specs = Vec::new();
+        for file in ["a.mjs", "b.mjs"] {
+            let path = tmp.path().join(file);
+            tokio::fs::write(&path, "export default { name: \"dup\", preBuild() {} };\n")
+                .await
+                .unwrap();
+            specs.push(PluginSpec {
+                name: file.into(),
+                module: file_url_for_test(&path),
+                options: serde_json::json!({}),
+            });
+        }
+        set_hook_timings(true);
+        let host = PluginHost::spawn(specs, None).await.expect("host spawns");
+        let ctx = BuildHookContext {
+            project_root: tmp.path().to_path_buf(),
+            scratch_dir: tmp.path().join(".zfb-build").join("plugins"),
+            out_dir: tmp.path().join("dist"),
+            config: serde_json::json!({}),
+            routes: None,
+        };
+        host.run_pre_build(&ctx).await.expect("preBuild ok");
+        let timings = host.hook_timings().await.expect("timings");
+        host.shutdown().await.expect("shutdown ok");
+        let rows: Vec<(&str, &str, u64)> = timings
+            .iter()
+            .map(|t| (t.plugin.as_str(), t.hook.as_str(), t.calls))
+            .collect();
+        assert_eq!(rows, [("dup", "init", 2), ("dup", "preBuild", 2)]);
     }
 
     #[tokio::test]
