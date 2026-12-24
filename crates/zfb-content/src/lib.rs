@@ -1,5 +1,9 @@
 //! zfb-content: markdown/MDX pipeline, syntect, frontmatter, content collections.
 
+// Closed stdout/stderr pipes must not panic (R16).
+#[cfg_attr(not(test), macro_use(eprintln))]
+extern crate zfb_types;
+
 pub mod collection;
 pub mod content_bridge;
 pub mod content_index;
