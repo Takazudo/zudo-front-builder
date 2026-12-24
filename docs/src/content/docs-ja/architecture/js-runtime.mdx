@@ -14,6 +14,18 @@ sidebar_position: 31
 
 組み込みホストでは、プリレンダリング中の外向き `fetch` を拒否します。dev のリクエスト時 SSR は、埋め込みホストの制限内でネットワークを使えます。CPU を占有する JavaScript の割り込みには対応していません。
 
+## 組み込みホストの Web API
+
+組み込みホストは `URL`、`URLSearchParams`、`TextEncoder`、`TextDecoder`、`structuredClone`、`Request`、`Response`、`Headers`、`fetch`、`AbortController`、`AbortSignal`、`atob`、`btoa`、`crypto`、`MessageChannel`、`setTimeout`、`queueMicrotask` を提供します。
+
+- `URL` と `URLSearchParams` は、ブラウザーや Node と同じく URL Standard に従います。相対参照は `.` と `..` のセグメントを取り除いて解決し、パス、クエリー、フラグメントはパーセントエンコードします。既定のポートは省き、どのセッターも動き、不正な URL は `TypeError` を投げます。
+- `TextDecoder` は `utf-16le` や `shift_jis` を含む Encoding Standard のすべてのラベルを読み、`fatal`、`ignoreBOM`、`stream` に従い、型付き配列や `DataView` の範囲だけを読みます。
+- `structuredClone` は `Map`、`Set`、`Date`、`RegExp`、型付き配列、エラー、循環参照を複製し、関数やシンボルには名前が `DataCloneError` のエラーを投げます。
+
+zfb 10.1.0 以前は、この 3 つを標準に従わない手書きの実装で提供していました。たとえば `new URL("../x", "https://example.com/a/b")` は `..` を残し、`TextDecoder` はどのラベルも UTF-8 として読み、`structuredClone(new Map())` は失敗しました。そのため、`URL` で組み立てたリンクは、それらの版で作ったものと変わることがあります。
+
+次の Web API は、プリレンダリングでも `zfb dev` のサーバールートでも、組み込みホストにはありません: `FormData`、`Blob`、`File`、`ReadableStream`、`WritableStream`、`TransformStream`、`CompressionStream`、`DecompressionStream`、`setInterval`、`performance`、`URLPattern`。`request.formData()`、`request.blob()` と、それに対応する `Response` のメソッドは例外を投げます。フォームの送信は `new URLSearchParams(await request.text())` で読んでください。Cloudflare へのデプロイは workerd で動き、そこにはこれらがあります。
+
 ## ホスト間の `fetch` 契約
 
 プリレンダリングでは zfb が合成リクエストを送り、dev の SSR では実際のリクエストを渡します。Cloudflare へのデプロイでは、別のバンドルをアダプターでラップして同じ形のエントリを workerd で実行します。バインディングはデプロイ先のランタイムが供給します。アダプターの `node:async_hooks` には `nodejs_compat` が必要です。出力ファイルとホストの制約は [Worker での SSR](./ssr-on-a-worker.mdx) を参照してください。

@@ -7073,6 +7073,7 @@ name = "zfb-js-host"
 version = "0.0.0"
 dependencies = [
  "base64 0.22.1",
+ "encoding_rs",
  "getrandom 0.3.4",
  "reqwest",
  "serde",

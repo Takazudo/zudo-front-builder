@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::diagnostics::{exception_text, NativeError};
-use super::{bootstrap, bridge, diagnostics, modules, platform, services};
+use super::{bootstrap, bridge, diagnostics, modules, platform, services, web};
 
 use crate::process::HostThreadGuard;
 
@@ -96,6 +96,7 @@ impl NativeHost {
         isolate.set_host_initialize_import_meta_object_callback(modules::initialize_import_meta);
         let modules = Rc::new(RefCell::new(modules::ModuleState::default()));
         isolate.set_slot(modules.clone());
+        isolate.set_slot(web::DecoderSlot::default());
         let context = {
             v8::scope!(let scope, &mut isolate);
             let context = v8::Context::new(scope, Default::default());
@@ -103,6 +104,7 @@ impl NativeHost {
             #[cfg(test)]
             super::tests::prepare_bootstrap(scope);
             bootstrap::install(scope).map_err(NativeError::Bootstrap)?;
+            web::install(scope).map_err(NativeError::Bootstrap)?;
             if services.is_some() {
                 bridge::install(scope).map_err(NativeError::Bootstrap)?;
             }

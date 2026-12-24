@@ -220,3 +220,18 @@ fn configuration_top_level_await_drives_native_wasm_tasks() {
         serde_json::json!({"answer":42})
     );
 }
+
+/// The config host has no `__zfbHost` bridge; `URL`, `TextDecoder` and
+/// `structuredClone` still follow the standards there (#5216).
+#[test]
+fn config_host_web_apis_match_the_recorded_node_results() {
+    let expected: serde_json::Value =
+        serde_json::from_str(include_str!("web_standard_cases.expected.json")).unwrap();
+    let source = format!(
+        "export default {};",
+        include_str!("web_standard_cases.js")
+            .trim_end()
+            .trim_end_matches(';')
+    );
+    assert_eq!(evaluate_config_bundle(&source).unwrap(), expected);
+}
