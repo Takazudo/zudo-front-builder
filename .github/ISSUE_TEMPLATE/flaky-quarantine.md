@@ -7,7 +7,7 @@ labels: flaky
 
 <!--
 This issue is the paper trail for ONE quarantined flaky test, per the
-zudo-test-wisdom quarantine pipeline (see CLAUDE.md → Testing → Flaky tests).
+zudo-test-wisdom quarantine pipeline (see crates/CLAUDE.md, "Ignored tests").
 
 Quarantine is a pipeline with an exit, not a parking lot. Before opening this,
 confirm Step 0 below — a test that can pass NOWHERE is broken, not flaky.

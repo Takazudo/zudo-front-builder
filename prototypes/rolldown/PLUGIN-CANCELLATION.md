@@ -224,7 +224,7 @@ unexecuted tests are not verification evidence.
 ## Earlier integration record (superseded supervisor wording)
 
 This increment follows
-`CLAUDE.md#development-strategy-integrate-first-use-ci-to-find-regressions`.
+`CLAUDE.md`.
 Its integration parent is the existing draft `prototype/318-rolldown-native`
 branch, not main. Dependency order is publication barrier -> owned cancellation
 -> bounded shutdown/admission -> production staging -> caller/host acceptance.

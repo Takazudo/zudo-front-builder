@@ -2838,8 +2838,8 @@ mod tests {
     // Mid-burst proof, BY CONSTRUCTION (issue #1357 ← source #1355): the two
     // tests below used to prove "flushed while still streaming" with a
     // timing ratio — a fixed 2s producer vs. a 1s consumer deadline. Under
-    // CPU pressure that 1s deadline is a bare-timing-wait flake (deflaking
-    // root cause #1 in CLAUDE.md's Testing section) even though the
+    // CPU pressure that 1s deadline is a bare-timing-wait flake (CLAUDE.md,
+    // "Testing": wait on conditions, never on sleeps) even though the
     // debouncer behaved correctly. Nothing in the product contract (the
     // starvation guard at lines 507-525 above) promises a 1s max latency —
     // that number was test convenience, not spec.

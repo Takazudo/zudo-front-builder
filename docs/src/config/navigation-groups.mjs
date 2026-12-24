@@ -296,5 +296,4 @@ export const DOCS_CATEGORY_ORDER = [
   "markdown-features",
   "playground",
   "changelog",
-  "claude",
 ];

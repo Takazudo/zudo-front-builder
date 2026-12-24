@@ -1695,6 +1695,11 @@ async fn e2e_3210_injected_route_entrypoint_edit_before_the_watcher_is_armed_is_
     .await;
 }
 
+/// #3239: default boot, a root-claimed workspace, a scoped nested JSON export,
+/// one edit immediately after ready, and an unrelated page that renders for 35
+/// seconds. The edited page must converge inside the existing 30-second
+/// deadline without rendering the unrelated page, and prior-session scratch
+/// HTML must never be served. Reproduced red on eager-default startup.
 #[tokio::test(flavor = "multi_thread")]
 #[ignore = "heavy: run with --ignored — real dev server and workspace JSON first-edit regression"]
 async fn e2e_3239_root_claimed_workspace_json_first_edit() {

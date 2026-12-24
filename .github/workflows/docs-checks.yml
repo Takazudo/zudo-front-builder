@@ -23,8 +23,8 @@ name: Docs Checks
 #                    their heavy jobs.
 #   docs-gate      — ALWAYS reports. This is the ONE context from this
 #                    workflow that the `main` ruleset requires
-#                    (scripts/apply-main-ruleset.sh, CLAUDE.md "Branch ruleset
-#                    on main"). Green when `build` passed or was legitimately
+#                    (scripts/apply-main-ruleset.sh, .github/CLAUDE.md
+#                    "Required checks"). Green when `build` passed or was legitimately
 #                    skipped; red when the detector or the build failed or
 #                    was cancelled.
 #

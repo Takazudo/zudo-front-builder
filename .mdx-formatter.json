@@ -9,7 +9,6 @@
     ".pnpm-store/**",
     "__inbox/**",
     "**/.playwright-cli/**",
-    "docs/src/content/docs/claude*/**",
     "packages/zfb/src/__tests__/zudo-react/fixtures/md-roundtrip/**",
     "_temp-resource/**"
   ],

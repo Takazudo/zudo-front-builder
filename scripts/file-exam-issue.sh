@@ -3,7 +3,7 @@ set -euo pipefail
 
 # scripts/file-exam-issue.sh — dedup tracking-issue filer for T3 "exam"
 # (scheduled drift-net / heavy-lane) workflows, per the zudo-test-wisdom T3
-# exam pattern (see CLAUDE.md "Testing" section).
+# exam pattern (see .github/CLAUDE.md, "Weekly lanes and cost").
 #
 # Files or appends to a SINGLE deduped tracking issue PER WORKFLOW (not per
 # run): one open issue stays open while the workflow is red, gets a comment

@@ -39,9 +39,9 @@ yanked = "deny"
 # Accepted exceptions (decided by Takazudo on 2026-10-21, issue #1373): each
 # entry below has no safe upgrade path we control and is an accepted,
 # documented exception rather than pending work. Re-verified on 2026-10-22
-# after the Deno exit (#4395) with `cargo tree --locked --target all -i <crate@version>`. The rationale
-# and the upstream release that would lift each entry are recorded in
-# SECURITY-DEPS.md ("Accepted cargo-deny exceptions"). Remove an entry once
+# after the Deno exit (#4395) with `cargo tree --locked --target all -i <crate@version>`. Each reason
+# below is the record: the rationale and the upstream release that would lift
+# the entry. Remove an entry once
 # its upstream trigger fires and `cargo deny check advisories` stops
 # flagging it; cargo-deny warns `advisory-not-detected` when one goes stale.
 # This cargo-deny release's ignore-entry schema only accepts `id` and

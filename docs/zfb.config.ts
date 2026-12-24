@@ -118,12 +118,11 @@ zfb にも独自の規約はあります。ルートはファイルから決ま�
       },
     },
     cjkFriendly: true,
-    defaultLocaleOnlyPrefixes: ["/docs/changelog/", "/docs/claude/"],
+    defaultLocaleOnlyPrefixes: ["/docs/changelog/"],
 
     // ── Generation ─────────────────────────────────────────────────────
     sitemap: true,
     llmsTxt: true,
-    docSources: [{ id: "claude", preset: "claude-code", root: ".claude" }],
 
     // ── Doc-page features ──────────────────────────────────────────────
     docMetainfo: true,
@@ -148,13 +147,7 @@ zfb にも独自の規約はあります。ルートはファイルから決ま�
       ],
       copyright: `Copyright © ${new Date().getFullYear()} <a href="https://x.com/Takazudo">Takazudo</a>. Built with <a href="https://takazudomodular.com/pj/zudo-doc">zudo-doc</a>.`,
     },
-    siteTreeNavSecondary: [
-      "architecture",
-      "markdown-features",
-      "playground",
-      "changelog",
-      "claude",
-    ],
+    siteTreeNavSecondary: ["architecture", "markdown-features", "playground", "changelog"],
     translations: {
       en: { "nav.recipesExamples": "Recipes & examples" },
       ja: { "nav.recipesExamples": "レシピと実例" },
@@ -218,7 +211,6 @@ zfb にも独自の規約はあります。ルートはファイルから決ま�
           { label: "zfb-md-wasm", path: "/docs/changelog/zfb-md-wasm" },
         ],
       },
-      { label: "Claude", path: "/docs/claude", categoryMatch: "claude" },
     ],
     headerRightItems: [
       { type: "component", component: "github-link" },

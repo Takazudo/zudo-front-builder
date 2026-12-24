@@ -7,7 +7,7 @@
 > or a combined-feature build, it is source-bound history.
 
 Tracking: #4302 (after #4301). This work follows
-`CLAUDE.md#development-strategy-integrate-first-use-ci-to-find-regressions`.
+`CLAUDE.md`.
 Owner of this ledger: the opt-in direct-V8 lane (PR #4307 branch). Nothing here
 changes the default engine or bundler, publishes packages, or dispatches Actions.
 
