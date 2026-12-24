@@ -606,3 +606,141 @@ export default function Page() {
         );
     }
 }
+
+fn write_island_project(root: &Path, raw_import: bool, with_paths: bool) {
+    fs::create_dir_all(root.join("pages")).unwrap();
+    fs::create_dir_all(root.join("components")).unwrap();
+    fs::write(root.join("zfb.config.json"), r#"{ "wind": false }"#).unwrap();
+    fs::write(
+        root.join("pages/index.tsx"),
+        r#"import { Island } from "@takazudo/zfb";
+import { ClientRouter } from "@takazudo/zfb-runtime";
+import { ProbeIsland } from "../components/probe-island";
+export default function HomePage() {
+  return (
+    <html lang="en">
+      <head><meta charset="utf-8" /><title>probe</title><ClientRouter /></head>
+      <body><Island when="load"><ProbeIsland /></Island></body>
+    </html>
+  );
+}"#,
+    )
+    .unwrap();
+    let (import, text) = if raw_import {
+        fs::write(root.join("components/note.txt"), "RAW_NOTE").unwrap();
+        ("import note from \"./note.txt?raw\";\n", "{note}")
+    } else {
+        ("", "plain")
+    };
+    fs::write(
+        root.join("components/probe-island.tsx"),
+        format!(
+            "\"use client\";\n{import}export function ProbeIsland() {{\n  return <button id=\"probe\" type=\"button\">{text}</button>;\n}}\n"
+        ),
+    )
+    .unwrap();
+    if with_paths {
+        fs::write(
+            root.join("tsconfig.json"),
+            r#"{"compilerOptions":{"jsx":"react-jsx","jsxImportSource":"@takazudo/zfb/zudo-react","baseUrl":".","paths":{"~/*":["./components/*"]}}}"#,
+        )
+        .unwrap();
+    }
+}
+
+fn install_workspace_package(root: &Path, package: &str) {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../packages")
+        .join(package);
+    let installed = root.join("node_modules/@takazudo").join(package);
+    copy_dir(&source.join("src"), &installed.join("src")).unwrap();
+    fs::copy(source.join("package.json"), installed.join("package.json")).unwrap();
+}
+
+/// R13: the islands bundle of a project whose `node_modules` lacks the zfb
+/// packages. With nothing installed the embedded packages fill in (10.1.0
+/// failed with `Could not resolve "@takazudo/zfb/runtime"`). With only
+/// `@takazudo/zfb` installed, the embedded client router must import the
+/// project's islands runtime and zudo-react, not a second copy, with and
+/// without tsconfig `paths` and with and without the islands shadow (`?raw`).
+#[test]
+fn islands_bundle_fills_in_missing_zfb_packages_with_one_runtime() {
+    for (zfb_installed, raw_import, with_paths) in [
+        (false, false, false),
+        (true, false, false),
+        (true, false, true),
+        (true, true, false),
+        (true, true, true),
+    ] {
+        let case = format!("zfb={zfb_installed} raw={raw_import} paths={with_paths}");
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().join("site");
+        write_island_project(&root, raw_import, with_paths);
+        let dayjs = root.join("node_modules/dayjs");
+        fs::create_dir_all(&dayjs).unwrap();
+        fs::write(
+            dayjs.join("package.json"),
+            r#"{"name":"dayjs","version":"1.0.0"}"#,
+        )
+        .unwrap();
+        if zfb_installed {
+            install_workspace_package(&root, "zfb");
+            install_workspace_package(&root, "zfb-slugify");
+        }
+        let meta_dir = tmp.path().join("meta");
+        let scratch_tmp = tmp.path().join("tmp");
+        fs::create_dir_all(&scratch_tmp).unwrap();
+        let output = Command::new(zfb_binary!())
+            .arg("build")
+            .current_dir(&root)
+            .env("TMPDIR", &scratch_tmp)
+            .env("ZFB_DEBUG_ISLANDS_METAFILE_DIR", &meta_dir)
+            .output()
+            .expect("spawn zfb build");
+        let combined = format!(
+            "{}{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        );
+        if !output.status.success() && is_known_skip(&combined) {
+            return;
+        }
+        assert!(output.status.success(), "{case}:\n{combined}");
+
+        let mut modules: std::collections::BTreeMap<&str, std::collections::BTreeSet<String>> =
+            Default::default();
+        for meta in fs::read_dir(&meta_dir).unwrap().filter_map(Result::ok) {
+            let json: serde_json::Value =
+                serde_json::from_str(&fs::read_to_string(meta.path()).unwrap()).unwrap();
+            for input in json["inputs"].as_object().unwrap().keys() {
+                for (key, suffix) in [
+                    ("islands runtime", "@takazudo/zfb/src/runtime.ts"),
+                    ("zudo-react", "@takazudo/zfb/src/zudo-react/reactive.ts"),
+                    ("client router", "zfb-runtime/src/client-router/router.ts"),
+                ] {
+                    if input.ends_with(suffix) {
+                        modules.entry(key).or_default().insert(input.clone());
+                    }
+                }
+            }
+        }
+        for key in ["islands runtime", "zudo-react", "client router"] {
+            assert_eq!(
+                modules.get(key).map_or(0, |set| set.len()),
+                1,
+                "{case}: {key} bundled {:?}",
+                modules.get(key)
+            );
+        }
+        let leftovers: Vec<_> = fs::read_dir(&scratch_tmp)
+            .unwrap()
+            .filter_map(Result::ok)
+            .map(|entry| entry.file_name())
+            .filter(|name| name.to_string_lossy().starts_with("zfb-node-modules-view-"))
+            .collect();
+        assert!(
+            leftovers.is_empty(),
+            "{case}: module view left behind: {leftovers:?}"
+        );
+    }
+}

@@ -2600,6 +2600,9 @@ struct IslandsShadow {
     /// whole tree, so the caller MUST hold this until after
     /// `build_production_islands_asset` returns.
     _tempdir: tempfile::TempDir,
+    /// R13: the merged `node_modules` view linked into the shadow, kept alive
+    /// with it.
+    _sdk_view: Option<std::sync::Arc<tempfile::TempDir>>,
     /// Map from a real island `source_path` (as it appears in the scanner's
     /// islands set) to its shadow copy. Islands whose source lives outside
     /// the mirrored tree (e.g. a workspace package under `node_modules`) are
@@ -4231,6 +4234,22 @@ fn materialise_islands_shadow_with_worker_context(
     // guard (b) (issue #1705/#1707) is the esbuild-time backstop — a
     // per-subprocess metafile audit that rejects it even if a lower-level
     // bundler invocation ever bypassed guard (a).
+    // R13: an install without the zfb packages is replaced by the merged
+    // view, linked at the same place so every module keeps one spelling.
+    let sdk_view = project_node_modules
+        .as_deref()
+        .or(first_party_node_modules.as_deref())
+        .and_then(|nm| crate::commands::bundler_input::sdk_node_modules_view(project_root, nm));
+    let sdk_view_root = sdk_view
+        .as_ref()
+        .map(|view| view.path().join("node_modules"));
+    let (first_party_node_modules, project_node_modules) = match &sdk_view_root {
+        Some(view) if project_node_modules.is_some() => {
+            (first_party_node_modules, Some(view.clone()))
+        }
+        Some(view) => (Some(view.clone()), None),
+        None => (first_party_node_modules, project_node_modules),
+    };
     if let Some(nm) = first_party_node_modules {
         let shadow_nm = shadow_root.join("node_modules");
         shadow_symlink(&nm, &shadow_nm).with_context(|| {
@@ -4285,6 +4304,7 @@ fn materialise_islands_shadow_with_worker_context(
 
     Ok(IslandsShadowOutcome::Ready(IslandsShadow {
         _tempdir: tempdir,
+        _sdk_view: sdk_view,
         remap,
         preserve_symlinks,
         bundle_working_dir: shadow_project_dir,
@@ -5311,10 +5331,24 @@ pub(crate) fn prepare_default_islands_payload(
     if let Some(boundary) = islands_tsconfig_boundary {
         esbuild_cfg = esbuild_cfg.with_tsconfig_search_boundary(boundary);
     }
-    if detect_project_node_modules(project_root).is_some()
-        || detect_project_node_modules(&zfb_types::first_party_root_for(project_root)).is_some()
+    // R13: an install without the zfb packages (`npm i dayjs` in a
+    // node-free project) gets the merged view that `zfb build` also gives the
+    // SSR bundle. A shadow links it as its `node_modules`; otherwise it is
+    // searched after the project's own install, and the bundler resolves real
+    // paths, so the embedded runtime reaches the project's zudo-react.
+    let mut _sdk_view = None;
+    if let Some(node_modules) = detect_project_node_modules(project_root)
+        .or_else(|| detect_project_node_modules(&zfb_types::first_party_root_for(project_root)))
     {
         _embedded_nm_handle = None;
+        if _islands_shadow.is_none() {
+            _sdk_view =
+                crate::commands::bundler_input::sdk_node_modules_view(project_root, &node_modules);
+            if let Some(view) = &_sdk_view {
+                esbuild_cfg =
+                    esbuild_cfg.with_node_path(view.path().join("node_modules").into_os_string());
+            }
+        }
     } else {
         match crate::render_pipeline::embedded_node_modules_for_project(project_root) {
             Ok(lease) => {

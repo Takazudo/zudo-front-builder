@@ -637,13 +637,44 @@ pub(crate) fn assemble_bundler_input(
     })
 }
 
+/// R13: the merged view for a browser (islands) bundle. Its entry imports
+/// `@takazudo/zfb/runtime` and a client router imports
+/// `@takazudo/zfb-runtime`, so the view is needed unless both are installed.
+/// Returns `None`, after a warning when building it failed, when no view is
+/// needed or none could be built.
+pub(crate) fn sdk_node_modules_view(
+    project_root: &Path,
+    project: &Path,
+) -> Option<Arc<tempfile::TempDir>> {
+    if package_installed_for(project_root, "@takazudo/zfb")
+        && package_installed_for(project_root, "@takazudo/zfb-runtime")
+    {
+        return None;
+    }
+    match merged_node_modules_view_for(project_root, project) {
+        Ok(view) => Some(view),
+        Err(e) => {
+            crate::output::warn(format!(
+                "{} lacks the zfb packages and the embedded copies could not be added \
+                 ({e:#}); install them with your package manager \
+                 (for example `npm i @takazudo/zfb @takazudo/zfb-runtime`)",
+                project.display()
+            ));
+            None
+        }
+    }
+}
+
 /// Whether `@takazudo/zfb-runtime` is installed where the bundler looks: the
 /// project's own `node_modules` or an ancestor install.
 fn runtime_installed_for(project_root: &Path) -> bool {
-    const RUNTIME: &str = "@takazudo/zfb-runtime/package.json";
+    package_installed_for(project_root, "@takazudo/zfb-runtime")
+}
+
+fn package_installed_for(project_root: &Path, package: &str) -> bool {
     std::iter::once(project_root.join("node_modules"))
         .chain(zfb_types::ancestor_node_modules_dirs(project_root))
-        .any(|dir| dir.join(RUNTIME).is_file())
+        .any(|dir| dir.join(package).join("package.json").is_file())
 }
 
 /// Keeps merged node_modules views alive for one `zfb dev` session so every
