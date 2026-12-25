@@ -1707,9 +1707,10 @@ fn assert_recovery_failures_read_invalid_source(recovery_stderr: &str, root: &Pa
         .chars()
         .count()
         + 1;
+    // cli-4 (#5342): the failed-tick line names files relative to the project.
     let invalid_location = format!(
         "{}:{line}:{column}",
-        user_facing_path(&root.join("pages").join("index.tsx"))
+        Path::new("pages").join("index.tsx").display()
     );
     let lines: Vec<&str> = recovery_stderr.lines().collect();
     let first_intake = lines
@@ -1732,6 +1733,10 @@ fn assert_recovery_failures_read_invalid_source(recovery_stderr: &str, root: &Pa
         assert!(
             line.contains(&invalid_location),
             "a late failure must come from a read of the invalid source ({invalid_location}): {recovery_stderr}"
+        );
+        assert!(
+            !line.contains(&user_facing_path(root)),
+            "the failed-tick line must not print the project root: {line}"
         );
         // `contains` alone would also match a `\\?\`-prefixed spelling.
         assert!(

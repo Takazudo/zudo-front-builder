@@ -173,6 +173,7 @@ async fn boot(
         addr,
         pages: pages.clone(),
         broadcast: tx,
+        dev_errors: Default::default(),
         plugins: opts.plugin_set,
         injected_routes: None,
         ssr_routes: ssr_handle,

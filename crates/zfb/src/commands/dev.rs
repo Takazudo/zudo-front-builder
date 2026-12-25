@@ -1727,6 +1727,10 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     let addr = resolve_addr(host.as_str(), port)?;
 
     let (tx, _rx) = broadcast::channel::<ReloadEvent>(64);
+    let error_overlay = Arc::new(crate::dev_error_overlay::DevErrorOverlay::new(
+        tx.clone(),
+        project_root.clone(),
+    ));
     let pages = PageCache::new();
 
     // Plugin lifecycle. Spawn the host once at boot so
@@ -2746,7 +2750,24 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                 }) as zfb_build::PreTickRefreshFuture
             })
         })
-        .with_tick_report(rebuild_line_reporter(&project_root));
+        .with_tick_report({
+            let report = rebuild_line_reporter(&project_root);
+            let overlay = Arc::clone(&error_overlay);
+            Arc::new(move |tick: &zfb_build::TickReport<'_>| {
+                overlay.tick_succeeded();
+                report(tick);
+            })
+        })
+        .with_tick_failure({
+            let overlay = Arc::clone(&error_overlay);
+            Arc::new(move |error: &anyhow::Error| {
+                match browser_detail(error) {
+                    Some(detail) => overlay.tick_failed(&anyhow::anyhow!(detail)),
+                    None => overlay.tick_failed(error),
+                }
+                reported_rejection_summary(error)
+            })
+        });
     // #4991 — an edit tick bundles before the pipeline's tick/request
     // exclusion and only adopts the result inside it.
     let orch_config = match dev_session.as_ref() {
@@ -3001,6 +3022,17 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             )
         }))
     };
+    let run_css: Option<CssRunner> = run_css.map(|inner| {
+        let overlay = Arc::clone(&error_overlay);
+        Arc::new(move |request: &CssPassRequest| -> Result<bool> {
+            let result = inner(request);
+            overlay.css_pass(
+                css_pass_request_should_build(request),
+                result.as_ref().map(|_| ()),
+            );
+            result
+        }) as CssRunner
+    });
 
     // Client-scripts: eager initial bundle at boot + watcher-driven
     // rebuild. Mirrors the islands and CSS patterns above.
@@ -3478,6 +3510,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         addr,
         pages,
         broadcast: tx,
+        dev_errors: error_overlay.shared(),
         plugins: plugin_set,
         injected_routes: injected_route_set,
         ssr_routes: ssr_route_set,
@@ -10204,9 +10237,12 @@ fn commit_content_baseline(
 /// snapshot failed to build or serialize (issue #4781), or a dynamic SSG
 /// route's `paths()` failed (issue #4782). Carried through `anyhow` so the
 /// boot path can tell it apart from other renderer boot failures.
+///
+/// The second field is the error for the browser overlay when the message
+/// itself only points at lines printed above (the `paths()` failures).
 #[cfg(feature = "direct-v8")]
 #[derive(Debug)]
-pub(crate) struct DevCandidateRejected(pub(crate) String);
+pub(crate) struct DevCandidateRejected(pub(crate) String, pub(crate) Option<String>);
 
 #[cfg(feature = "direct-v8")]
 impl std::fmt::Display for DevCandidateRejected {
@@ -10217,6 +10253,127 @@ impl std::fmt::Display for DevCandidateRejected {
 
 #[cfg(feature = "direct-v8")]
 impl std::error::Error for DevCandidateRejected {}
+
+/// Every [`DevCandidateRejected`] is printed where it is raised (ZB024, or
+/// the `paths()` lines), so the failed-tick line only names it, e.g.
+/// "content snapshot build failed (reported above)".
+#[cfg(feature = "direct-v8")]
+fn reported_rejection_summary(error: &anyhow::Error) -> Option<String> {
+    let rejected = error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<DevCandidateRejected>())?;
+    let message = rejected.0.as_str();
+    if message.ends_with("reported above") {
+        return Some(message.to_string());
+    }
+    let head = message.split(" (").next().unwrap_or(message);
+    Some(format!("{head} (reported above)"))
+}
+
+/// The error the browser shows for a rejection whose message only points
+/// at the terminal lines above.
+#[cfg(feature = "direct-v8")]
+fn browser_detail(error: &anyhow::Error) -> Option<String> {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<DevCandidateRejected>())?
+        .1
+        .clone()
+}
+
+/// The content error of the last rejected candidate, cleared once a
+/// snapshot builds again.
+#[cfg(feature = "direct-v8")]
+static LAST_CONTENT_REJECTION: std::sync::Mutex<Option<String>> = std::sync::Mutex::new(None);
+
+/// Print a rejected content candidate under ZB024: the error in full the
+/// first time, and one short line while the same error stays unfixed.
+#[cfg(feature = "direct-v8")]
+fn report_content_rejection(message: &str, project_root: &Path) {
+    if note_content_rejection(message) {
+        crate::commands::build::warn_dev_content_still_rejected(message);
+    } else {
+        crate::commands::build::warn_dev_content_snapshot_rejected(
+            &zfb_build::relative_to_project(message, project_root),
+        );
+    }
+    // The content source failed on the same files in this tick; its own
+    // "failed to refresh" line would repeat this one.
+    if let Some(dev) = crate::runtime_content::dev_snapshot_source() {
+        dev.mark_failure_reported();
+    }
+}
+
+/// Record `message` as the open content error; `true` when it was already.
+#[cfg(feature = "direct-v8")]
+fn note_content_rejection(message: &str) -> bool {
+    let mut last = LAST_CONTENT_REJECTION
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let repeated = last.as_deref() == Some(message);
+    *last = Some(message.to_string());
+    repeated
+}
+
+#[cfg(feature = "direct-v8")]
+fn clear_content_rejection() {
+    *LAST_CONTENT_REJECTION
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+}
+
+#[cfg(all(test, feature = "direct-v8"))]
+mod content_rejection_report_tests {
+    use super::*;
+
+    #[test]
+    fn a_rejection_is_found_under_the_tick_context() {
+        let rejected = anyhow::Error::new(DevCandidateRejected("snapshot".into(), None))
+            .context("dev refresh: re-bundle failed")
+            .context("edit-tick bundle refresh failed");
+        assert_eq!(
+            reported_rejection_summary(&rejected).as_deref(),
+            Some("snapshot (reported above)")
+        );
+        let detailed = anyhow::Error::new(DevCandidateRejected(
+            "content snapshot build failed (collection `posts` failed to walk)".into(),
+            None,
+        ))
+        .context("edit-tick bundle refresh failed");
+        assert_eq!(
+            reported_rejection_summary(&detailed).as_deref(),
+            Some("content snapshot build failed (reported above)")
+        );
+        let paths = anyhow::Error::new(DevCandidateRejected(
+            "paths() failed for 2 route(s), reported above".into(),
+            Some("dynamic SSG route paths() failed: pages/[slug].tsx: boom".into()),
+        ));
+        assert_eq!(
+            reported_rejection_summary(&paths).as_deref(),
+            Some("paths() failed for 2 route(s), reported above")
+        );
+        assert_eq!(
+            browser_detail(&paths).as_deref(),
+            Some("dynamic SSG route paths() failed: pages/[slug].tsx: boom"),
+            "the browser gets the route's own error"
+        );
+        assert_eq!(browser_detail(&detailed), None);
+        assert_eq!(
+            reported_rejection_summary(&anyhow::anyhow!("bundler: could not bundle")),
+            None
+        );
+    }
+
+    #[test]
+    fn the_same_content_error_is_new_again_after_a_fix() {
+        let message = "content snapshot build failed (cli-4 report test)";
+        assert!(!note_content_rejection(message));
+        assert!(note_content_rejection(message));
+        clear_content_rejection();
+        assert!(!note_content_rejection(message));
+        assert!(!note_content_rejection("a different error"));
+    }
+}
 
 /// Assemble the dev-mode bundler input and run the bundler, returning the
 /// fresh [`BundlerOutput`] wrapped in [`AssembledBundleResult`] (issue #659
@@ -10318,8 +10475,8 @@ fn assemble_and_bundle_dev(
             (None, std::collections::BTreeSet::new())
         }
         crate::commands::build::DevContentSnapshot::Failed(message) => {
-            crate::commands::build::warn_dev_content_snapshot_rejected(&message);
-            return Err(anyhow::Error::new(DevCandidateRejected(message)));
+            report_content_rejection(&message, project_root);
+            return Err(anyhow::Error::new(DevCandidateRejected(message, None)));
         }
     };
     // #4900 — the metadata-only index the entry embeds. A failure rejects
@@ -10332,10 +10489,11 @@ fn assemble_and_bundle_dev(
         Ok(json) => json,
         Err(e) => {
             let message = format!("content index build failed ({e})");
-            crate::commands::build::warn_dev_content_snapshot_rejected(&message);
-            return Err(anyhow::Error::new(DevCandidateRejected(message)));
+            report_content_rejection(&message, project_root);
+            return Err(anyhow::Error::new(DevCandidateRejected(message, None)));
         }
     };
+    clear_content_rejection();
     let snapshot_ms = snap_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
 
     // The full ~25-field BundlerInput assembly is shared with `zfb build`
@@ -11078,10 +11236,18 @@ fn build_dev_route_tables_inner(
                      generation, if any, until the source is fixed"
                 ));
             }
-            return Err(anyhow::Error::new(DevCandidateRejected(format!(
-                "paths() failed for {} route(s), reported above",
-                failures.len()
-            ))));
+            let for_browser = failures
+                .iter()
+                .map(|failure| format!("dynamic SSG route paths() failed: {failure}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            return Err(anyhow::Error::new(DevCandidateRejected(
+                format!(
+                    "paths() failed for {} route(s), reported above",
+                    failures.len()
+                ),
+                Some(for_browser),
+            )));
         }
 
         // File every resolved concrete-URL entry under its dynamic source's
@@ -12664,6 +12830,7 @@ fn lazy_render_tick(
         eprintln!("{}", format_lazy_plan_pages_line(pages.len()));
     }
     let mut route_table_misses: usize = 0;
+    let mut ssr_source_missed = false;
 
     let mut out: Vec<RenderedPage> = Vec::new();
     let mut stale: HashSet<PathBuf> = HashSet::new();
@@ -12690,6 +12857,7 @@ fn lazy_render_tick(
                 // `BuildOutcome::dynamic_injected_restaled` instead.
                 None => {
                     route_table_misses += 1;
+                    ssr_source_missed = true;
                     continue;
                 }
             }
@@ -12757,6 +12925,14 @@ fn lazy_render_tick(
     // `DocumentWriteCompleted`: rendering alone is not publication, and a
     // later atomic-write failure must leave the request-time repair claimable.
     session.inner.mark_stale(stale);
+
+    // cli-4 (#5342): a `prerender = false` page is not in `routes_by_source`,
+    // so its edit (or the fix of the error page it answered with) staled
+    // nothing and an open tab never reloaded. This tick rebuilt the SSR
+    // bundle that serves it, so tell the tabs through the SSR signal.
+    if ssr_source_missed {
+        session.note_ssr_routes_published();
+    }
 
     // Issue #2097 (instrumentation reinstated from #2095) — how many of
     // this tick's pages were unknown to `routes_by_source`. Permanent,
@@ -13227,7 +13403,8 @@ fn build_ssr_route_set(session: Option<&DevRenderSession>) -> Option<SsrRoutesHa
     let session = session?;
     let renderer_handle = session.renderer_handle();
     let dispatcher: Arc<dyn SsrDispatcher> = Arc::new(
-        crate::ssr_adapter::EmbeddedV8SsrAdapter::new(renderer_handle),
+        crate::ssr_adapter::EmbeddedV8SsrAdapter::new(renderer_handle)
+            .with_dev_errors(session.project_root().to_path_buf()),
     );
     let initial_set = make_ssr_route_set(session, Arc::clone(&dispatcher));
     Some(Arc::new(std::sync::RwLock::new(initial_set)))
@@ -13424,9 +13601,10 @@ fn collect_session_collection_entries(session: &DevRenderSession) -> Vec<PathBuf
 fn refresh_live_ssr_routes(session: &DevRenderSession, handle: &SsrRoutesHandle) {
     let fresh_dispatcher = {
         let renderer_handle = session.renderer_handle();
-        Arc::new(crate::ssr_adapter::EmbeddedV8SsrAdapter::new(
-            renderer_handle,
-        )) as Arc<dyn SsrDispatcher>
+        Arc::new(
+            crate::ssr_adapter::EmbeddedV8SsrAdapter::new(renderer_handle)
+                .with_dev_errors(session.project_root().to_path_buf()),
+        ) as Arc<dyn SsrDispatcher>
     };
     let new_set = make_ssr_route_set(session, fresh_dispatcher);
     if let Ok(mut lock) = handle.write() {

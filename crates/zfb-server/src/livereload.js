@@ -11,6 +11,9 @@
 //   - "islands": dynamic import the named bundle URL and re-run the
 //                hydration runtime so the affected component swaps in
 //                place. Payload is a JSON object {component, bundleUrl}.
+//   - "error":   show the open rebuild failures over the page (cli-4).
+//                Payload is {messages: [string]}.
+//   - "clear":   every failure is fixed; remove the overlay.
 //
 // WebSockets keep long-lived reload traffic out of the browser's small
 // HTTP/1.1 connection pool, which is shared by every tab on this origin.
@@ -68,7 +71,117 @@
     return "?" + out.join("&");
   }
 
+  // cli-4: the rebuild failures, drawn in a shadow root so the page's
+  // own DOM (island state, form input) and CSS stay untouched. Text goes in
+  // through textContent only. Styles are set through the CSSOM, which a page
+  // CSP that blocks inline styles does not stop; without them the text is
+  // still plain, readable markup.
+  var overlay = null;
+  var dismissed = null;
+
+  function styled(el, props) {
+    for (var key in props) {
+      if (Object.prototype.hasOwnProperty.call(props, key)) {
+        el.style.setProperty(key, props[key]);
+      }
+    }
+    return el;
+  }
+
+  function removeOverlay() {
+    if (overlay) {
+      overlay.host.remove();
+      document.removeEventListener("keydown", overlay.onKey, true);
+      overlay = null;
+    }
+  }
+
+  function showErrors(messages) {
+    var key = JSON.stringify(messages);
+    if (key === dismissed || (overlay && overlay.key === key)) return;
+    removeOverlay();
+    var host = document.createElement("zfb-dev-errors");
+    var root = host.attachShadow ? host.attachShadow({ mode: "open" }) : host;
+    var panel = styled(document.createElement("div"), {
+      position: "fixed",
+      inset: "0",
+      "z-index": "2147483647",
+      overflow: "auto",
+      padding: "24px",
+      background: "rgba(24, 24, 27, 0.94)",
+      color: "#fafafa",
+      font: "14px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+    });
+    panel.setAttribute("role", "alert");
+    panel.setAttribute("aria-live", "assertive");
+    var title = styled(document.createElement("h2"), {
+      margin: "0 0 12px",
+      font: "600 16px/1.4 system-ui, sans-serif",
+      color: "#fca5a5",
+    });
+    title.textContent =
+      messages.length === 1
+        ? "zfb dev: the last rebuild failed"
+        : "zfb dev: " + messages.length + " rebuild failures";
+    var close = styled(document.createElement("button"), {
+      float: "right",
+      font: "14px system-ui, sans-serif",
+      padding: "4px 12px",
+      cursor: "pointer",
+    });
+    close.type = "button";
+    close.textContent = "Close (Esc)";
+    panel.appendChild(close);
+    panel.appendChild(title);
+    for (var i = 0; i < messages.length; i++) {
+      var pre = styled(document.createElement("pre"), {
+        margin: "0 0 16px",
+        padding: "12px",
+        "white-space": "pre-wrap",
+        "overflow-wrap": "anywhere",
+        background: "rgba(0, 0, 0, 0.35)",
+        "border-left": "3px solid #f87171",
+      });
+      pre.textContent = String(messages[i]);
+      panel.appendChild(pre);
+    }
+    var note = styled(document.createElement("p"), {
+      margin: "0",
+      font: "13px system-ui, sans-serif",
+      color: "#d4d4d8",
+    });
+    note.textContent = "The page below is the last good build. Fix the error and save.";
+    panel.appendChild(note);
+    root.appendChild(panel);
+    function dismiss() {
+      dismissed = key;
+      removeOverlay();
+    }
+    function onKey(ev) {
+      if (ev.key === "Escape") dismiss();
+    }
+    close.addEventListener("click", dismiss);
+    document.addEventListener("keydown", onKey, true);
+    (document.body || document.documentElement).appendChild(host);
+    overlay = { host: host, key: key, onKey: onKey };
+  }
+
   var handlers = {
+    error: function (ev) {
+      var payload;
+      try {
+        payload = JSON.parse(ev.data || "{}");
+      } catch (e) {
+        return;
+      }
+      if (payload && payload.messages && payload.messages.length) {
+        showErrors(payload.messages);
+      }
+    },
+    clear: function () {
+      dismissed = null;
+      removeOverlay();
+    },
     page: function () {
       window.location.reload();
     },
@@ -146,7 +259,11 @@
     var socket = new WebSocket(socketUrl.href);
     src = socket;
     socket.addEventListener("open", function () {
-      if (src === socket) retryDelay = 1000;
+      if (src !== socket) return;
+      retryDelay = 1000;
+      // A (re)connected server sends its open failures first; one that
+      // restarted has none, so an overlay from before must not stay.
+      removeOverlay();
     });
     socket.addEventListener("message", function (ev) {
       if (src !== socket) return;

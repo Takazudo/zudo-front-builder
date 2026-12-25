@@ -395,6 +395,9 @@ pub struct AppState {
     pub pages: PageCache,
     /// Live-reload broadcast sender — cloned per subscription.
     pub broadcast: ReloadTx,
+    /// The rebuild failures a newly connected live-reload client is sent
+    /// first (cli-4). Empty outside Dev.
+    pub dev_errors: crate::livereload::DevErrorState,
     /// Optional plugin dev-middleware set. `None` when no user plugins
     /// declared a `devMiddleware` hook.
     pub plugins: Option<DevMiddlewareSet>,
@@ -1063,20 +1066,76 @@ pub async fn livereload_js() -> impl IntoResponse {
 
 /// Handler for `GET /__zfb/reload`. Opens an SSE stream for this
 /// connection.
-pub async fn sse_handler(State(state): State<AppState>) -> impl IntoResponse {
-    sse_response(&state.broadcast)
+pub async fn sse_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Some(forbidden) = reload_origin_gate(&state, &headers) {
+        return forbidden;
+    }
+    sse_response(&state.broadcast, &state.dev_errors).into_response()
+}
+
+/// The live-reload channels carry rebuild errors with source excerpts and
+/// paths (cli-4). A WebSocket is not subject to CORS, so a page on another
+/// site could open one: a present `Origin` must be allowed. A missing one is
+/// a same-origin `EventSource` or local tooling, which the Host check
+/// already covers.
+fn reload_origin_gate(state: &AppState, headers: &HeaderMap) -> Option<Response> {
+    let validation = &state.host_validation;
+    if !validation.is_enforced() {
+        return None;
+    }
+    let value = headers.get(header::ORIGIN)?;
+    match value.to_str() {
+        Ok(origin) if origin_is_request_host(origin, headers) => None,
+        Ok(origin) if validation.origin_allowed(origin) => None,
+        shown => Some(crate::host_validation::origin_forbidden_response(
+            shown.unwrap_or("<non-ASCII>"),
+            validation.mode(),
+        )),
+    }
+}
+
+/// A page loaded from the address the request went to (the LAN URL that
+/// `zfb dev --host 0.0.0.0` prints) is same-origin: a WebSocket sends an
+/// Origin even then, and `origin_allowed` refuses IP literals (#1770). The
+/// Host layer has already refused a rebinding name.
+fn origin_is_request_host(origin: &str, headers: &HeaderMap) -> bool {
+    let Some(host) = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let Some((_, rest)) = origin.trim().split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    !authority.is_empty() && authority.eq_ignore_ascii_case(host.trim())
 }
 
 /// Browser live reload uses a WebSocket so tabs do not exhaust the HTTP/1.1
 /// connection pool. Subscribe before upgrading so no event is lost in between.
 pub async fn websocket_handler(
     State(state): State<AppState>,
-    ws: axum::extract::ws::WebSocketUpgrade,
-) -> impl IntoResponse {
+    headers: HeaderMap,
+    ws: Result<
+        axum::extract::ws::WebSocketUpgrade,
+        axum::extract::ws::rejection::WebSocketUpgradeRejection,
+    >,
+) -> Response {
+    // The Origin check comes before the upgrade is even looked at.
+    if let Some(forbidden) = reload_origin_gate(&state, &headers) {
+        return forbidden;
+    }
+    let ws = match ws {
+        Ok(ws) => ws,
+        Err(rejection) => return rejection.into_response(),
+    };
     let rx = state.broadcast.subscribe();
+    let first = state.dev_errors.current();
     ws.max_message_size(4096)
         .max_frame_size(4096)
-        .on_upgrade(move |socket| websocket_session(socket, rx))
+        .on_upgrade(move |socket| websocket_session(socket, rx, first))
+        .into_response()
 }
 
 /// Handler for `/` — serve the root page or dispatch to a plugin
@@ -1508,7 +1567,11 @@ async fn project_404_page(state: &AppState, lr_prefix: &str) -> Option<Response>
 
 /// HTTP 500 for a page whose render failed, with the escaped error and the
 /// live-reload script, so the tab reloads once a rebuild fixes it.
-fn dev_render_error_page(message: &str) -> String {
+///
+/// Public for `zfb dev`'s request-time (SSR) dispatcher, which answers a
+/// failed render with the same page (cli-4); the router injects the
+/// live-reload script into it like into any dev HTML response.
+pub fn dev_render_error_page(message: &str) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <title>zfb dev — render error</title></head><body>\
@@ -2890,6 +2953,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -2922,6 +2986,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3153,6 +3218,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3234,6 +3300,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3374,6 +3441,7 @@ mod tests {
             mode: crate::ServerMode::Preview,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3543,6 +3611,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3646,6 +3715,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3741,6 +3811,7 @@ mod tests {
             mode,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -4437,6 +4508,239 @@ mod tests {
         }
     }
 
+    /// cli-4: the reload channels carry rebuild errors with source
+    /// excerpts. A page on another site must not read them: a WebSocket is
+    /// not subject to CORS, so a foreign `Origin` is refused before the
+    /// upgrade, and the SSE stream grants no CORS access.
+    #[tokio::test]
+    async fn reload_channels_refuse_a_foreign_origin() {
+        fn enforcing_state() -> AppState {
+            let mut state = test_state();
+            state.host_validation = crate::host_validation::HostValidation::for_bind(
+                std::net::IpAddr::from([127, 0, 0, 1]),
+                None,
+                &[],
+                crate::ServerMode::Dev,
+            );
+            state.dev_errors.set(&ReloadEvent::DevErrors {
+                messages: vec!["pages/secret.tsx:1:1 token=abc".into()],
+            });
+            state
+        }
+        fn ws_request(origin: Option<&str>) -> Request<Body> {
+            let mut builder = Request::builder()
+                .uri("/__zfb/reload/ws")
+                .header("host", "localhost:3000")
+                .header("connection", "upgrade")
+                .header("upgrade", "websocket")
+                .header("sec-websocket-version", "13")
+                .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+            if let Some(origin) = origin {
+                builder = builder.header("origin", origin);
+            }
+            builder.body(Body::empty()).unwrap()
+        }
+        fn sse_request(origin: Option<&str>) -> Request<Body> {
+            let mut builder = Request::builder()
+                .uri("/__zfb/reload")
+                .header("host", "localhost:3000");
+            if let Some(origin) = origin {
+                builder = builder.header("origin", origin);
+            }
+            builder.body(Body::empty()).unwrap()
+        }
+        for origin in [
+            "https://evil.example",
+            "http://attacker.localhost.evil.example",
+            "null",
+        ] {
+            let response = test_router(enforcing_state())
+                .oneshot(ws_request(Some(origin)))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "ws {origin}");
+            let response = test_router(enforcing_state())
+                .oneshot(sse_request(Some(origin)))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "sse {origin}");
+            let body = body_string(response).await;
+            assert!(!body.contains("secret"), "{body}");
+        }
+        // A rebinding Host is refused by the Host layer first.
+        let response = test_router(enforcing_state())
+            .oneshot(
+                Request::builder()
+                    .uri("/__zfb/reload")
+                    .header("host", "evil.example:3000")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        // Same-origin SSE (no Origin, or the dev origin) opens, without any
+        // CORS grant.
+        for origin in [None, Some("http://localhost:3000")] {
+            let response = test_router(enforcing_state())
+                .oneshot(sse_request(origin))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{origin:?}");
+            assert!(
+                response
+                    .headers()
+                    .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                    .is_none(),
+                "{origin:?}"
+            );
+        }
+        // The dev origin passes the Origin check and reaches the upgrade
+        // (which a oneshot request cannot complete).
+        let response = test_router(enforcing_state())
+            .oneshot(ws_request(Some("http://localhost:3000")))
+            .await
+            .unwrap();
+        assert_ne!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    /// cli-4: `zfb dev --host 0.0.0.0` prints a LAN URL. A page opened there
+    /// sends the same address as Host and Origin, which must reach live
+    /// reload; any other origin is still judged by `origin_allowed`.
+    #[tokio::test]
+    async fn reload_channels_accept_the_lan_url_they_were_opened_on() {
+        fn lan_state() -> AppState {
+            let mut state = test_state();
+            state.host_validation = crate::host_validation::HostValidation::for_bind(
+                std::net::IpAddr::from([0, 0, 0, 0]),
+                None,
+                &[],
+                crate::ServerMode::Dev,
+            );
+            state
+        }
+        fn request(uri: &str, host: &str, origin: &str) -> Request<Body> {
+            let mut builder = Request::builder()
+                .uri(uri)
+                .header("host", host)
+                .header("origin", origin);
+            if uri.ends_with("/ws") {
+                builder = builder
+                    .header("connection", "upgrade")
+                    .header("upgrade", "websocket")
+                    .header("sec-websocket-version", "13")
+                    .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+            }
+            builder.body(Body::empty()).unwrap()
+        }
+        for uri in ["/__zfb/reload/ws", "/__zfb/reload"] {
+            let status = |host: &'static str, origin: &'static str| async move {
+                test_router(lan_state())
+                    .oneshot(request(uri, host, origin))
+                    .await
+                    .unwrap()
+                    .status()
+            };
+            assert_ne!(
+                status("192.168.1.5:3000", "http://192.168.1.5:3000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: same LAN address"
+            );
+            assert_eq!(
+                status("192.168.1.5:3000", "http://192.168.1.9:3000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: another LAN address"
+            );
+            assert_eq!(
+                status("192.168.1.5:3000", "http://192.168.1.5:4000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: another port is judged by origin_allowed"
+            );
+            assert_ne!(
+                status("192.168.1.5:3000", "http://localhost:4000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: origin_allowed still passes a localhost origin"
+            );
+            assert_eq!(
+                status("evil.example:3000", "http://evil.example:3000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: a rebinding Host with a matching Origin"
+            );
+        }
+    }
+
+    /// cli-4: a tab that connects while a rebuild failure is open (a reload,
+    /// a new tab) is sent it first, over both channels; once cleared it is
+    /// not.
+    #[tokio::test]
+    async fn reload_channels_send_the_open_failures_first() {
+        use futures_util::StreamExt;
+        use std::time::Duration;
+        use tokio_tungstenite::{connect_async, tungstenite::Message};
+
+        let state = test_state();
+        let errors = state.dev_errors.clone();
+        let open = ReloadEvent::DevErrors {
+            messages: vec!["styles/global.css:1:1: <missing> & \"x\"".into()],
+        };
+        errors.set(&open);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = test_router(state);
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router).await.unwrap();
+        });
+
+        let (mut client, _) = connect_async(format!("ws://{addr}/__zfb/reload/ws"))
+            .await
+            .unwrap();
+        let text = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                if let Message::Text(text) = client.next().await.unwrap().unwrap() {
+                    break text;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        let payload: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(payload["event"], "error");
+        assert_eq!(payload["data"], open.data());
+
+        let sse = reqwest::Client::new()
+            .get(format!("http://{addr}/__zfb/reload"))
+            .send()
+            .await
+            .unwrap();
+        let mut stream = sse.bytes_stream();
+        let first = tokio::time::timeout(Duration::from_secs(3), stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let first = String::from_utf8_lossy(&first).into_owned();
+        assert!(first.starts_with("event: error\n"), "{first:?}");
+
+        errors.set(&ReloadEvent::DevErrorsCleared);
+        let (mut client, _) = connect_async(format!("ws://{addr}/__zfb/reload/ws"))
+            .await
+            .unwrap();
+        let nothing = tokio::time::timeout(Duration::from_millis(300), async {
+            loop {
+                if let Message::Text(text) = client.next().await.unwrap().unwrap() {
+                    break text;
+                }
+            }
+        })
+        .await;
+        assert!(
+            nothing.is_err(),
+            "a cleared failure must not be replayed: {nothing:?}"
+        );
+        server.abort();
+        let _ = server.await;
+    }
+
     #[tokio::test]
     async fn livereload_websocket_is_dev_only() {
         for mode in [crate::ServerMode::Preview, crate::ServerMode::Embed] {
@@ -4794,6 +5098,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -4851,6 +5156,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -4964,6 +5270,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -5016,6 +5323,7 @@ mod tests {
             mode: crate::ServerMode::Preview,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -5135,6 +5443,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: Some(set),
             injected_routes: None,
             ssr_routes: None,
@@ -6513,6 +6822,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6603,6 +6913,7 @@ mod tests {
                 mode,
                 pages: PageCache::new(),
                 broadcast: tx,
+                dev_errors: Default::default(),
                 plugins: None,
                 injected_routes: None,
                 ssr_routes: None,
@@ -6691,6 +7002,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6757,6 +7069,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6817,6 +7130,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6872,6 +7186,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6931,6 +7246,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6991,6 +7307,7 @@ mod tests {
             mode,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,

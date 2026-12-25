@@ -290,6 +290,7 @@ impl Server {
             mode: self.mode,
             pages: self.pages,
             broadcast: self.broadcast,
+            dev_errors: Default::default(),
             plugins: self.plugins,
             injected_routes: self.injected_routes,
             ssr_routes: self.ssr_routes,
