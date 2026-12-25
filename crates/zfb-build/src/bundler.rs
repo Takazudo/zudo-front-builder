@@ -15533,6 +15533,14 @@ fn write_page_error_module(
     if first {
         eprintln!("zfb error: {message}");
     }
+    // A cached compile of the page's last good version must not outlive
+    // this module: restoring that version with the same mtime and size
+    // (moving the file away and back) would otherwise skip the recompile
+    // and keep serving the error.
+    if let Ok(dest_rel) = ctx.writer.rel_of(to) {
+        ctx.writer.content_skip_remove(&dest_rel);
+        ctx.writer.source_skip_remove(&dest_rel);
+    }
     let literal = serde_json::to_string(&message).context("encode page error")?;
     let module =
         format!("export default function ZfbPageError() {{\n  throw new Error({literal});\n}}\n");
@@ -27864,6 +27872,71 @@ mod tests {
         let note = fs::read_to_string(dest.join("note.md")).unwrap();
         assert!(!note.contains("throw new Error("), "{note}");
         assert!(note.contains("Note"), "{note}");
+    }
+
+    /// A dev session caches each `.mdx` compile by its source's mtime and
+    /// size. Good -> broken -> the good file moved back (same mtime and
+    /// size) must compile again, not keep the error module.
+    #[test]
+    fn a_restored_mdx_page_replaces_its_error_module_in_a_dev_session() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().canonicalize().unwrap().join("app");
+        let pages = project.join("pages");
+        fs::create_dir_all(&pages).unwrap();
+        fs::create_dir_all(project.join("aside")).unwrap();
+        let page = pages.join("note.mdx");
+        let aside = project.join("aside/note.mdx");
+        fs::write(&page, "# Good\n\nGOOD_PAGE\n").unwrap();
+        let exclude = no_bundle_exclude();
+        let mut session = ShadowSession::new(&project).unwrap();
+        let work = session.shadow_root().to_path_buf();
+        let shadow_page = work.join("pages/note.mdx");
+        let tick = |session: &mut ShadowSession| {
+            let fingerprint = spec_fingerprint(&zfb_content::PipelineSpec::default());
+            let writer =
+                ShadowWriter::new(work.clone(), Some(session), false, fingerprint).unwrap();
+            let ctx = MaterialiseCtx {
+                mdx_module_cache: MdxModuleCache::process_global(),
+                pipeline_spec: zfb_content::PipelineSpec::default(),
+                copy_mode: false,
+                emit_render_artifacts: false,
+                isolate_page_errors: true,
+                bundle_exclude: &exclude,
+                project_root: &project,
+                writer: &writer,
+                glob_matched_files: GlobMatchQueue::default(),
+                raw_import_edges: RefCell::new(BTreeSet::new()),
+                raw_import_aliases: RawImportAliasContext::empty(),
+                module_worker_dependencies: RefCell::new(BTreeSet::new()),
+                worker_build_context: ModuleWorkerBuildContext::default(),
+                raw_preflight_complete: Cell::new(false),
+                markdown_compiles: MarkdownCompiles::default(),
+                snapshot_specifiers: None,
+                content_bridge_fallbacks: RefCell::new(Vec::new()),
+            };
+            materialise_shadow(
+                &pages,
+                &work.join("pages"),
+                &mut Vec::new(),
+                &ctx,
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+            )
+            .unwrap();
+            writer.mark_clean();
+            fs::read_to_string(&shadow_page).unwrap()
+        };
+
+        assert!(tick(&mut session).contains("GOOD_PAGE"));
+        fs::rename(&page, &aside).unwrap();
+        fs::write(&page, "# Bad\n\n{1 +\n").unwrap();
+        assert!(tick(&mut session).contains("throw new Error("));
+        fs::rename(&aside, &page).unwrap();
+        let restored = tick(&mut session);
+        assert!(!restored.contains("throw new Error("), "{restored}");
+        assert!(restored.contains("GOOD_PAGE"), "{restored}");
     }
 
     /// #5280: zfb 10.1.0 warned (ZB031) and built these with the slug title;
