@@ -66,12 +66,6 @@
 // continues to surface real unused-item warnings.
 #![cfg_attr(not(feature = "direct-v8"), allow(unused_imports, dead_code))]
 
-#[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-use crate::renderer_memory::{
-    self as renderer_memory, AllocatorContext, AllocatorPhase, BoundaryOutcome,
-    Phase as MemoryPhase,
-};
-
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::{Component, Path, PathBuf};
 #[cfg(feature = "direct-v8")]
@@ -1334,15 +1328,9 @@ fn leave_publication_pending_for_failures(
 /// was built without V8 support.
 #[cfg(feature = "direct-v8")]
 pub async fn run(args: &DevArgs) -> Result<()> {
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    let capture = renderer_memory::Capture::start();
     let node_modules_views = super::bundler_input::DevNodeModulesViews::activate();
     let result = run_dev(args).await;
     drop(node_modules_views);
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    if let Some(capture) = capture {
-        capture.finish();
-    }
     result
 }
 
@@ -2584,11 +2572,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             })
         });
     // #4991 — an edit tick bundles before the pipeline's tick/request
-    // exclusion and only adopts the result inside it. The renderer memory
-    // observation build keeps the whole refresh inside the delegated apply:
-    // its apply/refresh association is recorded per thread around the
-    // in-lock reload.
-    #[cfg(not(all(feature = "renderer-memory-observe", target_os = "linux")))]
+    // exclusion and only adopts the result inside it.
     let orch_config = match dev_session.as_ref() {
         Some(session) => orch_config.with_renderer_preparer(make_renderer_preparer(
             session.clone(),
@@ -2598,8 +2582,6 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         )),
         None => orch_config,
     };
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    let pipeline = DevPipeline(pipeline);
     let orchestrator = BuildOrchestrator::new(orch_config, graph, pipeline);
 
     let render_pages: PageRenderer = match dev_session.as_ref() {
@@ -3476,7 +3458,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         //     watcher tick uses — a browser that got the dev 404 page (with
         //     its live-reload script) during the pre-render window
         //     auto-refreshes the instant the eager render lands.
-        let boot = move |orchestrator: &BuildOrchestrator<DevPipeline>,
+        let boot = move |orchestrator: &BuildOrchestrator<DevAssetPipeline>,
                          ctx: &BuildContext|
               -> Option<BuildOutcome> {
             // Test-only window injection (issue #1166 Finding 2 regression
@@ -3629,10 +3611,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                     }
                 }
                 if let Some(ref session) = dev_session_for_boot {
-                    match session.refresh_bundle_and_routes(
-                        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-                        AllocatorContext::Unlocked,
-                    ) {
+                    match session.refresh_bundle_and_routes() {
                         Ok(_) => {
                             document_routes_usable = true;
                             // Publish the live SSR route handle now the route
@@ -4704,60 +4683,9 @@ struct BootRenderResult {
     boundary: BootDocumentBoundary,
 }
 
-#[cfg(not(all(feature = "renderer-memory-observe", target_os = "linux")))]
-type DevPipeline = DevAssetPipeline;
-
-#[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-struct DevPipeline(DevAssetPipeline);
-
-#[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-impl DevPipeline {
-    fn apply_then(
-        &self,
-        plan: &zfb_build::RebuildPlan,
-        ctx: &BuildContext,
-        after_return: impl FnOnce(&Result<BuildOutcome>),
-    ) -> Result<BuildOutcome> {
-        let result = zfb_build::AssetPipeline::apply(&self.0, plan, ctx);
-        after_return(&result);
-        result
-    }
-}
-
-#[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-impl zfb_build::AssetPipeline for DevPipeline {
-    fn apply(&self, plan: &zfb_build::RebuildPlan, ctx: &BuildContext) -> Result<BuildOutcome> {
-        let scope = renderer_memory::ApplyScope::begin(|| {
-            let has_pages = match &plan.pages {
-                zfb_build::PageSelection::All => true,
-                zfb_build::PageSelection::Specific(pages) => !pages.is_empty(),
-            };
-            ctx.reload_renderer.is_some()
-                && !plan.renderer_fresh
-                && (plan.ssr_reload_needed || has_pages)
-        });
-        match scope {
-            Some(scope) => self.apply_then(plan, ctx, |result| scope.returned(result.is_ok())),
-            None => zfb_build::AssetPipeline::apply(&self.0, plan, ctx),
-        }
-    }
-
-    fn defer_css(&self, rerun_css: bool, changes: zfb_build::CssChangeSet) {
-        zfb_build::AssetPipeline::defer_css(&self.0, rerun_css, changes);
-    }
-
-    fn defer_failed_tick(&self, carry: zfb_build::FailedTickCarry) {
-        zfb_build::AssetPipeline::defer_failed_tick(&self.0, carry);
-    }
-
-    fn take_failed_tick_carry(&self) -> zfb_build::FailedTickCarry {
-        zfb_build::AssetPipeline::take_failed_tick_carry(&self.0)
-    }
-}
-
 #[cfg(feature = "direct-v8")]
 fn run_boot_render(
-    orchestrator: &BuildOrchestrator<DevPipeline>,
+    orchestrator: &BuildOrchestrator<DevAssetPipeline>,
     ctx: &BuildContext,
     dev_session: Option<&DevRenderSession>,
     dist_seed: Option<&Path>,
@@ -7292,10 +7220,6 @@ impl DevRenderInner {
 
     /// True from a discovery's `begin` until a pipeline terminal (commit or
     /// Drop fallback) was attempted for it.
-    #[cfg_attr(
-        all(feature = "renderer-memory-observe", target_os = "linux"),
-        allow(dead_code)
-    )]
     fn discovery_publication_is_active(&self) -> bool {
         self.lock_discovery_publication("discovery.active_probe")
             .active
@@ -7782,27 +7706,25 @@ impl DevRenderSession {
         };
     }
 
-    /// Returns whether Content edges were cleared (the token was current and
-    /// a graph is installed).
+    /// Clear the Content edges when `token` is still current and a graph is
+    /// installed.
     #[cfg(feature = "direct-v8")]
-    fn clear_content_edges_if_current(&self, token: &str) -> bool {
+    fn clear_content_edges_if_current(&self, token: &str) {
         let Ok(state) = self.inner.content_trace.lock() else {
-            return false;
+            return;
         };
         if state.token.as_deref() != Some(token) {
-            return false;
+            return;
         }
         let Some(graph) = self.content_graph() else {
-            return false;
+            return;
         };
         if let Ok(mut graph) = graph.lock() {
             replace_content_edges(
                 &mut graph,
                 std::iter::empty::<zfb_build::ContentEdgeGroup>(),
             );
-            return true;
         };
-        false
     }
 
     /// Drain actual `content.list()` observations from the current worker and
@@ -7811,7 +7733,6 @@ impl DevRenderSession {
     /// conservative.
     #[cfg(feature = "direct-v8")]
     pub(crate) fn reconcile_content_provenance(&self) -> Result<()> {
-        zfb_build::provenance_trace::clear_last_drain_on_thread();
         let token = {
             let state = self
                 .inner
@@ -7826,11 +7747,6 @@ impl DevRenderSession {
         let Some(token) = token else {
             return Ok(());
         };
-        let prov_drain = zfb_build::provenance_trace::next_drain_id();
-        let mut prov_generation = None;
-        let mut prov_first_drain = None;
-        // Built under the content-state mutex, written after it is released.
-        let mut prov_pending: Option<zfb_build::provenance_trace::PendingEvent> = None;
 
         let result = (|| {
             let mut headers = BTreeMap::new();
@@ -7847,29 +7763,19 @@ impl DevRenderSession {
                         "renderer is not backed by embedded V8 while draining content trace"
                     )
                 })?;
-                // Sampled under the renderer lock the host swap adopts under,
-                // so it names the worker this drain reads from.
-                prov_generation = zfb_build::provenance_trace::current_generation();
                 // Build-time: `dispatch_fetch_full` forwards to
                 // `dispatch_fetch_full_with_mode` with
                 // `DispatchMode::BuildTime` (issue #2014). This drains a
                 // trace the build-time render pass recorded — it is not
                 // a request-time SSR dispatch, even though it shares the
                 // host instance with one.
-                let response = host
-                    .dispatch_fetch_full(DEV_CONTENT_TRACE_ENDPOINT, "GET", &headers, &[])
-                    .map_err(anyhow::Error::from)?;
-                // The worker answered, so its trace buffer was drained.
-                prov_first_drain = prov_generation.map(|generation| {
-                    zfb_build::provenance_trace::note_drain_of_generation(generation.worker_gen)
-                });
-                response
+                host.dispatch_fetch_full(DEV_CONTENT_TRACE_ENDPOINT, "GET", &headers, &[])
+                    .map_err(anyhow::Error::from)?
             };
             if response.status != 200 {
                 anyhow::bail!("content provenance drain returned HTTP {}", response.status);
             }
             let payload = decode_content_trace_payload(&response.body)?;
-            let prov_events = prov_drain.map(|_| payload.events.clone());
 
             let membership = collect_content_provenance_membership(
                 &self.inner.rebuild_inputs.cfg,
@@ -7887,18 +7793,6 @@ impl DevRenderSession {
                     &self.inner.project_root,
                 )?
             };
-            if let (Some(drain), Some(events)) = (prov_drain, prov_events.as_ref()) {
-                emit_observations_event(
-                    drain,
-                    prov_generation,
-                    prov_first_drain,
-                    events,
-                    &self.inner.project_root,
-                    &current_trace,
-                );
-            }
-            let prov_read_keys: Option<BTreeSet<DevContentTraceObservation>> =
-                prov_drain.map(|_| current_trace.reads.keys().cloned().collect());
 
             let mut state = self
                 .inner
@@ -7906,21 +7800,8 @@ impl DevRenderSession {
                 .lock()
                 .map_err(|_| anyhow::anyhow!("content provenance state mutex poisoned"))?;
             if !state.boot_complete || state.token.as_deref() != Some(token.as_str()) {
-                if let Some(drain) = prov_drain {
-                    prov_pending = Some(zfb_build::provenance_trace::PendingEvent::new(
-                        "edges",
-                        serde_json::json!({
-                            "drain": drain,
-                            "generation": prov_generation.map(zfb_build::provenance_trace::Generation::to_json),
-                            "applied": false,
-                            "reason": "token_superseded",
-                        }),
-                    ));
-                }
                 return Ok(());
             }
-            let prov_before =
-                prov_drain.map(|_| observation_read_counts(&state.reads_by_observation));
             apply_content_trace_observations(
                 &mut state.reads_by_observation,
                 current_trace.observed.clone(),
@@ -7944,7 +7825,6 @@ impl DevRenderSession {
                     }
                 }
             }
-            let prov_after_apply = prov_drain.map(|_| state.reads_by_observation.clone());
             demote_retained_paths_reads(
                 &mut state.reads_by_observation,
                 &current_trace.observed,
@@ -7960,26 +7840,6 @@ impl DevRenderSession {
                 .edge_groups(&membership.membership)
                 .map_err(anyhow::Error::from)
                 .context("expanding content provenance membership")?;
-            if let (Some(drain), Some(before), Some(read_keys), Some(after_apply)) = (
-                prov_drain,
-                prov_before.as_ref(),
-                prov_read_keys.as_ref(),
-                prov_after_apply.as_ref(),
-            ) {
-                prov_pending = Some(edges_event(
-                    drain,
-                    prov_generation,
-                    self.content_graph().is_some(),
-                    &ProvEdgeInputs {
-                        before,
-                        observed: &current_trace.observed,
-                        read_keys,
-                        after_apply,
-                        after_demote: &state.reads_by_observation,
-                        groups: &groups,
-                    },
-                ));
-            }
             if let Some(graph) = self.content_graph() {
                 let mut graph = graph
                     .lock()
@@ -7989,17 +7849,8 @@ impl DevRenderSession {
             Ok(())
         })();
 
-        let cleared = result.is_err() && self.clear_content_edges_if_current(&token);
-        // A failed graph write after the event was built makes the drain a
-        // failure: report only `drain_failed`, never both.
-        if let (Some(event), true) = (prov_pending, result.is_ok()) {
-            event.emit();
-        }
-        if let (Some(drain), Err(error)) = (prov_drain, result.as_ref()) {
-            zfb_build::provenance_trace::emit(
-                "edges",
-                drain_failed_fields(drain, prov_generation, prov_first_drain, cleared, error),
-            );
+        if result.is_err() {
+            self.clear_content_edges_if_current(&token);
         }
         result
     }
@@ -8211,21 +8062,6 @@ impl DevRenderSession {
             .iter()
             .map(|e| colon_template_to_bracket(&e.route_key))
             .collect()
-    }
-
-    /// Source page id (path) whose route table owns `output_path`. Linear
-    /// scan; used only by the provenance trace.
-    pub(crate) fn source_for_output_path(&self, output_path: &Path) -> Option<PathBuf> {
-        let tables = self.inner.routes.read().unwrap_or_else(|p| p.into_inner());
-        tables
-            .routes_by_source
-            .iter()
-            .find(|(_, entries)| {
-                entries
-                    .iter()
-                    .any(|entry| entry.entry.output_path == output_path)
-            })
-            .map(|(source, _)| source.clone())
     }
 
     /// Look up the SSG [`RouteUniverseEntry`] for a request URL path
@@ -8543,10 +8379,7 @@ impl DevRenderSession {
     /// A failed preparation is rejected here, where the discovery tick
     /// reports it: nothing will adopt it, so this is the point that arms the
     /// rejected-generation latch.
-    #[cfg(all(
-        feature = "direct-v8",
-        not(all(feature = "renderer-memory-observe", target_os = "linux"))
-    ))]
+    #[cfg(feature = "direct-v8")]
     fn prepare_for_discovery(&self) -> Result<PreparedBundle> {
         match self.prepare_bundle_and_routes() {
             Ok(prepared) => Ok(prepared),
@@ -8554,51 +8387,6 @@ impl DevRenderSession {
                 .settle_refresh(Err(error))
                 .err()
                 .expect("a rejected refresh stays rejected")),
-        }
-    }
-
-    /// The renderer memory observation build's discovery refresh: the whole
-    /// refresh, host swap included, runs in the discovery hook before the
-    /// tick's plan reaches the asset pipeline. Its allocator records are
-    /// taken around one uninterrupted refresh, so it does not use the
-    /// prepare/adopt split of [`Self::prepare_for_discovery`].
-    ///
-    /// Thin gate over [`Self::refresh_bundle_and_routes`] — see there for
-    /// what the refresh does.
-    ///
-    /// Returns the changed source [`PageId`]s and the relative output paths
-    /// that vanished from the global live route set. The caller is
-    /// responsible for joining the relative paths with the appropriate dist
-    /// root before propagating them (issue #804 P2).
-    ///
-    /// A Phase-B skip during discovery is folded back into the empty
-    /// change/vanish tuple here (pre-#956 behaviour): the discovery hook
-    /// still reports `renderer_reloaded = true` so the tick does not reload
-    /// twice, but only the `Refreshed` arm below records a completed document
-    /// boundary.
-    #[cfg(all(
-        feature = "direct-v8",
-        feature = "renderer-memory-observe",
-        target_os = "linux"
-    ))]
-    fn discover_changes(
-        &self,
-        changed_paths: &[PathBuf],
-    ) -> Result<(Vec<PageId>, Vec<std::path::PathBuf>)> {
-        if changed_paths.is_empty() {
-            return Ok((Vec::new(), Vec::new()));
-        }
-        match self.refresh_bundle_and_routes(
-            // Discovery runs synchronously before the orchestrator
-            // dispatches the plan to the asset pipeline.
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            AllocatorContext::Unlocked,
-        )? {
-            BundleRefresh::Skipped => Ok((Vec::new(), Vec::new())),
-            BundleRefresh::Refreshed { changed, vanished } => {
-                self.inner.note_discovery_document_boundary();
-                Ok((changed, vanished))
-            }
         }
     }
 
@@ -8617,10 +8405,6 @@ impl DevRenderSession {
     /// rejected generation is pending — the bundle and candidate are prepared
     /// here and published by [`PreparedEditRefresh::adopt`].
     #[cfg(feature = "direct-v8")]
-    #[cfg_attr(
-        all(feature = "renderer-memory-observe", target_os = "linux"),
-        allow(dead_code)
-    )]
     fn prepare_for_edit_tick(
         &self,
         content_only: Option<&[PathBuf]>,
@@ -8680,12 +8464,7 @@ impl DevRenderSession {
     /// bundle normally arrives with one from [`Self::prepare_for_edit_tick`]
     /// and never reaches the rebundle below.
     #[cfg(feature = "direct-v8")]
-    fn refresh_for_edit_tick(
-        &self,
-        content_only: Option<&[PathBuf]>,
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        allocator_context: AllocatorContext,
-    ) -> Result<BundleRefresh> {
+    fn refresh_for_edit_tick(&self, content_only: Option<&[PathBuf]>) -> Result<BundleRefresh> {
         if let (Some(paths), Some(dev)) =
             (content_only, crate::runtime_content::dev_snapshot_source())
         {
@@ -8710,10 +8489,7 @@ impl DevRenderSession {
                 }
             }
         }
-        self.refresh_bundle_and_routes(
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            allocator_context,
-        )
+        self.refresh_bundle_and_routes()
     }
 
     /// Re-bundle the SSR worker, swap in a freshly-started embedded V8
@@ -8774,27 +8550,8 @@ impl DevRenderSession {
     /// `direct-v8`-gated like `boot_dev_renderer` — the host start +
     /// `paths()` runtime eval need the embedded V8 host.
     #[cfg(feature = "direct-v8")]
-    fn refresh_bundle_and_routes(
-        &self,
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        allocator_context: AllocatorContext,
-    ) -> Result<BundleRefresh> {
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        let mut memory_refresh = renderer_memory::Refresh::begin(false, allocator_context);
-        let unlatched = self.refresh_bundle_and_routes_unlatched(
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            memory_refresh.as_mut(),
-        );
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        if let Some(mut refresh) = memory_refresh {
-            // The inner refresh's local data and guards have been dropped.
-            // This is before the wrapper's own recovery/publication work.
-            refresh.returned(match &unlatched {
-                Ok(BundleRefresh::Refreshed { .. }) => BoundaryOutcome::Refreshed,
-                Ok(BundleRefresh::Skipped) => BoundaryOutcome::Skipped,
-                Err(_) => BoundaryOutcome::Failed,
-            });
-        }
+    fn refresh_bundle_and_routes(&self) -> Result<BundleRefresh> {
+        let unlatched = self.refresh_bundle_and_routes_unlatched();
         self.settle_refresh(unlatched)
     }
 
@@ -8802,11 +8559,10 @@ impl DevRenderSession {
     /// arm the rejected-generation latch on a failure, consume it on a
     /// Phase-B skip, and recover it on a full refresh. A refresh prepared for
     /// an edit tick (#4991) is settled only when the tick adopts it, so a
-    /// candidate that is never adopted touches neither the latch nor the
-    /// provenance log.
+    /// candidate that is never adopted does not touch the latch.
     #[cfg(feature = "direct-v8")]
     fn settle_refresh(&self, unlatched: Result<BundleRefresh>) -> Result<BundleRefresh> {
-        let result = match unlatched {
+        match unlatched {
             Err(error) => {
                 self.inner.arm_generation_rejected();
                 Err(error)
@@ -8827,11 +8583,7 @@ impl DevRenderSession {
                 }
                 Ok(BundleRefresh::Refreshed { changed, vanished })
             }
-        };
-        if zfb_build::provenance_trace::enabled() {
-            emit_refresh_event(&result);
         }
-        result
     }
 
     /// Fold every published route source into `changed` once after a
@@ -8858,17 +8610,9 @@ impl DevRenderSession {
     }
 
     #[cfg(feature = "direct-v8")]
-    fn refresh_bundle_and_routes_unlatched(
-        &self,
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        memory_refresh: Option<&mut renderer_memory::Refresh>,
-    ) -> Result<BundleRefresh> {
+    fn refresh_bundle_and_routes_unlatched(&self) -> Result<BundleRefresh> {
         let prepared = self.prepare_bundle_and_routes()?;
-        Ok(self.adopt_prepared_bundle(
-            prepared,
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            memory_refresh,
-        ))
+        Ok(self.adopt_prepared_bundle(prepared))
     }
 
     /// Steps 1-3 of [`Self::refresh_bundle_and_routes`]: router scan, SSR
@@ -8889,8 +8633,6 @@ impl DevRenderSession {
         if let Some(prepared) = refresh_test_seams::take_prepared_bundle() {
             return prepared;
         }
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        renderer_memory::record_allocator(AllocatorPhase::Entry, None);
         let _in_flight = RouteRefreshInFlight::enter(&self.inner.route_refreshes_in_flight);
         let project_root = &self.inner.project_root;
         let inputs = &self.inner.rebuild_inputs;
@@ -8940,23 +8682,13 @@ impl DevRenderSession {
             // previous renderer keeps serving and the session's dirty
             // flag (set inside bundle_with_session) forces a from-scratch
             // materialise next tick.
-            let lock_shadow_session = || {
-                self.inner.shadow_session.lock().unwrap_or_else(|p| {
-                    tracing::warn!(
-                        site = "refresh_bundle_and_routes",
-                        "shadow session mutex poisoned, recovered"
-                    );
-                    p.into_inner()
-                })
-            };
-            // Preserve the ordinary lock scope. With allocator observations
-            // enabled, acquire it only where the shadow is actually accessed
-            // so neither snapshot nor bundle checkpoints hold a shared lock.
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            let unlock_for_observations = renderer_memory::allocator_can_run();
-            #[cfg(not(all(feature = "renderer-memory-observe", target_os = "linux")))]
-            let unlock_for_observations = false;
-            let mut session_guard = (!unlock_for_observations).then(lock_shadow_session);
+            let mut session_guard = self.inner.shadow_session.lock().unwrap_or_else(|p| {
+                tracing::warn!(
+                    site = "refresh_bundle_and_routes",
+                    "shadow session mutex poisoned, recovered"
+                );
+                p.into_inner()
+            });
             let result = assemble_and_bundle_dev(
                 project_root,
                 &inputs.bundle_outdir,
@@ -8969,12 +8701,7 @@ impl DevRenderSession {
                         &prerender_map,
                         &self.inner.injected_ssr_seeds,
                     ));
-                    if let Some(guard) = &mut session_guard {
-                        bundle_with_session(input, guard.as_mut())
-                    } else {
-                        let mut guard = lock_shadow_session();
-                        bundle_with_session(input, guard.as_mut())
-                    }
+                    bundle_with_session(input, session_guard.as_mut())
                 },
                 inputs.empty_user_pages_root(),
                 // S2 (#1230) — re-include the injected modules on every tick
@@ -8999,7 +8726,6 @@ impl DevRenderSession {
         let p1_total_ms = p1_snapshot_start.map(|t| t.elapsed().as_millis());
         // Sub-phase split is reported by assemble_and_bundle_dev into the
         // BundleSubTiming fields when timing_enabled.
-        let candidate_snapshot_gen = bundle_result.snapshot_gen;
         let p1_snapshot_ms = bundle_result.sub_timing.as_ref().map(|t| t.snapshot_ms);
         let p1_assemble_ms = bundle_result.sub_timing.as_ref().map(|t| t.assemble_ms);
         let p1_bundle_ms = bundle_result.sub_timing.as_ref().map(|t| t.bundle_ms);
@@ -9145,8 +8871,6 @@ impl DevRenderSession {
         ) = match candidate_tables {
             Ok(tables) => tables,
             Err(error) => {
-                #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-                renderer_memory::record_refresh(MemoryPhase::ValidationRejected);
                 shutdown_renderer_candidate(candidate_renderer);
                 return Err(error).context(
                     "dev refresh: route-table rebuild failed (candidate discarded; previous renderer kept serving)",
@@ -9173,14 +8897,10 @@ impl DevRenderSession {
         );
         let p3_ms = p3_start.map(|t| t.elapsed().as_millis());
 
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        renderer_memory::record_refresh(MemoryPhase::ValidationOk);
-
         // The candidate bundle and its entire route namespace are now valid.
         // No fallible publication work remains after this point.
         Ok(PreparedBundle::Candidate(Box::new(RefreshCandidate {
             host: candidate,
-            snapshot_gen: candidate_snapshot_gen,
             trace_token,
             routes_by_source: new_routes_by_source,
             ssr_routes: new_ssr_routes,
@@ -9219,12 +8939,7 @@ impl DevRenderSession {
     /// claim-generation bump, and the new host cannot serve before its
     /// browser entries exist.
     #[cfg(feature = "direct-v8")]
-    fn adopt_prepared_bundle(
-        &self,
-        prepared: PreparedBundle,
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        memory_refresh: Option<&mut renderer_memory::Refresh>,
-    ) -> BundleRefresh {
+    fn adopt_prepared_bundle(&self, prepared: PreparedBundle) -> BundleRefresh {
         let _in_flight = RouteRefreshInFlight::enter(&self.inner.route_refreshes_in_flight);
         let candidate = match prepared {
             PreparedBundle::Skipped {
@@ -9243,17 +8958,12 @@ impl DevRenderSession {
                     .clone();
                 self.publish_known_page_sources(&sources);
                 commit_content_baseline(content_baseline.as_ref(), &bundler_out);
-                #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-                if let Some(refresh) = memory_refresh {
-                    refresh.finish(MemoryPhase::RefreshSkipped);
-                }
                 return BundleRefresh::Skipped;
             }
             PreparedBundle::Candidate(candidate) => *candidate,
         };
         let RefreshCandidate {
             host,
-            snapshot_gen: candidate_snapshot_gen,
             trace_token,
             routes_by_source: new_routes_by_source,
             ssr_routes: new_ssr_routes,
@@ -9277,7 +8987,7 @@ impl DevRenderSession {
             .take()
             .expect("validated renderer candidate must still be present");
         let p2_swap_start = tick_start.map(|_| std::time::Instant::now());
-        let (previous, prov_worker_event) = {
+        let previous = {
             let mut lock = self.inner.renderer.lock().unwrap_or_else(|p| {
                 tracing::warn!(
                     site = "refresh_bundle_and_routes",
@@ -9285,36 +8995,14 @@ impl DevRenderSession {
                 );
                 p.into_inner()
             });
-            let previous = lock.replace(started);
-            let event =
-                zfb_build::provenance_trace::adopt_worker(candidate_snapshot_gen, "refresh");
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            renderer_memory::adopted(event.as_ref().and_then(|event| event.worker_generation()));
-            (previous, event)
+            lock.replace(started)
         };
-        if let Some(event) = prov_worker_event {
-            event.emit();
-        }
         self.begin_content_trace(trace_token);
         let p2_swap_ms = p2_swap_start.map(|t| t.elapsed().as_millis());
 
         let p2_shutdown_start = tick_start.map(|_| std::time::Instant::now());
         if let Some(prev) = previous {
-            let shutdown_result = {
-                #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-                let _retirement = renderer_memory::Replacing::current_refresh();
-                shutdown(prev)
-            };
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            renderer_memory::record_allocator(
-                AllocatorPhase::RetirementAfter,
-                Some(if shutdown_result.is_ok() {
-                    BoundaryOutcome::Returned
-                } else {
-                    BoundaryOutcome::Failed
-                }),
-            );
-            if let Err(err) = shutdown_result {
+            if let Err(err) = shutdown(prev) {
                 tracing::warn!(
                     site = "refresh_bundle_and_routes",
                     error = %err,
@@ -9454,54 +9142,9 @@ impl DevRenderSession {
             );
         }
 
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        if let Some(refresh) = memory_refresh {
-            refresh.finish(MemoryPhase::RefreshComplete);
-        }
         BundleRefresh::Refreshed {
             changed,
             vanished: vanished_output_paths,
-        }
-    }
-}
-
-/// Emit the `refresh` (or, on failure, `reject`) provenance event for one
-/// refresh attempt. `generation` is the live generation after the attempt:
-/// unchanged on `skipped` and on a rejection (last-good retained).
-///
-/// `refresh`: `{outcome: "skipped"|"refreshed", generation, changed,
-/// vanished}`; `reject`: `{stage: "refresh", error, retained}`
-#[cfg(feature = "direct-v8")]
-fn emit_refresh_event(result: &Result<BundleRefresh>) {
-    use zfb_build::provenance_trace as prov;
-    let generation = prov::current_generation().map(prov::Generation::to_json);
-    match result {
-        Err(error) => prov::emit(
-            "reject",
-            serde_json::json!({
-                "stage": "refresh",
-                "error": format!("{error:#}"),
-                "retained": generation,
-            }),
-        ),
-        Ok(BundleRefresh::Skipped) => prov::emit(
-            "refresh",
-            serde_json::json!({ "outcome": "skipped", "generation": generation }),
-        ),
-        Ok(BundleRefresh::Refreshed { changed, vanished }) => {
-            let mut fields = serde_json::Map::new();
-            fields.insert("outcome".into(), serde_json::json!("refreshed"));
-            fields.insert(
-                "generation".into(),
-                generation.unwrap_or(serde_json::Value::Null),
-            );
-            prov::insert_capped(&mut fields, "changed", changed.iter(), |id| {
-                prov::path_value(id.path())
-            });
-            prov::insert_capped(&mut fields, "vanished", vanished.iter(), |p| {
-                prov::path_value(p)
-            });
-            prov::emit("refresh", serde_json::Value::Object(fields));
         }
     }
 }
@@ -9548,7 +9191,6 @@ enum PreparedBundle {
 #[cfg(feature = "direct-v8")]
 struct RefreshCandidate {
     host: CandidateHost,
-    snapshot_gen: Option<u64>,
     trace_token: String,
     routes_by_source: HashMap<PathBuf, Vec<DevRouteEntry>>,
     ssr_routes: Vec<RouteUniverseEntry>,
@@ -9606,22 +9248,12 @@ struct PreparedEditRefresh {
 
 #[cfg(feature = "direct-v8")]
 impl PreparedEditRefresh {
-    #[cfg_attr(
-        all(feature = "renderer-memory-observe", target_os = "linux"),
-        allow(dead_code)
-    )]
     fn adopt(mut self) -> Result<BundleRefresh> {
         let bundle = self
             .bundle
             .take()
             .expect("a prepared edit refresh is adopted at most once");
-        let unlatched = bundle.map(|prepared| {
-            self.session.adopt_prepared_bundle(
-                prepared,
-                #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-                None,
-            )
-        });
+        let unlatched = bundle.map(|prepared| self.session.adopt_prepared_bundle(prepared));
         self.session.settle_refresh(unlatched)
     }
 }
@@ -9638,10 +9270,6 @@ impl Drop for PreparedEditRefresh {
 /// Test seams for a refresh driven without a bundler or a V8 host. Both are
 /// one-shot and belong to the thread that runs the tick.
 #[cfg(all(test, feature = "direct-v8"))]
-#[cfg_attr(
-    all(feature = "renderer-memory-observe", target_os = "linux"),
-    allow(dead_code)
-)]
 mod refresh_test_seams {
     use super::PreparedBundle;
     use anyhow::Result;
@@ -10344,9 +9972,6 @@ struct AssembledBundleResult {
     /// snapshot is this function's first read, so a read start the caller
     /// took just before calling covers it.
     content_files: std::collections::BTreeSet<PathBuf>,
-    /// Provenance-trace generation of the content snapshot this bundle
-    /// embeds (`None` while `ZFB_DEV_PROVENANCE_TRACE` is off).
-    snapshot_gen: Option<u64>,
     /// #4902 — the host `"dev"` content generation opened before this
     /// bundle read any source. Committed as the content baseline when the
     /// bundle publishes; `None` without snapshot collections.
@@ -10473,31 +10098,7 @@ fn assemble_and_bundle_dev(
     // Issue #4781: a failed snapshot is not an empty one. Rejecting it here
     // aborts the refresh before P4, so the last successful renderer, route
     // tables, outputs and provenance stay published.
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    renderer_memory::record_refresh(MemoryPhase::SnapshotStart);
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    renderer_memory::record_allocator(AllocatorPhase::SnapshotBefore, None);
     let snapshot = crate::commands::build::dev_content_snapshot_json(project_root, cfg);
-    let snapshot_gen = zfb_build::provenance_trace::next_snapshot_gen();
-    if let Some(snapshot_gen) = snapshot_gen {
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        {
-            let rejected = matches!(
-                &snapshot,
-                crate::commands::build::DevContentSnapshot::Failed(_)
-            );
-            renderer_memory::record_snapshot(snapshot_gen, rejected);
-            renderer_memory::record_allocator(
-                AllocatorPhase::SnapshotAfter,
-                Some(if rejected {
-                    BoundaryOutcome::Rejected
-                } else {
-                    BoundaryOutcome::Ok
-                }),
-            );
-        }
-        emit_snapshot_event(snapshot_gen, &snapshot);
-    }
     let (content_snapshot_json, content_files) = match snapshot {
         crate::commands::build::DevContentSnapshot::Built { json, snapshot } => (
             Some(json),
@@ -10585,23 +10186,8 @@ fn assemble_and_bundle_dev(
         None
     };
     let browser_build_token = bundler_input.zudo_react_build.clone();
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    renderer_memory::record_refresh(MemoryPhase::BundleStart);
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    renderer_memory::record_allocator(AllocatorPhase::BundleBefore, None);
     let bundle_result = bundle(bundler_input);
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    renderer_memory::record_allocator(
-        AllocatorPhase::BundleAfter,
-        Some(if bundle_result.is_ok() {
-            BoundaryOutcome::Ok
-        } else {
-            BoundaryOutcome::Failed
-        }),
-    );
     let bundler_out = bundle_result.context("bundler step failed")?;
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    renderer_memory::record_refresh(MemoryPhase::BundleReady);
     let bundle_ms = bnd_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
 
     let sub_timing = if timing_enabled {
@@ -10618,39 +10204,8 @@ fn assemble_and_bundle_dev(
         browser_build_token,
         sub_timing,
         content_files,
-        snapshot_gen,
         content_baseline,
     })
-}
-
-/// Emit the `snapshot` provenance event.
-///
-/// `snapshot`: `{snapshot_gen, outcome: "Built"|"NoCollections"|"Failed",
-/// collections: {<name>: <entry count>} (Built only), error? (Failed only)}`
-#[cfg(feature = "direct-v8")]
-fn emit_snapshot_event(snapshot_gen: u64, snapshot: &crate::commands::build::DevContentSnapshot) {
-    use crate::commands::build::DevContentSnapshot;
-    let mut fields = serde_json::Map::new();
-    fields.insert("snapshot_gen".into(), serde_json::json!(snapshot_gen));
-    match snapshot {
-        DevContentSnapshot::Built { snapshot, .. } => {
-            fields.insert("outcome".into(), serde_json::json!("Built"));
-            let counts: serde_json::Map<String, serde_json::Value> = snapshot
-                .collections
-                .iter()
-                .map(|(name, entries)| (name.clone(), serde_json::json!(entries.len())))
-                .collect();
-            fields.insert("collections".into(), serde_json::Value::Object(counts));
-        }
-        DevContentSnapshot::NoCollections => {
-            fields.insert("outcome".into(), serde_json::json!("NoCollections"));
-        }
-        DevContentSnapshot::Failed(message) => {
-            fields.insert("outcome".into(), serde_json::json!("Failed"));
-            fields.insert("error".into(), serde_json::json!(message));
-        }
-    }
-    zfb_build::provenance_trace::emit("snapshot", serde_json::Value::Object(fields));
 }
 
 /// Compute the Phase-B skip key for a single dev refresh tick (issue #940).
@@ -11713,11 +11268,6 @@ fn boot_dev_renderer(
             }
         }
 
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        let mut memory_refresh = renderer_memory::Refresh::begin(true, AllocatorContext::Unlocked);
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        renderer_memory::record_allocator(AllocatorPhase::Entry, None);
-
         // Boot path — timing not collected here (one-shot at startup, not a
         // hot-path tick). `timing_enabled = false` so no Instant::now() overhead.
         let read_since = zfb_build::ssr_read_start();
@@ -11748,7 +11298,6 @@ fn boot_dev_renderer(
             read_since,
         });
         boot_browser_build_token = assembled.browser_build_token;
-        let boot_snapshot_gen = assembled.snapshot_gen;
         let bundler_out: BundlerOutput = assembled.output;
         let boot_content_baseline = assembled.content_baseline;
         boot_linked_package_snapshots = Some(bundler_out.linked_package_snapshots.clone());
@@ -11777,15 +11326,6 @@ fn boot_dev_renderer(
         })
         .map_err(anyhow::Error::from)
         .context("renderer start failed")?;
-        let boot_worker_event =
-            zfb_build::provenance_trace::adopt_worker(boot_snapshot_gen, "boot");
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        let boot_worker_gen = boot_worker_event
-            .as_ref()
-            .and_then(|event| event.worker_generation());
-        if let Some(event) = boot_worker_event {
-            event.emit();
-        }
 
         // Wrap the renderer state in the shared `Arc<Mutex<Option<...>>>` up
         // front so the SSG `paths()` runtime-evaluation phase below can borrow
@@ -11813,12 +11353,6 @@ fn boot_dev_renderer(
             &renderer,
             &mut paths_cache,
         );
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        renderer_memory::record_refresh(if tables.is_ok() {
-            MemoryPhase::ValidationOk
-        } else {
-            MemoryPhase::ValidationRejected
-        });
         let (mut routes_by_source, mut ssr_routes, mut url_index) = tables?;
         commit_content_baseline(boot_content_baseline.as_ref(), &bundler_out);
 
@@ -11840,13 +11374,6 @@ fn boot_dev_renderer(
             &injected_ssr_seeds,
         );
 
-        #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-        if let Some(refresh) = &mut memory_refresh {
-            // The eager startup's route state is now accepted for serving.
-            // The legacy worker provenance event above retains its timing.
-            renderer_memory::adopted(boot_worker_gen);
-            refresh.finish(MemoryPhase::RefreshComplete);
-        }
         (
             renderer,
             routes_by_source,
@@ -12309,338 +11836,6 @@ fn resolve_content_trace_consumer<'a>(
         }
     };
     Ok((PageId::new(source), entries))
-}
-
-#[cfg(feature = "direct-v8")]
-fn prov_phase(phase: DevContentTracePhase) -> &'static str {
-    match phase {
-        DevContentTracePhase::Paths => "Paths",
-        DevContentTracePhase::Render => "Render",
-    }
-}
-
-#[cfg(feature = "direct-v8")]
-fn prov_read_value(read: &TrackedContentRead) -> serde_json::Value {
-    match read {
-        TrackedContentRead::Entry {
-            collection, entry, ..
-        } => serde_json::json!({
-            "collection": collection.as_str(),
-            "entry": zfb_build::provenance_trace::path_value(entry),
-        }),
-        TrackedContentRead::Collection { collection, .. } => serde_json::json!({
-            "collection": collection.as_str(),
-            "aggregate": true,
-        }),
-    }
-}
-
-#[cfg(feature = "direct-v8")]
-fn prov_observation_value(observation: &DevContentTraceObservation) -> serde_json::Value {
-    serde_json::json!({
-        "consumer": zfb_build::provenance_trace::path_value(observation.consumer.path()),
-        "phase": prov_phase(observation.phase),
-    })
-}
-
-#[cfg(feature = "direct-v8")]
-/// Same spelling `resolve_content_trace_consumer` maps a worker source to,
-/// without its validation (a source that fails validation fails the drain
-/// before this is used).
-fn prov_consumer_path(raw_source: &str, project_root: &Path) -> PathBuf {
-    let raw = PathBuf::from(raw_source);
-    if raw.is_absolute() {
-        raw
-    } else {
-        project_root.join(raw)
-    }
-}
-
-#[cfg(feature = "direct-v8")]
-/// Fields of the `observations` provenance event. Slots are listed in the
-/// order their first event appears in the worker trace; `first_reader` is
-/// the first `read` event in that order, `null` if none. The worker trace is
-/// drained (emptied) by each request, so `first_reader` is the generation's
-/// first snapshot reader only when `first_drain_of_generation` is `true`;
-/// otherwise it is the first reader since the previous drain.
-///
-/// `observations`: `{drain, generation, first_drain_of_generation,
-/// events, observations: [{consumer,
-/// phase, source, visit, raw_reads: [collection], reads: [{collection,
-/// entry}|{collection, aggregate: true}]}], first_reader: {index, consumer,
-/// phase, collection}|null}`
-fn observations_fields(
-    drain: u64,
-    generation: Option<zfb_build::provenance_trace::Generation>,
-    first_drain_of_generation: Option<bool>,
-    events: &[DevContentTraceEvent],
-    project_root: &Path,
-    classified: &ClassifiedContentTrace,
-) -> serde_json::Value {
-    use zfb_build::provenance_trace as prov;
-    let mut order: Vec<(DevContentTraceObservation, String, bool, Vec<String>)> = Vec::new();
-    let mut first_reader = serde_json::Value::Null;
-    for (index, event) in events.iter().enumerate() {
-        let observation = DevContentTraceObservation {
-            consumer: PageId::new(prov_consumer_path(&event.source, project_root)),
-            phase: event.phase,
-        };
-        let slot = match order.iter().position(|(o, ..)| *o == observation) {
-            Some(slot) => slot,
-            None => {
-                order.push((observation.clone(), event.source.clone(), false, Vec::new()));
-                order.len() - 1
-            }
-        };
-        match event.kind {
-            DevContentTraceEventKind::Visit => order[slot].2 = true,
-            DevContentTraceEventKind::Read => {
-                let collection = event.collection.clone().unwrap_or_default();
-                if first_reader.is_null() {
-                    first_reader = serde_json::json!({
-                        "index": index,
-                        "consumer": prov::path_value(observation.consumer.path()),
-                        "phase": prov_phase(observation.phase),
-                        "collection": collection,
-                    });
-                }
-                order[slot].3.push(collection);
-            }
-        }
-    }
-    let mut fields = serde_json::Map::new();
-    fields.insert("drain".into(), serde_json::json!(drain));
-    fields.insert(
-        "generation".into(),
-        generation
-            .map(prov::Generation::to_json)
-            .unwrap_or(serde_json::Value::Null),
-    );
-    fields.insert(
-        "first_drain_of_generation".into(),
-        serde_json::json!(first_drain_of_generation),
-    );
-    fields.insert("events".into(), serde_json::json!(events.len()));
-    prov::insert_capped(
-        &mut fields,
-        "observations",
-        order,
-        |(observation, source, visit, raw_reads)| {
-            let mut value = serde_json::Map::new();
-            value.insert(
-                "consumer".into(),
-                prov::path_value(observation.consumer.path()),
-            );
-            value.insert(
-                "phase".into(),
-                serde_json::json!(prov_phase(observation.phase)),
-            );
-            value.insert("source".into(), serde_json::json!(source));
-            value.insert("visit".into(), serde_json::json!(visit));
-            prov::insert_capped(&mut value, "raw_reads", raw_reads, serde_json::Value::from);
-            prov::insert_capped(
-                &mut value,
-                "reads",
-                classified.reads.get(&observation).into_iter().flatten(),
-                prov_read_value,
-            );
-            serde_json::Value::Object(value)
-        },
-    );
-    fields.insert("first_reader".into(), first_reader);
-    serde_json::Value::Object(fields)
-}
-
-#[cfg(feature = "direct-v8")]
-fn emit_observations_event(
-    drain: u64,
-    generation: Option<zfb_build::provenance_trace::Generation>,
-    first_drain_of_generation: Option<bool>,
-    events: &[DevContentTraceEvent],
-    project_root: &Path,
-    classified: &ClassifiedContentTrace,
-) {
-    zfb_build::provenance_trace::note_drain_consumers(
-        events
-            .iter()
-            .map(|event| prov_consumer_path(&event.source, project_root)),
-    );
-    zfb_build::provenance_trace::emit(
-        "observations",
-        observations_fields(
-            drain,
-            generation,
-            first_drain_of_generation,
-            events,
-            project_root,
-            classified,
-        ),
-    );
-}
-
-/// `edges` for a drain that failed: this worker generation's Content edges
-/// were cleared, so content edits take the unknown-path `All` fallback.
-#[cfg(feature = "direct-v8")]
-fn drain_failed_fields(
-    drain: u64,
-    generation: Option<zfb_build::provenance_trace::Generation>,
-    first_drain_of_generation: Option<bool>,
-    cleared: bool,
-    error: &anyhow::Error,
-) -> serde_json::Value {
-    serde_json::json!({
-        "drain": drain,
-        "generation": generation.map(zfb_build::provenance_trace::Generation::to_json),
-        "first_drain_of_generation": first_drain_of_generation,
-        "applied": false,
-        "reason": "drain_failed",
-        "cleared": cleared,
-        "error": format!("{error:#}"),
-    })
-}
-
-#[cfg(feature = "direct-v8")]
-fn observation_read_counts(
-    reads: &BTreeMap<DevContentTraceObservation, Vec<TrackedContentRead>>,
-) -> BTreeMap<DevContentTraceObservation, usize> {
-    reads.iter().map(|(o, r)| (o.clone(), r.len())).collect()
-}
-
-#[cfg(feature = "direct-v8")]
-/// Inputs of the `edges` provenance event, captured around one drain's
-/// `apply_content_trace_observations` and `demote_retained_paths_reads`.
-struct ProvEdgeInputs<'a> {
-    /// Retained observations (read counts) before this drain was applied.
-    before: &'a BTreeMap<DevContentTraceObservation, usize>,
-    /// Slots the current worker visited in this drain.
-    observed: &'a BTreeSet<DevContentTraceObservation>,
-    /// Slots that recorded at least one read in this drain.
-    read_keys: &'a BTreeSet<DevContentTraceObservation>,
-    after_apply: &'a BTreeMap<DevContentTraceObservation, Vec<TrackedContentRead>>,
-    after_demote: &'a BTreeMap<DevContentTraceObservation, Vec<TrackedContentRead>>,
-    groups: &'a [zfb_build::ContentEdgeGroup],
-}
-
-#[cfg(feature = "direct-v8")]
-/// Fields of the `edges` provenance event. Each slot touched by this drain
-/// or carried over is classified:
-/// - `replaced`: visited and read now; its previous reads (if any) replaced.
-/// - `retired`: visited without a read; its previous reads were dropped.
-/// - `visited_empty`: visited without a read and had none before.
-/// - `read_only`: read without a visit event in this drain.
-/// - `retained`: not visited in this drain; kept as the conservative bridge.
-///
-/// `demoted` lists retained `Paths` slots whose entry reads were broadened
-/// to collection reads. `groups` is the resulting `DepKind::Content` edge
-/// set; it replaces the graph's Content edges only when `graph_written` is
-/// `true` (a dependency graph is installed).
-///
-/// `edges`: `{drain, generation, applied: true, graph_written, slots:
-/// [{consumer, phase, status, reads_before, reads_after}], demoted:
-/// [{consumer, phase, collections}], groups: [{consumer, collection,
-/// entries, entries_total}]}`; or `{drain, generation, applied: false,
-/// reason: "token_superseded"}`; or `{drain, generation,
-/// first_drain_of_generation, applied: false, reason: "drain_failed",
-/// cleared, error}` (`cleared`: this generation's Content edges were
-/// removed, so content edits take the unknown-path `All` fallback)
-fn edges_fields(
-    drain: u64,
-    generation: Option<zfb_build::provenance_trace::Generation>,
-    inputs: &ProvEdgeInputs<'_>,
-) -> serde_json::Value {
-    use zfb_build::provenance_trace as prov;
-    let mut slots: BTreeSet<&DevContentTraceObservation> = inputs.before.keys().collect();
-    slots.extend(inputs.observed.iter());
-    slots.extend(inputs.read_keys.iter());
-    let slot_values = slots.into_iter().map(|observation| {
-        let reads_before = inputs.before.get(observation).copied();
-        let reads_after = inputs.after_demote.get(observation).map(Vec::len);
-        let visited = inputs.observed.contains(observation);
-        let status = if inputs.read_keys.contains(observation) {
-            if visited {
-                "replaced"
-            } else {
-                "read_only"
-            }
-        } else if visited {
-            if reads_before.is_some_and(|n| n > 0) {
-                "retired"
-            } else {
-                "visited_empty"
-            }
-        } else {
-            "retained"
-        };
-        let mut value = match prov_observation_value(observation) {
-            serde_json::Value::Object(map) => map,
-            _ => unreachable!(),
-        };
-        value.insert("status".into(), serde_json::json!(status));
-        value.insert("reads_before".into(), serde_json::json!(reads_before));
-        value.insert("reads_after".into(), serde_json::json!(reads_after));
-        serde_json::Value::Object(value)
-    });
-    let demoted = inputs
-        .after_demote
-        .iter()
-        .filter(|(observation, reads)| inputs.after_apply.get(*observation) != Some(*reads))
-        .map(|(observation, reads)| {
-            let collections: Vec<&str> = reads
-                .iter()
-                .filter_map(|read| match read {
-                    TrackedContentRead::Collection { collection, .. } => Some(collection.as_str()),
-                    TrackedContentRead::Entry { .. } => None,
-                })
-                .collect();
-            let mut value = match prov_observation_value(observation) {
-                serde_json::Value::Object(map) => map,
-                _ => unreachable!(),
-            };
-            value.insert("collections".into(), serde_json::json!(collections));
-            serde_json::Value::Object(value)
-        });
-    let mut fields = serde_json::Map::new();
-    fields.insert("drain".into(), serde_json::json!(drain));
-    fields.insert(
-        "generation".into(),
-        generation
-            .map(prov::Generation::to_json)
-            .unwrap_or(serde_json::Value::Null),
-    );
-    fields.insert("applied".into(), serde_json::json!(true));
-    prov::insert_capped(&mut fields, "slots", slot_values, |v| v);
-    prov::insert_capped(&mut fields, "demoted", demoted, |v| v);
-    prov::insert_capped(&mut fields, "groups", inputs.groups.iter(), |group| {
-        let mut value = serde_json::Map::new();
-        value.insert("consumer".into(), prov::path_value(group.consumer.path()));
-        value.insert(
-            "collection".into(),
-            serde_json::json!(group.collection.as_str()),
-        );
-        prov::insert_capped(&mut value, "entries", group.entries.iter(), |p| {
-            prov::path_value(p)
-        });
-        value.insert(
-            "entries_total".into(),
-            serde_json::json!(group.entries.len()),
-        );
-        serde_json::Value::Object(value)
-    });
-    serde_json::Value::Object(fields)
-}
-
-#[cfg(feature = "direct-v8")]
-fn edges_event(
-    drain: u64,
-    generation: Option<zfb_build::provenance_trace::Generation>,
-    graph_present: bool,
-    inputs: &ProvEdgeInputs<'_>,
-) -> zfb_build::provenance_trace::PendingEvent {
-    let mut value = edges_fields(drain, generation, inputs);
-    if let serde_json::Value::Object(map) = &mut value {
-        map.insert("graph_written".into(), serde_json::json!(graph_present));
-    }
-    zfb_build::provenance_trace::PendingEvent::new("edges", value)
 }
 
 /// Apply one current-worker drain to the retained observations. Route phases
@@ -13534,10 +12729,7 @@ fn release_discovery_publication(
 /// Dropped unadopted — the tick failed before its reload point — it shuts
 /// the candidate host down and closes the discovery publication the hook
 /// opened, so the next tick starts from the previous revision.
-#[cfg(all(
-    feature = "direct-v8",
-    not(all(feature = "renderer-memory-observe", target_os = "linux"))
-))]
+#[cfg(feature = "direct-v8")]
 struct PreparedDiscoveryRefresh {
     session: DevRenderSession,
     html_root: PathBuf,
@@ -13554,10 +12746,7 @@ struct PreparedDiscoveryRefresh {
     _in_flight: PreparedRefreshInFlight,
 }
 
-#[cfg(all(
-    feature = "direct-v8",
-    not(all(feature = "renderer-memory-observe", target_os = "linux"))
-))]
+#[cfg(feature = "direct-v8")]
 impl PreparedDiscoveryRefresh {
     /// Publish the refresh. The caller holds the tick/request exclusion, so
     /// no request-time write can land between the host swap and the
@@ -13602,10 +12791,7 @@ impl PreparedDiscoveryRefresh {
     }
 }
 
-#[cfg(all(
-    feature = "direct-v8",
-    not(all(feature = "renderer-memory-observe", target_os = "linux"))
-))]
+#[cfg(feature = "direct-v8")]
 impl Drop for PreparedDiscoveryRefresh {
     fn drop(&mut self) {
         if self.bundle.is_none() {
@@ -13661,9 +12847,6 @@ impl Drop for PreparedDiscoveryRefresh {
 /// once. The render batch then drains the new worker's actual reads and
 /// reconciles the complete collection membership, giving a new entry both
 /// its direct and aggregate consumer edges.
-///
-/// The renderer memory observation build keeps the previous shape instead:
-/// the whole refresh, host swap included, runs in the hook.
 ///
 /// `direct-v8`-gated: discovery needs the embedded V8 host.
 #[cfg(feature = "direct-v8")]
@@ -13751,7 +12934,6 @@ fn make_discovery_hook(
             &publication,
             ssr_routes.as_ref(),
             &known_content,
-            &relevant,
             began_here,
         )
     })
@@ -13760,19 +12942,13 @@ fn make_discovery_hook(
 /// The discovery hook's refresh (#4992): bundle and validate a candidate
 /// here, outside the tick/request exclusion, and hand its adoption to the
 /// pipeline. Nothing live changes in this function.
-#[cfg(all(
-    feature = "direct-v8",
-    not(all(feature = "renderer-memory-observe", target_os = "linux"))
-))]
+#[cfg(feature = "direct-v8")]
 fn refresh_for_discovery(
     session: &DevRenderSession,
     html_root: &Path,
     publication: &zfb_build::pipeline::dev::DocumentPublicationHook,
     ssr_routes: Option<&SsrRoutesHandle>,
     known_content: &zfb_build::KnownContentEntries,
-    // Only the in-hook refresh of the renderer memory observation build
-    // reports per-path results.
-    _relevant: &[PathBuf],
     began_here: bool,
 ) -> Result<DiscoveryOutcome> {
     let in_flight = PreparedRefreshInFlight::enter(session);
@@ -13801,70 +12977,6 @@ fn refresh_for_discovery(
     Ok(DiscoveryOutcome {
         prepared: Some(zfb_build::PreparedRefresh::new(move || prepared.adopt())),
         ..DiscoveryOutcome::default()
-    })
-}
-
-/// The renderer memory observation build's discovery refresh: the whole
-/// refresh runs here, host swap included, and the pipeline receives a
-/// `renderer_fresh` plan. See [`DevRenderSession::discover_changes`].
-#[cfg(all(
-    feature = "direct-v8",
-    feature = "renderer-memory-observe",
-    target_os = "linux"
-))]
-fn refresh_for_discovery(
-    session: &DevRenderSession,
-    html_root: &Path,
-    publication: &zfb_build::pipeline::dev::DocumentPublicationHook,
-    ssr_routes: Option<&SsrRoutesHandle>,
-    known_content: &zfb_build::KnownContentEntries,
-    relevant: &[PathBuf],
-    began_here: bool,
-) -> Result<DiscoveryOutcome> {
-    let (changed, vanished_rel) = match session.discover_changes(relevant) {
-        Ok(result) => result,
-        Err(error) => {
-            // Renderer refresh is candidate-first: every surfaced error
-            // precedes live renderer/route mutation. Only the invocation
-            // that opened this transaction may restore the prior ready
-            // snapshot; an older sticky transaction must remain pending.
-            finish_failed_discovery_publication(session, publication, began_here);
-            return Err(error);
-        }
-    };
-
-    // #1581 — discovery succeeded, so re-derive the collection membership
-    // and register it. Registering only here keeps the registry meaning
-    // "entries of the last SUCCESSFUL collection walk". This MUST re-walk
-    // rather than insert the raw event paths: the watcher can report a
-    // created DIRECTORY whose children never surface as individual events,
-    // and `relevant` also admits `pages/` and `content/` paths that are not
-    // collection members at all.
-    known_content.insert_many(collect_collection_entries(
-        &session.inner.rebuild_inputs.cfg,
-        &session.inner.collection_roots,
-    ));
-
-    // Issue #807 — this refresh reports `renderer_reloaded: true`, so the
-    // pipeline skips `reload_renderer`, the only other place the live SSR
-    // route set is rewritten.
-    if let Some(handle) = ssr_routes {
-        refresh_live_ssr_routes(session, handle);
-    }
-
-    // Map relative vanished output paths to absolute dist paths so the
-    // orchestrator can forward them to the pipeline's prune loop.
-    let vanished_abs: Vec<PathBuf> = vanished_rel
-        .into_iter()
-        .map(|rel| html_root.join(rel))
-        .collect();
-
-    Ok(DiscoveryOutcome {
-        pages: changed,
-        renderer_reloaded: true,
-        vanished_output_paths: vanished_abs,
-        prepared: None,
-        refresh_deferred: false,
     })
 }
 
@@ -14000,10 +13112,7 @@ fn published_refresh_outcome(
 /// and candidate host are prepared when the orchestrator calls it, before the
 /// asset pipeline's tick/request exclusion, and the returned value's adoption
 /// publishes them inside it.
-#[cfg(all(
-    feature = "direct-v8",
-    not(all(feature = "renderer-memory-observe", target_os = "linux"))
-))]
+#[cfg(feature = "direct-v8")]
 fn make_renderer_preparer(
     session: DevRenderSession,
     html_root: PathBuf,
@@ -14048,13 +13157,7 @@ fn make_renderer_reloader(
 ) -> RendererReloader {
     Arc::new(move |plan: &zfb_build::RebuildPlan| {
         let refreshed = session
-            .refresh_for_edit_tick(
-                edit_tick_content_only(plan),
-                // DevAssetPipeline::apply_tick holds its write
-                // exclusion across this callback and the return.
-                #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-                AllocatorContext::PublicationLocked,
-            )
+            .refresh_for_edit_tick(edit_tick_content_only(plan))
             .context("edit-tick bundle refresh failed")?;
         if matches!(refreshed, BundleRefresh::Refreshed { .. }) {
             known_content.insert_many(collect_session_collection_entries(&session));
@@ -17028,89 +16131,6 @@ mod tests {
         }
     }
 
-    #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-    #[test]
-    fn post_apply_follows_publication_and_css_error_and_releases_request_writer() {
-        use std::sync::mpsc;
-
-        let dir = tempfile::tempdir().unwrap();
-        let pipeline = DevPipeline(DevAssetPipeline::new());
-        let writer = pipeline.0.request_writer();
-        let document = dir.path().join("index.html");
-        let mut ctx = noop_build_ctx(dir.path());
-        ctx.render_pages = Arc::new(|pages, _| {
-            Ok(vec![RenderedPage {
-                page: pages[0].clone(),
-                output_path: RelDistPath::new("index.html").unwrap(),
-                html: "published in apply".into(),
-                content_type: None,
-            }])
-        });
-        let content_visible_during_css = document.clone();
-        ctx.run_css = Some(Arc::new(move |request| {
-            assert!(request.rerun_requested);
-            assert!(request
-                .changes
-                .upserted
-                .contains(Path::new("styles/deferred.css")));
-            assert_eq!(
-                std::fs::read_to_string(&content_visible_during_css).unwrap(),
-                "published in apply"
-            );
-            anyhow::bail!("intentional late CSS failure")
-        }));
-        let mut changes = zfb_build::CssChangeSet::default();
-        changes.record_upsert(PathBuf::from("styles/deferred.css"));
-        pipeline.defer_css(true, changes);
-        let mut plan = zfb_build::RebuildPlan::empty();
-        plan.pages = zfb_build::PageSelection::Specific(BTreeSet::from([PageId::new(
-            PathBuf::from("pages/index.tsx"),
-        )]));
-        let result = pipeline.apply_then(&plan, &ctx, |result| {
-            assert_eq!(
-                result.as_ref().unwrap_err().to_string(),
-                "intentional late CSS failure"
-            );
-            // Revalidation runs under the request/apply exclusion and before
-            // filesystem I/O. Bound the lock-acquisition witness separately
-            // from the subsequent real atomic write and fsync.
-            let (acquired, observed) = mpsc::channel();
-            let (publish, permitted) = mpsc::channel();
-            let dest = dir.path().to_path_buf();
-            let write = std::thread::spawn(move || {
-                writer.request_write_guarded(
-                    &dest,
-                    Path::new("request.html"),
-                    b"request after apply".to_vec(),
-                    || {
-                        acquired.send(()).unwrap();
-                        permitted.recv().is_ok()
-                    },
-                )
-            });
-            observed
-                .recv_timeout(std::time::Duration::from_secs(5))
-                .expect("apply still holds the request-writer exclusion");
-            publish.send(()).unwrap();
-            assert!(matches!(
-                write.join().unwrap().unwrap(),
-                zfb_build::pipeline::GuardedWriteOutcome::Written(_)
-            ));
-        });
-        assert_eq!(
-            result.unwrap_err().to_string(),
-            "intentional late CSS failure"
-        );
-        assert_eq!(
-            std::fs::read_to_string(document).unwrap(),
-            "published in apply"
-        );
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("request.html")).unwrap(),
-            "request after apply"
-        );
-    }
-
     /// Injection-level proof: feed the probe's own marker + lock-file
     /// paths, in its DEFAULT (non-relocated) location, straight into a
     /// real `BuildOrchestrator::tick_with_kinds` — NOT the simpler `tick`
@@ -17327,7 +16347,7 @@ mod tests {
 
     /// Build a stub [`DevRenderInner`] for the route-plumbing seam tests
     /// (no live V8 host). The discovery (#659) `rebuild_inputs` are filled
-    /// with defaults — these tests never call `discover_changes`.
+    /// with defaults — these tests never run a discovery refresh.
     #[cfg(feature = "direct-v8")]
     fn stub_dev_inner(
         routes_by_source: HashMap<PathBuf, Vec<DevRouteEntry>>,
@@ -17525,10 +16545,7 @@ mod tests {
 
         // The source is syntactically valid for scanner preflight, then fails
         // in the bundler because the stub project has no dependency to resolve.
-        let Err(err) = session.refresh_bundle_and_routes(
-            #[cfg(all(feature = "renderer-memory-observe", target_os = "linux"))]
-            AllocatorContext::Unlocked,
-        ) else {
+        let Err(err) = session.refresh_bundle_and_routes() else {
             panic!("the broken page must fail the refresh");
         };
         let err = format!("{err:#}");
@@ -22301,194 +21318,6 @@ mod tests {
             replace_content_edges(graph, groups);
         }
 
-        /// Issue #4753 — the `observations` provenance event lists slots in
-        /// worker-trace order and names the first READ event (not the first
-        /// event) as `first_reader`. Observation only: it reports the
-        /// classifier's reads verbatim.
-        #[test]
-        fn prov_observations_report_first_reader_in_trace_order() {
-            let root = Path::new("/site");
-            let index = PageId::new(root.join("pages/index.tsx"));
-            let slug = PageId::new(root.join("pages/posts/[slug].tsx"));
-            let events = vec![
-                visit("pages/posts/[slug].tsx", DevContentTracePhase::Paths),
-                visit("pages/index.tsx", DevContentTracePhase::Render),
-                trace("pages/index.tsx", DevContentTracePhase::Render),
-                trace("pages/posts/[slug].tsx", DevContentTracePhase::Paths),
-            ];
-            let slug_paths = DevContentTraceObservation {
-                consumer: slug.clone(),
-                phase: DevContentTracePhase::Paths,
-            };
-            let index_render = DevContentTraceObservation {
-                consumer: index.clone(),
-                phase: DevContentTracePhase::Render,
-            };
-            let classified = ClassifiedContentTrace {
-                observed: [slug_paths.clone(), index_render.clone()]
-                    .into_iter()
-                    .collect(),
-                reads: [
-                    (
-                        index_render.clone(),
-                        vec![TrackedContentRead::collection(index.clone(), "posts")],
-                    ),
-                    (
-                        slug_paths.clone(),
-                        vec![TrackedContentRead::entry(
-                            slug.clone(),
-                            "posts",
-                            root.join("content/posts/a.md"),
-                        )],
-                    ),
-                ]
-                .into_iter()
-                .collect(),
-            };
-            let generation = zfb_build::provenance_trace::Generation {
-                worker_gen: 2,
-                snapshot_gen: 5,
-            };
-            let value =
-                observations_fields(7, Some(generation), Some(true), &events, root, &classified);
-            assert_eq!(value["drain"], 7);
-            assert_eq!(value["generation"]["worker_gen"], 2);
-            assert_eq!(value["generation"]["snapshot_gen"], 5);
-            assert_eq!(value["events"], 4);
-            let observations = value["observations"].as_array().unwrap();
-            assert_eq!(observations.len(), 2);
-            assert_eq!(observations[0]["consumer"], "/site/pages/posts/[slug].tsx");
-            assert_eq!(observations[0]["phase"], "Paths");
-            assert_eq!(observations[0]["visit"], true);
-            assert_eq!(
-                observations[0]["reads"],
-                serde_json::json!([{"collection": "posts", "entry": "/site/content/posts/a.md"}])
-            );
-            assert_eq!(observations[1]["consumer"], "/site/pages/index.tsx");
-            assert_eq!(
-                observations[1]["reads"],
-                serde_json::json!([{"collection": "posts", "aggregate": true}])
-            );
-            assert_eq!(
-                value["first_reader"],
-                serde_json::json!({
-                    "index": 2,
-                    "consumer": "/site/pages/index.tsx",
-                    "phase": "Render",
-                    "collection": "posts",
-                })
-            );
-
-            let visits_only = vec![visit("pages/index.tsx", DevContentTracePhase::Render)];
-            let empty = ClassifiedContentTrace {
-                observed: [index_render].into_iter().collect(),
-                reads: BTreeMap::new(),
-            };
-            let value = observations_fields(8, None, None, &visits_only, root, &empty);
-            assert!(value["first_reader"].is_null());
-            assert!(value["generation"].is_null());
-            assert_eq!(value["observations"][0]["reads"], serde_json::json!([]));
-        }
-
-        /// Issue #4753 — the `applied: false` drain-failure form reports
-        /// whether this generation's Content edges were actually cleared.
-        #[test]
-        fn prov_drain_failed_reports_clearing() {
-            let error = anyhow::anyhow!("content provenance drain returned HTTP 500");
-            let value = drain_failed_fields(4, None, Some(false), true, &error);
-            assert_eq!(value["applied"], false);
-            assert_eq!(value["reason"], "drain_failed");
-            assert_eq!(value["cleared"], true);
-            assert_eq!(value["first_drain_of_generation"], false);
-            assert!(value["error"].as_str().unwrap().contains("HTTP 500"));
-            let value = drain_failed_fields(4, None, None, false, &error);
-            assert_eq!(value["cleared"], false);
-            assert!(value["first_drain_of_generation"].is_null());
-        }
-
-        /// Issue #4753 — the `edges` event classifies each slot against the
-        /// real `apply_content_trace_observations` result: a visit with reads
-        /// replaces, a visit without reads retires, an unvisited slot is
-        /// retained, and a changed post-demotion read set is reported.
-        #[test]
-        fn prov_edges_classify_replaced_retired_retained_and_demoted() {
-            let root = Path::new("/site");
-            let obs = |page: &str, phase| DevContentTraceObservation {
-                consumer: PageId::new(root.join(page)),
-                phase,
-            };
-            let a = obs("pages/a.tsx", DevContentTracePhase::Render);
-            let b = obs("pages/b.tsx", DevContentTracePhase::Render);
-            let c = obs("pages/c.tsx", DevContentTracePhase::Paths);
-            let d = obs("pages/d.tsx", DevContentTracePhase::Render);
-            let collection_read = |o: &DevContentTraceObservation| {
-                TrackedContentRead::collection(o.consumer.clone(), "posts")
-            };
-            let mut state: BTreeMap<DevContentTraceObservation, Vec<TrackedContentRead>> = [
-                (a.clone(), vec![collection_read(&a)]),
-                (b.clone(), vec![collection_read(&b)]),
-                (
-                    c.clone(),
-                    vec![TrackedContentRead::entry(
-                        c.consumer.clone(),
-                        "posts",
-                        root.join("content/posts/gone.md"),
-                    )],
-                ),
-            ]
-            .into_iter()
-            .collect();
-            let before = observation_read_counts(&state);
-            let observed: BTreeSet<_> = [a.clone(), b.clone(), d.clone()].into_iter().collect();
-            let reads: BTreeMap<_, _> = [(a.clone(), vec![collection_read(&a)])]
-                .into_iter()
-                .collect();
-            let read_keys: BTreeSet<_> = reads.keys().cloned().collect();
-            apply_content_trace_observations(&mut state, observed.clone(), reads);
-            let after_apply = state.clone();
-            // Stand-in for `demote_retained_paths_reads` broadening `c`.
-            state.insert(c.clone(), vec![collection_read(&c)]);
-            let groups = vec![zfb_build::ContentEdgeGroup {
-                consumer: a.consumer.clone(),
-                collection: zfb_build::ContentCollectionId::new("posts"),
-                entries: [root.join("content/posts/x.md")].into_iter().collect(),
-            }];
-            let value = edges_fields(
-                3,
-                None,
-                &ProvEdgeInputs {
-                    before: &before,
-                    observed: &observed,
-                    read_keys: &read_keys,
-                    after_apply: &after_apply,
-                    after_demote: &state,
-                    groups: &groups,
-                },
-            );
-            let status = |page: &str| {
-                value["slots"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .find(|slot| slot["consumer"] == format!("/site/{page}"))
-                    .map(|slot| slot["status"].as_str().unwrap().to_string())
-                    .unwrap()
-            };
-            assert_eq!(status("pages/a.tsx"), "replaced");
-            assert_eq!(status("pages/b.tsx"), "retired");
-            assert_eq!(status("pages/c.tsx"), "retained");
-            assert_eq!(status("pages/d.tsx"), "visited_empty");
-            assert_eq!(value["applied"], true);
-            assert_eq!(
-                value["demoted"],
-                serde_json::json!([{"consumer": "/site/pages/c.tsx", "phase": "Paths", "collections": ["posts"]}])
-            );
-            assert_eq!(value["groups"][0]["entries_total"], 1);
-            assert_eq!(value["groups"][0]["entries"][0], "/site/content/posts/x.md");
-            // `b`'s retirement is real state, not just a label.
-            assert!(!after_apply.contains_key(&b));
-        }
-
         #[test]
         fn cold_boot_trace_seeds_direct_and_all_aggregate_consumers() {
             let tmp = tempfile::tempdir().unwrap();
@@ -23339,7 +22168,7 @@ mod tests {
         );
 
         // Mid-session discovery: a new `prerender = false` page is found and
-        // added to the session's route tables (what `discover_changes` does).
+        // added to the session's route tables (what a discovery refresh does).
         {
             let mut tables = session.inner.routes.write().unwrap();
             tables.ssr_routes.push(RouteUniverseEntry {
@@ -24247,10 +23076,7 @@ mod tests {
     /// through the real discovery hook, orchestrator tick and dev pipeline.
     /// The bundle is a queued candidate over stub hosts, so no bundler or V8
     /// host is involved.
-    #[cfg(all(
-        feature = "direct-v8",
-        not(all(feature = "renderer-memory-observe", target_os = "linux"))
-    ))]
+    #[cfg(feature = "direct-v8")]
     mod discovery_swap_order_4992 {
         use super::*;
         use crate::lazy_render_adapter::{
@@ -24447,7 +23273,6 @@ mod tests {
                             "new-host",
                             &self.new_hits,
                         ))))),
-                        snapshot_gen: None,
                         trace_token: String::new(),
                         routes_by_source,
                         ssr_routes: Vec::new(),

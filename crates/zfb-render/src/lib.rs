@@ -39,9 +39,6 @@ pub use zfb_js_host::{
     native::NativeHost as EmbeddedV8RenderHost,
 };
 
-#[cfg(feature = "renderer-memory-observe")]
-pub use zfb_js_host::native::HeapObservation;
-
 /// Process-wide runtime content service behind `__zfbHost.content` (#4900).
 #[cfg(feature = "direct-v8")]
 pub use zfb_js_host::content_host;
