@@ -410,3 +410,67 @@ fn markdown_inside_raw_html_runs_gets_every_later_step() {
         assert!(details.contains(want), "missing {want}\n{details}");
     }
 }
+
+/// #5339: inside a directive body, a `<details>` split by blank lines was
+/// joined on the mdast before headings were collected and code was
+/// highlighted, so its code had no highlighting and its heading no id and
+/// no `headings` entry. The run is now joined while the directive body is
+/// rendered, after both, and matches the same Markdown outside `<details>`.
+///
+/// The blank line before the closing `:::` is needed: a CommonMark HTML
+/// block runs to the next blank line, so a `:::` right below `</details>`
+/// is part of the HTML and the directive never closes.
+#[test]
+fn details_inside_a_directive_body_gets_heading_ids_and_highlighting() {
+    let compile = |src: &str| {
+        let mut pipeline = PipelineSpec {
+            md_as_markdown: true,
+            code_highlight_theme: Some("base16-ocean.dark".to_string()),
+            features: Some(
+                serde_json::from_value(serde_json::json!({ "directives": { "note": "Note" } }))
+                    .unwrap(),
+            ),
+            ..PipelineSpec::default()
+        }
+        .build_pipeline()
+        .unwrap();
+        let module =
+            compile_mdx_to_jsx_module_cached(src, Path::new("a.md"), None, Some(&mut pipeline))
+                .unwrap()
+                .jsx_source;
+        assert_valid_module(&module, src);
+        module
+    };
+    let body = "## Inside\n\n```js\nconst a = 1;\n```\n";
+    let plain = compile(&format!(":::note\n{body}:::\n\n## After\n"));
+    let module = compile(&format!(
+        ":::note\n<details>\n<summary>More</summary>\n\n{body}\n</details>\n\n:::\n\n## After\n"
+    ));
+    let highlighted =
+        r#"<span style=\"color:#b48ead;\">const </span><span style=\"color:#bf616a;\">a </span>"#;
+    for module in [&plain, &module] {
+        for want in [
+            r#"{ depth: 2, slug: "inside", text: "Inside" }"#,
+            r#"{ depth: 2, slug: "after", text: "After" }"#,
+            highlighted,
+            r#"<_components.h2 id="after">"#,
+        ] {
+            assert!(module.contains(want), "missing {want}\n{module}");
+        }
+    }
+    let details = module
+        .lines()
+        .find(|line| line.contains(r#"rawHtml={"<details>"#))
+        .unwrap_or_else(|| panic!("no joined <details>\n{module}"));
+    assert!(
+        details.contains("<Note"),
+        "not inside the directive\n{module}"
+    );
+    for want in [
+        r##"<h2 id=\"inside\">Inside<a href=\"#inside\" class=\"hash-link\" aria-label=\"Direct link to Inside\"></a></h2>"##,
+        highlighted,
+        "</details>",
+    ] {
+        assert!(details.contains(want), "missing {want}\n{details}");
+    }
+}
