@@ -4,7 +4,7 @@
 
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 
 use tempfile::tempdir;
 use tokio::sync::mpsc::Receiver;
@@ -39,6 +39,48 @@ fn real(path: &Path) -> PathBuf {
     fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf())
 }
 
+/// Set `path`'s mtime; folders included. Windows opens a folder only with
+/// `FILE_FLAG_BACKUP_SEMANTICS`, and setting a time needs
+/// `FILE_WRITE_ATTRIBUTES`, which a plain read-only open lacks.
+fn set_mtime(path: &Path, time: SystemTime) {
+    #[cfg(windows)]
+    let file = {
+        use std::os::windows::fs::OpenOptionsExt;
+        const FILE_WRITE_ATTRIBUTES: u32 = 0x0100;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        fs::OpenOptions::new()
+            .access_mode(FILE_WRITE_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(path)
+    };
+    #[cfg(not(windows))]
+    let file = fs::File::open(path);
+    file.and_then(|file| file.set_modified(time))
+        .unwrap_or_else(|e| panic!("set the mtime of {}: {e}", path.display()));
+}
+
+/// `path` as a `/`-separated path under `root`, comparing the canonical
+/// forms with any Windows `\\?\` prefix removed (and case-insensitively
+/// there). A path outside `root` fails the test, so a check on these names
+/// can never pass because the paths were spelled differently.
+fn relative(path: &Path, root: &Path) -> String {
+    fn plain(path: &Path) -> String {
+        let text = real(path).to_string_lossy().replace('\\', "/");
+        let text = text.strip_prefix("//?/").unwrap_or(&text).to_string();
+        if cfg!(windows) {
+            text.to_lowercase()
+        } else {
+            text
+        }
+    }
+    let (path_text, root_text) = (plain(path), plain(root));
+    path_text
+        .strip_prefix(&root_text)
+        .and_then(|rest| rest.strip_prefix('/'))
+        .map(str::to_string)
+        .unwrap_or_else(|| panic!("{} is not under {}", path.display(), root.display()))
+}
+
 /// Every change delivered until `sentinel` arrives (the sentinel included).
 async fn changes_until(rx: &mut Receiver<Change>, sentinel: &Path) -> Vec<Change> {
     let want = real(sentinel);
@@ -60,14 +102,7 @@ async fn changes_until(rx: &mut Receiver<Change>, sentinel: &Path) -> Vec<Change
 fn names(changes: &[Change], root: &Path) -> Vec<String> {
     changes
         .iter()
-        .map(|change| {
-            change
-                .path
-                .strip_prefix(root)
-                .unwrap_or(&change.path)
-                .to_string_lossy()
-                .replace('\\', "/")
-        })
+        .map(|change| relative(&change.path, root))
         .collect()
 }
 
@@ -79,9 +114,9 @@ async fn folder_events_with(backend: WatchBackend) {
     fs::write(posts.join("a.md"), "# a\n").unwrap();
     // The poll backend keeps mtimes in whole seconds: backdate the file and
     // its folders so the edit below is newer for both.
-    let past = std::time::SystemTime::now() - Duration::from_secs(5);
+    let past = SystemTime::now() - Duration::from_secs(5);
     for path in [posts.join("a.md"), posts.clone(), root.join("pages")] {
-        fs::File::open(&path).unwrap().set_modified(past).unwrap();
+        set_mtime(&path, past);
     }
     let (_watcher, mut rx) = start_with(&root, backend);
     handshake_live(&root, &mut rx).await;
@@ -105,10 +140,7 @@ async fn folder_events_with(backend: WatchBackend) {
     fs::write(root.join("sentinel-2.txt"), "2").unwrap();
     seen.extend(changes_until(&mut rx, &root.join("sentinel-2.txt")).await);
     // Whole-second mtimes: backdate the folder so the removal is newer.
-    fs::File::open(&posts)
-        .unwrap()
-        .set_modified(std::time::SystemTime::now() - Duration::from_secs(5))
-        .unwrap();
+    set_mtime(&posts, SystemTime::now() - Duration::from_secs(5));
     fs::remove_file(posts.join("b.md")).unwrap();
     seen.extend(changes_until(&mut rx, &posts.join("b.md")).await);
     fs::write(root.join("sentinel-3.txt"), "3").unwrap();
@@ -119,13 +151,15 @@ async fn folder_events_with(backend: WatchBackend) {
         "the folder must not be reported for its own listing change: {got:?}"
     );
 
-    // Moving the folder is delivered under its new name.
+    // Moving the folder is delivered under its new name (on Windows a
+    // rename's To half; on Linux a rename or the folder's create).
     let moved = root.join("pages/moved");
     fs::rename(&posts, &moved).unwrap();
     let mut seen = Vec::new();
     let found = tokio::time::timeout(DEADLINE, async {
         while let Some(change) = rx.recv().await {
-            let hit = change.path.starts_with(&moved);
+            let name = relative(&change.path, &root);
+            let hit = name == "pages/moved" || name.starts_with("pages/moved/");
             seen.push(change);
             if hit {
                 return;
