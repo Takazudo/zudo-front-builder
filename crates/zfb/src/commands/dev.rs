@@ -1587,6 +1587,19 @@ fn no_project_error(project_root: &Path) -> anyhow::Error {
     })
 }
 
+/// A project with a config file but nothing to serve: the same headline
+/// as `zfb build` gives in that case.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+fn no_pages_error(project_root: &Path) -> anyhow::Error {
+    anyhow::Error::new(crate::diagnostics::PlainReport {
+        headline: format!("no `pages/` directory found in {}", project_root.display()),
+        notes: Vec::new(),
+        help: Some(
+            "add `pages/index.tsx`, or have a plugin contribute routes via injectRoute".to_string(),
+        ),
+    })
+}
+
 /// The first line `zfb dev` prints: version and config file.
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 fn format_dev_banner(project_root: &Path, config_file: Option<&Path>) -> String {
@@ -1792,7 +1805,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     // The same rule as `zfb build`: without `pages/`, only plugin routes
     // can make a project.
     if !project_root.join("pages").is_dir() && setup_registries.injected_routes.is_empty() {
-        return Err(no_project_error(&project_root));
+        return Err(no_pages_error(&project_root));
     }
     // #1196 — package-registered client entries from addClientEntry.
     let registered_client_entries = setup_registries.client_entries.clone();
@@ -13673,6 +13686,19 @@ mod tests {
         }
         assert!(report.headline.contains("pages/"), "{}", report.headline);
         assert!(report.help.unwrap().contains("zfb new"));
+    }
+
+    #[test]
+    fn no_pages_error_does_not_claim_the_config_file_is_missing() {
+        let err = no_pages_error(Path::new("/tmp/site"));
+        let report = crate::diagnostics::plain_report(&err).expect("plain report");
+        assert_eq!(report.headline, "no `pages/` directory found in /tmp/site");
+        for name in config::CONFIG_FILE_NAMES {
+            assert!(!report.headline.contains(name), "{}", report.headline);
+        }
+        let help = report.help.unwrap();
+        assert!(help.contains("pages/index.tsx"), "{help}");
+        assert!(help.contains("injectRoute"), "{help}");
     }
 
     fn rebuild_line(changed: &[&str], summary: RebuildSummary) -> String {
