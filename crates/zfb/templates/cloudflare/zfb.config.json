@@ -1,4 +1,7 @@
 {
   "adapter": "@takazudo/zfb-adapter-cloudflare",
-  "wind": false
+  "wind": false,
+  "markdown": {
+    "mdDialect": "markdown"
+  }
 }

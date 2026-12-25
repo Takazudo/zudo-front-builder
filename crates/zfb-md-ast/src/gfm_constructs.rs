@@ -127,6 +127,25 @@ pub fn constructs_for_jsx_emit(resolved: ResolvedGfmConstructs) -> markdown::Con
     }
 }
 
+/// `constructs` with MDX syntax swapped for CommonMark's autolinks, raw
+/// HTML and indented code: how a `.md` file is read under
+/// `markdown.mdDialect: "markdown"` (R8). GFM and math are kept as given.
+#[must_use]
+pub fn constructs_for_plain_markdown(constructs: markdown::Constructs) -> markdown::Constructs {
+    markdown::Constructs {
+        autolink: true,
+        code_indented: true,
+        html_flow: true,
+        html_text: true,
+        mdx_esm: false,
+        mdx_expression_flow: false,
+        mdx_expression_text: false,
+        mdx_jsx_flow: false,
+        mdx_jsx_text: false,
+        ..constructs
+    }
+}
+
 /// Pick between the two builders above by emit path (zfb#2397).
 ///
 /// The one place the target → builder mapping is written down. Both

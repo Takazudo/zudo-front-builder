@@ -146,6 +146,10 @@ pub struct DirectiveRegistry {
     /// each call site's [`SecondaryParsePlacement`] (zfb#2398) to decide
     /// whether `HardBreaksPlugin` may run there — see `hard_breaks` above.
     target: SecondaryParseTarget,
+    /// The document is a `.md` file read as plain Markdown (R8). Set by
+    /// [`MdastVisitor::set_markdown_reading`] on every dispatch, like
+    /// `target`; [`reparse_block`] then reads bodies as plain Markdown too.
+    plain_markdown: bool,
 }
 
 /// The knobs [`reparse_block`] needs, bundled into one argument so this
@@ -167,6 +171,7 @@ struct SecondaryParseCtx {
     /// applying it unconditionally (zfb#2398).
     hard_breaks: bool,
     target: SecondaryParseTarget,
+    plain_markdown: bool,
 }
 
 impl Default for DirectiveRegistry {
@@ -184,6 +189,7 @@ impl Default for DirectiveRegistry {
             cjk_friendly: false,
             hard_breaks: false,
             target: SecondaryParseTarget::Html,
+            plain_markdown: false,
         }
     }
 }
@@ -266,6 +272,7 @@ impl DirectiveRegistry {
             cjk_friendly: self.cjk_friendly,
             hard_breaks: self.hard_breaks,
             target: self.target,
+            plain_markdown: self.plain_markdown,
         }
     }
 }
@@ -290,6 +297,10 @@ impl MdastVisitor for DirectiveRegistry {
 
     fn set_secondary_parse_target(&mut self, target: SecondaryParseTarget) {
         self.target = target;
+    }
+
+    fn set_markdown_reading(&mut self, reading: zfb_md_ast::MarkdownReading) {
+        self.plain_markdown = reading.source_is_plain;
     }
 
     /// Context-armed pipelines (real builds) surface directive
@@ -2071,9 +2082,15 @@ fn reparse_block(
         cjk_friendly,
         hard_breaks,
         target,
+        plain_markdown,
     } = ctx;
+    let constructs = constructs_for_target(gfm, target);
     let opts = markdown::ParseOptions {
-        constructs: constructs_for_target(gfm, target),
+        constructs: if plain_markdown {
+            zfb_md_ast::constructs_for_plain_markdown(constructs)
+        } else {
+            constructs
+        },
         ..markdown::ParseOptions::mdx()
     };
     let fallback = || {

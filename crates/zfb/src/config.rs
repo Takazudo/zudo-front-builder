@@ -1826,6 +1826,15 @@ pub struct MarkdownConfig {
     #[serde(default)]
     pub hard_breaks: Option<bool>,
 
+    /// How `.md` files are read (R8 of the 2026-12 plan). Absent or
+    /// `"mdx"` reads them as MDX, as 10.1.0 does. `"markdown"` reads them
+    /// as CommonMark with raw HTML, so `<br>`, `<!-- -->`, `{name}` and
+    /// indented code mean what they mean in Markdown. `.mdx` is always MDX.
+    ///
+    /// Mirrors `mdDialect` in `packages/zfb/src/config.ts`.
+    #[serde(default)]
+    pub md_dialect: Option<MdDialect>,
+
     /// Per-feature markdown pipeline toggles. Each field is a
     /// [`FeatureToggle`] (`true` / `false` / per-feature options object)
     /// or a feature-specific config struct (for features that require
@@ -1859,6 +1868,16 @@ pub use zfb_md_ast::{
     ImageDimensionsConfig, LinkValidationConfig, MarkdownFeaturesConfig, ReadingTimeFeature,
     ReadingTimeOptions, TocConfig, TocExportConfig, TranscludeConfig,
 };
+
+/// The syntax `.md` files are read with. See [`MarkdownConfig::md_dialect`].
+#[derive(Debug, Clone, Copy, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum MdDialect {
+    /// MDX: JSX, `{expressions}` and `import` / `export`.
+    Mdx,
+    /// CommonMark (plus the configured GFM) with raw HTML.
+    Markdown,
+}
 
 /// Options for the `rehype-external-links` port.
 ///
@@ -2025,6 +2044,13 @@ pub fn resolve_cjk_friendly(markdown: Option<&MarkdownConfig>) -> bool {
         Some(m) => m.cjk_friendly.unwrap_or(true),
         None => true,
     }
+}
+
+/// Whether `.md` files are read as plain Markdown instead of MDX.
+/// `false` (MDX) when `markdown.mdDialect` is absent.
+#[must_use]
+pub fn resolve_md_as_markdown(markdown: Option<&MarkdownConfig>) -> bool {
+    markdown.and_then(|m| m.md_dialect) == Some(MdDialect::Markdown)
 }
 
 /// Convenience helper: resolve the final `hard_breaks` bool from an optional
@@ -7859,6 +7885,7 @@ mod tests {
                 external_links: None,
                 cjk_friendly: None,
                 hard_breaks: None,
+                md_dialect: None,
                 features: None,
             })
         );
@@ -8108,6 +8135,23 @@ mod tests {
         let cfg: MarkdownConfig =
             serde_json::from_value(serde_json::json!({})).expect("empty object deserialises");
         assert_eq!(cfg.cjk_friendly, None);
+    }
+
+    // --- markdown.mdDialect (R8) ---
+
+    #[test]
+    fn md_dialect_reads_md_as_markdown_only_when_set_to_markdown() {
+        let parse = |value: serde_json::Value| -> MarkdownConfig {
+            serde_json::from_value(serde_json::json!({ "mdDialect": value })).unwrap()
+        };
+        assert!(!resolve_md_as_markdown(None));
+        assert!(!resolve_md_as_markdown(Some(&MarkdownConfig::default())));
+        assert!(!resolve_md_as_markdown(Some(&parse("mdx".into()))));
+        assert!(resolve_md_as_markdown(Some(&parse("markdown".into()))));
+        let err =
+            serde_json::from_value::<MarkdownConfig>(serde_json::json!({ "mdDialect": "md" }))
+                .unwrap_err();
+        assert!(err.to_string().contains("unknown variant"), "{err}");
     }
 
     // --- resolve_hard_breaks tests ---

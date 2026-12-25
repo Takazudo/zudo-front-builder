@@ -131,6 +131,11 @@ pub struct TranscludePlugin {
     /// outside a `Pipeline` loop (tests, direct `visit_with_context`
     /// callers) keeps exactly the pre-#2397 construct set.
     target: SecondaryParseTarget,
+    /// How `.md` text is read this run (R8, `markdown.mdDialect`). Set
+    /// by [`MdastVisitor::set_markdown_reading`] on every dispatch; an
+    /// included `.md` file is plain Markdown when the project says so,
+    /// whatever the including file is.
+    reading: zfb_md_ast::MarkdownReading,
     /// The project's `markdown.cjkFriendly` setting (zfb#1105).
     ///
     /// Stored raw rather than pre-ANDed with `gfm.autolink_literal`:
@@ -172,6 +177,7 @@ impl TranscludePlugin {
             cjk_friendly: false,
             hard_breaks: false,
             target: SecondaryParseTarget::Html,
+            reading: zfb_md_ast::MarkdownReading::default(),
         }
     }
 
@@ -222,6 +228,10 @@ impl MdastVisitor for TranscludePlugin {
         self.target = target;
     }
 
+    fn set_markdown_reading(&mut self, reading: zfb_md_ast::MarkdownReading) {
+        self.reading = reading;
+    }
+
     /// Context-aware path: resolves include directives using `ctx.source_path`
     /// and `ctx.project_root`.
     fn visit_with_context(&mut self, node: &mut MdastNode, ctx: &mut BuildContext<'_>) {
@@ -259,6 +269,7 @@ impl MdastVisitor for TranscludePlugin {
             cjk_friendly: self.cjk_friendly,
             hard_breaks: self.hard_breaks,
             target: self.target,
+            reading: self.reading,
         };
         expand_includes_in_node(
             node,
@@ -299,6 +310,8 @@ struct ExpandEnv<'a> {
     /// file parses with math constructs on. See the matching field on
     /// [`TranscludePlugin`].
     target: SecondaryParseTarget,
+    /// See the matching field on [`TranscludePlugin`].
+    reading: zfb_md_ast::MarkdownReading,
 }
 
 /// Apply the shared secondary-parse normalisation (zfb#2390, zfb#2402) to
@@ -406,7 +419,9 @@ fn expand_includes_in_children(
                 .position()
                 .and_then(|p| u32::try_from(p.start.line + source_file.line_offset).ok()),
         };
-        match extract_include_attrs(&children[i]) {
+        let plain_text_form =
+            env.target == SecondaryParseTarget::Jsx && env.reading.file_is_plain(source_file.path);
+        match extract_include_attrs_in(&children[i], plain_text_form) {
             IncludeMatch::Ok(attrs) => {
                 // Found an `:::include` paragraph at `i`. Its replacement
                 // nodes take this vec's placement — they are spliced into
@@ -657,8 +672,15 @@ fn resolve_and_expand(
     // The math constructs on top of that follow the emit path (zfb#2397),
     // matching what the top-level parse of each path uses: math off for
     // HTML, on for JSX. See [`ExpandEnv::target`].
+    let constructs = constructs_for_target(env.gfm, env.target);
     let opts = markdown::ParseOptions {
-        constructs: constructs_for_target(env.gfm, env.target),
+        constructs: if env.target == SecondaryParseTarget::Jsx
+            && env.reading.file_is_plain(&canonical)
+        {
+            zfb_md_ast::constructs_for_plain_markdown(constructs)
+        } else {
+            constructs
+        },
         ..markdown::ParseOptions::mdx()
     };
     let mut included_mdast = match zfb_md_ast::to_mdast_guarded(&content, &opts) {
@@ -755,10 +777,32 @@ enum IncludeMatch {
 /// AND the attrs string parses with a required `file` attribute.
 /// [`IncludeMatch::Malformed`] when the paragraph shape matches but the
 /// attrs don't (see #1392); [`IncludeMatch::NotInclude`] otherwise.
+#[cfg(test)]
 fn extract_include_attrs(node: &MdastNode) -> IncludeMatch {
+    extract_include_attrs_in(node, false)
+}
+
+/// The MDX shape `extract_include_attrs` describes, plus the shape a `.md` file read as plain
+/// Markdown (R8) gives the directive: one `Text` whose first line is
+/// `:::include{…}`, because braces are not expressions there.
+fn extract_include_attrs_in(node: &MdastNode, plain_text_form: bool) -> IncludeMatch {
     let MdastNode::Paragraph(p) = node else {
         return IncludeMatch::NotInclude;
     };
+    if plain_text_form {
+        if let [MdastNode::Text(t)] = p.children.as_slice() {
+            let line = first_line(&t.value).trim();
+            if let Some(attrs) = line
+                .strip_prefix(":::include{")
+                .and_then(|rest| rest.strip_suffix('}'))
+            {
+                return match parse_attrs_from_expression(attrs) {
+                    Some(attrs) => IncludeMatch::Ok(attrs),
+                    None => IncludeMatch::Malformed,
+                };
+            }
+        }
+    }
     if p.children.len() != 2 {
         return IncludeMatch::NotInclude;
     }

@@ -38,7 +38,8 @@ pub mod table_paragraph;
 pub use cjk_autolink::CjkAutolinkBoundaryPlugin;
 pub use cjk_friendly::CjkFriendlyPlugin;
 pub use gfm_constructs::{
-    constructs_for_jsx_emit, constructs_for_pipeline, constructs_for_target, ResolvedGfmConstructs,
+    constructs_for_jsx_emit, constructs_for_pipeline, constructs_for_plain_markdown,
+    constructs_for_target, ResolvedGfmConstructs,
 };
 pub use guarded_parse::to_mdast_guarded;
 pub use hard_breaks::HardBreaksPlugin;
@@ -266,6 +267,27 @@ pub enum SecondaryParseTarget {
     Jsx,
 }
 
+/// How `.md` text is read for one document (R8, `markdown.mdDialect`).
+/// `Default` is MDX everywhere, the 10.1.0 behaviour.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct MarkdownReading {
+    /// The project reads `.md` files as plain Markdown.
+    pub md_as_markdown: bool,
+    /// The document being compiled is a `.md` file read as plain Markdown.
+    pub source_is_plain: bool,
+}
+
+impl MarkdownReading {
+    /// Whether text from a file at `path` is plain Markdown.
+    #[must_use]
+    pub fn file_is_plain(self, path: &std::path::Path) -> bool {
+        self.md_as_markdown
+            && path
+                .extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+    }
+}
+
 /// Mdast visitor: mutates an mdast tree in place.
 ///
 /// Implementors typically call [`MdastNode::children_mut`] to recurse, or
@@ -305,6 +327,13 @@ pub trait MdastVisitor {
     /// `pipeline_source_declares_exactly_four_mdast_dispatch_loops` in
     /// `zfb-content`'s `tests/math_secondary_parse_sites.rs` (zfb#2407).
     fn set_secondary_parse_target(&mut self, _target: SecondaryParseTarget) {}
+
+    /// Announce how `.md` text is read for the imminent visit (R8,
+    /// `markdown.mdDialect`). Called right after
+    /// [`MdastVisitor::set_secondary_parse_target`] by the same loops.
+    /// Visitors that re-parse markdown store it and read text as plain
+    /// Markdown where [`MarkdownReading`] says so. Default: no-op (MDX).
+    fn set_markdown_reading(&mut self, _reading: MarkdownReading) {}
 
     /// Visit with optional build context (wave-6 seam).
     ///

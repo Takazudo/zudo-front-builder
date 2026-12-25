@@ -118,6 +118,8 @@ pub(crate) fn pipeline_spec_from_config(
             .map(|el| (el.into_content_config(), config.site.clone())),
         cjk_friendly: crate::config::resolve_cjk_friendly(config.markdown.as_ref()),
         hard_breaks: crate::config::resolve_hard_breaks(config.markdown.as_ref()),
+        // `markdown.mdDialect` (R8): `.md` read as plain Markdown.
+        md_as_markdown: crate::config::resolve_md_as_markdown(config.markdown.as_ref()),
         // `markdown.features` (#586) — opt-in feature plugins (mermaid, …).
         features: config.markdown.as_ref().and_then(|m| m.features.clone()),
         // Arm build-context roots iff a filesystem-dependent feature is enabled
