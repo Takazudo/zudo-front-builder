@@ -456,18 +456,43 @@ pub fn glob_match_relative(
         .map_err(|e| anyhow!("zfb bundler: invalid import.meta.glob pattern {pattern:?}: {e}"))?
         .compile_matcher();
 
+    // #5319: links whose target stays inside the project are followed like
+    // the page and content walks do (R11); others are skipped with ZB038.
+    let project_root = zfb_types::links::project_root_above(file_dir);
+    let link_roots: Vec<&Path> = std::iter::once(file_dir)
+        .chain(project_root.as_deref())
+        .collect();
+    let followable = |entry: &walkdir::DirEntry| {
+        if entry.depth() == 0 || !entry.path_is_symlink() {
+            return true;
+        }
+        let verdict = zfb_types::links::link_verdict(entry.path(), &link_roots);
+        zfb_types::links::warn_skipped_link(entry.path(), &verdict);
+        verdict == zfb_types::links::LinkVerdict::Follow
+    };
     let mut out: Vec<String> = Vec::new();
     for entry in WalkDir::new(file_dir)
-        .follow_links(false)
+        .follow_links(true)
         .sort_by_file_name()
         .into_iter()
-        .filter_entry(|e| !is_pruned_infra_dir(e))
+        .filter_entry(|e| !is_pruned_infra_dir(e) && followable(e))
     {
         let entry = match entry {
             Ok(e) => e,
-            // A transient walk error (e.g. a vanished file) should not abort
-            // the build; skip it. Genuine config errors surface elsewhere.
-            Err(_) => continue,
+            Err(error) => {
+                if error.loop_ancestor().is_some() {
+                    if let Some(path) = error.path() {
+                        zfb_types::links::warn_skipped_link(
+                            path,
+                            &zfb_types::links::LinkVerdict::Loop,
+                        );
+                    }
+                }
+                // A transient walk error (e.g. a vanished file) should not
+                // abort the build; skip it. Genuine config errors surface
+                // elsewhere.
+                continue;
+            }
         };
         if !entry.file_type().is_file() {
             continue;
@@ -821,6 +846,34 @@ mod tests {
         let shebang_at = out.find("#!").unwrap();
         let import_at = out.find("import * as __glob_0").unwrap();
         assert!(shebang_at < import_at, "imports after shebang:\n{out}");
+    }
+
+    /// #5319: the glob walk skipped every symbolic link, so a post reached
+    /// only through `posts/linked -> ../shared` was not imported. Links
+    /// inside the project are followed like the page walk; links that
+    /// leave the project or loop are not.
+    #[cfg(unix)]
+    #[test]
+    fn import_meta_glob_follows_links_inside_the_project() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let base = tmp.path().canonicalize().unwrap();
+        let project = base.join("proj");
+        let posts = project.join("src/posts");
+        fs::create_dir_all(&posts).unwrap();
+        fs::create_dir_all(project.join("shared")).unwrap();
+        fs::create_dir_all(base.join("outside")).unwrap();
+        fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        fs::write(posts.join("a.mdx"), "a").unwrap();
+        fs::write(project.join("shared/b.mdx"), "b").unwrap();
+        fs::write(base.join("outside/c.mdx"), "c").unwrap();
+        symlink(project.join("shared"), posts.join("linked")).unwrap();
+        symlink(project.join("shared/b.mdx"), posts.join("b-link.mdx")).unwrap();
+        symlink(base.join("outside"), posts.join("outside")).unwrap();
+        symlink(&posts, posts.join("loop")).unwrap();
+
+        let matched = glob_match_relative(&posts, "./**/*.mdx", &no_exclude).unwrap();
+        assert_eq!(matched, ["./a.mdx", "./b-link.mdx", "./linked/b.mdx"]);
     }
 
     #[test]

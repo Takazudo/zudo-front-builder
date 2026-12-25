@@ -217,7 +217,7 @@ fn read_package_manifest(
 }
 
 /// A CSS parse or `@import` failure at an authored file position.
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct CssSourceError {
     /// The stylesheet that holds the mistake.
     pub file: PathBuf,
@@ -257,6 +257,12 @@ fn css_bundle_error(
         if let Some(located) = parse_failure_at(path) {
             return anyhow::Error::new(located);
         }
+    }
+    if let lightningcss::bundler::BundleErrorKind::ResolverError(
+        AuthoredCssSourceError::Unclosed { error, .. },
+    ) = &error.kind
+    {
+        return anyhow::Error::new(error.clone());
     }
     let message = error.kind.to_string();
     let Some(loc) = error.loc else {
@@ -327,6 +333,7 @@ pub fn bundle_authored_css(
 ) -> anyhow::Result<String> {
     // R10 (#5277): a BOM glued itself to the first selector.
     let authored_css = zfb_types::text::strip_bom(authored_css);
+    crate::unclosed_block::check_unclosed_block(entry, authored_css)?;
     let entry_real = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
     let import_ordered =
         order_authored_imports(authored_css).map_err(|error| match parse_failure_at(entry) {
@@ -361,6 +368,7 @@ pub fn bundle_authored_css_with_assets(
 ) -> anyhow::Result<AuthoredCssBundle> {
     // R10 (#5277): a BOM glued itself to the first selector.
     let authored_css = zfb_types::text::strip_bom(authored_css);
+    crate::unclosed_block::check_unclosed_block(entry, authored_css)?;
     let entry_real = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
     reject_forbidden_imports(authored_css, &entry_real)?;
     let import_ordered =
@@ -466,6 +474,12 @@ enum AuthoredCssSourceError {
         path: PathBuf,
         message: String,
     },
+    #[error("in authored CSS import {specifier:?} from {origin}: {error}")]
+    Unclosed {
+        origin: PathBuf,
+        specifier: String,
+        error: CssSourceError,
+    },
     #[error("failed to attribute authored CSS assets at {path}: {message}")]
     Assets { path: PathBuf, message: String },
 }
@@ -568,6 +582,13 @@ impl SourceProvider for AuthoredCssSourceProvider<'_> {
                 path: file.to_path_buf(),
                 source,
             })?;
+        crate::unclosed_block::check_unclosed_block(file, &source).map_err(|error| {
+            AuthoredCssSourceError::Unclosed {
+                origin: origin.clone(),
+                specifier: specifier.clone(),
+                error,
+            }
+        })?;
         let source =
             order_authored_imports(&source).map_err(|message| AuthoredCssSourceError::Prepare {
                 origin,
@@ -1430,6 +1451,74 @@ mod tests {
 
         assert!(error.contains("a.css"), "got: {error}");
         assert!(error.contains("./missing.css"), "got: {error}");
+    }
+
+    /// #5301: Lightning CSS closes blocks at end of input, so an unclosed
+    /// `{` built silently. Both bundling entry points must stop with the
+    /// file and line of the brace, in the entry and in an imported file.
+    #[test]
+    fn unclosed_block_in_entry_or_import_names_file_and_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let entry = root.join("entry.css");
+        let authored = ".ok { color: blue; }\n.a {\n  color: red;\n";
+        fs::write(&entry, authored).unwrap();
+        for error in [
+            bundle_authored_css(&entry, root, authored).unwrap_err(),
+            bundle_authored_css_with_assets(&entry, root, authored)
+                .err()
+                .unwrap(),
+        ] {
+            let located = error.downcast_ref::<CssSourceError>().expect("located");
+            assert_eq!((located.line, located.column), (2, 4), "{error}");
+            assert!(located.file.ends_with("entry.css"), "{error}");
+        }
+
+        let authored = "@import \"./a.css\";\n.ok { color: blue; }\n";
+        fs::write(&entry, authored).unwrap();
+        fs::write(
+            root.join("a.css"),
+            "\n\n@media print {\n  .b { color: red; }\n",
+        )
+        .unwrap();
+        for error in [
+            bundle_authored_css(&entry, root, authored).unwrap_err(),
+            bundle_authored_css_with_assets(&entry, root, authored)
+                .err()
+                .unwrap(),
+        ] {
+            let located = error.downcast_ref::<CssSourceError>().expect("located");
+            assert_eq!((located.line, located.column), (3, 14), "{error}");
+            assert!(located.file.ends_with("a.css"), "{error}");
+        }
+    }
+
+    /// #5301: a stylesheet of an installed package is closed silently as in
+    /// 10.1.0, because its user cannot fix it; the user's own files still stop.
+    #[test]
+    fn unclosed_block_in_an_installed_package_still_builds() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let entry = root.join("entry.css");
+        let package = root.join("node_modules/.pnpm/open-pkg@1.0.0/node_modules/open-pkg");
+        fs::create_dir_all(&package).unwrap();
+        fs::write(package.join("package.json"), r#"{"style":"open.css"}"#).unwrap();
+        fs::write(package.join("open.css"), ".pkg { color: purple;\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&package, root.join("node_modules/open-pkg")).unwrap();
+        #[cfg(not(unix))]
+        {
+            let hoisted = root.join("node_modules/open-pkg");
+            fs::create_dir_all(&hoisted).unwrap();
+            fs::copy(package.join("package.json"), hoisted.join("package.json")).unwrap();
+            fs::copy(package.join("open.css"), hoisted.join("open.css")).unwrap();
+        }
+        let authored = "@import \"open-pkg\";\n.ok { color: blue; }\n";
+        fs::write(&entry, authored).unwrap();
+
+        let bundled = bundle_authored_css(&entry, root, authored).unwrap();
+        assert!(bundled.contains(".pkg"), "{bundled}");
+        bundle_authored_css_with_assets(&entry, root, authored).unwrap();
     }
 
     #[test]

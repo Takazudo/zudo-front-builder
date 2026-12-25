@@ -352,3 +352,121 @@ export default function NotePage({ prepared }) {
     let result = build(None);
     assert!(!result.status.success(), "the MDX reading must still fail");
 }
+
+/// #5339: with `markdown.mdDialect: "markdown"`, a `<details>` split by
+/// blank lines inside a directive body was joined before headings were
+/// collected and code was highlighted: its `h2` had no id and no `headings`
+/// entry, and its code block lacked the highlighting markup the same block
+/// gets outside the directive. Level: the built HTML, read back.
+#[test]
+fn details_inside_a_directive_body_matches_the_page_body() {
+    let site = tempfile::tempdir().unwrap();
+    let root = site.path();
+    fs::write(
+        root.join("zfb.config.json"),
+        serde_json::json!({
+            "collections": [{ "name": "docs", "path": "content/docs" }],
+            "markdown": {
+                "mdDialect": "markdown",
+                "features": { "directives": { "note": "Note" } }
+            }
+        })
+        .to_string(),
+    )
+    .unwrap();
+    fs::create_dir_all(root.join("content/docs")).unwrap();
+    fs::create_dir_all(root.join("pages/docs")).unwrap();
+    fs::write(
+        root.join("content/docs/details.md"),
+        "## Outside\n\n```js\nconst a = 1;\n```\n\n\
+         :::note\n<details>\n<summary>More</summary>\n\n## Inside\n\n\
+         ```js\nconst a = 1;\n```\n\n</details>\n\n:::\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("pages/docs/[slug].tsx"),
+        r#"function Note({ children }) {
+  return <aside data-note="">{children}</aside>;
+}
+
+export async function paths({ content }) {
+  const docs = await content.list("docs");
+  return docs.map((d) => ({ params: { slug: d.id }, props: { doc: d } }));
+}
+
+export async function getStaticProps({ content, props }) {
+  return { props: { prepared: await content.prepare(props.doc.ref) } };
+}
+
+export default function DocPage({ prepared }) {
+  return (
+    <main>
+      <nav>{prepared.headings.map((h) => <span data-toc={h.slug}>{h.text}</span>)}</nav>
+      <prepared.Content components={{ Note }} />
+    </main>
+  );
+}
+"#,
+    )
+    .unwrap();
+
+    let result = Command::new(zfb_binary!())
+        .arg("build")
+        .current_dir(root)
+        .output()
+        .unwrap();
+    assert!(
+        result.status.success(),
+        "zfb build failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let path = root.join("dist/docs/details/index.html");
+    let html = fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+    for needle in [
+        "<span data-toc=\"outside\">Outside</span>",
+        "<span data-toc=\"inside\">Inside</span>",
+        "<h2 id=\"inside\">Inside<a href=\"#inside\" class=\"hash-link\"",
+        "<aside data-note=\"\">",
+    ] {
+        assert!(html.contains(needle), "lacks {needle}: {html}");
+    }
+    let blocks: Vec<&str> = html
+        .match_indices("<pre")
+        .map(|(start, _)| {
+            let end = html[start..].find("</pre>").expect("closed pre") + start;
+            &html[start..end]
+        })
+        .collect();
+    assert_eq!(blocks.len(), 2, "{html}");
+    // The page body wraps each highlighted line's tokens in one more bare
+    // `<span>` (a raw fragment inside JSX); compare what the reader sees:
+    // the colours in order and the text.
+    let styles = |block: &str| -> Vec<String> {
+        block
+            .match_indices("style=\"")
+            .map(|(at, _)| {
+                let rest = &block[at + 7..];
+                rest[..rest.find('"').unwrap()].to_string()
+            })
+            .collect()
+    };
+    let text = |block: &str| -> String {
+        let mut out = String::new();
+        let mut in_tag = false;
+        for c in block.chars() {
+            match c {
+                '<' => in_tag = true,
+                '>' => in_tag = false,
+                c if !in_tag => out.push(c),
+                _ => {}
+            }
+        }
+        out
+    };
+    assert!(styles(blocks[0]).len() > 1, "not highlighted: {html}");
+    assert_eq!(styles(blocks[0]), styles(blocks[1]), "{html}");
+    assert_eq!(text(blocks[0]), text(blocks[1]), "{html}");
+    let inside = html.find("<details>").expect("details");
+    assert!(html.find("<aside").expect("aside") < inside, "{html}");
+}

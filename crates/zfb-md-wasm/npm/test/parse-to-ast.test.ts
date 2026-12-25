@@ -25,6 +25,7 @@ import { fileURLToPath } from "node:url";
 import { unified } from "unified";
 import { toHast } from "mdast-util-to-hast";
 import remarkGfm from "remark-gfm";
+import remarkMath from "remark-math";
 import remarkDirective from "remark-directive";
 import remarkMdx from "remark-mdx";
 import remarkParse from "remark-parse";
@@ -951,13 +952,42 @@ describe("parseToAst and renderHtml math option (#5195)", () => {
     expect(offRoot.children[0]!.children[0]!.value).toBe("Inline $a^2$ here.");
   });
 
-  it("toMdastRoot says that math nodes are not supported yet", async () => {
-    for (const source of ["Inline $a^2$ here.", "$$\nE=mc^2\n$$\n"]) {
+  // #5306: toMdastRoot gives math nodes the shape remark-math builds, data
+  // included, so the ecosystem tree is the one remark-parse + remark-math
+  // produce, positions too, and mdast-util-to-hast renders the same markup.
+  it("toMdastRoot returns remark-math's inlineMath and math nodes", async () => {
+    for (const source of [
+      example,
+      "Inline $a^2$ here.",
+      "$$\nE=mc^2\n$$\n",
+      "$$ meta\n\\frac{1}{2}\n$$\n",
+      "> quote with $x$ and $$y$$\n",
+    ]) {
       const out = await parseToAst(source, { dialect: "markdown", pipeline: { math: true } });
-      expect(() => toMdastRoot(out.ast!)).toThrow(
-        /math nodes from `pipeline\.math` are not supported by toMdastRoot yet/,
-      );
+      const adapted = toMdastRoot(out.ast!);
+      const remarkTree = unified().use(remarkParse).use(remarkMath).parse(source);
+      expect(adapted, source).toEqual(remarkTree);
+      expect(toHast(adapted), source).toEqual(toHast(remarkTree));
     }
+  });
+
+  it("toMdastRoot rejects a malformed math node", () => {
+    const at = { line: 1, column: 1, offset: 0 };
+    const position = { start: at, end: { line: 1, column: 4, offset: 3 } };
+    const paragraph = (child: unknown) => ({
+      type: "root",
+      children: [{ type: "paragraph", position, children: [child] }],
+    });
+    for (const bad of [
+      { type: "inlineMath", position },
+      { type: "inlineMath", position, value: "x", meta: "m" },
+      { type: "math", position, value: "x" },
+    ]) {
+      expect(() => toMdastRoot(paragraph(bad) as never)).toThrow(MdastAdapterError);
+    }
+    expect(() =>
+      toMdastRoot({ type: "root", children: [{ type: "math", position, value: 1 }] } as never),
+    ).toThrow(MdastAdapterError);
   });
 
   it("renders the site build's math markup only when the option is on", async () => {

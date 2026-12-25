@@ -1019,16 +1019,25 @@ function render(
             rendering = false;
             // Keys are unique, so `old` now holds only the removed rows, in their original order.
             const replacing = Array.from(old.values(), (entry) => entry.owned.scope);
-            for (const entry of created)
-              if (entry.owned.forms.length)
-                prepareForms(
-                  entry.owned.forms,
-                  selfMap(entry.owned.fragment),
-                  "mount",
-                  context.container,
-                  replacing,
-                  end.parentNode,
-                );
+            // One check for all created rows, so rows that conflict only with each other are
+            // rejected before any removed row leaves the DOM (#5328).
+            const plans: FormPlan[] = [];
+            const createdMap = new Map<Node, Node>();
+            for (const entry of created) {
+              if (!entry.owned.forms.length) continue;
+              plans.push(...entry.owned.forms);
+              for (const [node, target] of selfMap(entry.owned.fragment))
+                createdMap.set(node, target);
+            }
+            if (plans.length)
+              prepareForms(
+                plans,
+                createdMap,
+                "mount",
+                context.container,
+                replacing,
+                end.parentNode,
+              );
             for (const entry of old.values()) {
               entry.owned.scope.dispose();
               removeRange(entry.start, entry.end);

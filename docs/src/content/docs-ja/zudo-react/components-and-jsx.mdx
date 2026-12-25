@@ -115,8 +115,12 @@ CSS 文字列は、検証対象のオブジェクト形式で表しにくい CSS
 関数リスナーでは on: の後に大文字小文字を区別するネイティブイベント名を指定します。末尾に :capture を付けることもできます。
 
 ~~~tsx
-<button on:click={save} on:keydown:capture={handleKey}>Save</button>
+<button on:click={save} {...{ "on:keydown:capture": handleKey }}>
+  Save
+</button>
 ~~~
+
+JSX の属性名に書けるコロンは 1 つだけなので、`on:keydown:capture={handleKey}` とは書けません（構文エラーになります）。capture のリスナーは、上の例のようにスプレッドしたオブジェクトか props のオブジェクトで渡します。型は `on:keydown` と同じように検査されます。
 
 既知の `on:<name>` prop では、ハンドラーのイベント型は名前に応じたネイティブ型になります。たとえば `on:submit` は `SubmitEvent`、`on:keydown` は `KeyboardEvent` です。`currentTarget` はその prop を持つ要素の型になりますが、`target` の型は絞り込まれません。未知のイベント名やカスタムイベント名には、単一のイベントを受け取る任意のハンドラーを指定できます。`currentTarget` が設定されるのはイベント処理中だけです。`await` の後でも要素が必要なら、その前に保存してください。合成イベントやイベント委譲はありません。ランタイムは所有スコープとともにリスナーを削除します。リスナーが返した Promise が reject された場合、後でスコープが破棄されても報告されます。
 

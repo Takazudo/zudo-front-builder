@@ -754,7 +754,15 @@ pub fn build_production_islands_asset(
 
     let relative_path = PathBuf::from(DIST_ASSETS_DIR).join(STABLE_ISLANDS_FILENAME);
 
-    let chunks = retain_reachable_chunks(&bytes, &output.workers, output.chunks)
+    let (live_chunks, dead_chunks) = split_reachable_chunks(&bytes, &output.workers, output.chunks);
+    let resources = retain_reachable_resources(
+        &bytes,
+        &output.workers,
+        &live_chunks,
+        &dead_chunks,
+        output.resources,
+    );
+    let chunks = live_chunks
         .into_iter()
         .map(|c| IslandsChunk {
             filename: c.filename,
@@ -771,8 +779,7 @@ pub fn build_production_islands_asset(
         })
         .collect();
 
-    let resources = output
-        .resources
+    let resources = resources
         .into_iter()
         .map(|resource| IslandsResource {
             filename: resource.filename,
@@ -790,7 +797,17 @@ pub fn build_production_islands_asset(
     }))
 }
 
-/// Keep only the chunks that the emitted code can still load (#5193).
+/// The chunks [`split_reachable_chunks`] keeps.
+#[cfg(test)]
+fn retain_reachable_chunks(
+    entry: &[u8],
+    workers: &[BundleChunk],
+    chunks: Vec<BundleChunk>,
+) -> Vec<BundleChunk> {
+    split_reachable_chunks(entry, workers, chunks).0
+}
+
+/// Split the chunks into those the emitted code can still load and the rest (#5193).
 ///
 /// Rolldown fixes the chunk set before the minifier drops dead branches, so a
 /// dynamic `import()` whose only call site was eliminated (for example
@@ -805,11 +822,11 @@ pub fn build_production_islands_asset(
 /// name found there is looked up, so the cost is linear in the shipped bytes
 /// rather than bytes times chunks. A chunk whose name does not have that shape
 /// cannot be found this way and is always kept.
-fn retain_reachable_chunks(
+fn split_reachable_chunks(
     entry: &[u8],
     workers: &[BundleChunk],
     chunks: Vec<BundleChunk>,
-) -> Vec<BundleChunk> {
+) -> (Vec<BundleChunk>, Vec<BundleChunk>) {
     let mut live = vec![false; chunks.len()];
     let mut by_name: HashMap<&[u8], usize> = HashMap::new();
     let mut queue: Vec<&[u8]> = std::iter::once(entry)
@@ -834,10 +851,46 @@ fn retain_reachable_chunks(
             }
         }
     }
-    chunks
+    chunks.into_iter().zip(live).fold(
+        (Vec::new(), Vec::new()),
+        |(mut kept, mut dropped), (chunk, live)| {
+            if live {
+                kept.push(chunk);
+            } else {
+                dropped.push(chunk);
+            }
+            (kept, dropped)
+        },
+    )
+}
+
+/// Drop the resources (for example `.wasm` payloads) that only dropped chunks
+/// referenced (#5297). A resource is dropped only when its name appears in a
+/// dropped chunk and nowhere in the entry, a worker or a live chunk; any other
+/// resource is kept, so a textual match can only keep one too many.
+fn retain_reachable_resources(
+    entry: &[u8],
+    workers: &[BundleChunk],
+    live_chunks: &[BundleChunk],
+    dead_chunks: &[BundleChunk],
+    resources: Vec<BundleResource>,
+) -> Vec<BundleResource> {
+    if dead_chunks.is_empty() {
+        return resources;
+    }
+    let mentions = |code: &[u8], name: &[u8]| {
+        !name.is_empty() && code.windows(name.len()).any(|window| window == name)
+    };
+    resources
         .into_iter()
-        .zip(live)
-        .filter_map(|(chunk, live)| live.then_some(chunk))
+        .filter(|resource| {
+            let name = resource.filename.as_bytes();
+            let live = std::iter::once(entry)
+                .chain(workers.iter().map(|worker| worker.bytes.as_slice()))
+                .chain(live_chunks.iter().map(|chunk| chunk.bytes.as_slice()))
+                .any(|code| mentions(code, name));
+            live || !dead_chunks.iter().any(|chunk| mentions(&chunk.bytes, name))
+        })
         .collect()
 }
 
@@ -1212,6 +1265,55 @@ mod tests {
             chunks.clone(),
         );
         assert_eq!(kept, chunks, "every live chunk keeps its bytes and order");
+    }
+
+    fn resource(filename: &str) -> BundleResource {
+        BundleResource {
+            filename: filename.into(),
+            bytes: vec![0, 97, 115, 109],
+        }
+    }
+
+    #[test]
+    fn retain_reachable_resources_drops_only_what_dead_chunks_alone_name() {
+        let live = [chunk(
+            "islands-chunk-LIVE11.js",
+            "u('./islands-resource-shared-A.wasm')",
+        )];
+        let dead = [chunk(
+            "islands-chunk-DEAD11.js",
+            "u('./islands-resource-dead-B.wasm');u('./islands-resource-shared-A.wasm')",
+        )];
+        let resources = vec![
+            resource("islands-resource-dead-B.wasm"),
+            resource("islands-resource-shared-A.wasm"),
+            resource("islands-resource-entry-C.wasm"),
+            resource("islands-resource-unnamed-D.wasm"),
+        ];
+        let kept = retain_reachable_resources(
+            b"u('./islands-resource-entry-C.wasm')",
+            &[],
+            &live,
+            &dead,
+            resources,
+        );
+        let kept: Vec<&str> = kept.iter().map(|r| r.filename.as_str()).collect();
+        // D is named nowhere; it is kept because nothing proves it dead.
+        assert_eq!(
+            kept,
+            vec![
+                "islands-resource-shared-A.wasm",
+                "islands-resource-entry-C.wasm",
+                "islands-resource-unnamed-D.wasm"
+            ]
+        );
+    }
+
+    #[test]
+    fn retain_reachable_resources_keeps_everything_without_dead_chunks() {
+        let resources = vec![resource("islands-resource-x-A.wasm")];
+        let kept = retain_reachable_resources(b"", &[], &[], &[], resources.clone());
+        assert_eq!(kept, resources);
     }
 
     #[test]

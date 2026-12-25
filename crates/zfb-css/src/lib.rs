@@ -72,6 +72,7 @@ pub mod modules;
 pub mod pipeline;
 pub mod scanner;
 pub mod stub_engine;
+pub mod unclosed_block;
 pub mod url_attribution;
 pub mod url_scanner;
 pub mod wind_engine;

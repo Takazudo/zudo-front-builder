@@ -7,7 +7,9 @@
 //! module resolution is not available there. A `None` entry is treated
 //! as "no plugin module" and is silently skipped here.
 
+#[cfg(feature = "direct-v8")]
 use std::collections::BTreeMap;
+#[cfg(feature = "direct-v8")]
 use std::path::Path;
 use std::sync::Arc;
 
@@ -15,9 +17,9 @@ use anyhow::{Context, Result};
 use async_trait::async_trait;
 
 use crate::config::Config;
-use zfb_build::{
-    DevRegisterContext, DevRequest, DevResponse, PluginHost, PluginSpec, SetupCommand,
-};
+#[cfg(feature = "direct-v8")]
+use zfb_build::SetupCommand;
+use zfb_build::{DevRegisterContext, DevRequest, DevResponse, PluginHost, PluginSpec};
 use zfb_server::{
     DevMiddlewareDispatcher, DevMiddlewareSet, PluginDispatchError, PluginDispatchOutcome,
     PluginRegistration, PluginRequest, PluginResponse, PluginResponseEncoding, ServerMode,

@@ -29,6 +29,8 @@ pub mod new;
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) mod outdir_guard;
 pub(crate) mod package_manager;
+// Package-owned routes are materialised only by `zfb build` with V8.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub mod package_routes;
 pub mod plugins;
 pub mod preview;

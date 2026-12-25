@@ -99,7 +99,7 @@ Release-stamped package version string. Published artifacts stamp this with the 
 function toMdastRoot(ast: MdastRoot | null): Root // ecosystem "mdast" Root (@types/mdast)
 ```
 
-Validates a raw `parseToAst().ast` tree and returns a detached, `@types/mdast`-compatible `Root`, typed against the same `mdast`/`mdast-util-directive`/`mdast-util-mdx` content-model registries the ecosystem uses. This strict adapter is intentionally separate from the forward-compatible raw tier `parseToAst` returns: an unsupported or malformed node **throws** `MdastAdapterError` instead of being silently dropped or coerced. Synchronous — it does not touch the wasm boundary at all.
+Validates a raw `parseToAst().ast` tree and returns a detached, `@types/mdast`-compatible `Root`, typed against the same `mdast`/`mdast-util-directive`/`mdast-util-math`/`mdast-util-mdx` content-model registries the ecosystem uses. `inlineMath` and `math` nodes from `pipeline.math` come out as remark-math builds them, with the `data` that `mdast-util-to-hast` renders as `<code class="language-math math-inline">` and `<pre><code class="language-math math-display">`; 10.1.0 had no math nodes. This strict adapter is intentionally separate from the forward-compatible raw tier `parseToAst` returns: an unsupported or malformed node **throws** `MdastAdapterError` instead of being silently dropped or coerced. Synchronous — it does not touch the wasm boundary at all.
 
 ## Error classes
 
@@ -184,7 +184,7 @@ The distinct, closed options document consumed by `parseToAst`. Visitor/serializ
 | `dialect?` | `"markdown" \| "mdx"` | Overrides either valid extension but does not waive the extension gate. |
 | `directives?` | `boolean` | Parse generic remark-directive syntax. Default `false`. |
 | `frontmatter?` | `"extract" \| "node" \| "none"` | YAML handling policy. Default `"extract"`. `"extract"` parses the stripped body and returns YAML as JSON (no YAML node). `"node"` parses the full logical source and returns JSON plus a canonical YAML node. `"none"` parses every logical-source byte as Markdown/MDX and always returns `null`. Malformed/unterminated YAML fails `"extract"`/`"node"` with one `frontmatter` diagnostic; `"none"` never produces one. |
-| `pipeline?` | `ParsePipelineOptions` | `{ gfm?: GfmOptions; math?: boolean }` — the **only** pipeline knobs `parseToAst` accepts; `theme`, `cjkFriendly`, `hardBreaks`, `codeHighlight`, and `features` are not part of this closed document. `math: true` returns remark-math-shaped `inlineMath` and `math` nodes, with the site build's [dollar rule](../markdown-features/math.mdx); `toMdastRoot` does not accept those nodes yet. Default `false`. 10.1.0 has no `math` option. |
+| `pipeline?` | `ParsePipelineOptions` | `{ gfm?: GfmOptions; math?: boolean }` — the **only** pipeline knobs `parseToAst` accepts; `theme`, `cjkFriendly`, `hardBreaks`, `codeHighlight`, and `features` are not part of this closed document. `math: true` returns remark-math-shaped `inlineMath` and `math` nodes, with the site build's [dollar rule](../markdown-features/math.mdx); `toMdastRoot` turns them into the nodes remark-math builds, `data` included. Default `false`. 10.1.0 has no `math` option. |
 
 ### `ParseToAstResult`
 

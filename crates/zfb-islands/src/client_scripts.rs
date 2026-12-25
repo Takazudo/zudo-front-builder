@@ -31,7 +31,7 @@
 //! `ProductionAssetPipeline`, and served from
 //! `/assets/client/<name>-<hash>.js`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -141,22 +141,72 @@ pub fn discover_client_scripts(
 ) -> Result<(Vec<ClientScriptEntry>, Vec<ClientScriptCollision>)> {
     // Collect all candidate paths sorted deterministically.
     let mut candidates: Vec<PathBuf> = Vec::new();
+    // #5319: links whose target stays inside the project are followed like
+    // the page and content walks do (R11); others are skipped with ZB038.
+    // A file reached both directly and through a link, or through two
+    // links, is one entry, not a name collision.
+    let mut linked: Vec<(PathBuf, PathBuf)> = Vec::new();
+    let mut real_files: BTreeSet<PathBuf> = BTreeSet::new();
     for root_name in CLIENT_SCRIPT_DISCOVERY_ROOTS {
         let root_dir = project_root.join(root_name);
         if !root_dir.is_dir() {
             continue;
         }
+        let Ok(real_root) = std::fs::canonicalize(&root_dir) else {
+            continue;
+        };
+        let link_roots = [real_root.as_path(), project_root];
         for entry in walkdir::WalkDir::new(&root_dir)
+            .follow_links(true)
             .into_iter()
-            .filter_map(|r| r.ok())
+            .filter_entry(|entry| {
+                if !entry.path_is_symlink() || entry.depth() == 0 {
+                    return true;
+                }
+                let verdict = zfb_types::links::link_verdict(entry.path(), &link_roots);
+                zfb_types::links::warn_skipped_link(entry.path(), &verdict);
+                verdict == zfb_types::links::LinkVerdict::Follow
+            })
         {
+            let entry = match entry {
+                Ok(entry) => entry,
+                Err(error) => {
+                    if error.loop_ancestor().is_some() {
+                        if let Some(path) = error.path() {
+                            zfb_types::links::warn_skipped_link(
+                                path,
+                                &zfb_types::links::LinkVerdict::Loop,
+                            );
+                        }
+                    }
+                    continue;
+                }
+            };
             if !entry.file_type().is_file() {
                 continue;
             }
             let path = entry.into_path();
-            if is_client_script_file(&path) {
-                candidates.push(path);
+            if !is_client_script_file(&path) {
+                continue;
             }
+            let Ok(real) = std::fs::canonicalize(&path) else {
+                continue;
+            };
+            let direct = path
+                .strip_prefix(&root_dir)
+                .is_ok_and(|relative| real_root.join(relative) == real);
+            if direct {
+                real_files.insert(real);
+                candidates.push(path);
+            } else {
+                linked.push((path, real));
+            }
+        }
+    }
+    linked.sort();
+    for (path, real) in linked {
+        if real_files.insert(real) {
+            candidates.push(path);
         }
     }
     // Sort for deterministic ordering: earlier-sorted source paths win
@@ -283,6 +333,55 @@ mod tests {
     // -----------------------------------------------------------------------
     // discover_client_scripts (filesystem-based)
     // -----------------------------------------------------------------------
+
+    /// #5319: discovery skipped every symbolic link, so a client script
+    /// reached only through `src/linked -> ../shared` was never bundled.
+    /// Links inside the project are followed like the page walk; a file
+    /// reached twice is one entry, not a name collision; links that leave
+    /// the project or loop are skipped.
+    #[cfg(unix)]
+    #[test]
+    fn discover_follows_links_inside_the_project() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let root = base.join("proj");
+        for rel in ["shared/widget.client.ts", "src/direct.client.ts"] {
+            let path = root.join(rel);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, "export {}").unwrap();
+        }
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        std::fs::write(base.join("outside/far.client.ts"), "export {}").unwrap();
+        std::fs::create_dir_all(root.join("pages")).unwrap();
+        symlink(root.join("shared"), root.join("src/linked")).unwrap();
+        symlink(
+            root.join("shared/widget.client.ts"),
+            root.join("pages/widget.client.ts"),
+        )
+        .unwrap();
+        symlink(
+            root.join("src/direct.client.ts"),
+            root.join("pages/direct.client.ts"),
+        )
+        .unwrap();
+        symlink(base.join("outside"), root.join("src/outside")).unwrap();
+        symlink(root.join("src"), root.join("src/loop")).unwrap();
+
+        let (entries, collisions) = discover_client_scripts(&root).unwrap();
+        assert!(collisions.is_empty(), "{collisions:?}");
+        let found: Vec<_> = entries
+            .iter()
+            .map(|entry| (entry.entry_name.as_str(), entry.source_path.clone()))
+            .collect();
+        assert_eq!(
+            found,
+            vec![
+                ("direct", root.join("src/direct.client.ts")),
+                ("widget", root.join("pages/widget.client.ts")),
+            ]
+        );
+    }
 
     #[test]
     fn discover_finds_client_scripts_in_conventional_roots() {

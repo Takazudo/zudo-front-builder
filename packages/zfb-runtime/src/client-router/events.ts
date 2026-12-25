@@ -181,9 +181,19 @@ export async function doPreparation(
   return event;
 }
 
+// True while the current history entry belongs to a traversal whose page is
+// still loading: the live DOM shows the page the reader left, so its scroll
+// position must not overwrite the destination's saved one (#5286).
+let scrollSaveSuspended = false;
+
+export const setScrollSaveSuspended = (suspended: boolean) => {
+  scrollSaveSuspended = suspended;
+};
+
 // only update history entries that are managed by us
 // leave other entries alone and do not accidentally add state.
 export const updateScrollPosition = (positions: { scrollX: number; scrollY: number }) => {
+  if (scrollSaveSuspended) return;
   if (history.state) {
     history.scrollRestoration = "manual";
     safeReplaceState({ ...history.state, ...positions }, "");

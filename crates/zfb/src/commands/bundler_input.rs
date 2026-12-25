@@ -159,6 +159,7 @@ pub(crate) enum CssModuleFailMode {
     /// Return the error immediately (`?`). Used by `zfb build`.
     HardFail,
     /// Log a warning and return an empty map. Used by `zfb dev`.
+    #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
     WarnAndEmpty,
 }
 
@@ -712,6 +713,7 @@ struct CachedView {
 static ACTIVE_DEV_VIEWS: Mutex<Weak<DevNodeModulesViews>> = Mutex::new(Weak::new());
 
 impl DevNodeModulesViews {
+    #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
     pub(crate) fn activate() -> Arc<Self> {
         let views = Arc::new(Self {
             cached: Mutex::new(None),

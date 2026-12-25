@@ -463,7 +463,9 @@ fn mdx_to_jsx_module_inner(
         }
         p.set_plain_markdown_source(false);
     }
-    if plain_markdown {
+    // With a pipeline, JSX bodies join raw HTML runs while they are
+    // rendered (`jsx_render_children`), after the headings are collected.
+    if plain_markdown && !take_hast_detour {
         merge_raw_html_runs_in_jsx_bodies(&mut root);
     }
 
@@ -2080,11 +2082,8 @@ fn contains_jsx_raw(node: &HastNode) -> bool {
     }
 }
 
-/// The JSX body of a component (a directive's body, for one) is rendered
-/// straight from the mdast, never as hast, so raw HTML runs there are joined
-/// on the mdast, with the Markdown between written as HTML before the hast
-/// visitors would have run: code in such a run is not highlighted, and its
-/// headings get no ids.
+/// Without a pipeline (no hast visitors at all), raw HTML runs in a JSX
+/// body are joined on the mdast, with the Markdown between written as HTML.
 fn merge_raw_html_runs_in_jsx_bodies(node: &mut MdastNode) {
     if matches!(
         node,
@@ -2697,11 +2696,141 @@ fn jsx_element_text(
         // matches `JsxEmitter::emit_jsx`'s output.
         return format!("<{open_name}{attrs_str} />");
     }
-    let inner: String = children
-        .iter()
-        .map(|c| jsx_render_child(c, ctx, fc))
-        .collect();
+    let inner: String = jsx_render_children(children, ctx, fc);
     format!("<{open_name}{attrs_str}>{inner}</{close_name}>")
+}
+
+/// Render a sibling list inside a JSX body. In a plain `.md` page the
+/// shortest run from a raw HTML fragment that leaves an element open to the
+/// one that closes it (`<details>` … `</details>` around Markdown blocks)
+/// becomes one raw fragment, as on the top-level hast.
+///
+/// #5339: the run used to be joined on the mdast before the headings were
+/// collected and the code chain ran, so code inside it was not highlighted
+/// and its headings had no id and were missing from `headings`. Now the
+/// Markdown between is rendered through the nested code chain and takes its
+/// heading slugs from the same cursor as every other JSX-nested heading.
+fn jsx_render_children(
+    children: &[MdastNode],
+    ctx: &NestedRenderCtx,
+    fc: &FootnoteRenderCtx<'_>,
+) -> String {
+    let mut out = String::new();
+    let mut i = 0;
+    while i < children.len() {
+        let run_end = if ctx.plain_markdown {
+            raw_html_run_end(
+                children,
+                i,
+                |node| match node {
+                    MdastNode::Html(h) => Some(h.value.as_str()),
+                    _ => None,
+                },
+                contains_mdx_node,
+            )
+        } else {
+            None
+        };
+        match run_end {
+            Some(end) => {
+                out.push_str(&raw_html_jsx(&raw_html_run_html(&children[i..=end], ctx)));
+                i = end + 1;
+            }
+            None => {
+                out.push_str(&jsx_render_child(&children[i], ctx, fc));
+                i += 1;
+            }
+        }
+    }
+    out
+}
+
+/// One raw HTML run inside a JSX body as HTML: the fragments as written,
+/// the Markdown between converted to hast, highlighted by the nested code
+/// chain, with each heading's id and hash link taken from the nested-slug
+/// cursor in document order. Footnote references and the link settings of
+/// the hast visitors do not reach the Markdown inside such a run.
+fn raw_html_run_html(run: &[MdastNode], ctx: &NestedRenderCtx) -> String {
+    let mut texts = Vec::new();
+    collect_nested_heading_texts(run, &mut texts);
+    let mut texts = texts.into_iter();
+    let mut root = HastNode::Root {
+        children: run
+            .iter()
+            .map(|node| match node {
+                MdastNode::Html(h) => HastNode::Raw(h.value.clone()),
+                other => crate::pipeline::mdast_to_hast(other),
+            })
+            .collect(),
+    };
+    stamp_nested_heading_ids(&mut root, ctx, &mut texts);
+    if let Some(chain) = ctx.code_chain.as_ref() {
+        for visitor in chain.borrow_mut().iter_mut() {
+            visitor.visit(&mut root);
+        }
+    }
+    match &root {
+        HastNode::Root { children } => children.iter().map(crate::serializer::serialize).collect(),
+        other => crate::serializer::serialize(other),
+    }
+}
+
+/// The text of each heading in `nodes`, in the order and descent set of
+/// `walk_collect_headings`, which assigned their nested slugs.
+fn collect_nested_heading_texts(nodes: &[MdastNode], out: &mut Vec<String>) {
+    for node in nodes {
+        match node {
+            MdastNode::Heading(h) => out.push(mdast_inline_text(&h.children)),
+            MdastNode::Root(r) => collect_nested_heading_texts(&r.children, out),
+            MdastNode::Blockquote(b) => collect_nested_heading_texts(&b.children, out),
+            MdastNode::List(l) => collect_nested_heading_texts(&l.children, out),
+            MdastNode::ListItem(li) => collect_nested_heading_texts(&li.children, out),
+            _ => {}
+        }
+    }
+}
+
+fn stamp_nested_heading_ids(
+    node: &mut HastNode,
+    ctx: &NestedRenderCtx,
+    texts: &mut impl Iterator<Item = String>,
+) {
+    let (tag, attrs, children) = match node {
+        HastNode::Root { children } => {
+            for child in children {
+                stamp_nested_heading_ids(child, ctx, texts);
+            }
+            return;
+        }
+        HastNode::Element {
+            tag,
+            attrs,
+            children,
+            ..
+        } => (tag, attrs, children),
+        _ => return,
+    };
+    if matches!(tag.as_str(), "h1" | "h2" | "h3" | "h4" | "h5" | "h6") {
+        let slug = ctx.next_heading_slug().unwrap_or("");
+        let text = texts.next().unwrap_or_default();
+        if !slug.is_empty() {
+            attrs.push(("id".to_string(), slug.to_string()));
+            children.push(HastNode::Element {
+                tag: "a".to_string(),
+                attrs: vec![
+                    ("href".to_string(), format!("#{slug}")),
+                    ("class".to_string(), "hash-link".to_string()),
+                    ("aria-label".to_string(), format!("Direct link to {text}")),
+                ],
+                children: Vec::new(),
+                void: false,
+            });
+        }
+        return;
+    }
+    for child in children {
+        stamp_nested_heading_ids(child, ctx, texts);
+    }
 }
 
 /// Recursively render an mdast child as JSX-shaped source.
@@ -2749,11 +2878,7 @@ fn jsx_render_child(node: &MdastNode, ctx: &NestedRenderCtx, fc: &FootnoteRender
             let text = mdast_inline_text(&h.children);
             let (id_attr, anchor) = nested_heading_id_and_anchor(slug, &text);
             let tag = format!("h{depth}");
-            let inner: String = h
-                .children
-                .iter()
-                .map(|c| jsx_render_child(c, ctx, fc))
-                .collect();
+            let inner: String = jsx_render_children(&h.children, ctx, fc);
             format!("<_components.{tag}{id_attr}>{inner}{anchor}</_components.{tag}>")
         }
         MdastNode::Emphasis(e) => jsx_wrap_children("em", "", &e.children, ctx, fc),
@@ -2791,10 +2916,7 @@ fn jsx_render_child(node: &MdastNode, ctx: &NestedRenderCtx, fc: &FootnoteRender
             }
             format!(
                 "<_components.a{attrs}>{}</_components.a>",
-                l.children
-                    .iter()
-                    .map(|c| jsx_render_child(c, ctx, fc))
-                    .collect::<String>(),
+                jsx_render_children(&l.children, ctx, fc),
             )
         }
         MdastNode::Image(i) => {
@@ -2820,15 +2942,12 @@ fn jsx_render_child(node: &MdastNode, ctx: &NestedRenderCtx, fc: &FootnoteRender
             }
             format!(
                 "<_components.{tag}{attrs}>{}</_components.{tag}>",
-                l.children
-                    .iter()
-                    .map(|c| jsx_render_child(c, ctx, fc))
-                    .collect::<String>(),
+                jsx_render_children(&l.children, ctx, fc),
             )
         }
         MdastNode::ListItem(li) => {
             let render = |nodes: &[MdastNode]| -> String {
-                nodes.iter().map(|c| jsx_render_child(c, ctx, fc)).collect()
+                jsx_render_children(nodes, ctx, fc)
             };
             let inner = match li.checked {
                 Some(checked) => task_list_item_jsx(&li.children, checked, render),
@@ -2847,11 +2966,7 @@ fn jsx_render_child(node: &MdastNode, ctx: &NestedRenderCtx, fc: &FootnoteRender
             "<_components.code class=\"language-math math-inline\">{}</_components.code>",
             jsx_text_escape(&m.value),
         ),
-        MdastNode::Root(r) => r
-            .children
-            .iter()
-            .map(|c| jsx_render_child(c, ctx, fc))
-            .collect(),
+        MdastNode::Root(r) => jsx_render_children(&r.children, ctx, fc),
         // GFM pipe-table inside MDX JSX body — routes table tags through
         // `_components.<tag>`, matching the non-pipeline `emit_table_jsx`.
         MdastNode::Table(t) => jsx_render_table(t, ctx, fc),
@@ -2955,11 +3070,7 @@ fn jsx_render_table(
                 continue;
             };
             let style = style_attr(col);
-            let inner: String = tc
-                .children
-                .iter()
-                .map(|c| jsx_render_child(c, ctx, fc))
-                .collect();
+            let inner: String = jsx_render_children(&tc.children, ctx, fc);
             out.push_str(&format!(
                 "<_components.{cell_tag}{style}>{inner}</_components.{cell_tag}>"
             ));
@@ -3052,10 +3163,7 @@ fn jsx_wrap_children(
 ) -> String {
     format!(
         "<_components.{tag}{attrs}>{}</_components.{tag}>",
-        children
-            .iter()
-            .map(|c| jsx_render_child(c, ctx, fc))
-            .collect::<String>(),
+        jsx_render_children(children, ctx, fc),
     )
 }
 

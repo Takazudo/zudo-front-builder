@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="zfb-view-transitions-enabled" content="" />
+    <meta name="zfb-view-transitions-fallback" content="swap" />
+    <title>Scroll save B</title>
+    <link rel="icon" href="data:," />
+    <script type="importmap">
+      {
+        "imports": {
+          "@takazudo/zfb/runtime": "/island-stubs.js"
+        }
+      }
+    </script>
+  </head>
+  <body style="margin: 0">
+    <nav>
+      <a href="/scroll-save-a.html" id="to-a">A</a>
+      <a href="/scroll-save-b.html" id="to-b">B</a>
+      <a href="/scroll-save-c.html" id="to-c">C</a>
+    </nav>
+    <h1 id="page-b">Scroll save B</h1>
+    <div style="height: 4000px"></div>
+    <script type="module">
+      import { init } from "/dist/client-router/router.js";
+      init();
+    </script>
+  </body>
+</html>
