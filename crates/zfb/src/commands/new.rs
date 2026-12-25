@@ -43,6 +43,7 @@ use serde_json::{Map, Value};
 use std::fs;
 use tokio::process::Command;
 
+use super::package_manager::{shell_quote, PackageManager};
 use crate::cli::NewArgs;
 use crate::output;
 
@@ -189,8 +190,7 @@ pub async fn run(args: &NewArgs) -> anyhow::Result<()> {
         }
     }
 
-    let launcher =
-        PackageManager::from_user_agent(std::env::var("npm_config_user_agent").ok().as_deref());
+    let launcher = PackageManager::launcher();
     if launcher == Some(PackageManager::YarnBerry) && !skip_npm {
         if let Err(e) = write_yarn_berry_files(dest) {
             cleanup(dest);
@@ -256,73 +256,6 @@ pub async fn run(args: &NewArgs) -> anyhow::Result<()> {
     Ok(())
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum PackageManager {
-    Npm,
-    Pnpm,
-    YarnClassic,
-    YarnBerry,
-    Bun,
-}
-
-impl PackageManager {
-    /// npm, pnpm, yarn and bun all export `npm_config_user_agent` (for example
-    /// `pnpm/10.0.0 npm/? node/v24.0.0 linux x64`) to the processes they start,
-    /// which is how `npm create zfb` and friends reach this binary.
-    fn from_user_agent(agent: Option<&str>) -> Option<Self> {
-        let first = agent?.split_whitespace().next()?;
-        let (name, version) = first.split_once('/').unwrap_or((first, ""));
-        match name {
-            "npm" => Some(Self::Npm),
-            "pnpm" => Some(Self::Pnpm),
-            "bun" => Some(Self::Bun),
-            "yarn" if version.starts_with("0.") || version.starts_with("1.") => {
-                Some(Self::YarnClassic)
-            }
-            "yarn" => Some(Self::YarnBerry),
-            _ => None,
-        }
-    }
-
-    fn program(self) -> &'static str {
-        match self {
-            Self::Npm => "npm",
-            Self::Pnpm => "pnpm",
-            Self::YarnClassic | Self::YarnBerry => "yarn",
-            Self::Bun => "bun",
-        }
-    }
-
-    fn install(self) -> &'static str {
-        match self {
-            Self::Npm => "npm install",
-            Self::Pnpm => "pnpm install",
-            Self::YarnClassic | Self::YarnBerry => "yarn install",
-            Self::Bun => "bun install",
-        }
-    }
-
-    fn run_dev(self) -> &'static str {
-        match self {
-            Self::Npm => "npm run dev",
-            Self::Pnpm => "pnpm dev",
-            Self::YarnClassic | Self::YarnBerry => "yarn dev",
-            Self::Bun => "bun run dev",
-        }
-    }
-
-    /// Runs the published CLI without a `package.json` (node-free template).
-    /// Yarn 1 has no `dlx`, and every Node install ships `npx`.
-    fn exec_zfb_dev(self) -> &'static str {
-        match self {
-            Self::Npm | Self::YarnClassic => "npx @takazudo/zfb dev",
-            Self::Pnpm => "pnpm dlx @takazudo/zfb dev",
-            Self::YarnBerry => "yarn dlx @takazudo/zfb dev",
-            Self::Bun => "bunx @takazudo/zfb dev",
-        }
-    }
-}
-
 /// The commands printed after `Next:`. `launcher` is the package manager
 /// that started zfb (`npm create zfb`, `pnpm create zfb`, ...), if any, and
 /// `installer` the one chosen to install dependencies.
@@ -347,7 +280,7 @@ fn next_steps(
         if !installed {
             steps.push(pm.install().to_string());
         }
-        steps.push(pm.run_dev().to_string());
+        steps.push(pm.run_dev());
     }
     steps.join(" && ")
 }
@@ -366,19 +299,6 @@ fn write_yarn_berry_files(dest: &Path) -> anyhow::Result<()> {
         }
     }
     Ok(())
-}
-
-fn shell_quote(word: &str, windows: bool) -> String {
-    let plain = word.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@' | '+' | ',' | '=' | ':')
-    });
-    if plain && !word.is_empty() {
-        word.to_string()
-    } else if windows {
-        format!("\"{word}\"")
-    } else {
-        format!("'{}'", word.replace('\'', "'\\''"))
-    }
 }
 
 /// Reject project names that would escape the current working directory or

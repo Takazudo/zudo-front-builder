@@ -105,6 +105,9 @@ export function parseTimingTable(stderr) {
     if (section === "phases") {
       const match = /^(\S+)\s+([\d.]+)s\s/.exec(line.trim());
       if (!match) break;
+      // Two rows with one name would be merged into one median; the build
+      // names every phase uniquely, so a repeat means the table changed.
+      if (match[1] in phases) throw new Error(`duplicate timing phase "${match[1]}"`);
       phases[match[1]] = Number(match[2]) * 1000;
     } else {
       const seconds = /^([\d.]+)s$/.exec(cells.at(-1) ?? "");

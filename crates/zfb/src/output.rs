@@ -133,6 +133,22 @@ pub fn success(msg: impl AsRef<str>) {
 /// Print a warning message to `stderr`, prefixed with a yellow `⚠`.
 pub fn warn(msg: impl AsRef<str>) {
     eprintln!("{}", fmt_warn(msg.as_ref()));
+    PRINTED_WARNINGS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+}
+
+static PRINTED_WARNINGS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+/// Start counting the warnings a command prints, from zero. Covers
+/// [`warn`] and coded diagnostics printed through the build sink.
+pub fn reset_warning_count() {
+    PRINTED_WARNINGS.store(0, std::sync::atomic::Ordering::Relaxed);
+    zfb_types::build_diagnostic_sink::reset_printed_warnings();
+}
+
+/// Warnings printed since the last [`reset_warning_count`].
+pub fn warning_count() -> usize {
+    PRINTED_WARNINGS.load(std::sync::atomic::Ordering::Relaxed)
+        + zfb_types::build_diagnostic_sink::printed_warnings()
 }
 
 /// Print an error message to `stderr`, prefixed with a red `✗`.

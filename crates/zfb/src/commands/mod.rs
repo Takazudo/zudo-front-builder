@@ -5,6 +5,7 @@
 
 pub mod build;
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+pub(crate) mod build_summary;
 pub(crate) mod build_timing;
 pub mod bundler_input;
 pub mod check;
@@ -26,6 +27,7 @@ pub(crate) mod mermaid_preserve;
 pub mod new;
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) mod outdir_guard;
+pub(crate) mod package_manager;
 pub mod package_routes;
 pub mod plugins;
 pub mod preview;

@@ -178,7 +178,7 @@ fn build_timing_opt_in_reports_snapshot_and_bundler_phase_starts() {
     };
     let snapshot_start = event("[zfb-build-timing] phase=content-snapshot event=start");
     let snapshot_done = event("[zfb-build-timing] phase=content-snapshot elapsed_ms=");
-    let bundle_start = event("[zfb-build-timing] phase=main-esbuild-bundle event=start");
+    let bundle_start = event("[zfb-build-timing] phase=render-bundle event=start");
     let materialise_start = event("[zfb-timing] phase=materialise event=start");
     let esbuild_start = event("[zfb-timing] phase=esbuild event=start");
     let post_esbuild_start = event("[zfb-timing] phase=post-esbuild event=start");

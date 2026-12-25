@@ -2,11 +2,23 @@
 //! thread-local handle; async plugin readers retain an explicit sink clone.
 use std::collections::BTreeSet;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicUsize, Ordering},
     Arc, Mutex,
 };
 
-use crate::build_diagnostics::BuildDiagnostic;
+use crate::build_diagnostics::{BuildDiagnostic, DiagnosticSeverity};
+
+/// Warning diagnostics printed by [`emit`] since the last
+/// [`reset_printed_warnings`]; `zfb build` reports the count in its summary.
+static PRINTED_WARNINGS: AtomicUsize = AtomicUsize::new(0);
+
+pub fn reset_printed_warnings() {
+    PRINTED_WARNINGS.store(0, Ordering::Relaxed);
+}
+
+pub fn printed_warnings() -> usize {
+    PRINTED_WARNINGS.load(Ordering::Relaxed)
+}
 
 #[derive(Clone, Default)]
 pub struct BuildDiagnosticSink(Arc<BuildDiagnosticSinkInner>);
@@ -94,6 +106,9 @@ pub fn with_sink<T>(sink: &BuildDiagnosticSink, f: impl FnOnce() -> T) -> T {
 
 pub fn emit(diagnostic: BuildDiagnostic) {
     eprintln!("{}", diagnostic.render());
+    if diagnostic.severity == DiagnosticSeverity::Warning {
+        PRINTED_WARNINGS.fetch_add(1, Ordering::Relaxed);
+    }
     ACTIVE.with(|slot| {
         if let Some(sink) = slot.borrow().as_ref() {
             sink.push(diagnostic);
