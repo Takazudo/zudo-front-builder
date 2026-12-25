@@ -509,7 +509,9 @@ The loader enforces the following rules and reports errors with the file path pl
   contains it, or that points into the output or work folder (or a folder
   holding one), is skipped with warning ZB038. zfb 10.1.0 skipped every
   symbolic link without a message, so files it left out of the output now
-  appear there.
+  appear there. `zfb dev` also watches the target of a followed link, so
+  saving the target file updates the page, and a target edited while dev is
+  stopped is read again at the next start.
 - Collection names must be unique.
 - `path` cannot be an absolute path.
 - `path` cannot contain `..` segments that escape the project root — unless that collection sets `allowOutsideRoot: true`, which relaxes this one check (absolute paths are still rejected).

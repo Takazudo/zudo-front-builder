@@ -110,6 +110,10 @@ To restore the pre-lazy behavior and re-render every affected route eagerly on e
 
 When a page fails to render, the dev server answers that request with HTTP 500 and an error page showing the same text as the terminal, with paths relative to the project. The page reloads after you fix the error and save, and then answers 200 again. A URL that matches no page still answers 404. zfb 10.1.0 and earlier answered a failed render with 404 ("page not in cache") or kept serving the last good page, and showed the error only in the terminal. `zfb preview` and production output are unchanged.
 
+### Watched folders
+
+The dev server keeps watching `pages/`, each collection folder and every path in [`extraWatchPaths`](./define-config.mdx#watching-paths-outside-the-project-root) even when the folder is replaced: deleted and created again, or renamed away and back. A folder that does not exist when the server starts is watched once it appears, and its files are picked up then. An edit to the target of a symbolic link that dev follows reaches the server under the link's path. zfb 10.1.0 stopped seeing changes in a replaced folder, never noticed a folder created after startup, and ignored edits at a link target, until the server was restarted.
+
 ### Environment variables
 
 | Variable | Values | Description |
