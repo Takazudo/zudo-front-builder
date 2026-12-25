@@ -89,3 +89,5 @@ Japanese docs terminology is [`docs/TRANSLATION.md`](./docs/TRANSLATION.md). Rea
 ## License
 
 By contributing, you agree that your contributions will be licensed under the [MIT License](./LICENSE).
+
+<!-- CI proof for #5258: docs-only change. Do not merge. -->
