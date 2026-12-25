@@ -5,6 +5,7 @@ use std::sync::Arc;
 
 use super::diagnostics::{exception_text, NativeError};
 use super::{bootstrap, bridge, diagnostics, modules, platform, services, web};
+use crate::dispatch_watchdog as watchdog;
 
 use crate::process::HostThreadGuard;
 
@@ -19,6 +20,7 @@ pub struct NativeHost {
     pub(super) mode_nonce: String,
     pub(super) bundle_installed: bool,
     pub(super) last_install_error: Option<String>,
+    pub(super) watchdog: watchdog::Watchdog,
     pub(super) isolate: v8::OwnedIsolate,
     _thread_guard: HostThreadGuard,
 }
@@ -111,6 +113,13 @@ impl NativeHost {
             v8::Global::new(scope, context)
         };
         registered.disarm();
+        let isolate_handle = isolate.thread_safe_handle();
+        let watchdog = watchdog::Watchdog::new(
+            watchdog::budget_from_env(),
+            Box::new(move || {
+                isolate_handle.terminate_execution();
+            }),
+        );
         let mut host = Self {
             context,
             modules,
@@ -120,6 +129,7 @@ impl NativeHost {
             mode_nonce: String::new(),
             bundle_installed: false,
             last_install_error: None,
+            watchdog,
             isolate,
             _thread_guard: thread_guard,
         };

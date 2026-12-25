@@ -17,6 +17,7 @@ mod worker;
 mod worker_modules;
 pub use worker::ModuleHandle;
 
+pub use crate::dispatch_watchdog::stop_all_dispatches;
 pub use config::evaluate_config_bundle;
 #[cfg(feature = "renderer-memory-observe")]
 pub use core::HeapObservation;

@@ -3,6 +3,9 @@ use std::future::{poll_fn, Future};
 use std::pin::Pin;
 use std::rc::Rc;
 use std::task::{Context, Poll};
+use std::time::Instant;
+
+use crate::dispatch_watchdog::{idle_wait, IdleWait};
 
 use super::diagnostics::{exception_text, NativeError};
 use super::{services, values, NativeHost};
@@ -133,7 +136,11 @@ impl NativeHost {
         promise: &v8::Global<v8::Promise>,
         sleeper: &mut Option<Pin<Box<tokio::time::Sleep>>>,
     ) -> Poll<Result<v8::Global<v8::Value>, NativeError>> {
+        self.watchdog.register(cx.waker());
         loop {
+            if self.watchdog.fired() {
+                return Poll::Ready(Err(self.watchdog_error()));
+            }
             let (tasks, _) = self.foreground.take_ready(cx.waker());
             for task in tasks {
                 task.run();
@@ -194,7 +201,13 @@ impl NativeHost {
                     (state.pending.len(), state.next_id != polled_through)
                 })
                 .unwrap_or_default();
-            if made_progress || new_operations || self.ready_module_imports() {
+            if made_progress || new_operations {
+                // Settled operations, finished imports and newly started
+                // operations count as progress for the watchdog.
+                self.watchdog.kick();
+                continue;
+            }
+            if self.ready_module_imports() {
                 continue;
             }
             let (failure, rejection) = {
@@ -241,10 +254,18 @@ impl NativeHost {
             if ready {
                 continue;
             }
-            if let Some(deadline) = deadline {
-                let deadline = tokio::time::Instant::from_std(deadline);
-                if sleeper.as_ref().map(|sleep| sleep.deadline()) != Some(deadline) {
-                    *sleeper = Some(Box::pin(tokio::time::sleep_until(deadline)));
+            let armed = sleeper.as_ref().map(|sleep| sleep.deadline().into_std());
+            let wake_at = match idle_wait(pending, deadline, background_work, armed, Instant::now())
+            {
+                IdleWait::Stuck => {
+                    return Poll::Ready(Err(NativeError::Evaluation(NEVER_SETTLES.into())))
+                }
+                IdleWait::Until(wake_at) => wake_at,
+            };
+            if let Some(wake_at) = wake_at {
+                let wake_at = tokio::time::Instant::from_std(wake_at);
+                if sleeper.as_ref().map(|sleep| sleep.deadline()) != Some(wake_at) {
+                    *sleeper = Some(Box::pin(tokio::time::sleep_until(wake_at)));
                 }
                 if let Some(sleep) = sleeper.as_mut() {
                     if sleep.as_mut().poll(cx).is_ready() {
@@ -254,10 +275,10 @@ impl NativeHost {
             } else {
                 *sleeper = None;
             }
-            if pending == 0 && deadline.is_none() && !background_work {
-                return Poll::Ready(Err(NativeError::Evaluation("dispatch promise is unresolved with no pending native work (direct-V8 prototype limitation)".into())));
-            }
             return Poll::Pending;
         }
     }
 }
+
+const NEVER_SETTLES: &str = "the promise returned by the page or its paths() never settles: \
+     nothing is left that could resolve it";

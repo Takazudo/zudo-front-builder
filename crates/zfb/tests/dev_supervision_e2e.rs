@@ -321,6 +321,16 @@ impl DevSession {
 /// tests must pass `ZFB_DEV_TEST_ORCH_PANIC_ON_TICK` /
 /// `ZFB_DEV_TEST_ORCH_STOP_FILE` there explicitly to re-inject them.
 fn spawn_dev(tmp: &tempfile::TempDir, extra_env: &[(&str, &str)]) -> DevSession {
+    spawn_dev_with(tmp, extra_env, |_| {})
+}
+
+/// [`spawn_dev`], with `prepare` run on the fixture copy before `zfb dev`
+/// starts.
+fn spawn_dev_with(
+    tmp: &tempfile::TempDir,
+    extra_env: &[(&str, &str)],
+    prepare: impl FnOnce(&Path),
+) -> DevSession {
     // macOS /tmp is a symlink to /private/tmp; notify reports canonical
     // paths, so every path the dev process and this test compare must
     // agree on the canonical form (watch_add_confirm.rs pattern).
@@ -329,6 +339,7 @@ fn spawn_dev(tmp: &tempfile::TempDir, extra_env: &[(&str, &str)]) -> DevSession 
         .canonicalize()
         .expect("canonicalize fixture root");
     copy_dir(&fixture_dir(), &root).expect("copy fixture into tempdir");
+    prepare(&root);
 
     let stdout_path = root.join(".zfb-dev-stdout.log");
     let stderr_path = root.join(".zfb-dev-stderr.log");
@@ -936,6 +947,86 @@ async fn graceful_sigint_exits_zero_and_persists_the_graph() {
         overall_start.elapsed() < OVERALL_DEADLINE,
         "test exceeded its overall {}s watchdog.\n{}",
         OVERALL_DEADLINE.as_secs(),
+        session.logs(),
+    );
+}
+
+// ── R2 (#5276): Ctrl-C stops a page that never finishes ─────────────────
+
+/// In zfb 10.1.0 a page stuck in an endless loop kept `zfb dev` alive after
+/// Ctrl-C: shutdown waited for the render, which never ended. The page below
+/// first calls a local listener, so the test knows the render is running
+/// without sleeping, then loops forever. The render timeout is off, so only
+/// the shutdown path can stop it.
+#[tokio::test(flavor = "multi_thread")]
+async fn sigint_stops_a_page_stuck_in_an_endless_loop() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind render probe");
+    let probe_port = listener.local_addr().expect("probe address").port();
+    let (started_tx, started_rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        use std::io::{Read, Write};
+        if let Ok((mut stream, _)) = listener.accept() {
+            let mut request = [0u8; 1024];
+            let _ = stream.read(&mut request);
+            let _ = stream
+                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
+            let _ = started_tx.send(());
+        }
+    });
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with(&tmp, &[("ZFB_RENDER_TIMEOUT_SECS", "0")], |root| {
+        fs::write(
+            root.join("pages/endless.tsx"),
+            format!(
+                r#"export default async function Endless() {{
+  await fetch("http://127.0.0.1:{probe_port}/started");
+  for (;;) {{}}
+}}
+"#
+            ),
+        )
+        .expect("write the endless page");
+    });
+
+    let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
+        return; // recognized environmental skip
+    };
+
+    let request = tokio::spawn({
+        let client = client.clone();
+        let url = format!("{base}/endless");
+        async move { client.get(url).send().await.map(|resp| resp.status()) }
+    });
+    let started = tokio::task::spawn_blocking(move || {
+        started_rx.recv_timeout(Duration::from_secs(60)).is_ok()
+    })
+    .await
+    .expect("join render probe");
+    assert!(
+        started,
+        "the endless page never reached its loop (no request to the probe).\n{}",
+        session.logs(),
+    );
+
+    unsafe {
+        libc::kill(-session.guard.pgid, libc::SIGINT);
+    }
+    let status = wait_for_exit(&mut session, GRACEFUL_SHUTDOWN_DEADLINE).await;
+    request.abort();
+    let Some(status) = status else {
+        panic!(
+            "`zfb dev` did not exit within {}s after SIGINT while a page was looping.\n{}",
+            GRACEFUL_SHUTDOWN_DEADLINE.as_secs(),
+            session.logs(),
+        );
+    };
+    assert!(
+        status.success(),
+        "SIGINT is a graceful stop, even with a looping page (got {status:?}).\n{}",
         session.logs(),
     );
 }

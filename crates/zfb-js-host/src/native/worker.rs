@@ -133,6 +133,28 @@ impl NativeHost {
         &mut self,
         request: HttpRequestLike,
     ) -> Result<HttpResponseLike, NativeError> {
+        // R2: an endless loop or a promise that never settles is stopped
+        // once the watchdog's budget passes without progress.
+        self.watchdog.arm();
+        let result = self.dispatch_fetch_unguarded(request).await;
+        if self.watchdog.disarm() {
+            self.isolate.cancel_terminate_execution();
+            return Err(self.watchdog_error());
+        }
+        result
+    }
+
+    pub(super) fn watchdog_error(&self) -> NativeError {
+        match self.watchdog.budget() {
+            Some(budget) if !self.watchdog.stopped_by_shutdown() => NativeError::TimedOut(budget),
+            _ => NativeError::Evaluation("stopped because zfb is shutting down".into()),
+        }
+    }
+
+    async fn dispatch_fetch_unguarded(
+        &mut self,
+        request: HttpRequestLike,
+    ) -> Result<HttpResponseLike, NativeError> {
         if !self.bundle_installed {
             let mut error="embedded V8 host: dispatch_fetch called before any bundle was loaded (call execute_module() first)".to_string();
             if let Some(previous) = &self.last_install_error {

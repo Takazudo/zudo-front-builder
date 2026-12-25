@@ -170,7 +170,7 @@ fn unresolved_work_is_explicit_and_a_fresh_isolate_recovers() {
         evaluate_config_bundle("await new Promise(() => {}); export default {};").unwrap_err();
     assert!(error
         .to_string()
-        .contains("unresolved with no pending native work"));
+        .contains("never settles: nothing is left that could resolve it"));
     assert_eq!(
         evaluate_config_bundle("export default {answer:42};").unwrap(),
         serde_json::json!({"answer":42})

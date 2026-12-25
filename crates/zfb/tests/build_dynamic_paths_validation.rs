@@ -21,6 +21,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 use zfb_test_utils::zfb_binary;
 
@@ -530,6 +531,108 @@ fn route_vs_public_file_collision_fails_the_build() {
         "{}",
         dump(&out)
     );
+}
+
+// R2 / R15 (#5276): in zfb 10.1.0 a page or a `paths()` that never finished
+// held `zfb build` forever. Each run below is bounded, so a regression fails
+// here instead of hanging the suite.
+
+const HANG_BOUND: Duration = Duration::from_secs(90);
+
+fn build_bounded(
+    root: &Path,
+    envs: &[(&str, &str)],
+) -> (std::process::ExitStatus, String, Duration) {
+    let stdout_path = root.join("zfb-stdout.log");
+    let stderr_path = root.join("zfb-stderr.log");
+    let mut cmd = Command::new(zfb_binary!());
+    cmd.arg("build").current_dir(root);
+    for (key, value) in envs {
+        cmd.env(key, value);
+    }
+    let started = Instant::now();
+    let mut guard = process_guard::ProcessTreeSpawner::new()
+        .stdout(fs::File::create(&stdout_path).unwrap())
+        .stderr(fs::File::create(&stderr_path).unwrap())
+        .spawn(&mut cmd)
+        .expect("spawn `zfb build`");
+    let status = guard
+        .wait_timeout(HANG_BOUND)
+        .expect("wait for `zfb build`");
+    let elapsed = started.elapsed();
+    let log = format!(
+        "--- stdout ---\n{}\n--- stderr ---\n{}",
+        fs::read_to_string(&stdout_path).unwrap_or_default(),
+        fs::read_to_string(&stderr_path).unwrap_or_default(),
+    );
+    let Some(status) = status else {
+        panic!("`zfb build` was still running after {HANG_BOUND:?}\n{log}");
+    };
+    (status, log, elapsed)
+}
+
+fn assert_stopped(dynamic_page: &str, envs: &[(&str, &str)], expected: &[&str]) -> Duration {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_project(root, dynamic_page);
+    let (status, log, elapsed) = build_bounded(root, envs);
+    assert!(
+        !status.success(),
+        "a page that never finishes must fail the build\n{log}"
+    );
+    for needle in expected {
+        assert!(
+            log.contains(needle),
+            "expected {needle:?} in the output\n{log}"
+        );
+    }
+    elapsed
+}
+
+#[test]
+fn an_endless_loop_in_paths_stops_at_the_render_timeout() {
+    assert_stopped(
+        &page_with_paths(
+            r#"export function paths() {
+  while (true) {}
+}"#,
+        ),
+        &[("ZFB_RENDER_TIMEOUT_SECS", "2")],
+        &["/:slug", "stopped after 2 s", "ZFB_RENDER_TIMEOUT_SECS"],
+    );
+}
+
+#[test]
+fn an_endless_loop_in_a_page_stops_at_the_render_timeout() {
+    assert_stopped(
+        r#"export function paths() {
+  return [{ params: { slug: "a" } }];
+}
+
+export default function Post({ params }: { params: { slug: string } }) {
+  while (params.slug === "a") {}
+  return <p>never</p>;
+}
+"#,
+        &[("ZFB_RENDER_TIMEOUT_SECS", "2")],
+        &["stopped after 2 s", "ZFB_RENDER_TIMEOUT_SECS"],
+    );
+}
+
+#[test]
+fn a_paths_that_never_settles_fails_every_time() {
+    let page = page_with_paths(
+        r#"export function paths() {
+  return new Promise(() => {});
+}"#,
+    );
+    for run in 1..=20 {
+        let elapsed = assert_stopped(&page, &[], &["/:slug", "never settles"]);
+        assert!(
+            elapsed < Duration::from_secs(30),
+            "run {run}: a promise that can never settle must fail without waiting for the 60 s render timeout (took {elapsed:?})"
+        );
+    }
 }
 
 #[path = "support/native_collisions.rs"]

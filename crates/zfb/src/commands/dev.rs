@@ -4042,6 +4042,10 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     let shutdown_signal = dev_shutdown_signal();
     let ctrl_c = async move {
         shutdown_signal.await;
+        // R2: a page stuck in an endless loop holds the renderer, and
+        // shutdown waits for it; stop it now instead of after the budget.
+        #[cfg(feature = "direct-v8")]
+        zfb_render::stop_all_dispatches();
         startup_for_shutdown.interrupt();
     };
     // Poll readiness alongside HTTP, never before starting the server: early
