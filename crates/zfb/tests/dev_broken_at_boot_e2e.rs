@@ -754,23 +754,26 @@ impl Events {
     fn connect(port: u16) -> Self {
         let text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
         let sink = std::sync::Arc::clone(&text);
-        let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
-        write!(
-            stream,
-            "GET /__zfb/reload HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: text/event-stream\r\n\r\n"
-        )
-        .unwrap();
+        let (opened, wait_opened) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let mut buf = [0u8; 8192];
-            while let Ok(n) = stream.read(&mut buf) {
-                if n == 0 {
-                    break;
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(async move {
+                let mut response =
+                    zfb_test_utils::open_sse(&format!("http://127.0.0.1:{port}")).await;
+                let _ = opened.send(());
+                while let Ok(Some(chunk)) = response.chunk().await {
+                    sink.lock()
+                        .unwrap()
+                        .push_str(&String::from_utf8_lossy(&chunk));
                 }
-                sink.lock()
-                    .unwrap()
-                    .push_str(&String::from_utf8_lossy(&buf[..n]));
-            }
+            });
         });
+        wait_opened
+            .recv_timeout(Duration::from_secs(30))
+            .expect("SSE stream opened");
         Self { text }
     }
 
