@@ -53,13 +53,17 @@ impl EntryGate {
         }
     }
 
-    /// The walk of `dir` found exactly `files`: forget the entries under it
-    /// that are gone, so a deleted entry written again from scratch counts
-    /// as new, and is not listed as left out.
+    /// The walk of `dir` found `files`: forget the entries under it that
+    /// are gone from disk, so a deleted entry written again from scratch
+    /// counts as new, and is not listed as left out. `files` is filtered by
+    /// the collection's globs, and another collection may share or nest in
+    /// `dir`, so an entry missing from `files` alone is kept.
     pub(crate) fn sync_collection(&self, dir: &Path, files: &[PathBuf]) {
         let root = key(dir);
         let present: BTreeSet<PathBuf> = files.iter().map(|file| key(file)).collect();
-        let gone = |entry: &PathBuf| entry.starts_with(&root) && !present.contains(entry);
+        let gone = |entry: &PathBuf| {
+            entry.starts_with(&root) && !present.contains(entry) && !entry.exists()
+        };
         lock(&self.read).retain(|entry| !gone(entry));
         lock(&self.reported).retain(|entry, _| !gone(entry));
     }

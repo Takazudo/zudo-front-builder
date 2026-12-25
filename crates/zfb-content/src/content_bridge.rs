@@ -1342,10 +1342,60 @@ mod tests {
             .map(|e| e.slug.as_str())
             .collect();
         assert_eq!(slugs, ["a"]);
-        assert_eq!(gate.left_out(), [half.clone()]);
+        assert_eq!(gate.left_out(), [half]);
 
         tmp.write("posts/a.md", "---\ntitle: A\n\nsaving\n");
         assert!(build_snapshot_with_options(&cfg, &PipelineSpec::default(), options).is_err());
+    }
+
+    /// #5327 review: two collections over one folder (different filters)
+    /// and nested collection roots each walk part of the other's files.
+    /// Neither may forget the other's records: a left-out entry is reported
+    /// once, and an entry that was read still fails the walk once broken.
+    #[test]
+    fn collections_that_share_or_nest_a_folder_keep_each_others_records() {
+        let tmp = TmpDir::new("entry-gate-shared");
+        tmp.write("content/posts/a.md", &md("A"));
+        tmp.write("content/posts/half.md", "---\ntitle: Half\n\nno closing\n");
+        tmp.write("content/notes.md", &md("Notes"));
+        let root = tmp.path.join("content");
+        let posts = root.join("posts");
+        let filtered = |name: &str, include: &str| {
+            let mut cfg = CollectionConfig::new(name, posts.clone());
+            cfg.include = Some(vec![include.to_string()]);
+            cfg
+        };
+        let shared = [filtered("first", "a.md"), filtered("second", "half.md")];
+        let nested = [
+            CollectionConfig::new("all", root.clone()),
+            CollectionConfig::new("posts", posts.clone()),
+        ];
+        for cfg in [&shared[..], &nested[..]] {
+            let gate: &'static crate::entry_gate::EntryGate =
+                Box::leak(Box::new(crate::entry_gate::EntryGate::new()));
+            let options = SnapshotOptions {
+                entry_gate: Some(gate),
+                ..Default::default()
+            };
+            let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+            zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+                for _ in 0..2 {
+                    build_snapshot_with_options(cfg, &PipelineSpec::default(), options).unwrap();
+                    crate::content_index::build_content_index_with_gate(cfg, Some(gate)).unwrap();
+                }
+            });
+            assert_eq!(sink.snapshot_sorted().len(), 1, "{cfg:?}");
+            tmp.write("content/posts/a.md", "---\ntitle: A\n\nsaving\n");
+            assert!(
+                build_snapshot_with_options(cfg, &PipelineSpec::default(), options).is_err(),
+                "{cfg:?}"
+            );
+            assert!(
+                crate::content_index::build_content_index_with_gate(cfg, Some(gate)).is_err(),
+                "{cfg:?}"
+            );
+            tmp.write("content/posts/a.md", &md("A"));
+        }
     }
 
     /// #5327: the snapshot and the content index walk the same files; one
