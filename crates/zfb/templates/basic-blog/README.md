@@ -84,7 +84,7 @@ of every row marked **on** below.
 | Feature | Config key | Docs |
 | --- | --- | --- |
 | Heading anchor links | always on | [heading-links](https://zfb.zudolab.dev/docs/markdown-features/heading-links) |
-| Syntax highlighting | always on | [syntax-highlighting](https://zfb.zudolab.dev/docs/markdown-features/syntax-highlighting) |
+| Syntax highlighting | always on | [syntax-highlighting](https://zfb.zudolab.dev/docs/build-with-zfb/content-data/syntax-highlighting) |
 | Code block title | always on | [code-title](https://zfb.zudolab.dev/docs/markdown-features/code-title) |
 | CJK-friendly emphasis | always on | [cjk-friendly](https://zfb.zudolab.dev/docs/markdown-features/cjk-friendly) |
 | Tables, strikethrough | `markdown.gfm` (default) | [gfm](https://zfb.zudolab.dev/docs/markdown-features/gfm) |

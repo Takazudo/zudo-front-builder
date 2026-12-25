@@ -13,7 +13,7 @@ How to register an admonition vocabulary (`note`, `tip`, `info`, `warning`, `dan
 
 ## Background
 
-zfb is the **engine** — it provides the [Directives registry](../markdown-features/directives-registry.mdx) as a Core primitive and the [`directives`](../markdown-features/directives.mdx) opt-in feature to populate it from config. The engine ships **zero** named directives by default. The admonition vocabulary (`:::note`, `:::tip`, etc.) is a userland policy decision — this recipe shows one way to implement it.
+zfb is the **engine** — it provides the [`directives`](../markdown-features/directives.mdx) opt-in feature, which maps directive names to your components from config. The engine ships **zero** named directives by default. The admonition vocabulary (`:::note`, `:::tip`, etc.) is a userland policy decision — this recipe shows one way to implement it.
 
 `:::details` (a collapsible section) is structurally similar to admonitions but semantically different, so it is registered separately and given its own component.
 
@@ -194,6 +194,4 @@ Load this stylesheet with `<link rel="stylesheet" href="/admonitions.css" />` in
 ## See also
 
 - [`directives` feature reference](../markdown-features/directives.mdx) — the Opt-in feature this recipe uses.
-- [Directives registry](../markdown-features/directives-registry.mdx) — the Core primitive underneath.
 - [MDX Components](../build-with-zfb/components-interactivity/mdx-components.mdx) — how to put the components in scope globally.
-- [Custom Directives](../build-with-zfb/extensions-troubleshooting/custom-directives.mdx) — register directives via the Rust API for framework authors.

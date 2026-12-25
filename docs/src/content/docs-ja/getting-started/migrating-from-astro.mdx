@@ -199,7 +199,7 @@ export default defineConfig({
 });
 ```
 
-詳細は [Markdown のカスタマイズ](../build-with-zfb/content-data/customizing-markdown.mdx) を参照してください。
+すべてのオプションは [Markdown 機能](../markdown-features/index.mdx) にあります。
 
 **シンタックスハイライト用のカスタムテーマファイル（`codeHighlight.themesDir`）**
 
@@ -314,4 +314,4 @@ Astro は `astro.config.mjs` の `remarkPlugins` / `rehypePlugins` を介して�
 
 zfb の Markdown パイプラインは Rust バックエンドです。remark や rehype 向けの npm レベルのプラグインローダーはありません。Markdown レベルのカスタマイズは、バイナリにコンパイルされる in-tree の Rust ビジター — `MdastVisitor` または `HastVisitor` の実装 — として提供します。
 
-ほとんどのサイトにとって、これは移行の妨げにはなりません。よく使われる組み込みの remark プラグイン（TOC、外部リンク、CJK 修正）は、すでに `zfb.config.ts` のファーストクラスのオプションとして利用可能です。より固有のことのためにカスタムプラグインに依存していた場合は、in-tree Rust ビジターの道筋について [Markdown パイプラインの拡張](../architecture/extending-the-markdown-pipeline.mdx) を参照してください。
+ほとんどのサイトにとって、これは移行の妨げにはなりません。よく使われる組み込みの remark プラグイン（TOC、外部リンク、CJK 修正）は、すでに `zfb.config.ts` のファーストクラスのオプションとして利用可能です。より固有のことのためにカスタムプラグインに依存していた場合は、自前のコンポーネントを使う [ディレクティブ](../markdown-features/directives.mdx) か、ビルド後の処理として作り直してください。zfb にはユーザーランドの Markdown プラグインのフックがありません。

@@ -9,7 +9,7 @@
 //! free variable at render time (`ReferenceError: title is not defined`).
 //!
 //! The inputs are the three documented shapes from
-//! `docs/.../custom-directives.mdx` plus the `:::note{title=…}` form.
+//! `docs/.../markdown-features/directives.mdx` plus the `:::note{title=…}` form.
 
 use std::collections::HashMap;
 

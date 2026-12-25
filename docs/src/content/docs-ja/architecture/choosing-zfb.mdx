@@ -9,7 +9,7 @@ category: Concepts
 
 zfb があなたのプロジェクトに適したツールかどうか — zfb が得意でないことについての
 率直な見解も含みます。[zfb を動かす 3 つの方法](./three-ways-to-run-zfb.mdx)、
-[アーキテクチャ概要](../architecture/build-engine.mdx)、
+[アーキテクチャ概要](./architecture-overview.mdx)、
 [getting-started ガイド](../getting-started/index.mdx) と相互リンクしています。
 
 </Info>
@@ -73,8 +73,7 @@ Static Assets デプロイ（Pages 互換）にそのまま投入できます。
 
 2 つの形のあいだでバンドルの契約は変わりません。ビルドが組み込み V8 アイソレートの
 中で駆動するワーカーバンドルは、動的ルートのために Workers へデプロイされるものと
-同じ形です。メンタルモデルは [Worker 上の SSR](./ssr-on-a-worker.mdx)、実際の
-セットアップは [SSR and Cloudflare bindings ガイド](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
+同じ形です。セットアップは [SSR and Cloudflare bindings ガイド](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
 にあります。このモデルは Workers Static Assets 上で検証されています。Cloudflare
 Pages のアドバンストモードはこのアダプターについて未検証です。
 
@@ -101,7 +100,7 @@ content-watch の HMR がリビルドなしにその変更を拾います。
 
 これは 4 つ目の形ではなく、3 つの形すべてに共通する性質です。zfb はほぼ静的なドキュメントに少数のインタラクティブなコンポーネントを加える用途に向いています。到達可能で明示的な `<Island>` が、`"use client"` によって利用可能になったターゲットを選択します。
 
-プロジェクトは**共有 islands エントリ**と必要に応じた lazy チャンクを持ち、ページごとの独立したバンドルにはなりません。Island を含む本番ビルドでは、Island のルート要素がないページも含め、**すべてのプリレンダリング済み HTML ページ**に共有スクリプトを注入します。Island を含まないビルドは islands スクリプトを出力しませんが、独立したクライアントスクリプトは JavaScript を配信できます。このビルド時の規則は、任意のリクエスト時 SSR レスポンスへのスクリプト注入を保証しません。
+プロジェクトは**共有 islands エントリ**と必要に応じた lazy チャンクを持ち、ページごとの独立したバンドルにはなりません。Island を含む本番ビルドでは、Island のルート要素がないページも含め、**すべてのプリレンダリング済み HTML ページ**に共有スクリプトを注入します。Island を含まないビルドは islands スクリプトを出力しませんが、独立したクライアントスクリプトは JavaScript を配信できます。HTML に描画される JSX を返す SSR のルートにも同じスクリプトが入り、自分の `Response` や文字列を返すルートには入りません。
 
 ## zfb はどこに位置するか
 
@@ -192,5 +191,4 @@ content snapshot: 187 entries / 412 KB
 - [zfb を動かす 3 つの方法](./three-ways-to-run-zfb.mdx) — 静的ビルド、Worker、ローカルコンテンツサーバーを並べて比較します。
 - [Getting started](../getting-started/index.mdx) — 最初のサイトをスキャフォールドします。
 - [Design philosophy](./design-philosophy.mdx) — 「意図的に狭く」というスタンスと、この一連のトレードオフを説明する「プラグインよりレシピ」というフレーミング。
-- [Architecture: Build engine](../architecture/build-engine.mdx) — Rust クレート、JS ホスト、スナップショットがどう組み合わさるのか。
 - [Engine vs Framework](./engine-vs-framework.mdx) — zfb が提供する公開 APIと、エンジンの外側にあるもの。

@@ -79,31 +79,8 @@ TSX エクストラクタは **AST のみ**で動作します。SWC でファイ
 
 ## 統一された JSON 形状
 
-抽出後、両方の分岐は Rust 側で同じ形状を生成します。
-
-```rust
-pub struct UnifiedFrontmatter {
-    pub value: serde_json::Value,         // the parsed frontmatter
-    pub body: Option<String>,             // markdown body (None for .tsx)
-    pub body_offset: Option<usize>,       // byte offset (None for .tsx)
-    pub extension: Option<String>,        // TSX-only sibling export
-    pub content_type: Option<String>,     // TSX-only sibling export
-}
-```
-
-上の YAML の例では、`value` は次のようにデシリアライズされます。
-
-```json
-{
-  "title": "Hello zfb",
-  "description": "A short post.",
-  "date": "2026-04-27",
-  "tags": ["intro", "hello"],
-  "draft": false
-}
-```
-
-TSX の例でも、結果の `value` は同じ形状になります — あなたのリテラルが `serde_json::Value` に変換されたもので、`extension` と `content_type` は対応する兄弟エクスポートも宣言した場合にのみ設定されます。
+どちらの書き方も同じ JSON オブジェクトになります。上の YAML の例では
+`{ "title": "Hello zfb", "description": "A short post.", "date": "2026-04-27", "tags": ["intro", "hello"], "draft": false }` です。
 
 ## 出力拡張子（スクリプトページ）
 
@@ -121,10 +98,3 @@ export default function Sitemap() {
 ```
 
 ファイル名規約の完全な扱い、およびビルド間で拡張子が変わったときに何が起こるかについては、[HTML 以外のページ](../pages-routes/non-html-pages.mdx)を参照してください。
-
-## 契約が定義されている場所
-
-- `crates/zfb-content/src/frontmatter.rs` — 統一エクストラクタのエントリポイント。
-- `crates/zfb-content/src/tsx_frontmatter.rs` — TSX 側の静的ウォーカー（エラーはファイル + 行:桁を指し示します）。
-- `crates/zfb-router/src/route.rs` — スクリプトページの出力拡張子を決めるファイル名規約。
-- `crates/zfb-server/src/routes.rs` — `content_type_for_extension` がサーバーで使用する拡張子から `Content-Type` への対応表を定義します。

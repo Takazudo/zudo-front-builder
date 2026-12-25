@@ -58,37 +58,11 @@ The heading and `<main>` stay static HTML. Only `Counter` ships JavaScript. The 
 ### What happens from build to browser
 
 1. **Render.** zfb renders the page to HTML (at build time for a static page, or per request for an SSR route), including the counter's initial output (`Count: 0`), and wraps that output in a `<div data-zfb-island="Counter" …>` element that carries the island's identity and props.
-2. **Bundle.** Every registered island target goes into one shared browser bundle, `islands-<hash>.js`, and a single module `<script>` that loads it is added to `<head>` of every prerendered HTML page in a build with islands, including pages without island roots. A no-island build emits no islands script. This build-time injection does not promise that arbitrary request-time SSR responses include the script. See [What the bundler produces for N islands](#what-the-bundler-produces-for-n-islands).
+2. **Bundle.** Every registered island target goes into one shared browser bundle, `islands-<hash>.js`, and a single module `<script>` that loads it is added to `<head>` of every prerendered HTML page in a build with islands, including pages without island roots. A no-island build emits no islands script. An SSR route that returns JSX rendered as HTML gets the same script; a route that returns its own `Response` or a string does not. See [Consequences of the shared-bundle model](#consequences-of-the-shared-bundle-model).
 3. **Load.** In the browser, the bundle calls `mountIslands()`. For each wrapper, the runtime waits for the wrapper's `data-when` timing (`load` by default), checks its identity and JSON props, and hydrates the existing child DOM; the button gets its `on:click` listener without being rendered again. See [How islands are loaded](#how-islands-are-loaded).
 4. **Mounted.** The wrapper receives `data-zfb-island-mounted` after the client root mounts. See [Observing mount state](#how-islands-are-loaded-observing-mount-state).
 
 Hydration does not need [`<ClientRouter />`](./client-side-routing.mdx). Without it, every link is an ordinary full page load and each page mounts its own islands. With it, the router unmounts the old page's islands before each body swap and mounts the incoming page's islands after it; see [Islands with and without ClientRouter](./client-side-routing.mdx#islands-with-and-without-clientrouter).
-
-## What the bundler produces for N islands
-
-For a project with three islands (`Counter`, `ThemeToggle`, `SearchBox`), the islands build step emits **one shared bundle**:
-
-```
-dist/assets/islands.js
-```
-
-All islands are statically imported into a single bundler entry point (the current bundler backend is described in [JS runtime](../../architecture/js-runtime.mdx)), so the shared bundle contains every island component. The build's production asset step then renames it to a content-hashed filename before writing the final output:
-
-```
-dist/assets/islands-<hash>.js
-```
-
-If any island uses a dynamic `import()` internally, the bundler may also emit code-split chunks alongside it:
-
-```
-dist/assets/islands-chunk-<hash>.js
-```
-
-A chunk is shipped only when the emitted code still imports it. When the minifier removes the only `import()` of a module, for example `if (ENABLED) import("./panel")` with `ENABLED = false` imported from another module, that chunk and the chunks only it imports are left out of `dist/`. zfb 10.1.0 and earlier still wrote them, unreferenced.
-
-The bundle registers each island by its static marker name and calls `mountIslands()` at the end of the module. The runtime checks each wrapper's identity and schedules the corresponding client entry to adopt its child DOM.
-
-**One build step owns the hashing.** The bundler writes a stable `islands.js` first; the production asset step then performs the hash-rename and rewrites the injected script URL in the emitted HTML. Nothing downstream has to guess the filename.
 
 ## How islands are loaded
 
@@ -121,26 +95,7 @@ export default function Header() {
 }
 ```
 
-The `"visible"`, `"idle"`, and `"media"` strategies each emit a `data-when` attribute; `"media"` also emits a companion `data-media` attribute carrying the CSS query string:
-
-```html
-<!-- visible timing -->
-<div data-zfb-island="SearchBox" data-when="visible" data-zfb-transport="json/1" data-zfb-protocol="zudo-react/1" data-zfb-build="build-identity" data-props="{}">…</div>
-
-<!-- idle timing -->
-<div data-zfb-island="Counter" data-when="idle" data-zfb-transport="json/1" data-zfb-protocol="zudo-react/1" data-zfb-build="build-identity" data-props="{}">…</div>
-
-<!-- media timing — hydrates when (max-width: 768px) first matches -->
-<div data-zfb-island="MobileMenu" data-when="media" data-media="(max-width: 768px)" data-zfb-transport="json/1" data-zfb-protocol="zudo-react/1" data-zfb-build="build-identity" data-props="{}">…</div>
-```
-
-On builds that include at least one island, **one `<script>` tag** is injected project-wide into `<head>`:
-
-```html
-<script type="module" src="/assets/islands-<hash>.js"></script>
-```
-
-The shared islands bundle (`islands-<hash>.js`) contains registered island targets and their required bundle dependencies. It registers each target by the static marker name the scanner discovered (`data-zfb-island` attribute value), then calls `mountIslands()`, which checks wrapper metadata, reads the JSON `data-props`, and adopts the existing child DOM when the scheduled entry runs.
+On a build with islands, one module `<script>` for `/assets/islands-<hash>.js` is added to `<head>`. It hydrates each wrapper once its `data-when` condition is met.
 
 ### Observing mount state
 
@@ -161,34 +116,19 @@ The marker means **"the client root was successfully mounted"**. It is observati
 root handle is the runtime's duplicate-mount guard. A mounted marker does not mean that later
 asynchronous application work has completed.
 
-The marker is removed when an island is unmounted. During the real client-router body-swap
-sequence, an unchanged persisted island keeps its marker and mounted instance when its
-`data-zfb-transition-persist` id is present in the incoming body; a discarded island loses its
-marker and is mounted again from the incoming markup. If a persisted island's props change, the
-runtime removes the marker while it tears down the old instance and adds it again after the
-forced remount returns. A fresh runtime module also strips a stale marker from an element that
-it has not mounted before, then writes its own marker after mounting.
+The marker is removed when an island is unmounted. A persisted island that survives a [ClientRouter](./client-side-routing.mdx) swap keeps it.
 
 ## Consequences of the shared-bundle model
 
 All island targets are statically imported into one shared browser entry. Dynamic `import()` calls can add separately loaded chunks:
 
 - **Every prerendered page loads the shared entry.** Its static graph includes every registered island target and its static dependencies, so a page that only uses `ThemeToggle` still downloads `Counter` and `SearchBox`. Code behind a dynamic `import()` can load later in a separate chunk. This trades per-page load granularity for shared caching across pages.
-- **On a build with islands, pages without islands load the bundle too.** The islands `<script>` is injected into the `<head>` of every prerendered page, including a page with no island markers. The bundle then finds no wrapper to mount on that page. A build with no islands at all emits no islands bundle and no tag. This applies to the HTML that `zfb build` writes; request-time SSR responses are not post-processed this way (see [SSR on a Worker](../../architecture/ssr-on-a-worker.mdx)). Other client-script mechanisms, if used, can still add JavaScript.
+- **On a build with islands, pages without islands load the bundle too.** The islands `<script>` is injected into the `<head>` of every prerendered page, including a page with no island markers. The bundle then finds no wrapper to mount on that page. A build with no islands at all emits no islands bundle and no tag. This applies to the HTML that `zfb build` writes; for request-time SSR responses, see [Shared CSS, islands and client scripts in SSR pages](../deployment/ssr-and-cloudflare-bindings.mdx#shared-css-islands-and-client-scripts-in-ssr-pages). Other client-script mechanisms, if used, can still add JavaScript.
 - **Cache invalidation follows emitted bytes.** Changed entry bytes produce a new `islands-<hash>.js` URL shared by all pages. Additional chunks have their own content hashes and cache entries; they are not folded into a guaranteed single-file output.
 
+A chunk behind a dynamic `import()` is shipped only while the emitted code still imports it; zfb 10.1.0 and earlier also wrote chunks that nothing loaded.
+
 zfb holds no size ceiling for the islands bundle. Its tests check that a build with no islands emits no JavaScript file and no `<script>` tag.
-
-## One runtime
-
-Every island uses zudo-react, the runtime shipped with `@takazudo/zfb`. Its
-components create signals during setup, and the client adopts the island's
-existing child DOM after checking the wrapper identity and strict JSON props.
-There is no per-project framework setting or compatibility alias. Start with
-the [zudo-react overview](../../zudo-react/overview.mdx) for its JSX dialect and
-component model.
-
-For the server/client boundary details, see [The zudo-react runtime](../../architecture/framework-adapters.mdx).
 
 ## Boundary discovery and migration
 
@@ -222,6 +162,8 @@ Dynamic child selection is rejected during a production build. Put the condition
   ? <Island><Counter /></Island>
   : <Island><Summary /></Island>}
 ```
+
+If the build fails with `ambiguous owned island marker`, two different functions share one marker name. The scanner names a target by its defining function's own name; import aliases, re-exports and `displayName` do not change it. Rename one defining function, or fix the import or package export that resolves to the wrong definition. Two definitions in the same package, or a package and a staged copy of its source, are separate targets even when the code is identical: import the same definition at each boundary, or re-export the packaged definition from the stage. At server render time, `displayName` must be absent or equal to the function's name, otherwise zfb fails with `ZR_ISLAND_IDENTITY`.
 
 ### Factory-provided targets
 
@@ -279,94 +221,6 @@ export default function Page() {
 }
 ~~~
 
-#### Static local dependency spreads
-
-The object passed at the factory call may use a one-level spread when each
-spread operand is an identifier (with existing TypeScript-only wrappers and
-parentheses unwrapped) that resolves by binding identity to a `const`
-object literal in the same module. Function-local constants are allowed. The source initializer itself has no spread. This is a bounded syntax
-proof, not recursive object evaluation: `createBoundary({ ...defaults })`
-can be accepted, while `createBoundary(deps)` stays rejected even when
-`deps` is a local constant.
-
-The argument and each spread source contain only shorthand or ordinary
-key/value data properties with static, non-computed keys. Numeric and bigint
-keys keep their existing handling. Nested object values for unrelated settings
-are data; they are not recursively expanded. Getters, setters, methods,
-computed keys, nested source spreads, and unsupported spreads reject the whole
-argument even if a later property would hide them. A top-level `__proto__`
-key is rejected in the argument or any source, including quoted and shorthand
-spellings.
-
-The top-level `__proto__` spelling is excluded because `__proto__: value` sets a prototype. Shorthand is excluded too, even though it can create an own data property; this proof does not infer inherited properties, invoke getters, or model prototype construction. The existing initializer reason 8 remains in force.
-
-A spread source is safe only when its binding has no assignment, update,
-delete, member mutation, alias, destructuring read, member read, call argument,
-return, export, JSX spread, array/positional spread, container storage, or other
-value escape. Its only value references may be operands of object-literal
-spreads. This also applies inside nested closures. Even a write that appears
-textually after a call rejects the source; this is not a control-flow or
-call-order proof. Repeated safe spreads are allowed; the proof does not reuse the factory parameter's static-member-read
-exception for a spread source.
-
-Traverse the outer argument from left to right. A collision across spreads, or
-between a spread and an explicit property, is allowed; the last occurrence
-supplies the effective target. Empty or unrelated spreads do not erase an
-earlier target. The same source may be spread more than once. Assume `Counter` and `Other` are distinct client functions. Each line is a
-separate successful build, not a set of calls to one factory with different
-winners:
-
-~~~tsx
-const defaults = { Counter };
-const override = { Counter: Other };
-createBoundary({ Counter });                           // Direct literal control remains valid
-createBoundary({ ...defaults });                       // Counter
-createBoundary({ ...defaults, Counter: Other });       // Other
-createBoundary({ Counter: Other, ...defaults });       // Counter
-createBoundary({ ...defaults, ...override });          // Other
-createBoundary({ ...override, ...defaults });          // Counter
-createBoundary({ ...defaults, ...defaults });          // Counter
-~~~
-
-A selected key explicitly declared twice in one object literal is rejected,
-even when the values are identical or a later spread would overwrite it. This
-rule applies independently to the argument's explicit properties and to each
-source literal. Duplicate nonselected data keys remain allowed; if a later
-boundary selects that key, the duplicate makes that proof fail.
-
-Validate the complete argument and source grammar before resolving the winning
-selected value. Only the final value is resolved and checked for conditional
-selection. An earlier conditional value overwritten by a proven concrete value
-is accepted; a winning `host.Counter ?? Counter`, ternary, or
-`Counter || Other` still fails. Unsupported syntax is never hidden by an
-override, and an overwritten function is not registered by this proof.
-
-Each call to one proven factory must still select the same function definition,
-not merely the same marker spelling. Aliases and re-exports use the existing
-resolver; distinct definitions with the same marker still reach the existing
-marker-collision diagnostic.
-
-The factory keeps the same outer diagnostic prefix,
-`target Target has unsupported initializer:`. These are the reason strings
-for the relevant rejected shapes:
-
-| Rejected shape | Diagnostic reason |
-| --- | --- |
-| `createBoundary(deps)`, unknown spread source, `let` source, imported/parameter/aliased source, nested source spread, direct object-expression spread (`...{ Counter }`), call result, member or conditional operand | <code>call site at &lt;loc&gt; passes a non-literal argument</code> |
-| Forbidden source reference/write/export, computed key, method, accessor, `__proto__` key, or selected duplicate in the argument/source | <code>call site at &lt;loc&gt; passes a non-literal argument</code> |
-| Safe expansion without selected `Counter` | <code>property Counter missing at call site &lt;loc&gt;</code> |
-| Winning `host.Counter ?? Counter`, ternary, or <code>Counter &#124;&#124; Other</code> | <code>call site at &lt;loc&gt; selects Counter conditionally (??, ternary, &#124;&#124;)</code> |
-| Winning `host.Counter` from a runtime/opaque object receiver (not a namespace import) | <code>property Counter at &lt;loc&gt; is not a function binding</code> (an existing resolver reason may follow) |
-| Two valid calls select different definitions | <code>call sites disagree: &lt;loc&gt; passes Counter, &lt;loc&gt; passes Other</code> |
-| Forward a factory parameter as `inner({ ...deps })` or `inner(deps)` | Existing <code>parameter deps is written or escapes at &lt;loc&gt;</code> takes precedence when that parameter's proof is demanded; spreads do not add interprocedural forwarding. |
-| Store a direct-return fixed wrapper as `{ Panel: BarePanelIsland }` or a generic forwarding boundary as `{ Island: ForwardBoundary }` | `boundary wrapper escapes into an opaque container` |
-| Store the generic wrapper with shorthand, `{ ForwardBoundary }` | `boundary wrapper escapes into an opaque object` |
-| Pass a component function as an Island JSON prop, with both functions valid client exports and `PropsReceiver` a fixed target | SSR error: `ZR_ISLAND_PROPS PropsReceiver: ZR_PROPS_FUNCTION at props.component` |
-
-The first applicable factory reason is reported, with source locations and the
-existing generic rewrite suffix. See [Troubleshooting](../extensions-troubleshooting/troubleshooting.mdx)
-for the full symptom and fix list.
-
 ### Composition seam for customisable package islands
 
 A package that needs a host override must expose a public composition seam. Keep
@@ -375,146 +229,6 @@ own fixed target wrapper, and make the package's server slot forward already
 rendered children unchanged. The caller chooses which boundary description to
 render. Do not send a component function or a rendered server child as an Island
 JSON prop.
-
-#### Nested factories, settings gates, and host overrides
-
-Two ordinary nested server factories can keep the feature settings and gate.
-The composition site owns the host/default selection:
-
-~~~tsx
-// components/default-panel.tsx
-"use client";
-import { signal } from "@takazudo/zfb/zudo-react";
-
-export function DefaultPanel() {
-  const count = signal(0);
-  return <button on:click={() => { count.value += 1; }}>Default panel: {count}</button>;
-}
-
-// components/host-panel.tsx
-"use client";
-import { signal } from "@takazudo/zfb/zudo-react";
-
-export function HostPanel() {
-  const count = signal(0);
-  return <button on:click={() => { count.value += 1; }}>Host panel: {count}</button>;
-}
-
-// package-islands.tsx (ordinary server slot and nested settings factories)
-export function PanelSlot({ children }) {
-  return <>{children}</>;
-}
-export function createBodyEnd(settings) {
-  return function BodyEnd({ children }) {
-    if (!settings.enabled) return null;
-    return <PanelSlot>{children}</PanelSlot>;
-  };
-}
-export function createChrome(settings) {
-  const BodyEnd = createBodyEnd(settings);
-  return function Chrome({ children }) {
-    return <BodyEnd>{children}</BodyEnd>;
-  };
-}
-
-// pages/page.tsx (server composition site)
-import { Island } from "@takazudo/zfb";
-import { DefaultPanel } from "../components/default-panel";
-import { HostPanel } from "../components/host-panel";
-import { createChrome } from "../package-islands";
-
-function DefaultPanelIsland() {
-  return <><Island when="load"><DefaultPanel /></Island></>;
-}
-function HostPanelIsland() {
-  return <><Island when="load"><HostPanel /></Island></>;
-}
-
-const settings = { enabled: true };
-const Chrome = createChrome(settings);
-const hasHost = true; // A concrete host implementation is installed here.
-const suppressDefault = false;
-
-export default function Page() {
-  return (
-    <Chrome>
-      {hasHost
-        ? <HostPanelIsland />
-        : suppressDefault ? null : <DefaultPanelIsland />}
-    </Chrome>
-  );
-}
-~~~
-
-When enabled with no host, render `DefaultPanelIsland`. When the host is
-installed, it wins and `HostPanelIsland` renders. When the feature
-setting is disabled, the nested factory returns `null` even if a host
-exists: there is no page marker, mounted attribute, button, activation, or
-package pre-hydration feature shim. With the feature enabled and default
-suppression set, no host means no boundary; an installed host still renders
-because the explicit host override takes precedence over suppression.
-
-The downstream zudo-doc change is a public composition-seam migration: move its
-host/default choice to a caller-owned server composition site while retaining
-settings in its nested factories. This is a consumer source/API migration and
-needs verification in that consumer. This documentation does not claim
-downstream browser parity.
-
-#### Fixed-target component maps
-
-For a map-based migration, replace both bare-return fixed wrappers and generic
-forwarding boundary entries. A bare-return fixed wrapper such as
-`function BarePanelIsland() { return <Island><DefaultPanel /></Island>; }`
-stored in `{ Panel: BarePanelIsland }` is rejected with
-`boundary wrapper escapes into an opaque container`. A generic
-`ForwardBoundary` stored as `{ Island: ForwardBoundary }` has the
-same rejection; shorthand `{ ForwardBoundary }` reports
-`boundary wrapper escapes into an opaque object`.
-
-Keep each target fixed and use the Fragment-wrapped shape:
-
-~~~tsx
-// components/panel-components.tsx
-import { Island } from "@takazudo/zfb";
-import { DefaultPanel } from "./default-panel";
-import { HostPanel } from "./host-panel";
-
-function DefaultPanelIsland() {
-  return <><Island when="load"><DefaultPanel /></Island></>;
-}
-function HostPanelIsland() {
-  return <><Island when="load"><HostPanel /></Island></>;
-}
-
-export const panelComponents = {
-  DefaultPanel: DefaultPanelIsland,
-  HostPanel: HostPanelIsland,
-};
-~~~
-
-Import this server-only map into a page and pass it to the MDX entry:
-
-~~~tsx
-// pages/blog/[slug].tsx — prepared = await ctx.content.prepare(post.ref) in getStaticProps
-import { panelComponents } from "../../components/panel-components";
-
-<prepared.Content components={panelComponents} />
-~~~
-
-The map module must be reachable from a page. The Fragment adds no DOM element and leaves the
-concrete Island visible to the scanner. A plain SSR passthrough such as
-`function IslandWrapper({ children }) { return children ?? null; }` is
-ordinary server rendering; a map key named `Island` does not make that
-function an SDK Island boundary. Maps and wrappers stay on the server and are
-never serialized as island props.
-
-A target discovered statically can stay in the build-wide registry when settings disable rendering. Without a page marker, the target does not activate on that page.
-
-If a collision diagnostic identifies two different target functions, rename one defining function, or fix an import or package export that resolves to the wrong definition. Import and re-export aliases do not change the marker: the scanner uses the defining function's own name, not `displayName`. At server render time, `displayName` must be absent or equal to that name; otherwise zfb fails with `ZR_ISLAND_IDENTITY` instead of renaming the target. For a default target that needs a stable name, use `export default function Counter() { ... }`.
-
-Two definitions in the same package and byte-identical staged copies are separate targets. If they share a marker, import the same definition at each boundary, or re-export the packaged definition from the stage. Rename a defining function only when the targets really are distinct.
-
-The bundled `basic-blog` template’s `components/theme-toggle.tsx` uses deterministic initial state for server rendering and client adoption. It reads `localStorage` and `matchMedia` in `onActivate`, after the DOM has been committed.
 
 ## Embedding a third-party widget
 
@@ -831,4 +545,4 @@ CSS-only approaches (`:target`, `:checked` + `<label>`, `@starting-style`) handl
 
 If the honest answer is "I just want a class toggled on click", reach for CSS or a tiny inline script first. Islands for "stateful UI you'd build twice" is the right heuristic.
 
-For more on the JSX wrapper and hydration options, see [`<Island>`](../../api/island.mdx). For more on the pipeline shape, see [Build pipeline](../../architecture/build-pipeline.mdx) and [Build engine](../../architecture/build-engine.mdx).
+For more on the JSX wrapper and hydration options, see [`<Island>`](../../api/island.mdx).

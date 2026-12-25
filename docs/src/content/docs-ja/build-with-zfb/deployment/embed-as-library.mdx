@@ -285,14 +285,6 @@ serve_with_listener(opts, listener, std::future::pending()).await?;
 
 </Note>
 
-## メソッド予算
-
-組み込みの API 表面は意図的に小さく保たれています。`Server` 型と `ServerBuilder` 型を合わせて公開するメソッドのうち予算に数えるものは 10 個です。`Server::builder`、`Server::serve`、`Server::serve_in_thread`、それに 7 つのビルダーメソッド（`config_path`、`mode`、`bind`、`with_request_extension`、`with_ssr_handler`、`compiler_worker`、`build`）です。`ServerHandle::addr`、`ServerHandle::shutdown`、`ServerHandle::join` は意図的に別の型に置かれており、この予算からは除外されています。
-
-`with_page_cache`（上記）はライブコンテンツ向けの脱出口であり、これも設計上このカウントから除外されています。これは `ServeOpts` へ降りることに対応するビルダーレベルの手段であって、静的 dist 向けの中核 API 表面の一部ではありません。
-
-将来の機能で合計 10 個を超える必要が生じた場合、正しい対応は継ぎ目を再設計するフォローアップイシューであって、さらにメソッドを付け足すことではありません。
-
 ## サンプルクレート
 
 最小限のエンドツーエンドの例が `crates/zfb-server/examples/embed/` にあります。ワークスペースのルートからビルドしてください:

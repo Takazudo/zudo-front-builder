@@ -16,83 +16,6 @@ A message with a code such as `ZB001`, `ZW006` or `ZR_PROPS` is explained in
 
 </Info>
 
-## unsupported island registration … has unsupported initializer
-
-**Symptom:** a production build exits nonzero and reports an unsupported island
-registration with the prefix `target Target has unsupported initializer`.
-The scanner accepts existing factory-member forms and one-level spreads from
-proven local `const` object literals. It does not execute a factory or
-evaluate an arbitrary object to discover a component.
-
-**Cause:** the factory parameter must be read-only, and every direct call site
-must pass an object literal. A spread source must be an identifier bound to a
-same-module `const` object literal with no nested spread and no value escape.
-Only static data properties are accepted in the argument and sources. The
-selected key may occur only once in each individual literal, but collisions
-between literals are allowed: the last occurrence from left to right wins.
-Every direct call to a factory must still select the same function definition.
-A later concrete value can override an earlier conditional value, but a
-winning `host.Counter ?? Counter`, ternary, or `Counter || Other` remains
-conditional and fails.
-
-**Fix:** keep the factory parameter read-only and call the factory directly with
-an object literal. Use a local static spread when useful; do not pass a named
-object variable as the outer argument. Apply the first matching factory reason:
-
-| Diagnostic reason | Fix |
-| --- | --- |
-| `mutable target binding` | Use a `const` target binding and do not reassign it. |
-| <code>parameter &lt;name&gt; has a default value</code> | Remove the default and pass the object explicitly at every call site. |
-| <code>destructured parameter &lt;name&gt; uses a rest pattern</code> | Remove the rest pattern; destructure only the named static property. |
-| <code>parameter &lt;name&gt; is written or escapes at &lt;loc&gt;</code> | Use the parameter only for static member reads or a `const` object pattern; do not write, delete, pass, alias, return, or spread it. |
-| <code>factory &lt;F&gt; escapes as a value at &lt;loc&gt;</code> | Keep every reference to `F` as a direct call; do not pass, store, return, bind, apply, or render it as JSX. |
-| <code>factory &lt;F&gt; has no call site in the scanned modules</code> | Add a direct call in a scanned module with the required object literal, or use a fixed target directly. |
-| <code>call site at &lt;loc&gt; passes too few arguments</code> | Pass the parameter at its declared position. |
-| <code>call site at &lt;loc&gt; spreads positional arguments</code> | Spell out positional arguments through the parameter index. |
-| <code>call site at &lt;loc&gt; passes a non-literal argument</code> | Keep the outer argument as an object literal. For a spread, use a same-module `const` object literal with no nested spread, unsupported property, selected duplicate, or forbidden reference/write/export. `createBoundary(deps)` remains rejected even if `deps` is a local constant. |
-| <code>property Counter missing at call site &lt;loc&gt;</code> | Add the selected property to the expanded object. |
-| <code>call site at &lt;loc&gt; selects Counter conditionally (??, ternary, &#124;&#124;)</code> | Make the winning value one static function binding, or move host/default selection to the public server composition seam below. |
-| <code>property Counter at &lt;loc&gt; is not a function binding</code> | Use a value that resolves to one function binding; a runtime/opaque object receiver such as `host.Counter` does not prove it. An existing resolver reason may follow. |
-| <code>call sites disagree: &lt;loc&gt; passes Counter, &lt;loc&gt; passes Other</code> | Make every call select the same function definition, or use separate fixed-target wrappers. |
-| <code>parameter deps is written or escapes at &lt;loc&gt;</code> | For `inner({ ...deps })` or `inner(deps)`, keep `deps` within its existing read-only contract; spreads do not add interprocedural forwarding. |
-| `boundary wrapper escapes into an opaque container` | Do not store a bare-return fixed Island wrapper or a generic forwarding boundary wrapper in a map. Use the documented Fragment-wrapped fixed-target map. |
-| `boundary wrapper escapes into an opaque object` | Do not store the generic wrapper as a shorthand object value; replace it with reachable fixed-target wrappers. |
-
-Factory rows retain the source-located prefix and existing generic rewrite
-suffix. The duplicate-key rule applies to a selected key explicitly written
-twice in one literal even if values match or a later spread overwrites it.
-Duplicate nonselected data keys remain allowed. Validate the full source grammar
-before checking the final selected value, so unsupported syntax is never hidden
-by a winning override.
-
-The downstream zudo-doc repair is a public composition-seam migration. Keep
-feature settings in two nested server factories; let the caller choose between
-separate fixed `DefaultPanelIsland` and `HostPanelIsland` renderings, and pass
-the rendered child through an ordinary server `PanelSlot`. An enabled
-feature renders the default without a host, and the host wins when installed.
-A disabled feature renders neither. With default suppression and no host,
-render neither; with a host, render the host. No component function or rendered
-server child is an Island JSON prop. This is a consumer source/API migration;
-verify it in that consumer. These docs do not claim downstream browser parity.
-
-For maps, preserve the Fragment-wrapped fixed-target recipe from
-[MDX components](../components-interactivity/mdx-components.mdx#islands-constraint). Bare-return
-fixed wrappers and generic forwarding boundary entries stored in maps are
-rejected. A plain `children ?? null` SSR passthrough is not an SDK boundary
-because its map key happens to be `Island`.
-
-The locked acceptance rows are `factory-static-spread`,
-`factory-composition-default`, `factory-composition-host-override`,
-`factory-composition-settings-disabled`,
-`factory-composition-default-suppressed`,
-`factory-composition-host-with-default-suppressed`,
-`factory-map-default`, `factory-map-host-override`, and
-`factory-map-settings-disabled`. The [Islands guide](../components-interactivity/islands.mdx#boundary-discovery-and-migration-composition-seam-for-customisable-package-islands)
-lists each expected route marker and interaction. A function passed as an
-Island JSON prop fails later during SSR with
-`ZR_ISLAND_PROPS PropsReceiver: ZR_PROPS_FUNCTION at props.component` when both
-functions are valid client exports and `PropsReceiver` is a fixed target.
-
 ## `curl | sh` install fails to resolve a release tag
 
 **Symptom:** the [curl installer](../../getting-started/installation.mdx#install-paths-linux-macos-—-curl) exits with one of:
@@ -174,77 +97,6 @@ trustPolicyExclude:
 Merge either pair into existing exclusions and preserve unrelated workspace settings. The exact-version pair does not exempt a later version. `minimumReleaseAgeExclude` waives only the maturity check, not a trust downgrade. [`trustPolicyIgnoreAfter: 10080`](https://pnpm.io/settings/dependency-resolution#trustpolicyignoreafter) ignores the trust check only after **each selected published version** is more than seven days old; it does not add provenance, and each newer version starts its own age window. The [pnpm 12.4.1 trust check](https://github.com/pnpm/pnpm/blob/v12.4.1/pnpm/crates/resolving-npm-resolver/src/trust_checks.rs) governs the reported behavior.
 
 If a previous lockfile omitted a Darwin carrier, waiting or editing policy alone cannot add it. On a project branch, preserve the old lockfile, then ask pnpm to re-resolve the **already pinned** ZFB version after choosing the policy: `pnpm update @takazudo/zfb@7.2.0 --lockfile-only` for a project pinned to 7.2.0 (substitute its own exact version). Inspect the lockfile diff for both Darwin entries and unchanged unrelated dependencies, then run `pnpm install --frozen-lockfile` to materialize dependencies. An ordinary `pnpm install` after the policy edit can retain an existing omitted lockfile entry. Inspect `pnpm install --reporter ndjson` output for optional-dependency `resolution_failure` / `ERR_PNPM_TRUST_DOWNGRADE`, confirm the exact ZFB and Darwin versions, and verify the native carrier file, `pnpm exec zfb --version`, and a minimal `zfb build`. Do not infer an unpublished package from a missing optional carrier.
-
-## Historical `ERR_PNPM_TRUST_DOWNGRADE` installing 2.12.0
-
-**Symptom:** installing or upgrading any `@takazudo/zfb*` package at `2.12.0` fails under pnpm's opt-in [`trustPolicy`](https://pnpm.io/settings/dependency-resolution#trustpolicy) set to `no-downgrade`:
-
-```text
-ERR_PNPM_TRUST_DOWNGRADE High-risk trust downgrade for "@takazudo/zfb@2.12.0" (possible package takeover)
-
-Trust checks are based solely on publish date, not semver. A package cannot be
-installed if any earlier-published version had stronger trust evidence. Earlier
-versions had provenance attestation, but this version has no trust evidence.
-```
-
-`trustPolicy` is opt-in (default `off`) and available since pnpm 10.21. Whether an existing lockfile saves you depends on your exact version:
-
-| Install | pnpm 10.21 – 11.1 | pnpm 11.2+ |
-| --- | --- | --- |
-| fresh / forced resolve | fails | fails |
-| `pnpm install --frozen-lockfile` | succeeds | fails |
-
-pnpm 11.2 added a verification pass that re-applies the active supply-chain policies to every entry in an already-resolved lockfile, so a committed lockfile pinning `2.12.0` installs fine on 11.1 and breaks on 11.2.
-
-**Cause:** the `2.12.0` packages carry no npm provenance attestation, while `2.11.0` does. This is not a package takeover. `2.12.0` was published through zfb's [published-release recovery path](https://github.com/Takazudo/zudo-front-builder/blob/main/RELEASING.md#recovery-a-published-release-whose-build-or-publish-failed) — a `workflow_dispatch` run from `main` that rebuilds an already-published tag. GitHub's OIDC identity in that run describes the `main` workflow commit, not the older tag commit the artifacts were built from, so the release deliberately publishes with no attestation rather than one that misidentifies the source. Recorded in [issue #2623](https://github.com/Takazudo/zudo-front-builder/issues/2623).
-
-Five of the six packages a default install pulls are affected. `@takazudo/zfb-darwin-x64` was not flagged only because it had no attestation through `2.12.0`, so there was nothing for pnpm to compare against. Starting with `2.13.0`, it is attested like the rest.
-
-**Fix:** npm versions are immutable, so `2.12.0` itself can never gain an attestation. Prefer, in order:
-
-1. **For this historical all-package recovery incident, upgrade** to `2.13.0` or a later release that restored provenance for the affected hosted-built packages. This does not describe current owner-Mac Darwin publication.
-2. **Stay on `2.11.0`** if upgrading is not yet possible — it remains attested and avoids the affected `2.12.0` release.
-3. **Exempt just these packages**, if you need `2.12.0` now, with [`trustPolicyExclude`](https://pnpm.io/settings/dependency-resolution#trustpolicyexclude) in `pnpm-workspace.yaml` — it keeps the policy active for every other dependency:
-
-   ```yaml
-   trustPolicy: no-downgrade
-   trustPolicyExclude:
-     - "@takazudo/zfb@2.12.0"
-     - "@takazudo/zfb-darwin-arm64@2.12.0"
-     - "@takazudo/zfb-linux-arm64-gnu@2.12.0"
-     - "@takazudo/zfb-linux-x64-gnu@2.12.0"
-     - "@takazudo/zfb-win32-x64-msvc@2.12.0"
-   ```
-
-   Pin the version in each entry so the exemption expires on its own when you upgrade. A name pattern **cannot** be combined with a version (`"@takazudo/zfb*@2.12.0"` is rejected with `ERR_PNPM_INVALID_TRUST_POLICY_EXCLUDE`); use the exact `name@version` entries above.
-
-Keep `trustPolicy` active for other dependencies; this incident's exact-version entries are scoped to the five affected packages.
-
-## `ERR_PNPM_TRUST_DOWNGRADE` installing `@takazudo/zfb-darwin-x64` 2.20.3
-
-**Symptom:** installing or upgrading `@takazudo/zfb-darwin-x64` at `2.20.3` fails under pnpm's opt-in [`trustPolicy`](https://pnpm.io/settings/dependency-resolution#trustpolicy) set to `no-downgrade`:
-
-```text
-ERR_PNPM_TRUST_DOWNGRADE High-risk trust downgrade for "@takazudo/zfb-darwin-x64@2.20.3" (possible package takeover)
-```
-
-Because pnpm resolves all `optionalDependencies` regardless of the host platform, this affects consumers on any OS, not just macOS x64 hosts.
-
-**Cause:** `2.20.3` was released using the `--fast-mac` escape hatch, which publishes `zfb-darwin-x64` without `--provenance`. Every version from `2.13.0` onward (when this package's attestation gap was first closed — see the `2.12.0` entry above) through `2.20.2` carried provenance, so `2.20.3` is a genuine trust downgrade for pnpm's date-based comparison, not a standing gap. This was not caught before publishing; the preflight check and release-skill gating that now block this case did not exist yet.
-
-**Fix:** npm versions are immutable, so `2.20.3` itself can never gain an attestation. Prefer, in order:
-
-1. **For this historical CI-built x64 incident, upgrade** to `2.20.4` or a later release that restored attestation. This does not describe the current owner-Mac Darwin model.
-2. **Pin `2.20.2`** if upgrading is not yet possible — it remains attested and avoids the affected `2.20.3` release.
-3. **Exempt just this package**, if you need `2.20.3` now, with [`trustPolicyExclude`](https://pnpm.io/settings/dependency-resolution#trustpolicyexclude) in `pnpm-workspace.yaml`:
-
-   ```yaml
-   trustPolicy: no-downgrade
-   trustPolicyExclude:
-     - "@takazudo/zfb-darwin-x64@2.20.3"
-   ```
-
-Keep `trustPolicy` active for other dependencies; this incident's exact-version entry is scoped to the affected package.
 
 ## `import.meta.glob(...)` build error
 
@@ -343,6 +195,66 @@ unsupported shapes or third-party transitive workers, bundle them with
 package-specific tooling. See
 [Islands: Module workers](../components-interactivity/islands.mdx#module-workers).
 
+## unsupported island registration … has unsupported initializer
+
+**Symptom:** a production build exits nonzero and reports an unsupported island
+registration with the prefix `target Target has unsupported initializer`.
+The scanner accepts existing factory-member forms and one-level spreads from
+proven local `const` object literals. It does not execute a factory or
+evaluate an arbitrary object to discover a component.
+
+**Cause:** the factory parameter must be read-only, and every direct call site
+must pass an object literal. A spread source must be an identifier bound to a
+same-module `const` object literal with no nested spread and no value escape.
+Only static data properties are accepted in the argument and sources. The
+selected key may occur only once in each individual literal, but collisions
+between literals are allowed: the last occurrence from left to right wins.
+Every direct call to a factory must still select the same function definition.
+A later concrete value can override an earlier conditional value, but a
+winning `host.Counter ?? Counter`, ternary, or `Counter || Other` remains
+conditional and fails.
+
+**Fix:** keep the factory parameter read-only and call the factory directly with
+an object literal. Use a local static spread when useful; do not pass a named
+object variable as the outer argument. Apply the first matching factory reason:
+
+| Diagnostic reason | Fix |
+| --- | --- |
+| `mutable target binding` | Use a `const` target binding and do not reassign it. |
+| <code>parameter &lt;name&gt; has a default value</code> | Remove the default and pass the object explicitly at every call site. |
+| <code>destructured parameter &lt;name&gt; uses a rest pattern</code> | Remove the rest pattern; destructure only the named static property. |
+| <code>parameter &lt;name&gt; is written or escapes at &lt;loc&gt;</code> | Use the parameter only for static member reads or a `const` object pattern; do not write, delete, pass, alias, return, or spread it. |
+| <code>factory &lt;F&gt; escapes as a value at &lt;loc&gt;</code> | Keep every reference to `F` as a direct call; do not pass, store, return, bind, apply, or render it as JSX. |
+| <code>factory &lt;F&gt; has no call site in the scanned modules</code> | Add a direct call in a scanned module with the required object literal, or use a fixed target directly. |
+| <code>call site at &lt;loc&gt; passes too few arguments</code> | Pass the parameter at its declared position. |
+| <code>call site at &lt;loc&gt; spreads positional arguments</code> | Spell out positional arguments through the parameter index. |
+| <code>call site at &lt;loc&gt; passes a non-literal argument</code> | Keep the outer argument as an object literal. For a spread, use a same-module `const` object literal with no nested spread, unsupported property, selected duplicate, or forbidden reference/write/export. `createBoundary(deps)` remains rejected even if `deps` is a local constant. |
+| <code>property Counter missing at call site &lt;loc&gt;</code> | Add the selected property to the expanded object. |
+| <code>call site at &lt;loc&gt; selects Counter conditionally (??, ternary, &#124;&#124;)</code> | Make the winning value one static function binding, or move host/default selection to the public server composition seam below. |
+| <code>property Counter at &lt;loc&gt; is not a function binding</code> | Use a value that resolves to one function binding; a runtime/opaque object receiver such as `host.Counter` does not prove it. An existing resolver reason may follow. |
+| <code>call sites disagree: &lt;loc&gt; passes Counter, &lt;loc&gt; passes Other</code> | Make every call select the same function definition, or use separate fixed-target wrappers. |
+| <code>parameter deps is written or escapes at &lt;loc&gt;</code> | For `inner({ ...deps })` or `inner(deps)`, keep `deps` within its existing read-only contract; spreads do not add interprocedural forwarding. |
+| `boundary wrapper escapes into an opaque container` | Do not store a bare-return fixed Island wrapper or a generic forwarding boundary wrapper in a map. Use the documented Fragment-wrapped fixed-target map. |
+| `boundary wrapper escapes into an opaque object` | Do not store the generic wrapper as a shorthand object value; replace it with reachable fixed-target wrappers. |
+
+Factory rows retain the source-located prefix and existing generic rewrite
+suffix. The duplicate-key rule applies to a selected key explicitly written
+twice in one literal even if values match or a later spread overwrites it.
+Duplicate nonselected data keys remain allowed. Validate the full source grammar
+before checking the final selected value, so unsupported syntax is never hidden
+by a winning override.
+
+For maps, preserve the Fragment-wrapped fixed-target recipe from
+[MDX components](../components-interactivity/mdx-components.mdx#islands-constraint). Bare-return
+fixed wrappers and generic forwarding boundary entries stored in maps are
+rejected. A plain `children ?? null` SSR passthrough is not an SDK boundary
+because its map key happens to be `Island`.
+
+A function passed as an Island JSON prop fails during SSR with
+`ZR_ISLAND_PROPS PropsReceiver: ZR_PROPS_FUNCTION at props.component`. The
+[Islands guide](../components-interactivity/islands.mdx#boundary-discovery-and-migration-composition-seam-for-customisable-package-islands)
+shows the composition seam to use instead.
+
 ## A build fails with `ZFB_BUNDLER` or `ZFB_ROLLDOWN_*` in the message
 
 **Symptom:** `zfb` exits before running any command with `` ZFB_BUNDLER=…: the esbuild bundler backend and its ZFB_BUNDLER selector were removed; zfb always bundles natively. Unset ZFB_BUNDLER. `` (or the same message for `ZFB_ROLLDOWN_PROTOTYPE`), or a build fails with a message starting `ZFB_ROLLDOWN_TRAILING_ROOT_DIRS_UNSUPPORTED` or `ZFB_ROLLDOWN_RAW_CSS_UNSUPPORTED`.
@@ -366,6 +278,22 @@ package-specific tooling. See
 **Cause:** the shadow copy holds the project's folders, not the files directly in its root. The zfb note under the error names the file. zfb 10.1.0 printed the bare error without that note.
 
 **Fix:** move the file into a folder such as `src/` and import it from there, or import it through a tsconfig `paths` alias: `"paths": { "~/*": ["./*"] }` and `import { siteName } from "~/site-data"`.
+
+## A workspace package nested under a linked package fails to stage
+
+**Symptom:** the build fails and the error names two packages: a workspace or `link:` dependency, and the already-linked dependency it sits inside.
+
+**Cause:** zfb copies the site and its linked packages into a temporary tree before bundling. A linked package nested inside another linked package cannot be placed in that tree.
+
+**Fix:** make the nested package a direct dependency of the site, or turn off `link-workspace-packages: deep` for it.
+
+## A tsconfig `extends` into a workspace sibling is not found
+
+**Symptom:** path aliases from a tsconfig are missing, or the build cannot resolve the file a tsconfig `extends`, when `extends` is a relative path into another workspace package's own `node_modules`.
+
+**Cause:** a path-style `extends` into a workspace sibling's unhoisted `node_modules` is not supported.
+
+**Fix:** in a config inside the sibling, extend by bare package name. For a config outside the sibling, hoist the dependency to the workspace root and use the bare package name.
 
 ## A render "ran out of JavaScript memory"
 

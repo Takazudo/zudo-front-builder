@@ -410,25 +410,25 @@ Tailwind の `--text-<n>` と `--text-<n>--line-height` は、同じキーと `s
 
 | 構成要素 | 仕様上の扱いと規則 |
 | --- | --- |
-| `max-*` を含むブレークポイント | **変更して採用 (W02)。** 各名前に正の整数の `minWidthPx` を設定します。`sm` は最小幅、`max-sm` はその幅より下の排他的な範囲です。幅はピクセルで、ルートのフォントサイズには追従しません。 |
-| `dark` | **変更して採用 (W09)。** 属性と値を設定するまで無効です。条件は要素自身または祖先に一致し、詳細度を増やしません。 |
-| 状態バリアント | **採用 (W03)。** `hover`、`focus`、`focus-visible`、`active`、`disabled`、`checked`、`focus-within`、`open`、`first`、`last` を使えます。すべての hover 条件には hover 対応のメディアクエリが付きます。 |
-| `first` と `last` | **採用 (W03)。** それぞれ `:first-child` と `:last-child` を対象にします。 |
-| 名前付き形式を含む `group-*` と `peer-*` | **変更して採用 (W04)。** 名前のない `group` と `peer` マーカーは対応する状態で使えます。group は祖先、peer は前の兄弟要素です。マーカーは単独で置き、CSS は出力しません。`group/menu` や `group-hover/menu:block` のような名前付き形式は拒否されます。 |
-| 疑似要素バリアント | **採用 (W05)。** `before`、`after`、`marker`、`placeholder`、`backdrop`、`selection` を使えます。`before` と `after` は `content` 宣言を追加しないため、必要なら手書きします。 |
-| `aria-*` と `data-[...]` のバリアント | **診断で拒否 (W06)。** 属性バリアントは ZW004 です。セレクタは手書きの CSS に置きます。 |
-| 任意セレクタのバリアント | **診断で拒否 (W07)。** `[&_a]:underline` のようなセレクタは ZW004 です。手書きの CSS に記述します。 |
-| バリアントの連鎖 | **変更して採用 (W08)。** レスポンシブ、ダーク、pointer、関係、状態、疑似要素をそれぞれ最大 1 つ、指定順に使います。各機能とトークンが設定済みなら `sm:dark:hover:bg-panel` は正規形です。重複や順序違いは診断されます。 |
-| 色の不透明度修飾子 | **採用 (W10)。** 色の接尾辞には 0～100 の整数を指定し、設定された色を透明色と oklab で混ぜます。`bg-panel/40` は有効です。余白やサイズには適用できません。 |
-| 分数 | **変更して採用 (W11)。** 対象となるサイズ、移動、7つの inset 基部に加え、アスペクト比にも正の整数比を指定できます。`w-1/2` は利用可能なサイズ基準の半分、`aspect-4/3` は `aspect-ratio: 4 / 3` です。アスペクト比の分子と分母はそれぞれ 1～1,000,000 です。小数には `aspect-[1.5/2.5]` のような任意値を使います。`left-1/2` は `left: calc(100% * 1 / 2)` を出力し、負の inset 分数も使えます。サイズまたは inset のスラッシュは色の不透明度を意味しません。 |
+| `max-*` を含むブレークポイント | **変更して採用。** 各名前に正の整数の `minWidthPx` を設定します。`sm` は最小幅、`max-sm` はその幅より下の排他的な範囲です。幅はピクセルで、ルートのフォントサイズには追従しません。 |
+| `dark` | **変更して採用。** 属性と値を設定するまで無効です。条件は要素自身または祖先に一致し、詳細度を増やしません。 |
+| 状態バリアント | **採用。** `hover`、`focus`、`focus-visible`、`active`、`disabled`、`checked`、`focus-within`、`open`、`first`、`last` を使えます。すべての hover 条件には hover 対応のメディアクエリが付きます。 |
+| `first` と `last` | **採用。** それぞれ `:first-child` と `:last-child` を対象にします。 |
+| 名前付き形式を含む `group-*` と `peer-*` | **変更して採用。** 名前のない `group` と `peer` マーカーは対応する状態で使えます。group は祖先、peer は前の兄弟要素です。マーカーは単独で置き、CSS は出力しません。`group/menu` や `group-hover/menu:block` のような名前付き形式は拒否されます。 |
+| 疑似要素バリアント | **採用。** `before`、`after`、`marker`、`placeholder`、`backdrop`、`selection` を使えます。`before` と `after` は `content` 宣言を追加しないため、必要なら手書きします。 |
+| `aria-*` と `data-[...]` のバリアント | **診断で拒否。** 属性バリアントは ZW004 です。セレクタは手書きの CSS に置きます。 |
+| 任意セレクタのバリアント | **診断で拒否。** `[&_a]:underline` のようなセレクタは ZW004 です。手書きの CSS に記述します。 |
+| バリアントの連鎖 | **変更して採用。** レスポンシブ、ダーク、pointer、関係、状態、疑似要素をそれぞれ最大 1 つ、指定順に使います。各機能とトークンが設定済みなら `sm:dark:hover:bg-panel` は正規形です。重複や順序違いは診断されます。 |
+| 色の不透明度修飾子 | **採用。** 色の接尾辞には 0～100 の整数を指定し、設定された色を透明色と oklab で混ぜます。`bg-panel/40` は有効です。余白やサイズには適用できません。 |
+| 分数 | **変更して採用。** 対象となるサイズ、移動、7つの inset 基部に加え、アスペクト比にも正の整数比を指定できます。`w-1/2` は利用可能なサイズ基準の半分、`aspect-4/3` は `aspect-ratio: 4 / 3` です。アスペクト比の分子と分母はそれぞれ 1～1,000,000 です。小数には `aspect-[1.5/2.5]` のような任意値を使います。`left-1/2` は `left: calc(100% * 1 / 2)` を出力し、負の inset 分数も使えます。サイズまたは inset のスラッシュは色の不透明度を意味しません。 |
 | トランジション | **現在の v1 の動作。** `transition-shadow` は `box-shadow` を設定し、`transition-colors` は `outline-color` を含みます。`transition-none` 以外のトランジション系ユーティリティは 150ms の時間を設定し、`wind.defaultTransitionTimingFunction` を使います。デフォルトは `ease` です。Tailwind 4 のデフォルト時間関数を保つには `cubic-bezier(0.4, 0, 0.2, 1)` を設定します。同じバリアント区画では明示した `ease-*` ユーティリティが優先されます。 |
-| 任意の値 | **変更して採用 (W12)。** 対応するユーティリティの基部には、CSS プロパティの検証を通る、対応の取れた角括弧値を付けられます。空白にはアンダースコアを使い、エスケープしたものは文字どおり残ります。Tailwind は `calc()` の演算子の前後に自動で空白を入れていましたが、zudo-wind は入れません。`w-[calc(100vw_-_2rem)]` と書いてください。`w-[calc(100vw-2rem)]` にはエラーでその綴りを提案します。`text-[color:var(--x)]` のようなデータ型ヒントには対応しません。曖昧な変数には名前付きトークンを使ってください。`url()` と、宣言などの構文を注入する値は拒否されます。 |
-| 任意のプロパティ | **診断で拒否 (W13)。** `[overflow-wrap:anywhere]` のようなトークンは ZW004 です。宣言は手書きの CSS または CSS Module に置きます。 |
-| `!important` の表記 | **診断で拒否 (W14)。** 先頭と末尾のどちらも ZW004 です。意図的な important 宣言は手書きの CSS に置きます。 |
-| 負のユーティリティ | **採用 (W15)。** 負の値を許可するカタログ群だけが符号を受け入れ、群で定義された方法で値に適用します。`-mt-2` は有効、`-p-2` は無効です。 |
-| `space-*` と `divide-*` | **変更して採用 (W20)。** `hidden` 属性で絞られた後続の表示対象の直接の子を対象にします。前者は対応する margin、後者は実線の左または上のボーダーを設定します。逆方向フラグはなく、疑似要素バリアントとも組み合わせられません。 |
+| 任意の値 | **変更して採用。** 対応するユーティリティの基部には、CSS プロパティの検証を通る、対応の取れた角括弧値を付けられます。空白にはアンダースコアを使い、エスケープしたものは文字どおり残ります。Tailwind は `calc()` の演算子の前後に自動で空白を入れていましたが、zudo-wind は入れません。`w-[calc(100vw_-_2rem)]` と書いてください。`w-[calc(100vw-2rem)]` にはエラーでその綴りを提案します。`text-[color:var(--x)]` のようなデータ型ヒントには対応しません。曖昧な変数には名前付きトークンを使ってください。`url()` と、宣言などの構文を注入する値は拒否されます。 |
+| 任意のプロパティ | **診断で拒否。** `[overflow-wrap:anywhere]` のようなトークンは ZW004 です。宣言は手書きの CSS または CSS Module に置きます。 |
+| `!important` の表記 | **診断で拒否。** 先頭と末尾のどちらも ZW004 です。意図的な important 宣言は手書きの CSS に置きます。 |
+| 負のユーティリティ | **採用。** 負の値を許可するカタログ群だけが符号を受け入れ、群で定義された方法で値に適用します。`-mt-2` は有効、`-p-2` は無効です。 |
+| `space-*` と `divide-*` | **変更して採用。** `hidden` 属性で絞られた後続の表示対象の直接の子を対象にします。前者は対応する margin、後者は実線の左または上のボーダーを設定します。逆方向フラグはなく、疑似要素バリアントとも組み合わせられません。 |
 
-`pointer-coarse` と `pointer-fine` は設定不要です。`any-pointer-*`、`motion-*`、`print`、`portrait`、任意の `[@media(...)]` は未対応です（ZW002/R04、任意セレクターは ZW004/R09）。`checked:`、`group-checked:`、`peer-checked:`、`max-sm:peer-checked:visible` は使えますが、`indeterminate`、`required`、`invalid` は未対応です。`selection:` は content を生成せずに使えます。標準的な `focus-visible:outline focus-visible:outline-2` は計算上の outline 幅 2px に解決します。
+`pointer-coarse` と `pointer-fine` は設定不要です。`any-pointer-*`、`motion-*`、`print`、`portrait`、任意の `[@media(...)]` は未対応です（ZW002、任意セレクターは ZW004）。`checked:`、`group-checked:`、`peer-checked:`、`max-sm:peer-checked:visible` は使えますが、`indeterminate`、`required`、`invalid` は未対応です。`selection:` は content を生成せずに使えます。標準的な `focus-visible:outline focus-visible:outline-2` は計算上の outline 幅 2px に解決します。
 
 `decoration-wavy` は `text-decoration-style: wavy` を指定します。`colors.wavy` がある場合は `text-decoration-color` も適用し、ZW017 を報告します。`decoration-wavy/40` は不透明度を指定した色だけを適用します。別々に指定するには `colors.wave-ink` などの名前を使います。
 
@@ -573,9 +573,7 @@ export default defineConfig({
 
 既存の base と components レイヤーは残します。wind の前置きが順序を定めます。手書きの `.prose` クラスはスタイルシートに残し、`authoredClasses` に完全な名前を登録します。[デフォルトテーマ変数](#デフォルトテーマ変数)で説明したように、色トークンが設定されているなら、手書き CSS 内の旧 `var(--color-neutral-900)` 参照を出力されるトークン変数 `var(--zw-color-neutral-900)` に更新します。設定済みの `accent` トークンは手書きの `--color-accent` を参照するため、テーマ切り替えでは引き続きその値を変更できます。スキャフォールドは `owned-v1` リセットを使いますが、ほかのプロジェクトのデフォルトは `none` です。ここで扱うのは言語とスタイルシートの変更です。プロジェクト全体の移行順序は
 
-現在の言語は spec 1、revision 15 です。言語のバージョン／リビジョン、シリアライズされたスキーマのバージョン、移行語彙のリビジョン、npm パッケージのバージョンは別の識別子です。リビジョン 13 は固定 display クラスを 13 個（contents、flow-root、list-item、table、inline-table、および table-caption／cell／column／column-group／footer-group／header-group／row／row-group）追加し、display は計 21 個になりました。appearance-auto と appearance-none も追加しました。これらの固定形は接尾辞、任意値、トークン、負数、スラッシュ形式を受け付けません。
-
-リビジョン 14 は order-first／last／none、ASCII 整数 0～2147483647 と -order-2 のような負の数値形式を追加しました。任意値の order は未対応です。basis は auto／full／px／0／min／max／fit／content と、分子・分母がそれぞれ 1～1,000,000 の正の整数分数だけを受け付けます。スケール、トークン、任意値、負数の basis は未対応です。SVG の塗りは fill-current／none と stroke-current／none だけで、任意色、トークン色、数値の stroke 幅、負数、不透明度の接尾辞は追加していません。固定形 not-sr-only は sr-only の切り取り用宣言を戻し、その後に出力されますが、以前の手書きスタイルすべてを復元するものではありません。これらは既存のバリアントと決定的なカタログ順序を使い、class 属性内の順序では決まりません。order の数値の大小はカスケードの勝敗を決めず、同順位なら候補の UTF-8 バイト列で決まります。
+言語は spec 1、revision 15 です。この番号は npm パッケージのバージョンとは別です。ユーティリティごとの決まりは [ユーティリティの文法](./utility-grammar.mdx) を参照してください。
 
 ## 未対応の機能と代替方法
 

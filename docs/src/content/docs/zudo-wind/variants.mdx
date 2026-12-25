@@ -594,7 +594,7 @@ Dark mode is disabled by default. Configure its lowercase attribute name and non
 
 ## Pointer conditions
 
-`pointer-coarse` and `pointer-fine` need no configuration and add zero selector specificity. They emit `(pointer: coarse)` and `(pointer: fine)` media conditions, combined with responsive and hover conditions using `and`. Use at most one: repeats or a coarse/fine conflict report ZW003/R05, and an out-of-order chain reports ZW003/R06 with its canonical suggestion.
+`pointer-coarse` and `pointer-fine` need no configuration and add zero selector specificity. They emit `(pointer: coarse)` and `(pointer: fine)` media conditions, combined with responsive and hover conditions using `and`. Use at most one: repeats or a coarse/fine conflict report ZW003, and an out-of-order chain reports ZW003 with its canonical suggestion.
 
 ## Relation and state variants
 
@@ -621,7 +621,7 @@ A `group` marker is an ancestor; a `peer` marker must be a preceding sibling. A 
 
 The admitted pseudo-elements are `before`, `after`, `marker`, `placeholder`, `backdrop`, and `selection`. They are appended after state selectors with ranks 1 through 6 in that order; rank 0 means no pseudo-element. `before` and `after` do not insert a `content` declaration; add the needed declaration in authored CSS.
 
-`checked:`, `group-checked:`, `peer-checked:`, and `max-sm:peer-checked:visible` are admitted; `checked` has no hover guard. `selection:` creates no content. In supporting browsers `::selection` accepts color, background-color, text-decoration properties, text-shadow, and `-webkit-text-stroke` properties; other resolved utilities may have no visual effect. `selection:space-*` and `selection:divide-*` still report R23.
+`checked:`, `group-checked:`, `peer-checked:`, and `max-sm:peer-checked:visible` are admitted; `checked` has no hover guard. `selection:` creates no content. In supporting browsers `::selection` accepts color, background-color, text-decoration properties, text-shadow, and `-webkit-text-stroke` properties; other resolved utilities may have no visual effect. `selection:space-*` and `selection:divide-*` still report ZW005.
 
 ## Order and rejection
 
@@ -633,7 +633,7 @@ The same selector is escaped from the original complete candidate. With dark con
 
 Responsive and hover conditions are combined with `and` in one media wrapper; the dark condition stays in the selector. `first` and `last` map to child positions, and `open` also recognizes popover-open elements.
 
-V1 rejects `aria-*` and `data-*` attribute variants with ZW004, and arbitrary-selector variants with ZW004. When dark mode is disabled, `dark` is an unknown or unconfigured variant and returns ZW002. Use authored CSS for unsupported attribute and arbitrary selectors, or configure dark mode before using `dark`. A candidate with a pseudo-element variant and child spacing or divide utilities is rejected as R23/ZW005 because the child selector would target children of the pseudo-element.
+V1 rejects `aria-*` and `data-*` attribute variants with ZW004, and arbitrary-selector variants with ZW004. When dark mode is disabled, `dark` is an unknown or unconfigured variant and returns ZW002. Use authored CSS for unsupported attribute and arbitrary selectors, or configure dark mode before using `dark`. A candidate with a pseudo-element variant and child spacing or divide utilities is rejected as ZW005 because the child selector would target children of the pseudo-element.
 
 ## See also
 

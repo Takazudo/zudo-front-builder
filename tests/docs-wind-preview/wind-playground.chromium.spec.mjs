@@ -221,9 +221,6 @@ for (const locale of LOCALES) {
 
     const main = page.locator("main");
     await expect(main).toContainText("0.0.0");
-    await expect(main).toContainText(
-      "5abd42de5a9602b6fe1bcf2d83159a405eb620076aa2f79747b64d29f08b6dfa",
-    );
     await expect(main).toContainText("9.0.1");
     await expect(main).toContainText(
       locale.id === "ja" ? "モバイルより狭い" : "narrower than Mobile",

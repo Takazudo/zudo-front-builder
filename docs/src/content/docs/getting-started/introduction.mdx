@@ -40,7 +40,7 @@ For the "why this shape" answer — narrow scope, recipes-over-plugins, no middl
 
 - **Embedded V8 rendering** — at build time, pages render inside the V8 JavaScript engine embedded in the `zfb` binary. No separate Node process is required.
 - **Atomic writes** — generated files are written atomically per file, so readers never observe a half-written HTML file. `zfb build` wipes the output directory before it starts writing, so a failed build does not guarantee the previous `dist/` remains intact.
-- **Per-page incremental rebuild** — changing a shared layout touches only the pages that import it, not the whole site. Rebuild cost depends on the bundle, content snapshot and affected pages; see [Incremental rebuild](../architecture/incremental-rebuild.mdx).
+- **Per-page incremental rebuild** — changing a shared layout touches only the pages that import it, not the whole site. Rebuild cost depends on the bundle, content snapshot and affected pages.
 - **Opt-in islands** — a `"use client"` module makes exports eligible as targets; a reachable `<Island>` boundary activates an island. Pages without islands can still load [independent client scripts](../build-with-zfb/components-interactivity/client-scripts.mdx).
 - **Frontmatter and content collections** — Markdown, MDX, and TSX entries in a named directory are read from pages through `ctx.content`: `list`/`get` return metadata, `prepare` readies one document for rendering. Optional schemas are checked by `zfb check`, not automatically by every build.
 - **Dynamic routes** — `pages/blog/[slug].tsx` exports a `paths()` function; zfb evaluates it at build time to expand the route into one HTML file per slug.

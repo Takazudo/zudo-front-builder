@@ -31,7 +31,6 @@ export const BUILD_GROUPS = [
       "build-with-zfb/content-data/frontmatter",
       "build-with-zfb/content-data/content-collections",
       "build-with-zfb/content-data/data",
-      "build-with-zfb/content-data/customizing-markdown",
       "build-with-zfb/content-data/syntax-highlighting",
       "markdown-features",
     ],
@@ -67,7 +66,6 @@ export const BUILD_GROUPS = [
     titleJa: "拡張とトラブルシューティング",
     members: [
       "build-with-zfb/extensions-troubleshooting/plugins",
-      "build-with-zfb/extensions-troubleshooting/custom-directives",
       "build-with-zfb/extensions-troubleshooting/importing-wasm",
       "build-with-zfb/extensions-troubleshooting/troubleshooting",
     ],
@@ -100,7 +98,6 @@ export const ARCHITECTURE_GROUPS = [
       "architecture/three-ways-to-run-zfb",
       "architecture/design-philosophy",
       "architecture/engine-vs-framework",
-      "architecture/why-rust",
     ],
   },
   {
@@ -109,15 +106,9 @@ export const ARCHITECTURE_GROUPS = [
     title: "Build & runtime",
     titleJa: "ビルドとランタイム",
     members: [
-      "architecture/build-pipeline",
-      "architecture/extending-the-markdown-pipeline",
       "architecture/render-artifacts",
-      "architecture/incremental-rebuild",
       "architecture/dev-mode-lifecycle",
-      "architecture/ssr-on-a-worker",
-      "architecture/build-engine",
       "architecture/js-runtime",
-      "architecture/framework-adapters",
     ],
   },
 ];

@@ -30,23 +30,11 @@ export function docsPreset(): Partial<ZfbConfig> {
 
 問題は、zfb は `zfb.config.ts` をプリセットパッケージの中ではなく**コンシューマープロジェクト**の中で評価するため、設定値が Rust エンジンに到達する時点では、どこから来たかの痕跡がない匿名の JSON オブジェクトになっていることです。上記の両プラグイン specifier は**コンシューマープロジェクトルート**を基準に解決されます。`@scope/zfb-plugin-toc` がコンシューマーの `node_modules` にホイストされていれば正しく解決されますが、`./plugins/search.mjs` はプリセットパッケージ内の相対パスであるため解決に失敗します。
 
-`definePreset` は各プラグインエントリに `source_package: "@scope/zfb-preset-docs"` を付与することでこの問題を解決します。Rust リゾルバがこのフィールドを読み取り、コンシューマーの `node_modules` 内でそのパッケージ名をプリセットのインストールディレクトリに解決したうえで、各プラグイン specifier を**プリセットディレクトリを優先し、失敗した場合はコンシューマープロジェクトルートにフォールバック**して解決します。
+`definePreset` は各プラグインエントリにプリセットのパッケージ名で印を付け、zfb がプリセットのディレクトリから解決できるようにします。
 
 ## `source_package` マーカー
 
-`source_package` は `definePreset` が `config.plugins` の各オブジェクトに付与する snake_case フィールドです。値はプリセット自身の npm パッケージ名（`package.json` の `"name"` フィールドに書く文字列、例: `"@scope/zfb-preset-docs"`）です。プレーンな文字列リテラルなので 設定のバンドルを経ても保持され、Value 層のプリセットマージを経て Rust ローダーに構造化データとして届きます。
-
-Rust 側のフィールド名は `source_package`（verbatim snake_case）です。`sourcePackage` は**使わないでください** — zfb の `PluginConfig` 構造体には `#[serde(rename_all)]` 属性がないため、JSON キーはフィールド名と完全に一致する必要があります。
-
-## 解決順序
-
-Rust リゾルバが `source_package` を持つプラグインエントリを処理するとき:
-
-1. パッケージ名をプリセットのインストールディレクトリ（例: `node_modules/@scope/zfb-preset-docs/`）に解決する。
-2. そのディレクトリを基準にプラグイン specifier を解決しようとする。
-3. ステップ 2 が失敗した場合（例: コンシューマーツリーにホイストされている npm bare specifier）、コンシューマープロジェクトルートを基準に解決するフォールバックへ進む。
-
-`./plugins/search.mjs` のような相対パスプラグインはステップ 2 でプリセットパッケージ自身のプラグインファイルへの絶対パスが得られます。ホイストされている `@scope/zfb-plugin-toc` のような bare specifier はプロバナンスデータがなくてもステップ 3 で正しく解決されますが、プロバナンスがあっても問題ありません。
+`definePreset` は `config.plugins` の各エントリに `source_package`（snake_case。`sourcePackage` ではありません）を付けます。値はプリセットの npm パッケージ名です。zfb は印の付いたプラグインを、まずプリセットのインストール先から、次に利用側のプロジェクトのルートから解決します。そのため `./plugins/search.mjs` のような相対パスのプラグインはプリセットの中で見つかり、ホイストされた bare specifier もプロジェクトから解決できます。
 
 ## ホイスティングに関する注意
 

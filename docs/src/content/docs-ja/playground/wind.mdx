@@ -9,7 +9,7 @@ hide_toc: true
 
 この 3 題は、ページをビルドする前にコンパイルしてあります。操作できるのはプレビュー幅、各作例にすでに含まれている状態、ビューポートのプリセット（モバイル、タブレット、フル）だけです。プリセットにない幅（モバイルより狭い幅を含む）は、プレビュー端のドラッグで指定します。ページがプリセットより狭いとき、プレビューはページ幅で止まり、作例はその実幅に従います。狭いページでタブレットを選んでも 768px には届きません。ブラウザの幅はそのままです。新しいクラスの入力や再コンパイルはできません。
 
-各プレビューの HTML は `docs/wind-examples/` にコミットされたレコードです。設定の開示は、そのレコードを `docs/wind-examples/base-config.json` とマージしたものです。CSS パネルは `docs/public/wind-examples/` にコミットされたスタイルシートで、`docs/wind-examples/compiler.json` が固定するワークスペースのコンパイラ（version `0.0.0`、ソースクロージャ `5abd42de5a9602b6fe1bcf2d83159a405eb620076aa2f79747b64d29f08b6dfa`）が出力したものです。このサイトのビルドが使うのは `docs/package.json` のパッケージ（`@takazudo/zfb` と `@takazudo/zfb-runtime` の `9.0.1`）です。公開パッケージはこれらのスタイルシートを出力していません。npm の `latest` は別のチャネルです。
+各プレビューの HTML は `docs/wind-examples/` にコミットされたレコードです。設定の開示は、そのレコードを `docs/wind-examples/base-config.json` とマージしたものです。CSS パネルは `docs/public/wind-examples/` にコミットされたスタイルシートで、`docs/wind-examples/compiler.json` が固定するワークスペースのコンパイラ（version `0.0.0`）が出力したものです。このサイトのビルドが使うのは `docs/package.json` のパッケージ（`@takazudo/zfb` と `@takazudo/zfb-runtime` の `9.0.1`）です。公開パッケージはこれらのスタイルシートを出力していません。npm の `latest` は別のチャネルです。
 
 各プレビューは隔離されたフレームです。このサイトのスタイルシートは読み込まず、周囲のページのライトやダークにも色は従いません。
 

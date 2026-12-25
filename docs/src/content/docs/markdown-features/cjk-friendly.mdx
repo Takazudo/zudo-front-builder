@@ -73,36 +73,7 @@ correctly at CJK boundaries in both modes.
 
 ## Emphasis inside a directive body on the HTML render path
 
-`cjkFriendly` re-tokenises the marker correctly, and `renderHtml` from
-[`@takazudo/zfb-md-wasm`](../api/md-wasm.mdx) renders a container directive's
-children through the normal HTML path. Inline formatting and block boundaries
-therefore remain available inside the unresolved custom-component tag. This
-source:
-
-```md
-:::note
-これは**重要。**テスト
-:::
-```
-
-renders as:
-
-```html
-<Note><p>これは<strong>重要。</strong>テスト</p></Note>
-```
-
-This is not specific to `cjkFriendly`, and not specific to collapsed
-(blank-line-less) directive bodies. Plain ASCII behaves identically with
-`cjkFriendly` off: `:::note` wrapping `plain **bold** text` retains a nested
-`<strong>`. Adding blank lines around the body also retains the corresponding
-`<p>` boundaries. `cjkFriendly` only decides whether CJK-flanked `**` is
-tokenised as emphasis at all; with `cjkFriendly: false`, that marker stays
-literal `**` instead.
-
-`zfb build` uses a separate MDX/JSX emitter and preserves the same formatting
-as component JSX. With [`hardBreaks`](./hard-breaks.mdx) enabled, a hard break
-inside a directive body renders as the normal HTML serializer's `<br/>`.
-
-## See also
-
-- [Customizing Markdown](../build-with-zfb/content-data/customizing-markdown.mdx) — full pipeline overview.
+Inside a container directive, emphasis and paragraphs render normally, both through
+`renderHtml` from [`@takazudo/zfb-md-wasm`](../api/md-wasm.mdx) and in `zfb build`.
+`:::note` around `これは**重要。**テスト` renders `<Note><p>これは<strong>重要。</strong>テスト</p></Note>`.
+With `cjkFriendly: false`, a CJK-flanked `**` stays literal.

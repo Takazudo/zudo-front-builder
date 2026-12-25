@@ -594,7 +594,7 @@ v1 では、設定済みのレスポンシブブレークポイント、任意�
 
 ## Pointer 条件
 
-`pointer-coarse` と `pointer-fine` は設定不要で、セレクターの詳細度を増やしません。それぞれ `(pointer: coarse)` と `(pointer: fine)` のメディア条件になり、レスポンシブや hover の条件と `and` で結合されます。最大 1 つだけ使えます。重複や coarse/fine の衝突は ZW003/R05、順序違いは正規順の提案付き ZW003/R06 です。
+`pointer-coarse` と `pointer-fine` は設定不要で、セレクターの詳細度を増やしません。それぞれ `(pointer: coarse)` と `(pointer: fine)` のメディア条件になり、レスポンシブや hover の条件と `and` で結合されます。最大 1 つだけ使えます。重複や coarse/fine の衝突は ZW003、順序違いは正規順の提案付き ZW003 です。
 
 ## 関係と状態のバリアント
 
@@ -621,7 +621,7 @@ v1 では、設定済みのレスポンシブブレークポイント、任意�
 
 利用できる疑似要素は `before`、`after`、`marker`、`placeholder`、`backdrop`、`selection` です。この順に順位 1～6 を持ち、状態セレクタの後に追加されます。順位 0 は疑似要素なしです。`before` と `after` は `content` 宣言を挿入しません。必要なら手書きの CSS に宣言を追加してください。
 
-`checked:`、`group-checked:`、`peer-checked:`、`max-sm:peer-checked:visible` を使えます。`checked` に hover ガードはありません。`selection:` は content を作りません。対応ブラウザーの `::selection` には color、background-color、text-decoration、text-shadow、`-webkit-text-stroke` の各プロパティが適用できます。ほかのユーティリティも解決され得ますが見た目には作用しない場合があります。`selection:space-*` と `selection:divide-*` は引き続き R23 です。
+`checked:`、`group-checked:`、`peer-checked:`、`max-sm:peer-checked:visible` を使えます。`checked` に hover ガードはありません。`selection:` は content を作りません。対応ブラウザーの `::selection` には color、background-color、text-decoration、text-shadow、`-webkit-text-stroke` の各プロパティが適用できます。ほかのユーティリティも解決され得ますが見た目には作用しない場合があります。`selection:space-*` と `selection:divide-*` は引き続き ZW005 です。
 
 ## 順序と拒否
 
@@ -633,7 +633,7 @@ v1 では、設定済みのレスポンシブブレークポイント、任意�
 
 レスポンシブと hover の条件は `and` で 1 つのメディアラッパーにまとめます。ダーク条件はセレクタ内に残ります。`first` と `last` は子の位置に対応し、`open` は開いたポップオーバーも認識します。
 
-v1 では `aria-*` と `data-*` の属性バリアント、および任意セレクタのバリアントを ZW004 で拒否します。ダークモードが無効な場合の `dark` は未知または未設定のバリアントとして ZW002 を返します。未対応の属性セレクタや任意セレクタは手書きの CSS に記述し、`dark` を使う前にダークモードを設定してください。疑似要素バリアントと子要素間の余白や区切り線のユーティリティを組み合わせると、子セレクタが疑似要素の子を指してしまうため R23/ZW005 で拒否されます。
+v1 では `aria-*` と `data-*` の属性バリアント、および任意セレクタのバリアントを ZW004 で拒否します。ダークモードが無効な場合の `dark` は未知または未設定のバリアントとして ZW002 を返します。未対応の属性セレクタや任意セレクタは手書きの CSS に記述し、`dark` を使う前にダークモードを設定してください。疑似要素バリアントと子要素間の余白や区切り線のユーティリティを組み合わせると、子セレクタが疑似要素の子を指してしまうため ZW005 で拒否されます。
 
 ## 関連項目
 

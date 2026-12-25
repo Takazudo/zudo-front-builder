@@ -54,10 +54,6 @@ second paragraph
 ディレクティブレジストリによって再パースされるディレクティブ本体 — も、この設定に
 従うようになりました（#2398）。
 
-## 順序に関する注意
-
-`HardBreaksPlugin` は mdast フェーズで [CJK フレンドリーな強調](./cjk-friendly.mdx) の後に実行されます。これにより、soft line break が明示的な break node に分割される前に、CJK emphasis の再トークン化が intact な text node を検査できます。
-
 ## 関連項目
 
 - [CJK フレンドリーな強調](./cjk-friendly.mdx) — 両方が有効なときに hard breaks の直前に実行される mdast pass。

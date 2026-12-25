@@ -249,6 +249,8 @@ Fix the JSON in the named file.
 
 A symbolic link in `pages/`, a collection folder or `public/` points outside the project or nowhere, so it is skipped. Not in zfb 10.1.0.
 
+`zfb check` reports ZB038 too. Its [ZB005](#zb005) scan follows a link that stays inside the project, and skips with ZB038 a link that leaves the project or points nowhere. A link that loops is skipped without a warning, and links into the output or working folders are skipped too. zfb 10.1.0 skips every link in this scan.
+
 Point the link at a file inside the project, or copy the file in.
 
 ## ZB039
