@@ -8103,6 +8103,8 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // rewrite pass entirely, a client-script stable URL
     // (`/assets/client/<name>.js`) referenced inside one is NOT
     // rewritten to its hashed equivalent — same as CSS/islands URLs.
+    let post_processing_started =
+        build_phase_start("html-post-processing", runner.timing_enabled());
     let static_html_set: std::collections::HashSet<&std::path::Path> = render_out
         .static_html_files_written
         .iter()
@@ -8210,23 +8212,38 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // the build succeeds; the warning is the signal.  Runs even when
     // `registered_marker_names` is empty (zero registered islands + a
     // rendered marker is exactly the scenario this check targets).
-    {
-        for page in &post_processable_pages {
+    let marker_names = zfb_build::page_pass::run_ordered(
+        &post_processable_pages,
+        zfb_build::page_pass::threads(),
+        |page| page.as_path(),
+        |page| {
             let html = std::fs::read_to_string(page)?;
-            for name in crate::commands::island_marker_check::collect_marker_names_in_page(&html) {
-                if !registered_marker_names.contains(&name) {
-                    anyhow::bail!(
-                        "owned island marker {name:?} in {} has no scanner registration",
-                        page.display()
-                    );
-                }
+            Ok(crate::commands::island_marker_check::collect_marker_names_in_page(&html))
+        },
+    )
+    .into_result()?;
+    for (page, names) in post_processable_pages.iter().zip(&marker_names) {
+        for name in names {
+            if !registered_marker_names.contains(name) {
+                anyhow::bail!(
+                    "owned island marker {name:?} in {} has no scanner registration",
+                    page.display()
+                );
             }
         }
     }
-    crate::commands::island_marker_check::check_island_markers(
-        &post_processable_pages,
+    let html_marker_names: Vec<(&Path, std::collections::BTreeSet<String>)> =
+        post_processable_pages
+            .iter()
+            .zip(marker_names)
+            .filter(|(page, _)| is_html_output_path(page))
+            .map(|(page, names)| (page.as_path(), names))
+            .collect();
+    crate::commands::island_marker_check::warn_unknown_markers(
+        &html_marker_names,
         &registered_marker_names,
     );
+    emit_build_phase_timing("html-post-processing", post_processing_started);
 
     // `render_out.runtime_logs` is not printed: the worker's console lines
     // already reached stderr live through the host's passthrough.
@@ -8637,28 +8654,41 @@ fn build_prod_rendered_files(
 }
 
 fn minify_rendered_html_files(outdir: &Path, paths: &[std::path::PathBuf]) -> Result<()> {
-    for path in paths {
-        if !is_html_output_path(path) {
-            continue;
+    let html_paths: Vec<&std::path::PathBuf> =
+        paths.iter().filter(|p| is_html_output_path(p)).collect();
+    // A fallback warning is printed after the page is written, in page order.
+    let done = zfb_build::page_pass::run_ordered(
+        &html_paths,
+        zfb_build::page_pass::threads(),
+        |path| path.as_path(),
+        |path| {
+            let bytes = std::fs::read(path).with_context(|| {
+                format!("failed to read HTML for minification: {}", path.display())
+            })?;
+            let minified = crate::commands::html_minify::minify_rendered_html(&bytes);
+            let warning = minified.fallback.map(|reason| {
+                let shown = path.strip_prefix(outdir).unwrap_or(path);
+                format!(
+                    "minifyHtml: {} was written unminified: {reason}",
+                    shown.display()
+                )
+            });
+            let written = zfb_build::atomic_write(path, &minified.bytes).with_context(|| {
+                format!(
+                    "failed to write minified HTML atomically: {}",
+                    path.display()
+                )
+            });
+            Ok((warning, written))
+        },
+    );
+    for (warning, written) in done.outputs {
+        if let Some(warning) = warning {
+            crate::output::warn(warning);
         }
-        let bytes = std::fs::read(path)
-            .with_context(|| format!("failed to read HTML for minification: {}", path.display()))?;
-        let minified = crate::commands::html_minify::minify_rendered_html(&bytes);
-        if let Some(reason) = minified.fallback {
-            let shown = path.strip_prefix(outdir).unwrap_or(path);
-            crate::output::warn(format!(
-                "minifyHtml: {} was written unminified: {reason}",
-                shown.display()
-            ));
-        }
-        zfb_build::atomic_write(path, &minified.bytes).with_context(|| {
-            format!(
-                "failed to write minified HTML atomically: {}",
-                path.display()
-            )
-        })?;
+        written?;
     }
-    Ok(())
+    done.error.map_or(Ok(()), Err)
 }
 
 pub(crate) fn is_html_output_path(path: &Path) -> bool {

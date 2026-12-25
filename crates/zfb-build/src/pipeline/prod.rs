@@ -464,22 +464,27 @@ impl AssetPipeline for ProductionAssetPipeline {
         //    depth even with the boundary check, since two registered
         //    stable URLs could still nest.
         rewrites.sort_by_key(|r| std::cmp::Reverse(r.0.len()));
-        for r in rendered {
-            let dest = validate_output_path(&ctx.dist_root, r.output_path.as_path())
-                .with_context(|| format!("while building page {:?}", r.page))?;
-            let body = if rewrites.is_empty() {
-                r.html
-            } else {
-                let mut buf = r.html;
+        let dist_root = &ctx.dist_root;
+        let written = crate::page_pass::run_ordered(
+            &rendered,
+            crate::page_pass::threads(),
+            |r| r.output_path.as_path(),
+            |r| {
+                let dest = validate_output_path(dist_root, r.output_path.as_path())
+                    .with_context(|| format!("while building page {:?}", r.page))?;
+                let mut body = std::borrow::Cow::Borrowed(r.html.as_str());
                 for (from, to) in &rewrites {
-                    if buf.contains(from.as_str()) {
-                        buf = boundary_replace(&buf, from, to);
+                    if body.contains(from.as_str()) {
+                        body = std::borrow::Cow::Owned(boundary_replace(&body, from, to));
                     }
                 }
-                buf
-            };
-            atomic_write(&dest, body.as_bytes())?;
-            outcome.pages_written.push(r.page);
+                atomic_write(&dest, body.as_bytes())?;
+                Ok(r.page.clone())
+            },
+        );
+        outcome.pages_written.extend(written.outputs);
+        if let Some(err) = written.error {
+            return Err(err);
         }
 
         outcome.finalized_assets = normalize_finalized_assets(&outcome.finalized_assets)?;

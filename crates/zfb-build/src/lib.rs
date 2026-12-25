@@ -62,6 +62,7 @@ pub mod link_base_rewrite;
 pub mod metafile_deps;
 pub mod module_worker;
 pub mod orchestrator;
+pub mod page_pass;
 pub mod pipeline;
 pub mod plan;
 pub mod plugin_bundler;

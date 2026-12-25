@@ -161,6 +161,7 @@ fn timing_flag_prints_phases_and_plugin_hooks_and_changes_nothing_else() {
         "v8-boot-and-render",
         "production-assets",
         "css",
+        "html-post-processing",
         "plugin-post-build",
         "other",
         "total",
@@ -193,6 +194,17 @@ fn timing_flag_prints_phases_and_plugin_hooks_and_changes_nothing_else() {
     assert!(
         css.starts_with("    css"),
         "css is nested under production-assets\n{}",
+        timed.stderr
+    );
+
+    // perf-2: the HTML passes after render are a top-level row of their own.
+    let post = lines
+        .iter()
+        .find(|line| line.trim_start().starts_with("html-post-processing "))
+        .unwrap();
+    assert!(
+        post.starts_with("  html-post-processing"),
+        "html-post-processing is top level\n{}",
         timed.stderr
     );
 

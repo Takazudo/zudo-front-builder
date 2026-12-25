@@ -402,6 +402,11 @@ fn serialize_artifact(
     Ok(json)
 }
 
+enum PageExport {
+    Written,
+    Skipped(Option<String>),
+}
+
 /// Run the render-artifact export over the post-processable pages.
 ///
 /// `pages` is the same set the link-base rewrite and the minifier see —
@@ -445,104 +450,119 @@ pub(crate) fn export_render_artifacts(
     targets.sort();
     targets.dedup();
 
-    let mut written = 0usize;
-    for page in targets {
-        let bytes = std::fs::read(page).with_context(|| {
-            format!(
-                "render artifacts: failed to read {} for region extraction",
-                page.display()
-            )
-        })?;
-        let scan = scan_page(&bytes);
-
-        // Strip first and unconditionally: a page whose regions are
-        // unusable must still ship marker-free HTML.
-        if scan.sentinels > 0 {
-            zfb_build::atomic_write(page, &scan.stripped).with_context(|| {
+    // `a.html` and `a.htm` share an artifact path, so the key drops the
+    // extension and such pages run in order on one worker.
+    let items: Vec<(&PathBuf, PathBuf)> = targets
+        .into_iter()
+        .map(|page| (page, page.with_extension("")))
+        .collect();
+    let done = zfb_build::page_pass::run_ordered(
+        &items,
+        zfb_build::page_pass::threads(),
+        |(_, key)| key.as_path(),
+        |&(page, _)| {
+            let bytes = std::fs::read(page).with_context(|| {
                 format!(
-                    "render artifacts: failed to write sentinel-stripped {}",
+                    "render artifacts: failed to read {} for region extraction",
                     page.display()
                 )
             })?;
-        }
+            let scan = scan_page(&bytes);
 
-        // Non-HTML outputs are stripped (above) but never produce an
-        // artifact or a region-rule warning — there is no HTML page to
-        // extract a fragment from.
-        if !crate::commands::build::is_html_output_path(page) {
-            continue;
-        }
-
-        let route = routes_by_page.get(page.as_path());
-        let describe = || {
-            route
-                .map(String::as_str)
-                .map_or_else(|| page.display().to_string(), str::to_string)
-        };
-
-        let regions = match &scan.regions {
-            Ok(regions) => regions,
-            Err(reason) => {
-                output::warn(format!(
-                    "render artifacts: {} has malformed content-region markers ({reason}); \
-                     sentinels were stripped but no artifact was written",
-                    describe()
-                ));
-                continue;
+            // Strip first and unconditionally: a page whose regions are
+            // unusable must still ship marker-free HTML.
+            if scan.sentinels > 0 {
+                zfb_build::atomic_write(page, &scan.stripped).with_context(|| {
+                    format!(
+                        "render artifacts: failed to write sentinel-stripped {}",
+                        page.display()
+                    )
+                })?;
             }
-        };
 
-        let region = match regions.len() {
-            0 => continue,
-            1 => &regions[0],
-            n => {
-                output::warn(format!(
-                    "render artifacts: {} renders {n} top-level content regions; \
-                     an artifact is written only for a route with exactly one \
-                     (see `emitRenderArtifacts`)",
-                    describe()
-                ));
-                continue;
+            // Non-HTML outputs are stripped (above) but never produce an
+            // artifact or a region-rule warning — there is no HTML page to
+            // extract a fragment from.
+            if !crate::commands::build::is_html_output_path(page) {
+                return Ok(PageExport::Skipped(None));
             }
-        };
 
-        let Some(route) = route else {
-            output::warn(format!(
-                "render artifacts: {} is not in the route table; skipping its artifact",
-                page.display()
-            ));
-            continue;
-        };
-        let Some(dest) = page
-            .strip_prefix(outdir)
-            .ok()
-            .and_then(|rel| artifact_dest(outdir, rel))
-        else {
-            output::warn(format!(
-                "render artifacts: cannot derive an artifact path for {}; skipping",
-                page.display()
-            ));
-            continue;
-        };
-        let Some(meta) = metadata.get(&region.region_id) else {
-            output::warn(format!(
-                "render artifacts: no headings/digest metadata for region `{}` on {route}; \
-                 skipping its artifact",
-                region.region_id
-            ));
-            continue;
-        };
-        let Ok(fragment) = std::str::from_utf8(&scan.stripped[region.start..region.end]) else {
-            output::warn(format!(
-                "render artifacts: the content region on {route} is not valid UTF-8; skipping"
-            ));
-            continue;
-        };
+            let route = routes_by_page.get(page.as_path());
+            let describe = || {
+                route
+                    .map(String::as_str)
+                    .map_or_else(|| page.display().to_string(), str::to_string)
+            };
 
-        let json = serialize_artifact(route, fragment, meta)?;
-        zfb_build::atomic_write_string(&dest, &json)
-            .with_context(|| format!("failed to write {}", dest.display()))?;
-        written += 1;
+            let regions = match &scan.regions {
+                Ok(regions) => regions,
+                Err(reason) => {
+                    return Ok(PageExport::Skipped(Some(format!(
+                        "render artifacts: {} has malformed content-region markers ({reason}); \
+                             sentinels were stripped but no artifact was written",
+                        describe()
+                    ))));
+                }
+            };
+
+            let region = match regions.len() {
+                0 => return Ok(PageExport::Skipped(None)),
+                1 => &regions[0],
+                n => {
+                    return Ok(PageExport::Skipped(Some(format!(
+                        "render artifacts: {} renders {n} top-level content regions; \
+                             an artifact is written only for a route with exactly one \
+                             (see `emitRenderArtifacts`)",
+                        describe()
+                    ))));
+                }
+            };
+
+            let Some(route) = route else {
+                return Ok(PageExport::Skipped(Some(format!(
+                    "render artifacts: {} is not in the route table; skipping its artifact",
+                    page.display()
+                ))));
+            };
+            let Some(dest) = page
+                .strip_prefix(outdir)
+                .ok()
+                .and_then(|rel| artifact_dest(outdir, rel))
+            else {
+                return Ok(PageExport::Skipped(Some(format!(
+                    "render artifacts: cannot derive an artifact path for {}; skipping",
+                    page.display()
+                ))));
+            };
+            let Some(meta) = metadata.get(&region.region_id) else {
+                return Ok(PageExport::Skipped(Some(format!(
+                    "render artifacts: no headings/digest metadata for region `{}` on {route}; \
+                         skipping its artifact",
+                    region.region_id
+                ))));
+            };
+            let Ok(fragment) = std::str::from_utf8(&scan.stripped[region.start..region.end]) else {
+                return Ok(PageExport::Skipped(Some(format!(
+                    "render artifacts: the content region on {route} is not valid UTF-8; skipping"
+                ))));
+            };
+
+            let json = serialize_artifact(route, fragment, meta)?;
+            zfb_build::atomic_write_string(&dest, &json)
+                .with_context(|| format!("failed to write {}", dest.display()))?;
+            Ok(PageExport::Written)
+        },
+    );
+    let mut written = 0usize;
+    for export in &done.outputs {
+        match export {
+            PageExport::Written => written += 1,
+            PageExport::Skipped(Some(warning)) => output::warn(warning),
+            PageExport::Skipped(None) => {}
+        }
+    }
+    if let Some(err) = done.error {
+        return Err(err);
     }
 
     output::info(format!(
