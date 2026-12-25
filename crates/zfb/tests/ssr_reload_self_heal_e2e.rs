@@ -68,9 +68,10 @@
 //!   that the publish has already happened.
 //! - **Cold-bootstrap recovery**: a module imported by the fixture's valid
 //!   page starts with an import that does not resolve, so the boot's
-//!   deferred bundle fails for real (a syntax error no longer does, #5350) (proven
-//!   by waiting for the exact `deferred_bundle_failure_message` Cold wording
-//!   in stderr — not merely assumed). The SSE stream is subscribed AFTER
+//!   deferred bundle fails for real; a syntax error no longer does (#5350).
+//!   The failure is proven by waiting for the exact
+//!   `deferred_bundle_failure_message` Cold wording in stderr, not merely
+//!   assumed. The SSE stream is subscribed AFTER
 //!   that failure (simulating a tab that has been sitting on the dev 404
 //!   since boot), then the source is fixed; the "cold-lazy bootstrap
 //!   recovered" info line (`recover_cold_bootstrap_after_publish`'s only

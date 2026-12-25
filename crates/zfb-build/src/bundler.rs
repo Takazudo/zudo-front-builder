@@ -15853,10 +15853,10 @@ static REPORTED_PAGE_FAILURES: std::sync::Mutex<BTreeMap<PathBuf, BTreeMap<Strin
 /// `zfb dev` (#5315): `None` when `text` (a page's render failure) does not
 /// carry the error of a page standing in for an error module; the caller
 /// prints it in full. Otherwise the terminal has shown that error already
-/// (a module stub's is printed now, once), and the caller prints `line`, which names it as reported above, only
-/// when this returns `Some(true)`: once per content of the page, so an
-/// unrelated rebuild or request does not repeat it, and again after the
-/// page compiled and broke once more.
+/// (a module stub's is printed now, once), and the caller prints `line`,
+/// which names it as reported above, only when this returns `Some(true)`:
+/// once per content of the page, so an unrelated rebuild or request does
+/// not repeat it, and again after the page compiled and broke once more.
 pub fn page_failure_reported_above(text: &str, line: &str) -> Option<bool> {
     let (page, message) = REPORTED_PAGE_ERRORS
         .lock()
