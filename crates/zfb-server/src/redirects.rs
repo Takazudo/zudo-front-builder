@@ -179,7 +179,8 @@ impl Redirects {
             .collect()
     }
 
-    /// Match `path` (leading `/`, no query string) plus an optional raw
+    /// Match `path` (percent-decoded, leading `/`, no query string; dev
+    /// and preview both pass the decoded path, R14) plus an optional raw
     /// `query` (no leading `?`) against the rule set for an incoming
     /// `method`. Returns `None` when no rule matches, or immediately
     /// when `method` is not `GET`/`HEAD` (see the module docs' method
@@ -240,6 +241,7 @@ impl Rule {
                 Some(q) => append_query(&substituted, q),
                 None => substituted,
             };
+            let location = encode_location(&location);
             RedirectOutcome::Redirect {
                 status: self.status,
                 location,
@@ -504,10 +506,57 @@ fn parse_source(source: &str) -> Option<Vec<SourceSegment>> {
             }
             segments.push(SourceSegment::Placeholder(name.to_string()));
         } else {
-            segments.push(SourceSegment::Literal(seg.to_string()));
+            // R14 (#5278): requests are matched decoded, so a source
+            // written percent-encoded (`/%E5%8F%A4`) matches `/古` too.
+            let decoded = percent_encoding::percent_decode_str(seg).decode_utf8_lossy();
+            segments.push(SourceSegment::Literal(decoded.into_owned()));
         }
     }
     Some(segments)
+}
+
+/// The decoded form of a raw request path, as [`Redirects::match_request`]
+/// expects it (R14, #5278).
+pub fn decode_request_path(raw: &str) -> std::borrow::Cow<'_, str> {
+    percent_encoding::percent_decode_str(raw).decode_utf8_lossy()
+}
+
+/// Make a redirect target safe for a `Location` header (R14, #5278):
+/// percent-encode non-ASCII text, spaces, controls and the characters URLs
+/// never carry raw, and a `%` that does not start an escape. Existing
+/// `%XX` escapes and the URL delimiters stay as written. The host of an
+/// absolute URL is left alone.
+pub fn encode_location(location: &str) -> String {
+    let (authority, rest) = match location.find("://") {
+        Some(scheme_end) => {
+            let after = scheme_end + 3;
+            let path_start = location[after..]
+                .find(['/', '?', '#'])
+                .map_or(location.len(), |i| after + i);
+            location.split_at(path_start)
+        }
+        None => ("", location),
+    };
+    let mut out = String::with_capacity(location.len());
+    out.push_str(authority);
+    let bytes = rest.as_bytes();
+    for (i, &byte) in bytes.iter().enumerate() {
+        let is_escape = byte == b'%'
+            && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && bytes.get(i + 2).is_some_and(u8::is_ascii_hexdigit);
+        let keep = is_escape
+            || (byte.is_ascii_graphic()
+                && !matches!(
+                    byte,
+                    b'%' | b'"' | b'<' | b'>' | b'\\' | b'^' | b'`' | b'{' | b'|' | b'}'
+                ));
+        if keep {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
 }
 
 /// Cloudflare spec: placeholder names must match `:[A-Za-z]\w*`.
@@ -898,5 +947,57 @@ no-leading-slash /target 301
     fn a_leading_bom_does_not_hide_the_first_rule() {
         let redirects = Redirects::parse("\u{feff}/old /new 301\n");
         assert!(redirects.match_request("/old", None, "GET").is_some());
+    }
+
+    fn location(redirects: &Redirects, path: &str, query: Option<&str>) -> Option<String> {
+        match redirects.match_request(path, query, "GET")? {
+            RedirectOutcome::Redirect { location, .. } => Some(location),
+            RedirectOutcome::Rewrite { .. } => None,
+        }
+    }
+
+    /// R14 (#5278): zfb 10.1.0 dev sent `Location: /` for these, matched the
+    /// encoded source never, and put a raw space in the header.
+    #[test]
+    fn japanese_and_percent_encoded_paths_match_decoded_and_redirect_encoded() {
+        let redirects =
+            Redirects::parse("/古い /新しい 301\n/v1/* /v2/:splat 301\n/%E5%8F%A4 /moved 301\n");
+        assert_eq!(
+            location(&redirects, "/古い", None).as_deref(),
+            Some("/%E6%96%B0%E3%81%97%E3%81%84")
+        );
+        assert_eq!(
+            location(&redirects, "/v1/日本", None).as_deref(),
+            Some("/v2/%E6%97%A5%E6%9C%AC")
+        );
+        assert_eq!(
+            location(&redirects, "/v1/a b", Some("q=%20x")).as_deref(),
+            Some("/v2/a%20b?q=%20x")
+        );
+        assert_eq!(location(&redirects, "/古", None).as_deref(), Some("/moved"));
+        assert_eq!(
+            location(
+                &redirects,
+                &decode_request_path("/%E5%8F%A4%E3%81%84"),
+                None
+            )
+            .as_deref(),
+            Some("/%E6%96%B0%E3%81%97%E3%81%84")
+        );
+    }
+
+    #[test]
+    fn encode_location_keeps_escapes_delimiters_and_the_host() {
+        assert_eq!(encode_location("/a%20b/c?x=1&y=2#f"), "/a%20b/c?x=1&y=2#f");
+        assert_eq!(encode_location("/100%"), "/100%25");
+        assert_eq!(encode_location("/a\"b<c>"), "/a%22b%3Cc%3E");
+        assert_eq!(
+            encode_location("https://example.com/日本?q=日"),
+            "https://example.com/%E6%97%A5%E6%9C%AC?q=%E6%97%A5"
+        );
+        assert_eq!(
+            encode_location("https://example.com"),
+            "https://example.com"
+        );
     }
 }

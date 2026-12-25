@@ -376,3 +376,45 @@ async fn redirects_file_itself_is_hidden_even_when_present_on_disk() {
         "the raw rule-file contents must never leak into the response body"
     );
 }
+
+// ---------------------------------------------------------------------------
+// R14 (#5278): Japanese and percent-encoded paths
+// ---------------------------------------------------------------------------
+
+/// zfb 10.1.0 dev answered `/古い` and `/v1/日本` with `Location: /`, sent a
+/// raw space for `/v1/a%20b`, and 404ed a source written as `/%E5%8F%A4`.
+#[tokio::test]
+async fn japanese_and_percent_encoded_paths_redirect_to_encoded_targets() {
+    let (addr, _pages, _server, _tmp) = boot(BootOpts {
+        redirects: Some(handle_for(
+            "/古い /新しい 301\n/v1/* /v2/:splat 301\n/%E5%8F%A4 /moved 301\n",
+        )),
+        ..Default::default()
+    })
+    .await;
+    let client = no_follow_client();
+    for (request, expected) in [
+        ("/%E5%8F%A4%E3%81%84", "/%E6%96%B0%E3%81%97%E3%81%84"),
+        ("/v1/%E6%97%A5%E6%9C%AC", "/v2/%E6%97%A5%E6%9C%AC"),
+        ("/v1/a%20b", "/v2/a%20b"),
+        ("/%E5%8F%A4", "/moved"),
+    ] {
+        let resp = client
+            .get(format!("http://{addr}{request}"))
+            .send()
+            .await
+            .unwrap();
+        assert_eq!(
+            resp.status(),
+            reqwest::StatusCode::MOVED_PERMANENTLY,
+            "{request}"
+        );
+        let location = resp
+            .headers()
+            .get(reqwest::header::LOCATION)
+            .and_then(|h| h.to_str().ok())
+            .unwrap_or_default()
+            .to_string();
+        assert_eq!(location, expected, "{request}");
+    }
+}
