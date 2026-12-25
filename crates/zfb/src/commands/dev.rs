@@ -2572,10 +2572,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             })
         });
     // #4991 — an edit tick bundles before the pipeline's tick/request
-    // exclusion and only adopts the result inside it. The renderer memory
-    // observation build keeps the whole refresh inside the delegated apply:
-    // its apply/refresh association is recorded per thread around the
-    // in-lock reload.
+    // exclusion and only adopts the result inside it.
     let orch_config = match dev_session.as_ref() {
         Some(session) => orch_config.with_renderer_preparer(make_renderer_preparer(
             session.clone(),
@@ -3461,7 +3458,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         //     watcher tick uses — a browser that got the dev 404 page (with
         //     its live-reload script) during the pre-render window
         //     auto-refreshes the instant the eager render lands.
-        let boot = move |orchestrator: &BuildOrchestrator<DevPipeline>,
+        let boot = move |orchestrator: &BuildOrchestrator<DevAssetPipeline>,
                          ctx: &BuildContext|
               -> Option<BuildOutcome> {
             // Test-only window injection (issue #1166 Finding 2 regression
@@ -4686,11 +4683,9 @@ struct BootRenderResult {
     boundary: BootDocumentBoundary,
 }
 
-type DevPipeline = DevAssetPipeline;
-
 #[cfg(feature = "direct-v8")]
 fn run_boot_render(
-    orchestrator: &BuildOrchestrator<DevPipeline>,
+    orchestrator: &BuildOrchestrator<DevAssetPipeline>,
     ctx: &BuildContext,
     dev_session: Option<&DevRenderSession>,
     dist_seed: Option<&Path>,
@@ -7711,27 +7706,25 @@ impl DevRenderSession {
         };
     }
 
-    /// Returns whether Content edges were cleared (the token was current and
-    /// a graph is installed).
+    /// Clear the Content edges when `token` is still current and a graph is
+    /// installed.
     #[cfg(feature = "direct-v8")]
-    fn clear_content_edges_if_current(&self, token: &str) -> bool {
+    fn clear_content_edges_if_current(&self, token: &str) {
         let Ok(state) = self.inner.content_trace.lock() else {
-            return false;
+            return;
         };
         if state.token.as_deref() != Some(token) {
-            return false;
+            return;
         }
         let Some(graph) = self.content_graph() else {
-            return false;
+            return;
         };
         if let Ok(mut graph) = graph.lock() {
             replace_content_edges(
                 &mut graph,
                 std::iter::empty::<zfb_build::ContentEdgeGroup>(),
             );
-            return true;
         };
-        false
     }
 
     /// Drain actual `content.list()` observations from the current worker and
@@ -8569,7 +8562,7 @@ impl DevRenderSession {
     /// candidate that is never adopted does not touch the latch.
     #[cfg(feature = "direct-v8")]
     fn settle_refresh(&self, unlatched: Result<BundleRefresh>) -> Result<BundleRefresh> {
-        let result = match unlatched {
+        match unlatched {
             Err(error) => {
                 self.inner.arm_generation_rejected();
                 Err(error)
@@ -8590,8 +8583,7 @@ impl DevRenderSession {
                 }
                 Ok(BundleRefresh::Refreshed { changed, vanished })
             }
-        };
-        result
+        }
     }
 
     /// Fold every published route source into `changed` once after a
@@ -9010,8 +9002,7 @@ impl DevRenderSession {
 
         let p2_shutdown_start = tick_start.map(|_| std::time::Instant::now());
         if let Some(prev) = previous {
-            let shutdown_result = { shutdown(prev) };
-            if let Err(err) = shutdown_result {
+            if let Err(err) = shutdown(prev) {
                 tracing::warn!(
                     site = "refresh_bundle_and_routes",
                     error = %err,
@@ -12857,9 +12848,6 @@ impl Drop for PreparedDiscoveryRefresh {
 /// reconciles the complete collection membership, giving a new entry both
 /// its direct and aggregate consumer edges.
 ///
-/// The renderer memory observation build keeps the previous shape instead:
-/// the whole refresh, host swap included, runs in the hook.
-///
 /// `direct-v8`-gated: discovery needs the embedded V8 host.
 #[cfg(feature = "direct-v8")]
 fn make_discovery_hook(
@@ -12946,7 +12934,6 @@ fn make_discovery_hook(
             &publication,
             ssr_routes.as_ref(),
             &known_content,
-            &relevant,
             began_here,
         )
     })
@@ -12962,9 +12949,6 @@ fn refresh_for_discovery(
     publication: &zfb_build::pipeline::dev::DocumentPublicationHook,
     ssr_routes: Option<&SsrRoutesHandle>,
     known_content: &zfb_build::KnownContentEntries,
-    // Only the in-hook refresh of the renderer memory observation build
-    // reports per-path results.
-    _relevant: &[PathBuf],
     began_here: bool,
 ) -> Result<DiscoveryOutcome> {
     let in_flight = PreparedRefreshInFlight::enter(session);
@@ -16363,7 +16347,7 @@ mod tests {
 
     /// Build a stub [`DevRenderInner`] for the route-plumbing seam tests
     /// (no live V8 host). The discovery (#659) `rebuild_inputs` are filled
-    /// with defaults — these tests never call `discover_changes`.
+    /// with defaults — these tests never run a discovery refresh.
     #[cfg(feature = "direct-v8")]
     fn stub_dev_inner(
         routes_by_source: HashMap<PathBuf, Vec<DevRouteEntry>>,
@@ -22184,7 +22168,7 @@ mod tests {
         );
 
         // Mid-session discovery: a new `prerender = false` page is found and
-        // added to the session's route tables (what `discover_changes` does).
+        // added to the session's route tables (what a discovery refresh does).
         {
             let mut tables = session.inner.routes.write().unwrap();
             tables.ssr_routes.push(RouteUniverseEntry {

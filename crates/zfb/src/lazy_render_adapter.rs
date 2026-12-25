@@ -67,12 +67,10 @@
 //! host and writes at once; the discovery publication state defers its
 //! repair commit. The one in-lock rebundle left is the fallback: a
 //! body-only content edit whose file changes again between the read-only
-//! probe and the admit. The renderer memory observation build still swaps the
-//! host in the discovery hook, outside the exclusion, and rebundles edits
-//! in-lock. The request path therefore must NEVER hold the renderer mutex
-//! while calling
-//! `request_write_guarded` (which takes the exclusion lock) — that
-//! inverted nesting would deadlock against any in-flight tick. The flow
+//! probe and the admit. The request path therefore must NEVER hold the
+//! renderer mutex while calling `request_write_guarded` (which takes the
+//! exclusion lock) — that inverted nesting would deadlock against any
+//! in-flight tick. The flow
 //! above releases the renderer mutex at the end of step 5, strictly
 //! before step 6; the #1027 revalidation closure runs inside the
 //! exclusion but only reads the stale map (a leaf lock ticks also take

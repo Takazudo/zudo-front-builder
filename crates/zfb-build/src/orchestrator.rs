@@ -3676,10 +3676,10 @@ mod tests {
         );
     }
 
-    /// A removed Global file selects every page and reruns every
-    /// sub-pipeline.
+    /// A removed Global file selects every page, reruns CSS and islands and
+    /// reloads the SSR host.
     #[test]
-    fn removed_global_file_rebuilds_everything() {
+    fn removed_global_file_selects_every_page() {
         let dist = tempfile::tempdir().unwrap();
         let orch = make_orch(CountingPipeline::default());
         let applies = orch.pipeline.applies.clone();
