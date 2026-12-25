@@ -376,10 +376,10 @@ export default defineConfig({
 **zudo-react だけを使う。** zudo-react は `@takazudo/zfb` の中に含まれていて、別の
 パッケージはありません。`@takazudo/zfb/zudo-react` とその公開サブパスから import します。
 `/jsx-runtime` と `/jsx-dev-runtime`（JSX 変換用）、`/server`（サーバーレンダリング）、
-`/client`（`hydrate`、`mount`、`parseProps`）、`/testing` です。zfb のビルドの外では、
+`/client`（`hydrate`、`mount`、`mountClient`、`parseProps`）、`/testing` です。zfb のビルドの外では、
 JSX の変換とマウント／ライフサイクルの境界はあなたのホストが受け持ちます。zfb の
 Island の識別プロトコルを手で作り直すのではなく、既存のレシピに従ってください。
-[自分で所有するホストから mount する](../zudo-react/hydration.mdx#自分で所有するホストから-mount-する)
+[クライアント専用レンダリング](../zudo-react/client-rendering.mdx)
 と
 [zfb ビルドの外で Island をレンダリングする](../zudo-react/server-rendering.mdx#zfb-ビルドの外で-island-をレンダリングする)
 です。コンポーネントモデルは [zudo-react の概要](../zudo-react/overview.mdx) で説明しています。

@@ -56,7 +56,7 @@ Ordinary text comparison normalizes HTML line endings, then collapses runs of AS
 
 Form controls are read before any model is written. Dirty values, checked state, selection, and focus are not hydration mismatches. The forms guide explains how the browser's current value wins at activation.
 
-Failures such as ZR_HYDRATION_MISMATCH, ZR_IDENTITY, ZR_PROPS, ZR_UNSUPPORTED_POSITION, ZR_DUPLICATE_ROOT, and ZR_CANCELLED report a diagnostic and return null. A preflight failure leaves the server DOM and user state unchanged. Hydration does not silently fall back to a root-wide mount. The affected island stays inert; other roots are isolated and may continue.
+Failures such as ZR_HYDRATION_MISMATCH, ZR_IDENTITY, ZR_PROPS, ZR_PARSER_CONTEXT, ZR_UNSUPPORTED_POSITION, ZR_DUPLICATE_ROOT, and ZR_CANCELLED report a diagnostic and return null. A preflight failure leaves the server DOM and user state unchanged. Hydration does not silently fall back to a root-wide mount. The affected island stays inert; other roots are isolated and may continue.
 
 Diagnostics include the component, DOM path, phase, expected and actual summaries, protocol, and build. They do not include complete props, raw HTML, input values, or secrets by default.
 
@@ -98,11 +98,11 @@ Title content is static scalar text. Textarea content belongs to its form adapte
 
 ## Mount is client rendering
 
-**mount** uses the same child description and identity checks but creates new DOM rather than adopting server children. For a caller-owned boundary, mount the root component directly as described below. For zfb-generated skip-SSR islands, zfb applies the same load, idle, visible, and media scheduling and cancellation rules, then the runtime builds the new subtree off-DOM, validates it, and replaces the fallback in one step before activation. If setup or validation fails, the fallback stays in place; if a scheduling API is unavailable, the runtime uses its immediate fallback.
+**mount** uses the same child description and identity checks but creates new DOM rather than adopting server children. For UI that has no server output at all, use [`mountClient`](./client-rendering.mdx), which needs no wrapper attributes or identity. For zfb-generated skip-SSR islands, zfb applies the same load, idle, visible, and media scheduling and cancellation rules, then the runtime builds the new subtree off-DOM, validates it, and replaces the fallback in one step before activation. If setup or validation fails, the fallback stays in place; if a scheduling API is unavailable, the runtime uses its immediate fallback.
 
 ## Mount from a host you own
 
-Use this recipe when your application owns a client-only boundary and calls **mount** itself. The host creates and connects the wrapper before mounting. This direct call does not register a component with zfb's static island scanner; scanner-discovered server islands continue to use the zfb integration and its JSON/1 props transport.
+For a client-only boundary, prefer [`mountClient`](./client-rendering.mdx), which is available after zfb 10.1.0 and needs none of the attributes below. Use this recipe to support 10.1.0 and earlier, or when the wrapper itself must state which component and build belong to it. Your application then calls **mount**. The host creates and connects the wrapper before mounting. This direct call does not register a component with zfb's static island scanner; scanner-discovered server islands continue to use the zfb integration and its JSON/1 props transport.
 
 For a client-only mount, set these four attributes on the wrapper. Choose any nonempty, stable build string for your host; zudo-react compares it for equality with `RootOptions.identity.build` and does not look it up in a scanner registry.
 
@@ -182,6 +182,7 @@ To adopt server-rendered HTML instead, call `hydrate`. The wrapper then carries 
 
 ## See also
 
+- [Client-only rendering](./client-rendering.mdx)
 - [Server rendering](./server-rendering.mdx)
 - [Testing](./testing.mdx)
 - [Scopes and lifecycle](./scopes-and-lifecycle.mdx)

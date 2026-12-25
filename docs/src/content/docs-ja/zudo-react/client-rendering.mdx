@@ -1,0 +1,180 @@
+---
+title: クライアント専用レンダリング
+description: アプリケーションが所有する要素に mountClient でコンポーネントをマウントし、ほかのコードが管理するページの中で複数のルートを維持、移動、終了する方法を説明します。
+sidebar_position: 6.5
+---
+
+<Note title="zfb 10.1.0 より後で利用できます">
+
+`mountClient` は zfb 10.1.0 以前にはありません。その場合はラッパーの属性を自分で設定して `mount` を呼びます。[自分で所有するホストから mount する](./hydration.mdx#自分で所有するホストから-mount-する)を参照してください。
+
+</Note>
+
+## アプリケーションをマウントする
+
+`mountClient` は、1 つのコンポーネントを空の要素の中に描画します。サーバーの HTML がなく、自分のスクリプトでページの一部を組み立てる場合に使います。マウントしたコンポーネントとその DOM を、まとめてルートと呼びます。
+
+~~~tsx
+import { computed, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import { mountClient } from "@takazudo/zfb/zudo-react/client";
+
+function Counter({ count, onAdd }: { count: ReadonlySignal<number>; onAdd: () => void }) {
+  const label = computed(() => (count.value === 1 ? "1 item" : `${count.value} items`));
+  return (
+    <section>
+      <output>{label}</output>
+      <button type="button" on:click={onAdd}>
+        Add
+      </button>
+    </section>
+  );
+}
+
+export function startApp(host: Element) {
+  const count = signal(0);
+  const onAdd = () => {
+    count.value += 1;
+  };
+  return mountClient(<Counter count={count} onAdd={onAdd} />, host);
+}
+~~~
+
+ドキュメントに接続済みの要素を渡して `startApp(element)` を呼びます。コンポーネントは一度だけ実行されます。DOM はページの外で組み立てて検査し、一度に挿入してから有効化します。クリックすると `count` に代入され、ラベルのテキストだけが変わります。
+
+props はメモリ上に置かれるため、コールバック、signal、子要素も普通の props として渡せます。シリアライズは行わず、要素の属性にも何も書き込みません。
+
+zfb のサイトでは、このコードを[クライアントスクリプト](../build-with-zfb/components-interactivity/client-scripts.mdx#使用例)から読み込みます。zfb でビルドしないプロジェクトでは、先に [JSX のインポート元](./overview.mdx#zfb-サイトの外で-zudo-react-を使う)を設定してください。
+
+## 要素と結果を確認する
+
+戻り値は `RootHandle` です。何もマウントしなかったときは `null` になります。`null` のときは必ず診断が出ます。出力先はコンソールか、`report` オプションに渡した関数です。
+
+| 要素の状態 | 結果 |
+| --- | --- |
+| ドキュメントに接続済みで空。空白文字はあってもよい | マウントされる |
+| ほかの内容がある。HTML コメントも含む | `ZR_CLIENT_HOST` |
+| `data-zfb-island` か `data-zfb-island-skip-ssr` を持つ | `ZR_CLIENT_HOST` |
+| 有効なルートがすでにある | `ZR_DUPLICATE_ROOT` |
+| ドキュメントに接続されていない | `ZR_CANCELLED` |
+
+この確認はコンポーネントの実行より前に行われ、要素を変更しません。第 1 引数には `<App />` のようなコンポーネントの要素を渡します。それ以外は `ZR_CHILD` になります。
+
+セットアップか検証で失敗した場合も、要素は元のままです。`onActivate` のコールバックなど、その後の段階で失敗した場合は、要素の中が空になります。どちらの場合も、同じ要素にもう一度マウントできます。`report` の中ではなく、`mountClient` が戻ってから行ってください。エラーメッセージは要素の中ではなく隣に表示してください。中に内容があると、次のマウントが拒否されます。
+
+コンポーネントがセットアップ中に投げた例外は `ZR_SETUP_ERROR` として報告され、メッセージは `actual` に入ります。マウントした後は、イベントハンドラー、effect、更新、クリーンアップで起きたエラーも `report` に届きます。これらのエラーが起きても、ルートはマウントされたままです。描画に失敗した部分を代わりの表示に置き換えるには、[ErrorBoundary](./scopes-and-lifecycle.mdx#ローカルな部分ツリーの回復) を使います。
+
+~~~tsx
+mountClient(<App />, element, {
+  report(diagnostic) {
+    sendToMonitoring({ version: "1.4.0", ...diagnostic });
+  },
+});
+~~~
+
+`signal` オプションには `AbortSignal` を渡します。まだ挿入していないマウントを取り消すためのものです。確認するのはセットアップの前と後の 2 回です。マウントが済んだ後に中断しても、ルートは終了しません。
+
+診断には、コンポーネントの `displayName`、なければ関数名が入ります。minify すると関数名は短くなるため、本番の診断を集める場合は `App.displayName = "App"` を設定してください。名前を何かと照合することはないので、短い名前が原因でマウントに失敗することはありません。
+
+## ルートの維持と終了
+
+| 操作 | DOM | effect とリスナー |
+| --- | --- | --- |
+| 要素を移動して、別の場所に表示する | 残る | 動き続ける |
+| `element.remove()` で、しばらく隠す | 残る | 動き続ける |
+| `root.dispose()` で、最後の表示のまま止める | 残る | 終了 |
+| `root.unmount()` で、終了する | 消える | 終了 |
+
+要素を取り外しても、ルートは終了しません。取り外された要素と、別の場所へ移動する途中の要素は見分けがつきません。そのため、ランタイムはドキュメントを監視して推測することはしません。いつ終えるかは、ルートを作ったコードが決めて `unmount()` を呼びます。
+
+`dispose()` と `unmount()` は繰り返し呼んでもかまいません。古いハンドルが、同じ要素の新しいルートに影響することもありません。`dispose()` の後に同じ要素へマウントするときは、先に `unmount()` を呼んでください。
+
+要素を移動しても、DOM ノード、入力済みのテキスト、リスナーはそのままで、セットアップも再実行されません。ただし、要素が一瞬でもドキュメントから外れると、ブラウザはフォーカスを外し、スクロール位置を先頭にリセットし、iframe を読み込み直します。必要なら、アプリケーション側で復元してください。
+
+## ほかのコードが管理するページに複数のルートを置く
+
+グラフ、地図、ドッキングパネルなどのライブラリは、多くの場合コンテナを自分で所有し、好きなときに作成、消去、削除します。UI の部品ごとに自分の要素を用意し、その要素をコンテナに入れてください。部品どうしで共有する状態は、どの部品よりも外側に置きます。
+
+~~~tsx
+import { signal, type Description, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import { mountClient, type RootHandle } from "@takazudo/zfb/zudo-react/client";
+
+/** One root in an element that outlives the containers it is shown in. */
+export function createPanel(node: Description) {
+  const host = document.createElement("div");
+  let root: RootHandle | null = null;
+  return {
+    /** Mounts once the container is in the document, and only moves the element later. */
+    showIn(container: Element): boolean {
+      // Appending it again would drop focus and reload iframes.
+      if (host.parentNode !== container) container.append(host);
+      if (host.isConnected) root ??= mountClient(node, host);
+      return root !== null;
+    },
+    /** Leaves the page but keeps the DOM, the state and the subscriptions. */
+    hide() {
+      host.remove();
+    },
+    /** Ends the root. Its container may already be gone. */
+    close() {
+      root?.unmount();
+      root = null;
+      host.remove();
+    },
+  };
+}
+
+function Inspector(props: { selected: ReadonlySignal<string>; onClear: () => void }) {
+  return (
+    <form>
+      <label>
+        Note for {props.selected} <input type="text" name="note" />
+      </label>
+      <button type="button" on:click={props.onClear}>
+        Clear selection
+      </button>
+    </form>
+  );
+}
+
+function StatusBar({ selected }: { selected: ReadonlySignal<string> }) {
+  return <p>Selected: {selected}</p>;
+}
+
+export function createWorkspace() {
+  const selected = signal("nothing");
+  const onClear = () => {
+    selected.value = "nothing";
+  };
+  const inspector = createPanel(<Inspector selected={selected} onClear={onClear} />);
+  const status = createPanel(<StatusBar selected={selected} />);
+  return {
+    selected,
+    inspector,
+    status,
+    close() {
+      inspector.close();
+      status.close();
+    },
+  };
+}
+~~~
+
+ここでは 3 つの寿命が分かれています。
+
+- **ページ。** コンテナはライブラリのものです。ほかの内容が入っていたり消去されたりするので、コンテナへ直接マウントはしません。
+- **ルート。** パネルはそれぞれ 1 つの要素と 1 つのルートを所有します。ライブラリがコンテナを捨ててもパネルは動き続け、次の `showIn` で新しいコンテナに入ります。
+- **アプリケーション。** `createWorkspace` が `selected` signal と 2 つのパネルを所有します。片方のパネルを閉じても、もう片方は動き続けます。`close()` ですべて終了します。
+
+ライブラリがコンテナを作ってから、ドキュメントに追加するまでに間があることもあります。最初のマウントの前なら、`showIn` はその間 `false` を返します。コンテナが接続されたとライブラリから通知されたら、もう一度呼んでください。コンポーネントが失敗した場合も `false` になり、そのときはコンソールに診断が出ます。
+
+コンポーネントの中に別のルートをマウントするときは、ref で保持した要素に対して `onActivate` の中でマウントし、クリーンアップとして `() => root?.unmount()` を返します。
+
+フォーカスの復元、Escape の処理、IME の変換中のショートカットキー、オーバーレイの重なり順、ルーティング、スクロール位置の復元は、アプリケーションによって異なるため、アプリケーション側のコードで扱います。
+
+## 関連ページ
+
+- [アプリケーションパターン](./application-patterns.mdx)
+- [クライアント専用コンポーネントをテストする](./testing.mdx#クライアント専用コンポーネントをテストする)
+- [スコープとライフサイクル](./scopes-and-lifecycle.mdx)
+- [ハイドレーション](./hydration.mdx)
+- [API リファレンス](./api-reference.mdx)

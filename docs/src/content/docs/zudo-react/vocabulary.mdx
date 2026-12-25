@@ -90,11 +90,13 @@ The following value rules apply to the names shown whenever those names are acce
 
 | Category | Count | Names | Value handling |
 | --- | ---: | --- | --- |
-| Boolean presence | 28 | `allowfullscreen`, `alpha`, `async`, `autofocus`, `autoplay`, `checked`<br />`controls`, `default`, `defer`, `disabled`, `formnovalidate`, `headingreset`<br />`hidden`, `inert`, `ismap`, `itemscope`, `loop`, `multiple`<br />`muted`, `nomodule`, `novalidate`, `open`, `playsinline`, `readonly`<br />`required`, `reversed`, `selected`, `switch` | Boolean only: true emits a bare attribute; false is omitted. |
+| Boolean presence | 28 | `allowfullscreen`, `alpha`, `async`, `autofocus`, `autoplay`, `checked`<br />`controls`, `default`, `defer`, `disabled`, `formnovalidate`, `headingreset`<br />`hidden`, `inert`, `ismap`, `itemscope`, `loop`, `multiple`<br />`muted`, `nomodule`, `novalidate`, `open`, `playsinline`, `readonly`<br />`required`, `reversed`, `selected`, `switch` | Boolean only: true emits a bare attribute; false is omitted. `hidden` also accepts the exact string `until-found`. |
 | Enumerated boolean | 4 | `contenteditable`, `draggable`, `spellcheck`, `writingsuggestions` | String or boolean; booleans serialize as the strings `true` or `false`. |
 | Overloaded boolean | 1 | `download` | String or boolean; true emits an empty value, false is omitted. |
 | Numeric | 1 | `start` | String or finite number. |
 | String only | 26 | `as`, `autocapitalize`, `autocorrect`, `closedby`, `enterkeyhint`, `fetchpriority`<br />`focusable`, `form`, `href`, `hreflang`, `inputmode`, `integrity`<br />`itemprop`, `label`, `nonce`, `popover`, `popovertarget`, `popovertargetaction`<br />`preload`, `property`, `srcdoc`, `stroke-dasharray`, `text-anchor`, `wrap`<br />`xmlns`, `xmlns:xlink` | A string; numbers and booleans are rejected. |
+
+HTML defines `hidden="until-found"` for HTML elements only. The JSX types reject it on SVG elements; the runtime checks values by attribute name, so it does not. See [Components and JSX](./components-and-jsx.mdx#use-html-and-svg-names) for how the browser reveals such content and which versions accept the value.
 
 `style` is common to both namespaces but has a dedicated handler: CSS strings pass through, while plain object styles are validated. It is not a string-only standard attribute. Custom element attributes take precedence over these standard categories and must be strings; reactive string values are supported, and null and undefined are omitted.
 

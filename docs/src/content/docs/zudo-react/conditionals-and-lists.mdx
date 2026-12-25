@@ -37,7 +37,7 @@ The selected factory runs once during that branch's lifetime. Switching away dis
 **For** reads a readonly array signal and calls by for each plain item to obtain a string or finite number key:
 
 ~~~tsx
-import { For, signal } from "@takazudo/zfb/zudo-react";
+import { computed, For, signal } from "@takazudo/zfb/zudo-react";
 
 function TodoList() {
   const todos = signal([
@@ -48,9 +48,10 @@ function TodoList() {
   return (
     <ul>
       <For each={todos} by={(todo) => todo.id}>
-        {(todo, index) => (
-          <li>{index}: {todo.value.title}</li>
-        )}
+        {(todo, index) => {
+          const title = computed(() => todo.value.title);
+          return <li>{index}: {title}</li>;
+        }}
       </For>
     </ul>
   );
@@ -59,9 +60,61 @@ function TodoList() {
 
 The item and index arguments are readonly signals. Passing one to JSX creates a live binding; reading its value takes a snapshot. Retained keys keep their range, child scope, refs, event handlers, control state, and item/index signal objects. A replacement object with the same key updates those readonly views but does not run the factory again.
 
+That is why an item is a signal and not a plain object. Pick what a change should do:
+
+| When the data changes | Write |
+| --- | --- |
+| One field of an item should update in place | A `computed` that reads the field, passed to JSX |
+| An item should start over, with fresh state | A key that changes with it |
+| A single region should start over when its subject changes | [`Keyed`](./application-patterns.mdx#start-over-when-the-subject-changes), a one-item list |
+| Something should only be hidden for now | A signal bound to `hidden` |
+
 Keys are strings or finite numbers. Negative zero normalizes to zero, while the number 1 and string "1" are distinct keys. Before changing DOM or scope state, For validates the complete next key set. A duplicate key reports ZR_DUPLICATE_KEY; an unsupported key reports ZR_KEY_TYPE. The prior list remains intact. Duplicate initial keys fail server rendering, and invalid keys during hydration fail that island.
 
 New items are built provisionally before old ranges are replaced. If setup fails, provisional scopes are disposed and the prior list stays live. Removing a key disposes its scope exactly once; adding it later creates a new item. Moving a retained key moves its existing DOM, preserving focus and selection when possible.
+
+## Long lists
+
+Adding to a list builds only the new items. For the others, the update only reads their keys. Creating the first items still takes time, and a large list can hold up the first paint. Show the first part at once and add the rest over the next frames:
+
+~~~tsx
+import { computed, For, getScope, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+
+export interface Row {
+  id: string;
+  title: string;
+}
+
+const STEP = 100;
+
+export function LongList({ rows }: { rows: ReadonlySignal<readonly Row[]> }) {
+  const limit = signal(STEP);
+  const visible = computed(() => rows.value.slice(0, limit.value));
+
+  getScope().effect(() => {
+    if (limit.value >= rows.value.length) return;
+    const frame = requestAnimationFrame(() => {
+      limit.value += STEP;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  return (
+    <ul>
+      <For each={visible} by={(row) => row.id}>
+        {(row) => {
+          const title = computed(() => row.value.title);
+          return <li>{title}</li>;
+        }}
+      </For>
+    </ul>
+  );
+}
+~~~
+
+The effect schedules one step at a time and stops when every row is there. Its cleanup cancels a pending frame when the component goes away. In zfb 10.1.0 and earlier, each step also walks over all earlier rows, so use fewer and larger steps there.
+
+This shortens the first wait. It does not limit the number of elements on the page. For a list that must stay small in the DOM, compute a window of rows from the scroll position in your application.
 
 ## Dynamic table rows
 
@@ -102,6 +155,41 @@ function ResultsTable() {
 ~~~
 
 Each new revision removes the old table and disposes its scope, then builds a new one. Focus, selection, scroll position, and control state inside the old table are lost. If only cell values change, use live signal bindings in the cells instead of replacing the table.
+
+## Dynamic select options
+
+A region cannot stand inside `select` either, and the text of an `option` is static. Put the region around the `select` and build the options with `map`:
+
+~~~tsx
+import type { ReadonlySignal, Signal } from "@takazudo/zfb/zudo-react";
+import { Keyed } from "./keyed";
+
+export interface Country {
+  code: string;
+  name: string;
+}
+
+export function CountrySelect(props: {
+  countries: ReadonlySignal<readonly Country[]>;
+  value: Signal<string>;
+}) {
+  return (
+    <Keyed of={props.countries} by={(countries) => JSON.stringify(countries)}>
+      {(countries) => (
+        <select aria-label="Country" modelValue={props.value}>
+          {[{ code: "", name: "Choose a country" }, ...countries.value].map(({ code, name }) => (
+            <option value={code}>{name}</option>
+          ))}
+        </select>
+      )}
+    </Keyed>
+  );
+}
+~~~
+
+`Keyed` is the small helper from [Start over when the subject changes](./application-patterns.mdx#start-over-when-the-subject-changes). Its key is the content of the list, so the `select` is rebuilt only when an option really changes. The chosen value lives in the `value` signal outside the region, so the new `select` shows it again. Focus inside the old one is lost.
+
+The value must be one of the options. If a new list may not contain it, set `value` to `""` in the same handler that sets the list. Otherwise the update reports `ZR_SUBSCRIBER_ERROR`, with `ZR_MODEL_VALUE` in `actual`, and the old `select` stays. To select a value that only the new list has, set the list first and the value after it. On the first render, such a value stops the whole root from mounting, so set `value` only once the list is loaded.
 
 ## Parser positions and composition
 

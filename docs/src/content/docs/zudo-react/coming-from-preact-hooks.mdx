@@ -37,6 +37,7 @@ The first paragraph keeps the number that was read while setup ran. The second r
 | useRef for a DOM element | Pass a Ref object with a current field. The runtime assigns it before activation callbacks. | [Components and JSX](./components-and-jsx.mdx), [Scopes and lifecycle](./scopes-and-lifecycle.mdx) |
 | useMemo | Use computed for a value derived from signals. A value that does not depend on signals can be calculated once during setup. | [Reactivity](./reactivity.mdx) |
 | useCallback, memo | No replacement is needed for stabilizing a closure or skipping a render: setup creates the closure once for that instance, and nothing re-renders. | [Components and JSX](./components-and-jsx.mdx) |
+| render(vnode, element), createRoot(element).render() | Call mountClient once with an empty element. Later changes go through signals, not through another call. | [Client-only rendering](./client-rendering.mdx) |
 | useSyncExternalStore | Write a setup function that subscribes in activation and returns a readonly signal. | [Connect an external store](./application-patterns.mdx#connect-an-external-store) |
 
 An activation callback is for one browser startup, not a render-time effect. A scope effect tracks reads made by the callback; before it reruns, its prior cleanup runs, and its first run follows activation and DOM commit. Both forms are browser-only. If setup needs browser storage, media queries, or another browser API, read it from an activation callback rather than setup so server output and hydration setup start from the same deterministic values. The lifecycle guide covers cleanup and activation order.
@@ -136,7 +137,7 @@ function Comparison() {
 }
 ~~~
 
-Changing `pairKey.value` to a new key disposes the old item's scope and creates a new `DiffViewer`. A `Show` around the viewer does not have this effect while its boolean `when` stays true: its selected factory is not rerun. Reusing the same `For` key also retains the existing scope. Remounting loses focus, selection, scroll position, and control state inside the viewer. See [Conditionals and lists](./conditionals-and-lists.mdx).
+Changing `pairKey.value` to a new key disposes the old item's scope and creates a new `DiffViewer`. A `Show` around the viewer does not have this effect while its boolean `when` stays true: its selected factory is not rerun. Reusing the same `For` key also retains the existing scope. Remounting loses focus, selection, scroll position, and control state inside the viewer. If you need this often, or the value can be empty, wrap it in a function; see [Start over when the subject changes](./application-patterns.mdx#start-over-when-the-subject-changes).
 
 ### Controlled inputs
 

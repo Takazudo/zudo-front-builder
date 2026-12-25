@@ -90,11 +90,13 @@ HTML の集合には、[HTML Standard の属性索引](https://html.spec.whatwg.
 
 | 分類 | 件数 | 名前 | 値の扱い |
 | --- | ---: | --- | --- |
-| 真偽値（有無） | 28 | `allowfullscreen`, `alpha`, `async`, `autofocus`, `autoplay`, `checked`<br />`controls`, `default`, `defer`, `disabled`, `formnovalidate`, `headingreset`<br />`hidden`, `inert`, `ismap`, `itemscope`, `loop`, `multiple`<br />`muted`, `nomodule`, `novalidate`, `open`, `playsinline`, `readonly`<br />`required`, `reversed`, `selected`, `switch` | 真偽値のみです。true は値なしの属性として出力し、false は省略します。 |
+| 真偽値（有無） | 28 | `allowfullscreen`, `alpha`, `async`, `autofocus`, `autoplay`, `checked`<br />`controls`, `default`, `defer`, `disabled`, `formnovalidate`, `headingreset`<br />`hidden`, `inert`, `ismap`, `itemscope`, `loop`, `multiple`<br />`muted`, `nomodule`, `novalidate`, `open`, `playsinline`, `readonly`<br />`required`, `reversed`, `selected`, `switch` | 真偽値のみです。true は値なしの属性として出力し、false は省略します。例外として、`hidden` は文字列 `until-found` も受け付けます。 |
 | 列挙型の真偽値 | 4 | `contenteditable`, `draggable`, `spellcheck`, `writingsuggestions` | 文字列または真偽値です。真偽値は `true` または `false` の文字列として出力します。 |
 | オーバーロード真偽値 | 1 | `download` | 文字列または真偽値です。true は空の値を出力し、false は省略します。 |
 | 数値 | 1 | `start` | 文字列または有限数です。 |
 | 文字列のみ | 26 | `as`, `autocapitalize`, `autocorrect`, `closedby`, `enterkeyhint`, `fetchpriority`<br />`focusable`, `form`, `href`, `hreflang`, `inputmode`, `integrity`<br />`itemprop`, `label`, `nonce`, `popover`, `popovertarget`, `popovertargetaction`<br />`preload`, `property`, `srcdoc`, `stroke-dasharray`, `text-anchor`, `wrap`<br />`xmlns`, `xmlns:xlink` | 文字列のみです。数値と真偽値は拒否されます。 |
+
+HTML が `hidden="until-found"` を定義しているのは HTML 要素だけです。JSX の型は SVG 要素での指定を拒否しますが、ランタイムは属性名ごとに値を検証するため拒否しません。ブラウザが内容を表示する仕組みと対応バージョンは、[コンポーネントと JSX](./components-and-jsx.mdx#html-と-svg-の名前を使う)を参照してください。
 
 `style` は両方の名前空間で使える共通 prop ですが、専用のハンドラーで処理します。CSS 文字列はそのまま通し、プレーンオブジェクト形式は検証します。標準要素では文字列のみの属性ではありません。カスタム要素では標準属性の分類よりカスタム要素の規則が優先され、属性値は文字列のみです。リアクティブな文字列値も使え、null と undefined は省略します。
 

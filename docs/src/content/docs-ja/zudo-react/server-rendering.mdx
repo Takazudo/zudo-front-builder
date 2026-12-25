@@ -48,7 +48,7 @@ const html = renderToString(<main>{root}</main>);
 
 zfb がレンダリングする Island では、コンポーネント名とビルドの識別子を生成された zfb メタデータおよびクライアントの RootOptions に一致させます。
 
-呼び出し元が所有するクライアント mount では、独自の空でない安定したビルド文字列を選べます。ラッパーと `RootOptions.identity.build` の値は一致させてください。詳しくは[ハイドレーション](./hydration.mdx)を参照してください。
+[`mountClient`](./client-rendering.mdx) で作るクライアント専用のルートには、一致させる識別子がありません。呼び出し元が所有するクライアント **mount** では、独自の空でない安定したビルド文字列を選べます。ラッパーと `RootOptions.identity.build` の値は一致させてください。詳しくは[ハイドレーション](./hydration.mdx)を参照してください。
 
 zfb が生成したサーバー Island では、スキャナーのマーカーは定義元の関数名であり、`displayName` は読み取りません。サーバーレンダリング時、`displayName` は未設定か、その関数名と一致している必要があります。一致しない値ではターゲット名が変わらず、`ZR_ISLAND_IDENTITY` で失敗します。無名または未登録のコンポーネントも Island の子にできません。スキャナーへの登録、スケジュール、永続化には既存の zfb の Island 連携を使ってください。詳しくは[Islands ガイド](../build-with-zfb/components-interactivity/islands.mdx)を参照してください。
 
@@ -62,11 +62,11 @@ zfb が生成したサーバー Island では、スキャナーのマーカー�
 const inner = renderToString(<Counter />, { island: identity });
 ~~~
 
-このオプションは Island 内部のマーカーだけを出力します。静的スキャナーへのコンポーネント登録や、クライアント mount の境界定義は行いません。サーバーレンダリングする Island には、[Island API ガイド](../api/island.mdx)で説明する zfb のサポート済み境界を使います。クライアント専用のホストはラッパーを所有し、[ハイドレーション](./hydration.mdx)で説明するように **mount** を呼び出せます。
+このオプションは Island 内部のマーカーだけを出力します。静的スキャナーへのコンポーネント登録や、クライアント mount の境界定義は行いません。サーバーレンダリングする Island には、[Island API ガイド](../api/island.mdx)で説明する zfb のサポート済み境界を使います。クライアント専用のホストは **mountClient** を呼びます。[クライアント専用レンダリング](./client-rendering.mdx)を参照してください。
 
 ## Props は JSON で転送する
 
-このシリアライズ規則は、サーバーレンダリングの `islandRoot` と data-props 属性に適用されます。クライアントの **mount** を直接呼ぶホストは、コールバックや子の記述を含む props をメモリ上で渡します。詳しくは[ハイドレーション](./hydration.mdx)を参照してください。
+このシリアライズ規則は、サーバーレンダリングの `islandRoot` と data-props 属性に適用されます。**mountClient** や **mount** を呼ぶホストは、コールバックや子の記述を含む props をメモリ上で渡します。詳しくは[クライアント専用レンダリング](./client-rendering.mdx)を参照してください。
 
 **serializeProps** は JSON テキストを返します。レンダラーが data-props として出力する際に、HTML 属性として一度エスケープします。転送できるのは単純なデータレコード、欠けのない配列、文字列、真偽値、null、有限数だけです。自身が持つ列挙可能な文字列キーのデータプロパティで、値が `undefined` のものはどの階層でも省略されます。明示的な `null` は保持されます。
 

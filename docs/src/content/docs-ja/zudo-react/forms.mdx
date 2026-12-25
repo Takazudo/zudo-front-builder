@@ -80,7 +80,7 @@ const label = computed(() => name.value.toUpperCase());
 
 computed と読み取り専用の signal は、テキストなど読み取り用のバインディングに使います。子が signal を読むだけなら有効な入力です。readonly 型注釈を付けても実行時の writable ブランドは消えませんが、その TypeScript 型のままモデルに渡すことはできません。ランタイムはモデルへの書き込み前に、writable ブランドのないモデルを拒否します。
 
-v1 は複数選択に対応しません。multiple の select は Island モードで拒否され、model や defaultValue も使えません。file と contenteditable のモデル、および上の表にないすべての input type（color、number、range、date、time など）のモデルには対応しません。select、optgroup、option の構造は静的にし、選択肢のラベルやリストをリアクティブにはできません。一致する選択肢のないプログラムからのモデル値やデフォルト値は、部分的に更新せず ZR_MODEL_VALUE を報告します。
+v1 は複数選択に対応しません。multiple の select は Island モードで拒否され、model や defaultValue も使えません。file と contenteditable のモデル、および上の表にないすべての input type（color、number、range、date、time など）のモデルには対応しません。select、optgroup、option の構造は静的にし、選択肢のラベルやリストをリアクティブにはできません。リストを変えるときは select を作り直します。[動的な select の選択肢](./conditionals-and-lists.mdx#動的な-select-の選択肢)を参照してください。一致する選択肢のないプログラムからのモデル値やデフォルト値は、部分的に更新せず ZR_MODEL_VALUE を報告します。
 
 ## 表示専用のコントロール
 

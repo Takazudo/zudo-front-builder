@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vite-plus/test";
 import { Island } from "../../island.js";
-import { h, signal } from "../../zudo-react/index.js";
-import { createIslandTest, withIslandTestContext } from "../../zudo-react/testing.js";
+import { getScope, h, signal } from "../../zudo-react/index.js";
+import { createIslandTest, renderClient, withIslandTestContext } from "../../zudo-react/testing.js";
 import { renderToString } from "../../zudo-react/server.js";
 import { subscriberCount } from "../../zudo-react/reactive.js";
 
@@ -127,6 +127,133 @@ describe("createIslandTest", () => {
     document.body.append(test.host);
     test.dispose();
     expect(test.host.isConnected).toBe(false);
+  });
+});
+
+describe("renderClient", () => {
+  it("mounts with callback and signal props, flushes, and disposes once", async () => {
+    const value = signal(1);
+    const cleanup = vi.fn();
+    const onPick = vi.fn();
+    function Picker(props: { onPick(): void }) {
+      getScope().onCleanup(cleanup);
+      return h("button", { "on:click": () => props.onPick() }, value);
+    }
+    const test = renderClient(h(Picker, { onPick }), { document });
+    const button = test.host.querySelector("button")!;
+    expect(test.host.parentNode).toBe(document.body);
+    expect(test.root?.identity).toEqual({ component: "Picker", build: "client" });
+    button.click();
+    value.value = 2;
+    await test.flush();
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(button.textContent).toBe("2");
+    expect(test.diagnostics).toEqual([]);
+
+    test.dispose();
+    test.dispose();
+    expect(test.root?.disposed).toBe(true);
+    expect(cleanup).toHaveBeenCalledTimes(1);
+    expect(subscriberCount(value)).toBe(0);
+    expect(document.body.childNodes).toHaveLength(0);
+  });
+
+  it("returns the failure instead of throwing", () => {
+    function Broken(): never {
+      throw new Error("broken");
+    }
+    const test = renderClient(h(Broken, {}), { document });
+    expect(test.root).toBeNull();
+    expect(test.diagnostics).toMatchObject([{ component: "Broken", phase: "setup" }]);
+    expect(test.host.isConnected).toBe(true);
+    expect(test.host.childNodes).toHaveLength(0);
+    test.dispose();
+    expect(document.body.childNodes).toHaveLength(0);
+  });
+
+  it("collects diagnostics that arrive after the mount", async () => {
+    const value = signal("ok");
+    function Panel() {
+      getScope().effect(() => {
+        if (value.value === "bad") throw new Error("bad value");
+      });
+      getScope().onCleanup(() => {
+        throw new Error("bad cleanup");
+      });
+      return h("p", null, value);
+    }
+    const test = renderClient(h(Panel, {}), { document });
+    await test.flush();
+    expect(test.diagnostics).toEqual([]);
+    value.value = "bad";
+    await test.flush();
+    expect(test.diagnostics.map(({ phase }) => phase)).toEqual(["update"]);
+    test.dispose();
+    expect(test.diagnostics.map(({ phase }) => phase)).toEqual(["update", "cleanup"]);
+  });
+
+  it("passes the event and reads the latest state in a callback", async () => {
+    const step = signal(1);
+    const calls: Array<[string, number]> = [];
+    function Field(props: { onType(text: string): void }) {
+      return h("input", {
+        type: "text",
+        "on:input": (event) => props.onType((event.currentTarget as HTMLInputElement).value),
+      });
+    }
+    const onType = (text: string) => calls.push([text, step.value]);
+    const test = renderClient(h(Field, { onType }), { document });
+    const input = test.host.querySelector("input")!;
+    const type = (text: string) => {
+      input.value = text;
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    };
+    type("a");
+    step.value = 2;
+    await test.flush();
+    type("ab");
+    expect(calls).toEqual([
+      ["a", 1],
+      ["ab", 2],
+    ]);
+    test.dispose();
+  });
+
+  it("keeps roots in two documents independent", async () => {
+    const other = document.implementation.createHTMLDocument();
+    const value = signal("one");
+    function Card() {
+      return h("p", null, value);
+    }
+    const first = renderClient(h(Card, {}), { document });
+    const second = renderClient(h(Card, {}), { document: other });
+    expect(second.host.ownerDocument).toBe(other);
+    expect(second.host.querySelector("p")!.ownerDocument).toBe(other);
+    first.dispose();
+    value.value = "two";
+    await second.flush();
+    expect(second.host.textContent).toBe("two");
+    expect(document.body.childNodes).toHaveLength(0);
+    second.dispose();
+    expect(other.body.childNodes).toHaveLength(0);
+    expect(subscriberCount(value)).toBe(0);
+  });
+
+  it("removes only its own host, wherever the test moved it", () => {
+    function Card() {
+      return h("p", null, "card");
+    }
+    const other = document.createElement("main");
+    document.body.append(other);
+    const first = renderClient(h(Card, {}), { document });
+    const second = renderClient(h(Card, {}), { document });
+    other.append(first.host);
+    first.dispose();
+    expect(other.childNodes).toHaveLength(0);
+    expect(other.isConnected).toBe(true);
+    expect(second.host.textContent).toBe("card");
+    second.dispose();
+    expect([...document.body.childNodes]).toEqual([other]);
   });
 });
 

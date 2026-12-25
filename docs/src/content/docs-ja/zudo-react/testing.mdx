@@ -1,6 +1,6 @@
 ---
 title: テスト
-description: Vitest で zudo-react Island のシリアライズ、ハイドレーション、マウント、診断、クリーンアップをテストします。
+description: Vitest で zudo-react の Island とクライアント専用コンポーネントについて、シリアライズ、ハイドレーション、マウント、診断、クリーンアップをテストします。
 sidebar_position: 11
 ---
 
@@ -150,6 +150,48 @@ it("負のテストで identity を上書きできる", () => {
 
 `dispose()` は複数回呼んでも安全です。signal の購読とイベントリスナーを解放し、テストで別の位置に動かした場合もラッパーを削除します。
 
+## クライアント専用コンポーネントをテストする
+
+[`mountClient`](./client-rendering.mdx) でマウントするコンポーネントには、シリアライズできないコールバックや signal も渡せます。`renderClient` は、`document.body` に新しい要素を作り、すぐにマウントします。
+
+~~~tsx
+import { afterEach, expect, it, vi } from "vitest";
+import { signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import { renderClient, type ClientTest } from "@takazudo/zfb/zudo-react/testing";
+
+function SaveButton(props: { status: ReadonlySignal<string>; onSave: () => void }) {
+  return (
+    <button type="button" on:click={props.onSave}>
+      {props.status}
+    </button>
+  );
+}
+
+let view: ClientTest | undefined;
+afterEach(() => view?.dispose());
+
+it("saves and shows the new status", async () => {
+  const status = signal("Save");
+  const onSave = vi.fn();
+  view = renderClient(<SaveButton status={status} onSave={onSave} />, { document });
+  const button = view.host.querySelector("button")!;
+
+  button.click();
+  expect(onSave).toHaveBeenCalledOnce();
+
+  status.value = "Saved";
+  await view.flush();
+  expect(button.textContent).toBe("Saved");
+  expect(view.diagnostics).toEqual([]);
+});
+~~~
+
+- マウントに失敗しても例外は投げません。`root` が `null` になり、理由は `diagnostics` に入ります。その後の更新やクリーンアップで出た診断も、同じ配列に追加されます。
+- `flush()` が待つのはランタイムの処理です。computed 値、DOM の更新、effect と、そこから続く処理が終わるまで待ちます。Promise、タイマー、リクエストは待ちません。それらは自分で待ってから `flush()` を呼んでください。
+- `dispose()` はルートを終了し、作った要素を取り除きます。繰り返し呼んでもよく、ほかの DOM には触れません。
+
+`renderClient` は zfb 10.1.0 より後で利用できます。Island として配信するものは、ここで通る場合でも `createIslandTest` でテストしてください。サーバーの出力、JSON の props、ハイドレーションを確認できるのは `createIslandTest` だけです。
+
 ## SDK Island を含むページ全体を描画する
 
 `Island` は同期的なページ描画時にコンポーネント登録メタデータを読み取ります。`withIslandTestContext` は渡されたコンポーネントの値から名前を取り出し、`globalThis.__zfb` の無関係なフィールドを保ちます。描画が例外を投げた場合も `finally` で元の global に戻します。
@@ -187,4 +229,5 @@ const html = withIslandTestContext({ components: [ThemeToggle], build: "test-bui
 
 - [サーバーレンダリング](./server-rendering.mdx)
 - [ハイドレーション](./hydration.mdx)
+- [クライアント専用レンダリング](./client-rendering.mdx)
 - [API リファレンス](./api-reference.mdx)

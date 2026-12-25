@@ -43,6 +43,25 @@ zudo-react を含むバージョンの zfb パッケージをインストール�
 import { computed, signal } from "@takazudo/zfb/zudo-react";
 ~~~
 
+## コンポーネントをページに載せる方法を選ぶ
+
+どの場合も、コンポーネントの書き方は同じです。違うのは、最初の HTML がどこから来るかと、それを入れる要素を誰が所有するかです。
+
+| 用途 | エントリ | props |
+| --- | --- | --- |
+| zfb のページ内のインタラクティブな部分 | [`Island`](../api/island.mdx) | JSON |
+| 自分のスクリプトで描画する UI | [`mountClient`](./client-rendering.mdx) | 任意の値 |
+| Island のテスト | [`createIslandTest`](./testing.mdx#island-をハイドレートしてマウントする) | JSON |
+| クライアント専用コンポーネントのテスト | [`renderClient`](./testing.mdx#クライアント専用コンポーネントをテストする) | 任意の値 |
+
+Island の props は HTML に埋め込まれるため、JSON データに限られます。`mountClient` と `renderClient` では props がメモリ上にあるので、コールバックや signal も渡せます。
+
+要素を用意してルートを終了するのは、所有者の役割です。Island の所有者は zfb で、ページ遷移時にルートを終了します。`mountClient` では自分のコードが所有者になり、`unmount()` を呼びます。テストではヘルパーが要素を所有し、テストから `dispose()` を呼びます。
+
+zfb のページでサーバー実行を避けたいだけなら、Island のまま [`ssrFallback`](../api/island.mdx#ssr-スキップモード) を渡せます。props を JSON にできない場合や、開始と終了を自分のコードで決めたい場合に `mountClient` を使ってください。
+
+zfb の Island を使わず、自分のサーバーで HTML をレンダリングした場合は、[`hydrate`](./hydration.mdx) で引き継ぎます。`mountClient` と `renderClient` は zfb 10.1.0 より後で利用できます。
+
 ## コンポーネントは一度だけ実行される
 
 セットアップ中に signal を作り、その signal 自体を JSX に渡します。イベントで値を変更すると、次にスケジュールされた flush でテキストのバインディングが更新されます。
@@ -82,13 +101,13 @@ zudo-react は独立した npm パッケージではありません。**@takazud
 | `@takazudo/zfb/zudo-react/jsx-runtime` | 本番ビルド用の自動 JSX 変換の参照先 |
 | `@takazudo/zfb/zudo-react/jsx-dev-runtime` | 開発ビルド用の自動 JSX 変換の参照先 |
 | `@takazudo/zfb/zudo-react/server` | `renderToString`、`islandRoot`、`serializeProps` |
-| `@takazudo/zfb/zudo-react/client` | `hydrate`、`mount`、`parseProps` |
-| `@takazudo/zfb/zudo-react/testing` | `createIslandTest` と `withIslandTestContext` |
+| `@takazudo/zfb/zudo-react/client` | `hydrate`、`mount`、`mountClient`、`parseProps` |
+| `@takazudo/zfb/zudo-react/testing` | `createIslandTest`、`renderClient`、`withIslandTestContext` |
 
 zfb サイトの中では、`zfb build` と `zfb dev` が JSX を変換し、Island の境界を登録し、ハイドレーションをスケジュールし、サーバーからクライアントへ props を運びます。外部のホストではこれらの処理は行われないため、ホスト自身が受け持ちます。
 
-- **JSX の変換。** ホスト側の変換を自動ランタイムで設定し、JSX のインポート元に `@takazudo/zfb/zudo-react` を指定します。別の JSX ランタイムが作った要素は zudo-react の記述ではありません。
-- **マウント境界とそのライフサイクル。** ホストはラッパー要素を作って接続し、ラッパーと一致する識別子を渡して `@takazudo/zfb/zudo-react/client` の `mount` または `hydrate` を呼び、`null` が返った場合に対処し、境界を取り除くときに `dispose()` または `unmount()` を呼びます。[自分で所有するホストから mount する](./hydration.mdx#自分で所有するホストから-mount-する)を参照してください。
+- **JSX の変換。** ホスト側の変換を自動ランタイムで設定し、JSX のインポート元に `@takazudo/zfb/zudo-react` を指定します。Vite 8 では、[JSX を設定する](#jsx-を設定する)にある `tsconfig.json` の設定だけで足ります。別の JSX ランタイムが作った要素は zudo-react の記述ではありません。
+- **マウント境界とそのライフサイクル。** ホストは要素をドキュメントに置いて `mountClient` を呼び、`null` が返った場合に対処し、UI を終えるときに `unmount()` を呼びます。[クライアント専用レンダリング](./client-rendering.mdx)を参照してください。サーバーの HTML を引き継ぐ場合は、ラッパーと一致する識別子を渡して `hydrate` を呼びます。[ハイドレーション](./hydration.mdx)を参照してください。
 - **サーバーレンダリング（使う場合）。** `@takazudo/zfb/zudo-react/server` の `renderToString` はどこでも HTML をレンダリングできます。zfb ビルドの外で SDK の `<Island>` 境界をレンダリングするには、識別子の追加設定が必要です。[zfb ビルドの外で Island をレンダリングする](./server-rendering.mdx#zfb-ビルドの外で-island-をレンダリングする)を参照してください。
 
 コンポーネントの契約はどこでも同じです。`class` と `on:click` 属性を使い、signal はセットアップ中に作り、セットアップ関数は一度だけ実行されます。
