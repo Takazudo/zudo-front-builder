@@ -15544,6 +15544,18 @@ pub fn broken_page_error(page: &Path) -> Option<String> {
         .map(|(_, error)| error.clone())
 }
 
+/// `zfb dev` (#5315): whether `text` (a page's render failure) carries an
+/// error a page stands in for, which the terminal has already shown. The
+/// render failure of such a page then names it as reported above instead
+/// of printing it again.
+pub fn mentions_reported_page_error(text: &str) -> bool {
+    REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .values()
+        .any(|message| text.contains(message.as_str()))
+}
+
 fn clear_page_error(page: &Path) {
     REPORTED_PAGE_ERRORS
         .lock()
@@ -28127,6 +28139,18 @@ mod tests {
             "{error_module}"
         );
         assert!(!error_module.contains(&project.display().to_string()));
+        // #5315: the page's render failure names it as already shown.
+        let thrown: String = {
+            let start = error_module.find("new Error(").unwrap() + "new Error(".len();
+            let end = start + error_module[start..].find(");").unwrap();
+            serde_json::from_str(&error_module[start..end]).unwrap()
+        };
+        assert!(mentions_reported_page_error(&format!(
+            "render threw for \"/broken\": {thrown}\n    at <generated>/pages/broken.tsx:2:9"
+        )));
+        assert!(!mentions_reported_page_error(
+            "render threw for \"/\": boom"
+        ));
         assert_eq!(
             fs::read_to_string(&page).unwrap(),
             broken,

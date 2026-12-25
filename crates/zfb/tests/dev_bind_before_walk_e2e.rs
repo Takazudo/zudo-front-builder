@@ -2422,7 +2422,8 @@ async fn cold_lazy_deferred_publish_broadcasts_sse_and_serves_fresh_200() {
 ///
 /// ## Deterministic corruption — broken BEFORE the process even starts
 ///
-/// `pages/index.tsx` is overwritten with deliberately invalid syntax in the
+/// `components/shared-note.tsx`, which `pages/index.tsx` imports, is
+/// overwritten with deliberately invalid syntax in the
 /// PREPARED ROOT, before `zfb dev` is ever spawned (`prepare_dev_root` +
 /// `spawn_dev_in_root`, rather than the single `spawn_dev` helper other
 /// tests use). This is deliberately NOT a held-window-then-corrupt design
@@ -2437,7 +2438,11 @@ async fn cold_lazy_deferred_publish_broadcasts_sse_and_serves_fresh_200() {
 ///
 /// ## Sequence
 ///
-/// 1. Prepare the root, corrupt `pages/index.tsx`, THEN spawn Cold.
+/// A syntax error in a page itself no longer fails the bundle (#5327): the
+/// page becomes an error module, see the next test. A module the page
+/// imports still fails the whole bundle, which is the path tested here.
+///
+/// 1. Prepare the root, corrupt `components/shared-note.tsx`, THEN spawn Cold.
 /// 2. Assert the FIRST deferred bundle fails: the error-level cold-lazy
 ///    failure message (`deferred_bundle_failure_message`'s Cold branch)
 ///    appears in the logs, `/__zfb/ready` reports documents pending, and
@@ -2462,7 +2467,7 @@ async fn cold_lazy_deferred_publish_broadcasts_sse_and_serves_fresh_200() {
 /// assertion below times out and fails. Observed directly (see the
 /// PR/report).
 #[tokio::test(flavor = "multi_thread")]
-async fn cold_lazy_broken_bundle_recovers_after_source_fix() {
+async fn cold_lazy_broken_bundle_recovers_after_module_fix() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
 
@@ -2474,11 +2479,11 @@ async fn cold_lazy_broken_bundle_recovers_after_source_fix() {
     // so the fix step restores byte-identical valid source without
     // hardcoding the fixture's content.
     let root = prepare_dev_root(&tmp);
-    let index_path = root.join("pages").join("index.tsx");
-    let original_index =
-        fs::read_to_string(&index_path).expect("read original pages/index.tsx before breaking it");
-    fs::write(&index_path, "export default function HomePage( {\n")
-        .expect("write deliberately-broken pages/index.tsx");
+    let index_path = root.join("components").join("shared-note.tsx");
+    let original_index = fs::read_to_string(&index_path)
+        .expect("read original components/shared-note.tsx before breaking it");
+    fs::write(&index_path, "export function SharedNote( {\n")
+        .expect("write deliberately-broken components/shared-note.tsx");
 
     let mut session = spawn_dev_in_root(&root, &[("ZFB_DEV_BOOT_LAZY", "cold")]);
 
@@ -2564,13 +2569,13 @@ async fn cold_lazy_broken_bundle_recovers_after_source_fix() {
     // event fired before subscription is gone forever).
     let sse = subscribe_sse(&base).await;
 
-    fs::write(&index_path, &original_index).expect("restore original pages/index.tsx");
+    fs::write(&index_path, &original_index).expect("restore original components/shared-note.tsx");
 
     // Step 4 — assert recovery. A hard-asserted `page` SSE event (see Test
     // 7's doc comment on why this must be hard, not best-effort).
     let event = next_sse_event_name(sse, RENDER_DEADLINE)
         .await
-        .expect("read SSE stream after fixing pages/index.tsx");
+        .expect("read SSE stream after fixing components/shared-note.tsx");
     assert_eq!(
         event.as_deref(),
         Some("page"),
@@ -2642,6 +2647,112 @@ async fn cold_lazy_broken_bundle_recovers_after_source_fix() {
         "GET / after cold-bootstrap recovery must serve the freshly-rendered fixture \
          homepage; got body:\n{body}\n{}",
         session.logs(),
+    );
+}
+
+/// #5327: a syntax error in the page itself, broken before a Cold start, no
+/// longer fails the deferred bundle: the page stands in for an error module,
+/// the routes publish, the error is printed once and the page answers with
+/// it; fixing the page serves it on the first request after the `page` SSE
+/// event, without a restart.
+#[tokio::test(flavor = "multi_thread")]
+async fn cold_lazy_broken_page_serves_its_error_and_recovers_after_fix() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = prepare_dev_root(&tmp);
+    let index_path = root.join("pages").join("index.tsx");
+    let original_index =
+        fs::read_to_string(&index_path).expect("read original pages/index.tsx before breaking it");
+    fs::write(&index_path, "export default function HomePage( {\n")
+        .expect("write deliberately-broken pages/index.tsx");
+
+    let mut session = spawn_dev_in_root(&root, &[("ZFB_DEV_BOOT_LAZY", "cold")]);
+    let Some(port) = wait_for_binding_port(&mut session).await else {
+        return; // known-skip
+    };
+    let base = format!("http://localhost:{port}");
+    let client = client();
+    let root_url = format!("{base}/");
+    let ready_url = format!("{base}/__zfb/ready");
+
+    // The bundle publishes the routes with the page as an error module.
+    wait_for_log_line(&session, "ready on ", RENDER_DEADLINE).await;
+    let report = "syntax error in pages/index.tsx";
+    wait_for_log_line(&session, report, RENDER_DEADLINE).await;
+    assert!(
+        !session.logs().contains("deferred dev bundle failed"),
+        "a broken page must not fail the deferred bundle\n{}",
+        session.logs(),
+    );
+    let published = ready_json(&client, &ready_url).await;
+    assert_ne!(published["documents"], "pending", "{published}");
+
+    let resp = client
+        .get(&root_url)
+        .send()
+        .await
+        .expect("GET / while broken");
+    let status = resp.status().as_u16();
+    let body = resp.text().await.unwrap_or_default();
+    assert_eq!(
+        status,
+        500,
+        "the broken page answers with its error; body:\n{body}\n{}",
+        session.logs()
+    );
+    assert!(body.contains(report), "{body}");
+    assert_eq!(
+        session.logs().matches(report).count(),
+        1,
+        "the error is printed once\n{}",
+        session.logs()
+    );
+
+    let sse = subscribe_sse(&base).await;
+    fs::write(&index_path, &original_index).expect("restore original pages/index.tsx");
+    let event = next_sse_event_name(sse, RENDER_DEADLINE)
+        .await
+        .expect("read SSE stream after fixing pages/index.tsx");
+    assert_eq!(
+        event.as_deref(),
+        Some("page"),
+        "expected a `page` SSE event once the fixed page rebuilt; got {event:?} within {}s.\n{}",
+        RENDER_DEADLINE.as_secs(),
+        session.logs(),
+    );
+    // The first response after the event is captured and asserted, never
+    // retried past a non-200 (same rule as the module recovery above).
+    let start = Instant::now();
+    let mut observed: Option<(u16, String)> = None;
+    while start.elapsed() < RENDER_DEADLINE {
+        if let Ok(resp) = client.get(&root_url).send().await {
+            let status = resp.status().as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            observed = Some((status, body));
+            break;
+        }
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+    let (status, body) = observed.unwrap_or_else(|| {
+        panic!(
+            "GET / did not answer after the fixed page's `page` event.\n{}",
+            session.logs()
+        )
+    });
+    assert_eq!(
+        status,
+        200,
+        "GET / after the fix must serve 200; body:\n{body}\n{}",
+        session.logs()
+    );
+    assert!(body.contains("<h1>dev-loop-basic</h1>"), "{body}");
+    assert_eq!(
+        session.logs().matches(report).count(),
+        1,
+        "no new report after the fix\n{}",
+        session.logs()
     );
 }
 
