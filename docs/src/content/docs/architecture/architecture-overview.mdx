@@ -436,7 +436,7 @@ which one is driving it.
 The shape is shared, but the bytes are not: when the adapter is configured, zfb
 runs a **second bundle pass** limited to `prerender = false` routes and what
 they import, and only that smaller bundle is deployed as `_zfb_inner.mjs`.
-[SSR on a Worker](./ssr-on-a-worker.mdx) covers the Worker output and request
+[How a request reaches your page](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#how-a-request-reaches-your-page) covers the Worker output and request
 dispatch.
 
 ## Transformation and execution are separate
@@ -464,6 +464,6 @@ is its own component model. Backend details and their history live in
 | Understand CSS generation | [zudo-wind](../zudo-wind/index.mdx), [Sources and candidates](../zudo-wind/sources-and-candidates.mdx) |
 | Add interactive UI | [Islands](../build-with-zfb/components-interactivity/islands.mdx), [Client Scripts](../build-with-zfb/components-interactivity/client-scripts.mdx) |
 | Use components on their own | [zudo-react overview](../zudo-react/overview.mdx) |
-| Render pages per request | [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx), [SSR on a Worker](./ssr-on-a-worker.mdx) |
+| Render pages per request | [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) |
 | Pick a deployment shape | [Three ways to run zfb](./three-ways-to-run-zfb.mdx) |
 | Inspect the internals | [Dev mode lifecycle](./dev-mode-lifecycle.mdx), [JS runtime](./js-runtime.mdx) |

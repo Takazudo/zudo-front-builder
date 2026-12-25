@@ -437,7 +437,7 @@ export default {
 共通なのは形であって、バイト列ではありません。アダプターを設定すると、zfb は
 `prerender = false` のルートとそれらが import するものだけに絞った **2 回目のバンドル**
 を実行し、その小さいバンドルだけを `_zfb_inner.mjs` としてデプロイします。Worker 向けの
-出力とリクエストのディスパッチは [Worker 上の SSR（アダプターモード）](./ssr-on-a-worker.mdx) で扱います。
+出力とリクエストのディスパッチは [リクエストがページに届くまで](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#リクエストがページに届くまで) で扱います。
 
 ## 変換と実行は別のもの
 
@@ -464,6 +464,6 @@ zfb が用意した層です。JavaScript の言語機能がすべて使える�
 | CSS の生成を理解する | [zudo-wind](../zudo-wind/index.mdx)、[ソースと候補](../zudo-wind/sources-and-candidates.mdx) |
 | インタラクティブな UI を加える | [Islands](../build-with-zfb/components-interactivity/islands.mdx)、[クライアントスクリプト](../build-with-zfb/components-interactivity/client-scripts.mdx) |
 | コンポーネントを単体で使う | [zudo-react の概要](../zudo-react/overview.mdx) |
-| リクエストごとにページをレンダリングする | [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)、[Worker 上の SSR（アダプターモード）](./ssr-on-a-worker.mdx) |
+| リクエストごとにページをレンダリングする | [SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) |
 | デプロイ形態を選ぶ | [zfb を動かす 3 つの方法](./three-ways-to-run-zfb.mdx) |
 | 内部を調べる | [開発モードのライフサイクル](./dev-mode-lifecycle.mdx)、[JS ランタイム](./js-runtime.mdx) |

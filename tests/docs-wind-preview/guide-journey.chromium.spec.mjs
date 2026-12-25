@@ -12,7 +12,6 @@ const GUIDE = "architecture/architecture-overview";
 const DETAILS = [
   "getting-started/your-first-site",
   "architecture/three-ways-to-run-zfb",
-  "architecture/ssr-on-a-worker",
   "build-with-zfb/deployment/ssr-and-cloudflare-bindings",
   "build-with-zfb/components-interactivity/islands",
   "build-with-zfb/components-interactivity/client-scripts",
@@ -159,11 +158,7 @@ const RETAINED = {
       "reading-the-incoming-request",
       "reading-the-incoming-request-example-an-echo-endpoint",
       "local-development",
-    ],
-    "architecture/ssr-on-a-worker": [
-      "the-dispatch-flow",
-      "the-dispatch-flow-the-in-worker-env-assets-probe-is-not-dead-code",
-      "the-getcloudflarecontext-trick",
+      "how-a-request-reaches-your-page",
     ],
     "architecture/js-runtime": ["cargo-feature"],
     "zudo-react/hydration": ["mount-from-a-host-you-own", "boundary-hydration"],
@@ -192,11 +187,7 @@ const RETAINED = {
       "ssr-ルートで-wasm-をインポートする-生成される-wasm-レイアウト",
       "受信したリクエストを読む",
       "受信したリクエストを読む-例-エコーエンドポイント",
-    ],
-    "architecture/ssr-on-a-worker": [
-      "ディスパッチフロー",
-      "ディスパッチフロー-内側の-env-assets-プローブはデッドコードではない",
-      "getcloudflarecontext-のトリック",
+      "リクエストがページに届くまで",
     ],
     "architecture/js-runtime": ["cargo-フィーチャー"],
     "zudo-react/hydration": ["自分で所有するホストから-mount-する"],

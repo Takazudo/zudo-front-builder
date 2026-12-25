@@ -108,7 +108,6 @@ export const ARCHITECTURE_GROUPS = [
     members: [
       "architecture/render-artifacts",
       "architecture/dev-mode-lifecycle",
-      "architecture/ssr-on-a-worker",
       "architecture/js-runtime",
     ],
   },

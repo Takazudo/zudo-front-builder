@@ -589,7 +589,7 @@ for (const width of [1440, 390])
       }) => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width, height: 950 });
-        await page.goto(route("architecture/ssr-on-a-worker", ja));
+        await page.goto(route("architecture/render-artifacts", ja));
         const side = await sidebarOf(page, width);
         const runtimeToggle = toggleOf(side, "architecture/build-runtime", ja);
         if ((await runtimeToggle.getAttribute("aria-expanded")) !== "true") {
@@ -609,7 +609,7 @@ for (const width of [1440, 390])
             expect(link.x + link.width, group.slug).toBeLessThanOrEqual(box.x + 0.5);
           }
         }
-        const current = treeOf(side).locator(linkTo("architecture/ssr-on-a-worker", ja));
+        const current = treeOf(side).locator(linkTo("architecture/render-artifacts", ja));
         await expect(current).toHaveAttribute("aria-current", "page");
         const box = await current.boundingBox();
         const sideBox = await side.boundingBox();

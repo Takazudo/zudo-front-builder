@@ -124,8 +124,8 @@ describe("documentation navigation contracts", () => {
   });
   it("assigns every Architecture article and utility family exactly once", () => {
     const architecture = ARCHITECTURE_GROUPS.flatMap((group) => group.members);
-    expect(architecture).toHaveLength(9);
-    expect(new Set(architecture).size).toBe(9);
+    expect(architecture).toHaveLength(8);
+    expect(new Set(architecture).size).toBe(8);
     const families = WIND_UTILITY_GROUPS.flatMap((group) =>
       group.members.map((slug) => slug.split("/").at(-1)),
     );
@@ -379,7 +379,7 @@ describe("documentation navigation contracts", () => {
       expect(root.children.map((group) => group.slug)).toEqual(
         ARCHITECTURE_GROUPS.map((group) => group.slug),
       );
-      expect(root.children.map((group) => group.children.length)).toEqual([5, 4]);
+      expect(root.children.map((group) => group.children.length)).toEqual([5, 3]);
       for (const [index, group] of ARCHITECTURE_GROUPS.entries()) {
         const row = root.children[index];
         expect(row.hasPage).toBe(true);
@@ -389,7 +389,7 @@ describe("documentation navigation contracts", () => {
         for (const child of row.children) expect(child.children).toEqual([]);
       }
       const slugs = walk([root]).map((current) => current.slug);
-      expect(slugs).toHaveLength(1 + 2 + 9);
+      expect(slugs).toHaveLength(1 + 2 + 8);
       expect(new Set(slugs).size).toBe(slugs.length);
       for (const current of walk([root])) expect(current.metadata.retained).toBe(true);
     }
