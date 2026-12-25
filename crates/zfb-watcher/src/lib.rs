@@ -329,6 +329,9 @@ pub struct Watcher {
     boot_targets: Vec<PathBuf>,
     /// On-disk identity of each registered boot root when it was armed.
     boot_identities: BTreeMap<PathBuf, Option<DirIdentity>>,
+    /// Directories already present when a recursive watch was armed, keyed
+    /// by canonical path. Shared with the notify callback (#5383).
+    known_dirs: Arc<Mutex<HashMap<PathBuf, DirIdentity>>>,
     project_root: PathBuf,
 }
 
@@ -840,8 +843,13 @@ impl Watcher {
         // API is first called, so the callback is a passthrough at boot.
         let recursive_dir_filter = Arc::new(Mutex::new(RecursiveDirFilterCore::default()));
         let watched_dependency_dirs = SharedPathSet::default();
+        // Directories that already existed when a recursive watch was armed.
+        // Shared with the notify callback so a Create for one of them can be
+        // recognised as a replay or a listing-change misreport (#5383).
+        let known_dirs = Arc::new(Mutex::new(HashMap::<PathBuf, DirIdentity>::new()));
         let filter_for_events = Arc::clone(&recursive_dir_filter);
         let dependency_dirs_for_events = watched_dependency_dirs.clone();
+        let known_dirs_for_events = Arc::clone(&known_dirs);
         let event_handler = move |res: notify::Result<Event>| {
             let res = match res {
                 Ok(mut evt) => {
@@ -875,6 +883,11 @@ impl Watcher {
                         }
                         if is_folder_content_change(&evt.kind) {
                             evt.paths.retain(|path| !path.is_dir());
+                        }
+                        if matches!(evt.kind, EventKind::Create(_)) {
+                            evt.paths.retain(|path| {
+                                !drop_known_folder_create(path, &known_dirs_for_events)
+                            });
                         }
                         if evt.paths.is_empty() {
                             // Every path sat inside a skip directory: drop
@@ -925,6 +938,7 @@ impl Watcher {
                 warn!(path = %full.display(), "watch target missing; skipping");
                 continue;
             }
+            remember_existing_dirs(&full, &known_dirs);
             if let Err(e) = notify_watcher.watch(&full, RecursiveMode::Recursive) {
                 warn!(path = %full.display(), error = %e, "failed to watch path");
             } else {
@@ -953,6 +967,7 @@ impl Watcher {
                 );
                 continue;
             }
+            remember_existing_dirs(extra, &known_dirs);
             if let Err(e) = notify_watcher.watch(extra, RecursiveMode::Recursive) {
                 warn!(path = %extra.display(), error = %e, "failed to watch extra path");
             } else {
@@ -1001,6 +1016,7 @@ impl Watcher {
             synced_recursive_identities: BTreeMap::new(),
             boot_targets,
             boot_identities,
+            known_dirs,
             project_root: root.to_path_buf(),
         };
         watcher.watch_exact_files(options.exact_files);
@@ -1543,6 +1559,7 @@ impl Watcher {
                 surviving.insert(key, merged);
                 continue;
             }
+            remember_existing_dirs(&root, &self.known_dirs);
             match self._notify.watch(&root, RecursiveMode::Recursive) {
                 Ok(()) => {
                     debug!(path = %root.display(), "watching recursive dir root");
@@ -1828,6 +1845,15 @@ fn classify(kind: &EventKind) -> Option<ChangeKind> {
 /// watched folder arrives that way and must still be discovered. A folder
 /// that vanished or was replaced by a file is no longer a folder, so its
 /// event still passes.
+///
+/// macOS FSEvents does not use those Modify kinds for the same facts.
+/// It reports `Create(Folder)` for a directory that already existed:
+/// once for the tree created immediately before the stream started, and
+/// again when a file is added to or removed from that directory. Those
+/// Creates are dropped by `drop_known_folder_create` when the path is
+/// still the same directory; a rename stays `Modify(Name)` and a folder
+/// that has already disappeared is no longer a directory, so both still
+/// pass.
 fn is_folder_content_change(kind: &EventKind) -> bool {
     matches!(
         kind,
@@ -1838,6 +1864,54 @@ fn is_folder_content_change(kind: &EventKind) -> bool {
                 | notify::event::ModifyKind::Other
         )
     )
+}
+
+/// Record every directory under `root`, including `root` itself, so a
+/// later `Create` for one of those identities can be dropped. Symlinks
+/// are not followed: the watch does not descend through them either.
+fn remember_existing_dirs(root: &Path, known: &Mutex<HashMap<PathBuf, DirIdentity>>) {
+    let mut stack = vec![root.to_path_buf()];
+    while let Some(dir) = stack.pop() {
+        let key = canonical_identity(&dir);
+        if let Some(identity) = dir_identity(&dir) {
+            lock_ignoring_poison(known).insert(key, identity);
+        }
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(file_type) = entry.file_type() else {
+                continue;
+            };
+            if file_type.is_dir() && !file_type.is_symlink() {
+                stack.push(entry.path());
+            }
+        }
+    }
+}
+
+/// #5383: drop a `Create` whose path is still the same directory we
+/// already knew. FSEvents uses that shape for a pre-watch tree and for a
+/// listing change; the files' own events carry the listing change, and a
+/// folder created after the watch was armed is absent from `known` (or
+/// has a new identity) so its Create is kept and recorded. A Create whose
+/// path is no longer a directory is kept: rename and delete still need it.
+fn drop_known_folder_create(path: &Path, known: &Mutex<HashMap<PathBuf, DirIdentity>>) -> bool {
+    if !path.is_dir() {
+        return false;
+    }
+    let Some(identity) = dir_identity(path) else {
+        return false;
+    };
+    let key = canonical_identity(path);
+    let mut known = lock_ignoring_poison(known);
+    match known.get(&key) {
+        Some(previous) if *previous == identity => true,
+        _ => {
+            known.insert(key, identity);
+            false
+        }
+    }
 }
 
 /// Per-path pending state used by the debouncer.
@@ -2305,6 +2379,60 @@ mod tests {
         ] {
             assert!(!is_folder_content_change(&kind), "{kind:?}");
         }
+    }
+
+    /// #5383: FSEvents reports `Create(Folder)` for a directory that
+    /// already existed, both as a replay of the pre-watch tree and as a
+    /// listing change. The same identity is dropped; a new directory, a
+    /// replaced directory, and a path that is no longer a directory pass.
+    #[test]
+    fn fsevents_create_of_a_known_folder_is_dropped() {
+        use super::*;
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path().canonicalize().expect("canonicalize");
+        let posts = root.join("pages/posts");
+        std::fs::create_dir_all(&posts).expect("pages/posts");
+        let known = Mutex::new(HashMap::new());
+        remember_existing_dirs(&root, &known);
+
+        assert!(
+            drop_known_folder_create(&posts, &known),
+            "a Create for a folder that already existed is the FSEvents listing/replay shape"
+        );
+        assert!(
+            drop_known_folder_create(&root, &known),
+            "the watch root itself is a known folder"
+        );
+
+        let created = root.join("pages/new");
+        std::fs::create_dir(&created).expect("pages/new");
+        assert!(
+            !drop_known_folder_create(&created, &known),
+            "a folder created after the watch was armed must still be delivered"
+        );
+        assert!(
+            drop_known_folder_create(&created, &known),
+            "a later Create for that same new folder is a listing change"
+        );
+
+        std::fs::rename(&posts, root.join("pages/moved")).expect("rename posts");
+        assert!(
+            !drop_known_folder_create(&posts, &known),
+            "a Create whose path is no longer a directory must pass"
+        );
+
+        std::fs::create_dir(&posts).expect("recreate posts");
+        assert!(
+            !drop_known_folder_create(&posts, &known),
+            "a folder replaced at its path has a new identity and must pass"
+        );
+
+        let file = root.join("pages/new/a.md");
+        std::fs::write(&file, b"# a\n").expect("file");
+        assert!(
+            !drop_known_folder_create(&file, &known),
+            "a file Create is never a folder Create"
+        );
     }
 
     use super::*;
