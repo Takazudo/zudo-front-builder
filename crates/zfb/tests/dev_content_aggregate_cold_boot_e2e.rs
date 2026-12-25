@@ -227,6 +227,7 @@ fn spawn_dev_with_env(
 
     let mut command = Command::new(zfb_binary!());
     command
+        .arg("--verbose")
         .arg("dev")
         .arg("--port")
         .arg("0")

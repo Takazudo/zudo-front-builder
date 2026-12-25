@@ -1415,3 +1415,85 @@ describe("createPageRouter — content contexts (#4900)", () => {
     expect(await res.text()).toContain("runtime offline");
   });
 });
+
+// ---------------------------------------------------------------------------
+// #5317: a paths() call the zfb host stopped is not kept
+// ---------------------------------------------------------------------------
+
+describe("createPageRouter — paths() memo after a stopped call (#5317)", () => {
+  const host = globalThis as { __zfbHost?: unknown };
+  let saved: unknown;
+  beforeEach(() => {
+    saved = host.__zfbHost;
+  });
+  afterEach(() => {
+    host.__zfbHost = saved;
+  });
+
+  async function flush(): Promise<void> {
+    for (let i = 0; i < 10; i++) await Promise.resolve();
+  }
+
+  function hangingOnce(): PageModule & { paths: () => Promise<unknown[]>; calls: () => number } {
+    let calls = 0;
+    return {
+      default: () => "",
+      paths: () => {
+        calls += 1;
+        return calls === 1
+          ? new Promise<unknown[]>(() => {})
+          : Promise.resolve([{ params: { slug: "hello" } }]);
+      },
+      calls: () => calls,
+    };
+  }
+
+  function pathsRequest(router: ReturnType<typeof createPageRouter>): Promise<Response> {
+    return router(new Request(`http://test.local/__paths__/${encodeURIComponent("/b/:slug")}`));
+  }
+
+  it("runs paths() again once the host stopped the call that left it unsettled", async () => {
+    let stopped = 0;
+    host.__zfbHost = { stoppedCalls: () => stopped };
+    const page = hangingOnce();
+    const router = createPageRouter({
+      pages: [{ route: "/b/:slug", module: () => Promise.resolve(page) }],
+      content: emptyContent(),
+    });
+    void pathsRequest(router);
+    await flush();
+    expect(page.calls()).toBe(1);
+    stopped += 1; // the watchdog stopped the first call
+    const res = await pathsRequest(router);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual([{ params: { slug: "hello" } }]);
+    expect(page.calls()).toBe(2);
+  });
+
+  it("shares an in-flight paths() call while nothing was stopped", async () => {
+    host.__zfbHost = { stoppedCalls: () => 0 };
+    const page = hangingOnce();
+    const router = createPageRouter({
+      pages: [{ route: "/b/:slug", module: () => Promise.resolve(page) }],
+      content: emptyContent(),
+    });
+    void pathsRequest(router);
+    void pathsRequest(router);
+    await flush();
+    expect(page.calls()).toBe(1);
+  });
+
+  it("keeps the memo unchanged outside the native host", async () => {
+    host.__zfbHost = undefined;
+    const page = hangingOnce();
+    const router = createPageRouter({
+      pages: [{ route: "/b/:slug", module: () => Promise.resolve(page) }],
+      content: emptyContent(),
+    });
+    void pathsRequest(router);
+    await flush();
+    void pathsRequest(router);
+    await flush();
+    expect(page.calls()).toBe(1);
+  });
+});

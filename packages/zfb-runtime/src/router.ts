@@ -253,27 +253,63 @@ function ensureHtml5Doctype(body: string, contentType: string): string {
  * Rejections are evicted from the memo so that a transient paths() failure
  * does not permanently poison the cache — the next request retries.
  */
+type PathsMemo = Map<string, PathsMemoEntry>;
+
+interface PathsMemoEntry {
+  revision: string;
+  promise: Promise<readonly unknown[]>;
+  settled: boolean;
+  /** `__zfbHost.stoppedCalls()` when the entry was made. */
+  stops: number | undefined;
+}
+
+/**
+ * How many JS calls the zfb host's watchdog has stopped (#5317), or
+ * `undefined` outside the native host (production workers, tests).
+ */
+function hostStoppedCalls(): number | undefined {
+  const host = (globalThis as { __zfbHost?: { stoppedCalls?: () => number } }).__zfbHost;
+  return typeof host?.stoppedCalls === "function" ? host.stoppedCalls() : undefined;
+}
+
 async function getOrEvalPaths(
-  memo: Map<string, { revision: string; promise: Promise<readonly unknown[]> }>,
+  memo: PathsMemo,
   routeKey: string,
   view: ContentView,
   pathsFn: (ctx: PathsContext) => readonly unknown[] | Promise<readonly unknown[]>,
 ): Promise<readonly unknown[]> {
+  const stops = hostStoppedCalls();
   const existing = memo.get(routeKey);
-  if (existing !== undefined && existing.revision === view.revision) {
+  // A promise left unsettled by a call the host stopped never settles (#5317):
+  // keeping it would fail every later request at once. Without the native host
+  // `stops` is undefined and the entry is always kept.
+  const abandoned =
+    existing !== undefined &&
+    !existing.settled &&
+    stops !== undefined &&
+    existing.stops !== undefined &&
+    stops > existing.stops;
+  if (existing !== undefined && existing.revision === view.revision && !abandoned) {
     return existing.promise;
   }
+  // Assigned below, before either callback can run.
+  let entry: PathsMemoEntry;
   const promise = Promise.resolve()
     .then(() => pathsFn({ content: view }))
     .then(
-      (v) => v as readonly unknown[],
+      (v) => {
+        entry.settled = true;
+        return v as readonly unknown[];
+      },
       (err) => {
+        entry.settled = true;
         // Evict on rejection so the next request retries.
-        if (memo.get(routeKey)?.promise === promise) memo.delete(routeKey);
+        if (memo.get(routeKey) === entry) memo.delete(routeKey);
         return Promise.reject(err) as Promise<readonly unknown[]>;
       },
     );
-  memo.set(routeKey, { revision: view.revision, promise });
+  entry = { revision: view.revision, promise, settled: false, stops };
+  memo.set(routeKey, entry);
   return promise;
 }
 
@@ -347,7 +383,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
   // re-evaluates. Rejections are NOT cached: if paths() throws the Promise
   // is removed from the map so the next request retries rather than
   // re-propagating the same error indefinitely.
-  const pathsMemo = new Map<string, { revision: string; promise: Promise<readonly unknown[]> }>();
+  const pathsMemo: PathsMemo = new Map();
   // Weak, generation-local success memo. Only explicit owned snapshots qualify;
   // ordinary arrays retain per-request validation even in production. Neither
   // this set nor the private brand retains snapshots after their router dies.

@@ -111,6 +111,27 @@ zfb dev [--port <port>] [--host [<host>]]
 
 \* 次の順にフォールバックします: CLI フラグ → `zfb.config.json` の `port`/`host` → 組み込みのデフォルト。
 
+### 端末の表示
+
+`zfb dev` は、版と設定ファイルを表示し、サーバーの準備ができたところで起動にかかった時間と一緒に 1 行を表示します:
+
+```text
+zfb <version> dev · config zfb.config.ts
+→ ready on http://localhost:3000 (0.4s)
+```
+
+再ビルドのたびに、変えたファイル、更新したもの、かかった時間を 1 行で表示します。遅延レンダリングでは、変わったページは次のリクエストで描き直されます:
+
+```text
+↻ pages/index.tsx → 1 page updated on next request (42 ms)
+↻ styles/global.css (+2 more) → CSS, 3 pages updated on next request (118 ms)
+↻ README.md → no pages affected (3 ms)
+```
+
+警告とエラーはいつも表示します。起動の段階などの内部の詳細は、全体の `--verbose` フラグ（`zfb --verbose dev`）を付けたときだけ表示します。ポートが使われているときは、`zfb dev` と `zfb preview` は終了コード 1 で終わり、直すためのフラグ（別のポートの `--port <番号>`、または空いているポートを選ぶ `--port 0`）を表示します。`zfb.config.ts`、`zfb.config.json`、`pages/` ディレクトリのどれも無いフォルダでは、`zfb dev` は終了コード 1 で終わり、何も作りません。どのページにも当たらない URL には、`zfb preview` と同じく、プロジェクトの `pages/404.tsx` をステータス 404 で返します。
+
+zfb 10.1.0 以前は、起動のすべての段階を表示し、再ビルドが成功しても何も表示せず、ポートが使われているときは "Address already in use" をそのまま表示し、プロジェクトの無いフォルダでも動き続けて `dist/`、`.zfb/`、`.zfb-build/` を作り、無いページには組み込みの "page not in cache" ページを返していました。
+
 ### 遅延レンダリング
 
 dev サーバーはデフォルトで **遅延レンダリング** を行います: 変更されたルートは stale とマークされ、すべてのファイル変更時に即座にではなく、最初のリクエスト時に再レンダリングされます。これにより、大規模サイトでも開発のインナーループを高速に保ちます。

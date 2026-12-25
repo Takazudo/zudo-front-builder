@@ -294,7 +294,8 @@ fn spawn_dev_with_setup(
     let stderr_file = fs::File::create(&stderr_path).expect("create stderr log file");
 
     let mut cmd = Command::new(zfb_binary!());
-    cmd.arg("dev")
+    cmd.arg("--verbose")
+        .arg("dev")
         .arg("--port")
         .arg("0")
         .current_dir(&root)

@@ -1427,7 +1427,72 @@ async fn serve_page(
         }
     }
 
-    serve_from_waterfall(state, trimmed, lr_prefix, WaterfallEntry::Request).await
+    let response = serve_from_waterfall(state, trimmed, lr_prefix, WaterfallEntry::Request).await;
+    if is_missing_page_navigation(&response, &headers) {
+        if let Some(page) = project_404_page(state, lr_prefix).await {
+            return page;
+        }
+    }
+    response
+}
+
+/// A browser navigation to a URL the live route table does not know: the
+/// project's own 404 page answers it, as `zfb preview` does. Asset misses
+/// (images, scripts) keep the cheap dev 404 so they never queue a render.
+fn is_missing_page_navigation(response: &Response, headers: &HeaderMap) -> bool {
+    response.status() == StatusCode::NOT_FOUND
+        && response
+            .headers()
+            .get(crate::dev_404_diagnostics::DEV_404_REASON_HEADER)
+            .is_some_and(|reason| {
+                reason == crate::dev_404_diagnostics::DevRouteDiagnosis::NotInRouteTable.reason()
+            })
+        && headers
+            .get(header::ACCEPT)
+            .and_then(|accept| accept.to_str().ok())
+            .is_some_and(|accept| accept.contains("text/html"))
+}
+
+/// Render and serve the project's `/404` page with status 404, or `None`
+/// when the project has none or it does not render. Served as a rewrite
+/// target, so a miss there never comes back here.
+async fn project_404_page(state: &AppState, lr_prefix: &str) -> Option<Response> {
+    const NOT_FOUND_URL: &str = "/404";
+    if let Some(handle) = state.render_on_request_hook.as_ref() {
+        let hook = handle.read().unwrap_or_else(|p| p.into_inner()).clone();
+        if let Some(hook) = hook {
+            use futures_util::FutureExt as _;
+            let result = std::panic::AssertUnwindSafe(hook.render_if_stale(NOT_FOUND_URL))
+                .catch_unwind()
+                .await;
+            if !matches!(result, Ok(None)) {
+                return None;
+            }
+        }
+    }
+    let mut page = serve_from_waterfall(
+        state,
+        NOT_FOUND_URL.trim_start_matches('/'),
+        lr_prefix,
+        WaterfallEntry::RewriteTarget,
+    )
+    .await;
+    let is_html = page
+        .headers()
+        .get(header::CONTENT_TYPE)
+        .and_then(|value| value.to_str().ok())
+        .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/html"));
+    if page.status() != StatusCode::OK || !is_html {
+        return None;
+    }
+    *page.status_mut() = StatusCode::NOT_FOUND;
+    page.headers_mut().insert(
+        crate::dev_404_diagnostics::DEV_404_REASON_HEADER,
+        HeaderValue::from_static(
+            crate::dev_404_diagnostics::DevRouteDiagnosis::NotInRouteTable.reason(),
+        ),
+    );
+    Some(page)
 }
 
 /// HTTP 500 for a page whose render failed, with the escaped error and the
@@ -7215,6 +7280,129 @@ mod tests {
 
             let direct = request(&router, "GET", "/target").await;
             assert_eq!(reason(&direct).as_deref(), Some("route-known-not-rendered"));
+        }
+
+        // cli-3 (#5341): a missing page answers with the project's own
+        // `pages/404.tsx`, as `zfb preview` does, not dev's internal view.
+        const PROJECT_404: &str = "<html><body>PROJECT_NOT_FOUND</body></html>";
+
+        struct Project404Hook {
+            fail_404: bool,
+            calls: Mutex<Vec<String>>,
+        }
+
+        #[async_trait::async_trait]
+        impl crate::render_hook::RenderOnRequestHook for Project404Hook {
+            async fn render_if_stale(
+                &self,
+                url_path: &str,
+            ) -> Option<crate::render_hook::RenderFailure> {
+                self.calls.lock().unwrap().push(url_path.to_string());
+                (self.fail_404 && url_path == "/404").then(|| crate::render_hook::RenderFailure {
+                    message: "pages/404.tsx: boom".to_string(),
+                })
+            }
+        }
+
+        async fn navigate(router: &Router, uri: &str, accept: &str) -> Response {
+            router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .uri(uri)
+                        .header(header::ACCEPT, accept)
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap()
+        }
+
+        const BROWSER_ACCEPT: &str = "text/html,application/xhtml+xml,*/*;q=0.8";
+
+        async fn project_with_404(hook: Option<Arc<Project404Hook>>) -> Router {
+            let fake = FakeRoutes::with(&["/404"]);
+            let mut state = test_state();
+            state.pages.insert("/404", PROJECT_404).await;
+            if let Some(hook) = hook {
+                let hook: Arc<dyn crate::render_hook::RenderOnRequestHook> = hook;
+                state.render_on_request_hook = Some(Arc::new(RwLock::new(Some(hook))));
+            }
+            router_with(state, &fake)
+        }
+
+        #[tokio::test]
+        async fn missing_page_navigation_serves_the_project_404_page() {
+            let hook = Arc::new(Project404Hook {
+                fail_404: false,
+                calls: Mutex::new(Vec::new()),
+            });
+            let router = project_with_404(Some(hook.clone())).await;
+            let resp = navigate(&router, "/nope", BROWSER_ACCEPT).await;
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+            assert_eq!(reason(&resp).as_deref(), Some("not-in-route-table"));
+            let body = body_string(resp).await;
+            assert!(body.contains("PROJECT_NOT_FOUND"), "{body}");
+            assert!(body.contains("livereload"), "{body}");
+            assert!(!body.contains("page not in cache"), "{body}");
+            assert_eq!(*hook.calls.lock().unwrap(), vec!["/nope", "/404"]);
+        }
+
+        #[tokio::test]
+        async fn asset_misses_keep_the_dev_404_and_render_nothing() {
+            let hook = Arc::new(Project404Hook {
+                fail_404: false,
+                calls: Mutex::new(Vec::new()),
+            });
+            let router = project_with_404(Some(hook.clone())).await;
+            for accept in ["image/avif,image/webp,*/*", "*/*"] {
+                let resp = navigate(&router, "/missing.png", accept).await;
+                assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+                let body = body_string(resp).await;
+                assert!(body.contains("page not in cache"), "{accept}: {body}");
+            }
+            assert!(
+                !hook.calls.lock().unwrap().iter().any(|url| url == "/404"),
+                "{:?}",
+                hook.calls.lock().unwrap()
+            );
+        }
+
+        #[tokio::test]
+        async fn a_failing_404_page_falls_back_once_without_looping() {
+            let hook = Arc::new(Project404Hook {
+                fail_404: true,
+                calls: Mutex::new(Vec::new()),
+            });
+            let router = project_with_404(Some(hook.clone())).await;
+            let resp = navigate(&router, "/nope", BROWSER_ACCEPT).await;
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+            let body = body_string(resp).await;
+            assert!(body.contains("page not in cache"), "{body}");
+            assert_eq!(*hook.calls.lock().unwrap(), vec!["/nope", "/404"]);
+        }
+
+        #[tokio::test]
+        async fn without_a_404_page_the_dev_404_stays() {
+            let fake = FakeRoutes::with(&[]);
+            let router = router_with(test_state(), &fake);
+            let resp = navigate(&router, "/nope", BROWSER_ACCEPT).await;
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+            assert_eq!(reason(&resp).as_deref(), Some("not-in-route-table"));
+            let body = body_string(resp).await;
+            assert!(body.contains("page not in cache"), "{body}");
+        }
+
+        #[tokio::test]
+        async fn a_known_but_unrendered_route_keeps_the_dev_404() {
+            let fake = FakeRoutes::with(&["/404", "/pending"]);
+            let mut state = test_state();
+            state.pages.insert("/404", PROJECT_404).await;
+            let router = router_with(state, &fake);
+            let resp = navigate(&router, "/pending", BROWSER_ACCEPT).await;
+            assert_eq!(reason(&resp).as_deref(), Some("route-known-not-rendered"));
+            let body = body_string(resp).await;
+            assert!(!body.contains("PROJECT_NOT_FOUND"), "{body}");
         }
     }
 }
