@@ -9,9 +9,11 @@ This folder is the `markdown` crate 1.0.0 from crates.io with one change. The ro
 - Kept: `src/`, `license` and the published `Cargo.toml`. Left out because the build does not need them: `README.md`, `Cargo.lock`, `Cargo.toml.orig` and `.cargo_vcs_info.json`. The published crate has no benches, tests or fuzz targets.
 - The first commit that adds this folder holds the files exactly as they are in the `.crate`. Every later change is a separate commit, so `git log -p -- third_party/markdown` shows the whole patch.
 
-## The change
+## The changes
 
-`src/construct/raw_text.rs` only, and only for a single `$` while `math_text` and `math_text_single_dollar` are on:
+`Cargo.toml` has no `[dev-dependencies]`. They served the upstream tests and benches, which the published crate does not ship, and cargo-machete reported them as unused.
+
+`src/construct/raw_text.rs` changes only for a single `$` while `math_text` and `math_text_single_dollar` are on:
 
 - an opening `$` followed by a space, tab or line ending does not open math;
 - a closing `$` preceded by a space, tab or line ending, or followed by a digit, does not close math. The attempt fails, its opening `$` stays text, and the closing `$` may open the next pair.
