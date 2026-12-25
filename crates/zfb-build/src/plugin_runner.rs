@@ -394,6 +394,25 @@ impl From<HostErrorPayload> for PluginError {
     }
 }
 
+static PLUGIN_HOST_ENV: std::sync::Mutex<Vec<(String, String)>> = std::sync::Mutex::new(Vec::new());
+
+/// Add a variable to the environment of every plugin host this process
+/// spawns from now on.
+pub fn set_plugin_host_env(key: &str, value: &str) {
+    let mut env = PLUGIN_HOST_ENV
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    env.retain(|(existing, _)| existing != key);
+    env.push((key.to_string(), value.to_string()));
+}
+
+fn plugin_host_env() -> Vec<(String, String)> {
+    PLUGIN_HOST_ENV
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
 /// Long-lived plugin host. Cheap to clone (the heavy state lives
 /// behind an `Arc<Mutex<...>>`) so the dev server's request handler
 /// can hold a copy without contending with the build loop.
@@ -818,6 +837,7 @@ impl PluginHost {
         });
         let node_bin = node_binary.unwrap_or_else(|| OsString::from("node"));
         let mut command = Command::new(&node_bin);
+        command.envs(plugin_host_env());
         if let Some(trace) = &init_trace {
             command.env("ZFB_PLUGIN_INIT_TRACE", "1");
             command.env("ZFB_PLUGIN_INIT_HOST_ID", &trace.host_id);

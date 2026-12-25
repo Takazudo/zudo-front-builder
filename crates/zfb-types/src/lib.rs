@@ -13,6 +13,7 @@ pub mod console;
 pub mod directory_link;
 pub mod first_party;
 pub mod helpers;
+pub mod links;
 pub mod long_path;
 pub mod module_workers;
 pub mod owned_runtime;
@@ -21,6 +22,7 @@ pub mod page_privacy;
 pub mod render_region;
 pub mod scratch_layout;
 pub mod segment;
+pub mod text;
 
 pub use asset_urls::{
     stable_client_script_filename, stable_client_script_relative_path, stable_client_script_url,

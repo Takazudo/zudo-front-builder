@@ -321,6 +321,16 @@ impl DevSession {
 /// tests must pass `ZFB_DEV_TEST_ORCH_PANIC_ON_TICK` /
 /// `ZFB_DEV_TEST_ORCH_STOP_FILE` there explicitly to re-inject them.
 fn spawn_dev(tmp: &tempfile::TempDir, extra_env: &[(&str, &str)]) -> DevSession {
+    spawn_dev_with(tmp, extra_env, |_| {})
+}
+
+/// [`spawn_dev`], with `prepare` run on the fixture copy before `zfb dev`
+/// starts.
+fn spawn_dev_with(
+    tmp: &tempfile::TempDir,
+    extra_env: &[(&str, &str)],
+    prepare: impl FnOnce(&Path),
+) -> DevSession {
     // macOS /tmp is a symlink to /private/tmp; notify reports canonical
     // paths, so every path the dev process and this test compare must
     // agree on the canonical form (watch_add_confirm.rs pattern).
@@ -329,6 +339,7 @@ fn spawn_dev(tmp: &tempfile::TempDir, extra_env: &[(&str, &str)]) -> DevSession 
         .canonicalize()
         .expect("canonicalize fixture root");
     copy_dir(&fixture_dir(), &root).expect("copy fixture into tempdir");
+    prepare(&root);
 
     let stdout_path = root.join(".zfb-dev-stdout.log");
     let stderr_path = root.join(".zfb-dev-stderr.log");
@@ -940,6 +951,80 @@ async fn graceful_sigint_exits_zero_and_persists_the_graph() {
     );
 }
 
+// ── R2 (#5276): Ctrl-C stops a page that never finishes ─────────────────
+
+/// In zfb 10.1.0 a page stuck in an endless loop kept `zfb dev` alive after
+/// Ctrl-C: shutdown waited for the render, which never ended. The page below
+/// first logs a marker (the embedded host prints console output to stderr
+/// as it happens, and a build-time render may not `fetch`), so the test
+/// knows the render is running without sleeping, then loops forever. The
+/// render timeout is off, so only the shutdown path can stop it. A second
+/// request waits behind the first and starts its own endless render once
+/// the first is stopped; after the stop it gets only the short shutdown
+/// grace, so the process still exits within the deadline.
+#[tokio::test(flavor = "multi_thread")]
+async fn sigint_stops_a_page_stuck_in_an_endless_loop() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    const STARTED: &str = "ZFB_E2E_ENDLESS_PAGE_STARTED";
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with(&tmp, &[("ZFB_RENDER_TIMEOUT_SECS", "0")], |root| {
+        fs::write(
+            root.join("pages/endless.tsx"),
+            format!(
+                r#"export default function Endless() {{
+  console.log("{STARTED}");
+  for (;;) {{}}
+}}
+"#
+            ),
+        )
+        .expect("write the endless page");
+    });
+
+    let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
+        return; // recognized environmental skip
+    };
+
+    let requests: Vec<_> = (0..2)
+        .map(|_| {
+            let client = client.clone();
+            let url = format!("{base}/endless");
+            tokio::spawn(async move { client.get(url).send().await.map(|resp| resp.status()) })
+        })
+        .collect();
+    let started_by = Instant::now() + Duration::from_secs(60);
+    while !session.logs().contains(STARTED) {
+        assert!(
+            Instant::now() < started_by,
+            "the endless page never reached its loop (no `{STARTED}` on stderr).\n{}",
+            session.logs(),
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+
+    unsafe {
+        libc::kill(-session.guard.pgid, libc::SIGINT);
+    }
+    let status = wait_for_exit(&mut session, GRACEFUL_SHUTDOWN_DEADLINE).await;
+    for request in requests {
+        request.abort();
+    }
+    let Some(status) = status else {
+        panic!(
+            "`zfb dev` did not exit within {}s after SIGINT while a page was looping.\n{}",
+            GRACEFUL_SHUTDOWN_DEADLINE.as_secs(),
+            session.logs(),
+        );
+    };
+    assert!(
+        status.success(),
+        "SIGINT is a graceful stop, even with a looping page (got {status:?}).\n{}",
+        session.logs(),
+    );
+}
+
 // ── R16 (#5215): a closed output pipe must not take the CLI down ─────────
 
 /// A pipe whose read end is already closed, so every write the child makes
@@ -1230,6 +1315,105 @@ async fn dev_survives_saving_an_unclosed_tag_above_a_setext_underline() {
         );
         tokio::time::sleep(POLL_INTERVAL).await;
     }
+}
+
+// ── rob-6 (#5280): a half-written `.md` page must not end `zfb dev` ──────
+//
+// A broken `.md` page frontmatter now fails the build (10.1.0 only warned,
+// ZB031). In dev, a page saved mid-edit must report the file and keep the
+// server running, and the fixed page must be served (the bug-10 shape).
+
+const HALF_WRITTEN_MD_PAGE: &str = "---\ntitle: Half\n\nstill typing\n";
+
+async fn expect_md_page_error_then_fix(
+    session: &mut DevSession,
+    base: &str,
+    client: &reqwest::Client,
+) {
+    let start = Instant::now();
+    loop {
+        if let Some(status) = session.guard.try_exit_status() {
+            panic!(
+                "`zfb dev` exited on a half-written .md page: {status:?}\n{}",
+                session.logs()
+            );
+        }
+        if read_log(&session.stderr_path).contains("note.md") {
+            break;
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "no error naming note.md within {HANDSHAKE_DEADLINE:?}\n{}",
+            session.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+
+    fs::write(
+        session.root.join("pages/note.md"),
+        "---\ntitle: Note\n---\n\nNote Fixed Marker\n",
+    )
+    .expect("fix note.md");
+    let start = Instant::now();
+    loop {
+        assert!(
+            session.guard.try_exit_status().is_none(),
+            "`zfb dev` exited\n{}",
+            session.logs()
+        );
+        if let Ok(resp) = client.get(format!("{base}/note")).send().await {
+            if resp
+                .text()
+                .await
+                .is_ok_and(|body| body.contains("Note Fixed Marker"))
+            {
+                break;
+            }
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "the fixed note.md never reached GET /note within {HANDSHAKE_DEADLINE:?}\n{}",
+            session.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_survives_a_md_page_that_is_half_written_while_running() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with(&tmp, &[], |root| {
+        fs::write(
+            root.join("pages/note.md"),
+            "---\ntitle: Note\n---\n\nNote First Marker\n",
+        )
+        .expect("write note.md");
+    });
+    let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
+        return; // recognized environmental skip
+    };
+    fs::write(session.root.join("pages/note.md"), HALF_WRITTEN_MD_PAGE)
+        .expect("save half-written note.md");
+    expect_md_page_error_then_fix(&mut session, &base, &client).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_starts_with_a_half_written_md_page_and_serves_it_once_fixed() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with(&tmp, &[], |root| {
+        fs::write(root.join("pages/note.md"), HALF_WRITTEN_MD_PAGE)
+            .expect("write half-written note.md");
+    });
+    let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
+        return; // recognized environmental skip
+    };
+    expect_md_page_error_then_fix(&mut session, &base, &client).await;
 }
 
 fn fake_package(node_modules: &Path, name: &str, export: &str) {

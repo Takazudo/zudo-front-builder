@@ -510,6 +510,12 @@ fn resolve_and_probe_dimensions(
 /// - Relative paths → joined to the markdown source file's parent directory,
 ///   falling back to `ctx.project_root` when `ctx.source_path` is absent.
 fn resolve_src(src: &str, ctx: &BuildContext<'_>) -> Option<PathBuf> {
+    // A query or fragment (`/img/a.png?v=1`, a cache buster) is not part of
+    // the file name; zfb 10.1.0 looked for `a.png?v=1` and gave up (#5280).
+    let src = src.split(['?', '#']).next().unwrap_or(src);
+    if src.is_empty() {
+        return None;
+    }
     if let Some(stripped) = src.strip_prefix('/') {
         // Public-directory asset: `/img/foo.png` → `<public_dir>/img/foo.png`.
         Some(ctx.public_dir.join(stripped))
@@ -772,6 +778,22 @@ mod tests {
         let ctx = BuildContext::for_paths("/project/src/page.mdx", "/project", "/project/public");
         let resolved = resolve_src("/img/foo.png", &ctx);
         assert_eq!(resolved, Some(PathBuf::from("/project/public/img/foo.png")));
+    }
+
+    #[test]
+    fn resolve_src_ignores_a_query_or_fragment() {
+        let ctx = BuildContext::for_paths("/project/src/page.mdx", "/project", "/project/public");
+        for src in ["/img/foo.png?v=1", "/img/foo.png#x", "/img/foo.png?v=1#x"] {
+            assert_eq!(
+                resolve_src(src, &ctx),
+                Some(PathBuf::from("/project/public/img/foo.png")),
+                "{src}"
+            );
+        }
+        assert_eq!(
+            resolve_src("./foo.png?v=2", &ctx),
+            Some(PathBuf::from("/project/src/foo.png"))
+        );
     }
 
     #[test]

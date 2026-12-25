@@ -184,11 +184,27 @@ impl ManifestDigest {
                 }
                 continue;
             }
+            // Follow the links the router and the collection loader follow
+            // (R11, target inside the project), so an edit at a link target
+            // while dev is stopped still changes the digest. Other links are
+            // left out, as before.
+            let link_roots: Vec<&Path> = std::iter::once(abs_root.as_path())
+                .chain(std::iter::once(project_root))
+                .collect();
             for entry in WalkDir::new(&abs_root)
-                .follow_links(false)
+                .follow_links(true)
                 .into_iter()
+                .filter_entry(|entry| {
+                    entry.depth() == 0
+                        || !entry.path_is_symlink()
+                        || zfb_types::links::link_verdict(entry.path(), &link_roots)
+                            == zfb_types::links::LinkVerdict::Follow
+                })
                 .filter_map(|e| match e {
                     Ok(entry) => Some(entry),
+                    // Loops and broken links are already named with ZB038.
+                    Err(err) if err.loop_ancestor().is_some() => None,
+                    Err(err) if err.path().is_some_and(is_broken_link) => None,
                     Err(err) => {
                         tracing::warn!(
                             error = ?err,
@@ -232,6 +248,12 @@ impl ManifestDigest {
         buf.copy_from_slice(&out);
         Ok(Self(buf))
     }
+}
+
+fn is_broken_link(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|meta| meta.file_type().is_symlink())
+        && !path.exists()
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -489,6 +511,46 @@ mod tests {
         std::fs::write(&cfg, b"{\"x\":2}").unwrap();
         let d2 = ManifestDigest::compute(root, &watch, &cfgs).unwrap();
         assert_ne!(d1, d2);
+    }
+
+    // zfb 10.1.0 did not follow links; once pages/ links are followed, an
+    // edit at a link target made while dev is stopped must change the
+    // digest, or the next start reuses the stale saved graph.
+    #[cfg(unix)]
+    #[test]
+    fn manifest_digest_changes_when_a_link_target_changes() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("proj");
+        std::fs::create_dir_all(root.join("pages")).unwrap();
+        std::fs::create_dir_all(root.join("shared/docs")).unwrap();
+        std::fs::write(root.join("shared/about.tsx"), b"one").unwrap();
+        std::fs::write(root.join("shared/docs/a.md"), b"one").unwrap();
+        std::fs::write(dir.path().join("outside.tsx"), b"one").unwrap();
+        symlink(root.join("shared/about.tsx"), root.join("pages/about.tsx")).unwrap();
+        symlink(root.join("shared/docs"), root.join("pages/docs")).unwrap();
+        symlink(
+            dir.path().join("outside.tsx"),
+            root.join("pages/outside.tsx"),
+        )
+        .unwrap();
+        symlink(root.join("shared/gone.tsx"), root.join("pages/broken.tsx")).unwrap();
+        symlink(root.join("pages"), root.join("pages/loop")).unwrap();
+        let watch = vec![PathBuf::from("pages")];
+
+        let d1 = ManifestDigest::compute(&root, &watch, &[]).unwrap();
+        std::fs::write(root.join("shared/about.tsx"), b"two!").unwrap();
+        let d2 = ManifestDigest::compute(&root, &watch, &[]).unwrap();
+        assert_ne!(d1, d2, "a linked file's edit must change the digest");
+        std::fs::write(root.join("shared/docs/a.md"), b"two!").unwrap();
+        let d3 = ManifestDigest::compute(&root, &watch, &[]).unwrap();
+        assert_ne!(
+            d2, d3,
+            "an edit inside a linked folder must change the digest"
+        );
+        std::fs::write(dir.path().join("outside.tsx"), b"two!").unwrap();
+        let d4 = ManifestDigest::compute(&root, &watch, &[]).unwrap();
+        assert_eq!(d3, d4, "a link out of the project is not followed");
     }
 
     #[test]

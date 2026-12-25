@@ -47,6 +47,20 @@ pub mod codes {
     /// A plugin function whose name is close to a hook name (`prebuild`)
     /// and is therefore never called. Sent by the plugin host.
     pub const UNKNOWN_PLUGIN_HOOK: &str = "ZB034";
+    /// A config key zfb does not know, such as a misspelled `outDirr`. It is
+    /// ignored; the warning names the closest known key.
+    pub const UNKNOWN_CONFIG_KEY: &str = "ZB035";
+    /// A snapshot collection whose folder does not exist. The collection
+    /// is empty, so its pages have no entries.
+    pub const MISSING_COLLECTION_DIR: &str = "ZB036";
+    /// A `tsconfig.json` / `jsconfig.json` (or a file it extends) that is
+    /// not valid JSON with comments. Its path aliases are not applied.
+    pub const UNREADABLE_TSCONFIG: &str = "ZB037";
+    /// A symbolic link in `pages/`, a collection folder or `public/` that
+    /// points outside the project or nowhere. It is skipped.
+    pub const SKIPPED_SYMLINK: &str = "ZB038";
+    /// A Markdown image next to its page is not copied to the output (#5280).
+    pub const UNCOPIED_IMAGE: &str = "ZB039";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

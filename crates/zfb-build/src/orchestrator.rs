@@ -76,6 +76,16 @@ trait DynamicWatchRegistrar: Send + 'static {
 
     /// Roots below which no skip name is suppressed.
     fn set_recursive_dir_unfiltered_roots(&mut self, _roots: BTreeSet<PathBuf>) {}
+
+    /// Boot roots armed since start or re-armed after a replacement.
+    fn refresh_boot_roots(&mut self) -> Vec<PathBuf> {
+        Vec::new()
+    }
+
+    /// Every boot root, armed or not.
+    fn boot_root_paths(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 impl DynamicWatchRegistrar for Watcher {
@@ -101,6 +111,14 @@ impl DynamicWatchRegistrar for Watcher {
 
     fn set_recursive_dir_unfiltered_roots(&mut self, roots: BTreeSet<PathBuf>) {
         Watcher::set_recursive_dir_unfiltered_roots(self, roots)
+    }
+
+    fn refresh_boot_roots(&mut self) -> Vec<PathBuf> {
+        Watcher::refresh_boot_roots(self)
+    }
+
+    fn boot_root_paths(&self) -> Vec<PathBuf> {
+        Watcher::boot_root_paths(self)
     }
 }
 
@@ -197,10 +215,21 @@ fn register_dynamic_dependency_watches<R: DynamicWatchRegistrar>(
     let plugin_roots = policy.plugin_watch_directory_roots();
     watcher.set_recursive_dir_unfiltered_roots(plugin_roots.clone());
     exact.extend(plugin_roots.iter().cloned());
+    // #5279: the real target of each followed symlink, wherever it lies in
+    // the project, so an edit there reaches the link's page or entry.
+    let mut link_target_dirs = BTreeSet::new();
+    for (_, target) in zfb_types::links::followed_links() {
+        if target.is_dir() {
+            link_target_dirs.insert(target);
+        } else {
+            exact.insert(target);
+        }
+    }
     newly_watched.extend(watcher.watch_exact_files(exact));
     let mut recursive_roots = policy.css_mirror_root_paths();
     recursive_roots.extend(package_roots);
     recursive_roots.extend(plugin_roots);
+    recursive_roots.extend(link_target_dirs);
     let newly_watched_dirs =
         watcher.sync_recursive_dir_watches(recursive_roots, css_mirror_skip_dir_names);
     if dev_timing_enabled() {
@@ -246,6 +275,86 @@ fn unobserved_dependency_edits(
             }
             Change::new(path, ChangeKind::Modified)
         })
+        .collect()
+}
+
+/// #5279: an edit at a followed symlink's target also counts as an edit of
+/// the link, the path the page or entry is known by. zfb 10.1.0 did not
+/// follow links at all.
+fn with_followed_link_paths(
+    mut changes: Vec<(PathBuf, ChangeKind)>,
+    links: &[(PathBuf, PathBuf)],
+) -> Vec<(PathBuf, ChangeKind)> {
+    if links.is_empty() {
+        return changes;
+    }
+    let mut mapped = Vec::new();
+    for (path, kind) in &changes {
+        for link_path in zfb_types::links::link_paths_for(path, links) {
+            if !changes.iter().any(|(existing, _)| *existing == link_path) {
+                mapped.push((link_path, *kind));
+            }
+        }
+    }
+    changes.extend(mapped);
+    changes
+}
+
+/// R4 (#5279): a boot root that appeared or was replaced while unwatched
+/// (a branch switch, a folder created after `zfb dev` started) may hold any
+/// files, none of which produced an event. Each file in it is reported as
+/// created, and each file the root held when last listed and no longer has
+/// as removed: renaming a folder away sends no per-file removal. zfb 10.1.0
+/// kept serving the old pages and never saw a collection folder created
+/// after start.
+#[derive(Default)]
+struct BootRootFiles(BTreeMap<PathBuf, BTreeSet<PathBuf>>);
+
+impl BootRootFiles {
+    fn listing(roots: &[PathBuf]) -> Self {
+        Self(
+            roots
+                .iter()
+                .map(|root| (root.clone(), files_under(root)))
+                .collect(),
+        )
+    }
+
+    fn changes_in_armed(&mut self, roots: &[PathBuf]) -> Vec<Change> {
+        let mut changes = Vec::new();
+        for root in roots {
+            let now = files_under(root);
+            if let Some(before) = self.0.get(root) {
+                changes.extend(
+                    before
+                        .difference(&now)
+                        .filter(|path| !path.exists())
+                        .map(|path| Change::new(path.clone(), ChangeKind::Removed)),
+                );
+            }
+            changes.extend(
+                now.iter()
+                    .map(|path| Change::new(path.clone(), ChangeKind::Created)),
+            );
+            self.0.insert(root.clone(), now);
+        }
+        changes
+    }
+}
+
+fn files_under(root: &Path) -> BTreeSet<PathBuf> {
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0
+                || !entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.starts_with('.') || name == "node_modules")
+        })
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_file())
+        .map(walkdir::DirEntry::into_path)
         .collect()
 }
 
@@ -2714,6 +2823,8 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             &self.config.css_mirror_skip_dir_names,
         );
         pending.extend(unobserved_edits_under(&self.config.policy, &newly_watched));
+        let mut boot_root_files = BootRootFiles::listing(&watcher.boot_root_paths());
+        pending.extend(boot_root_files.changes_in_armed(&watcher.refresh_boot_roots()));
 
         // Process-test rendezvous after boot publication and watch registration.
         // The channel can accept real deliveries, but no tick can inspect the
@@ -2837,8 +2948,10 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 eprintln!("[zfb-timing] intake paths: {paths}");
             }
 
-            let changes: Vec<(PathBuf, ChangeKind)> =
-                batch.iter().map(|c| (c.path.clone(), c.kind)).collect();
+            let changes: Vec<(PathBuf, ChangeKind)> = with_followed_link_paths(
+                batch.iter().map(|c| (c.path.clone(), c.kind)).collect(),
+                &zfb_types::links::followed_links(),
+            );
 
             // Watch-intake suppression (issue #2345) — applied to the raw
             // batch BEFORE the pre-tick refresh and the tick dispatch, so a
@@ -2942,6 +3055,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 &this.config.css_mirror_skip_dir_names,
             );
             pending = unobserved_edits_under(&this.config.policy, &newly_watched);
+            pending.extend(boot_root_files.changes_in_armed(&watcher.refresh_boot_roots()));
             match result {
                 Ok(Some(outcome)) => on_outcome(&outcome),
                 Ok(None) => {
@@ -3013,6 +3127,96 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
     use zfb_graph::{DepKind, PageDeps, PageId};
+
+    /// #5279: an edit at a link target is also reported at the link path.
+    #[test]
+    fn an_edit_at_a_link_target_is_reported_at_the_link() {
+        let links = vec![(
+            PathBuf::from("/p/content/posts/a.md"),
+            PathBuf::from("/p/drafts/a.md"),
+        )];
+        let changes = with_followed_link_paths(
+            vec![
+                (PathBuf::from("/p/drafts/a.md"), ChangeKind::Modified),
+                (PathBuf::from("/p/pages/x.tsx"), ChangeKind::Modified),
+            ],
+            &links,
+        );
+        assert_eq!(
+            changes,
+            vec![
+                (PathBuf::from("/p/drafts/a.md"), ChangeKind::Modified),
+                (PathBuf::from("/p/pages/x.tsx"), ChangeKind::Modified),
+                (PathBuf::from("/p/content/posts/a.md"), ChangeKind::Modified),
+            ]
+        );
+        assert_eq!(with_followed_link_paths(Vec::new(), &links), Vec::new());
+    }
+
+    /// R4 (#5279): every file of a boot root armed late is reported as
+    /// created, except hidden folders and `node_modules`.
+    #[test]
+    fn an_armed_boot_root_reports_its_files_as_created() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pages = tmp.path().join("pages");
+        std::fs::create_dir_all(pages.join("blog")).unwrap();
+        std::fs::create_dir_all(pages.join(".git")).unwrap();
+        std::fs::create_dir_all(pages.join("node_modules/x")).unwrap();
+        std::fs::write(pages.join("index.tsx"), "").unwrap();
+        std::fs::write(pages.join("blog/post.tsx"), "").unwrap();
+        std::fs::write(pages.join(".git/HEAD"), "").unwrap();
+        std::fs::write(pages.join("node_modules/x/index.js"), "").unwrap();
+        let mut changes: Vec<(PathBuf, ChangeKind)> = BootRootFiles::default()
+            .changes_in_armed(std::slice::from_ref(&pages))
+            .into_iter()
+            .map(|change| (change.path, change.kind))
+            .collect();
+        changes.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            changes,
+            vec![
+                (pages.join("blog/post.tsx"), ChangeKind::Created),
+                (pages.join("index.tsx"), ChangeKind::Created),
+            ]
+        );
+        assert!(BootRootFiles::default().changes_in_armed(&[]).is_empty());
+    }
+
+    /// R4 (#5279): a root replaced by a folder that lacks a file reports
+    /// that file as removed; renaming the old folder away sent no per-file
+    /// removal, so the page would otherwise keep being served.
+    #[test]
+    fn a_replaced_boot_root_reports_its_missing_files_as_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pages = tmp.path().join("pages");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::write(pages.join("a.tsx"), "").unwrap();
+        std::fs::write(pages.join("b.tsx"), "").unwrap();
+        let mut files = BootRootFiles::listing(std::slice::from_ref(&pages));
+
+        std::fs::rename(&pages, tmp.path().join("pages-old")).unwrap();
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::write(pages.join("a.tsx"), "").unwrap();
+        let mut changes: Vec<(PathBuf, ChangeKind)> = files
+            .changes_in_armed(std::slice::from_ref(&pages))
+            .into_iter()
+            .map(|change| (change.path, change.kind))
+            .collect();
+        changes.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            changes,
+            vec![
+                (pages.join("a.tsx"), ChangeKind::Created),
+                (pages.join("b.tsx"), ChangeKind::Removed),
+            ]
+        );
+
+        // The listing is updated: b.tsx is not reported again.
+        let again = files.changes_in_armed(std::slice::from_ref(&pages));
+        assert!(again
+            .iter()
+            .all(|change| change.kind == ChangeKind::Created));
+    }
 
     #[test]
     fn bundle_gate_skips_prior_article_tick_and_requires_requested_intake_alone() {

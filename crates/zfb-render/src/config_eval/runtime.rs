@@ -13,5 +13,6 @@ pub async fn evaluate_config_bundle(source: &str) -> Result<serde_json::Value, C
             NativeError::Evaluation(message) | NativeError::Bootstrap(message) => {
                 ConfigEvalError::Evaluation(message)
             }
+            NativeError::TimedOut(_) => ConfigEvalError::Evaluation(error.to_string()),
         })
 }

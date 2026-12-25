@@ -119,6 +119,8 @@ impl Redirects {
     /// counts as malformed.
     pub fn parse(input: &str) -> Self {
         let mut rules = Vec::new();
+        // R10 (#5277): a leading BOM made the first rule never match.
+        let input = zfb_types::text::strip_bom(input);
         for (idx, raw_line) in input.lines().enumerate() {
             let line = raw_line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -177,7 +179,9 @@ impl Redirects {
             .collect()
     }
 
-    /// Match `path` (leading `/`, no query string) plus an optional raw
+    /// Match `path` (the raw request path as sent, leading `/`, no query
+    /// string; R14: segments are compared in normal form, and captured
+    /// values stay encoded in the target) plus an optional raw
     /// `query` (no leading `?`) against the rule set for an incoming
     /// `method`. Returns `None` when no rule matches, or immediately
     /// when `method` is not `GET`/`HEAD` (see the module docs' method
@@ -191,7 +195,11 @@ impl Redirects {
         if !method.eq_ignore_ascii_case("GET") && !method.eq_ignore_ascii_case("HEAD") {
             return None;
         }
-        let url_segments = split_path(path);
+        let normalized: Vec<String> = split_path(path)
+            .into_iter()
+            .map(normalize_segment)
+            .collect();
+        let url_segments: Vec<&str> = normalized.iter().map(String::as_str).collect();
         self.rules
             .iter()
             .find_map(|rule| rule.try_match(&url_segments, query))
@@ -231,13 +239,14 @@ impl Rule {
         );
         Some(if self.is_rewrite {
             RedirectOutcome::Rewrite {
-                target: substituted,
+                target: encode_location(&substituted),
             }
         } else {
             let location = match query.filter(|q| !q.is_empty()) {
                 Some(q) => append_query(&substituted, q),
                 None => substituted,
             };
+            let location = encode_location(&location);
             RedirectOutcome::Redirect {
                 status: self.status,
                 location,
@@ -502,10 +511,91 @@ fn parse_source(source: &str) -> Option<Vec<SourceSegment>> {
             }
             segments.push(SourceSegment::Placeholder(name.to_string()));
         } else {
-            segments.push(SourceSegment::Literal(seg.to_string()));
+            // R14 (#5278): segments are compared in one normal form, so
+            // a source written `/古` or `/%E5%8F%A4` matches either request.
+            segments.push(SourceSegment::Literal(normalize_segment(seg)));
         }
     }
     Some(segments)
+}
+
+/// Bytes a path segment may carry raw: RFC 3986 unreserved and the
+/// sub-delimiters, `:` and `@`. Everything else is percent-encoded.
+const SEGMENT_KEEP: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~')
+    .remove(b'!')
+    .remove(b'$')
+    .remove(b'&')
+    .remove(b'\'')
+    .remove(b'(')
+    .remove(b')')
+    .remove(b'*')
+    .remove(b'+')
+    .remove(b',')
+    .remove(b';')
+    .remove(b'=')
+    .remove(b':')
+    .remove(b'@');
+
+/// One path segment in normal form (R14, #5278): decoded once, then encoded
+/// with [`SEGMENT_KEEP`]. `古`, `%E5%8F%A4` and `%e5%8f%a4` meet; an escaped
+/// `/`, `?`, `#` or `%` stays escaped, so a captured value can never add a
+/// path separator, a query or a fragment to a redirect target.
+fn normalize_segment(raw: &str) -> String {
+    let bytes: Vec<u8> = percent_encoding::percent_decode_str(raw).collect();
+    percent_encoding::percent_encode(&bytes, SEGMENT_KEEP).to_string()
+}
+
+/// Make a redirect target safe for a `Location` header (R14, #5278):
+/// percent-encode non-ASCII text, spaces, controls and the characters URLs
+/// never carry raw, and a `%` that does not start an escape. Existing
+/// `%XX` escapes and the URL delimiters stay as written. The host of an
+/// absolute URL is left alone.
+pub fn encode_location(location: &str) -> String {
+    let (authority, rest) = match absolute_url_scheme_end(location) {
+        Some(scheme_end) => {
+            let after = scheme_end + 3;
+            let path_start = location[after..]
+                .find(['/', '?', '#'])
+                .map_or(location.len(), |i| after + i);
+            location.split_at(path_start)
+        }
+        None => ("", location),
+    };
+    let mut out = String::with_capacity(location.len());
+    out.push_str(authority);
+    let bytes = rest.as_bytes();
+    for (i, &byte) in bytes.iter().enumerate() {
+        let is_escape = byte == b'%'
+            && bytes.get(i + 1).is_some_and(u8::is_ascii_hexdigit)
+            && bytes.get(i + 2).is_some_and(u8::is_ascii_hexdigit);
+        let keep = is_escape
+            || (byte.is_ascii_graphic()
+                && !matches!(
+                    byte,
+                    b'%' | b'"' | b'<' | b'>' | b'\\' | b'^' | b'`' | b'{' | b'|' | b'}'
+                ));
+        if keep {
+            out.push(byte as char);
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
+/// The index of `://` when `location` starts with a URL scheme (a letter,
+/// then letters, digits, `+`, `-` or `.`), else `None`.
+fn absolute_url_scheme_end(location: &str) -> Option<usize> {
+    let end = location.find("://")?;
+    let scheme = &location[..end];
+    let mut chars = scheme.chars();
+    let starts_with_letter = chars.next().is_some_and(|c| c.is_ascii_alphabetic());
+    (starts_with_letter && chars.all(|c| c.is_ascii_alphanumeric() || matches!(c, '+' | '-' | '.')))
+        .then_some(end)
 }
 
 /// Cloudflare spec: placeholder names must match `:[A-Za-z]\w*`.
@@ -890,5 +980,97 @@ no-leading-slash /target 301
             })
         );
         assert_eq!(r.match_request("/foo", None, "GET"), None);
+    }
+
+    #[test]
+    fn a_leading_bom_does_not_hide_the_first_rule() {
+        let redirects = Redirects::parse("\u{feff}/old /new 301\n");
+        assert!(redirects.match_request("/old", None, "GET").is_some());
+    }
+
+    fn location(redirects: &Redirects, path: &str, query: Option<&str>) -> Option<String> {
+        match redirects.match_request(path, query, "GET")? {
+            RedirectOutcome::Redirect { location, .. } => Some(location),
+            RedirectOutcome::Rewrite { .. } => None,
+        }
+    }
+
+    /// R14 (#5278): zfb 10.1.0 dev sent `Location: /` for these, matched the
+    /// encoded source never, and put a raw space in the header.
+    #[test]
+    fn japanese_and_percent_encoded_paths_match_decoded_and_redirect_encoded() {
+        let redirects =
+            Redirects::parse("/古い /新しい 301\n/v1/* /v2/:splat 301\n/%E5%8F%A4 /moved 301\n");
+        assert_eq!(
+            location(&redirects, "/古い", None).as_deref(),
+            Some("/%E6%96%B0%E3%81%97%E3%81%84")
+        );
+        assert_eq!(
+            location(&redirects, "/v1/日本", None).as_deref(),
+            Some("/v2/%E6%97%A5%E6%9C%AC")
+        );
+        assert_eq!(
+            location(&redirects, "/v1/a%20b", Some("q=%20x")).as_deref(),
+            Some("/v2/a%20b?q=%20x")
+        );
+        assert_eq!(location(&redirects, "/古", None).as_deref(), Some("/moved"));
+        assert_eq!(
+            location(&redirects, "/%E5%8F%A4%E3%81%84", None).as_deref(),
+            Some("/%E6%96%B0%E3%81%97%E3%81%84")
+        );
+    }
+
+    /// Captured values are decoded only to compare: an escaped `?`, `#`,
+    /// `%` or `/` stays escaped in the target, so it cannot start a query,
+    /// a fragment, a double escape or a protocol-relative URL.
+    #[test]
+    fn captured_values_keep_their_escapes() {
+        let redirects =
+            Redirects::parse("/v1/* /v2/:splat 301\n/x/* /:splat 301\n/p/:id /q/:id 301\n");
+        for (request, query, expected) in [
+            ("/v1/a%3Fb", None, "/v2/a%3Fb"),
+            ("/v1/a%23b", None, "/v2/a%23b"),
+            ("/v1/100%2525", None, "/v2/100%2525"),
+            ("/v1/a/b", None, "/v2/a/b"),
+            ("/x/%2Fevil.test", None, "/%2Fevil.test"),
+            ("/p/a%2Fb", None, "/q/a%2Fb"),
+            (
+                "/v1/%E6%97%A5%E6%9C%AC",
+                Some("u=https://x.test/a"),
+                "/v2/%E6%97%A5%E6%9C%AC?u=https://x.test/a",
+            ),
+        ] {
+            assert_eq!(
+                location(&redirects, request, query).as_deref(),
+                Some(expected),
+                "{request}"
+            );
+        }
+        let rewrite = Redirects::parse("/r/* /s/:splat 200\n");
+        match rewrite.match_request("/r/a%3Fb%20c/%E6%97%A5", None, "GET") {
+            Some(RedirectOutcome::Rewrite { target }) => {
+                assert_eq!(target, "/s/a%3Fb%20c/%E6%97%A5");
+            }
+            other => panic!("expected a rewrite, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn encode_location_keeps_escapes_delimiters_and_the_host() {
+        assert_eq!(
+            encode_location("/a?u=https://x.test/日"),
+            "/a?u=https://x.test/%E6%97%A5"
+        );
+        assert_eq!(encode_location("/a%20b/c?x=1&y=2#f"), "/a%20b/c?x=1&y=2#f");
+        assert_eq!(encode_location("/100%"), "/100%25");
+        assert_eq!(encode_location("/a\"b<c>"), "/a%22b%3Cc%3E");
+        assert_eq!(
+            encode_location("https://example.com/日本?q=日"),
+            "https://example.com/%E6%97%A5%E6%9C%AC?q=%E6%97%A5"
+        );
+        assert_eq!(
+            encode_location("https://example.com"),
+            "https://example.com"
+        );
     }
 }

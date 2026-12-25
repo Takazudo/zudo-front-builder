@@ -89,7 +89,7 @@ declare module "zfb/zudo-react/testing" {
 
 All keys are camelCase. The shape is enforced by the Rust serde deserializer (`crates/zfb/src/config.rs`) — the TypeScript type in `packages/zfb/src/config.ts` mirrors it for editor IntelliSense.
 
-- `outDir?: string` — output directory used by build and preview; dev treats it as a read-only prebuilt seed rather than a live-output directory. Default: `"dist"`. An explicit `--outdir` overrides it for build and preview.
+- `outDir?: string` — output directory used by build and preview; dev treats it as a read-only prebuilt seed rather than a live-output directory. Default: `"dist"`. An explicit `--outdir` overrides it for build and preview. A directory other than `dist` that holds files zfb did not write is not emptied without `zfb build --empty-outdir`; see [`zfb build`](./cli.mdx#zfb-build).
 - `publicDir?: string` — static assets directory, copied verbatim. Default: `"public"`.
 - `host?: string` — dev/preview server bind host.
 - `port?: number` — dev/preview server port. The built-in fallback differs per command when this is omitted: `zfb dev` falls back to `3000`, `zfb preview` falls back to `4321`. Setting `port` here overrides both commands' fallback; the CLI `--port` flag in turn overrides this config value. See [CLI Reference](./cli.mdx).
@@ -115,7 +115,7 @@ All keys are camelCase. The shape is enforced by the Rust serde deserializer (`c
 - `adapter?: string` — deploy-target adapter package name. Omit for a pure static build. A package like `"@takazudo/zfb-adapter-cloudflare"` wraps the SSR bundle into a deploy-ready entry (e.g. `dist/_worker.js` for Cloudflare Workers Static Assets, Pages-compatible).
 - `output?: "static" | "hybrid" | "auto"` — project output mode. `"static"` errors at build start if any route exports `prerender = false`; `"hybrid"` always enables V8/SSR even if no SSR routes currently exist; `"auto"` (default) detects from the route set.
 - `site?: string` — canonical origin URL (e.g. `"https://example.com"`). When set, exposes `globalThis.__zfb.site` so layouts can build canonical `<link>` tags, OpenGraph meta, sitemap absolute hrefs, and hreflang alternates. Must be an absolute HTTP/HTTPS URL; omit for builds that do not need server-side canonical URL construction. Distinct from `base` — see below.
-- `base?: string` — public URL prefix for asset URLs. Use when the site is deployed under a sub-path (e.g. `"/pj/my-site/"`). Distinct from `site`: `base` prefixes asset URLs; `site` is the full canonical origin used in metadata.
+- `base?: string` — public URL prefix for asset URLs. Use when the site is deployed under a sub-path (e.g. `"/pj/my-site/"`). Distinct from `site`: `base` prefixes asset URLs; `site` is the full canonical origin used in metadata. Its path must be plain segments (see [Validation](#validation)).
 - `copyPublicWithBase?: boolean` — whether `public/` assets are copied under the `base` sub-path segment (default `true`) or flat to the `dist/` root (`false`). Pages and `assets/` are always written at the `dist/` root, so set `false` whenever the whole `dist/` tree is served at the base path: a GitHub Pages project site, or a deploy step such as `cp -a dist/. deploy-root/pj/site/`. With the default, public files end up at `<base><base>...` there and 404. See [Publish under a subpath](../build-with-zfb/deployment/index.mdx#publish-under-a-subpath) and [Static Assets — flat copy for deploy-relocation pipelines](../build-with-zfb/styles-assets/static-assets.mdx).
 - `stripMdExt?: boolean` — strip `.md`/`.mdx` extensions from internal link hrefs during MDX compilation and append a trailing `/`. Default: `false`.
 - `trailingSlash?: boolean` — append a trailing `/` to extensionless absolute hrefs when rewriting base paths. Default: `false`. When `true`, `zfb dev` also serves a `prerender = false` page at its slash URL (`/live/first/` reaches the same route and params as `/live/first`) without a redirect; root, extension-bearing and repeated-slash URLs are unchanged, and `zfb build` output keeps strict route matching.
@@ -485,6 +485,33 @@ The loader accepts `zfb.config.ts` and `zfb.config.json`; both are supported equ
 
 The loader enforces the following rules and reports errors with the file path plus `line:column` for JSON parse failures:
 
+- The default export (or the JSON file) must be an object. A Promise, an
+  array or any other value stops the load; wrap async work in top-level
+  `await` and export the result. zfb 10.1.0 ignored such a value and built
+  with every default.
+- A top-level or `markdown.*` key that zfb does not know, such as a
+  misspelled `outDirr`, is ignored with warning ZB035, which names the
+  closest known key. zfb 10.1.0 ignored it without a message.
+- `base` cannot contain a `.` or `..` segment, `?`, `#` or `\`. zfb 10.1.0
+  accepted them, and `"/../../"` copied public files outside the output
+  folder.
+- A collection whose folder does not exist is empty and gets warning ZB036
+  from every command. zfb 10.1.0 warned only in `zfb check`.
+- A UTF-8 byte order mark at the start of `zfb.config.json`, `tsconfig.json`,
+  a stylesheet, a CSS Module, an imported JSON file or `public/_redirects` is
+  ignored. A `tsconfig.json` (or a file it extends) that is not valid JSON
+  gets warning ZB037, because its `paths` aliases are not applied. zfb 10.1.0
+  kept the mark, which disabled the first CSS rule or redirect and failed the
+  JSON, and ignored a broken `tsconfig.json` without a message.
+- A symbolic link under `pages/` or a collection folder, and under `public/`
+  in `zfb build`, is followed when its target is inside the project. A link
+  that points outside the project, to nothing, or back to a folder that
+  contains it, or that points into the output or work folder (or a folder
+  holding one), is skipped with warning ZB038. zfb 10.1.0 skipped every
+  symbolic link without a message, so files it left out of the output now
+  appear there. `zfb dev` also watches the target of a followed link, so
+  saving the target file updates the page, and a target edited while dev is
+  stopped is read again at the next start.
 - Collection names must be unique.
 - `path` cannot be an absolute path.
 - `path` cannot contain `..` segments that escape the project root — unless that collection sets `allowOutsideRoot: true`, which relaxes this one check (absolute paths are still rejected).

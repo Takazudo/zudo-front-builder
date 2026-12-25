@@ -12,6 +12,15 @@ pub enum NativeError {
     ModuleLoad(String),
     #[error("module evaluation error: {0}")]
     Evaluation(String),
+    /// R2: the dispatch settled nothing for the whole budget.
+    #[error(
+        "stopped after {} s without progress: the page or its paths() runs an endless loop \
+         or waits on something that never finishes; set {} to a larger number of seconds, \
+         or 0 to turn the limit off",
+        .0.as_secs_f64(),
+        crate::dispatch_watchdog::BUDGET_ENV
+    )]
+    TimedOut(std::time::Duration),
 }
 
 impl NativeError {
@@ -22,6 +31,7 @@ impl NativeError {
             Self::BareImportRejected(_) => "bare_import",
             Self::ModuleLoad(_) => "module_load",
             Self::Evaluation(_) => "evaluation",
+            Self::TimedOut(_) => "timed_out",
         }
     }
 }

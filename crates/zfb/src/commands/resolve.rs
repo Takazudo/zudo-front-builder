@@ -50,10 +50,8 @@ pub fn resolve_outdir(root: &Path, path: &Path) -> PathBuf {
 /// exist yet, because a first build into `public/build` already plants output
 /// that the next build recursively copies into itself.
 ///
-/// Warns (but does not bail) when `outdir` exists and is **outside** the
-/// project root — e.g. an absolute `--outdir /tmp/build` path. The wipe is
-/// unconditional, so pointing `outdir` at an external directory deletes its
-/// contents. The warning prompts the user to double-check before proceeding.
+/// Whether any other folder may be emptied is decided separately, by
+/// [`super::outdir_guard::claim_outdir`] (R1).
 ///
 /// No source-marker heuristics (package.json, src/, …) — a previous valid
 /// build may have copied those from `public/` into `dist/` (#805).
@@ -103,24 +101,6 @@ pub fn validate_outdir_safety(
                 canonical_dir.display(),
             );
         }
-    }
-
-    // If outdir does not exist yet there is nothing to wipe.
-    if !outdir.exists() {
-        return Ok(());
-    }
-
-    // Warn when outdir exists but is outside the project root. The wipe that
-    // follows is unconditional; an external outdir (e.g. `--outdir /tmp/build`)
-    // would silently delete whatever is there. Surface a clear warning so the
-    // user can abort if this is unintentional.
-    if !canonical_out.starts_with(&canonical_root) {
-        crate::output::warn(format!(
-            "outdir ({}) is outside the project root ({}) — its contents will be wiped. \
-             Pass a subdirectory of the project root (e.g. `dist/`) to avoid this.",
-            canonical_out.display(),
-            canonical_root.display(),
-        ));
     }
 
     Ok(())

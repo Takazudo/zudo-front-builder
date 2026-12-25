@@ -7,6 +7,8 @@
 //! from `dist/`. These tests run the real binary over a literal `paths()`
 //! (resolved statically in Phase 1) and a computed one (evaluated by the
 //! embedded V8 host in Phase 2) and assert a non-zero exit naming the cause.
+//! The same holds for a computed `paths()` that throws, rejects, returns a
+//! non-array or is not a function (R6, #5276).
 //!
 //! It also carries the #5162 build-output coverage for page filenames with
 //! reserved punctuation: each page must land at its decoded
@@ -19,6 +21,7 @@
 use std::fs;
 use std::path::Path;
 use std::process::{Command, Output};
+use std::time::{Duration, Instant};
 
 use zfb_test_utils::zfb_binary;
 
@@ -121,6 +124,91 @@ export function paths() {
   return slugs.map((slug) => ({ params: { slug } }));
 }"#,
         "ambiguous",
+    );
+}
+
+// R6 (#5276): a `paths()` that ran and failed only produced warning ZB023
+// in zfb 10.1.0, the build exited 0 and the route's pages were missing. Each
+// case now fails the build with the route, the page and the cause.
+
+fn assert_runtime_paths_failure(paths_body: &str, cause: &str) {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_project(root, &page_with_paths(paths_body));
+    let out = build(root);
+    assert!(
+        !out.status.success(),
+        "a failed paths() must fail the build\n{}",
+        dump(&out)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    for expected in ["route `/:slug` has no pages", "pages/[slug].tsx", cause] {
+        assert!(
+            stderr.contains(expected),
+            "expected {expected:?} in stderr\n{}",
+            dump(&out)
+        );
+    }
+    // The note names 10.1.0's ZB023; the warning itself must be gone.
+    assert!(!stderr.contains("zfb warn: ZB023"), "{}", dump(&out));
+}
+
+#[test]
+fn a_paths_that_throws_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export function paths() {
+  throw new Error("CMS down");
+}"#,
+        "paths() threw: CMS down",
+    );
+}
+
+#[test]
+fn a_paths_that_rejects_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export async function paths() {
+  throw new Error("CMS down");
+}"#,
+        "paths() threw: CMS down",
+    );
+}
+
+#[test]
+fn a_paths_that_returns_undefined_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export function paths() {
+  return undefined;
+}"#,
+        "paths() returned undefined",
+    );
+}
+
+#[test]
+fn an_exported_paths_array_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export const paths = [{ params: { slug: "a" } }];"#,
+        "it must be a function",
+    );
+}
+
+#[test]
+fn bigint_props_fail_the_build() {
+    assert_runtime_paths_failure(
+        r#"export async function paths() {
+  return [{ params: { slug: "a" }, props: { n: 1n } }];
+}"#,
+        "cannot be serialized",
+    );
+}
+
+#[test]
+fn a_misspelled_collection_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export async function paths(ctx) {
+  const entries = await ctx.content.list("postz");
+  return entries.map((entry) => ({ params: { slug: entry.slug } }));
+}"#,
+        "postz",
     );
 }
 
@@ -444,6 +532,112 @@ fn route_vs_public_file_collision_fails_the_build() {
         "{}",
         dump(&out)
     );
+}
+
+// R2 / R15 (#5276): in zfb 10.1.0 a page or a `paths()` that never finished
+// held `zfb build` forever. Each run below is bounded, so a regression fails
+// here instead of hanging the suite.
+
+const HANG_BOUND: Duration = Duration::from_secs(90);
+
+fn build_bounded(
+    root: &Path,
+    envs: &[(&str, &str)],
+) -> (std::process::ExitStatus, String, Duration) {
+    let stdout_path = root.join("zfb-stdout.log");
+    let stderr_path = root.join("zfb-stderr.log");
+    let mut cmd = Command::new(zfb_binary!());
+    cmd.arg("build").current_dir(root);
+    for (key, value) in envs {
+        cmd.env(key, value);
+    }
+    let started = Instant::now();
+    let mut guard = process_guard::ProcessTreeSpawner::new()
+        .stdout(fs::File::create(&stdout_path).unwrap())
+        .stderr(fs::File::create(&stderr_path).unwrap())
+        .spawn(&mut cmd)
+        .expect("spawn `zfb build`");
+    let status = guard
+        .wait_timeout(HANG_BOUND)
+        .expect("wait for `zfb build`");
+    let elapsed = started.elapsed();
+    let log = format!(
+        "--- stdout ---\n{}\n--- stderr ---\n{}",
+        fs::read_to_string(&stdout_path).unwrap_or_default(),
+        fs::read_to_string(&stderr_path).unwrap_or_default(),
+    );
+    let Some(status) = status else {
+        panic!("`zfb build` was still running after {HANG_BOUND:?}\n{log}");
+    };
+    (status, log, elapsed)
+}
+
+fn assert_stopped(dynamic_page: &str, envs: &[(&str, &str)], expected: &[&str]) -> Duration {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_project(root, dynamic_page);
+    let (status, log, elapsed) = build_bounded(root, envs);
+    assert!(
+        !status.success(),
+        "a page that never finishes must fail the build\n{log}"
+    );
+    for needle in expected {
+        assert!(
+            log.contains(needle),
+            "expected {needle:?} in the output\n{log}"
+        );
+    }
+    elapsed
+}
+
+#[test]
+fn an_endless_loop_in_paths_stops_at_the_render_timeout() {
+    assert_stopped(
+        &page_with_paths(
+            r#"export function paths() {
+  while (true) {}
+}"#,
+        ),
+        &[("ZFB_RENDER_TIMEOUT_SECS", "2")],
+        &["/:slug", "stopped after 2 s", "ZFB_RENDER_TIMEOUT_SECS"],
+    );
+}
+
+#[test]
+fn an_endless_loop_in_a_page_stops_at_the_render_timeout() {
+    assert_stopped(
+        r#"export function paths() {
+  return [{ params: { slug: "a" } }];
+}
+
+export default function Post({ params }: { params: { slug: string } }) {
+  while (params.slug === "a") {}
+  return <p>never</p>;
+}
+"#,
+        &[("ZFB_RENDER_TIMEOUT_SECS", "2")],
+        &[
+            "rendering /a (route ",
+            "stopped after 2 s",
+            "ZFB_RENDER_TIMEOUT_SECS",
+        ],
+    );
+}
+
+#[test]
+fn a_paths_that_never_settles_fails_every_time() {
+    let page = page_with_paths(
+        r#"export function paths() {
+  return new Promise(() => {});
+}"#,
+    );
+    for run in 1..=20 {
+        let elapsed = assert_stopped(&page, &[], &["/:slug", "never settles"]);
+        assert!(
+            elapsed < Duration::from_secs(30),
+            "run {run}: a promise that can never settle must fail without waiting for the 60 s render timeout (took {elapsed:?})"
+        );
+    }
 }
 
 #[path = "support/native_collisions.rs"]

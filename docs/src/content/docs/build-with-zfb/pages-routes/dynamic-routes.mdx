@@ -219,6 +219,11 @@ this when it builds the route table — see
   a collection is an `async` function. Keep the result deterministic — the
   router calls it during route enumeration, well before render — and keep
   it to metadata: prepare bodies in `getStaticProps()`.
+- If `paths()` throws, rejects, returns something other than an array (for
+  example `undefined`, or props that hold a `BigInt`), or `paths` is not a
+  function, `zfb build` stops and names the route, the page and the cause.
+  To build a route with no pages on purpose, return `[]`. zfb 10.1.0 printed
+  warning ZB023, exited 0 and published the site without the route's pages.
 - A statically literal `paths` result can be read without running the
   module. A runtime `paths()` result is memoised per **(route, view
   revision)** and reused for every page rendered from that route while the

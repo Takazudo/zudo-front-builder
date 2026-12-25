@@ -145,6 +145,17 @@ fn warn_skipped_page(pages_dir: &Path, rel: &Path, reason: &str) {
     zfb_types::build_diagnostic_sink::emit(diagnostic);
 }
 
+/// A walk error caused by a link that cannot be followed (a loop, or a
+/// target that does not exist), as the verdict to warn with.
+fn skipped_link_error(error: &walkdir::Error) -> Option<zfb_types::links::LinkVerdict> {
+    if error.loop_ancestor().is_some() {
+        return Some(zfb_types::links::LinkVerdict::Loop);
+    }
+    let path = error.path()?;
+    let is_link = std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink());
+    (is_link && !path.exists()).then_some(zfb_types::links::LinkVerdict::Broken)
+}
+
 /// Shared directory walk for [`scan_pages`] and [`user_page_shape_keys`].
 ///
 /// Returns `(routes, skipped_dynamic_md_html_shape_keys)`: the buildable routes,
@@ -170,12 +181,35 @@ fn scan_pages_inner(pages_dir: &Path) -> Result<(Vec<Route>, Vec<String>), Route
                 .to_str()
                 .is_some_and(|name| zfb_types::PRUNED_INFRA_DIR_NAMES.contains(&name))
     };
+    // R11 (#5277): links whose target stays inside the project are followed
+    // like the page or folder they point to; any other link is skipped with
+    // ZB038. zfb 10.1.0 skipped every link silently.
+    let project_root = zfb_types::links::project_root_above(pages_dir);
+    let link_roots: Vec<&Path> = std::iter::once(pages_dir)
+        .chain(project_root.as_deref())
+        .collect();
+    let followable = |entry: &walkdir::DirEntry| {
+        if !entry.path_is_symlink() {
+            return true;
+        }
+        let verdict = zfb_types::links::link_verdict(entry.path(), &link_roots);
+        zfb_types::links::warn_skipped_link(entry.path(), &verdict);
+        verdict == zfb_types::links::LinkVerdict::Follow
+    };
     for entry in WalkDir::new(pages_dir)
-        .follow_links(false)
+        .follow_links(true)
         .sort_by_file_name()
         .into_iter()
-        .filter_entry(|entry| !is_infra_dir(entry))
+        .filter_entry(|entry| !is_infra_dir(entry) && followable(entry))
     {
+        if let Err(error) = &entry {
+            if let Some(verdict) = skipped_link_error(error) {
+                if let Some(path) = error.path() {
+                    zfb_types::links::warn_skipped_link(path, &verdict);
+                }
+                continue;
+            }
+        }
         let entry = entry.map_err(|e| RouterError::Io {
             path: e
                 .path()
@@ -1069,6 +1103,86 @@ mod tests {
             .map(|d| format!("{} {}: {}", d.code, d.file.unwrap_or_default(), d.message))
             .collect();
         (out, messages)
+    }
+
+    /// Two links that point at each other's folders are walked once.
+    #[cfg(unix)]
+    #[test]
+    fn page_links_that_point_at_each_other_are_walked_once() {
+        use std::fs;
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let project = tmp.path().join("proj");
+        let pages = project.join("pages");
+        fs::create_dir_all(pages.join("a")).unwrap();
+        fs::create_dir_all(project.join("shared/b")).unwrap();
+        fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        let page = "export default function P() { return null; }\n";
+        fs::write(pages.join("a/one.tsx"), page).unwrap();
+        fs::write(project.join("shared/b/two.tsx"), page).unwrap();
+        symlink("../../shared/b", pages.join("a/l1")).unwrap();
+        symlink("../../pages/a", project.join("shared/b/l2")).unwrap();
+        let (routes, warnings) = warnings_of(|| scan_pages(&pages).unwrap());
+        let mut sources: Vec<_> = routes
+            .iter()
+            .map(|r| r.source_path.strip_prefix(&pages).unwrap().to_path_buf())
+            .collect();
+        sources.sort();
+        assert_eq!(
+            sources,
+            [PathBuf::from("a/l1/two.tsx"), PathBuf::from("a/one.tsx")]
+        );
+        assert_eq!(warnings.len(), 1, "{warnings:#?}");
+        assert!(warnings[0].contains("points back"), "{warnings:#?}");
+    }
+
+    /// R11 (#5277): a page linked from inside the project becomes a route;
+    /// a link out of the project, a broken link and a loop are skipped with
+    /// ZB038. zfb 10.1.0 skipped every link without a message.
+    #[cfg(unix)]
+    #[test]
+    fn symlinked_pages_inside_the_project_are_routes() {
+        use std::fs;
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::TempDir::new().unwrap();
+        let project = tmp.path().join("proj");
+        let pages = project.join("pages");
+        fs::create_dir_all(project.join("shared/docs")).unwrap();
+        fs::create_dir_all(&pages).unwrap();
+        fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        let page = "export default function P() { return null; }\n";
+        fs::write(project.join("shared/about.tsx"), page).unwrap();
+        fs::write(project.join("shared/docs/intro.tsx"), page).unwrap();
+        fs::write(tmp.path().join("outside.tsx"), page).unwrap();
+        symlink(project.join("shared/about.tsx"), pages.join("about.tsx")).unwrap();
+        symlink(project.join("shared/docs"), pages.join("docs")).unwrap();
+        symlink(tmp.path().join("outside.tsx"), pages.join("outside.tsx")).unwrap();
+        symlink(project.join("missing.tsx"), pages.join("broken.tsx")).unwrap();
+        symlink(&pages, pages.join("loop")).unwrap();
+        let (routes, warnings) = warnings_of(|| scan_pages(&pages).unwrap());
+        let mut sources: Vec<_> = routes
+            .iter()
+            .map(|r| r.source_path.strip_prefix(&pages).unwrap().to_path_buf())
+            .collect();
+        sources.sort();
+        assert_eq!(
+            sources,
+            [PathBuf::from("about.tsx"), PathBuf::from("docs/intro.tsx")]
+        );
+        assert_eq!(warnings.len(), 3, "{warnings:#?}");
+        assert!(
+            warnings.iter().all(|w| w.starts_with("ZB038 ")),
+            "{warnings:#?}"
+        );
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("outside.tsx") && w.contains("outside the project")));
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("broken.tsx") && w.contains("does not exist")));
+        assert!(warnings
+            .iter()
+            .any(|w| w.contains("loop") && w.contains("contains it")));
     }
 
     /// Like [`scan_tree`] but returns the [`user_page_shape_keys`] census.

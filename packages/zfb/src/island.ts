@@ -1,7 +1,7 @@
 // Build-time Island wrapper for the owned zudo-react runtime.
 import { ownedIslandBoundary } from "./island-boundary.js";
 import type { Child, Description } from "./zudo-react/description.js";
-import { DEFAULT_WHEN, resolveWhen, type When } from "./types.js";
+import { DEFAULT_WHEN, type When } from "./types.js";
 
 export { resolveWhen } from "./types.js";
 export const HYDRATE_MARKER_ATTR = "data-zfb-island";
@@ -22,42 +22,30 @@ export interface IslandProps {
 export type IslandElement = Description;
 
 export function Island(props: IslandProps): IslandElement {
-  const { when, media } = resolveMediaProps(props);
   return ownedIslandBoundary(
     props.children,
     props.ssrFallback,
-    when,
-    media,
+    props.when ?? DEFAULT_WHEN,
+    resolveMedia(props),
     props.persist,
     props.persistProps,
   );
 }
 
-function resolveMediaProps(props: IslandProps): { when: When; media: string | undefined } {
-  const when = resolveWhen(props.when);
-  const media = props.media;
-
-  if (when === "media" && !media) {
-    if (typeof process !== "undefined" && process.env && process.env["NODE_ENV"] !== "production") {
-      // eslint-disable-next-line no-console
-      console.warn(
-        `[zfb] <Island when="media"> requires the \`media\` prop (a CSS media query string). ` +
-          `Falling back to "${DEFAULT_WHEN}".`,
-      );
-    }
-    return { when: DEFAULT_WHEN, media: undefined };
-  }
-
-  if (media && when !== "media") {
+// #5280: a `when` typo or `when="media"` without a query reaches the
+// renderer, which fails the page with ZR_ISLAND_WHEN. zfb 10.1.0 turned
+// both into "load" without a word in the build.
+function resolveMedia(props: IslandProps): string | undefined {
+  const { when, media } = props;
+  if (when === "media") return media;
+  if (media) {
     if (typeof process !== "undefined" && process.env && process.env["NODE_ENV"] !== "production") {
       // eslint-disable-next-line no-console
       console.warn(
         `[zfb] The \`media\` prop is only used when \`when="media"\`. ` +
-          `Current when="${when}" — \`media\` will be ignored.`,
+          `Current when="${when ?? DEFAULT_WHEN}" — \`media\` will be ignored.`,
       );
     }
-    return { when, media: undefined };
   }
-
-  return { when, media };
+  return undefined;
 }

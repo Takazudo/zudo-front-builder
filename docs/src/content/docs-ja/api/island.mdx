@@ -66,7 +66,7 @@ import type {
 | `"idle"` | ブラウザーの次の idle コールバックで引き受けます。 |
 | `"media"` | 必須の `media` クエリが最初に一致したときに引き受けます。 |
 
-media によるスケジュールには、戦略と空ではないクエリの両方を渡します。
+media によるスケジュールには、戦略と空ではないクエリの両方を渡します。ほかの `when` の値や、クエリの無い `when="media"` は、`ZR_ISLAND_WHEN` でページの描画を失敗させます。zfb 10.1.0 は何も言わずに `"load"` にしていました。
 
 ```tsx
 <Island when="media" media="(max-width: 768px)">

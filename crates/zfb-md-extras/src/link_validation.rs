@@ -556,13 +556,17 @@ fn validate_link(href: &str, env: &ValidationEnv<'_>, ctx: &mut BuildContext<'_>
         ParsedLink::FilePath(path) => {
             // Check that the file exists on disk relative to source_path,
             // and that the resolved path stays within project_root.
-            validate_file_exists(href, &path, env, ctx);
+            let found = validate_file_exists(href, &path, env, ctx);
+            if is_img {
+                warn_uncopied_image(href, found, env, ctx);
+            }
         }
         ParsedLink::FileWithFragment { path, fragment } => {
             if is_img {
                 // For <img>, fragments are SVG sprite IDs — not heading anchors.
                 // Only validate file existence; ignore the fragment part.
-                validate_file_exists(href, &path, env, ctx);
+                let found = validate_file_exists(href, &path, env, ctx);
+                warn_uncopied_image(href, found, env, ctx);
             } else {
                 // Resolve the target file, then check the fragment in that file.
                 validate_file_with_fragment(href, &path, &fragment, env, ctx);
@@ -630,7 +634,7 @@ fn validate_file_exists(
     file_ref: &str,
     env: &ValidationEnv<'_>,
     ctx: &mut BuildContext<'_>,
-) {
+) -> Option<PathBuf> {
     // A percent-encoded path (`./my%20file.md`) probed verbatim against the
     // filesystem false-positives as broken — the on-disk name is decoded
     // (`my file.md`), not the raw href. Skip rather than decode, mirroring
@@ -638,19 +642,16 @@ fn validate_file_exists(
     // (`validate_fragment_in_file`, `validate_file_with_fragment`) rather
     // than adding a decode dependency for this one probe site (#1392).
     if file_ref.contains('%') {
-        return;
+        return None;
     }
-    let resolved = match resolve_relative(env.source_path, file_ref) {
-        Some(p) => p,
-        None => return,
-    };
+    let resolved = resolve_relative(env.source_path, file_ref)?;
     // Reject path traversal that escapes the project root. `resolved` is
     // already lexically normalized by `resolve_relative`; any remaining `..`
     // components would be past the root and `starts_with` reliably rejects them.
     // No filesystem access has happened for escaping refs — nothing to record.
     if !resolved.starts_with(env.project_root) {
         emit_broken_link(raw_href, env, ctx);
-        return;
+        return None;
     }
     if let Some(r) = env.recorder {
         let _ = r.record_file(&resolved);
@@ -658,7 +659,9 @@ fn validate_file_exists(
     // Check filesystem existence.
     if !resolved.exists() {
         emit_broken_link(raw_href, env, ctx);
+        return None;
     }
+    Some(resolved)
 }
 
 /// Validate a `./other.md#fragment` link: file must exist within the project
@@ -757,6 +760,40 @@ fn validate_file_with_fragment(
         return;
     }
     emit_broken_link(raw_href, env, ctx);
+}
+
+/// #5280: a relative image that exists next to the Markdown file passes the
+/// existence check, but zfb copies only `public/`, so the page shows a
+/// broken image. Warn (never an error, even with `strictBrokenLinks`: a
+/// `postBuild` step may copy such files) unless the file is in `public/`.
+fn warn_uncopied_image(
+    href: &str,
+    found: Option<PathBuf>,
+    env: &ValidationEnv<'_>,
+    ctx: &mut BuildContext<'_>,
+) {
+    let Some(resolved) = found else {
+        return;
+    };
+    if resolved.starts_with(&ctx.public_dir) {
+        return;
+    }
+    if let Some(sink) = ctx.diagnostics.as_deref_mut() {
+        sink.emit(MarkdownDiagnostic::Generic {
+            code: Some(zfb_types::build_diagnostics::codes::UNCOPIED_IMAGE.to_string()),
+            severity: DiagnosticSeverity::Warning,
+            message: format!(
+                "image `{href}` is a file next to the page, which zfb does not copy to the \
+                 output, so the page shows a broken image; put it in `public/` and write its \
+                 path from there (for example `/{}`), or copy it in a `postBuild` step",
+                resolved
+                    .file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default()
+            ),
+            location: Some(SourceLocation::from_path(env.source_path.to_path_buf())),
+        });
+    }
 }
 
 /// Emit a `BrokenLink` diagnostic through `ctx.diagnostics`.
@@ -907,6 +944,62 @@ mod tests {
             diags.is_empty(),
             "img src with svg sprite fragment must not emit BrokenLink: {diags:?}"
         );
+    }
+
+    /// #5280: `![](./pic.png)` next to the page passed the link check, but
+    /// the file is not copied, so the page showed a broken image.
+    #[test]
+    fn an_image_next_to_the_page_warns_that_it_is_not_copied() {
+        use zfb_md_ast::{diagnostics::CollectingSink, HastVisitor};
+
+        let dir = tempfile::tempdir().unwrap();
+        let pages = dir.path().join("pages");
+        let public = dir.path().join("public");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::create_dir_all(&public).unwrap();
+        std::fs::write(pages.join("pic.png"), "png").unwrap();
+        std::fs::write(public.join("ok.png"), "png").unwrap();
+        let source_path = pages.join("post.md");
+        std::fs::write(&source_path, "").unwrap();
+        let img = |src: &str| HastNode::Element {
+            tag: "img".to_string(),
+            attrs: vec![("src".to_string(), src.to_string())],
+            children: vec![],
+            void: true,
+        };
+        let mut root = HastNode::Root {
+            children: vec![img("./pic.png"), img("pic.png#x"), img("../public/ok.png")],
+        };
+        let mut sink = CollectingSink::new();
+        let mut ctx = BuildContext {
+            source_path: Some(source_path),
+            project_root: dir.path().to_path_buf(),
+            public_dir: public,
+            heading_registry: None,
+            diagnostics: Some(&mut sink),
+            cross_file_links: None,
+        };
+        let config = LinkValidationConfig {
+            fail_on_broken: Some(true),
+            ..LinkValidationConfig::default()
+        };
+        let mut plugin = LinkValidationPlugin::new(config);
+        plugin.visit_with_context(&mut root, &mut ctx);
+
+        let diags = sink.take();
+        assert_eq!(diags.len(), 2, "{diags:#?}");
+        for diag in &diags {
+            assert_eq!(diag.code(), "ZB039", "{diag:?}");
+            match diag {
+                MarkdownDiagnostic::Generic {
+                    severity, message, ..
+                } => {
+                    assert_eq!(*severity, DiagnosticSeverity::Warning, "never an error");
+                    assert!(message.contains("put it in `public/`"), "{message}");
+                }
+                other => panic!("{other:?}"),
+            }
+        }
     }
 
     // ── #1392: percent-encoded paths must not false-positive as broken ────

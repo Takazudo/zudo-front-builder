@@ -4814,6 +4814,7 @@ pub fn bundle_with_session(
         pipeline_spec: effective_spec,
         copy_mode,
         emit_render_artifacts: input.emit_render_artifacts,
+        isolate_page_errors: !input.mode.is_prod(),
         bundle_exclude: &bundle_exclude,
         project_root: &input.project_root,
         writer: &writer,
@@ -10457,6 +10458,11 @@ struct MaterialiseCtx<'a, 's> {
     /// branch reads it — collection `.md`/`.mdx` entries reach the
     /// markers through the `<entry.Content>` bridge instead.
     emit_render_artifacts: bool,
+    /// `zfb dev` (development bundles): a page under `pages/` whose
+    /// Markdown or MDX does not compile becomes a module that throws that
+    /// error when rendered, so the other pages still bundle and serve.
+    /// `zfb build` stops on the error instead.
+    isolate_page_errors: bool,
     /// Shared across every `materialise_shadow` call; `materialise_collection`
     /// does not use it (collections have no `bundle.exclude` filter).
     bundle_exclude: &'a BundleExcludeMatcher,
@@ -10662,19 +10668,40 @@ fn materialise_shadow(
     // "basic-usage-7" in one walk and "basic-usage" in the other,
     // producing different content_hash values and breaking the
     // mdx://<collection>/<slug>#<hash> bridge lookup (zfb#187).
+    // R11 (#5277): the router follows a link under `pages/` whose target
+    // stays inside the project, so the shadow must hold that page too, or
+    // its route renders 404. Other links under `pages/` were already
+    // reported (ZB038) by the router scan and are left out here.
+    let page_link_roots = [src, ctx.project_root];
+    let follows_page_link = |e: &walkdir::DirEntry| {
+        !e.path_is_symlink()
+            || zfb_types::links::link_verdict(e.path(), &page_link_roots)
+                == zfb_types::links::LinkVerdict::Follow
+    };
     for entry in WalkDir::new(src)
-        .follow_links(false)
+        .follow_links(is_pages_dir)
         .sort_by_file_name()
         .into_iter()
         .filter_entry(|e| {
             if is_pages_dir {
-                !is_pruned_pages_dir(e)
+                !is_pruned_pages_dir(e) && follows_page_link(e)
             } else {
                 !is_pruned_infra_dir(e)
             }
         })
     {
-        let entry = entry.with_context(|| format!("walking {}", src.display()))?;
+        let entry = match entry {
+            // A link back to a folder that contains it, or to nothing: the
+            // router scan already named it with ZB038.
+            Err(error)
+                if is_pages_dir
+                    && (error.loop_ancestor().is_some()
+                        || dangling_symlink_from_walk_error(&error).is_some()) =>
+            {
+                continue
+            }
+            entry => entry.with_context(|| format!("walking {}", src.display()))?,
+        };
         let from = entry.path();
         // WalkDir always yields paths under `src`, so `strip_prefix`
         // succeeds in practice. We surface the (impossible) failure as
@@ -10770,147 +10797,148 @@ fn materialise_shadow(
             continue;
         }
 
-        if is_mdx {
-            // Incremental-materialise this `.mdx` via the shared core
-            // (zfb#1148). This pass produces NO bridge import (the bridge
-            // map is built by `materialise_collection`); it only mirrors
-            // the compiled shadow `.mdx` for esbuild's resolver. Crucially,
-            // the SAME source `src/mdx/foo.mdx` is also materialised by the
-            // collection pass to `content/<name>/foo.mdx`, so without an
-            // incremental skip here that second walk re-compiled every
-            // content file each dev tick (the residual bottleneck after the
-            // collection pass went incremental). The skip cache is keyed by
-            // DEST, so this pass's entry is independent of the collection
-            // pass's. `import.meta.glob` soundness is untouched — only the
-            // `.mdx` branch is incremental; `.tsx`/`.js`/`.css`/glob
-            // importers below stay full and re-enumerate the on-disk file
-            // set each tick. Body is stripped with the local
-            // `strip_yaml_frontmatter` (this pass has no snapshot-parity
-            // constraint — it emits no bridge specifier).
-            //
-            // A source a collection pass already compiled is stripped the
-            // collection's way instead, so this compile hits the cache rather
-            // than compiling the same document a second time (#5198).
-            let raw =
-                fs::read_to_string(from).with_context(|| format!("read mdx {}", from.display()))?;
-            let body = if ctx.markdown_compiles.is_collection_source(from) {
-                collection_markdown_body(from, &raw)
-            } else {
-                strip_yaml_frontmatter(&raw).to_string()
-            };
-            materialise_mdx_with_skip(
-                from,
-                &to,
-                ctx,
-                &mut pipeline,
-                &body,
-                // No bridge import on this pass — a throwaway sink; the
-                // closure always returns `NoBridge`, so nothing is pushed.
-                &mut Vec::new(),
-                broken_links_out,
-                markdown_diagnostics_out,
-                cross_file_links_out,
-                file_headings_out,
-                |_compiled| ImportDecision::NoBridge,
-            )?;
-        } else if is_md && is_pages_dir {
-            // .md page: compile via the MDX pipeline then wrap in a minimal
-            // HTML shell.  The compiled body is written to a `_`-prefixed
-            // sibling so `derive_route` skips it; the shell module at the
-            // original `.md` shadow path becomes the page module esbuild
-            // bundles and the router serves.
-            pipeline.reset_per_entry();
-            if ctx.pipeline_spec.resolve_source_map.is_some() {
-                pipeline.set_resolve_links_source_file(from.to_path_buf());
-            }
-            let raw = fs::read_to_string(from)
-                .with_context(|| format!("read md page {}", from.display()))?;
-            // Extract frontmatter for title / lang, then compile the body.
-            let (frontmatter_value, md_body) = match zfb_frontmatter::extract(from, &raw) {
-                Ok(uf) => (uf.value, uf.body.unwrap_or_default()),
-                Err(err) => {
-                    // Frontmatter parse failure: strip the malformed
-                    // delimited block and feed only the body to the MDX
-                    // pipeline, recording no frontmatter values. Warn so
-                    // the user notices — silently falling back to slug /
-                    // default lang would otherwise hide a typo in their
-                    // YAML.
-                    tracing::warn!(
-                        path = %from.display(),
-                        error = %err,
-                        "md page frontmatter failed to parse; \
-                         falling back to slug title and default lang"
-                    );
-                    emit_build_warning(
-                        zfb_types::build_diagnostics::codes::MARKDOWN_FRONTMATTER_FALLBACK,
-                        format!("md page frontmatter failed to parse ({err}); falling back to slug title and default lang"),
-                        Some(from),
-                    );
-                    (
-                        serde_json::Value::Null,
-                        strip_yaml_frontmatter(&raw).to_string(),
+        if is_mdx || (is_md && is_pages_dir) {
+            let compiled = (|| -> Result<()> {
+                if is_mdx {
+                    // Incremental-materialise this `.mdx` via the shared core
+                    // (zfb#1148). This pass produces NO bridge import (the bridge
+                    // map is built by `materialise_collection`); it only mirrors
+                    // the compiled shadow `.mdx` for esbuild's resolver. Crucially,
+                    // the SAME source `src/mdx/foo.mdx` is also materialised by the
+                    // collection pass to `content/<name>/foo.mdx`, so without an
+                    // incremental skip here that second walk re-compiled every
+                    // content file each dev tick (the residual bottleneck after the
+                    // collection pass went incremental). The skip cache is keyed by
+                    // DEST, so this pass's entry is independent of the collection
+                    // pass's. `import.meta.glob` soundness is untouched — only the
+                    // `.mdx` branch is incremental; `.tsx`/`.js`/`.css`/glob
+                    // importers below stay full and re-enumerate the on-disk file
+                    // set each tick. Body is stripped with the local
+                    // `strip_yaml_frontmatter` (this pass has no snapshot-parity
+                    // constraint — it emits no bridge specifier).
+                    //
+                    // A source a collection pass already compiled is stripped the
+                    // collection's way instead, so this compile hits the cache rather
+                    // than compiling the same document a second time (#5198).
+                    let raw = fs::read_to_string(from)
+                        .with_context(|| format!("read mdx {}", from.display()))?;
+                    let body = if ctx.markdown_compiles.is_collection_source(from) {
+                        collection_markdown_body(from, &raw)
+                    } else {
+                        strip_yaml_frontmatter(&raw).to_string()
+                    };
+                    materialise_mdx_with_skip(
+                        from,
+                        &to,
+                        ctx,
+                        &mut pipeline,
+                        &body,
+                        // No bridge import on this pass — a throwaway sink; the
+                        // closure always returns `NoBridge`, so nothing is pushed.
+                        &mut Vec::new(),
+                        broken_links_out,
+                        markdown_diagnostics_out,
+                        cross_file_links_out,
+                        file_headings_out,
+                        |_compiled| ImportDecision::NoBridge,
+                    )?;
+                } else {
+                    // .md page: compile via the MDX pipeline then wrap in a minimal
+                    // HTML shell.  The compiled body is written to a `_`-prefixed
+                    // sibling so `derive_route` skips it; the shell module at the
+                    // original `.md` shadow path becomes the page module esbuild
+                    // bundles and the router serves.
+                    pipeline.reset_per_entry();
+                    if ctx.pipeline_spec.resolve_source_map.is_some() {
+                        pipeline.set_resolve_links_source_file(from.to_path_buf());
+                    }
+                    let raw = fs::read_to_string(from)
+                        .with_context(|| format!("read md page {}", from.display()))?;
+                    // Extract frontmatter for title / lang, then compile the body.
+                    let (frontmatter_value, md_body) = match zfb_frontmatter::extract(from, &raw) {
+                        Ok(uf) => (uf.value, uf.body.unwrap_or_default()),
+                        // #5280: a broken frontmatter fails the page like a broken
+                        // collection entry. zfb 10.1.0 warned (ZB031) and built it
+                        // with the slug title, an unterminated block as body text.
+                        Err(err) => {
+                            return Err(MdPageFrontmatterError {
+                                path: from.to_path_buf(),
+                                message: err.to_string(),
+                            }
+                            .into());
+                        }
+                    };
+                    // Same process-global compile cache as the `.mdx` branch
+                    // above (zfb#905).
+                    let compiled = compile_mdx_to_jsx_module_cached(
+                        &md_body,
+                        from,
+                        Some(ctx.mdx_module_cache),
+                        Some(&mut pipeline),
                     )
+                    .with_context(|| format!("compile md page {}", from.display()))?;
+                    for diag in pipeline.take_broken_links() {
+                        broken_links_out.push((from.display().to_string(), diag.url));
+                    }
+                    // Drain generic markdown diagnostics adjacent to broken-links
+                    // drain (zfb#953).
+                    markdown_diagnostics_out.extend(pipeline.take_markdown_diagnostics());
+                    // Drain cross-file anchor-check side channels (#980).
+                    cross_file_links_out.extend(pipeline.take_cross_file_link_candidates());
+                    file_headings_out.extend(pipeline.take_file_headings());
+                    // Derive slug from the relative path so the title fallback matches
+                    // the URL: `about.md` → "about", `index.md` → "index",
+                    // `blog/post.md` → "post".
+                    let slug_fallback = rel
+                        .with_extension("")
+                        .file_name()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("index")
+                        .to_string();
+                    // Body file: `_zfb_md_body_<stem>.jsx` in the same shadow dir.
+                    // Starts with `_` so `derive_route` ignores it.
+                    let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("page");
+                    let body_filename = format!("_zfb_md_body_{stem}.jsx");
+                    let body_shadow_path = to
+                        .parent()
+                        .map(|p| p.join(&body_filename))
+                        .unwrap_or_else(|| PathBuf::from(&body_filename));
+                    ctx.writer
+                        .write_if_changed(&body_shadow_path, compiled.jsx_source.as_bytes())
+                        .with_context(|| {
+                            format!("write md body to {}", body_shadow_path.display())
+                        })?;
+                    // Shell module at the original `.md` shadow path.
+                    // Prefix the body import with "./" so esbuild resolves it as a
+                    // relative path (bare names are interpreted as package specifiers).
+                    let body_import = format!("./{body_filename}");
+                    // Epic #2421: a direct `.md` page bypasses the `<entry.Content>`
+                    // bridge, so its sentinels are emitted into the shell instead.
+                    // The region id is this compile's own specifier — the same key
+                    // `zfb_content::render_region_metadata` resolves the artifact's
+                    // `{ headings, sourceDigest }` under for this file.
+                    let render_region_id = ctx
+                        .emit_render_artifacts
+                        .then_some(compiled.specifier.as_str());
+                    let shell = render_md_page_shell(
+                        &frontmatter_value,
+                        &slug_fallback,
+                        &body_import,
+                        render_region_id,
+                    );
+                    ctx.writer
+                        .write_if_changed(&to, shell.as_bytes())
+                        .with_context(|| format!("write md page shell to {}", to.display()))?;
                 }
-            };
-            // Same process-global compile cache as the `.mdx` branch
-            // above (zfb#905).
-            let compiled = compile_mdx_to_jsx_module_cached(
-                &md_body,
-                from,
-                Some(ctx.mdx_module_cache),
-                Some(&mut pipeline),
-            )
-            .with_context(|| format!("compile md page {}", from.display()))?;
-            for diag in pipeline.take_broken_links() {
-                broken_links_out.push((from.display().to_string(), diag.url));
+                Ok(())
+            })();
+            match compiled {
+                Ok(()) => clear_page_error(from),
+                Err(error) if ctx.isolate_page_errors && is_pages_dir => {
+                    write_page_error_module(&to, from, &error, ctx)?;
+                }
+                Err(error) => return Err(error),
             }
-            // Drain generic markdown diagnostics adjacent to broken-links
-            // drain (zfb#953).
-            markdown_diagnostics_out.extend(pipeline.take_markdown_diagnostics());
-            // Drain cross-file anchor-check side channels (#980).
-            cross_file_links_out.extend(pipeline.take_cross_file_link_candidates());
-            file_headings_out.extend(pipeline.take_file_headings());
-            // Derive slug from the relative path so the title fallback matches
-            // the URL: `about.md` → "about", `index.md` → "index",
-            // `blog/post.md` → "post".
-            let slug_fallback = rel
-                .with_extension("")
-                .file_name()
-                .and_then(|s| s.to_str())
-                .unwrap_or("index")
-                .to_string();
-            // Body file: `_zfb_md_body_<stem>.jsx` in the same shadow dir.
-            // Starts with `_` so `derive_route` ignores it.
-            let stem = from.file_stem().and_then(|s| s.to_str()).unwrap_or("page");
-            let body_filename = format!("_zfb_md_body_{stem}.jsx");
-            let body_shadow_path = to
-                .parent()
-                .map(|p| p.join(&body_filename))
-                .unwrap_or_else(|| PathBuf::from(&body_filename));
-            ctx.writer
-                .write_if_changed(&body_shadow_path, compiled.jsx_source.as_bytes())
-                .with_context(|| format!("write md body to {}", body_shadow_path.display()))?;
-            // Shell module at the original `.md` shadow path.
-            // Prefix the body import with "./" so esbuild resolves it as a
-            // relative path (bare names are interpreted as package specifiers).
-            let body_import = format!("./{body_filename}");
-            // Epic #2421: a direct `.md` page bypasses the `<entry.Content>`
-            // bridge, so its sentinels are emitted into the shell instead.
-            // The region id is this compile's own specifier — the same key
-            // `zfb_content::render_region_metadata` resolves the artifact's
-            // `{ headings, sourceDigest }` under for this file.
-            let render_region_id = ctx
-                .emit_render_artifacts
-                .then_some(compiled.specifier.as_str());
-            let shell = render_md_page_shell(
-                &frontmatter_value,
-                &slug_fallback,
-                &body_import,
-                render_region_id,
-            );
-            ctx.writer
-                .write_if_changed(&to, shell.as_bytes())
-                .with_context(|| format!("write md page shell to {}", to.display()))?;
         } else {
             // Non-MDX source: copy/symlink, expanding eager
             // `import.meta.glob(...)` in JS/TS files first. The SAME
@@ -12051,13 +12079,30 @@ fn materialise_collection(
     // level, matching walk_collection's explicit files.sort() contract so
     // the two walks feed entries to their respective Pipeline instances in
     // the same order (zfb#187).
+    // R11 (#5277): zfb-content lists a linked entry or folder whose target
+    // stays inside the collection or the project, so its body must be
+    // compiled here too. Other links were already named (ZB038) there.
+    let entry_link_roots = [src, ctx.project_root];
     for entry in WalkDir::new(src)
-        .follow_links(false)
+        .follow_links(true)
         .sort_by_file_name()
         .into_iter()
-        .filter_entry(|e| !is_pruned_infra_dir(e))
+        .filter_entry(|e| {
+            !is_pruned_infra_dir(e)
+                && (!e.path_is_symlink()
+                    || zfb_types::links::link_verdict(e.path(), &entry_link_roots)
+                        == zfb_types::links::LinkVerdict::Follow)
+        })
     {
-        let entry = entry.with_context(|| format!("walking {}", src.display()))?;
+        let entry = match entry {
+            Err(error)
+                if error.loop_ancestor().is_some()
+                    || dangling_symlink_from_walk_error(&error).is_some() =>
+            {
+                continue
+            }
+            entry => entry.with_context(|| format!("walking {}", src.display()))?,
+        };
         let from = entry.path();
         let rel = from.strip_prefix(src).map_err(|_| {
             anyhow!(
@@ -15452,6 +15497,80 @@ fn route_path_under_pages(source_path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// Pages whose error the terminal has shown, with that error, so a page
+/// that stays broken across dev ticks is reported once per change.
+static REPORTED_PAGE_ERRORS: std::sync::Mutex<BTreeMap<PathBuf, String>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+fn clear_page_error(page: &Path) {
+    REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(page);
+}
+
+/// `zfb dev` only: stand a broken Markdown or MDX page in for a module that
+/// throws its error when rendered, so the dev server answers that page with
+/// the error and serves the others. The error is printed once. Without this,
+/// one half-written page failed the whole bundle, and a `zfb dev` started
+/// with it never became ready.
+fn write_page_error_module(
+    to: &Path,
+    page: &Path,
+    error: &anyhow::Error,
+    ctx: &MaterialiseCtx<'_, '_>,
+) -> Result<()> {
+    let mut message = format!("{error:#}");
+    let root = ctx.project_root.display().to_string();
+    for prefix in [format!("{root}/"), format!("{root}\\")] {
+        message = message.replace(&prefix, "");
+    }
+    // Diagnostics name project files with `/` on every platform
+    // (`zfb_diagnostics::project_relative`).
+    if let Ok(rel) = page.strip_prefix(ctx.project_root) {
+        let native = rel.display().to_string();
+        let slashed = rel
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        if native != slashed {
+            message = message.replace(&native, &slashed);
+        }
+    }
+    let first = REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(page.to_path_buf(), message.clone())
+        .is_none_or(|previous| previous != message);
+    if first {
+        eprintln!("zfb error: {message}");
+    }
+    // A cached compile of the page's last good version must not outlive
+    // this module: restoring that version with the same mtime and size
+    // (moving the file away and back) would otherwise skip the recompile
+    // and keep serving the error.
+    if let Ok(dest_rel) = ctx.writer.rel_of(to) {
+        ctx.writer.content_skip_remove(&dest_rel);
+        ctx.writer.source_skip_remove(&dest_rel);
+    }
+    let literal = serde_json::to_string(&message).context("encode page error")?;
+    let module =
+        format!("export default function ZfbPageError() {{\n  throw new Error({literal});\n}}\n");
+    ctx.writer
+        .write_if_changed(to, module.as_bytes())
+        .with_context(|| format!("write page error module to {}", to.display()))
+}
+
+/// The frontmatter of a `pages/*.md` file does not parse (#5280). The CLI
+/// frames it from the file on disk, like a collection entry's.
+#[derive(Debug, thiserror::Error)]
+#[error("invalid frontmatter in {}: {message}", path.display())]
+pub struct MdPageFrontmatterError {
+    pub path: PathBuf,
+    pub message: String,
+}
+
 /// Render the TSX shell module for a `.md` page.
 ///
 /// Returns a complete TSX module that:
@@ -15460,7 +15579,7 @@ fn route_path_under_pages(source_path: &Path) -> String {
 ///    with `<head>` (charset + title) and `<body>` containing the MDX body.
 ///
 /// Recognised frontmatter keys (both optional):
-/// - `title` (string) — used as `<title>`. Falls back to `slug_fallback`
+/// - `title` (string, number or boolean) — used as `<title>`. Falls back to `slug_fallback`
 ///   (last URL segment, or `"index"` for `/`).
 /// - `lang` (string) — used as `<html lang="…">`. Defaults to `"en"`.
 ///
@@ -15492,11 +15611,16 @@ pub(crate) fn render_md_page_shell(
     body_import: &str,
     render_region_id: Option<&str>,
 ) -> String {
-    // Extract title: string from frontmatter, else slug fallback.
-    let title = frontmatter
-        .get("title")
-        .and_then(|v| v.as_str())
-        .unwrap_or(slug_fallback);
+    // Extract title: string from frontmatter, else slug fallback. A number
+    // or boolean (`title: 2024`) is its text; zfb 10.1.0 dropped it (#5280).
+    let title_text = match frontmatter.get("title") {
+        Some(serde_json::Value::String(text)) => Some(text.clone()),
+        Some(value @ (serde_json::Value::Number(_) | serde_json::Value::Bool(_))) => {
+            Some(value.to_string())
+        }
+        _ => None,
+    };
+    let title = title_text.as_deref().unwrap_or(slug_fallback);
     // Extract lang: string from frontmatter, else "en".
     let lang = frontmatter
         .get("lang")
@@ -16757,6 +16881,14 @@ fn friendly_bundle_error(
             ("project", shadow, importer_abs.clone(), project_root)
         };
 
+        if scope == "project" {
+            if let Some(note) =
+                unstaged_root_file_note(specifier, &real_importer, &target, shadow, project_root)
+            {
+                notes.push(note);
+                continue;
+            }
+        }
         if target.strip_prefix(staged_boundary).is_ok() {
             // Stays inside the importer's OWN staged boundary (e.g.
             // `../sibling/file.ts` from a project page resolving to a
@@ -16789,6 +16921,39 @@ fn friendly_bundle_error(
         out.push_str(&notes.join("\n\n"));
     }
     out
+}
+
+/// #5280: the staged copy holds the project's folders, not the files
+/// directly in its root, so `import "../site-data"` from `pages/` failed
+/// with a bare "Could not resolve". Name the real file and the two fixes.
+fn unstaged_root_file_note(
+    specifier: &str,
+    real_importer: &Path,
+    target: &Path,
+    shadow: &Path,
+    project_root: &Path,
+) -> Option<String> {
+    let rel = target.strip_prefix(shadow).ok()?;
+    let mut components = rel.components();
+    let name = components.next()?.as_os_str().to_str()?.to_string();
+    if components.next().is_some() {
+        return None;
+    }
+    const EXTENSIONS: &[&str] = &["", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", ".json"];
+    let real = EXTENSIONS
+        .iter()
+        .map(|ext| project_root.join(format!("{name}{ext}")))
+        .find(|candidate| candidate.is_file())?;
+    let stem = name.split('.').next().unwrap_or(&name);
+    Some(format!(
+        "zfb: \"{specifier}\" (imported from {}) is {}, a file directly in the project \
+         root. zfb bundles from a copy of the project's folders, and files directly in the \
+         root are not copied. Move it into a folder (for example `src/`) and import it from \
+         there, or import it through a tsconfig `paths` alias such as `~/{stem}` with \
+         `\"paths\": {{ \"~/*\": [\"./*\"] }}`.",
+        real_importer.display(),
+        real.display(),
+    ))
 }
 
 #[cfg(test)]
@@ -19316,6 +19481,30 @@ mod tests {
         );
     }
 
+    /// #5280: a file directly in the project root is not staged; the bare
+    /// "Could not resolve" now names the file and the fixes.
+    #[test]
+    fn friendly_bundle_error_names_an_unstaged_project_root_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project_root = tmp.path().join("proj");
+        let shadow = tmp.path().join("shadow");
+        fs::create_dir_all(project_root.join("pages")).unwrap();
+        fs::write(project_root.join("site-data.ts"), "export const a = 1;\n").unwrap();
+        let stderr = "\u{2718} [ERROR] Could not resolve \"../site-data\"\n\n    pages/rel.tsx:1:25:\n      1 \u{2502} import { siteName } from \"../site-data\";\n\n1 error";
+        let friendly =
+            friendly_bundle_error(stderr, &shadow, &project_root, &project_root, &shadow);
+        assert!(friendly.starts_with(stderr), "{friendly}");
+        assert!(
+            friendly.contains("a file directly in the project root"),
+            "{friendly}"
+        );
+        assert!(
+            friendly.contains(&project_root.join("site-data.ts").display().to_string()),
+            "{friendly}"
+        );
+        assert!(friendly.contains("`~/site-data`"), "{friendly}");
+    }
+
     #[test]
     fn friendly_bundle_error_replaces_leaked_shadow_root_prefix() {
         let shadow = Path::new("/tmp/zfb-bundler-abc123");
@@ -20990,6 +21179,57 @@ mod tests {
         );
     }
 
+    /// R11 (#5277): zfb-content lists linked entries and folders, so their
+    /// bodies must be compiled into the bridge too; a broken link or a loop
+    /// must not fail the build.
+    #[cfg(unix)]
+    #[test]
+    fn materialise_collection_compiles_linked_entries() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let src = root.join("docs");
+        let shared = root.join("shared");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(shared.join("more")).unwrap();
+        fs::write(src.join("plain.mdx"), "# Plain\n").unwrap();
+        fs::write(shared.join("linked.mdx"), "# Linked\n").unwrap();
+        fs::write(shared.join("more/deep.mdx"), "# Deep\n").unwrap();
+        symlink(shared.join("linked.mdx"), src.join("linked.mdx")).unwrap();
+        symlink(shared.join("more"), src.join("more")).unwrap();
+        symlink(shared.join("gone.mdx"), src.join("broken.mdx")).unwrap();
+        symlink(&src, src.join("loop")).unwrap();
+        let dest = root.join("shadow_content").join("docs");
+        let mut imports: Vec<ContentImport> = Vec::new();
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(&root, &exclude);
+        materialise_collection(
+            &src,
+            &dest,
+            "docs",
+            &mut imports,
+            &ctx,
+            None,
+            None,
+            None,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let mut rels: Vec<&str> = imports.iter().map(|i| i.shadow_rel_path.as_str()).collect();
+        rels.sort_unstable();
+        assert_eq!(
+            rels,
+            [
+                "content/docs/linked.mdx",
+                "content/docs/more/deep.mdx",
+                "content/docs/plain.mdx"
+            ]
+        );
+    }
+
     #[test]
     fn materialise_collection_records_imports_and_compiles_mdx() {
         // The per-collection materialiser must:
@@ -21477,6 +21717,7 @@ mod tests {
             pipeline_spec: spec,
             copy_mode: false,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: &exclude,
             project_root: &project_root,
             writer: &writer,
@@ -21549,6 +21790,7 @@ mod tests {
             pipeline_spec: spec,
             copy_mode: false,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: &exclude,
             project_root: &project_root,
             writer: &writer,
@@ -23260,6 +23502,7 @@ mod tests {
             pipeline_spec: zfb_content::PipelineSpec::default(),
             copy_mode: true,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23314,6 +23557,7 @@ mod tests {
             pipeline_spec: zfb_content::PipelineSpec::default(),
             copy_mode: true,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23375,6 +23619,7 @@ mod tests {
             pipeline_spec: zfb_content::PipelineSpec::default(),
             copy_mode: true,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23434,6 +23679,7 @@ mod tests {
             pipeline_spec: zfb_content::PipelineSpec::default(),
             copy_mode: true,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23715,6 +23961,7 @@ mod tests {
             pipeline_spec: zfb_content::PipelineSpec::default(),
             copy_mode: true,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23772,6 +24019,7 @@ mod tests {
             pipeline_spec: zfb_content::PipelineSpec::default(),
             copy_mode: true,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -24120,6 +24368,7 @@ mod tests {
                 pipeline_spec: zfb_content::PipelineSpec::default(),
                 copy_mode: true,
                 emit_render_artifacts: false,
+                isolate_page_errors: false,
                 bundle_exclude: &exclude,
                 project_root: root,
                 writer: &writer,
@@ -27298,13 +27547,20 @@ mod tests {
     }
 
     #[test]
-    fn render_md_page_shell_ignores_non_string_title() {
-        // Non-string title falls back to slug, not to garbage.
+    fn render_md_page_shell_uses_a_number_title_and_ignores_a_list() {
+        // #5280: a number or boolean title is its text (10.1.0 dropped it);
+        // a list or object still falls back to the slug, not to garbage.
         let fm = serde_json::json!({"title": 42});
         let shell = render_md_page_shell(&fm, "slug-fallback", "./_zfb_md_body_x.jsx", None);
         assert!(
+            shell.contains("const __title = \"42\";"),
+            "a number title is its text; got:\n{shell}"
+        );
+        let fm = serde_json::json!({"title": ["a"]});
+        let shell = render_md_page_shell(&fm, "slug-fallback", "./_zfb_md_body_x.jsx", None);
+        assert!(
             shell.contains("const __title = \"slug-fallback\";"),
-            "non-string title must fall back to slug; got:\n{shell}"
+            "a list title falls back to the slug; got:\n{shell}"
         );
     }
 
@@ -27516,6 +27772,216 @@ mod tests {
             shell.contains("const __title = \"index\";"),
             "slug fallback should be 'index'; got:\n{shell}"
         );
+    }
+
+    fn materialise_md_page(name: &str, source: &str) -> (tempfile::TempDir, anyhow::Result<()>) {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("pages");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join(name), source).unwrap();
+        let dest = tmp.path().join("shadow").join("pages");
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(tmp.path(), &exclude);
+        let result = materialise_shadow(
+            &src,
+            &dest,
+            &mut Vec::new(),
+            &ctx,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
+        (tmp, result)
+    }
+
+    /// R11 (#5277): the router follows links under `pages/` that stay in the
+    /// project, so the shadow must hold their pages, or the route renders
+    /// 404 (base/robust CI). Links out of the project and loops stay out.
+    #[cfg(unix)]
+    #[test]
+    fn linked_pages_inside_the_project_get_a_route() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap().join("proj");
+        let src = root.join("pages");
+        let shared = root.join("shared");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(shared.join("guide")).unwrap();
+        let page = "export default function P() { return <p>x</p>; }\n";
+        fs::write(src.join("index.tsx"), page).unwrap();
+        fs::write(shared.join("about.tsx"), page).unwrap();
+        fs::write(shared.join("guide/intro.tsx"), page).unwrap();
+        fs::write(tmp.path().join("escape.tsx"), page).unwrap();
+        symlink(shared.join("about.tsx"), src.join("about.tsx")).unwrap();
+        symlink(shared.join("guide"), src.join("guide")).unwrap();
+        symlink(tmp.path().join("escape.tsx"), src.join("escape.tsx")).unwrap();
+        symlink(&src, src.join("loop")).unwrap();
+        symlink(shared.join("gone.tsx"), src.join("broken.tsx")).unwrap();
+        let dest = root.join("shadow").join("pages");
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(&root, &exclude);
+        let mut routes = Vec::new();
+        materialise_shadow(
+            &src,
+            &dest,
+            &mut routes,
+            &ctx,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let mut names: Vec<String> = routes.iter().map(|r| r.route.clone()).collect();
+        names.sort();
+        assert_eq!(names, ["/", "/about", "/guide/intro"], "{routes:?}");
+    }
+
+    /// `zfb dev` (base/robust CI): a half-written page must not fail the
+    /// whole bundle, or a dev server started with it never becomes ready.
+    /// It becomes a module that throws its error; the others still build,
+    /// and once fixed it compiles again. `zfb build` still stops (below).
+    #[test]
+    fn dev_turns_a_broken_md_or_mdx_page_into_a_throwing_module() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let src = root.join("pages");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("note.md"), "---\ntitle: Open\n\n# never closed\n").unwrap();
+        fs::write(src.join("broken.mdx"), "# Bad\n\n{1 +\n").unwrap();
+        fs::write(src.join("index.tsx"), "export default () => null;\n").unwrap();
+        let dest = root.join("shadow/pages");
+        let exclude = no_bundle_exclude();
+        let mut ctx = default_mat_ctx(&root, &exclude);
+        ctx.isolate_page_errors = true;
+        let materialise = |routes: &mut Vec<RouteEntry>| {
+            materialise_shadow(
+                &src,
+                &dest,
+                routes,
+                &ctx,
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+            )
+        };
+        let mut routes = Vec::new();
+        materialise(&mut routes).expect("dev keeps bundling");
+        let mut names: Vec<String> = routes.iter().map(|r| r.route.clone()).collect();
+        names.sort();
+        assert_eq!(names, ["/", "/broken", "/note"]);
+        let note = fs::read_to_string(dest.join("note.md")).unwrap();
+        assert!(note.contains("throw new Error("), "{note}");
+        assert!(note.contains("pages/note.md"), "{note}");
+        assert!(!note.contains(&root.display().to_string()), "{note}");
+        let broken = fs::read_to_string(dest.join("broken.mdx")).unwrap();
+        assert!(broken.contains("throw new Error("), "{broken}");
+        assert!(fs::read_to_string(dest.join("index.tsx")).is_ok());
+
+        fs::write(src.join("note.md"), "---\ntitle: Note\n---\n\nFixed\n").unwrap();
+        materialise(&mut Vec::new()).unwrap();
+        let note = fs::read_to_string(dest.join("note.md")).unwrap();
+        assert!(!note.contains("throw new Error("), "{note}");
+        assert!(note.contains("Note"), "{note}");
+    }
+
+    /// A dev session caches each `.mdx` compile by its source's mtime and
+    /// size. Good -> broken -> the good file moved back (same mtime and
+    /// size) must compile again, not keep the error module.
+    #[test]
+    fn a_restored_mdx_page_replaces_its_error_module_in_a_dev_session() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().canonicalize().unwrap().join("app");
+        let pages = project.join("pages");
+        fs::create_dir_all(&pages).unwrap();
+        fs::create_dir_all(project.join("aside")).unwrap();
+        let page = pages.join("note.mdx");
+        let aside = project.join("aside/note.mdx");
+        fs::write(&page, "# Good\n\nGOOD_PAGE\n").unwrap();
+        let exclude = no_bundle_exclude();
+        let mut session = ShadowSession::new(&project).unwrap();
+        let work = session.shadow_root().to_path_buf();
+        let shadow_page = work.join("pages/note.mdx");
+        let tick = |session: &mut ShadowSession| {
+            let fingerprint = spec_fingerprint(&zfb_content::PipelineSpec::default());
+            let writer =
+                ShadowWriter::new(work.clone(), Some(session), false, fingerprint).unwrap();
+            let ctx = MaterialiseCtx {
+                mdx_module_cache: MdxModuleCache::process_global(),
+                pipeline_spec: zfb_content::PipelineSpec::default(),
+                copy_mode: false,
+                emit_render_artifacts: false,
+                isolate_page_errors: true,
+                bundle_exclude: &exclude,
+                project_root: &project,
+                writer: &writer,
+                glob_matched_files: GlobMatchQueue::default(),
+                raw_import_edges: RefCell::new(BTreeSet::new()),
+                raw_import_aliases: RawImportAliasContext::empty(),
+                module_worker_dependencies: RefCell::new(BTreeSet::new()),
+                worker_build_context: ModuleWorkerBuildContext::default(),
+                raw_preflight_complete: Cell::new(false),
+                markdown_compiles: MarkdownCompiles::default(),
+                snapshot_specifiers: None,
+                content_bridge_fallbacks: RefCell::new(Vec::new()),
+            };
+            materialise_shadow(
+                &pages,
+                &work.join("pages"),
+                &mut Vec::new(),
+                &ctx,
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+            )
+            .unwrap();
+            writer.mark_clean();
+            fs::read_to_string(&shadow_page).unwrap()
+        };
+
+        assert!(tick(&mut session).contains("GOOD_PAGE"));
+        fs::rename(&page, &aside).unwrap();
+        fs::write(&page, "# Bad\n\n{1 +\n").unwrap();
+        assert!(tick(&mut session).contains("throw new Error("));
+        fs::rename(&aside, &page).unwrap();
+        let restored = tick(&mut session);
+        assert!(!restored.contains("throw new Error("), "{restored}");
+        assert!(restored.contains("GOOD_PAGE"), "{restored}");
+    }
+
+    /// #5280: zfb 10.1.0 warned (ZB031) and built these with the slug title;
+    /// the unterminated block came out as body text.
+    #[test]
+    fn a_md_page_with_broken_frontmatter_fails() {
+        for (name, source) in [
+            ("bad-yaml.md", "---\ntitle: [unclosed\n---\n\n# Bad\n"),
+            ("unterminated.md", "---\ntitle: Open\n\n# never closed\n"),
+        ] {
+            let (_tmp, result) = materialise_md_page(name, source);
+            let error = result.expect_err(name);
+            let page_error = error
+                .chain()
+                .find_map(|cause| cause.downcast_ref::<MdPageFrontmatterError>())
+                .unwrap_or_else(|| panic!("{name}: {error:#}"));
+            assert!(page_error.path.ends_with(name), "{page_error}");
+        }
+    }
+
+    #[test]
+    fn a_numeric_or_boolean_md_page_title_is_used() {
+        for (title, expected) in [("2024", "2024"), ("true", "true"), ("1.5", "1.5")] {
+            let (tmp, result) =
+                materialise_md_page("numeric.md", &format!("---\ntitle: {title}\n---\n\nbody\n"));
+            result.unwrap();
+            let shell = fs::read_to_string(tmp.path().join("shadow/pages/numeric.md")).unwrap();
+            assert!(
+                shell.contains(&format!("const __title = \"{expected}\";")),
+                "{title}: {shell}"
+            );
+        }
     }
 
     #[test]
@@ -29092,6 +29558,7 @@ mod tests {
                 pipeline_spec: zfb_content::PipelineSpec::default(),
                 copy_mode: false,
                 emit_render_artifacts: false,
+                isolate_page_errors: false,
                 bundle_exclude: &exclude,
                 project_root: &project,
                 writer: &writer,
@@ -29127,6 +29594,7 @@ mod tests {
                 pipeline_spec: zfb_content::PipelineSpec::default(),
                 copy_mode: false,
                 emit_render_artifacts: false,
+                isolate_page_errors: false,
                 bundle_exclude: &exclude,
                 project_root: &project,
                 writer: &writer,
@@ -29862,6 +30330,7 @@ mod tests {
             pipeline_spec: zfb_content::PipelineSpec::default(),
             copy_mode: false,
             emit_render_artifacts: false,
+            isolate_page_errors: false,
             bundle_exclude: exclude,
             project_root,
             writer: leaked_passthrough_writer(),

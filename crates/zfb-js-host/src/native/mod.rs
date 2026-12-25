@@ -8,6 +8,7 @@ mod config;
 mod core;
 mod diagnostics;
 mod driver;
+mod heap_guard;
 mod modules;
 pub mod platform;
 mod services;
@@ -17,6 +18,7 @@ mod worker;
 mod worker_modules;
 pub use worker::ModuleHandle;
 
+pub use crate::dispatch_watchdog::stop_all_dispatches;
 pub use config::evaluate_config_bundle;
 pub use core::NativeHost;
 pub use diagnostics::NativeError;

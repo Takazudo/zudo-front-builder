@@ -449,14 +449,14 @@ fn paths_resolve_same(input: &Path, output: &Path) -> bool {
 }
 
 fn authored_css_bundle(entry: &Path, project_root: &Path) -> Result<zfb_css::AuthoredCssBundle> {
-    let raw = std::fs::read_to_string(entry)
+    let raw = zfb_types::text::read_text(entry)
         .with_context(|| format!("failed to read CSS input {}", entry.display()))?;
     // Inspect the entry before resolving any imports. The shared resolver
     // skips Tailwind's virtual import by design; the token-aware scan must
     // reject it first, including on wind:false.
     let mut stylesheets = vec![(entry.to_path_buf(), raw.clone())];
     for stylesheet in zfb_css::resolve_css_imports(entry, project_root) {
-        let css = std::fs::read_to_string(&stylesheet).with_context(|| {
+        let css = zfb_types::text::read_text(&stylesheet).with_context(|| {
             format!(
                 "failed to read imported stylesheet {}",
                 stylesheet.display()

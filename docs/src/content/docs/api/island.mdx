@@ -116,7 +116,7 @@ wrapper always has a `data-when` value.
 | `"idle"` | Adopt during the browser's next idle callback. |
 | `"media"` | Adopt when the required `media` query first matches. |
 
-For media scheduling, pass both the strategy and a nonempty query:
+For media scheduling, pass both the strategy and a nonempty query. Any other `when` value, or `when="media"` without a query, fails the page render with `ZR_ISLAND_WHEN`; zfb 10.1.0 used `"load"` instead without a message.
 
 ```tsx
 <Island when="media" media="(max-width: 768px)">

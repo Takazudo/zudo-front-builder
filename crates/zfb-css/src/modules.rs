@@ -161,7 +161,7 @@ impl CssModulesProcessor {
         let mut class_maps: HashMap<PathBuf, HashMap<String, String>> = HashMap::new();
 
         for path in files {
-            let source = std::fs::read_to_string(path)
+            let source = zfb_types::text::read_text(path)
                 .with_context(|| format!("failed to read CSS Modules file {}", path.display()))?;
 
             let (css, names) = self.process_one(path, &source)?;
@@ -342,6 +342,21 @@ mod tests {
             .get("section")
             .cloned()
             .expect("scoped name for `section`")
+    }
+
+    /// R10 (#5277): a CSS Module starting with a BOM kept it in front of
+    /// its first class, so that class had no rule.
+    #[test]
+    fn a_bom_in_a_css_module_file_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("card.module.css");
+        std::fs::write(&path, "\u{feff}.section { color: red; }").unwrap();
+        let out = processor_with_root(&dir.path().to_string_lossy())
+            .process(std::slice::from_ref(&path))
+            .unwrap();
+        assert!(!out.css.contains('\u{feff}'), "{:?}", out.css);
+        let names = out.class_maps.values().next().unwrap();
+        assert!(names.contains_key("section"), "{names:?}");
     }
 
     /// #825: byte-identical sources at the *same project-relative path*

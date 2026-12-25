@@ -110,6 +110,12 @@ dev サーバーはデフォルトで **遅延レンダリング** を行いま�
 
 ページのレンダリングに失敗すると、dev サーバーはそのリクエストに HTTP 500 で答え、端末と同じエラー文をプロジェクトからの相対パスで載せたエラーページを返します。エラーを直して保存するとページが再読み込みされ、200 に戻ります。どのページにも当たらない URL は 404 のままです。zfb 10.1.0 以前は、レンダリングに失敗したページに 404（"page not in cache"）で答えるか、前に成功したページを返し続け、エラーは端末にだけ表示していました。`zfb preview` とプロダクションの出力は変わりません。
 
+`pages/` の Markdown や MDX がコンパイルできないページ（閉じる `---` の無い書きかけの `.md` など）も、同じようにエラーで答え、保存したときにターミナルにもエラーを表示します。ほかのページは、壊れたページがある状態で `zfb dev` を起動したときも表示できます。`zfb build` はそのエラーで止まります。zfb 10.1.0 は、`.mdx` のページがコンパイルできないと、次の編集まですべてのルートを 404 にしていました。
+
+### 監視するフォルダ
+
+dev サーバーは、`pages/`、各コレクションのフォルダ、[`extraWatchPaths`](./define-config.mdx#プロジェクトルート外のパスを監視する) のパスを、フォルダが置き換えられた後も監視し続けます。消して作り直したときも、別の名前にして戻したときも同じです。起動したときに無かったフォルダは、できた時点から監視し、その中のファイルもそこで読み込みます。dev がたどるシンボリックリンクのリンク先を編集すると、リンクのパスでの変更としてサーバーに届きます。zfb 10.1.0 は、サーバーを起動し直すまで、置き換えられたフォルダの変更を見なくなり、起動後にできたフォルダに気づかず、リンク先の編集も無視していました。
+
 ### 環境変数
 
 | 変数 | 値 | 説明 |
@@ -145,8 +151,10 @@ zfb dev --host 192.168.1.10 --port 4321
 
 ビルドは書き込む前に出力ディレクトリを空にします。そのため、0 以外の終了コードで終わったビルドは、出力ディレクトリを途中の状態で残すことがあります。失敗の前に書かれたページは残り、残りのページはありません。0 以外で終わったときはデプロイしないでください。設定のエラーでは、何かを消す前にビルドが止まります。
 
+デフォルトの `dist` は確認せずに空にします。それ以外の出力ディレクトリを空にするのは、空のとき、`.gitkeep` のような隠しファイルだけのとき、または zfb がそのディレクトリへビルドした記録を持っているときだけです。そうでなければ、何も消す前にビルドが止まり、そのディレクトリを表示します。記録は出力の外の `.zfb-build/outdir-records/` に置き、以前の zfb が残した `__zfb/routes.json` も記録として数えます。ディレクトリの中身をすべて消してよいなら、一度だけ `--empty-outdir` を付けてビルドしてください。その後のビルドにフラグは要りません。公開のときに出力ディレクトリを置き換える Cloudflare アダプタのビルドも、同じ決まりに従います。zfb 10.1.0 以前は、この確認をせずにどの出力ディレクトリでも空にしていました。
+
 ```sh
-zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
+zfb build [--outdir <dir>] [--empty-outdir] [--minify-html | --no-minify-html]
           [--strict-broken | --no-strict-broken]
           [--strict-content-bridge | --no-strict-content-bridge]
           [--strict-plain-css-imports | --no-strict-plain-css-imports]
@@ -159,7 +167,8 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 
 | フラグ | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。ビルドは最初にこのディレクトリを空にするため、プロジェクトルートやその祖先は指定できず、`pages/`、`publicDir`、コレクションのパス、`.git` と同じディレクトリ、それらを含むディレクトリ、それらの内側のディレクトリも指定できません。指定した場合、zfb はエラーで終了します。 |
+| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。ビルドは最初にこのディレクトリを空にするため、プロジェクトルートやその祖先は指定できず、`pages/`、`publicDir`、コレクションのパス、`.git` と同じディレクトリ、それらを含むディレクトリ、それらの内側のディレクトリも指定できません。指定した場合、zfb はエラーで終了します。`dist` 以外で、zfb が書いていないファイルがあるディレクトリでは、ビルドが止まります（上の説明を参照）。 |
+| `--empty-outdir` | boolean flag | off | zfb が書いた記録のないファイルがある出力ディレクトリを、空にしてよいことを伝えます。付けなければビルドは止まります。デフォルトの `dist` はいつも空にします。zfb 10.1.0 にはありません。 |
 | `--minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを有効にします。`minifyHtml: false` または設定の省略より優先されます。 |
 | `--no-minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを無効にします。config や preset の `minifyHtml: true` より優先されます。 |
 | `--strict-broken` | boolean flag | config/default | マークダウンのリンク検証が壊れたリンクを見つけたとき、このビルドを失敗させます（非ゼロ終了）。`strictBrokenLinks: false` または設定の省略より優先されます。`linkValidation` の設定がまったくないプロジェクトでは、何もしないのではなく、デフォルト設定でリンク検証を強制的に有効化します。 |
@@ -268,7 +277,7 @@ plugin hooks:
 | ZB020 | Empty route set |
 | ZB021 | Raw adapter stderr |
 | ZB022 | Invalid asset output path |
-| ZB023 | Deferred dynamic route |
+| ZB023 | Deferred dynamic route（zfb 10.1.0 より後は出ません。失敗した `paths()` はビルドを止めます） |
 | ZB024 | Content snapshot fallback |
 | ZB025 | Render artifact failure |
 | ZB026 | Opt-in snapshot probe failure |
@@ -276,10 +285,15 @@ plugin hooks:
 | ZB028 | Dev Island rebundle warning |
 | ZB029 | Dev client script cleanup |
 | ZB030 | Dev client script name collision |
-| ZB031 | Markdown frontmatter fallback |
+| ZB031 | Markdown frontmatter fallback (no longer emitted: a broken `.md` page frontmatter fails the build) |
 | ZB032 | File under `pages/` skipped |
 | ZB033 | Build failure |
 | ZB034 | Misspelled plugin hook name |
+| ZB035 | Unknown config key |
+| ZB036 | Missing collection folder |
+| ZB037 | Unreadable `tsconfig.json` |
+| ZB038 | Symbolic link skipped |
+| ZB039 | Markdown image next to the page is not copied |
 
 ZW001–ZW014 は既存の Wind 診断コードです。Wind の `sourceId` は不透明です。監査専用の ZW015 と ZW016 はビルド警告 JSON に入りません。ZW017（1 つのクラスに有効な解釈が複数あり、Wind がそのすべてを出力した）と ZW018（複数のトークンが当てはまり、Wind がその 1 つを使った）は入ります。これらのレコードには、クラスを示す `candidate` と、適用された解釈と無視された解釈、名前の変更案を示す `collision` も付きます。[Wind の診断](../zudo-wind/diagnostics-and-tools.mdx)を参照してください。
 
@@ -510,7 +524,7 @@ zfb check --skip-tsc
 
 ## スクラッチディレクトリ
 
-デフォルトでは、どのコマンドもプロジェクト内の決まった場所に生成物を書き込みます。バンドルや dev 用のファイルは `<root>/.zfb-build/` の下に、dev サーバーの依存グラフは `<root>/.zfb/graph.bin` に置かれます。そのため、同じチェックアウトで 2 つのコマンドを同時に実行すると、これらのファイルを共有してしまいます。たとえば `zfb build` が、実行中の `zfb dev` が配信しているバンドルを上書きしたり、2 つの dev サーバーが互いのバンドルや永続化された依存グラフを上書きしたりします。`--scratch-dir <PATH>` を指定すると、その呼び出し専用のディレクトリにこれらの生成物を置くため、同時に実行するコマンド同士が干渉しません。同時に実行するコマンドには、**それぞれ** 別のスクラッチディレクトリを指定してください。
+デフォルトでは、どのコマンドもプロジェクト内の決まった場所に生成物を書き込みます。バンドルや dev 用のファイルは `<root>/.zfb-build/` の下に、dev サーバーの依存グラフは `<root>/.zfb/graph.bin` に置かれます。そのため、同じチェックアウトで 2 つのコマンドを同時に実行すると、これらのファイルを共有してしまいます。たとえば `zfb build` が、実行中の `zfb dev` が配信しているバンドルを上書きしたり、2 つの dev サーバーが互いのバンドルや永続化された依存グラフを上書きしたりします。`--scratch-dir <PATH>` を指定すると、その呼び出し専用のディレクトリにこれらの生成物を置くため、同時に実行するコマンド同士が干渉しません。同時に実行するコマンドには、**それぞれ** 別のスクラッチディレクトリを指定してください。スクラッチディレクトリを指定しない `zfb build` 同士は同時には動かず、後から始めたほうが前のビルドの終わりを待ち、そのことを表示します。動いているビルドのプラグインが（`preBuild` や `postBuild` から）同じプロジェクトで始めたビルドは待ちません。zfb 10.1.0 は両方を動かしていたため、互いのバンドルを出力することがありました。
 
 ```sh
 # 同じチェックアウトで 2 つの dev サーバーと 1 つのビルドを、それぞれ専用のスクラッチディレクトリで実行する
@@ -540,7 +554,7 @@ ZFB_SCRATCH_DIR=.zfb-build/dev-preview zfb dev --port 3001
 | タグ | 拒否される場所 |
 |---|---|
 | `R1` | プロジェクトルートそのもの、またはその祖先ディレクトリ。 |
-| `R2` | `.zfb-build/` の配下ではないプロジェクト内のパス（`.zfb-build` そのものを含む）。また、`.zfb-build/` より下のパスで、`dev-pages`、`dev-assets`、`watcher-liveness-probe`、`plugins` という名前の階層を含むもの。これらはデフォルトレイアウト自身が使うディレクトリです。 |
+| `R2` | `.zfb-build/` の配下ではないプロジェクト内のパス（`.zfb-build` そのものを含む）。また、`.zfb-build/` より下のパスで、`dev-pages`、`dev-assets`、`watcher-liveness-probe`、`plugins`、`outdir-records` という名前の階層を含むもの。これらはデフォルトレイアウト自身が使うディレクトリです。 |
 | `R3` | そのコマンドの出力ディレクトリ（`--outdir`、なければ config の `outDir`）と重なるパス。内側にある場合も、出力ディレクトリを含む場合も該当します。 |
 | `R4` | `publicDir` と重なるパス（どちらの向きでも該当します）。 |
 | `R5` | 監視対象のルートと重なるパス（どちらの向きでも該当します）。監視対象のルートとは、デフォルトのルート（`pages`、`content`、`components`、`layouts`、`styles`、`data`、`src`、`zfb.config.*` ファイル）、コンテンツコレクションのディレクトリ、`extraWatchPaths` です。 |
@@ -655,6 +669,7 @@ dev サーバーで直近の `zfb build` と異なる `--define` を使うとき
 | `ZFB_DEBUG_SNAPSHOT` | 未設定 | `1` または `true` を設定すると、`zfb build` 実行時にコンテンツスナップショットのエントリ数とシリアライズ後のバイト数を stderr に出力します。大規模サイトでの V8 メモリ負荷の監視に使えます。[インクリメンタルリビルド](../architecture/incremental-rebuild.mdx) を参照してください。 |
 | `ZFB_BUILD_TIMING` | 未設定 | `1` または `true` を設定すると、`zfb build` の各フェーズにかかった時間を stderr に出力します。 |
 | `ZFB_SSR_FETCH_TIMEOUT_MS` | `30000` | ページのコードが描画中に行う `fetch()` 1 回ごとの制限時間（ミリ秒）。`zfb build` と、`zfb dev` のリクエスト時のルートで使われます。正の整数でない値は警告を出して無視されます。 |
+| `ZFB_RENDER_TIMEOUT_SECS` | `60` | ページの描画や `paths()` の呼び出しが進まないまま続いてよい秒数。これを超えると zfb は止め、ルートの名前を出してビルドを失敗させます。`fetch()` やモジュールの読み込みが 1 つ終わるたびに進んだとみなすので、遅くても答え続けるデータソースは止めません。何も待たずにこの時間だけ計算し続ける JavaScript は止めます。ビルド中のタイマーは遅れなしで次のマイクロタスクとして動くので、終わらない `setTimeout` の連鎖も計算とみなして止めます。`0` で制限をなくします。整数の秒数でないそのほかの値は、警告を出して無視します。もう何も解決できない Promise は、待たずにすぐ失敗します。Ctrl-C の後の `zfb dev` は、制限を 0 にしていても、進まない描画を最大 3 秒で止めます。止まらないページが終了を妨げることはありません。zfb 10.1.0 にはこの制限がなく、そうしたページや `paths()` は `zfb build` を止まらないままにしていました。 |
 | `ZFB_EMBEDDED_NODE_MODULES_CACHE` | 未設定 | `1` または `true` を設定すると、`node_modules` に zfb のパッケージがないプロジェクト（node-free のプロジェクトなど）のためにバイナリが展開するパッケージを共有のキャッシュに残し、実行のたびに展開し直さないようにします。 |
 | `ZFB_DEBUG_CONFIG` | 未設定 | 空でない値を設定すると、設定のフィールドの読み込みに失敗したとき、評価後の設定全体を出力します。既定では失敗したフィールドの値だけが表示されます。 |
 | `ZFB_SCRATCH_DIR` | 未設定 | `--scratch-dir` を渡さなかったときに `zfb dev`、`zfb build`、`zfb check`、`zfb preview` が使うスクラッチディレクトリ。空文字列や空白だけの値は未設定として扱われます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
