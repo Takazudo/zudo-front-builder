@@ -984,7 +984,8 @@ fn build_timing_enabled() -> bool {
 /// Timing phase of one bundler run: the page render bundle, or the
 /// runtime-only bundle built for a deploy adapter.
 fn bundle_phase_name(input: &BundlerInput) -> &'static str {
-    if input.bundle_basename.as_deref() == Some(zfb_types::scratch_layout::RUNTIME_BUNDLE_BASENAME) {
+    if input.bundle_basename.as_deref() == Some(zfb_types::scratch_layout::RUNTIME_BUNDLE_BASENAME)
+    {
         "runtime-bundle"
     } else {
         "render-bundle"

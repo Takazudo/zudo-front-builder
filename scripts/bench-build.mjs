@@ -134,7 +134,10 @@ function childCpuMs(ticks) {
 }
 
 function runOnce(options, ticks) {
-  rmSync(resolve(options.project, options.outdir), { recursive: true, force: true });
+  rmSync(resolve(options.project, options.outdir), {
+    recursive: true,
+    force: true,
+  });
   const cpuBefore = childCpuMs(ticks);
   const started = process.hrtime.bigint();
   const result = spawnSync(options.bin, ["build", ...options.extra], {

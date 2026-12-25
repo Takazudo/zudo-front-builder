@@ -83,7 +83,8 @@ impl PackageManager {
 /// it has characters a shell would split or expand.
 pub(crate) fn shell_quote(word: &str, windows: bool) -> String {
     let plain = word.chars().all(|c| {
-        c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.' | '@' | '+' | ',' | '=' | ':' | '/')
+        c.is_ascii_alphanumeric()
+            || matches!(c, '-' | '_' | '.' | '@' | '+' | ',' | '=' | ':' | '/')
     });
     if plain && !word.is_empty() {
         word.to_string()

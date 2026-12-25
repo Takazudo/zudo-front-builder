@@ -734,7 +734,9 @@ mod tests {
             let section = |path: &[String]| -> Option<&str> {
                 let heading = format!("\n## `zfb {}`\n", path.join(" "));
                 let start = text.find(&heading)? + heading.len();
-                let end = text[start..].find("\n## ").map_or(text.len(), |i| start + i);
+                let end = text[start..]
+                    .find("\n## ")
+                    .map_or(text.len(), |i| start + i);
                 Some(&text[start..end])
             };
             let mut missing = Vec::new();

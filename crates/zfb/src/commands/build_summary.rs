@@ -174,7 +174,10 @@ mod tests {
     fn outdir_is_shown_relative_to_the_project() {
         let root = Path::new("/site");
         let sep = std::path::MAIN_SEPARATOR;
-        assert_eq!(display_outdir(root, &root.join("dist")), format!("dist{sep}"));
+        assert_eq!(
+            display_outdir(root, &root.join("dist")),
+            format!("dist{sep}")
+        );
         assert_eq!(
             display_outdir(root, Path::new("/elsewhere/out")),
             format!("/elsewhere/out{sep}")
@@ -194,9 +197,15 @@ mod tests {
     #[test]
     fn next_command_follows_the_package_manager_and_outdir() {
         use PackageManager::*;
-        assert_eq!(next_command(Some(Npm), true, None, false), "npm run preview");
+        assert_eq!(
+            next_command(Some(Npm), true, None, false),
+            "npm run preview"
+        );
         assert_eq!(next_command(Some(Pnpm), true, None, false), "pnpm preview");
-        assert_eq!(next_command(Some(Bun), true, None, false), "bun run preview");
+        assert_eq!(
+            next_command(Some(Bun), true, None, false),
+            "bun run preview"
+        );
         assert_eq!(next_command(Some(Npm), false, None, false), "zfb preview");
         assert_eq!(next_command(None, true, None, false), "zfb preview");
         assert_eq!(

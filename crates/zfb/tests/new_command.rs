@@ -341,3 +341,33 @@ fn generated_files_stay_out_of_git_status_in_every_template() {
         );
     }
 }
+
+/// An existing folder: empty is fine, anything in it is kept and refused, and
+/// a file of the same name is refused.
+#[test]
+fn an_existing_destination_is_used_only_when_empty() {
+    let sb = Sandbox::new(&[]);
+    fs::create_dir_all(sb.work.join("empty")).unwrap();
+    assert_ok(&sb.zfb_new(&["empty", "--no-install"], None, 0));
+    assert!(sb.work.join("empty/package.json").is_file());
+
+    fs::create_dir_all(sb.work.join("busy")).unwrap();
+    fs::write(sb.work.join("busy/notes.txt"), "mine").unwrap();
+    let out = sb.zfb_new(&["busy", "--no-install"], None, 0);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(
+        text(&out).contains("already exists and is not empty"),
+        "{}",
+        text(&out)
+    );
+    assert_eq!(
+        fs::read_to_string(sb.work.join("busy/notes.txt")).unwrap(),
+        "mine"
+    );
+    assert!(!sb.work.join("busy/package.json").exists());
+
+    fs::write(sb.work.join("file"), "x").unwrap();
+    let out = sb.zfb_new(&["file", "--no-install"], None, 0);
+    assert_eq!(out.status.code(), Some(1), "{}", text(&out));
+    assert!(text(&out).contains("is not a directory"), "{}", text(&out));
+}
