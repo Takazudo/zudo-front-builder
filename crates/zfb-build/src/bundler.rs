@@ -2754,11 +2754,9 @@ const REAP_AGE_FLOOR: std::time::Duration = std::time::Duration::from_secs(5 * 6
 ///   is documented to release the lock when the owning process exits or
 ///   is killed on every platform Rust supports (`LockFileEx` on Windows,
 ///   `flock`/`fcntl` on Unix), so this whole lock-based liveness scheme
-///   should hold there in principle. But `crates/CLAUDE.md`'s T1/T3
-///   matrix runs health/exam/drift-net only on ubuntu/macOS — no CI job
-///   ever executes the Rust test suite on Windows (root `CLAUDE.md`'s T3
-///   cutover manifest, "Windows exam leg" row) — so this reap/teardown
-///   path has never been exercised against a real Windows lock release.
+///   should hold there in principle. `windows-lib-tests.yml` runs the
+///   `zfb-build` lib tests on `windows-latest`, but this reap/teardown
+///   path has not been checked against a real Windows lock release.
 ///   Known Windows-specific hazards this can't rule out without that
 ///   lane: `remove_dir_all` on Windows can fail with a sharing-violation
 ///   error if any handle (even a since-closed one racing OS cleanup)

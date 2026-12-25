@@ -256,50 +256,38 @@ fn collect_network_urls(scheme: &str, port: u16) -> Vec<String> {
 /// first such token as a final `at` line. This mirrors the Epic 6 quality
 /// bar of "tell users where to look" without imposing a specific error type.
 pub fn format_error(err: &anyhow::Error) -> String {
-    // First chance: when the chain has a [`FramedError`] anywhere, emit
-    // the framed snippet block instead of the legacy chain-only shape.
-    // This is what surfaces fully-qualified diagnostics for the four
-    // error classes covered by `crate::diagnostics`.
-    if let Some(framed) = err
-        .chain()
-        .filter_map(|c| c.downcast_ref::<crate::diagnostics::FramedError>())
-        .next()
-    {
-        // Render the framed snippet, but also include any anyhow
-        // `.context(...)` messages from the rest of the chain so the
-        // caller's "while doing X" breadcrumbs aren't dropped. Dedupe
-        // by exact string equality so we don't repeat the framed
-        // header / its contained line.
-        let framed_text = crate::diagnostics::render_framed(&framed.0);
-        let mut seen = std::collections::HashSet::new();
-        for line in framed_text.lines() {
-            seen.insert(line.to_string());
+    format_error_with(err, verbose())
+}
+
+fn format_error_with(err: &anyhow::Error, verbose: bool) -> String {
+    // A diagnostic that points at the authored source replaces the chain:
+    // the internal stage names in it ("renderer step failed", …) are only
+    // shown with `--verbose`.
+    if let Some(diag) = crate::diagnostics::diagnostic_for(err) {
+        let mut out = crate::diagnostics::render_framed(&diag);
+        if verbose {
+            let header = format!("{}:{}:{}: {}", diag.file, diag.line, diag.col, diag.message);
+            push_verbose_chain(&mut out, err, &[&header, &diag.message]);
         }
-        let mut out = framed_text;
-        let mut extra: Vec<String> = Vec::new();
-        for cause in err.chain() {
-            // Skip the FramedError itself — its content is already
-            // rendered above.
-            if cause
-                .downcast_ref::<crate::diagnostics::FramedError>()
-                .is_some()
-            {
-                continue;
-            }
-            let msg = format!("{cause}");
-            if seen.insert(msg.clone()) {
-                extra.push(msg);
+        return out;
+    }
+    // A plugin failure without a location (#5196): its headline and notes
+    // replace the chain the same way, without a frame.
+    if let Some((headline, notes)) = crate::diagnostics::plain_plugin_report(err) {
+        let label = "error".if_supports_color(Stream::Stderr, |t| t.red().bold().to_string());
+        let eq = "=".if_supports_color(Stream::Stderr, |t| t.cyan().to_string());
+        let mut out = format!("{label}: {headline}\n");
+        for note in &notes {
+            for (i, line) in note.lines().enumerate() {
+                if i == 0 {
+                    out.push_str(&format!("  {eq} {line}\n"));
+                } else {
+                    out.push_str(&format!("    {line}\n"));
+                }
             }
         }
-        if !extra.is_empty() {
-            if !out.ends_with('\n') {
-                out.push('\n');
-            }
-            for msg in extra {
-                out.push_str("  caused by: ");
-                out.push_str(&msg);
-                out.push('\n');
-            }
+        if verbose {
+            push_verbose_chain(&mut out, err, &[&headline]);
         }
         return out;
     }
@@ -310,14 +298,117 @@ pub fn format_error(err: &anyhow::Error) -> String {
         // anyhow guarantees at least one error in the chain, but be defensive.
         None => return String::from("error: <empty error chain>\n"),
     };
-    let mut out = format!("error: {}\n", head);
+    let mut hidden_frames = false;
+    let mut push_text = |out: &mut String, prefix: &str, text: &str| {
+        for (i, line) in text.lines().enumerate() {
+            if !verbose && is_internal_stack_frame(line) {
+                hidden_frames = true;
+                continue;
+            }
+            if i == 0 {
+                out.push_str(prefix);
+            }
+            out.push_str(line);
+            out.push('\n');
+        }
+    };
+    let mut out = String::new();
+    push_text(&mut out, "error: ", &head.to_string());
     for cause in chain {
-        out.push_str(&format!("  caused by: {}\n", cause));
+        push_text(&mut out, "  caused by: ", &cause.to_string());
     }
     if let Some(hint) = location_hint(err) {
         out.push_str(&format!("  at {}\n", hint));
     }
+    if hidden_frames {
+        out.push_str("  (run with `zfb --verbose` to see the internal stack)\n");
+    }
     out
+}
+
+/// `--verbose`: append every cause of `err` that the diagnostic above did
+/// not already print.
+fn push_verbose_chain(out: &mut String, err: &anyhow::Error, shown: &[&str]) {
+    for cause in err.chain() {
+        let msg = cause.to_string();
+        if shown.contains(&msg.as_str()) {
+            continue;
+        }
+        for (i, line) in msg.lines().enumerate() {
+            out.push_str(if i == 0 { "  caused by: " } else { "    " });
+            out.push_str(line);
+            out.push('\n');
+        }
+    }
+}
+
+/// A JS stack frame inside zfb's own generated bundles or hosts
+/// (`file:///zfb/bundle.mjs`, the plugin host, Node internals). Hidden
+/// unless `--verbose` is set: they never point at the user's code.
+fn is_internal_stack_frame(line: &str) -> bool {
+    let trimmed = line.trim_start();
+    if !trimmed.starts_with("at ") {
+        return false;
+    }
+    trimmed.contains("file:///zfb/")
+        || trimmed.contains("file:///zfb-config-eval/")
+        || trimmed.contains("plugin-host.mjs")
+        || trimmed.contains("(node:")
+        || trimmed.starts_with("at node:")
+}
+
+/// [`format_error`] as plain text for the dev server's error page: no ANSI
+/// colour, and the project root removed so the browser never sees a local
+/// absolute path.
+pub(crate) fn format_error_for_page(err: &anyhow::Error, project_root: &std::path::Path) -> String {
+    let mut text = strip_ansi(&format_error(err));
+    let mut roots = vec![project_root.to_path_buf()];
+    if let Ok(canonical) = project_root.canonicalize() {
+        roots.push(canonical);
+    }
+    for root in roots {
+        let root = root.to_string_lossy().into_owned();
+        if root.is_empty() || root == "/" {
+            continue;
+        }
+        for sep in ["/", "\\"] {
+            text = text.replace(&format!("{root}{sep}"), "");
+        }
+        text = text.replace(&root, ".");
+    }
+    text
+}
+
+/// Strip ANSI escape sequences (CSI ... m).
+pub(crate) fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\u{1b}' && chars.peek() == Some(&'[') {
+            chars.next(); // consume '['
+            for inner in chars.by_ref() {
+                if inner == 'm' {
+                    break;
+                }
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+static VERBOSE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Enable internal detail (stage names, generated stack frames) in error
+/// output. Set once from the global `--verbose` flag.
+pub fn set_verbose(on: bool) {
+    VERBOSE.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Whether `--verbose` was passed.
+pub fn verbose() -> bool {
+    VERBOSE.load(std::sync::atomic::Ordering::Relaxed)
 }
 
 /// Walk the error chain searching for the first `path:line` looking token.
@@ -412,24 +503,19 @@ mod tests {
     use anyhow::{anyhow, Context};
     use std::time::Duration;
 
-    /// Strip ANSI escape sequences (CSI ... m) from a string for assertions
-    /// that should be colour-agnostic.
-    fn strip_ansi(s: &str) -> String {
-        let mut out = String::with_capacity(s.len());
-        let mut chars = s.chars().peekable();
-        while let Some(c) = chars.next() {
-            if c == '\u{1b}' && chars.peek() == Some(&'[') {
-                chars.next(); // consume '['
-                for inner in chars.by_ref() {
-                    if inner == 'm' {
-                        break;
-                    }
-                }
-            } else {
-                out.push(c);
-            }
-        }
-        out
+    #[test]
+    fn format_error_for_page_removes_the_project_root_and_colour() {
+        let root = tempfile::tempdir().unwrap();
+        let abs = root.path().join("pages/a.tsx");
+        let err = anyhow!(
+            "\u{1b}[31mboom\u{1b}[0m at {}:3:9 (root {})",
+            abs.display(),
+            root.path().display()
+        );
+        let text = format_error_for_page(&err, root.path());
+        assert!(text.contains("boom at pages/a.tsx:3:9 (root .)"), "{text}");
+        assert!(!text.contains(&*root.path().to_string_lossy()), "{text}");
+        assert!(!text.contains('\u{1b}'), "{text}");
     }
 
     #[test]
@@ -515,20 +601,23 @@ mod tests {
         let err: anyhow::Error =
             anyhow::Error::new(crate::diagnostics::FramedError(diag)).context("rendering page");
 
-        let rendered = format_error(&err);
+        let rendered = format_error_with(&err, false);
         // Framed renderer used → starts with the framed header.
         assert!(rendered.starts_with("error: kaboom\n"), "got:\n{rendered}");
         assert!(
             rendered.contains(" --> posts/intro.md:2:8\n"),
             "got:\n{rendered}"
         );
-        // anyhow `.context(...)` messages are also surfaced — they
-        // were silently dropped before. The framed body does not
-        // already contain "rendering page", so it must show up under
-        // the standard `caused by:` shape.
+        // The frame already says where to look, so internal stage names
+        // from `.context(...)` are shown only with `--verbose`.
         assert!(
-            rendered.contains("caused by: rendering page"),
-            "expected context line preserved, got:\n{rendered}",
+            !rendered.contains("rendering page"),
+            "stage name hidden without --verbose, got:\n{rendered}",
+        );
+        let verbose = format_error_with(&err, true);
+        assert!(
+            verbose.contains("caused by: rendering page"),
+            "expected context line with --verbose, got:\n{verbose}",
         );
     }
 

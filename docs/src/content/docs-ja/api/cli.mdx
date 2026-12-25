@@ -22,6 +22,28 @@ zfb check  — 型チェックとコンテンツコレクションのスキー�
 
 日々の手順は [zfb で作る](../build-with-zfb/index.mdx) を参照してください。テスト、lint、format、deploy、upgrade のサブコマンドはありません。プロジェクトや配信先のツールを使います。
 
+### エラーの表示
+
+プロジェクト内の誤りでコマンドが失敗すると、zfb はエラーを 1 回だけ、書いたファイルを指して表示します。
+
+```
+✗ error: getStaticProps() threw: Error: gsp boom
+ --> pages/g.tsx:3:9
+  |
+2 |   const x = 1;
+3 |   throw new Error("gsp boom");
+  |         ^
+4 | }
+  |
+  = while rendering /g
+```
+
+1 行目がメッセージです。`-->` の行は、プロジェクトからの相対パスと行・列を示し、続いてソースの数行を表示します。枠の下の `=` の行には、原因（`caused by: …`）、レンダリング中のページ、直し方（`help:`）が入ります。対象は、TSX、MDX、Markdown の式の構文エラー、frontmatter、config ファイル、`getStaticProps()`、レンダリング時のエラー、ページや Island のモジュールスコープのコード、CSS、Wind のクラス名です。
+
+zfb 内部の処理段階の名前と、zfb が生成したバンドル内のスタックフレームは表示しません。見たいときはグローバルフラグ `--verbose` を付けます（`zfb --verbose build`）。書いた場所が分からないエラーでは原因の連鎖を表示し、内部のスタックフレームを省いたときは `--verbose` を付けるよう案内する 1 行を加えます。色を付けるのは端末に出すときだけで、`NO_COLOR` があれば付けません。終了コードは変わりません。
+
+zfb 10.1.0 以前は、内部のエラーの連鎖を生成コード上の位置（`file:///zfb/bundle.mjs:…`）とともに表示し、同じエラーを 2〜3 回表示することがありました。
+
 ## `zfb new`
 
 組み込みテンプレートから新しいプロジェクトをスキャフォールドします。
@@ -84,6 +106,10 @@ dev サーバーはデフォルトで **遅延レンダリング** を行いま�
 
 遅延以前の挙動に戻し、各ファイル変更時に影響を受けるすべてのルートを即座に再レンダリングするには、`ZFB_DEV_EAGER=1` を設定します。
 
+### レンダリングのエラー
+
+ページのレンダリングに失敗すると、dev サーバーはそのリクエストに HTTP 500 で答え、端末と同じエラー文をプロジェクトからの相対パスで載せたエラーページを返します。エラーを直して保存するとページが再読み込みされ、200 に戻ります。どのページにも当たらない URL は 404 のままです。zfb 10.1.0 以前は、レンダリングに失敗したページに 404（"page not in cache"）で答えるか、前に成功したページを返し続け、エラーは端末にだけ表示していました。`zfb preview` とプロダクションの出力は変わりません。
+
 ### 環境変数
 
 | 変数 | 値 | 説明 |
@@ -125,7 +151,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
           [--strict-content-bridge | --no-strict-content-bridge]
           [--strict-plain-css-imports | --no-strict-plain-css-imports]
           [--emit-render-artifacts | --no-emit-render-artifacts]
-          [--scratch-dir <path>] [--warnings-json <file>]
+          [--scratch-dir <path>] [--warnings-json <file>] [--timing]
           [--define <KEY=EXPR>]...
 ```
 
@@ -146,6 +172,7 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 | `--no-emit-render-artifacts` | boolean flag | config/default | このビルドではレンダーアーティファクトを出力しません。config や preset の `emitRenderArtifacts: true` より優先されます。 |
 | `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | このビルド専用の、zfb の生成物を置くディレクトリを指定します。出力ディレクトリは引き続き共有されます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
 | `--warnings-json` | path | なし | ビルド診断を schemaVersion 1 の JSON ファイルに書き込みます。失敗したビルドのレポートは部分的な場合があります。 |
+| `--timing` | boolean flag | オフ | ビルドが成功したあと、各フェーズにかかった時間と、各プラグインが各フックで使った時間を stderr に表示します。[ビルドの所要時間](#zfb-build-ビルドの所要時間)を参照してください。 |
 | `--define` | `KEY=EXPR`（複数指定可） | なし | このビルドに限ったバンドラーの define を追加し、`bundle.define` をキー単位で上書きします。[呼び出し単位の define](#呼び出し単位の-define) を参照してください。 |
 
 HTML ミニファイは、`minifyHtml: true` を設定するか `--minify-html` を渡さない限りデフォルトでオフです。zfb の Rust 側の後処理パイプライン内で実行され、Node.js のミニファイ subprocess は起動しません。初回バージョンは保守的で、レンダリングされた HTML ページだけを対象候補にし、ソースが `.html` の passthrough ページはそのまま残し、HTML 以外の出力はスキップします。
@@ -177,14 +204,43 @@ zfb build --strict-plain-css-imports
 zfb build --no-strict-plain-css-imports
 zfb build --emit-render-artifacts
 zfb build --no-emit-render-artifacts
+zfb build --timing
 zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.com"'
 ```
+
+### ビルドの所要時間
+
+`zfb build --timing` は、成功の行のあとに表を stderr に出します。各行はビルドのフェーズで、経過時間とビルド全体に占める割合を示します。`production-assets` の中の `css` のように、別のフェーズの中にあるフェーズは字下げされます。`other` は、どの最上位のフェーズにも含まれない時間です。2 つ目の表は、プラグインとフックごとに、フックが動いた回数と、その中で使った経過時間（await で待った時間を含む）を示します。`init` はプラグインのモジュールの読み込みで、仮想モジュールのローダーは、プラグインのエラーと同じく `virtual module "<specifier>"` と表示されます。
+
+```text
+✓ 1135 pages built in 346.44s
+build timing:
+  phase                                     time   share
+  config-load                             0.012s    0.0%
+  plugin-host-spawn                       0.061s    0.0%
+  plugin-setup                            0.420s    0.1%
+  plugin-pre-build                        3.215s    0.9%
+  ...
+  plugin-post-build                      12.804s    3.7%
+  other                                   0.390s    0.1%
+  total                                 346.440s  100.0%
+
+plugin hooks:
+  plugin        hook       calls       time
+  search-index  postBuild      1    12.790s
+```
+
+フラグがなければ何も表示されず、出力ディレクトリも変わりません。失敗したビルドは表を出しません。フェーズの名前は版によって変わることがあります。表はビルドの時間がどこにかかっているかを調べるためのもので、決まった形式として扱わないでください。以前からある環境変数 `ZFB_BUILD_TIMING=1` は、引き続き各フェーズの開始と終了ごとに `[zfb-build-timing]` の行を 1 つ出します。zfb 10.1.0 には `--timing` フラグも、プラグインごとの時間もありません。
+
+変更の前後でビルドを比べるには、zfb のリポジトリにある `scripts/bench-build.mjs` を使います。ビルドを何度か動かして中央値を示し、`-- --timing` を付けると各フェーズと各プラグインフックの中央値も示します。
 
 ### ビルド警告 JSON
 
 `zfb build --warnings-json warnings.json` は診断をファイルに保存します。`schemaVersion: 1`、`command: "build"`、`status`、`diagnostics` を持ちます。`status` は `success`、`failed`、`incomplete` のいずれかで、後者 2 つの診断は部分的な場合があります。レコードは決定的な順序で並びます。同じ警告が複数回発生した場合は各発生が残ります。警告は従来の終了コードを変更しません。
 
-診断のない成功したビルドは `diagnostics: []` を書き込みます。早期に失敗したビルドは、それまでに得られた診断（空の場合もあります）を `failed` レポートに書き込みます。出力先の親ディレクトリは事前に存在している必要があります。書き込み失敗は報告され、ビルドコマンドも失敗します。
+診断のない成功したビルドは `diagnostics: []` を書き込みます。ビルドを始める前に、zfb は診断のない `incomplete` レポートを書き込み、前のレポートを置き換えます。そのため、書き込めないパスを指定するとコマンドはすぐに失敗します。出力先の親ディレクトリは事前に存在している必要があります。書き込み失敗は報告され、ビルドコマンドも失敗します。
+
+`failed` レポートには、失敗までに得られた診断と、その後ろにビルドを止めたエラーを表す ZB033 のレコード（`severity: "error"`）が 1 つ入ります。エラーが書いたファイルを指すときは `file`、`line`、`byteColumn` も入ります。エラーの重大度のレコード（たとえば Wind の ZW006）がすでにその失敗を表しているときは、ZB033 は加えません。プラグインの失敗のレコードには `sourceId: "plugin:<name>"` が入り、`PluginUserError` では、プラグインが渡した `file`、`line`、`byteColumn` がそのまま入ります。zfb 10.1.0 以前は `failed` レポートにエラーを含めず、ビルドが終わるまでレポートを書きませんでした。
 
 各レコードには `code`、`severity`、`message` があり、`sourceId`、`file`、`line`、`byteColumn` は分かる場合のみ付きます。`byteColumn` は 1 始まりの UTF-8 バイト列です。`sourceId` は不透明な識別子で、必ずしもパスではありません。文言ではなくコードを機械処理に使い、未知のコードも許容してください。
 
@@ -221,6 +277,9 @@ zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.
 | ZB029 | Dev client script cleanup |
 | ZB030 | Dev client script name collision |
 | ZB031 | Markdown frontmatter fallback |
+| ZB032 | File under `pages/` skipped |
+| ZB033 | Build failure |
+| ZB034 | Misspelled plugin hook name |
 
 ZW001–ZW014 は既存の Wind 診断コードです。Wind の `sourceId` は不透明です。監査専用の ZW015 と ZW016 はビルド警告 JSON に入りません。ZW017（1 つのクラスに有効な解釈が複数あり、Wind がそのすべてを出力した）と ZW018（複数のトークンが当てはまり、Wind がその 1 つを使った）は入ります。これらのレコードには、クラスを示す `candidate` と、適用された解釈と無視された解釈、名前の変更案を示す `collision` も付きます。[Wind の診断](../zudo-wind/diagnostics-and-tools.mdx)を参照してください。
 
@@ -419,7 +478,7 @@ zfb check [--skip-tsc] [--scratch-dir <path>] [--define <KEY=EXPR>]...
 2. **ネイティブのコレクションスキーマ検証** — 各コレクションエントリのフロントマターを、`zfb.config.json`/`zfb.config.ts` の各コレクションの `schema` フィールドで宣言された JSON Schema に対して検証します。ビルドはフロントマターをパースしますが、指定スキーマを自動適用しないため、これがスキーマ検証の関門です。
 3. **ネイティブのルート検査** — `tsc` とは独立してルートを走査し、SSR ページの契約を調べます。Request と props の取り違えについて強い検出は失敗、推測的な検出は警告になります。
 
-TypeScript の検査ではプロジェクトの `tsconfig.json` を使うため、通常の `zfb check` にはこのファイルが必要です。`--skip-tsc` を指定すると、このファイルがなくてもほかのチェックを実行できます。
+TypeScript の検査ではプロジェクトの `tsconfig.json` を使います。このファイルがなければ、`zfb check` は `skipping tsc: no tsconfig.json in the project root` と表示してほかのチェックを実行し、成功時の行にも tsc を飛ばしたことを書きます。zfb 10.1.0 以前は `tsc` をそのまま実行し、その使い方の表示が出たうえで「type errors」として失敗していました。`--skip-tsc` を指定すると、この段階を明示的に飛ばします。
 
 必須の検査がいずれか失敗すると、非ゼロのコードで終了します。
 

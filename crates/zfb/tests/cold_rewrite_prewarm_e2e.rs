@@ -249,7 +249,7 @@ async fn wait_for_ready_port(session: &mut DevSession) -> Option<u16> {
                 read_log(&session.stdout_path),
                 read_log(&session.stderr_path),
             );
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("cold_rewrite_prewarm_e2e", &combined) {
                 eprintln!(
                     "[cold_rewrite_prewarm_e2e] known unavailable dependency; skipping.\n{}",
                     session.logs(),
@@ -384,7 +384,7 @@ fn alias_resolved(observation: &AliasObservation) -> bool {
 /// dispatch path, by design. `/target` is never requested directly at any
 /// point in this test; every intervening watcher tick is unrelated (an
 /// edit to the unrelated home page) and independently SSE-confirmed.
-#[ignore = "heavy: run with --ignored — real `zfb dev` E2E for issue #1825's Cold rewrite pre-warm (epic #1999 Wave 4)"]
+#[ignore = "heavy: run with --ignored — real `zfb dev` e2e for #1825's cold rewrite pre-warm"]
 #[tokio::test(flavor = "multi_thread")]
 async fn cold_redirects_rewrite_target_is_prewarmed_and_resolves() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();

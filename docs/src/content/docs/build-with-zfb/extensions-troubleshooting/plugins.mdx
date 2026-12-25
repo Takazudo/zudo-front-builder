@@ -35,6 +35,40 @@ A raw write to the plugin-host subprocess's own stderr that bypasses `console` e
 
 `ctx.logger.info/warn/error` accept an optional second metadata argument: `{ code, sourceId, file, line, byteColumn }`. For example, `ctx.logger.warn("missing asset", { code: "my-plugin/missing-asset", file: "src/page.mdx", line: 4, byteColumn: 2 })`. The `ZfbPluginDiagnosticMetadata` type is exported from both `@takazudo/zfb/plugins` and the package root. Missing codes default to ZB010; missing source IDs default to `plugin:<name>`. Positions are positive integers, and `byteColumn` is a one-based UTF-8 byte column. Namespace plugin codes; ZB and ZW are reserved for zfb. Raw host output uses ZB006.
 
+## Reporting errors from a plugin
+
+Throw a `PluginUserError` when the person using the plugin made a mistake, such as an invalid entry in a data file. zfb prints the message at the location you give, without a stack trace, and stops the build:
+
+```ts
+import { PluginUserError } from "@takazudo/zfb/plugins";
+
+throw new PluginUserError("name is missing", { file: "planner.json", line: 3, byteColumn: 5 });
+```
+
+```text
+error: name is missing
+ --> planner.json:3:5
+  |
+3 |   "name": "",
+  |     ^
+  |
+  = reported by plugin `planner` in hook `setup`
+```
+
+- The options use the same names as `ctx.logger`: `file` (relative to the project root, or absolute), `line`, and `byteColumn` (a one-based UTF-8 byte column). All are optional. Add `cause` to show the underlying error as a `caused by:` line.
+- zfb recognises the error by the registered symbol `Symbol.for("zfb.pluginUserError")`, not by its class, so a bundled copy of the class works. A plugin that also supports older zfb versions can set the symbol on a plain `Error`: `err[Symbol.for("zfb.pluginUserError")] = true`, with `file`, `line` and `byteColumn` as properties.
+
+Anything else a hook throws is treated as a bug in the plugin. zfb prints the plugin, the hook and the message once, framed at the plugin's first stack frame, with only the plugin's own and its dependencies' frames below (no `plugin-host.mjs` or Node frames). Each failure adds one ZB033 record with `sourceId: "plugin:<name>"` to a `--warnings-json` report.
+
+The plugin host also handles these cases:
+
+- A plugin's `process.stdout.write(...)`, or a child process started with `stdio: "inherit"`, becomes a `ZB006 plugin-host:stdout` warning, and the build goes on.
+- A plugin that cannot be loaded is reported as such. A syntax error in a `.js` or `.mjs` plugin is framed at its line.
+- `process.exit()` in plugin code, an uncaught exception from a timer, or an unhandled rejection stops the build with an error that names the plugin and the hook that were running.
+- A function whose name is close to a hook name, such as `prebuild`, is never called. zfb warns about it with ZB034.
+
+zfb 10.1.0 and earlier printed the full stack of every thrown error, including `plugin-host.mjs` and Node frames, and had no way to mark an expected error (the workaround was `err.stack = ""`). A stray stdout write made the next hook wait for the hook timeout. A load failure read "failed to spawn the plugin host", a crash after `process.exit()` or a late throw named plugin `(host)` and hook `(none)`, and a misspelled hook was ignored without a word.
+
 ## Scratch space for intermediates
 
 Every hook context — `setup`, `preBuild`/`postBuild`, `devMiddleware`, and `previewMiddleware` — carries `ctx.scratchDir`, a directory for the plugin's opaque intermediate files: caches, generated indexes, downloaded data, and similar files that only the plugin itself reads back.

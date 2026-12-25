@@ -1,6 +1,6 @@
 //! Dev-only structured provenance trace (`ZFB_DEV_PROVENANCE_TRACE=1`).
 //!
-//! # Line format (external contract — parsed by `scripts/dev-browser-observe`)
+//! # Line format
 //!
 //! Every event is ONE stderr line:
 //!

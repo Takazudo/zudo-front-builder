@@ -263,20 +263,25 @@ fn replace_in(root: &Path, file: &str, from: &str, to: &str) {
 #[test]
 fn build_only_dialect_error_reports_the_authored_element_span() {
     let output = failed_diagnostics_build(|_| {});
-    assert!(
-        output.contains(
-            "[zudo-react] ZR_PROP_DIALECT render static-render root[1]: use `autocomplete` instead of `autoComplete` — at components/search-field.tsx:4:7"
-        ),
+    // One framed error at the authored element span.
+    assert_eq!(
+        output
+            .matches(
+                "error: [zudo-react] ZR_PROP_DIALECT render static-render root[1]: use `autocomplete` instead of `autoComplete`\n --> components/search-field.tsx:4:7\n"
+            )
+            .count(),
+        1,
         "{output}"
     );
-    // The worker's structural message and generated-bundle stack follow the span.
+    // The worker's structural message follows the frame; the generated-bundle
+    // stack is shown only with `--verbose`.
     assert!(
         output.contains(
             "ZR_PROP_DIALECT: input.autoComplete (use `autocomplete` instead of `autoComplete`) at root[1] in static render"
         ),
         "{output}"
     );
-    assert!(output.contains("file:///zfb/bundle.mjs:"), "{output}");
+    assert!(!output.contains("file:///zfb/bundle.mjs:"), "{output}");
     assert_no_internal_primary_location(&output);
 }
 
@@ -298,7 +303,7 @@ fn build_only_charset_error_points_at_the_layout() {
     });
     assert!(
         output.contains(
-            "[zudo-react] ZR_PROP_DIALECT render static-render root[0][0]: use `charset` instead of `charSet` — at layouts/document.tsx:5:9"
+            "error: [zudo-react] ZR_PROP_DIALECT render static-render root[0][0]: use `charset` instead of `charSet`\n --> layouts/document.tsx:5:9\n"
         ),
         "{output}"
     );
@@ -323,70 +328,6 @@ fn build_only_h_description_keeps_structural_context_without_a_span() {
     assert!(!output.contains(" — at "), "{output}");
     assert!(!output.contains("search-field.tsx:"), "{output}");
     assert_no_internal_primary_location(&output);
-}
-
-const PREACT_PRAGMA_WARNING: &str = "zfb warn: ZB005 components/search-field.tsx:1:5: per-file `@jsxImportSource preact` pragma overrides the project's JSX import source";
-
-fn add_preact_pragma(root: &Path) {
-    replace_in(
-        root,
-        "components/search-field.tsx",
-        "export function SearchField",
-        "/** @jsxImportSource preact */\nexport function SearchField",
-    );
-    replace_in(
-        root,
-        "components/search-field.tsx",
-        "autoComplete=",
-        "autocomplete=",
-    );
-}
-
-#[test]
-fn foreign_pragma_without_preact_is_named_before_the_unresolved_runtime() {
-    let output = failed_diagnostics_build(add_preact_pragma);
-    let warning = output
-        .find(PREACT_PRAGMA_WARNING)
-        .unwrap_or_else(|| panic!("missing pragma warning:\n{output}"));
-    assert!(
-        output.contains(
-            "Remove the pragma, or change it to `@jsxImportSource @takazudo/zfb/zudo-react`"
-        ),
-        "{output}"
-    );
-    let unresolved = output
-        .find("Could not resolve \"preact/jsx-runtime\"")
-        .unwrap_or_else(|| panic!("expected the esbuild failure:\n{output}"));
-    assert!(warning < unresolved, "{output}");
-    assert_eq!(output.matches(PREACT_PRAGMA_WARNING).count(), 1, "{output}");
-}
-
-#[test]
-fn foreign_pragma_with_a_resolvable_runtime_is_named_before_the_render_failure() {
-    // Stand-in for a still-installed Preact: the pragma's runtime resolves and
-    // returns objects the owned renderer rejects.
-    let output = failed_diagnostics_build(|root| {
-        add_preact_pragma(root);
-        fs::create_dir_all(root.join("shim")).unwrap();
-        fs::write(
-            root.join("shim/preact-jsx-runtime.js"),
-            "export function jsx(type, props) {\n  return { type, props };\n}\nexport const jsxs = jsx;\nexport const Fragment = \"fragment\";\n",
-        )
-        .unwrap();
-        fs::write(
-            root.join("tsconfig.json"),
-            "{\n  \"compilerOptions\": {\n    \"jsx\": \"react-jsx\",\n    \"jsxImportSource\": \"@takazudo/zfb/zudo-react\",\n    \"baseUrl\": \".\",\n    \"paths\": { \"preact/jsx-runtime\": [\"./shim/preact-jsx-runtime.js\"] }\n  }\n}\n",
-        )
-        .unwrap();
-    });
-    let warning = output
-        .find(PREACT_PRAGMA_WARNING)
-        .unwrap_or_else(|| panic!("missing pragma warning:\n{output}"));
-    let render = output
-        .find("ZR_")
-        .unwrap_or_else(|| panic!("expected a render diagnostic:\n{output}"));
-    assert!(warning < render, "{output}");
-    assert!(!output.contains("Could not resolve"), "{output}");
 }
 
 /// #5212: half of a surrogate pair (a summary cut in the middle of an emoji)

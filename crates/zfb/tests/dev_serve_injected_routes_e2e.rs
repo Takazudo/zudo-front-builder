@@ -100,11 +100,7 @@ fn fixture_dir() -> PathBuf {
 
 /// `true` when `node` is on PATH (the plugin host needs it).
 fn node_available() -> bool {
-    Command::new("node")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    zfb_test_utils::require_node("dev_serve_injected_routes_e2e")
 }
 
 /// Recursive directory copy.
@@ -415,7 +411,7 @@ async fn dev_e2e_static_injected_route_renders() {
                     read_log(&session.stdout_path),
                     read_log(&session.stderr_path)
                 );
-                if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                     eprintln!(
                         "[injected_e2e] `zfb dev` exited with a known-skip indicator; \
                          skipping.\n{}",
@@ -702,7 +698,7 @@ async fn dev_e2e_package_route_island_with_no_host_importer_reaches_islands_bund
                     read_log(&session.stdout_path),
                     read_log(&session.stderr_path)
                 );
-                if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                     eprintln!(
                         "[islands_seed_e2e] `zfb dev` exited with a known-skip indicator; \
                          skipping.\n{}",
@@ -952,7 +948,7 @@ async fn dev_e2e_package_route_only_utility_class_reaches_dev_css() {
                     read_log(&session.stdout_path),
                     read_log(&session.stderr_path)
                 );
-                if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                     eprintln!(
                         "[package_css_e2e] `zfb dev` exited with a known-skip indicator; \
                          skipping.\n{}",
@@ -1171,7 +1167,7 @@ async fn dev_e2e_virtual_module_only_import_reaches_islands_bundle() {
                     read_log(&session.stdout_path),
                     read_log(&session.stderr_path)
                 );
-                if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                     eprintln!(
                         "[vmodule_islands_e2e] `zfb dev` exited with a known-skip indicator; \
                          skipping.\n{}",
@@ -1467,7 +1463,7 @@ async fn dev_e2e_dynamic_injected_route_renders() {
                     read_log(&session.stdout_path),
                     read_log(&session.stderr_path)
                 );
-                if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                     eprintln!(
                         "[dynamic_injected_e2e] `zfb dev` exited with a known-skip indicator; \
                          skipping.\n{}",
@@ -1906,7 +1902,7 @@ async fn dev_e2e_injected_route_hmr_content_edit_refreshes() {
                     read_log(&session.stdout_path),
                     read_log(&session.stderr_path)
                 );
-                if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                     eprintln!(
                         "[hmr_injected_e2e] `zfb dev` exited with a known-skip indicator; \
                          skipping.\n{}",
@@ -2227,7 +2223,7 @@ async fn dev_e2e_trailing_slash_parity() {
                     read_log(&session.stdout_path),
                     read_log(&session.stderr_path)
                 );
-                if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                     eprintln!(
                         "[trailing_slash_e2e] `zfb dev` exited with a known-skip indicator; \
                          skipping.\n{}",
@@ -2475,7 +2471,7 @@ async fn run_root_injecting_dev_case(with_user_index: bool) {
                     read_log(&session.stdout_path),
                     read_log(&session.stderr_path)
                 );
-                if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                     eprintln!(
                         "[injected_root_e2e] `zfb dev` exited with a known-skip indicator; \
                          skipping.\n{}",
@@ -2813,7 +2809,7 @@ fn run_zero_pages_build(root: &Path) -> bool {
     let stdout = String::from_utf8_lossy(&output.stdout);
     let stderr = String::from_utf8_lossy(&output.stderr);
     let combined = format!("{stdout}\n{stderr}");
-    if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+    if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
         eprintln!(
             "[zero_pages_e2e] `zfb build` exited with a known-skip indicator; skipping.\n{combined}"
         );
@@ -2876,7 +2872,7 @@ async fn dev_and_build_e2e_confirm_zero_pages_compiled_node_modules_routes() {
                         read_log(&session.stdout_path),
                         read_log(&session.stderr_path)
                     );
-                    if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+                    if zfb_test_utils::skip_if_v8_off("dev_serve_injected_routes_e2e", &combined) {
                         eprintln!(
                             "[zero_pages_e2e] `zfb dev` exited with a known-skip indicator; \
                              skipping.\n{}",

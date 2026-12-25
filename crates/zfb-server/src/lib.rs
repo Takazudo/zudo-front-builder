@@ -409,7 +409,7 @@ pub use plugin_middleware::{
     PluginResponseEncoding, PLUGIN_BODY_LIMIT_BYTES,
 };
 pub use redirects::{RedirectOutcome, Redirects, RedirectsHandle};
-pub use render_hook::{RenderOnRequestHandle, RenderOnRequestHook};
+pub use render_hook::{RenderFailure, RenderOnRequestHandle, RenderOnRequestHook};
 pub use rewrite_prewarm::{
     prewarm_rewrite_targets, PrewarmPlan, PrewarmSkip, PrewarmSkipReason, PrewarmTarget,
 };

@@ -92,7 +92,7 @@ assert_graph() {
   echo "== cargo tree: zfb-md-wasm ${config} (${args[*]:-default features}) =="
   # `--prefix none` makes package-name matching independent of box-drawing
   # characters and keeps the captured graph useful in CI diagnostics.
-  tree="$(cargo tree --target "$TARGET" -p "$PACKAGE" -e normal --prefix none "${args[@]}")"
+  tree="$(cargo tree --target "$TARGET" -p "$PACKAGE" -e normal --prefix none ${args[@]+"${args[@]}"})"
 
   assert_present "$config" "$tree" "$PACKAGE"
   assert_absent "$config" "$tree" 'onig(_sys)?'

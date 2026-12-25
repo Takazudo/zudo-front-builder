@@ -18,9 +18,9 @@ function misePin(tool) {
   return match[1];
 }
 
-// Deliberate non-workspace Node pins: the 24.0.0 native-addon floor and the
-// 24.14.0 island-size byte oracle. Every other literal must equal mise.toml.
-const NODE_ORACLE_PINS = new Set(["24.0.0", "24.14.0"]);
+// Deliberate non-workspace Node pin: the 24.0.0 native-addon floor. Every other
+// literal must equal mise.toml.
+const NODE_ORACLE_PINS = new Set(["24.0.0"]);
 
 function workflowSteps() {
   const dir = join(rootDir, ".github", "workflows");

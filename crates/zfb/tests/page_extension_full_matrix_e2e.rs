@@ -29,7 +29,7 @@
 //!   (`[slug].ts`, resolving a `paths()` export exactly like `[slug].tsx`
 //!   would) reach both the production route table (`zfb build` → emitted
 //!   `dist/`) and the dev server (`zfb dev` → live HTTP).
-//! - No `pages/ file has an unrecognised extension and will be skipped`
+//! - No ZB032 `file has an unrecognised extension and will be skipped`
 //!   warning fires for any of the seven, in either mode — the absence of
 //!   the warning is as load-bearing as the presence of the route.
 //! - EVERY production site that gates on page extensions (`GATE_SITES`:
@@ -267,7 +267,7 @@ export default function Page({{ marker }}) {{
 // ---------------------------------------------------------------------------
 
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("page_extension_full_matrix_e2e", combined)
 }
 
 /// Wall-clock deadline for the `zfb build` subprocess itself, comfortably
@@ -424,7 +424,7 @@ fn run_build_phase(root: &Path) -> bool {
     // through the router's accepted-extension gate on the production
     // build path.
     assert!(
-        !stderr.contains("pages/ file has an unrecognised extension"),
+        !stderr.contains("unrecognised extension"),
         "expected no `unrecognised extension` warnings for the seven-shape fixture; \
          got stderr:\n{stderr}"
     );
@@ -666,7 +666,7 @@ async fn run_dev_phase(root: &Path, client: &reqwest::Client) {
     // seven shapes on the dev path either.
     let stderr = read_log(&session.stderr_path);
     assert!(
-        !stderr.contains("pages/ file has an unrecognised extension"),
+        !stderr.contains("unrecognised extension"),
         "expected no `unrecognised extension` warnings from `zfb dev` for the seven-shape \
          fixture; got stderr:\n{stderr}"
     );

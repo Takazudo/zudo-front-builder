@@ -545,16 +545,6 @@ mod tests {
     // which is staged separately and DOES need an env-gate).
     // -----------------------------------------------------------------------
 
-    fn host_node_available() -> bool {
-        std::process::Command::new("node")
-            .arg("--version")
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .map(|s| s.success())
-            .unwrap_or(false)
-    }
-
     fn file_url_for_test(p: &std::path::Path) -> String {
         format!("file://{}", p.to_string_lossy())
     }
@@ -603,8 +593,7 @@ mod tests {
 
     #[tokio::test]
     async fn refresh_publishes_fresh_content_read_from_disk() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_refresh") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -664,8 +653,7 @@ mod tests {
 
     #[tokio::test]
     async fn refresh_forced_failure_then_successful_retry_recovers() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_refresh") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -726,8 +714,7 @@ mod tests {
     #[tokio::test]
     async fn refresh_all_or_nothing_one_failing_loader_blocks_the_whole_batch_then_recovers_via_pending_retry(
     ) {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_refresh") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -821,8 +808,7 @@ mod tests {
 
     #[tokio::test]
     async fn refresh_overlapping_declarations_publishes_both_loaders() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_refresh") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
@@ -926,8 +912,7 @@ mod tests {
         // #4894: the loader enumerates its root on every run; a failure
         // in one owner publishes nothing for the batch, and the next
         // change retries both owners.
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_refresh") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();

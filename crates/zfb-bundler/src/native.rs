@@ -318,6 +318,7 @@ async fn run(request: Request) -> Result<Generated> {
         copy_outputs: copy_outputs.clone(),
     };
     let outdir = request.outdir.clone().context("output location")?;
+    let files_dir = request.files_dir.clone().context("output location")?;
     let trailing_paths = trailing_paths::TrailingPaths::new(&request.options);
     let mut plugins = Vec::new();
     if request.external_packages {
@@ -385,7 +386,7 @@ async fn run(request: Request) -> Result<Generated> {
     for output in result.assets {
         let output_key = external_imports::output_key(&outdir, output.filename());
         files.push((
-            outdir.join(output.filename()),
+            files_dir.join(output.filename()),
             output.content_as_bytes().to_vec(),
         ));
         match &output {

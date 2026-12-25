@@ -158,11 +158,7 @@ fn fixture_dir() -> PathBuf {
 /// `true` when `node` is on PATH (the plugin host needs it in both dev
 /// and preview mode).
 fn node_available() -> bool {
-    Command::new("node")
-        .arg("--version")
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false)
+    zfb_test_utils::require_node("preview_cross_mode_e2e")
 }
 
 /// Recursive directory copy (same shape as `dev_serve_e2e.rs::copy_dir`).
@@ -414,7 +410,7 @@ fn run_build(root: &Path) -> bool {
     let combined = format!("{stdout}{stderr}");
 
     if !output.status.success() {
-        if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+        if zfb_test_utils::skip_if_v8_off("preview_cross_mode_e2e", &combined) {
             eprintln!(
                 "[preview_cross_mode_e2e] `zfb build` exited with known-skip indicator; \
                  skipping.\nstdout: {stdout}\nstderr: {stderr}"

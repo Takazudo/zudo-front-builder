@@ -10,6 +10,7 @@ import { runs, stepIf, workflowStepBlock } from "./helpers/workflow-step-gate.mj
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const health = readFileSync(join(root, ".github/workflows/health.yml"), "utf8");
 const smoke = readFileSync(join(root, ".github/workflows/node-free-smoke.yml"), "utf8");
+const windFull = readFileSync(join(root, ".github/workflows/wind-full.yml"), "utf8");
 const healthStep = (marker) => workflowStepBlock(health, marker);
 
 function jobBlock(workflow, id) {
@@ -135,39 +136,54 @@ describe("health Wind stage", () => {
     expect(wind).not.toContain("continue-on-error");
   });
 
-  it.each([
-    ["full", "health-wind-full", ["chromium", "firefox", "webkit"]],
-    ["chromium", "health-wind-chromium", ["chromium"]],
-  ])("routes %s mode to the helper with the profile engines", (mode, label, engines) => {
-    const result = executeWithFakeNode(script, { WIND_MODE: mode });
+  it.each([["chromium", "health-wind-chromium", ["chromium"]]])(
+    "routes %s mode to the helper with the profile engines",
+    (mode, label, engines) => {
+      const result = executeWithFakeNode(script, { WIND_MODE: mode });
+      expect(result.status).toBe(0);
+      expect(result.calls).toHaveLength(1);
+      const options = helperArgs(`node ${result.calls[0]}`);
+      expect(options.label).toBe(label);
+      expect(options.engines).toEqual(engines);
+    },
+  );
+
+  // The full lane moved to wind-full.yml (#5259 K11): health never provisions it.
+  it.each(["", "unknown", "FULL", "full"])(
+    "fails closed on route mode %j without provisioning",
+    (mode) => {
+      const result = executeWithFakeNode(script, { WIND_MODE: mode });
+      expect(result.status).not.toBe(0);
+      expect(result.calls).toEqual([]);
+      expect(result.stderr).toContain("unknown Wind route mode");
+    },
+  );
+
+  it("propagates a helper failure as a step failure", () => {
+    expect(executeWithFakeNode(script, { WIND_MODE: "chromium" }, 1).status).not.toBe(0);
+  });
+});
+
+describe("wind-full Wind stage (#5259 K11)", () => {
+  const step = workflowStepBlock(windFull, "name: Install profile browser engines");
+  const script = runScript(step);
+
+  it("always provisions the three profile engines, with no route gate", () => {
+    expect(stepIf(step)).toBeNull();
+    expect(step).not.toContain("continue-on-error");
+    const result = executeWithFakeNode(script, {});
     expect(result.status).toBe(0);
     expect(result.calls).toHaveLength(1);
     const options = helperArgs(`node ${result.calls[0]}`);
-    expect(options.label).toBe(label);
-    expect(options.engines).toEqual(engines);
-  });
-
-  it.each(["", "unknown", "FULL"])("fails closed on route mode %j without provisioning", (mode) => {
-    const result = executeWithFakeNode(script, { WIND_MODE: mode });
-    expect(result.status).not.toBe(0);
-    expect(result.calls).toEqual([]);
-    expect(result.stderr).toContain("unknown Wind route mode");
-  });
-
-  it("propagates a helper failure as a step failure", () => {
-    expect(executeWithFakeNode(script, { WIND_MODE: "full" }, 1).status).not.toBe(0);
-  });
-
-  it("keeps island-size collection on its own prerequisites", () => {
-    expect(stepIf(healthStep("name: Build and pack packages for island-size measurement"))).toBe(
-      "!cancelled() && steps.build_binary.outcome == 'success' && steps.size_toolchain.outcome == 'success'",
-    );
+    expect(options.label).toBe("health-wind-full");
+    expect(options.engines).toEqual(["chromium", "firefox", "webkit"]);
+    expect(executeWithFakeNode(script, {}, 1).status).not.toBe(0);
   });
 });
 
 describe("provisioning budgets and receipts", () => {
   it("keeps the admitted runners and outer deadlines", () => {
-    const healthJob = jobBlock(health, "health");
+    const healthJob = jobBlock(health, "health-rust");
     expect(healthJob).toMatch(/^ {4}runs-on: ubuntu-24\.04$/m);
     expect(healthJob).toMatch(/^ {4}timeout-minutes: 90$/m);
     const smokeJob = jobBlock(smoke, "built-site-browser-smoke");
@@ -182,7 +198,7 @@ describe("provisioning budgets and receipts", () => {
   });
 
   it("fits every helper's worst case inside its job deadline", () => {
-    const healthJob = jobBlock(health, "health");
+    const healthJob = jobBlock(health, "health-rust");
     const healthWorst =
       worstCaseSeconds(
         helperArgs(runScript(healthStep("name: Install Chromium for scanner boundary acceptance"))),
@@ -192,12 +208,21 @@ describe("provisioning budgets and receipts", () => {
           runScript(healthStep("name: Install profile browser engines"))
             .split("\n")
             .map((line) => line.trim())
-            .find((line) => line.includes("health-wind-full")),
+            .find((line) => line.includes("health-wind-chromium")),
         ),
       );
-    // Healthy main runs spend about 31-36 minutes on everything else.
+    // Healthy runs spend about 31-36 minutes on everything else.
     expect(healthWorst + 36 * 60).toBeLessThan(90 * 60);
     expect(healthJob).toContain("name: playwright-provisioning-health");
+
+    // The full lane's job (#5259 K11) keeps the same budget the full lane had in health.
+    const windFullJob = jobBlock(windFull, "wind-full");
+    expect(windFullJob).toMatch(/^ {4}timeout-minutes: 90$/m);
+    const windFullWorst = worstCaseSeconds(
+      helperArgs(runScript(workflowStepBlock(windFull, "name: Install profile browser engines"))),
+    );
+    expect(windFullWorst + 36 * 60).toBeLessThan(90 * 60);
+    expect(windFullJob).toContain("name: playwright-provisioning-wind-full");
 
     const smokeJob = jobBlock(smoke, "built-site-browser-smoke");
     const smokeOptions = helperArgs(runScript(stepIn(smokeJob, "name: Install Chromium")));
@@ -243,7 +268,7 @@ describe("provisioning budgets and receipts", () => {
 
   it("uploads receipts even when provisioning or tests fail", () => {
     for (const [workflow, job, name] of [
-      [health, "health", "playwright-provisioning-health"],
+      [health, "health-rust", "playwright-provisioning-health"],
       [health, "wasm-md-browser", "playwright-provisioning-wasm-md-browser"],
       [smoke, "built-site-browser-smoke", "playwright-provisioning-built-site-smoke"],
       [smoke, "scaffold-e2e", "playwright-provisioning-scaffold-e2e"],
@@ -260,7 +285,7 @@ describe("provisioning budgets and receipts", () => {
 
   it("leaves no direct --with-deps install in the repaired jobs", () => {
     for (const block of [
-      jobBlock(health, "health"),
+      jobBlock(health, "health-rust"),
       jobBlock(health, "wasm-md-browser"),
       jobBlock(smoke, "built-site-browser-smoke"),
       jobBlock(smoke, "scaffold-e2e"),

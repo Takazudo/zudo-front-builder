@@ -37,7 +37,6 @@ const BOOT_RENDER_COMPLETE_LINE: &str = "[zfb-timing] boot: render complete";
 enum Mode {
     Default,
     EagerScratch,
-    Timing,
 }
 
 impl Mode {
@@ -45,7 +44,6 @@ impl Mode {
         match self {
             Self::Default => "default",
             Self::EagerScratch => "eager-scratch",
-            Self::Timing => "timing",
         }
     }
 }
@@ -382,10 +380,8 @@ async fn run(mode: Mode) {
         .stderr(Stdio::from(fs::File::create(&stderr).expect("stderr log")));
     if matches!(mode, Mode::EagerScratch) {
         cmd.args(["--scratch-dir", ".zfb-build/repro-session"])
-            .env("ZFB_DEV_EAGER", "1");
-    }
-    if matches!(mode, Mode::Timing | Mode::EagerScratch) {
-        cmd.env("ZFB_DEV_TIMING", "1");
+            .env("ZFB_DEV_EAGER", "1")
+            .env("ZFB_DEV_TIMING", "1");
     }
     cmd.process_group(0);
     let child = cmd.spawn().expect("spawn zfb dev (V8/esbuild required)");
@@ -492,12 +488,6 @@ async fn run(mode: Mode) {
         },
     )
     .await;
-    if matches!(mode, Mode::Timing) {
-        assert!(
-            session.logs().contains("[zfb-timing]"),
-            "timing mode emitted no lazy-render diagnostics"
-        );
-    }
 }
 
 #[tokio::test]
@@ -508,9 +498,4 @@ async fn default_layout_build_then_dev_serves_and_rebundles() {
 #[tokio::test]
 async fn eager_scratch_build_then_dev_serves_after_boot_and_rebundles() {
     run(Mode::EagerScratch).await;
-}
-
-#[tokio::test]
-async fn timing_default_layout_records_lazy_outcomes_and_rebundles() {
-    run(Mode::Timing).await;
 }

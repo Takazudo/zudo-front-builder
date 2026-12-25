@@ -2810,8 +2810,8 @@ impl IslandsBundler {
                 let relative_source = source_path
                     .strip_prefix(&self.config.working_dir)
                     .unwrap_or(&source_path);
-                // The line shape is parsed by prototypes/rolldown/client-scripts.mjs
-                // and crates/zfb/tests/client_bundling_cross_pipeline.rs.
+                // The line shape is parsed by
+                // crates/zfb/tests/client_bundling_cross_pipeline.rs.
                 eprintln!(
                     "[zfb-timing] rolldown-prototype client-script job={output_stem} kind={kind} source={}",
                     relative_source.display()

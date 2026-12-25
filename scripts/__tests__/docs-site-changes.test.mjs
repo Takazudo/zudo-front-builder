@@ -206,7 +206,13 @@ describe("docs-checks preview wiring", () => {
 
   it("keeps the required gate independent of preview and reuses the root snapshot", () => {
     expect(docsChecks.on.pull_request.types).toContain("ready_for_review");
-    expect(gate.needs).toEqual(["changed-files", "build", "wind-previews", "docs-only-checks"]);
+    expect(gate.needs).toEqual([
+      "changed-files",
+      "build",
+      "build-subpath",
+      "wind-previews",
+      "docs-only-checks",
+    ]);
     expect(gate.if).toBe("${{ always() }}");
     expect(preview.needs).toEqual(["changed-files", "docs-gate"]);
     expect(preview.if).toContain("needs.docs-gate.result == 'success'");
@@ -241,10 +247,10 @@ describe("docs-checks preview wiring", () => {
     expect(names.indexOf(snapshot.name)).toBeGreaterThan(
       names.indexOf("Confirm root docs previews in Chromium"),
     );
-    expect(names.indexOf("Build genuine subpath docs")).toBeGreaterThan(
-      names.indexOf(snapshot.name),
-    );
-    expect(names.indexOf(upload.name)).toBeGreaterThan(names.indexOf("Build genuine subpath docs"));
+    // The subpath rebuild lives in its own job (#5259), so it can never
+    // overwrite the root snapshot before the upload.
+    expect(names).not.toContain("Build genuine subpath docs");
+    expect(names.indexOf(upload.name)).toBeGreaterThan(names.indexOf(snapshot.name));
     expect(snapshot.run).toContain("cf deploy --prebuilt --mode preview --dry-run");
     expect(upload.with.name).toBe("docs-preview-build-output");
     expect(upload.with.path).toContain("docs/.cloudflare/output/v1");

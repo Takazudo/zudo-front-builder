@@ -1448,6 +1448,9 @@ pub fn build_prerender_map(
             // Any other extraction error means the frontmatter IS present but
             // malformed (parse error, duplicate/computed/wrong-shape export).
             // That's a real mistake worth surfacing.
+            // A syntax error fails the bundle step, which reports it with
+            // its location; a warning here would print it twice.
+            Err(TsxFrontmatterError::Parse { .. }) => {}
             Err(e) => {
                 warn_unreadable(&format!(
                     "frontmatter extraction failed for {} ({}); defaulting to SSG",
@@ -3144,7 +3147,7 @@ mod tests {
     /// the assertions below print the deferred reasons on failure.
     #[cfg(feature = "direct-v8")]
     #[test]
-    #[ignore = "heavy: run with --ignored — boots native Rolldown + real V8"]
+    #[ignore = "heavy: run with --ignored — boots native Rolldown and a real V8"]
     fn eval_deferred_paths_via_worker_embedded_v8_non_literal_paths() {
         let project_tmp = tempdir().unwrap();
         let project_root = project_tmp.path();

@@ -1,4 +1,0 @@
-{
-  "adapter": "@takazudo/zfb-adapter-cloudflare",
-  "bundle": { "mainFields": ["main", "module"] }
-}

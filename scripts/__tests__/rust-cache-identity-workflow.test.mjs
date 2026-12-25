@@ -1,5 +1,5 @@
 // Rust cache identity for the Linux workspace families (#4924): health `health`
-// and exam `quarantine-heavy` (shared) and island-size-darwin `rust-linux`.
+// and exam `quarantine-heavy` (shared).
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -17,9 +17,8 @@ const OLD_PIN = "e18b497796c12c097a38f9edb9d0641fb99eee32";
 const IDENTITY = "Compute Rust cache identity";
 const REPAIR = "Re-run the v8 build script when its archive is absent";
 const FAMILIES = [
-  [".github/workflows/health.yml", "health"],
+  [".github/workflows/health.yml", "health-rust"],
   [".github/workflows/exam.yml", "quarantine-heavy"],
-  [".github/workflows/island-size-darwin.yml", "rust-linux"],
 ];
 
 const steps = (workflow, job) => parse(read(workflow)).jobs[job].steps;
@@ -142,22 +141,17 @@ describe("Linux workspace rust-cache families (#4924)", () => {
     },
   );
 
-  it("uses one identity script in all three jobs", () => {
+  it("uses one identity script in both jobs", () => {
     for (const family of FAMILIES) expect(identityRun(...family)).toBe(script);
   });
 
-  it("shares health and quarantine-heavy, and keeps rust-linux separate", () => {
+  it("shares health and quarantine-heavy", () => {
     const outputs = { "image-family": "ubuntu24", "root-manifest": "0123456789abcdef" };
-    const [health, exam, linux] = FAMILIES.map(([w, j]) => composeKeys(w, j, outputs));
+    const [health, exam] = FAMILIES.map(([w, j]) => composeKeys(w, j, outputs));
     expect(exam.restoreKey).toBe(health.restoreKey);
     expect(exam.inputs).toEqual(health.inputs);
-    expect(linux.restoreKey).not.toBe(health.restoreKey);
-    expect(linux.restoreKey.startsWith(health.restoreKey)).toBe(false);
     expect(health.restoreKey).toBe(
       "v3-zfb-ubuntu24-workspace-all-targets-0123456789abcdef-Linux-x64-envhash0",
-    );
-    expect(linux.restoreKey).toBe(
-      "v3-zfb-rust-linux-ubuntu24-workspace-all-targets-0123456789abcdef-Linux-x64-envhash0",
     );
   });
 });

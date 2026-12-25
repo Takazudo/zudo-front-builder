@@ -116,6 +116,41 @@ async fn run_from(args: &CssArgs, cwd: &Path, emitter: &dyn Emitter) -> Result<(
     Ok(())
 }
 
+/// Wind names a source by an opaque `<root label>:<relative path>` id
+/// (`cli/source-0000/match-0000:card.tsx`). Give each diagnostic the file
+/// that id stands for, so the error names the path the user passed instead
+/// of the internal root label.
+fn with_source_paths(mut err: anyhow::Error, roots: &[zfb_css::PositiveRoot]) -> anyhow::Error {
+    if let Some(wind) = err.downcast_mut::<zfb_css::WindDiagnosticsError>() {
+        for diagnostic in &mut wind.diagnostics {
+            let origin = &mut diagnostic.origin;
+            if origin.path.is_some() {
+                continue;
+            }
+            let Some((label, relative)) = origin
+                .source_id
+                .as_deref()
+                .and_then(|id| id.split_once(':'))
+            else {
+                continue;
+            };
+            let Some(root) = roots.iter().find(|root| root.label == label) else {
+                continue;
+            };
+            let base = root.resolved_path();
+            let file = if base.is_file() {
+                base
+            } else {
+                base.join(relative)
+            };
+            if file.is_file() {
+                origin.path = Some(file);
+            }
+        }
+    }
+    err
+}
+
 fn compile_with(options: CssCompileOptions, emitter: &dyn Emitter) -> Result<CssCompileResult> {
     let input = absolute_path(&options.cwd, &options.input);
     let output = options
@@ -184,6 +219,10 @@ fn compile_with(options: CssCompileOptions, emitter: &dyn Emitter) -> Result<Css
         options.no_default_highlight_styles,
     );
 
+    let source_roots = source_plan
+        .as_ref()
+        .map(|plan| plan.roots.clone())
+        .unwrap_or_default();
     let emitted = emitter
         .emit(CompileRequest {
             engine,
@@ -192,6 +231,7 @@ fn compile_with(options: CssCompileOptions, emitter: &dyn Emitter) -> Result<Css
             framework_css,
             source_plan,
         })
+        .map_err(|err| with_source_paths(err, &source_roots))
         .context("wind CSS compilation failed")?;
     let mut output_errors = Vec::new();
     if !emitted.companions.is_empty() {
