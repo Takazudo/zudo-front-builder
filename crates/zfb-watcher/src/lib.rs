@@ -884,7 +884,11 @@ impl Watcher {
                         if is_folder_content_change(&evt.kind) {
                             evt.paths.retain(|path| !path.is_dir());
                         }
-                        if matches!(evt.kind, EventKind::Create(_)) {
+                        // Only FSEvents reports an existing folder as a Create
+                        // (#5383). Elsewhere a folder moved back into the tree
+                        // keeps its identity (on Windows only its creation
+                        // time) and arrives as a single Create, which must pass.
+                        if cfg!(target_os = "macos") && matches!(evt.kind, EventKind::Create(_)) {
                             evt.paths.retain(|path| {
                                 !drop_known_folder_create(path, &known_dirs_for_events)
                             });
