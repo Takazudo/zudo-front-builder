@@ -985,6 +985,35 @@ impl RendererState {
     /// `render_one` can call
     /// [`EmbeddedV8Host::drain_console_logs`] themselves.
     #[cfg(feature = "direct-v8")]
+    /// cli-4: a request-time response that zfb-runtime produced for a page
+    /// that failed (a plain-text 5xx whose body starts with its
+    /// `[zfb-runtime] ` prefix), as the error a failed prerender gives. `None`
+    /// for anything else, a 500 the page returned itself included.
+    pub fn runtime_render_failure(
+        &self,
+        url_path: &str,
+        status: u16,
+        content_type: &str,
+        body: &[u8],
+        project_root: &Path,
+    ) -> Option<RendererError> {
+        let plain_text = content_type
+            .split(';')
+            .next()
+            .is_some_and(|mime| mime.trim().eq_ignore_ascii_case("text/plain"));
+        if status < 500 || !plain_text || !body.starts_with(RUNTIME_ERROR_PREFIX.as_bytes()) {
+            return None;
+        }
+        Some(failed_render_error(
+            url_path.to_string(),
+            status,
+            body,
+            &self.sourcemap,
+            &self.expected_inner_bundle_basename,
+            project_root,
+        ))
+    }
+
     pub fn embedded_v8_host_mut(&mut self) -> Option<&mut dyn EmbeddedV8Host> {
         match &mut self.handle {
             BackendHandle::EmbeddedV8 { guard } => guard
@@ -1272,40 +1301,14 @@ fn render_one_inner(
     let url_for_err = entry.url_path.clone();
 
     if !(200..300).contains(&status) {
-        let (body_str, diagnostic) = split_render_diagnostic(&String::from_utf8_lossy(&body));
-        // A render diagnostic is thrown inside the renderer, so its stack
-        // frames never locate the authored element; only its site can. The
-        // first mapped frame stays available as the internal debugging cause.
-        let sourcemap = sourcemap.get();
-        let projection = sourcemap.map(|sm| {
-            reproject_first_frame(&body_str, sm, expected_inner_bundle_basename, project_root)
-        });
-        let (user_location, internal_location) = match (&diagnostic, projection) {
-            (Some(diagnostic), projection) => match diagnostic.site.as_ref().and_then(|site| {
-                authored_site(
-                    site,
-                    sourcemap,
-                    expected_inner_bundle_basename,
-                    project_root,
-                )
-            }) {
-                Some(location) => (Some(location), None),
-                None => (None, projection.and_then(|p| p.internal)),
-            },
-            (None, Some(Projection { authored, internal })) => {
-                let internal = if authored.is_some() { None } else { internal };
-                (authored, internal)
-            }
-            (None, None) => (None, None),
-        };
-        return Err(RendererError::RenderFailed {
-            url: url_for_err,
+        return Err(failed_render_error(
+            url_for_err,
             status,
-            body: body_str,
-            user_location,
-            internal_location,
-            diagnostic,
-        });
+            &body,
+            sourcemap,
+            expected_inner_bundle_basename,
+            project_root,
+        ));
     }
     // Two host-side rewrites run here, both UTF-8-only — binary payloads
     // (rare — favicons via the route universe, etc.) bypass and are
@@ -1568,6 +1571,55 @@ fn load_sourcemap(path: &Path) -> Option<LoadedSourceMap> {
     let dir = absolute_path(path.parent().unwrap_or(Path::new("")));
     Some(LoadedSourceMap { map, dir })
 }
+
+/// The error for a failed render response: its structured diagnostic and
+/// first frame mapped to an authored `file:line:col` when possible.
+fn failed_render_error(
+    url_for_err: String,
+    status: u16,
+    body: &[u8],
+    sourcemap: &LazySourceMap,
+    expected_inner_bundle_basename: &str,
+    project_root: &Path,
+) -> RendererError {
+    let (body_str, diagnostic) = split_render_diagnostic(&String::from_utf8_lossy(body));
+    // A render diagnostic is thrown inside the renderer, so its stack
+    // frames never locate the authored element; only its site can. The
+    // first mapped frame stays available as the internal debugging cause.
+    let sourcemap = sourcemap.get();
+    let projection = sourcemap.map(|sm| {
+        reproject_first_frame(&body_str, sm, expected_inner_bundle_basename, project_root)
+    });
+    let (user_location, internal_location) = match (&diagnostic, projection) {
+        (Some(diagnostic), projection) => match diagnostic.site.as_ref().and_then(|site| {
+            authored_site(
+                site,
+                sourcemap,
+                expected_inner_bundle_basename,
+                project_root,
+            )
+        }) {
+            Some(location) => (Some(location), None),
+            None => (None, projection.and_then(|p| p.internal)),
+        },
+        (None, Some(Projection { authored, internal })) => {
+            let internal = if authored.is_some() { None } else { internal };
+            (authored, internal)
+        }
+        (None, None) => (None, None),
+    };
+    RendererError::RenderFailed {
+        url: url_for_err,
+        status,
+        body: body_str,
+        user_location,
+        internal_location,
+        diagnostic,
+    }
+}
+
+/// Prefix of every error body zfb-runtime's router writes itself.
+const RUNTIME_ERROR_PREFIX: &str = "[zfb-runtime] ";
 
 /// Line prefix the SSR router (`zfb-runtime`'s `router.ts`) uses for the
 /// structured render diagnostic it appends to a failed render's body.

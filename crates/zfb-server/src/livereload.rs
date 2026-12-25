@@ -114,6 +114,12 @@ pub enum ReloadEvent {
         /// reflect the new content hash.
         bundle_url: String,
     },
+    /// `zfb dev` (cli-4): the rebuild failures still open, one message per
+    /// failure, project-relative and without colour. The browser shows them
+    /// over the page until [`ReloadEvent::DevErrorsCleared`].
+    DevErrors { messages: Vec<String> },
+    /// Every failure reported by [`ReloadEvent::DevErrors`] is fixed.
+    DevErrorsCleared,
 }
 
 impl ReloadEvent {
@@ -124,6 +130,8 @@ impl ReloadEvent {
             ReloadEvent::Page => "page",
             ReloadEvent::Css => "css",
             ReloadEvent::Islands { .. } => "islands",
+            ReloadEvent::DevErrors { .. } => "error",
+            ReloadEvent::DevErrorsCleared => "clear",
         }
     }
 
@@ -141,7 +149,12 @@ impl ReloadEvent {
     /// JSON object.
     pub fn data(&self) -> String {
         match self {
-            ReloadEvent::Page | ReloadEvent::Css => "{}".to_string(),
+            ReloadEvent::Page | ReloadEvent::Css | ReloadEvent::DevErrorsCleared => {
+                "{}".to_string()
+            }
+            ReloadEvent::DevErrors { messages } => {
+                serde_json::json!({ "messages": messages }).to_string()
+            }
             ReloadEvent::Islands {
                 component,
                 bundle_url,
@@ -256,6 +269,46 @@ pub fn outcome_to_events(outcome: &BuildOutcome) -> Vec<ReloadEvent> {
 /// Callers should ignore that error.
 pub type ReloadTx = broadcast::Sender<ReloadEvent>;
 
+/// The rebuild failures `zfb dev` last broadcast (cli-4), so a tab that
+/// connects later (a reload, a new tab, a reconnect) is told too. Empty in
+/// every mode but Dev, and in a new process.
+#[derive(Clone, Debug, Default)]
+pub struct DevErrorState(std::sync::Arc<std::sync::Mutex<Option<ReloadEvent>>>);
+
+impl DevErrorState {
+    /// Follow `tx`: remember the last [`ReloadEvent::DevErrors`] until a
+    /// [`ReloadEvent::DevErrorsCleared`]. Needs a Tokio runtime.
+    pub fn following(tx: &ReloadTx) -> Self {
+        let state = Self::default();
+        let mut rx = tx.subscribe();
+        let slot = state.clone();
+        tokio::spawn(async move {
+            loop {
+                match rx.recv().await {
+                    Ok(event) => slot.observe(&event),
+                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                    Err(broadcast::error::RecvError::Closed) => break,
+                }
+            }
+        });
+        state
+    }
+
+    fn observe(&self, event: &ReloadEvent) {
+        let next = match event {
+            ReloadEvent::DevErrors { .. } => Some(event.clone()),
+            ReloadEvent::DevErrorsCleared => None,
+            _ => return,
+        };
+        *self.0.lock().unwrap_or_else(|p| p.into_inner()) = next;
+    }
+
+    /// The open failures, as the event a newly connected tab receives first.
+    pub fn current(&self) -> Option<ReloadEvent> {
+        self.0.lock().unwrap_or_else(|p| p.into_inner()).clone()
+    }
+}
+
 /// Build the per-connection SSE stream wired to the broadcast channel.
 ///
 /// `BroadcastStream` yields `Result<T, BroadcastStreamRecvError>`. The
@@ -264,9 +317,13 @@ pub type ReloadTx = broadcast::Sender<ReloadEvent>;
 /// re-trigger a reload, which converges on the up-to-date state).
 pub fn sse_response(
     tx: &ReloadTx,
+    first: Option<ReloadEvent>,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>> + Send + 'static> {
     let rx = tx.subscribe();
-    let stream = BroadcastStream::new(rx).filter_map(|res| async move {
+    let first = futures_util::stream::iter(
+        first.map(|ev| Ok(Event::default().event(ev.name()).data(ev.data()))),
+    );
+    let stream = first.chain(BroadcastStream::new(rx).filter_map(|res| async move {
         match res {
             Ok(ev) => {
                 // Every variant's `data()` is non-empty by construction
@@ -288,7 +345,7 @@ pub fn sse_response(
                 None
             }
         }
-    });
+    }));
     Sse::new(stream).keep_alive(KeepAlive::new().interval(Duration::from_secs(15)))
 }
 
@@ -297,8 +354,19 @@ pub fn sse_response(
 pub async fn websocket_session(
     mut socket: axum::extract::ws::WebSocket,
     mut rx: broadcast::Receiver<ReloadEvent>,
+    first: Option<ReloadEvent>,
 ) {
     use axum::extract::ws::Message;
+    if let Some(event) = first {
+        let message = Message::Text(
+            serde_json::json!({ "event": event.name(), "data": event.data() })
+                .to_string()
+                .into(),
+        );
+        if socket.send(message).await.is_err() {
+            return;
+        }
+    }
     let mut heartbeat = tokio::time::interval(Duration::from_secs(15));
     loop {
         let message = tokio::select! {
@@ -933,7 +1001,7 @@ mod tests {
             // `sse_response` subscribes synchronously before returning,
             // so sending right after is race-free — no subscriber-wait
             // helper needed.
-            let mut body = sse_response(tx).into_response().into_body();
+            let mut body = sse_response(tx, None).into_response().into_body();
             tx.send(ev).ok();
             let frame = body
                 .frame()

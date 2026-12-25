@@ -680,6 +680,32 @@ pub struct TickReport<'a> {
 /// line per rebuild. Not called for a failed tick.
 pub type TickReportHook = Arc<dyn Fn(&TickReport<'_>) + Send + Sync>;
 
+/// Called after every failed watcher tick with its error.
+pub type TickFailureHook = Arc<dyn Fn(&anyhow::Error) + Send + Sync>;
+
+/// `message` with `project_root` (as given and canonical) removed, so a
+/// failure reads `styles/global.css:1:1` rather than an absolute path.
+pub fn relative_to_project(message: &str, project_root: &Path) -> String {
+    let mut text = message.to_string();
+    let mut roots = vec![project_root.to_path_buf()];
+    if let Ok(canonical) = project_root.canonicalize() {
+        if canonical != project_root {
+            roots.push(canonical);
+        }
+    }
+    for root in roots {
+        let root = root.to_string_lossy().into_owned();
+        if root.is_empty() || root == "/" {
+            continue;
+        }
+        for sep in ["/", "\\"] {
+            text = text.replace(&format!("{root}{sep}"), "");
+        }
+        text = text.replace(&root, ".");
+    }
+    text
+}
+
 /// Optional async pre-tick plugin-refresh hook (issue #2169, epic #2166
 /// "Plugin Watch Hook").
 ///
@@ -1019,6 +1045,10 @@ pub struct OrchestratorConfig {
 
     /// Per-tick report hook. `None` (the default) reports nothing.
     pub tick_report: Option<TickReportHook>,
+
+    /// Called with the error of every failed watcher tick (cli-4: `zfb dev`
+    /// shows it in the browser). `None` (the default) only prints it.
+    pub tick_failure: Option<TickFailureHook>,
 }
 
 impl std::fmt::Debug for OrchestratorConfig {
@@ -1048,6 +1078,10 @@ impl std::fmt::Debug for OrchestratorConfig {
                 &self.renderer_preparer.as_ref().map(|_| "<hook>"),
             )
             .field("tick_report", &self.tick_report.as_ref().map(|_| "<hook>"))
+            .field(
+                "tick_failure",
+                &self.tick_failure.as_ref().map(|_| "<hook>"),
+            )
             .finish()
     }
 }
@@ -1070,12 +1104,19 @@ impl OrchestratorConfig {
             intake_suppression: None,
             renderer_preparer: None,
             tick_report: None,
+            tick_failure: None,
         }
     }
 
     /// Set the per-tick report hook (chainable). See [`TickReportHook`].
     pub fn with_tick_report(mut self, hook: TickReportHook) -> Self {
         self.tick_report = Some(hook);
+        self
+    }
+
+    /// Set the failed-tick hook (chainable). See [`TickFailureHook`].
+    pub fn with_tick_failure(mut self, hook: TickFailureHook) -> Self {
+        self.tick_failure = Some(hook);
         self
     }
 
@@ -3125,7 +3166,13 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 }
                 Err(e) => {
                     warn!(error = %e, "rebuild tick failed; watcher staying alive");
-                    eprintln!("[zfb] rebuild tick failed; watcher staying alive: {e:#}");
+                    eprintln!(
+                        "[zfb] rebuild tick failed; watcher staying alive: {}",
+                        relative_to_project(&format!("{e:#}"), &this.config.project_root)
+                    );
+                    if let Some(hook) = this.config.tick_failure.as_ref() {
+                        hook(&e);
+                    }
                 }
             }
             if tick_log {

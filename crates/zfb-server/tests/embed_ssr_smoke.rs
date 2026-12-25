@@ -142,6 +142,7 @@ async fn boot_with_plugins_and_host_validation(
         mode: zfb_server::ServerMode::Dev,
         pages,
         broadcast: tx,
+        dev_errors: Default::default(),
         plugins,
         injected_routes: None,
         ssr_routes: Some(ssr_handle),

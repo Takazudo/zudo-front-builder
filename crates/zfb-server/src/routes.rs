@@ -395,6 +395,9 @@ pub struct AppState {
     pub pages: PageCache,
     /// Live-reload broadcast sender — cloned per subscription.
     pub broadcast: ReloadTx,
+    /// The rebuild failures a newly connected live-reload client is sent
+    /// first (cli-4). Empty outside Dev.
+    pub dev_errors: crate::livereload::DevErrorState,
     /// Optional plugin dev-middleware set. `None` when no user plugins
     /// declared a `devMiddleware` hook.
     pub plugins: Option<DevMiddlewareSet>,
@@ -1063,20 +1066,49 @@ pub async fn livereload_js() -> impl IntoResponse {
 
 /// Handler for `GET /__zfb/reload`. Opens an SSE stream for this
 /// connection.
-pub async fn sse_handler(State(state): State<AppState>) -> impl IntoResponse {
-    sse_response(&state.broadcast)
+pub async fn sse_handler(State(state): State<AppState>, headers: HeaderMap) -> Response {
+    if let Some(forbidden) = reload_origin_gate(&state, &headers) {
+        return forbidden;
+    }
+    sse_response(&state.broadcast, state.dev_errors.current()).into_response()
+}
+
+/// The live-reload channels carry rebuild errors with source excerpts and
+/// paths (cli-4). A WebSocket is not subject to CORS, so a page on another
+/// site could open one: a present `Origin` must be allowed. A missing one is
+/// a same-origin `EventSource` or local tooling, which the Host check
+/// already covers.
+fn reload_origin_gate(state: &AppState, headers: &HeaderMap) -> Option<Response> {
+    let validation = &state.host_validation;
+    if !validation.is_enforced() {
+        return None;
+    }
+    let value = headers.get(header::ORIGIN)?;
+    match value.to_str() {
+        Ok(origin) if validation.origin_allowed(origin) => None,
+        shown => Some(crate::host_validation::origin_forbidden_response(
+            shown.unwrap_or("<non-ASCII>"),
+            validation.mode(),
+        )),
+    }
 }
 
 /// Browser live reload uses a WebSocket so tabs do not exhaust the HTTP/1.1
 /// connection pool. Subscribe before upgrading so no event is lost in between.
 pub async fn websocket_handler(
     State(state): State<AppState>,
+    headers: HeaderMap,
     ws: axum::extract::ws::WebSocketUpgrade,
-) -> impl IntoResponse {
+) -> Response {
+    if let Some(forbidden) = reload_origin_gate(&state, &headers) {
+        return forbidden;
+    }
     let rx = state.broadcast.subscribe();
+    let first = state.dev_errors.current();
     ws.max_message_size(4096)
         .max_frame_size(4096)
-        .on_upgrade(move |socket| websocket_session(socket, rx))
+        .on_upgrade(move |socket| websocket_session(socket, rx, first))
+        .into_response()
 }
 
 /// Handler for `/` — serve the root page or dispatch to a plugin
@@ -1508,7 +1540,11 @@ async fn project_404_page(state: &AppState, lr_prefix: &str) -> Option<Response>
 
 /// HTTP 500 for a page whose render failed, with the escaped error and the
 /// live-reload script, so the tab reloads once a rebuild fixes it.
-fn dev_render_error_page(message: &str) -> String {
+///
+/// Public for `zfb dev`'s request-time (SSR) dispatcher, which answers a
+/// failed render with the same page (cli-4); the router injects the
+/// live-reload script into it like into any dev HTML response.
+pub fn dev_render_error_page(message: &str) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <title>zfb dev — render error</title></head><body>\
@@ -2890,6 +2926,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -2922,6 +2959,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3153,6 +3191,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3234,6 +3273,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3374,6 +3414,7 @@ mod tests {
             mode: crate::ServerMode::Preview,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3543,6 +3584,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3646,6 +3688,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -3741,6 +3784,7 @@ mod tests {
             mode,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -4794,6 +4838,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -4851,6 +4896,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -4964,6 +5010,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -5016,6 +5063,7 @@ mod tests {
             mode: crate::ServerMode::Preview,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -5135,6 +5183,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: Some(set),
             injected_routes: None,
             ssr_routes: None,
@@ -6513,6 +6562,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6603,6 +6653,7 @@ mod tests {
                 mode,
                 pages: PageCache::new(),
                 broadcast: tx,
+                dev_errors: Default::default(),
                 plugins: None,
                 injected_routes: None,
                 ssr_routes: None,
@@ -6691,6 +6742,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6757,6 +6809,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6817,6 +6870,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6872,6 +6926,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6931,6 +6986,7 @@ mod tests {
             mode: crate::ServerMode::Dev,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,
@@ -6991,6 +7047,7 @@ mod tests {
             mode,
             pages: PageCache::new(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,

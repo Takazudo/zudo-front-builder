@@ -414,8 +414,8 @@ pub use rewrite_prewarm::{
     prewarm_rewrite_targets, PrewarmPlan, PrewarmSkip, PrewarmSkipReason, PrewarmTarget,
 };
 pub use routes::{
-    build_router, content_type_for_extension, resolve_content_type, AppState, CachedPage,
-    PageCache, DEV_404_BODY,
+    build_router, content_type_for_extension, dev_render_error_page, resolve_content_type,
+    AppState, CachedPage, PageCache, DEV_404_BODY,
 };
 pub use ssr::{
     SsrDispatchError, SsrDispatcher, SsrRequest, SsrResponse, SsrRouteRecord, SsrRouteSet,
@@ -730,10 +730,16 @@ where
         &opts.allowed_hosts,
         opts.mode,
     );
+    let dev_errors = if opts.mode == ServerMode::Dev {
+        crate::livereload::DevErrorState::following(&opts.broadcast)
+    } else {
+        crate::livereload::DevErrorState::default()
+    };
     let state = AppState {
         mode: opts.mode,
         pages: opts.pages,
         broadcast: opts.broadcast,
+        dev_errors,
         plugins: opts.plugins,
         injected_routes: opts.injected_routes,
         ssr_routes: opts.ssr_routes,

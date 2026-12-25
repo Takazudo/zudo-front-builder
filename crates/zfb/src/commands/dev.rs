@@ -1727,6 +1727,10 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     let addr = resolve_addr(host.as_str(), port)?;
 
     let (tx, _rx) = broadcast::channel::<ReloadEvent>(64);
+    let error_overlay = Arc::new(crate::dev_error_overlay::DevErrorOverlay::new(
+        tx.clone(),
+        project_root.clone(),
+    ));
     let pages = PageCache::new();
 
     // Plugin lifecycle. Spawn the host once at boot so
@@ -2746,7 +2750,18 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                 }) as zfb_build::PreTickRefreshFuture
             })
         })
-        .with_tick_report(rebuild_line_reporter(&project_root));
+        .with_tick_report({
+            let report = rebuild_line_reporter(&project_root);
+            let overlay = Arc::clone(&error_overlay);
+            Arc::new(move |tick: &zfb_build::TickReport<'_>| {
+                overlay.tick_succeeded();
+                report(tick);
+            })
+        })
+        .with_tick_failure({
+            let overlay = Arc::clone(&error_overlay);
+            Arc::new(move |error: &anyhow::Error| overlay.tick_failed(error))
+        });
     // #4991 — an edit tick bundles before the pipeline's tick/request
     // exclusion and only adopts the result inside it.
     let orch_config = match dev_session.as_ref() {
@@ -3001,6 +3016,17 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             )
         }))
     };
+    let run_css: Option<CssRunner> = run_css.map(|inner| {
+        let overlay = Arc::clone(&error_overlay);
+        Arc::new(move |request: &CssPassRequest| -> Result<bool> {
+            let result = inner(request);
+            overlay.css_pass(
+                css_pass_request_should_build(request),
+                result.as_ref().map(|_| ()),
+            );
+            result
+        }) as CssRunner
+    });
 
     // Client-scripts: eager initial bundle at boot + watcher-driven
     // rebuild. Mirrors the islands and CSS patterns above.
@@ -13227,7 +13253,8 @@ fn build_ssr_route_set(session: Option<&DevRenderSession>) -> Option<SsrRoutesHa
     let session = session?;
     let renderer_handle = session.renderer_handle();
     let dispatcher: Arc<dyn SsrDispatcher> = Arc::new(
-        crate::ssr_adapter::EmbeddedV8SsrAdapter::new(renderer_handle),
+        crate::ssr_adapter::EmbeddedV8SsrAdapter::new(renderer_handle)
+            .with_dev_errors(session.project_root().to_path_buf()),
     );
     let initial_set = make_ssr_route_set(session, Arc::clone(&dispatcher));
     Some(Arc::new(std::sync::RwLock::new(initial_set)))
@@ -13424,9 +13451,10 @@ fn collect_session_collection_entries(session: &DevRenderSession) -> Vec<PathBuf
 fn refresh_live_ssr_routes(session: &DevRenderSession, handle: &SsrRoutesHandle) {
     let fresh_dispatcher = {
         let renderer_handle = session.renderer_handle();
-        Arc::new(crate::ssr_adapter::EmbeddedV8SsrAdapter::new(
-            renderer_handle,
-        )) as Arc<dyn SsrDispatcher>
+        Arc::new(
+            crate::ssr_adapter::EmbeddedV8SsrAdapter::new(renderer_handle)
+                .with_dev_errors(session.project_root().to_path_buf()),
+        ) as Arc<dyn SsrDispatcher>
     };
     let new_set = make_ssr_route_set(session, fresh_dispatcher);
     if let Ok(mut lock) = handle.write() {
