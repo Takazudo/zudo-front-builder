@@ -111,6 +111,20 @@ export default defineConfig({
 - **リーフ** — `::name[label]{attrs}` は、子要素を持たない自己終結型のコンポーネントを生成します。埋め込み（動画、コードプレイグラウンドなど）に使われます。
 - **テキスト** — `:name[label]{attrs}` は、本文中に混在させるインラインコンポーネントです。
 
+`titleFromLabel: false` にすると、リーフとテキストのディレクティブの `[label]` は、`title` 属性ではなくコンポーネントの子の文字になります。テキストのディレクティブも既定は `true` なので、変えなければラベルは `title` になるだけで、ページに文字は見えません。バッジなら `badge: { component: "Badge", kind: "text", titleFromLabel: false }` と登録します。すると
+
+```md
+The new feature is :badge[new]{tone="green"} now in beta.
+```
+
+は次のようになります。
+
+```tsx
+<p>
+  The new feature is <Badge tone="green">new</Badge> now in beta.
+</p>
+```
+
 ## フェンスの間隔
 
 コンテナフェンスの前後に空行を書けますが、必須ではありません。zfb は、opener、body、closer が 1 つの段落に入ったときに `markdown-rs` が生成する collapsed form も扱います。
@@ -165,7 +179,7 @@ Inner body.
 
 属性はすべて文字列としてコンポーネントへ渡ります。`{tone="green"}` は `tone="green"` になります。`{count={5}}` のような式の属性には対応していません。コンポーネントに数などのほかの型が要るときは、文字列で受け取って変換するか、frontmatter の項目のような別の方法でデータを渡します。値の中の引用符とマークアップの文字はエスケープされます。
 
-登録していないディレクティブの名前は書いたまま残り、[ZB012](../api/diagnostics.mdx#zb012) の警告になります。
+`directives` を設定しているとき（`{}` でも）、登録していないディレクティブの名前は書いたまま残り、[ZB012](../api/diagnostics.mdx#zb012) の警告になります。`directives` が無ければ、ディレクティブはコンポーネントにならず、ZB012 も報告されません。
 
 ## 大文字小文字とそのままの出力
 

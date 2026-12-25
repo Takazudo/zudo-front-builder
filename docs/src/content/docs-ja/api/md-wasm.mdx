@@ -6,7 +6,7 @@ sidebar_position: 7
 
 ## 概要
 
-`@takazudo/zfb-md-wasm` は、zfb の markdown/MDX → JS/HTML パイプラインを WebAssembly にコンパイルして提供します。このページはシグネチャと型のリファレンスです。パッケージのインストール、ブラウザでのコンパイル済みモジュールの評価、JSX ランタイムの import map 設定、パリティ保証の制限といったナラティブな解説については、[ブラウザでの Markdown プレビュー](../build-with-zfb/components-interactivity/browser-markdown-preview.mdx) を参照してください。
+`@takazudo/zfb-md-wasm` は、zfb の markdown/MDX → JS/HTML パイプラインを WebAssembly にコンパイルして提供します。パッケージは ESM 専用で（`"type": "module"`）、`require` では使えません。このページはシグネチャと型のリファレンスです。パッケージのインストール、ブラウザでのコンパイル済みモジュールの評価、JSX ランタイムの import map 設定、パリティ保証の制限といったナラティブな解説については、[ブラウザでの Markdown プレビュー](../build-with-zfb/components-interactivity/browser-markdown-preview.mdx) を参照してください。
 
 このパッケージは、ビルド時に `.wasm` モジュールを SSR ルートへインポートすることとは無関係です — そちらは別の機能で、[Wasm のインポート](../build-with-zfb/extensions-troubleshooting/importing-wasm.mdx) で扱います。
 

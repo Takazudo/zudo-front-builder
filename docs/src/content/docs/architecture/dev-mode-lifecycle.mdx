@@ -9,7 +9,7 @@ category: Concepts
 
 `zfb dev` watches the project's source folders (`pages/`, `content/`, `components/`, `layouts/`, `styles/`, `data/`, `src/` and the like), the config file, collection folders and `extraWatchPaths`. A burst of editor writes counts as one change. zfb then works out which pages the change affects, rebuilds what they need, and tells the open browser tabs.
 
-- **A Markdown or MDX body edit** updates the content without rebuilding the server bundle, when nothing else changed. The edited entry's own pages render again at once.
+- **A Markdown or MDX body edit** updates the content without rebuilding the server bundle, when nothing else changed and the entry has no expressions and no `import` or `export`, before and after the edit. The edited entry's own pages render again at once. An entry with expressions or imports, or a site whose `paths()` reads entry bodies, rebuilds the server bundle as below.
 - **A page, component or frontmatter edit, or a new or deleted file,** rebuilds the server bundle first. While it builds, requests keep getting the previous version of the site; the new version takes over when it is ready. If the build fails, the previous version keeps serving and the next successful save recovers.
 - **Other affected pages** are marked stale and render on their next request.
 - **Files in `public/`** are read on each request; editing them does not reload the page.

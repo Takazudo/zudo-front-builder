@@ -12,7 +12,7 @@ with the configured theme, and replaces the `<pre><code>` element with a
 `<pre class="syntect-…"><code>…</code></pre>` HTML fragment baked into the
 output. No JavaScript is shipped to the browser for highlighting.
 
-Highlighting is always on. There are three output modes: single-theme inline (the default, one `theme`), [dual-theme inline](#dual-light-dark-themes) (`themeLight` + `themeDark`) and [class mode](#class-mode-recommended) (`mode: "class"`). `mode` cannot be combined with any theme key.
+Highlighting is always on. There are three output modes: single-theme inline (the default, one `theme`), [dual-theme inline](#dual-light-dark-themes) (`themeLight` + `themeDark`) and [class mode](#class-mode-recommended) (`mode: "class"`). `mode: "class"` cannot be combined with `theme`, `themeLight`, `themeDark` or `themesDir`.
 
 ## Built-in behaviour
 
@@ -544,8 +544,8 @@ for the walkthrough.
 <Tip>
 
 Only ever calling `highlightCode`? Import from the
-`@takazudo/zfb-md-wasm/highlight` subpath instead of the package root. It has the
-same API and is about half the download.
+`@takazudo/zfb-md-wasm/highlight` subpath instead of the package root. It exports the
+same `highlightCode` and is about half the download.
 
 </Tip>
 

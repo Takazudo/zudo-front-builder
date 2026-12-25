@@ -500,7 +500,7 @@ The TypeScript step uses the project's `tsconfig.json`. Without one, `zfb check`
 
 Any failing required check exits with a non-zero code.
 
-The ZB005 advisory scans authored `.tsx` and `.jsx` files throughout the project, including components outside `pages/`; it excludes dependencies, generated output, scratch directories, and symlinks. It runs with `--skip-tsc` and never fails the check by itself. The SSR route-contract check also runs where routes exist: strong findings fail, while heuristic findings warn.
+The ZB005 advisory scans authored `.tsx` and `.jsx` files throughout the project, including components outside `pages/`; it excludes dependencies, generated output, and scratch directories. It follows links that stay inside the project; see [ZB038](./diagnostics.mdx#zb038) for the links it skips (zfb 10.1.0 skips every link). It runs with `--skip-tsc` and never fails the check by itself. The SSR route-contract check also runs where routes exist: strong findings fail, while heuristic findings warn.
 
 ### Flags
 

@@ -477,9 +477,9 @@ The same restriction applies to the `frontmatter` export — see [Frontmatter](.
 A `prerender = false` page is called as `default(props, ctx)` on every request. The value it returns decides the response:
 
 - **JSX** is rendered to HTML and sent with status 200 and `text/html`, or the module's `contentType` export.
-- **A string** is sent as it is, which suits feeds and other non-HTML routes.
+- **A string** is sent with the same status and content type, which suits feeds and other non-HTML routes. Only an HTML string that starts with `<html` gets `<!doctype html>` in front; nothing else is changed.
 - **A `Response`** is returned unchanged, so the page owns its status, headers and body, for example a redirect after a form `POST`.
-- **A thrown error** becomes a 500 response.
+- **A thrown error** becomes a 500 plain-text response whose body names the route and includes the error message, in production too. If an error can carry a secret, catch it in the page and return your own `Response`.
 
 `getCloudflareContext()` returns `{ env, ctx, request }` anywhere in the call tree during a Worker request, so layouts and helpers can read bindings without passing `env` down. It relies on `node:async_hooks`, which is why the Worker needs the `nodejs_compat` flag.
 
@@ -502,7 +502,7 @@ Cloudflare serves static files before your Worker runs. With `runWorkerFirst: fa
 | Layouts | `layout.tsx` | Nested route layouts | `layouts/*.tsx` (imported) |
 | Static vs dynamic | `dynamic = 'force-static'` / `'force-dynamic'` | (always dynamic) | `export const prerender = true` / `false` |
 
-There is no streaming and no Server Actions layer: one bundle and a Web `fetch` handler.
+There is no RSC streaming and no Server Actions layer: one bundle and a Web `fetch` handler. A `Response` with a streamed body still streams.
 
 </Info>
 

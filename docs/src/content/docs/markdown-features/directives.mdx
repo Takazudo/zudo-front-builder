@@ -111,6 +111,20 @@ export default defineConfig({
 - **Leaf** — `::name[label]{attrs}` produces a self-closing component with no children. Used for embeds (video, code playgrounds, etc.).
 - **Text** — `:name[label]{attrs}` is an inline component, mixed into prose.
 
+With `titleFromLabel: false`, the `[label]` of a leaf or text directive becomes the component's child text instead of a `title` attribute. A text directive keeps the default `true` unless you change it, so its label only becomes `title` and no text shows on the page. For a badge, register `badge: { component: "Badge", kind: "text", titleFromLabel: false }`; then
+
+```md
+The new feature is :badge[new]{tone="green"} now in beta.
+```
+
+compiles to
+
+```tsx
+<p>
+  The new feature is <Badge tone="green">new</Badge> now in beta.
+</p>
+```
+
 ## Fence spacing
 
 Blank lines around container fences are supported but not required. zfb also
@@ -178,7 +192,7 @@ blank-line-separated form as well.
 
 Every attribute is passed to the component as a string: `{tone="green"}` becomes `tone="green"`. Expression attributes such as `{count={5}}` are not supported. If a component needs a number or another type, accept the string and convert it, or pass the data another way, such as a frontmatter field. Quotes and markup characters in values are escaped.
 
-An unregistered directive name is left as written and reported as a [ZB012](../api/diagnostics.mdx#zb012) warning.
+When `directives` is set, even to `{}`, an unregistered directive name is left as written and reported as a [ZB012](../api/diagnostics.mdx#zb012) warning. Without `directives`, no directive is turned into a component and no ZB012 is reported.
 
 ## Casing and verbatim emit
 

@@ -6,7 +6,7 @@ sidebar_position: 5
 
 zfb は [syntect](https://github.com/trishume/syntect) による **サーバーサイドのシンタックスハイライト** を搭載しています。syntect は `crates/zfb-content` の内部でビルド時に動作する Rust ライブラリです。パイプラインがフェンス付きコードブロックに遭遇すると、`SyntectPlugin` が言語タグを調べ、設定されたテーマでソースをハイライトし、`<pre><code>` 要素を出力に焼き込まれた `<pre class="syntect-…"><code>…</code></pre>` の HTML 断片に置き換えます。ハイライトのために JavaScript がブラウザへ送られることはありません。
 
-ハイライトは常に有効です。出力モードは 3 つあります。単一テーマのインライン（既定、`theme` を 1 つ）、[デュアルテーマのインライン](#ライト-ダークのデュアルテーマ)（`themeLight` + `themeDark`）、[クラスモード](#クラスモード（推奨）)（`mode: "class"`）です。`mode` はどのテーマキーとも併用できません。
+ハイライトは常に有効です。出力モードは 3 つあります。単一テーマのインライン（既定、`theme` を 1 つ）、[デュアルテーマのインライン](#ライト-ダークのデュアルテーマ)（`themeLight` + `themeDark`）、[クラスモード](#クラスモード（推奨）)（`mode: "class"`）です。`mode: "class"` は `theme`、`themeLight`、`themeDark`、`themesDir` と併用できません。
 
 ## 組み込みの挙動
 
@@ -432,7 +432,7 @@ Markdown/MDX エディタ、貼り付けてプレビューするボックス、�
 <Tip>
 
 `highlightCode` しか呼ばないなら、パッケージのルートではなく
-`@takazudo/zfb-md-wasm/highlight` サブパスからインポートしてください。API は同じで、
+`@takazudo/zfb-md-wasm/highlight` サブパスからインポートしてください。同じ `highlightCode` を公開していて、
 ダウンロード量はおよそ半分です。
 
 </Tip>

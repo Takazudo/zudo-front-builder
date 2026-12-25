@@ -58,7 +58,7 @@ The heading and `<main>` stay static HTML. Only `Counter` ships JavaScript. The 
 ### What happens from build to browser
 
 1. **Render.** zfb renders the page to HTML (at build time for a static page, or per request for an SSR route), including the counter's initial output (`Count: 0`), and wraps that output in a `<div data-zfb-island="Counter" …>` element that carries the island's identity and props.
-2. **Bundle.** Every registered island target goes into one shared browser bundle, `islands-<hash>.js`, and a single module `<script>` that loads it is added to `<head>` of every prerendered HTML page in a build with islands, including pages without island roots. A no-island build emits no islands script. This build-time injection does not promise that arbitrary request-time SSR responses include the script. See [What the bundler produces for N islands](#consequences-of-the-shared-bundle-model).
+2. **Bundle.** Every registered island target goes into one shared browser bundle, `islands-<hash>.js`, and a single module `<script>` that loads it is added to `<head>` of every prerendered HTML page in a build with islands, including pages without island roots. A no-island build emits no islands script. An SSR route that returns JSX rendered as HTML gets the same script; a route that returns its own `Response` or a string does not. See [Consequences of the shared-bundle model](#consequences-of-the-shared-bundle-model).
 3. **Load.** In the browser, the bundle calls `mountIslands()`. For each wrapper, the runtime waits for the wrapper's `data-when` timing (`load` by default), checks its identity and JSON props, and hydrates the existing child DOM; the button gets its `on:click` listener without being rendered again. See [How islands are loaded](#how-islands-are-loaded).
 4. **Mounted.** The wrapper receives `data-zfb-island-mounted` after the client root mounts. See [Observing mount state](#how-islands-are-loaded-observing-mount-state).
 
@@ -162,6 +162,8 @@ Dynamic child selection is rejected during a production build. Put the condition
   ? <Island><Counter /></Island>
   : <Island><Summary /></Island>}
 ```
+
+If the build fails with `ambiguous owned island marker`, two different functions share one marker name. The scanner names a target by its defining function's own name; import aliases, re-exports and `displayName` do not change it. Rename one defining function, or fix the import or package export that resolves to the wrong definition. Two definitions in the same package, or a package and a staged copy of its source, are separate targets even when the code is identical: import the same definition at each boundary, or re-export the packaged definition from the stage. At server render time, `displayName` must be absent or equal to the function's name, otherwise zfb fails with `ZR_ISLAND_IDENTITY`.
 
 ### Factory-provided targets
 

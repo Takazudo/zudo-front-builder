@@ -359,9 +359,9 @@ export const prerender = computeFlag();
 `prerender = false` のページは、リクエストごとに `default(props, ctx)` として呼ばれます。返す値でレスポンスが決まります。
 
 - **JSX** は HTML に描画され、ステータス 200 と `text/html`（モジュールに `contentType` のエクスポートがあればその値）で送られます。
-- **文字列** はそのまま送られます。フィードなど HTML 以外のルートに向きます。
+- **文字列** は同じステータスと content type で送られます。フィードなど HTML 以外のルートに向きます。`<html` で始まる HTML の文字列にだけ `<!doctype html>` が前に付き、ほかは変わりません。
 - **`Response`** は変更されずに返ります。フォームの `POST` の後のリダイレクトなど、ステータス・ヘッダー・本文をページが決められます。
-- **投げられたエラー** は 500 のレスポンスになります。
+- **投げられたエラー** は 500 のテキストのレスポンスになり、本文にルート名とエラーのメッセージが入ります。本番でも同じです。秘密を含み得るエラーは、ページの中で捕まえて自分の `Response` を返してください。
 
 `getCloudflareContext()` は、Worker のリクエストの間、呼び出しのどこからでも `{ env, ctx, request }` を返します。レイアウトやヘルパーは `env` を受け渡さずにバインディングを読めます。仕組みに `node:async_hooks` を使うため、Worker には `nodejs_compat` フラグが要ります。
 
@@ -384,7 +384,7 @@ Cloudflare は Worker より先に静的ファイルを配信します。`runWor
 | レイアウト | `layout.tsx` | ネストしたルートのレイアウト | `layouts/*.tsx`（import する） |
 | 静的と動的 | `dynamic = 'force-static'` / `'force-dynamic'` | （常に動的） | `export const prerender = true` / `false` |
 
-ストリーミングも Server Actions の層もありません。バンドル 1 つと Web の `fetch` ハンドラーです。
+RSC のストリーミングも Server Actions の層もありません。バンドル 1 つと Web の `fetch` ハンドラーです。本文をストリームにした `Response` は、そのままストリームで届きます。
 
 </Info>
 

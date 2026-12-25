@@ -107,8 +107,9 @@ The project has a **shared islands entry**, plus possible lazy chunks, rather
 than an independent bundle per page. In a production build containing islands,
 zfb injects the shared script into **every prerendered HTML page**, including
 pages with no island roots. A build with no islands emits no islands script;
-independent client scripts can still ship JavaScript. This build-time injection
-rule does not promise script injection into arbitrary request-time SSR responses.
+independent client scripts can still ship JavaScript. An SSR route that returns JSX
+rendered as HTML gets the same script; a route that returns its own `Response`
+or a string does not.
 
 ## Where zfb sits
 
