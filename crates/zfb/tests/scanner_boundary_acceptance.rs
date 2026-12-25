@@ -544,6 +544,9 @@ fn spawn_dev_with_forced_created(
         .arg("dev")
         .arg("--port")
         .arg("0")
+        // The boot and tick lines this test waits for print only with
+        // `--verbose` (#5341).
+        .arg("--verbose")
         .current_dir(root)
         // Keep this integration assertion focused on the scanner tick: lazy
         // rendering intentionally defers route work until another request,
