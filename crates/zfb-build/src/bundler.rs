@@ -4594,6 +4594,9 @@ pub fn bundle_with_session(
     input: BundlerInput,
     session: Option<&mut ShadowSession>,
 ) -> Result<BundlerOutput> {
+    if !input.mode.is_prod() {
+        forget_changed_file_errors();
+    }
     // 1. Resolve & validate.
     let resolver = PathResolver::new(&input.project_root);
     let pages_dir = resolver.resolve(&input.pages_dir);
@@ -15583,6 +15586,18 @@ pub fn report_file_error_once(path: &Path, line: &str, syntax: bool) -> bool {
     first
 }
 
+/// `zfb dev` (#5315): forget what was shown for each file whose content has
+/// changed since, so the same error saved again after a fix (an undo, then
+/// a redo) is printed again. A file still as it was when its error was
+/// shown keeps its entry, so an unrelated rebuild does not repeat it. Each
+/// dev step that may report runs this first.
+pub fn forget_changed_file_errors() {
+    let mut reported = REPORTED_FILE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    reported.retain(|path, error| file_digest(path) == Some(error.digest));
+}
+
 /// `zfb dev` (#5315): whether the terminal has shown a syntax error for
 /// `path` as the file is now.
 pub fn syntax_error_reported(path: &Path) -> bool {
@@ -19583,6 +19598,35 @@ mod tests {
             Some("../../outside/shared.ts")
         );
         assert_eq!(could_not_resolve_specifier("some unrelated line"), None);
+    }
+
+    /// #5315: an error is printed once while the file stays broken, even
+    /// across unrelated rebuilds, and again when the same content is saved
+    /// after a fix (an undo, then a redo).
+    #[test]
+    fn a_file_error_is_printed_again_after_a_fix_and_the_same_break() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let file = tmp.path().join("broken.ts");
+        let line = "zfb error: syntax error in broken.ts:1:22: Unexpected token";
+        std::fs::write(&file, "export const label = ;\n").unwrap();
+        assert!(report_file_error_once(&file, line, true));
+        assert!(syntax_error_reported(&file));
+        forget_changed_file_errors();
+        assert!(
+            !report_file_error_once(&file, line, true),
+            "an unrelated rebuild"
+        );
+
+        std::fs::write(&file, "export const label = 1;\n").unwrap();
+        assert!(!syntax_error_reported(&file), "fixed");
+        forget_changed_file_errors();
+        std::fs::write(&file, "export const label = ;\n").unwrap();
+        assert!(!syntax_error_reported(&file), "the redo is not shown yet");
+        assert!(
+            report_file_error_once(&file, line, true),
+            "the redo is printed"
+        );
+        assert!(syntax_error_reported(&file));
     }
 
     #[test]

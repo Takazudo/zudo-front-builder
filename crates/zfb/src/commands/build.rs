@@ -5205,6 +5205,7 @@ pub(crate) fn dev_islands_scan<T>(
     bundle_config: Option<&crate::config::BundleConfig>,
     scan: impl FnOnce() -> zfb_islands::ScanResult<T>,
 ) -> Result<T> {
+    zfb_build::bundler::forget_changed_file_errors();
     let (result, skipped) = zfb_islands::scan_skipping_unparsable(scan);
     for module in &skipped {
         report_dev_unparsable(project_root, bundle_config, &module.path, &module.message);
@@ -5269,6 +5270,9 @@ pub(crate) fn prepare_default_islands_payload(
     raw_invalidation: Option<&zfb_build::RawImportInvalidation>,
     token_only: bool,
 ) -> Result<IslandsPayload> {
+    if bundle_mode == zfb_islands::BundleMode::Development {
+        zfb_build::bundler::forget_changed_file_errors();
+    }
     let result = prepare_default_islands_payload_inner(
         project_root,
         user_pages_dir,

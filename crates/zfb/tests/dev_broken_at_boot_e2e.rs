@@ -447,3 +447,169 @@ fn breaking_an_entry_that_was_read_keeps_its_last_content() {
     let (_, body) = poll(port, "/", |_, body| body.contains("POST:Alpha new"));
     assert!(body.contains("POST:Alpha new"), "{body}\n{}", server.logs());
 }
+
+const BROKEN_PROBE: &str = "\"use client\";\nexport function Probe() { return <button>probe; }\n";
+const PROBE_V2: &str =
+    "\"use client\";\nexport function Probe() { return <button>PROBE_V2</button>; }\n";
+
+/// #5315: one syntax error in an island used to be printed by the islands
+/// scanner (ZB015), the owned-island preflight and the bundles. It is now
+/// printed once, the other reports name it as reported above, and the
+/// island returns to the islands bundle once fixed, without a restart.
+#[test]
+fn a_syntax_error_in_an_island_is_reported_once_and_its_island_returns() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    let (status, body) = poll(port, "/about", |status, body| {
+        status == 200 && body.contains("<script type=\"module\"")
+    });
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert_island_script(&body);
+
+    fs::write(root.join("components/probe.tsx"), BROKEN_PROBE).unwrap();
+    let start = Instant::now();
+    while !server.logs().contains("(reported above)") {
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "no later report pointed back at the first\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+    let logs = server.logs();
+    let full_reports = logs
+        .matches("syntax error in components/probe.tsx:")
+        .count()
+        + logs.matches("Rolldown native diagnostic").count();
+    assert_eq!(full_reports, 1, "{logs}");
+    assert!(!logs.contains("ZB015"), "{logs}");
+    assert!(!logs.contains("not exported"), "{logs}");
+
+    fs::write(root.join("components/probe.tsx"), PROBE_V2).unwrap();
+    let start = Instant::now();
+    loop {
+        let (status, body) = get(port, "/about", "text/html");
+        if status == 200
+            && body.contains("<script type=\"module\"")
+            && islands_bundle(port, &body).contains("PROBE_V2")
+        {
+            break;
+        }
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "the fixed island never returned to the bundle\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+}
+
+const WIDGETS_PAGE: &str = "import { Island } from \"@takazudo/zfb\";\n\
+     import { Panel } from \"../components/widgets\";\n\
+     export default function Widgets() { return <html><head><title>widgets</title></head>\
+     <body>WIDGETS<Island when=\"load\"><Panel /></Island></body></html>; }\n";
+const WIDGETS: &str = "export { Panel } from \"./panel\";\n";
+const BROKEN_WIDGETS: &str = "export { Panel } from \"./panel\";\nexport const broken = ;\n";
+
+fn panel(marker: &str) -> String {
+    format!("\"use client\";\nexport function Panel() {{ return <button>{marker}</button>; }}\n")
+}
+
+/// Write the widgets page, whose island is reached only through
+/// `components/widgets.ts`.
+fn add_widgets(root: &Path, widgets: &str) {
+    fs::write(root.join("pages/widgets.tsx"), WIDGETS_PAGE).unwrap();
+    fs::write(root.join("components/widgets.ts"), widgets).unwrap();
+    fs::write(root.join("components/panel.tsx"), panel("PANEL_V1")).unwrap();
+}
+
+/// Poll `/widgets` until its islands bundle holds `marker`.
+fn wait_for_panel(server: &Server, port: u16, marker: &str) {
+    let start = Instant::now();
+    loop {
+        let (status, body) = get(port, "/widgets", "text/html");
+        if status == 200
+            && body.contains("<script type=\"module\"")
+            && islands_bundle(port, &body).contains(marker)
+        {
+            return;
+        }
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "the island behind widgets.ts never showed {marker}\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+}
+
+/// Wait until the broken `widgets.ts` has been reported.
+fn wait_for_widgets_report(server: &Server) {
+    let start = Instant::now();
+    while !server.logs().contains("components/widgets.ts") {
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "widgets.ts was never reported\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+}
+
+/// Edit the hidden island while `widgets.ts` is broken, and give dev the
+/// chance to process that edit on its own before the fix: wait for the next
+/// rebuild to finish (it fails while the module is broken). The final check
+/// does not depend on this wait.
+fn edit_panel_while_broken(server: &Server, root: &Path) {
+    let finished = |logs: &str| {
+        logs.matches("rebuild tick failed").count() + logs.matches("panel.tsx").count()
+    };
+    let before = finished(&server.logs());
+    fs::write(root.join("components/panel.tsx"), panel("PANEL_V2")).unwrap();
+    let start = Instant::now();
+    while finished(&server.logs()) == before && start.elapsed() < REBUILD_DEADLINE / 4 {
+        std::thread::sleep(POLL);
+    }
+}
+
+/// #5315: a module the islands scan leaves out hides its imports from the
+/// scan. Broken at boot, its island returns once it is fixed, without a
+/// restart, with an edit made to that island while it was hidden.
+#[test]
+fn a_module_broken_at_boot_brings_its_islands_back_when_fixed() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    add_widgets(root, BROKEN_WIDGETS);
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    wait_for_widgets_report(&server);
+
+    edit_panel_while_broken(&server, root);
+    fs::write(root.join("components/widgets.ts"), WIDGETS).unwrap();
+    wait_for_panel(&server, port, "PANEL_V2");
+}
+
+/// #5315: the same when the module breaks while dev runs.
+#[test]
+fn a_module_broken_while_running_brings_its_islands_back_when_fixed() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    add_widgets(root, WIDGETS);
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    wait_for_panel(&server, port, "PANEL_V1");
+
+    fs::write(root.join("components/widgets.ts"), BROKEN_WIDGETS).unwrap();
+    wait_for_widgets_report(&server);
+    edit_panel_while_broken(&server, root);
+    fs::write(root.join("components/widgets.ts"), WIDGETS).unwrap();
+    wait_for_panel(&server, port, "PANEL_V2");
+}

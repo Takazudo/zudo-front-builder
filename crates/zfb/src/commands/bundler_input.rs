@@ -1228,6 +1228,18 @@ mod tests {
             zfb_build::bundler::syntax_error_reported(&helper),
             "the preflight reported the changed helper"
         );
+
+        // Fixed, then the same break saved again (undo, redo): printed again.
+        std::fs::write(&helper, "export const label = 'ok';\n").unwrap();
+        assemble(BundleMode::Development).expect("fixed");
+        std::fs::write(&helper, "export const label = ;;\n").unwrap();
+        assert!(!zfb_build::bundler::syntax_error_reported(&helper));
+        let error = assemble(BundleMode::Development).expect_err("broken again");
+        assert!(
+            format!("{error:#}").contains("syntax error in components/helper.ts (reported above)"),
+            "{error:#}"
+        );
+        assert!(zfb_build::bundler::syntax_error_reported(&helper));
     }
 
     /// #5315: a `.ts` module with an angle-bracket type assertion parses for
