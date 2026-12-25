@@ -59,6 +59,8 @@ pub mod codes {
     /// A symbolic link in `pages/`, a collection folder or `public/` that
     /// points outside the project or nowhere. It is skipped.
     pub const SKIPPED_SYMLINK: &str = "ZB038";
+    /// A Markdown image next to its page is not copied to the output (#5280).
+    pub const UNCOPIED_IMAGE: &str = "ZB039";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

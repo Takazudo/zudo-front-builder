@@ -36,6 +36,7 @@ linkValidation: { failOnBroken: true },
 - **素のアンカーフラグメント** — `#section-id` は、現在のファイル内の既知のアンカーに一致しなければなりません。
 - **アンカーなしのファイルリンク** — `./other.md` は、プロジェクトルート以下に存在するファイルへ解決されなければなりません。
 - **アンカー付きのファイルリンク** — `./other.md#section-id` は、解決可能なファイルと、そのファイル内の一致するアンカーの両方を必要とします。
+- **ページの横の画像** — zfb が出力にコピーするのは `public/` だけなので、Markdown ファイルの横にある `./pic.png` のような `<img src>` は、できたページでは壊れた画像になります。このとき警告 ZB039 が出て、ファイルを `public/` に移し、そこからのパス（`/pic.png`）で書くよう案内します。`postBuild` でそうしたファイルをコピーするサイトもあるため、ZB039 は `failOnBroken` や `strictBrokenLinks` でも警告のままです。zfb 10.1.0 は何も言いませんでした。
 
 既知のアンカーには [`HeadingLinksPlugin`](./heading-links.mdx) が生成する見出し ID、`<span id="note" />` などの組み込み JSX 要素のリテラル `id` 属性、`<a>` のリテラル `name` 属性が含まれます。下記の `anchorComponents` で、DOM ID を出力するコンポーネントの prop も宣言できます。ファイル横断のレジストリはビルド中に構築され、[トランスクルージョン](./transclude.mdx)経由の見出しとアンカーも含みます。
 
