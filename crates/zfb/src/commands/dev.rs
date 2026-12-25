@@ -12830,6 +12830,7 @@ fn lazy_render_tick(
         eprintln!("{}", format_lazy_plan_pages_line(pages.len()));
     }
     let mut route_table_misses: usize = 0;
+    let mut ssr_source_missed = false;
 
     let mut out: Vec<RenderedPage> = Vec::new();
     let mut stale: HashSet<PathBuf> = HashSet::new();
@@ -12856,6 +12857,7 @@ fn lazy_render_tick(
                 // `BuildOutcome::dynamic_injected_restaled` instead.
                 None => {
                     route_table_misses += 1;
+                    ssr_source_missed = true;
                     continue;
                 }
             }
@@ -12923,6 +12925,14 @@ fn lazy_render_tick(
     // `DocumentWriteCompleted`: rendering alone is not publication, and a
     // later atomic-write failure must leave the request-time repair claimable.
     session.inner.mark_stale(stale);
+
+    // cli-4 (#5342): a `prerender = false` page is not in `routes_by_source`,
+    // so its edit (or the fix of the error page it answered with) staled
+    // nothing and an open tab never reloaded. This tick rebuilt the SSR
+    // bundle that serves it, so tell the tabs through the SSR signal.
+    if ssr_source_missed {
+        session.note_ssr_routes_published();
+    }
 
     // Issue #2097 (instrumentation reinstated from #2095) — how many of
     // this tick's pages were unknown to `routes_by_source`. Permanent,
