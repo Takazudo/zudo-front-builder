@@ -28,6 +28,8 @@ export default function MDXContent({ components }: { components?: Record<string,
 
 When MDX encounters `<p>some text</p>` (which is what a markdown paragraph compiles to), it looks up `p` in the `components` map. If you supply one, your component renders. If you don't, the raw HTML element renders. The same lookup applies to your custom JSX — `<Note>...</Note>` in the post body is resolved against `components.Note` at evaluation time. Register source TSX components in the root `mdx-components.tsx` map or pass them in the per-call map. The current emitter drops original MDX ESM (`import`/`export`) statements; importing a TSX component inside the `.mdx` source does not establish a usable binding.
 
+A block that starts with `import ` or `export ` must be a valid JavaScript statement. Prose such as `export your data as CSV.` is not one: in an `.mdx` file the build stops with an error at that line, and in a `.md` file the text renders as an ordinary paragraph. To keep such a sentence in `.mdx`, start it with a capital letter or write the first letter as a character reference (`&#101;xport`, `&#105;mport`). zfb 10.1.0 and earlier dropped the block, and any list directly under it, without a warning.
+
 ## What `ctx.content.prepare()` gives you
 
 You don't construct `MDXContent` yourself. Listing a collection returns metadata only; rendering a body is an explicit step. Call `ctx.content.prepare(ref)` — normally in `getStaticProps()` — and it returns a `PreparedEntry` whose `Content` is a synchronous, renderable component:

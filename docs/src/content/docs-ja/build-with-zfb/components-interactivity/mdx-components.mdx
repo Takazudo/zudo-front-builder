@@ -28,6 +28,8 @@ export default function MDXContent({ components }: { components?: Record<string,
 
 MDX が `<p>some text</p>`（Markdown の段落がコンパイルされた結果）に出会うと、`components` マップから `p` を探します。自前のコンポーネントを渡していればそれがレンダリングされ、渡していなければ素の HTML 要素がレンダリングされます。同じルックアップはカスタム JSX にも適用されます。投稿本文中の `<Note>...</Note>` は、評価時に `components.Note` に対して解決されます。ソース TSX コンポーネントはルートの `mdx-components.tsx` または呼び出しごとのマップに登録してください。現在のエミッターは元の MDX ESM（`import`／`export`）文を削除するため、`.mdx` 内で TSX コンポーネントを import しても利用可能な binding は作られません。
 
+`import ` または `export ` で始まるブロックは、正しい JavaScript の文でなければなりません。`export your data as CSV.` のような文章は文ではないため、`.mdx` ではその行を示すエラーでビルドが止まり、`.md` では普通の段落として表示されます。`.mdx` でこうした文を残すには、先頭を大文字にするか、最初の文字を文字参照（`&#101;xport`、`&#105;mport`）で書きます。zfb 10.1.0 以前は、このブロックと直下のリストを警告なしで削除していました。
+
 ## `ctx.content.prepare()` が返すもの
 
 `MDXContent` を自分で組み立てることはありません。コレクションの一覧が返すのはメタデータだけで、本文のレンダリングは明示的なステップです。`ctx.content.prepare(ref)` を — 通常は `getStaticProps()` の中で — 呼び出すと、同期的でレンダリング可能なコンポーネント `Content` を持つ `PreparedEntry` が返ります。

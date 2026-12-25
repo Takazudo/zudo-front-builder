@@ -590,6 +590,12 @@ pub fn from_markdown_parse_message(text: &str) -> Option<Diagnostic> {
                         "MDX reads `{…}` as a JavaScript expression; write `\\{` for a literal brace"
                             .to_string(),
                     );
+                } else if reason.starts_with("This block starts with `") {
+                    diag.help = Some(
+                        "MDX reads a paragraph that starts with `import ` or `export ` as JavaScript; \
+                         to keep it as text, start it with a capital letter or write `&#105;mport` / `&#101;xport`"
+                            .to_string(),
+                    );
                 }
                 return Some(diag);
             }
