@@ -1176,6 +1176,8 @@ mod tests {
             "export default function B() { return <html><body>b</body></html>; }\n",
         )
         .unwrap();
+        let unused = components.join("unused.tsx");
+        std::fs::write(&unused, "export const Unused = () => <p>;\n").unwrap();
         let assemble = |mode| {
             assemble_bundler_input(
                 root,
@@ -1207,6 +1209,10 @@ mod tests {
             .collect();
         routes.sort();
         assert_eq!(routes, ["/a", "/b"]);
+        assert!(
+            !zfb_build::bundler::syntax_error_reported(&unused),
+            "a broken file no page imports stays quiet"
+        );
 
         let error = assemble(BundleMode::Production).expect_err("zfb build fails as before");
         assert!(format!("{error:#}").contains("card.tsx"), "{error:#}");
@@ -1324,7 +1330,7 @@ mod tests {
         assert!(helper_stub(&output));
         assert!(
             zfb_build::bundler::syntax_error_reported(&helper),
-            "the dev bundle reported the changed helper"
+            "the preflight reported the changed helper"
         );
 
         // Fixed, then the same break saved again (undo, redo): printed again.
@@ -1876,13 +1882,14 @@ mod islands_scan_tests {
     }
 
     /// Run `step` until no tick started during it, so a tick another test
-    /// starts does not count as a miss here.
-    fn within_one_tick(mut step: impl FnMut()) {
+    /// starts does not count as a miss here, and check its result from that
+    /// run.
+    fn within_one_tick<T>(mut step: impl FnMut() -> T, check: impl FnOnce(T)) {
         for _ in 0..50 {
             let epoch = zfb_build::tick_epoch();
-            step();
+            let result = step();
             if zfb_build::tick_epoch() == epoch {
-                return;
+                return check(result);
             }
         }
         panic!("ticks kept starting");
@@ -1914,27 +1921,34 @@ mod islands_scan_tests {
             .expect("dev islands payload")
         };
 
-        within_one_tick(|| {
-            let before = slot.scans();
-            assemble_bundler_input_with_islands_scan(
-                root,
-                &root.join(".zfb-build"),
-                &Config::default(),
-                BundleMode::Development,
-                CssModuleFailMode::WarnAndEmpty,
-                None,
-                config.alias_entries.clone(),
-                config.virtual_modules.clone(),
-                None,
-                None,
-                Vec::new(),
-                &slot,
-            )
-            .expect("dev bundle input");
-            let (payload, _, token) = rebundle(&slot);
-            assert!(payload.is_some() && token.is_some());
-            assert_eq!(slot.scans(), before + 1, "one scan for the whole tick");
-        });
+        within_one_tick(
+            || {
+                // A retry must not reuse the scan of the interrupted run.
+                slot.clear();
+                let before = slot.scans();
+                assemble_bundler_input_with_islands_scan(
+                    root,
+                    &root.join(".zfb-build"),
+                    &Config::default(),
+                    BundleMode::Development,
+                    CssModuleFailMode::WarnAndEmpty,
+                    None,
+                    config.alias_entries.clone(),
+                    config.virtual_modules.clone(),
+                    None,
+                    None,
+                    Vec::new(),
+                    &slot,
+                )
+                .expect("dev bundle input");
+                let (payload, _, token) = rebundle(&slot);
+                (payload.is_some() && token.is_some(), slot.scans() - before)
+            },
+            |(published, scans)| {
+                assert!(published);
+                assert_eq!(scans, 1, "one scan for the whole tick");
+            },
+        );
 
         let before = slot.scans();
         zfb_build::begin_tick_epoch();
