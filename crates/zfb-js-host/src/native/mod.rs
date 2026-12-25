@@ -8,6 +8,7 @@ mod config;
 mod core;
 mod diagnostics;
 mod driver;
+mod heap_guard;
 mod modules;
 pub mod platform;
 mod services;

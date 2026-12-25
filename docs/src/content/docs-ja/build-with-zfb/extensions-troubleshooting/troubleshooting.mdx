@@ -330,6 +330,14 @@ island の worker は `/assets/worker-*.js`、クライアントスクリプト�
 
 **対処:** ファイルを `src/` などのフォルダへ移してそこから import するか、tsconfig の `paths` の別名を使います（`"paths": { "~/*": ["./*"] }` にして `import { siteName } from "~/site-data"`）。
 
+## 描画が "ran out of JavaScript memory" で止まる
+
+**症状:** `zfb build` が `rendering /page (route ...): ran out of JavaScript memory (heap limit N MB) and was stopped` で失敗し、その後に描画するページは `not rendered: the JavaScript host stopped after ... ran out of memory` で失敗します。
+
+**原因:** ページやその `paths()` が、JavaScript のヒープに入りきらないほどのデータを作っています。たいていは終わらないループや再帰です。zfb はその描画を止め、ヒープがいっぱいになった JavaScript ホストは使い続けません。`zfb dev` は次の再ビルドで新しいホストを起動します。zfb 10.1.0 は `Fatal JavaScript out of memory` で落ち、ページの名前も出しませんでした。
+
+**対処:** 最初のエラーが示すページを直してください。zfb が気づく前に 1 回の描画でヒープを使い切ると、今でもプロセスが落ちることがあります。
+
 ## 組み込みの `zfb-server` が `.ts` 設定にはコンパイラワーカーが必要だと報告する
 
 **症状:** `zfb-server` を組み込んだ Rust ホスト（[ライブラリとして組み込む](../deployment/embed-as-library.mdx) を参照）が、`config_path` が `zfb.config.ts` ファイルを指しているときに、`build()` で `` … is a `.ts` config, which needs a compiler worker `` というエラーで失敗する。

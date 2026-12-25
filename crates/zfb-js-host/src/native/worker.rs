@@ -141,12 +141,18 @@ impl NativeHost {
         // R2: an endless loop or a promise that never settles is stopped
         // once the watchdog's budget passes without progress.
         self.watch_start()?;
+        self.heap_guard.set_current_request(Some(&request.url));
         let result = self.dispatch_fetch_unguarded(request).await;
-        self.watch_end(result)
+        let result = self.watch_end(result);
+        self.heap_guard.set_current_request(None);
+        result
     }
 
     /// Arm the watchdog; fails when it fired before anything ran.
     fn watch_start(&mut self) -> Result<(), NativeError> {
+        if self.heap_guard.exhausted() {
+            return Err(self.heap_guard.error(false));
+        }
         self.watchdog.arm();
         if self.watchdog.fired() {
             return self.watch_end(Ok(()));
@@ -157,7 +163,13 @@ impl NativeHost {
     /// Disarm the watchdog; a fired one replaces `result` with its error and
     /// leaves the isolate usable for the next call.
     fn watch_end<T>(&mut self, result: Result<T, NativeError>) -> Result<T, NativeError> {
-        if self.watchdog.disarm() {
+        let fired = self.watchdog.disarm();
+        if self.heap_guard.exhausted() {
+            // #5280: the heap filled during this call; the host stays stopped.
+            self.isolate.cancel_terminate_execution();
+            return Err(self.heap_guard.error(true));
+        }
+        if fired {
             self.isolate.cancel_terminate_execution();
             return Err(self.watchdog_error());
         }

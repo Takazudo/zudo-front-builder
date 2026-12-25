@@ -364,6 +364,14 @@ package-specific tooling. See
 
 **Fix:** move the file into a folder such as `src/` and import it from there, or import it through a tsconfig `paths` alias: `"paths": { "~/*": ["./*"] }` and `import { siteName } from "~/site-data"`.
 
+## A render "ran out of JavaScript memory"
+
+**Symptom:** `zfb build` fails with `rendering /page (route ...): ran out of JavaScript memory (heap limit N MB) and was stopped`, and pages rendered after it fail with `not rendered: the JavaScript host stopped after ... ran out of memory`.
+
+**Cause:** the page or its `paths()` builds more data than the JavaScript heap holds, usually in a loop or a recursion that never ends. zfb stops that render and does not reuse the JavaScript host whose heap filled up. `zfb dev` starts a fresh host on the next rebuild. zfb 10.1.0 crashed with `Fatal JavaScript out of memory` and did not name the page.
+
+**Fix:** fix the page named in the first error. If one render can fill the heap before zfb notices, the process can still crash.
+
 ## An embedded `zfb-server` says a `.ts` config needs a compiler worker
 
 **Symptom:** a Rust host embedding `zfb-server` (see [Embed as library](../deployment/embed-as-library.mdx)) fails in `build()` with `` … is a `.ts` config, which needs a compiler worker `` when `config_path` points at a `zfb.config.ts` file.

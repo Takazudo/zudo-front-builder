@@ -141,6 +141,9 @@ impl NativeHost {
             if self.watchdog.fired() {
                 return Poll::Ready(Err(self.watchdog_error()));
             }
+            if self.heap_guard.exhausted() {
+                return Poll::Ready(Err(self.heap_guard.error(true)));
+            }
             let (tasks, _) = self.foreground.take_ready(cx.waker());
             for task in tasks {
                 task.run();
@@ -274,6 +277,9 @@ impl NativeHost {
                 }
             } else {
                 *sleeper = None;
+            }
+            if self.heap_guard.exhausted() {
+                continue;
             }
             return Poll::Pending;
         }

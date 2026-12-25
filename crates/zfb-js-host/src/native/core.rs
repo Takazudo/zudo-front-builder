@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use super::diagnostics::{exception_text, NativeError};
-use super::{bootstrap, bridge, diagnostics, modules, platform, services, web};
+use super::{bootstrap, bridge, diagnostics, heap_guard, modules, platform, services, web};
 use crate::dispatch_watchdog as watchdog;
 
 use crate::process::HostThreadGuard;
@@ -22,6 +22,8 @@ pub struct NativeHost {
     pub(super) last_install_error: Option<String>,
     pub(super) watchdog: watchdog::Watchdog,
     pub(super) isolate: v8::OwnedIsolate,
+    // Dropped after the isolate: V8 holds a raw pointer to it.
+    pub(super) heap_guard: Box<heap_guard::HeapGuard>,
     _thread_guard: HostThreadGuard,
 }
 
@@ -75,7 +77,8 @@ impl NativeHost {
     ) -> Result<Self, NativeError> {
         let thread_guard = HostThreadGuard::acquire().map_err(NativeError::Bootstrap)?;
         bootstrap::initialize().map_err(NativeError::Bootstrap)?;
-        let mut isolate = v8::Isolate::new(Default::default());
+        let mut isolate = v8::Isolate::new(create_params());
+        let heap_guard = heap_guard::HeapGuard::install(&mut isolate);
         let (foreground_key, foreground) = platform::ForegroundQueue::register(&isolate);
         #[cfg(test)]
         super::tests::observe_construction(&foreground);
@@ -131,6 +134,7 @@ impl NativeHost {
             last_install_error: None,
             watchdog,
             isolate,
+            heap_guard,
             _thread_guard: thread_guard,
         };
         host.execute_script("zfb:config_eval_polyfills", polyfills)
@@ -161,6 +165,26 @@ impl NativeHost {
                 Err(NativeError::Evaluation(exception_text(tc, exception)))
             }
         }
+    }
+}
+
+#[cfg(not(test))]
+fn create_params() -> v8::CreateParams {
+    Default::default()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// A small heap for tests that fill it, so they finish quickly.
+    pub(super) static TEST_HEAP_LIMIT: std::cell::Cell<Option<usize>> =
+        const { std::cell::Cell::new(None) };
+}
+
+#[cfg(test)]
+fn create_params() -> v8::CreateParams {
+    match TEST_HEAP_LIMIT.with(std::cell::Cell::get) {
+        Some(limit) => v8::CreateParams::default().heap_limits(0, limit),
+        None => Default::default(),
     }
 }
 
