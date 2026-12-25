@@ -1317,6 +1317,105 @@ async fn dev_survives_saving_an_unclosed_tag_above_a_setext_underline() {
     }
 }
 
+// ── rob-6 (#5280): a half-written `.md` page must not end `zfb dev` ──────
+//
+// A broken `.md` page frontmatter now fails the build (10.1.0 only warned,
+// ZB031). In dev, a page saved mid-edit must report the file and keep the
+// server running, and the fixed page must be served (the bug-10 shape).
+
+const HALF_WRITTEN_MD_PAGE: &str = "---\ntitle: Half\n\nstill typing\n";
+
+async fn expect_md_page_error_then_fix(
+    session: &mut DevSession,
+    base: &str,
+    client: &reqwest::Client,
+) {
+    let start = Instant::now();
+    loop {
+        if let Some(status) = session.guard.try_exit_status() {
+            panic!(
+                "`zfb dev` exited on a half-written .md page: {status:?}\n{}",
+                session.logs()
+            );
+        }
+        if read_log(&session.stderr_path).contains("note.md") {
+            break;
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "no error naming note.md within {HANDSHAKE_DEADLINE:?}\n{}",
+            session.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+
+    fs::write(
+        session.root.join("pages/note.md"),
+        "---\ntitle: Note\n---\n\nNote Fixed Marker\n",
+    )
+    .expect("fix note.md");
+    let start = Instant::now();
+    loop {
+        assert!(
+            session.guard.try_exit_status().is_none(),
+            "`zfb dev` exited\n{}",
+            session.logs()
+        );
+        if let Ok(resp) = client.get(format!("{base}/note")).send().await {
+            if resp
+                .text()
+                .await
+                .is_ok_and(|body| body.contains("Note Fixed Marker"))
+            {
+                break;
+            }
+        }
+        assert!(
+            start.elapsed() < HANDSHAKE_DEADLINE,
+            "the fixed note.md never reached GET /note within {HANDSHAKE_DEADLINE:?}\n{}",
+            session.logs()
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_survives_a_md_page_that_is_half_written_while_running() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with(&tmp, &[], |root| {
+        fs::write(
+            root.join("pages/note.md"),
+            "---\ntitle: Note\n---\n\nNote First Marker\n",
+        )
+        .expect("write note.md");
+    });
+    let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
+        return; // recognized environmental skip
+    };
+    fs::write(session.root.join("pages/note.md"), HALF_WRITTEN_MD_PAGE)
+        .expect("save half-written note.md");
+    expect_md_page_error_then_fix(&mut session, &base, &client).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_starts_with_a_half_written_md_page_and_serves_it_once_fixed() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with(&tmp, &[], |root| {
+        fs::write(root.join("pages/note.md"), HALF_WRITTEN_MD_PAGE)
+            .expect("write half-written note.md");
+    });
+    let Some((base, client)) = boot_and_wait_ready(&mut session).await else {
+        return; // recognized environmental skip
+    };
+    expect_md_page_error_then_fix(&mut session, &base, &client).await;
+}
+
 fn fake_package(node_modules: &Path, name: &str, export: &str) {
     let dir = node_modules.join(name);
     fs::create_dir_all(&dir).expect("create package dir");
