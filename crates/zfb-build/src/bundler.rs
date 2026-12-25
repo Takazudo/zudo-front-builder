@@ -2008,6 +2008,26 @@ fn remove_shadow_entry(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// How a dependency root changed, for [`ShadowWriter::forget_dependency_root`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DependencyRootChange {
+    /// Nothing stood at the path before.
+    Created,
+    /// An earlier link or entry view was replaced or removed.
+    ReplacedOrRemoved,
+}
+
+impl DependencyRootChange {
+    /// The change [`ensure_dependency_root`] makes at `link` if it changes it.
+    fn before_ensuring(link: &Path) -> Self {
+        if fs::symlink_metadata(link).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            Self::Created
+        } else {
+            Self::ReplacedOrRemoved
+        }
+    }
+}
+
 fn ensure_dependency_link(target: &Path, link: &Path) -> std::io::Result<bool> {
     let canonical = fs::canonicalize(target)?;
     if !canonical.is_dir() {
@@ -3123,23 +3143,34 @@ impl<'s> ShadowWriter<'s> {
         }
     }
 
-    /// The dependency root at `path` was (re-)linked or removed: forget what
-    /// this session wrote and cached below it. Entries elsewhere describe
-    /// files the link does not reach, so they stay. Clearing every skip cache
-    /// here threw away the whole first bundle's entries, because the first
-    /// call of a session always creates the link after the content pass
-    /// (#5269).
-    fn forget_dependency_root(&self, path: &Path) {
+    /// The dependency root at `path` changed: forget what this session wrote
+    /// and cached because of it. A root created where nothing stood keeps the
+    /// entries outside it, which describe files the new link does not reach:
+    /// the first call of a session always creates the link after the content
+    /// pass, and clearing every skip cache there made the first edit miss them
+    /// all (#5269). A replaced or removed root still clears every skip cache,
+    /// because a transform outside it may have read through the old root.
+    fn forget_dependency_root(&self, path: &Path, change: DependencyRootChange) {
         self.forget_verified_under(path);
         if let Some(cell) = &self.session {
             if let Ok(rel) = self.rel_of(path) {
                 let mut session = cell.borrow_mut();
-                let outside = |p: &PathBuf| !p.starts_with(&rel);
-                session.written.retain(|p, _| outside(p));
-                session.content_skip.retain(|p, _| outside(p));
-                session.source_skip.retain(|p, _| outside(p));
-                session.mirror_skip.retain(|p, _| outside(p));
-                session.copy_skip.retain(|p, _| outside(p));
+                session.written.retain(|p, _| !p.starts_with(&rel));
+                match change {
+                    DependencyRootChange::Created => {
+                        let outside = |p: &PathBuf| !p.starts_with(&rel);
+                        session.content_skip.retain(|p, _| outside(p));
+                        session.source_skip.retain(|p, _| outside(p));
+                        session.mirror_skip.retain(|p, _| outside(p));
+                        session.copy_skip.retain(|p, _| outside(p));
+                    }
+                    DependencyRootChange::ReplacedOrRemoved => {
+                        session.content_skip.clear();
+                        session.source_skip.clear();
+                        session.mirror_skip.clear();
+                        session.copy_skip.clear();
+                    }
+                }
             }
         }
     }
@@ -5939,8 +5970,9 @@ pub fn bundle_with_session(
             // Same link-vs-entry-view decision as `<shadow>/node_modules`
             // below (#4553), but none of its removal policy: this root stays
             // under an active `bundle.exclude` (see above).
+            let change = DependencyRootChange::before_ensuring(&work_nm);
             if writer.ensure_dependency_root(&workspace_node_modules, &work_nm)? {
-                writer.forget_dependency_root(&work_nm);
+                writer.forget_dependency_root(&work_nm, change);
             }
         }
     }
@@ -5976,8 +6008,9 @@ pub fn bundle_with_session(
         .as_ref()
         .filter(|_| bundle_exclude.is_empty() && !isolated_dependency_view_active)
     {
+        let change = DependencyRootChange::before_ensuring(&shadow_nm);
         if writer.ensure_dependency_root(nm_dir, &shadow_nm)? {
-            writer.forget_dependency_root(&shadow_nm);
+            writer.forget_dependency_root(&shadow_nm, change);
         }
     } else {
         match fs::symlink_metadata(&shadow_nm) {
@@ -5987,7 +6020,7 @@ pub fn bundle_with_session(
                     || is_dependency_entry_view(&shadow_nm) =>
             {
                 remove_shadow_entry(&shadow_nm)?;
-                writer.forget_dependency_root(&shadow_nm);
+                writer.forget_dependency_root(&shadow_nm, DependencyRootChange::ReplacedOrRemoved);
             }
             Ok(_) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -32810,52 +32843,81 @@ mod tests {
         });
     }
 
-    /// #5269 — a (re-)linked dependency root drops only what lies below it.
-    /// The first bundle of a session creates the link after its content pass,
-    /// and dropping every entry there made the first edit miss them all.
+    /// #5269 — a dependency root created where nothing stood drops only what
+    /// lies below it: the first bundle of a session creates the link after its
+    /// content pass, and dropping every entry there made the first edit miss
+    /// them all. A replaced or removed root still drops every skip entry.
     #[test]
-    fn forgetting_a_dependency_root_keeps_entries_outside_it_5269() {
-        copy_skip_rig(|writer, shadow, outside| {
-            let source = outside.join("a.js");
-            fs::write(&source, "a").unwrap();
-            let staged = shadow.join("node_modules/pkg/index.js");
-            let page = shadow.join("pages/index.js");
-            for dest in [&staged, &page] {
-                fs::create_dir_all(dest.parent().unwrap()).unwrap();
-                writer.copy_if_changed(&source, dest).unwrap();
-            }
-            let entry = || SourceSkipEntry {
-                source: source.clone(),
-                mtime: mtime_of(&source),
-                size: 1,
-                has_glob: false,
-                has_raw: false,
-                has_worker: false,
-            };
-            writer.source_skip_store(PathBuf::from("node_modules/pkg/other.js"), entry());
-            writer.source_skip_store(PathBuf::from("pages/other.js"), entry());
+    fn forgetting_a_dependency_root_keeps_entries_outside_it_only_when_created_5269() {
+        for change in [
+            DependencyRootChange::Created,
+            DependencyRootChange::ReplacedOrRemoved,
+        ] {
+            copy_skip_rig(|writer, shadow, outside| {
+                let source = outside.join("a.js");
+                fs::write(&source, "a").unwrap();
+                let staged = shadow.join("node_modules/pkg/index.js");
+                let page = shadow.join("pages/index.js");
+                for dest in [&staged, &page] {
+                    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+                    writer.copy_if_changed(&source, dest).unwrap();
+                }
+                let entry = || SourceSkipEntry {
+                    source: source.clone(),
+                    mtime: mtime_of(&source),
+                    size: 1,
+                    has_glob: false,
+                    has_raw: false,
+                    has_worker: false,
+                };
+                writer.source_skip_store(PathBuf::from("node_modules/pkg/other.js"), entry());
+                writer.source_skip_store(PathBuf::from("pages/other.js"), entry());
 
-            writer.forget_dependency_root(&shadow.join("node_modules"));
+                writer.forget_dependency_root(&shadow.join("node_modules"), change);
 
-            let session = writer.session.as_ref().unwrap().borrow();
-            let kept = |keys: Vec<&PathBuf>| {
-                keys.iter()
-                    .map(|p| p.to_string_lossy().replace('\\', "/"))
-                    .collect::<BTreeSet<_>>()
-            };
-            assert_eq!(
-                kept(session.copy_skip.keys().collect()),
-                BTreeSet::from(["pages/index.js".to_string()])
-            );
-            assert_eq!(
-                kept(session.source_skip.keys().collect()),
-                BTreeSet::from(["pages/other.js".to_string()])
-            );
-            assert_eq!(
-                kept(session.written.keys().collect()),
-                BTreeSet::from(["pages/index.js".to_string()])
-            );
-        });
+                let session = writer.session.as_ref().unwrap().borrow();
+                let kept = |keys: Vec<&PathBuf>| {
+                    keys.iter()
+                        .map(|p| p.to_string_lossy().replace('\\', "/"))
+                        .collect::<BTreeSet<_>>()
+                };
+                let outside_only = |name: &str| match change {
+                    DependencyRootChange::Created => BTreeSet::from([name.to_string()]),
+                    DependencyRootChange::ReplacedOrRemoved => BTreeSet::new(),
+                };
+                assert_eq!(
+                    kept(session.copy_skip.keys().collect()),
+                    outside_only("pages/index.js"),
+                    "{change:?}"
+                );
+                assert_eq!(
+                    kept(session.source_skip.keys().collect()),
+                    outside_only("pages/other.js"),
+                    "{change:?}"
+                );
+                assert_eq!(
+                    kept(session.written.keys().collect()),
+                    BTreeSet::from(["pages/index.js".to_string()]),
+                    "{change:?}"
+                );
+            });
+        }
+    }
+
+    /// #5269 — only a missing path counts as a created dependency root.
+    #[test]
+    fn a_dependency_root_counts_as_created_only_where_nothing_stood_5269() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("node_modules");
+        assert_eq!(
+            DependencyRootChange::before_ensuring(&link),
+            DependencyRootChange::Created
+        );
+        fs::create_dir(&link).unwrap();
+        assert_eq!(
+            DependencyRootChange::before_ensuring(&link),
+            DependencyRootChange::ReplacedOrRemoved
+        );
     }
 
     /// #5269 — `zfb build` writes through a sessionless writer, which keeps
