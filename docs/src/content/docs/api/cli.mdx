@@ -54,11 +54,11 @@ zfb new <name> [--template <template>] [--no-install]
 
 ### Arguments
 
-| Name | Type | Required | Description |
-|---|---|---|---|
-| `name` | positional | yes | Name of the new project. Used as the destination directory. |
-| `--template` | string | no | Template to scaffold from. Default: `basic-blog`. |
-| `--no-install` | flag | no | Do not install dependencies. The next steps then start with the install command. |
+| Name           | Type       | Required | Description                                                                      |
+| -------------- | ---------- | -------- | -------------------------------------------------------------------------------- |
+| `name`         | positional | yes      | Name of the new project. Used as the destination directory.                      |
+| `--template`   | string     | no       | Template to scaffold from. Default: `basic-blog`.                                |
+| `--no-install` | flag       | no       | Do not install dependencies. The next steps then start with the install command. |
 
 With `npm create zfb`, pass the flags after `--`: `npm create zfb@latest my-site -- --no-install`. `create-zfb --help` and `create-zfb --version` describe `create-zfb` itself.
 
@@ -102,12 +102,12 @@ zfb dev [--port <port>] [--host [<host>]]
 
 ### Flags
 
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--port` | u16 | `3000`* | Port to bind the dev server to. |
-| `--host` | string | `localhost`* | Host interface to bind to. Bare `--host` (no value) is a shortcut for `0.0.0.0`. |
-| `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | Give this dev server its own directory for zfb's generated artifacts. Under a scratch dir, dev ignores the prebuilt output directory. See [Scratch dirs](#scratch-dirs). |
-| `--define` | `KEY=EXPR`, repeatable | none | Add a bundler define for this invocation, overriding `bundle.define` per key. See [Per-invocation defines](#per-invocation-defines). |
+| Flag            | Type                   | Default                          | Description                                                                                                                                                              |
+| --------------- | ---------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--port`        | u16                    | `3000`\*                         | Port to bind the dev server to.                                                                                                                                          |
+| `--host`        | string                 | `localhost`\*                    | Host interface to bind to. Bare `--host` (no value) is a shortcut for `0.0.0.0`.                                                                                         |
+| `--scratch-dir` | path                   | `ZFB_SCRATCH_DIR` / `.zfb-build` | Give this dev server its own directory for zfb's generated artifacts. Under a scratch dir, dev ignores the prebuilt output directory. See [Scratch dirs](#scratch-dirs). |
+| `--define`      | `KEY=EXPR`, repeatable | none                             | Add a bundler define for this invocation, overriding `bundle.define` per key. See [Per-invocation defines](#per-invocation-defines).                                     |
 
 \* Falls back through: CLI flag → `port`/`host` in `zfb.config.json` → built-in default.
 
@@ -150,16 +150,16 @@ The dev server keeps watching `pages/`, each collection folder and every path in
 
 ### Environment variables
 
-| Variable | Values | Description |
-|---|---|---|
-| `ZFB_DEV_EAGER` | `1` | Disable lazy dev rendering. Re-renders every affected route eagerly on each file change. |
-| `ZFB_LAZY_DEV_RENDER` | `0` or `1` | Precise override of the lazy dev-render switch. `1` forces lazy; `0` forces eager. Takes precedence over `ZFB_DEV_EAGER` when both are set. |
-| `ZFB_DEV_BOOT_LAZY` | `1` | Legacy seed-based fast boot: use prebuilt `dist/` and render routes on their first request. Without a servable seed this explicit mode falls back to eager startup. Requires lazy rendering. Omit the variable for the default seedless lazy startup. |
-| `ZFB_DEV_BOOT_LAZY` | `cold` (default) | Seedless lazy startup: prepare the renderer and required assets, then render each route on request. Unrequested pages do not delay early file edits. Before the renderer is available, routes without a fallback return the dev 404 with live reload; a prebuilt `dist/` can still supply a fallback. Each process uses a fresh HTML output directory, so previous-session dev HTML is never served. Set `0` or `false` for eager all-page startup, or `ZFB_DEV_EAGER=1` to disable lazy rendering entirely. |
-| `ZFB_DEV_DEFER_BUNDLE` | `0` | Opt out of the boot-lazy bundle deferral (either variant): build the renderer before bind (no SSR-only 404 window) at the cost of a slower first-accept. On by default when boot-lazy is active. |
-| `ZFB_DEV_TIMING` | `1` or `true` | Emit per-tick timing lines for dev-mode profiling. Off by default. |
-| `MALLOC_ARENA_MAX` | a number | Linux with glibc only. `zfb dev` caps glibc's malloc arenas at `2` when this variable is unset, because each renderer rebuild runs on a new thread and the default per-thread arenas keep freed memory resident: on a 946-page site this halved memory after 100 rebuilds with the same rebuild time. Set the variable to use your own cap. Other commands, macOS, Windows and musl builds are unaffected. |
-| `ZFB_KEEP_SHADOW_SESSION` | `1` or `true` | Keep the dev server's persistent shadow tempdir on disk instead of deleting it when the process exits — for inspecting the generated shadow tree (injected-route shims, resolved `node_modules` layout). The kept path is logged once at shutdown. A later `zfb dev` boot with the flag unset reaps a previously-kept dir once it passes an internal age floor, so keep the flag exported for the whole debugging session, not just the boot that created the dir. See `ZFB_KEEP_BUILD_SHADOW` under [`zfb build`](#zfb-build) for the production-build counterpart — a different tempdir class with no such reap. Off by default. |
+| Variable                  | Values           | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ------------------------- | ---------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZFB_DEV_EAGER`           | `1`              | Disable lazy dev rendering. Re-renders every affected route eagerly on each file change.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `ZFB_LAZY_DEV_RENDER`     | `0` or `1`       | Precise override of the lazy dev-render switch. `1` forces lazy; `0` forces eager. Takes precedence over `ZFB_DEV_EAGER` when both are set.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `ZFB_DEV_BOOT_LAZY`       | `1`              | Legacy seed-based fast boot: use prebuilt `dist/` and render routes on their first request. Without a servable seed this explicit mode falls back to eager startup. Requires lazy rendering. Omit the variable for the default seedless lazy startup.                                                                                                                                                                                                                                                                                                                                                                              |
+| `ZFB_DEV_BOOT_LAZY`       | `cold` (default) | Seedless lazy startup: prepare the renderer and required assets, then render each route on request. Unrequested pages do not delay early file edits. Before the renderer is available, routes without a fallback return the dev 404 with live reload; a prebuilt `dist/` can still supply a fallback. Each process uses a fresh HTML output directory, so previous-session dev HTML is never served. Set `0` or `false` for eager all-page startup, or `ZFB_DEV_EAGER=1` to disable lazy rendering entirely.                                                                                                                       |
+| `ZFB_DEV_DEFER_BUNDLE`    | `0`              | Opt out of the boot-lazy bundle deferral (either variant): build the renderer before bind (no SSR-only 404 window) at the cost of a slower first-accept. On by default when boot-lazy is active.                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `ZFB_DEV_TIMING`          | `1` or `true`    | Emit per-tick timing lines for dev-mode profiling. Off by default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `MALLOC_ARENA_MAX`        | a number         | Linux with glibc only. `zfb dev` caps glibc's malloc arenas at `2` when this variable is unset, because each renderer rebuild runs on a new thread and the default per-thread arenas keep freed memory resident: on a 946-page site this halved memory after 100 rebuilds with the same rebuild time. Set the variable to use your own cap. Other commands, macOS, Windows and musl builds are unaffected.                                                                                                                                                                                                                         |
+| `ZFB_KEEP_SHADOW_SESSION` | `1` or `true`    | Keep the dev server's persistent shadow tempdir on disk instead of deleting it when the process exits — for inspecting the generated shadow tree (injected-route shims, resolved `node_modules` layout). The kept path is logged once at shutdown. A later `zfb dev` boot with the flag unset reaps a previously-kept dir once it passes an internal age floor, so keep the flag exported for the whole debugging session, not just the boot that created the dir. See `ZFB_KEEP_BUILD_SHADOW` under [`zfb build`](#zfb-build) for the production-build counterpart — a different tempdir class with no such reap. Off by default. |
 
 ### Example
 
@@ -185,6 +185,15 @@ The build empties the output directory before it writes, so a build that exits n
 
 The default `dist` is emptied without a check. Any other output directory is emptied only when it is empty, holds nothing but hidden files such as `.gitkeep`, or zfb has a record of building into it; otherwise the build stops before it removes anything and names the directory. zfb keeps that record in `.zfb-build/outdir-records/`, outside the output, and counts a `__zfb/routes.json` left by an older zfb as one too. If everything in the directory may be deleted, run the build once with `--empty-outdir`; later builds into it need no flag. The same rule applies to a Cloudflare adapter build, which replaces its output directory when it publishes. zfb 10.1.0 and earlier emptied any output directory without this check.
 
+A successful build ends with where the output went, how many pages it rendered, the size of the output directory, how many warnings it printed, and the command to look at the result:
+
+```text
+✓ Built 6 pages into dist/ in 0.59s (412 KB, no warnings)
+  Next: npm run preview
+```
+
+The next command is the project's `preview` script, run the way of the package manager that ran the build (`npm run preview`, `pnpm preview`, `yarn preview` or `bun run preview`), or `zfb preview` otherwise, with `--outdir` when the build was given one. If the output directory cannot be read, the size is left out. zfb 10.1.0 printed only `✓ 6 pages built in 0.59s`.
+
 ```sh
 zfb build [--outdir <dir>] [--empty-outdir] [--minify-html | --no-minify-html]
           [--strict-broken | --no-strict-broken]
@@ -197,24 +206,24 @@ zfb build [--outdir <dir>] [--empty-outdir] [--minify-html | --no-minify-html]
 
 ### Flags
 
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--outdir` | path | config / `dist` | Output directory for the production build. Overrides config `outDir`; when both are absent, uses `dist`. The build empties this directory first, so it must not be the project root or one of its ancestors, and must not be, contain or sit inside `pages/`, `publicDir`, a collection path or `.git`; zfb exits with an error instead. A directory other than `dist` that holds files zfb did not write stops the build; see above. |
-| `--empty-outdir` | boolean flag | off | Allow emptying an output directory that holds files zfb has no record of writing. Without it the build stops instead. The default `dist` is always emptied. Not in zfb 10.1.0. |
-| `--minify-html` | boolean flag | config/default | Enable production HTML minification for this build. Overrides `minifyHtml: false` or an omitted config value. |
-| `--no-minify-html` | boolean flag | config/default | Disable production HTML minification for this build. Overrides `minifyHtml: true` from config or presets. |
-| `--strict-broken` | boolean flag | config/default | Fail this build (non-zero exit) when markdown link validation finds a broken link. Overrides `strictBrokenLinks: false` or an omitted config value. On a project with no `linkValidation` config at all, it force-enables link validation with its defaults rather than doing nothing. |
-| `--no-strict-broken` | boolean flag | config/default | Do not fail this build on broken links. Overrides `strictBrokenLinks: true` from config or presets. Disables the top-level strict overlay only — a `linkValidation` block that explicitly sets `failOnBroken: true` stays in effect. |
-| `--strict-content-bridge` | boolean flag | config/default | Fail this build (non-zero exit) when a content-collection `.md`/`.mdx` entry's compiled JSX cannot be parsed, leaving the entry without a prepared representation (`ctx.content.prepare()` would fail with `prepare-failed`). Overrides `strictContentBridge: false` or an omitted config value. |
-| `--no-strict-content-bridge` | boolean flag | config/default | Do not fail this build on an unparseable content entry; zfb still warns, and preparing that entry fails with `prepare-failed`. Overrides `strictContentBridge: true` from config or presets. |
-| `--strict-plain-css-imports` | boolean flag | config/default | Fail this build when the bundler resolves a plain `.css` import from JavaScript/TypeScript whose bytes are not emitted. Overrides `strictPlainCssImports: false` or an omitted config value. |
-| `--no-strict-plain-css-imports` | boolean flag | config/default | Continue with warnings for dropped plain CSS imports. Overrides `strictPlainCssImports: true` from config or presets. |
-| `--emit-render-artifacts` | boolean flag | config/default | Write a JSON render artifact under `__zfb/render/` for every markdown/MDX-backed HTML route whose page renders exactly one top-level content region. Overrides `emitRenderArtifacts: false` or an omitted config value. |
-| `--no-emit-render-artifacts` | boolean flag | config/default | Do not write render artifacts for this build. Overrides `emitRenderArtifacts: true` from config or presets. |
-| `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | Give this build its own directory for zfb's generated artifacts. The output directory is still shared. See [Scratch dirs](#scratch-dirs). |
-| `--warnings-json` | path | none | Write build diagnostics to a schemaVersion 1 JSON file. Failed build reports may be partial. |
-| `--timing` | boolean flag | off | After a successful build, print to stderr how long each phase took and how long each plugin spent in each hook. See [Build timing](#zfb-build-build-timing). |
-| `--define` | `KEY=EXPR`, repeatable | none | Add a bundler define for this build, overriding `bundle.define` per key. See [Per-invocation defines](#per-invocation-defines). |
+| Flag                            | Type                   | Default                          | Description                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------------- | ---------------------- | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--outdir`                      | path                   | config / `dist`                  | Output directory for the production build. Overrides config `outDir`; when both are absent, uses `dist`. The build empties this directory first, so it must not be the project root or one of its ancestors, and must not be, contain or sit inside `pages/`, `publicDir`, a collection path or `.git`; zfb exits with an error instead. A directory other than `dist` that holds files zfb did not write stops the build; see above. |
+| `--empty-outdir`                | boolean flag           | off                              | Allow emptying an output directory that holds files zfb has no record of writing. Without it the build stops instead. The default `dist` is always emptied. Not in zfb 10.1.0.                                                                                                                                                                                                                                                        |
+| `--minify-html`                 | boolean flag           | config/default                   | Enable production HTML minification for this build. Overrides `minifyHtml: false` or an omitted config value.                                                                                                                                                                                                                                                                                                                         |
+| `--no-minify-html`              | boolean flag           | config/default                   | Disable production HTML minification for this build. Overrides `minifyHtml: true` from config or presets.                                                                                                                                                                                                                                                                                                                             |
+| `--strict-broken`               | boolean flag           | config/default                   | Fail this build (non-zero exit) when markdown link validation finds a broken link. Overrides `strictBrokenLinks: false` or an omitted config value. On a project with no `linkValidation` config at all, it force-enables link validation with its defaults rather than doing nothing.                                                                                                                                                |
+| `--no-strict-broken`            | boolean flag           | config/default                   | Do not fail this build on broken links. Overrides `strictBrokenLinks: true` from config or presets. Disables the top-level strict overlay only — a `linkValidation` block that explicitly sets `failOnBroken: true` stays in effect.                                                                                                                                                                                                  |
+| `--strict-content-bridge`       | boolean flag           | config/default                   | Fail this build (non-zero exit) when a content-collection `.md`/`.mdx` entry's compiled JSX cannot be parsed, leaving the entry without a prepared representation (`ctx.content.prepare()` would fail with `prepare-failed`). Overrides `strictContentBridge: false` or an omitted config value.                                                                                                                                      |
+| `--no-strict-content-bridge`    | boolean flag           | config/default                   | Do not fail this build on an unparseable content entry; zfb still warns, and preparing that entry fails with `prepare-failed`. Overrides `strictContentBridge: true` from config or presets.                                                                                                                                                                                                                                          |
+| `--strict-plain-css-imports`    | boolean flag           | config/default                   | Fail this build when the bundler resolves a plain `.css` import from JavaScript/TypeScript whose bytes are not emitted. Overrides `strictPlainCssImports: false` or an omitted config value.                                                                                                                                                                                                                                          |
+| `--no-strict-plain-css-imports` | boolean flag           | config/default                   | Continue with warnings for dropped plain CSS imports. Overrides `strictPlainCssImports: true` from config or presets.                                                                                                                                                                                                                                                                                                                 |
+| `--emit-render-artifacts`       | boolean flag           | config/default                   | Write a JSON render artifact under `__zfb/render/` for every markdown/MDX-backed HTML route whose page renders exactly one top-level content region. Overrides `emitRenderArtifacts: false` or an omitted config value.                                                                                                                                                                                                               |
+| `--no-emit-render-artifacts`    | boolean flag           | config/default                   | Do not write render artifacts for this build. Overrides `emitRenderArtifacts: true` from config or presets.                                                                                                                                                                                                                                                                                                                           |
+| `--scratch-dir`                 | path                   | `ZFB_SCRATCH_DIR` / `.zfb-build` | Give this build its own directory for zfb's generated artifacts. The output directory is still shared. See [Scratch dirs](#scratch-dirs).                                                                                                                                                                                                                                                                                             |
+| `--warnings-json`               | path                   | none                             | Write build diagnostics to a schemaVersion 1 JSON file. Failed build reports may be partial.                                                                                                                                                                                                                                                                                                                                          |
+| `--timing`                      | boolean flag           | off                              | After a successful build, print to stderr how long each phase took and how long each plugin spent in each hook. See [Build timing](#zfb-build-build-timing).                                                                                                                                                                                                                                                                          |
+| `--define`                      | `KEY=EXPR`, repeatable | none                             | Add a bundler define for this build, overriding `bundle.define` per key. See [Per-invocation defines](#per-invocation-defines).                                                                                                                                                                                                                                                                                                       |
 
 HTML minification is off by default unless `minifyHtml: true` is set or `--minify-html` is passed. It runs inside zfb's Rust post-processing pipeline and does not spawn a Node.js minifier subprocess. The first version is conservative: rendered HTML pages are candidates, source `.html` passthrough pages remain verbatim, and non-HTML outputs are skipped.
 
@@ -226,8 +235,8 @@ Render-artifact export is likewise off by default. `--emit-render-artifacts` and
 
 ### Environment variables
 
-| Variable | Values | Description |
-|---|---|---|
+| Variable                | Values        | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ----------------------- | ------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ZFB_KEEP_BUILD_SHADOW` | `1` or `true` | Leave this build's shadow tempdirs on disk after the process exits — on a failing build too — instead of deleting them, for inspecting the generated shadow tree (injected-route shims, resolved `node_modules` layout) without an external polling harness. Covers exactly three tempdir classes: the bundler's shadow root, its exact-`node_modules` isolation root, and the package-routes overlay (only allocated when the project registers package routes). Each kept path is printed once to stderr, naming its role. Other `zfb build` temp producers (config loading, islands bundling, CSS, plugin resolution) are **not** covered. A kept dir is never auto-reaped — cleaning it up is your responsibility (contrast `ZFB_KEEP_SHADOW_SESSION` under [`zfb dev`](#zfb-dev), which a later boot eventually reaps). `zfb dev` is entirely unaffected by this flag, even where it happens to share an allocator with `zfb build`. Off by default. |
 
 ### Example
@@ -251,16 +260,17 @@ zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.
 
 ### Build timing
 
-`zfb build --timing` prints a table to stderr after the success line. Each row is a build phase with its wall time and its share of the whole build; a phase inside another, such as `css` inside `production-assets`, is indented, and `other` is the time no top-level phase covers. A second table lists, for each plugin and hook, how many times the hook ran and the wall time spent inside it, including time it spent awaiting. `init` is loading the plugin module, and a virtual-module loader is listed as `virtual module "<specifier>"`, the name plugin errors use.
+`zfb build --timing` prints a table to stderr before the closing summary. Each row is a build phase with its wall time and its share of the whole build; a phase inside another, such as `css` inside `production-assets`, is indented, and `other` is the time no top-level phase covers. A second table lists, for each plugin and hook, how many times the hook ran and the wall time spent inside it, including time it spent awaiting. `init` is loading the plugin module, and a virtual-module loader is listed as `virtual module "<specifier>"`, the name plugin errors use.
 
 ```text
-✓ 1135 pages built in 346.44s
 build timing:
   phase                                     time   share
   config-load                             0.012s    0.0%
   plugin-host-spawn                       0.061s    0.0%
   plugin-setup                            0.420s    0.1%
   plugin-pre-build                        3.215s    0.9%
+  ...
+  render-bundle                          21.402s    6.2%
   ...
   html-post-processing                   18.630s    5.4%
   ...
@@ -271,9 +281,11 @@ build timing:
 plugin hooks:
   plugin        hook       calls       time
   search-index  postBuild      1    12.790s
+✓ Built 1135 pages into dist/ in 346.44s (312 MB, no warnings)
+  Next: zfb preview
 ```
 
-Without the flag nothing is printed and the output directory is the same. A failed build prints no table. The phase names may change between versions; use the table to find where a build spends its time, not as a stable format. The older `ZFB_BUILD_TIMING=1` environment variable still prints one `[zfb-build-timing]` line as each phase starts and ends. zfb 10.1.0 has no `--timing` flag and no per-plugin times.
+Without the flag nothing is printed and the output directory is the same. A failed build prints no table. The bundler appears as `render-bundle` (the bundle the pages are rendered from) and, with a deploy adapter, `runtime-bundle` (the request-time bundle the adapter wraps); zfb 10.1.0 called both `main-esbuild-bundle`. The phase names may change between versions; use the table to find where a build spends its time, not as a stable format. The older `ZFB_BUILD_TIMING=1` environment variable still prints one `[zfb-build-timing]` line as each phase starts and ends. zfb 10.1.0 has no `--timing` flag and no per-plugin times.
 
 To compare builds before and after a change, `scripts/bench-build.mjs` in the zfb repository runs a build several times and reports medians; `-- --timing` adds the median of every phase and plugin hook.
 
@@ -287,47 +299,47 @@ A `failed` report holds the diagnostics observed before the failure, followed by
 
 Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, and `byteColumn` are optional. `byteColumn` is a one-based UTF-8 byte column; `sourceId` is opaque and is not necessarily a path. Use codes rather than message text in automation, and allow unknown future codes.
 
-| Code | Class |
-|---|---|
-| ZB001 | Broken Markdown link |
-| ZB002 | Image dimension probe |
-| ZB003 | Plain CSS input omitted |
-| ZB004 | Dangling symlink skipped |
-| ZB005 | Foreign JSX import-source pragma |
-| ZB006 | Raw plugin-host output |
-| ZB007 | Unsupported collection file |
-| ZB008 | Mirror preprocessing fallback |
-| ZB009 | Generic Markdown diagnostic |
-| ZB010 | Plugin logger message |
-| ZB011 | Transclusion diagnostic |
-| ZB012 | Directive diagnostic |
-| ZB013 | Invalid MDX spread attribute |
-| ZB014 | Astro client attribute has no island activation effect |
-| ZB015 | Island scanner failure |
-| ZB016 | No Island target found |
-| ZB017 | Embedded tool fallback |
-| ZB018 | Prerender data extraction fallback |
-| ZB019 | SSR route contract finding |
-| ZB020 | Empty route set |
-| ZB021 | Raw adapter stderr |
-| ZB022 | Invalid asset output path |
-| ZB023 | Deferred dynamic route (no longer emitted after zfb 10.1.0: a failed `paths()` stops the build) |
-| ZB024 | Content snapshot fallback |
-| ZB025 | Render artifact failure |
-| ZB026 | Opt-in snapshot probe failure |
-| ZB027 | Public file copy warning |
-| ZB028 | Dev Island rebundle warning |
-| ZB029 | Dev client script cleanup |
-| ZB030 | Dev client script name collision |
+| Code  | Class                                                                                              |
+| ----- | -------------------------------------------------------------------------------------------------- |
+| ZB001 | Broken Markdown link                                                                               |
+| ZB002 | Image dimension probe                                                                              |
+| ZB003 | Plain CSS input omitted                                                                            |
+| ZB004 | Dangling symlink skipped                                                                           |
+| ZB005 | Foreign JSX import-source pragma                                                                   |
+| ZB006 | Raw plugin-host output                                                                             |
+| ZB007 | Unsupported collection file                                                                        |
+| ZB008 | Mirror preprocessing fallback                                                                      |
+| ZB009 | Generic Markdown diagnostic                                                                        |
+| ZB010 | Plugin logger message                                                                              |
+| ZB011 | Transclusion diagnostic                                                                            |
+| ZB012 | Directive diagnostic                                                                               |
+| ZB013 | Invalid MDX spread attribute                                                                       |
+| ZB014 | Astro client attribute has no island activation effect                                             |
+| ZB015 | Island scanner failure                                                                             |
+| ZB016 | No Island target found                                                                             |
+| ZB017 | Embedded tool fallback                                                                             |
+| ZB018 | Prerender data extraction fallback                                                                 |
+| ZB019 | SSR route contract finding                                                                         |
+| ZB020 | Empty route set                                                                                    |
+| ZB021 | Raw adapter stderr                                                                                 |
+| ZB022 | Invalid asset output path                                                                          |
+| ZB023 | Deferred dynamic route (no longer emitted after zfb 10.1.0: a failed `paths()` stops the build)    |
+| ZB024 | Content snapshot fallback                                                                          |
+| ZB025 | Render artifact failure                                                                            |
+| ZB026 | Opt-in snapshot probe failure                                                                      |
+| ZB027 | Public file copy warning                                                                           |
+| ZB028 | Dev Island rebundle warning                                                                        |
+| ZB029 | Dev client script cleanup                                                                          |
+| ZB030 | Dev client script name collision                                                                   |
 | ZB031 | Markdown frontmatter fallback (no longer emitted: a broken `.md` page frontmatter fails the build) |
-| ZB032 | File under `pages/` skipped |
-| ZB033 | Build failure |
-| ZB034 | Misspelled plugin hook name |
-| ZB035 | Unknown config key |
-| ZB036 | Missing collection folder |
-| ZB037 | Unreadable `tsconfig.json` |
-| ZB038 | Symbolic link skipped |
-| ZB039 | Markdown image next to the page is not copied |
+| ZB032 | File under `pages/` skipped                                                                        |
+| ZB033 | Build failure                                                                                      |
+| ZB034 | Misspelled plugin hook name                                                                        |
+| ZB035 | Unknown config key                                                                                 |
+| ZB036 | Missing collection folder                                                                          |
+| ZB037 | Unreadable `tsconfig.json`                                                                         |
+| ZB038 | Symbolic link skipped                                                                              |
+| ZB039 | Markdown image next to the page is not copied                                                      |
 
 ZW001–ZW014 retain their existing Wind meanings. Wind `sourceId` values are opaque. Audit-only ZW015 and ZW016 do not appear in build warning JSON. ZW017 (a class has more than one valid interpretation, and Wind emits all of them) and ZW018 (more than one token fits, and Wind uses one) do appear; their records also carry `candidate`, the class, and `collision`, which describes the applied and ignored interpretations and a suggested rename. See [Wind diagnostics](../zudo-wind/diagnostics-and-tools.mdx).
 
@@ -348,16 +360,16 @@ zfb css --input <entry.css> --output <compiled.css>
 
 ### Flags
 
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--input` | path | required | CSS entrypoint. Relative paths resolve from the current working directory. |
-| `--output` | path | required | Destination CSS file. Relative paths resolve from the current working directory. It must not resolve to the same file as the input. |
-| `--project-root` | path | the `--config` file's directory, else the current working directory | Root used to discover `zfb.config` when `--config` is omitted, and to resolve `--source` globs and the conventional source roots. A relative path itself resolves from the current working directory. |
-| `--config` | path | none | zfb config file (`.ts`, `.mts`, `.js`, `.mjs`, or `.json`) to load instead of discovering `zfb.config.ts` or `zfb.config.json` in the project root. A relative path resolves from the current working directory. See [Explicit config files](#explicit-config-files). |
-| `--source` | glob, repeatable | none | Explicit zudo-wind candidate source, resolved from `--project-root`. Each glob must match at least one file. Matches under the configured `outDir`, at the `--output` path, under zfb scratch roots, or matching a `wind.sources.exclude` pattern are excluded. A declaration whose matches are all excluded fails with a `ZW010` error; a partially excluded declaration reports a `ZW010` warning and keeps its accepted matches. Caller order is preserved; exact duplicates use their first occurrence. The standalone command accepts `.html` and `.mjs` sources as well as the build/dev source extensions. |
-| `--no-auto-source` | boolean flag | `false` | Omit the command's conventional source-plan roots. Explicit `--source` values and the configured syntax-highlight role classes remain active. |
-| `--code-highlight-mode` | `class` or `inline` | config/default | Override `codeHighlight.mode` when deciding whether to include zfb's framework syntax-highlight CSS. Other `codeHighlight` settings, including `classPrefix` and `roleClasses`, still come from config. |
-| `--no-default-highlight-styles` | boolean flag | `false` | Suppress zfb's built-in class-mode `zfb-hi.css` stylesheet. This also overrides `codeHighlight.defaultStylesheet: true`. |
+| Flag                            | Type                | Default                                                             | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------- | ------------------- | ------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--input`                       | path                | required                                                            | CSS entrypoint. Relative paths resolve from the current working directory.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `--output`                      | path                | required                                                            | Destination CSS file. Relative paths resolve from the current working directory. It must not resolve to the same file as the input.                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `--project-root`                | path                | the `--config` file's directory, else the current working directory | Root used to discover `zfb.config` when `--config` is omitted, and to resolve `--source` globs and the conventional source roots. A relative path itself resolves from the current working directory.                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--config`                      | path                | none                                                                | zfb config file (`.ts`, `.mts`, `.js`, `.mjs`, or `.json`) to load instead of discovering `zfb.config.ts` or `zfb.config.json` in the project root. A relative path resolves from the current working directory. See [Explicit config files](#explicit-config-files).                                                                                                                                                                                                                                                                                                                                             |
+| `--source`                      | glob, repeatable    | none                                                                | Explicit zudo-wind candidate source, resolved from `--project-root`. Each glob must match at least one file. Matches under the configured `outDir`, at the `--output` path, under zfb scratch roots, or matching a `wind.sources.exclude` pattern are excluded. A declaration whose matches are all excluded fails with a `ZW010` error; a partially excluded declaration reports a `ZW010` warning and keeps its accepted matches. Caller order is preserved; exact duplicates use their first occurrence. The standalone command accepts `.html` and `.mjs` sources as well as the build/dev source extensions. |
+| `--no-auto-source`              | boolean flag        | `false`                                                             | Omit the command's conventional source-plan roots. Explicit `--source` values and the configured syntax-highlight role classes remain active.                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
+| `--code-highlight-mode`         | `class` or `inline` | config/default                                                      | Override `codeHighlight.mode` when deciding whether to include zfb's framework syntax-highlight CSS. Other `codeHighlight` settings, including `classPrefix` and `roleClasses`, still come from config.                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `--no-default-highlight-styles` | boolean flag        | `false`                                                             | Suppress zfb's built-in class-mode `zfb-hi.css` stylesheet. This also overrides `codeHighlight.defaultStylesheet: true`.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ### Example
 
@@ -424,7 +436,7 @@ zfb wind audit [--project-root <path>] [--config <file>] [--fail-on error|warnin
 
 `--severity` shows only diagnostics at or above that level; it filters the output and never changes the exit status. `--group` is text-only: it summarizes unrecognized classes by candidate, and dead classes and diagnostics by candidate, code, and severity, with an occurrence count and first origin. The first origin is the earliest source location in the deterministic report order; diagnostic summaries retain that occurrence's message and optional suggestion. `--group` does not change the default text format or exit status. `--json` prints `{ "schemaVersion": 1, "command": "audit", "severity", "coverage", "report" }` on stdout instead of text; combining `--group` with `--json` leaves the JSON document and its occurrence arrays unchanged. The coverage object lists the plan mode, roots, virtual modules, manifests, and exclusions. Each origin keeps `sourceId`, a one-based `line`, a one-based byte column `byteColumn`, and the `byteOffset` separately; fields that do not apply are `null`. Status notes and failures still go to stderr.
 
-A complete audit exits with status 0 by default, including when it reports error-severity findings; in that case stderr suggests `--fail-on error`. Invalid configuration or a source scan failure exits nonzero. Use `--fail-on error` to exit nonzero when the report contains error-severity diagnostics, or `--fail-on warning` to include warnings. `auditInfo` findings never trigger either threshold. With `wind: false`, the generation-disabled report exits with status 0.
+A complete audit exits with status 0 by default, including when it reports error-severity findings; in that case stderr suggests `--fail-on error`. Invalid configuration or a source scan failure exits nonzero. Use `--fail-on error` to exit nonzero when the report contains error-severity diagnostics, or `--fail-on warning` to include warnings. `auditInfo` findings never trigger either threshold. With `wind: false`, the generation-disabled report exits with status 0. When none of the planned roots has a file to read, audit prints the plan, says that it scanned no source files, and exits with status 1 instead of reporting a complete audit; with `--json` nothing is printed on stdout. zfb 10.1.0 reported `outcome: complete` and exited 0 in that case.
 
 These commands inspect the configured project; they do not execute application code to discover class candidates, apart from plugin `setup` under `--plan build`. See [Diagnostics and tools](../zudo-wind/diagnostics-and-tools.mdx) for outcome and origin details.
 
@@ -477,7 +489,7 @@ Only `GET`/`HEAD` requests reach the `_redirects` matcher — mirrors real Worke
 
 <Note title="_redirects and a custom `base`">
 
-Static preview serves whatever `zfb build` emitted under the selected output directory, and does not know about your project's `base` prefix — it has no prefix-stripping layer of its own. So `_redirects` rule *sources* are matched against the **full request path**, exactly as written in the file — they are never rewritten to add or strip a `base` prefix. `zfb dev` mirrors that matching shape even though its router is mounted under `base`. If `zfb.config.ts` sets `base: "/pj/site/"`, a rule meant to redirect `/pj/site/old-page` must be written with the prefix included (`/pj/site/old-page /pj/site/new-page 301`), not as `/old-page /new-page 301`.
+Static preview serves whatever `zfb build` emitted under the selected output directory, and does not know about your project's `base` prefix — it has no prefix-stripping layer of its own. So `_redirects` rule _sources_ are matched against the **full request path**, exactly as written in the file — they are never rewritten to add or strip a `base` prefix. `zfb dev` mirrors that matching shape even though its router is mounted under `base`. If `zfb.config.ts` sets `base: "/pj/site/"`, a rule meant to redirect `/pj/site/old-page` must be written with the prefix included (`/pj/site/old-page /pj/site/new-page 301`), not as `/old-page /new-page 301`.
 
 </Note>
 
@@ -491,12 +503,12 @@ SIGKILL sent to zfb cannot be intercepted, so zfb cannot clean up the process tr
 
 ### Flags
 
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--port` | u16 | `4321`* | Port to bind the preview server to. |
-| `--host` | string | `localhost`* | Host interface to bind to. Bare `--host` (no value) is a shortcut for `0.0.0.0`. |
-| `--outdir` | path | config / `dist` | Directory to serve the built artifacts from. Overrides config `outDir`; when both are absent, uses `dist`. |
-| `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | Validate and lock a scratch dir for this preview. zfb writes nothing of its own there; plugins get its `plugins/` child as `ctx.scratchDir`. `--define` is not accepted, because preview bundles nothing. See [Scratch dirs](#scratch-dirs). |
+| Flag            | Type   | Default                          | Description                                                                                                                                                                                                                                  |
+| --------------- | ------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--port`        | u16    | `4321`\*                         | Port to bind the preview server to.                                                                                                                                                                                                          |
+| `--host`        | string | `localhost`\*                    | Host interface to bind to. Bare `--host` (no value) is a shortcut for `0.0.0.0`.                                                                                                                                                             |
+| `--outdir`      | path   | config / `dist`                  | Directory to serve the built artifacts from. Overrides config `outDir`; when both are absent, uses `dist`.                                                                                                                                   |
+| `--scratch-dir` | path   | `ZFB_SCRATCH_DIR` / `.zfb-build` | Validate and lock a scratch dir for this preview. zfb writes nothing of its own there; plugins get its `plugins/` child as `ctx.scratchDir`. `--define` is not accepted, because preview bundles nothing. See [Scratch dirs](#scratch-dirs). |
 
 \* Falls back through: CLI flag → `port`/`host` in `zfb.config.json` → built-in default.
 
@@ -532,11 +544,11 @@ The ZB005 advisory scans authored `.tsx` and `.jsx` files throughout the project
 
 ### Flags
 
-| Flag | Type | Default | Description |
-|---|---|---|---|
-| `--skip-tsc` | bool | `false` | Skip the `tsc --noEmit` subprocess. Schema validation, route checks, and JSX pragma advisories still run. Useful when TypeScript is not installed. |
-| `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | Validate and lock a scratch dir. `check` writes nothing into it; the flag exists so one argument list or one exported `ZFB_SCRATCH_DIR` works for every command. See [Scratch dirs](#scratch-dirs). |
-| `--define` | `KEY=EXPR`, repeatable | none | Validated only. The value does not reach `tsc`. See [Per-invocation defines](#per-invocation-defines). |
+| Flag            | Type                   | Default                          | Description                                                                                                                                                                                         |
+| --------------- | ---------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--skip-tsc`    | bool                   | `false`                          | Skip the `tsc --noEmit` subprocess. Schema validation, route checks, and JSX pragma advisories still run. Useful when TypeScript is not installed.                                                  |
+| `--scratch-dir` | path                   | `ZFB_SCRATCH_DIR` / `.zfb-build` | Validate and lock a scratch dir. `check` writes nothing into it; the flag exists so one argument list or one exported `ZFB_SCRATCH_DIR` works for every command. See [Scratch dirs](#scratch-dirs). |
+| `--define`      | `KEY=EXPR`, repeatable | none                             | Validated only. The value does not reach `tsc`. See [Per-invocation defines](#per-invocation-defines).                                                                                              |
 
 ### Example
 
@@ -583,13 +595,13 @@ Inside the project, a scratch dir must sit **strictly under** `.zfb-build/`. Any
 
 Each of these locations is a hard error. The message names the rule tag and the paths involved:
 
-| Tag | Rejected location |
-|---|---|
-| `R1` | The project root itself, or any ancestor of it. |
+| Tag  | Rejected location                                                                                                                                                                                                                                                                                 |
+| ---- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `R1` | The project root itself, or any ancestor of it.                                                                                                                                                                                                                                                   |
 | `R2` | An in-project path that is not strictly under `.zfb-build/`, including `.zfb-build` itself. Also any path below `.zfb-build/` with a component named `dev-pages`, `dev-assets`, `watcher-liveness-probe`, `plugins`, or `outdir-records`, because those are the default layout's own directories. |
-| `R3` | A path that overlaps the command's output directory (`--outdir`, else config `outDir`) in either direction: inside it, or containing it. |
-| `R4` | A path that overlaps `publicDir` in either direction. |
-| `R5` | A path that overlaps an authored watch root in either direction. Watch roots are the default roots (`pages`, `content`, `components`, `layouts`, `styles`, `data`, `src`, and the `zfb.config.*` files), content collection directories, and `extraWatchPaths`. |
+| `R3` | A path that overlaps the command's output directory (`--outdir`, else config `outDir`) in either direction: inside it, or containing it.                                                                                                                                                          |
+| `R4` | A path that overlaps `publicDir` in either direction.                                                                                                                                                                                                                                             |
+| `R5` | A path that overlaps an authored watch root in either direction. Watch roots are the default roots (`pages`, `content`, `components`, `layouts`, `styles`, `data`, `src`, and the `zfb.config.*` files), content collection directories, and `extraWatchPaths`.                                   |
 | `R6` | A path nested inside another scratch dir, which is any directory above it that holds a `.zfb-scratch.lock`. Also a path with a component that zfb's own temp cleanup deletes: one starting with `zfb-shadow-session-`, or one named `watcher-liveness-probe` or `zfb-dev-watcher-liveness-probe`. |
 
 zfb compares paths after resolving symlinks, so a symlinked alias does not get past a rule. The rules are checked once before the directory is created and again on the created directory. zfb does **not** detect the reverse of `R6`: claiming a directory that already contains another scratch dir. Keep scratch dirs as siblings, such as `.zfb-build/dev-main` next to `.zfb-build/build`, rather than nesting them.
@@ -610,15 +622,15 @@ zfb never removes a scratch dir and never reaps old ones. The lock file stays in
 
 ### What lives inside
 
-| Entry | Written by |
-|---|---|
-| `.zfb-scratch.lock` | Every command that uses the scratch dir. |
-| `bundle.mjs` (and its source map and assets) | `zfb dev` and `zfb build`. |
-| `bundle-runtime.mjs` | `zfb build` with a deploy adapter configured (the bundle the adapter receives). |
-| `dev-pages/`, `dev-assets/` | `zfb dev`. |
-| `graph.bin` | `zfb dev` (the persisted dependency graph; the default layout keeps it at `.zfb/graph.bin` instead). |
-| `watcher-liveness-probe/` | `zfb dev`. |
-| `plugins/` | Plugins, through `ctx.scratchDir`. zfb does not create it. See [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx#scratch-space-for-intermediates). |
+| Entry                                        | Written by                                                                                                                                                          |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.zfb-scratch.lock`                          | Every command that uses the scratch dir.                                                                                                                            |
+| `bundle.mjs` (and its source map and assets) | `zfb dev` and `zfb build`.                                                                                                                                          |
+| `bundle-runtime.mjs`                         | `zfb build` with a deploy adapter configured (the bundle the adapter receives).                                                                                     |
+| `dev-pages/`, `dev-assets/`                  | `zfb dev`.                                                                                                                                                          |
+| `graph.bin`                                  | `zfb dev` (the persisted dependency graph; the default layout keeps it at `.zfb/graph.bin` instead).                                                                |
+| `watcher-liveness-probe/`                    | `zfb dev`.                                                                                                                                                          |
+| `plugins/`                                   | Plugins, through `ctx.scratchDir`. zfb does not create it. See [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx#scratch-space-for-intermediates). |
 
 `zfb check` and `zfb preview` write nothing of their own into a scratch dir. They only validate and lock it. Plugins that run under `zfb preview` still receive `ctx.scratchDir` and may write there.
 
@@ -694,17 +706,17 @@ When a dev server uses a different `--define` than your last `zfb build`, give i
 
 The following environment variables are not specific to one subcommand. The dev-server variables (`ZFB_DEV_EAGER`, `ZFB_LAZY_DEV_RENDER`, `ZFB_DEV_BOOT_LAZY`, `ZFB_DEV_DEFER_BUNDLE`, `ZFB_DEV_TIMING` and others) are listed under [`zfb dev`](#zfb-dev-environment-variables).
 
-| Variable | Default | Description |
-|---|---|---|
-| `ZFB_PLUGIN_HOOK_TIMEOUT` | `120` (seconds) | Maximum time (in seconds) any single plugin hook reply is awaited before the plugin host is force-killed and the build fails. Precedence: `pluginHookTimeoutSecs` in config > this env var > 120s built-in default. |
-| `ZFB_BUNDLER`, `ZFB_ROLLDOWN_PROTOTYPE` | unset | Removed. zfb always bundles natively with Rolldown and no longer ships or runs esbuild. Setting either variable, to any value, fails before a subcommand runs; unset it. `--help` and `--version` still print. `ZFB_ESBUILD_BIN` no longer exists and is ignored. |
-| `ZFB_DEBUG_SNAPSHOT` | unset | Set to `1` or `true` to log the content snapshot's entry count and serialized byte size to stderr during `zfb build`, for monitoring V8 memory pressure on large sites. See [Incremental Rebuild](../architecture/incremental-rebuild.mdx). |
-| `ZFB_BUILD_TIMING` | unset | Set to `1` or `true` to print how long each phase of `zfb build` took, to stderr. |
-| `ZFB_SSR_FETCH_TIMEOUT_MS` | `30000` | Time limit, in milliseconds, for each `fetch()` that page code makes while rendering, in `zfb build` and request-time routes in `zfb dev`. A value that is not a positive integer is ignored with a warning. |
-| `ZFB_RENDER_TIMEOUT_SECS` | `60` | Seconds a page render or a `paths()` call may run without progress before zfb stops it and the build fails, naming the route. Each finished `fetch()` or module import counts as progress, so slow data sources that keep answering are not stopped; JavaScript that computes for this long without awaiting anything is. A `setTimeout` chain counts as computing, because timers in the build run on the next microtask without a delay. `0` turns the limit off; any other value that is not a whole number of seconds is ignored with a warning. A promise that nothing can settle any more fails at once instead of waiting. After Ctrl-C, `zfb dev` gives each render at most 3 seconds without progress, even with the limit off, so a stuck page cannot hold the shutdown. zfb 10.1.0 had no such limit: such a page or `paths()` held `zfb build` forever. |
-| `ZFB_EMBEDDED_NODE_MODULES_CACHE` | unset | Set to `1` or `true` to keep the zfb packages that the binary unpacks for a project without them in `node_modules` (for example a node-free project) in a shared cache, instead of unpacking them again on every run. |
-| `ZFB_DEBUG_CONFIG` | unset | Set to any non-empty value to print the whole evaluated configuration when a config field fails to parse. By default only the failing field's value is shown. |
-| `ZFB_SCRATCH_DIR` | unset | Scratch dir for `zfb dev`, `zfb build`, `zfb check`, and `zfb preview` when `--scratch-dir` is not passed. An empty or whitespace-only value counts as unset. See [Scratch dirs](#scratch-dirs). |
+| Variable                                | Default         | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| --------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZFB_PLUGIN_HOOK_TIMEOUT`               | `120` (seconds) | Maximum time (in seconds) any single plugin hook reply is awaited before the plugin host is force-killed and the build fails. Precedence: `pluginHookTimeoutSecs` in config > this env var > 120s built-in default.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 |
+| `ZFB_BUNDLER`, `ZFB_ROLLDOWN_PROTOTYPE` | unset           | Removed. zfb always bundles natively with Rolldown and no longer ships or runs esbuild. Setting either variable, to any value, fails before a subcommand runs; unset it. `--help` and `--version` still print. `ZFB_ESBUILD_BIN` no longer exists and is ignored.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `ZFB_DEBUG_SNAPSHOT`                    | unset           | Set to `1` or `true` to log the content snapshot's entry count and serialized byte size to stderr during `zfb build`, for monitoring V8 memory pressure on large sites. See [Incremental Rebuild](../architecture/incremental-rebuild.mdx).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `ZFB_BUILD_TIMING`                      | unset           | Set to `1` or `true` to print how long each phase of `zfb build` took, to stderr.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| `ZFB_SSR_FETCH_TIMEOUT_MS`              | `30000`         | Time limit, in milliseconds, for each `fetch()` that page code makes while rendering, in `zfb build` and request-time routes in `zfb dev`. A value that is not a positive integer is ignored with a warning.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `ZFB_RENDER_TIMEOUT_SECS`               | `60`            | Seconds a page render or a `paths()` call may run without progress before zfb stops it and the build fails, naming the route. Each finished `fetch()` or module import counts as progress, so slow data sources that keep answering are not stopped; JavaScript that computes for this long without awaiting anything is. A `setTimeout` chain counts as computing, because timers in the build run on the next microtask without a delay. `0` turns the limit off; any other value that is not a whole number of seconds is ignored with a warning. A promise that nothing can settle any more fails at once instead of waiting. After Ctrl-C, `zfb dev` gives each render at most 3 seconds without progress, even with the limit off, so a stuck page cannot hold the shutdown. zfb 10.1.0 had no such limit: such a page or `paths()` held `zfb build` forever. |
+| `ZFB_EMBEDDED_NODE_MODULES_CACHE`       | unset           | Set to `1` or `true` to keep the zfb packages that the binary unpacks for a project without them in `node_modules` (for example a node-free project) in a shared cache, instead of unpacking them again on every run.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ZFB_DEBUG_CONFIG`                      | unset           | Set to any non-empty value to print the whole evaluated configuration when a config field fails to parse. By default only the failing field's value is shown.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `ZFB_SCRATCH_DIR`                       | unset           | Scratch dir for `zfb dev`, `zfb build`, `zfb check`, and `zfb preview` when `--scratch-dir` is not passed. An empty or whitespace-only value counts as unset. See [Scratch dirs](#scratch-dirs).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 <Note>
 
