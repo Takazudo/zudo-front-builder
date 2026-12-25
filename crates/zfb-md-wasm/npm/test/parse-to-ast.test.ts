@@ -961,7 +961,7 @@ describe("parseToAst and renderHtml math option (#5195)", () => {
       "Inline $a^2$ here.",
       "$$\nE=mc^2\n$$\n",
       "$$ meta\n\\frac{1}{2}\n$$\n",
-      "- item with $x$ and $$y$$\n",
+      "> quote with $x$ and $$y$$\n",
     ]) {
       const out = await parseToAst(source, { dialect: "markdown", pipeline: { math: true } });
       const adapted = toMdastRoot(out.ast!);
