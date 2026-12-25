@@ -1800,6 +1800,17 @@ pub struct ShadowSession {
     ///
     /// Cleared on the same dirty/copy_mode wipe as `content_skip`.
     mirror_skip: HashMap<PathBuf, MirrorSkipEntry>,
+    /// Verbatim-copy skip cache (#5269), keyed by the DESTINATION
+    /// shadow-relative path. [`ShadowWriter::copy_if_changed`] re-read and
+    /// re-hashed every staged file on every tick (about 31,000 files for the
+    /// docs site's `node_modules` and exact-target staging) although the
+    /// write was then skipped. Same key as `source_skip`: the source path and
+    /// its `(mtime, size)`, plus the file identity on Unix and the stat of
+    /// the copy this writer left, so a relinked package or a copy changed or
+    /// removed behind the writer's back is copied again.
+    ///
+    /// Cleared on the same dirty/copy_mode wipe as `content_skip`.
+    copy_skip: HashMap<PathBuf, CopySkipEntry>,
     /// Cross-call cache of the `node_modules` dependency-staging closure's
     /// per-package import scans (#3178), keyed by the CANONICAL package dir —
     /// the same key the closure walk's per-call dedup map uses. Without it
@@ -1905,6 +1916,7 @@ impl ShadowSession {
             content_skip: HashMap::new(),
             source_skip: HashMap::new(),
             mirror_skip: HashMap::new(),
+            copy_skip: HashMap::new(),
             physical_scan_cache: HashMap::new(),
             dependency_roots: DependencyRootCache::default(),
             config_fingerprint: None,
@@ -1993,6 +2005,26 @@ fn remove_shadow_entry(path: &Path) -> std::io::Result<()> {
         Ok(_) => fs::remove_file(path),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(error) => Err(error),
+    }
+}
+
+/// How a dependency root changed, for [`ShadowWriter::forget_dependency_root`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DependencyRootChange {
+    /// Nothing stood at the path before.
+    Created,
+    /// An earlier link or entry view was replaced or removed.
+    ReplacedOrRemoved,
+}
+
+impl DependencyRootChange {
+    /// The change [`ensure_dependency_root`] makes at `link` if it changes it.
+    fn before_ensuring(link: &Path) -> Self {
+        if fs::symlink_metadata(link).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound) {
+            Self::Created
+        } else {
+            Self::ReplacedOrRemoved
+        }
     }
 }
 
@@ -2957,6 +2989,7 @@ impl<'s> ShadowWriter<'s> {
                     s.content_skip.clear();
                     s.source_skip.clear();
                     s.mirror_skip.clear();
+                    s.copy_skip.clear();
                     s.physical_scan_cache.clear();
                     s.dependency_roots.clear();
                 }
@@ -2982,6 +3015,7 @@ impl<'s> ShadowWriter<'s> {
                     s.content_skip.clear();
                     s.source_skip.clear();
                     s.mirror_skip.clear();
+                    s.copy_skip.clear();
                     s.physical_scan_cache.clear();
                     s.config_fingerprint = config_fingerprint;
                 }
@@ -3109,15 +3143,34 @@ impl<'s> ShadowWriter<'s> {
         }
     }
 
-    fn forget_dependency_root(&self, path: &Path) {
+    /// The dependency root at `path` changed: forget what this session wrote
+    /// and cached because of it. A root created where nothing stood keeps the
+    /// entries outside it, which describe files the new link does not reach:
+    /// the first call of a session always creates the link after the content
+    /// pass, and clearing every skip cache there made the first edit miss them
+    /// all (#5269). A replaced or removed root still clears every skip cache,
+    /// because a transform outside it may have read through the old root.
+    fn forget_dependency_root(&self, path: &Path, change: DependencyRootChange) {
         self.forget_verified_under(path);
         if let Some(cell) = &self.session {
             if let Ok(rel) = self.rel_of(path) {
                 let mut session = cell.borrow_mut();
                 session.written.retain(|p, _| !p.starts_with(&rel));
-                session.content_skip.clear();
-                session.source_skip.clear();
-                session.mirror_skip.clear();
+                match change {
+                    DependencyRootChange::Created => {
+                        let outside = |p: &PathBuf| !p.starts_with(&rel);
+                        session.content_skip.retain(|p, _| outside(p));
+                        session.source_skip.retain(|p, _| outside(p));
+                        session.mirror_skip.retain(|p, _| outside(p));
+                        session.copy_skip.retain(|p, _| outside(p));
+                    }
+                    DependencyRootChange::ReplacedOrRemoved => {
+                        session.content_skip.clear();
+                        session.source_skip.clear();
+                        session.mirror_skip.clear();
+                        session.copy_skip.clear();
+                    }
+                }
             }
         }
     }
@@ -3167,6 +3220,7 @@ impl<'s> ShadowWriter<'s> {
         hasher.update(bytes);
         let hash: [u8; 32] = hasher.finalize().into();
         let mut session = cell.borrow_mut();
+        session.copy_skip.remove(&rel);
         match session.written.get(&rel) {
             // Identical bytes already on disk — the whole point: skip.
             Some(prev) if *prev == hash => Ok(()),
@@ -3203,14 +3257,62 @@ impl<'s> ShadowWriter<'s> {
     /// Copy `from` to `to` through the write-if-changed logic (reads are
     /// cheap relative to writes — the dev snapshot walk already reads
     /// every content file each tick).
+    ///
+    /// In session mode an unchanged source whose copy is still the one this
+    /// writer left is not read again (#5269); see [`ShadowSession::copy_skip`].
     fn copy_if_changed(&self, from: &Path, to: &Path) -> std::io::Result<()> {
-        if self.session.is_none() {
+        let Some(cell) = &self.session else {
             self.ensure_parent_contained("copy to", to)?;
             unlink_shadow_file(to)?;
             return fs::copy(from, to).map(|_| ());
+        };
+        let rel = self.rel_of(to)?;
+        // Taken before the read: a source edited during the read differs
+        // from this stat on the next tick and is copied again.
+        let source_stat = copy_stat(fs::metadata(from).ok());
+        if let Some(source_stat) = source_stat {
+            let mut session = cell.borrow_mut();
+            if let Some(entry) = session.copy_skip.get(&rel) {
+                let copy_stat_now = copy_stat(
+                    fs::symlink_metadata(to)
+                        .ok()
+                        .filter(|meta| meta.file_type().is_file()),
+                );
+                if entry.source == from
+                    && entry.source_stat == source_stat
+                    && copy_stat_now == Some(entry.copy_stat)
+                {
+                    drop(session);
+                    self.ensure_parent_contained("copy to", to)?;
+                    self.visited.borrow_mut().insert(rel);
+                    return Ok(());
+                }
+                if copy_stat_now != Some(entry.copy_stat) {
+                    // The copy was changed or removed behind the writer:
+                    // its recorded hash no longer describes the disk.
+                    session.written.remove(&rel);
+                }
+                session.copy_skip.remove(&rel);
+            }
         }
         let bytes = fs::read(from)?;
-        self.write_if_changed(to, &bytes)
+        self.write_if_changed(to, &bytes)?;
+        let copied = copy_stat(
+            fs::symlink_metadata(to)
+                .ok()
+                .filter(|meta| meta.file_type().is_file()),
+        );
+        if let (Some(source_stat), Some(copy_stat)) = (source_stat, copied) {
+            cell.borrow_mut().copy_skip.insert(
+                rel,
+                CopySkipEntry {
+                    source: from.to_path_buf(),
+                    source_stat,
+                    copy_stat,
+                },
+            );
+        }
+        Ok(())
     }
 
     /// Symlink `target` at `to`, re-creating only when the link is
@@ -5868,8 +5970,9 @@ pub fn bundle_with_session(
             // Same link-vs-entry-view decision as `<shadow>/node_modules`
             // below (#4553), but none of its removal policy: this root stays
             // under an active `bundle.exclude` (see above).
+            let change = DependencyRootChange::before_ensuring(&work_nm);
             if writer.ensure_dependency_root(&workspace_node_modules, &work_nm)? {
-                writer.forget_dependency_root(&work_nm);
+                writer.forget_dependency_root(&work_nm, change);
             }
         }
     }
@@ -5905,8 +6008,9 @@ pub fn bundle_with_session(
         .as_ref()
         .filter(|_| bundle_exclude.is_empty() && !isolated_dependency_view_active)
     {
+        let change = DependencyRootChange::before_ensuring(&shadow_nm);
         if writer.ensure_dependency_root(nm_dir, &shadow_nm)? {
-            writer.forget_dependency_root(&shadow_nm);
+            writer.forget_dependency_root(&shadow_nm, change);
         }
     } else {
         match fs::symlink_metadata(&shadow_nm) {
@@ -5916,7 +6020,7 @@ pub fn bundle_with_session(
                     || is_dependency_entry_view(&shadow_nm) =>
             {
                 remove_shadow_entry(&shadow_nm)?;
-                writer.forget_dependency_root(&shadow_nm);
+                writer.forget_dependency_root(&shadow_nm, DependencyRootChange::ReplacedOrRemoved);
             }
             Ok(_) => {}
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -11330,6 +11434,38 @@ struct ContentImport {
 /// a present file must stat to the same `(mtime, size)`; an absent file
 /// must still fail to stat.
 type FileStat = Option<(std::time::SystemTime, u64)>;
+
+/// `(mtime, size)` plus, on Unix, the device and inode: a pnpm relink or a
+/// reinstall swaps the file behind an unchanged path.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct CopyStat {
+    mtime: std::time::SystemTime,
+    size: u64,
+    #[cfg(unix)]
+    identity: (u64, u64),
+}
+
+fn copy_stat(meta: Option<fs::Metadata>) -> Option<CopyStat> {
+    let meta = meta?;
+    Some(CopyStat {
+        mtime: meta.modified().ok()?,
+        size: meta.len(),
+        #[cfg(unix)]
+        identity: {
+            use std::os::unix::fs::MetadataExt;
+            (meta.dev(), meta.ino())
+        },
+    })
+}
+
+/// One verbatim copy's skip entry in [`ShadowSession::copy_skip`].
+#[derive(Debug, Clone)]
+struct CopySkipEntry {
+    source: PathBuf,
+    source_stat: CopyStat,
+    /// The stat of the copy right after this writer wrote it.
+    copy_stat: CopyStat,
+}
 
 /// Capture the current on-disk `(mtime, size)` of `path`, or `None` if it
 /// cannot be stat'd (absent / permission / I-O). The same observation is
@@ -32550,6 +32686,254 @@ mod tests {
         assert_eq!(fs::read_to_string(&real).unwrap(), "REAL");
         assert_eq!(fs::read_to_string(&written).unwrap(), "NEW");
         assert_eq!(fs::read_to_string(&copied).unwrap(), "NEW");
+    }
+
+    /// #5269 — a session writer with its shadow root, for the copy-skip tests.
+    fn copy_skip_rig(test: impl FnOnce(&ShadowWriter<'_>, &Path, &Path)) {
+        let project = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let mut session = ShadowSession::new(project.path()).unwrap();
+        let root = session.shadow_root().to_path_buf();
+        let writer = ShadowWriter::new(root.clone(), Some(&mut session), false, None).unwrap();
+        test(&writer, &root, outside.path());
+    }
+
+    /// Rewrite `path` in place with `bytes` and give it back `mtime`.
+    fn rewrite_keeping_mtime(path: &Path, bytes: &[u8], mtime: std::time::SystemTime) {
+        fs::write(path, bytes).unwrap();
+        fs::File::options()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_modified(mtime)
+            .unwrap();
+    }
+
+    fn mtime_of(path: &Path) -> std::time::SystemTime {
+        fs::metadata(path).unwrap().modified().unwrap()
+    }
+
+    /// #5269 — an unchanged source is not read again. Like `source_skip`, an
+    /// in-place edit that keeps the source's `(mtime, size)` and identity is
+    /// not seen: that is the accepted limit of the key, shown here because it
+    /// is the only outside sign that the copy was skipped.
+    #[test]
+    fn copy_skip_skips_an_unchanged_source_like_source_skip_5269() {
+        copy_skip_rig(|writer, shadow, outside| {
+            let source = outside.join("pkg.js");
+            let dest = shadow.join("node_modules/pkg/index.js");
+            fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            fs::write(&source, "one").unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "one");
+
+            rewrite_keeping_mtime(&source, b"two", mtime_of(&source));
+            writer.visited.borrow_mut().clear();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "one", "skipped");
+            assert!(
+                writer
+                    .visited
+                    .borrow()
+                    .contains(Path::new("node_modules/pkg/index.js")),
+                "a skipped copy is still visited, so the prune keeps it"
+            );
+
+            // A new mtime is a change.
+            let later = mtime_of(&source) + std::time::Duration::from_secs(5);
+            rewrite_keeping_mtime(&source, b"three", later);
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "three");
+
+            // So is a new size.
+            fs::write(&source, "four!").unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "four!");
+        });
+    }
+
+    /// #5269 — a copy removed or changed behind the writer is copied again.
+    #[test]
+    fn copy_skip_restores_a_removed_or_changed_copy_5269() {
+        copy_skip_rig(|writer, shadow, outside| {
+            let source = outside.join("a.js");
+            let dest = shadow.join("a.js");
+            fs::write(&source, "source").unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+
+            fs::remove_file(&dest).unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "source");
+
+            let later = mtime_of(&dest) + std::time::Duration::from_secs(5);
+            rewrite_keeping_mtime(&dest, b"edited", later);
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "source");
+
+            // Replaced by a link: the copy is a regular file again.
+            #[cfg(unix)]
+            {
+                fs::remove_file(&dest).unwrap();
+                std::os::unix::fs::symlink(&source, &dest).unwrap();
+                writer.copy_if_changed(&source, &dest).unwrap();
+                assert!(fs::symlink_metadata(&dest).unwrap().file_type().is_file());
+                assert_eq!(fs::read_to_string(&dest).unwrap(), "source");
+            }
+        });
+    }
+
+    /// #5269 — another write to the same destination ends the skip.
+    #[test]
+    fn copy_skip_ends_when_the_writer_writes_the_destination_5269() {
+        copy_skip_rig(|writer, shadow, outside| {
+            let source = outside.join("a.js");
+            let dest = shadow.join("a.js");
+            fs::write(&source, "source").unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            writer.write_if_changed(&dest, b"transformed").unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "source");
+        });
+    }
+
+    /// #5269 — a pnpm relink points the same path at another store file,
+    /// and `pnpm install` replaces a file with a new one. Either is a new
+    /// file even with the same `(mtime, size)`, so it is copied again.
+    #[cfg(unix)]
+    #[test]
+    fn copy_skip_sees_a_relinked_or_reinstalled_source_5269() {
+        copy_skip_rig(|writer, shadow, outside| {
+            let store_a = outside.join("store/a/index.js");
+            let store_b = outside.join("store/b/index.js");
+            fs::create_dir_all(store_a.parent().unwrap()).unwrap();
+            fs::create_dir_all(store_b.parent().unwrap()).unwrap();
+            fs::write(&store_a, "v1").unwrap();
+            fs::write(&store_b, "v2").unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&store_b)
+                .unwrap()
+                .set_modified(mtime_of(&store_a))
+                .unwrap();
+            let link = outside.join("node_modules/pkg");
+            fs::create_dir_all(link.parent().unwrap()).unwrap();
+            std::os::unix::fs::symlink(store_a.parent().unwrap(), &link).unwrap();
+            let source = link.join("index.js");
+            let dest = shadow.join("node_modules/pkg/index.js");
+            fs::create_dir_all(dest.parent().unwrap()).unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "v1");
+
+            fs::remove_file(&link).unwrap();
+            std::os::unix::fs::symlink(store_b.parent().unwrap(), &link).unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "v2", "relinked");
+
+            let fresh = outside.join("store/b/index.js.tmp");
+            fs::write(&fresh, "v3").unwrap();
+            fs::File::options()
+                .write(true)
+                .open(&fresh)
+                .unwrap()
+                .set_modified(mtime_of(&store_b))
+                .unwrap();
+            fs::rename(&fresh, &store_b).unwrap();
+            writer.copy_if_changed(&source, &dest).unwrap();
+            assert_eq!(fs::read_to_string(&dest).unwrap(), "v3", "reinstalled");
+        });
+    }
+
+    /// #5269 — a dependency root created where nothing stood drops only what
+    /// lies below it: the first bundle of a session creates the link after its
+    /// content pass, and dropping every entry there made the first edit miss
+    /// them all. A replaced or removed root still drops every skip entry.
+    #[test]
+    fn forgetting_a_dependency_root_keeps_entries_outside_it_only_when_created_5269() {
+        for change in [
+            DependencyRootChange::Created,
+            DependencyRootChange::ReplacedOrRemoved,
+        ] {
+            copy_skip_rig(|writer, shadow, outside| {
+                let source = outside.join("a.js");
+                fs::write(&source, "a").unwrap();
+                let staged = shadow.join("node_modules/pkg/index.js");
+                let page = shadow.join("pages/index.js");
+                for dest in [&staged, &page] {
+                    fs::create_dir_all(dest.parent().unwrap()).unwrap();
+                    writer.copy_if_changed(&source, dest).unwrap();
+                }
+                let entry = || SourceSkipEntry {
+                    source: source.clone(),
+                    mtime: mtime_of(&source),
+                    size: 1,
+                    has_glob: false,
+                    has_raw: false,
+                    has_worker: false,
+                };
+                writer.source_skip_store(PathBuf::from("node_modules/pkg/other.js"), entry());
+                writer.source_skip_store(PathBuf::from("pages/other.js"), entry());
+
+                writer.forget_dependency_root(&shadow.join("node_modules"), change);
+
+                let session = writer.session.as_ref().unwrap().borrow();
+                let kept = |keys: Vec<&PathBuf>| {
+                    keys.iter()
+                        .map(|p| p.to_string_lossy().replace('\\', "/"))
+                        .collect::<BTreeSet<_>>()
+                };
+                let outside_only = |name: &str| match change {
+                    DependencyRootChange::Created => BTreeSet::from([name.to_string()]),
+                    DependencyRootChange::ReplacedOrRemoved => BTreeSet::new(),
+                };
+                assert_eq!(
+                    kept(session.copy_skip.keys().collect()),
+                    outside_only("pages/index.js"),
+                    "{change:?}"
+                );
+                assert_eq!(
+                    kept(session.source_skip.keys().collect()),
+                    outside_only("pages/other.js"),
+                    "{change:?}"
+                );
+                assert_eq!(
+                    kept(session.written.keys().collect()),
+                    BTreeSet::from(["pages/index.js".to_string()]),
+                    "{change:?}"
+                );
+            });
+        }
+    }
+
+    /// #5269 — only a missing path counts as a created dependency root.
+    #[test]
+    fn a_dependency_root_counts_as_created_only_where_nothing_stood_5269() {
+        let dir = tempfile::tempdir().unwrap();
+        let link = dir.path().join("node_modules");
+        assert_eq!(
+            DependencyRootChange::before_ensuring(&link),
+            DependencyRootChange::Created
+        );
+        fs::create_dir(&link).unwrap();
+        assert_eq!(
+            DependencyRootChange::before_ensuring(&link),
+            DependencyRootChange::ReplacedOrRemoved
+        );
+    }
+
+    /// #5269 — `zfb build` writes through a sessionless writer, which keeps
+    /// copying every time.
+    #[test]
+    fn copy_skip_leaves_a_sessionless_writer_alone_5269() {
+        let shadow = tempfile::tempdir().unwrap();
+        let outside = tempfile::tempdir().unwrap();
+        let writer = ShadowWriter::new(shadow.path().to_path_buf(), None, true, None).unwrap();
+        let source = outside.path().join("a.js");
+        let dest = shadow.path().join("a.js");
+        fs::write(&source, "one").unwrap();
+        writer.copy_if_changed(&source, &dest).unwrap();
+        rewrite_keeping_mtime(&source, b"two", mtime_of(&source));
+        writer.copy_if_changed(&source, &dest).unwrap();
+        assert_eq!(fs::read_to_string(&dest).unwrap(), "two");
     }
 
     #[cfg(any(unix, windows))]
