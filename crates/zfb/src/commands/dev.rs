@@ -2682,6 +2682,9 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         .with_policy(
             zfb_build::GranularityPolicy::default()
                 .with_browser_graph_refresh()
+                .with_bundle_loader_extensions(
+                    crate::config::resolve_bundle_loaders(cfg.bundle.as_ref()).into_keys(),
+                )
                 .with_content_roots(content_roots)
                 .with_raw_import_invalidation(raw_import_invalidation.clone())
                 .with_known_content(known_content.clone())

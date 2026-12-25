@@ -63,6 +63,10 @@ history.
     outside the lock only if it re-runs every carried runner. (#4993, #5002)
 14. **A reload test that needs the in-lock path cannot use `with_browser_graph_refresh()`**:
     under it every change marks islands, so the tick always prepares outside the lock. (#5002)
+15. **The islands build token hashes every input of the islands graph, and the SSR render embeds
+    it.** A plain `.css` file a module imports loads with the empty loader, yet its bytes still
+    change the token. Skip the islands pass only together with the SSR reload, and only for a file
+    no bundle's dependency set holds. (#5360)
 
 ## Build gates
 

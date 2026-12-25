@@ -402,6 +402,10 @@ struct FoldOptions<'a> {
     /// carry decision's separate fold, which reads only runner flags; the
     /// hook narrows page selection, so the tick's real fold consults it.
     skip_external_hook: bool,
+    /// Paths the watcher reported as edited in place. Only these can skip the
+    /// browser-graph refresh: a created or removed stylesheet can change how
+    /// an import resolves.
+    modified: &'a [PathBuf],
 }
 
 /// Comparison spelling for the `ZFB_DEV_TEST_FORCE_CREATED_FOR_PAGE_SOURCE`
@@ -1456,7 +1460,10 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             // Files have already passed the watcher admission rules. Do not
             // predict esbuild's loader/resolution graph from the path class:
             // JSON, CSS, and arbitrary file-loader inputs can change identity.
-            if self.config.policy.refresh_browser_graph {
+            if self.config.policy.refresh_browser_graph
+                && !(options.modified.contains(&path)
+                    && self.config.policy.bundles_ignore_stylesheet_bytes(&path))
+            {
                 plan.mark_islands();
                 plan.mark_ssr_reload_needed();
             }
@@ -1834,6 +1841,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         &self,
         carry: &crate::FailedTickCarry,
         plan_paths: &[PathBuf],
+        modified: &[PathBuf],
         removed: &[PathBuf],
     ) -> bool {
         if !carry.rerun_islands && !carry.rerun_client_scripts {
@@ -1843,6 +1851,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             plan_paths.iter().cloned(),
             FoldOptions {
                 skip_external_hook: true,
+                modified,
                 ..FoldOptions::default()
             },
         );
@@ -2251,8 +2260,14 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         // into the plan at the same point as before (ahead of the no-op
         // check and the content narrowing); every return between here and
         // that merge must hand it back with `defer_failed_tick`.
+        let modified: Vec<PathBuf> = changes
+            .iter()
+            .filter(|(_, kind)| *kind == ChangeKind::Modified)
+            .map(|(p, _)| p.clone())
+            .collect();
         let carry = self.pipeline.take_failed_tick_carry();
-        let prepare_outside_lock = self.may_prepare_outside_lock(&carry, &plan_paths, &removed);
+        let prepare_outside_lock =
+            self.may_prepare_outside_lock(&carry, &plan_paths, &modified, &removed);
 
         // Discovery runs before the plan fold: the hook's preparation
         // upserts the new routes' `Module` edges into the graph
@@ -2331,6 +2346,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             FoldOptions {
                 deferred_creations: &deferred_creations,
                 skip_external_hook: false,
+                modified: &modified,
             },
         );
 
@@ -3130,8 +3146,8 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
 /// re-runs every carried runner. True when nothing is carried.
 ///
 /// Under [`crate::GranularityPolicy::refresh_browser_graph`] (what `zfb dev`
-/// sets) every change marks islands, so an islands-only carry always
-/// prepares there, on every tick: a tick whose islands pass still fails
+/// sets) every change but an in-place edit of a plain stylesheet marks
+/// islands, so an islands-only carry prepares there on such a tick: a tick whose islands pass still fails
 /// discards its preparation. That is intended; any of those ticks may be
 /// the fix. A client-script failure also carries the islands pass it
 /// never reached, so it still prepares only on a tick that re-runs client
@@ -6012,6 +6028,163 @@ mod tests {
         let plans = applies.lock().unwrap();
         assert!(plans.last().unwrap().rerun_islands);
         assert!(plans.last().unwrap().ssr_reload_needed);
+    }
+
+    /// #5360 — the plan `zfb dev` folds for one watcher tick.
+    fn browser_refresh_tick_plan(
+        policy: GranularityPolicy,
+        changes: Vec<(PathBuf, ChangeKind)>,
+    ) -> RebuildPlan {
+        let pipeline = CountingPipeline::default();
+        let applies = pipeline.applies.clone();
+        let config = OrchestratorConfig::new("/proj", vec![])
+            .with_policy(policy.with_browser_graph_refresh());
+        let orch = BuildOrchestrator::new(config, make_graph(), pipeline);
+        let dist = tempfile::tempdir().unwrap();
+        orch.tick_with_kinds(changes, &noop_ctx(dist.path()), None)
+            .unwrap();
+        let plans = applies.lock().unwrap();
+        plans.last().cloned().expect("the tick applies")
+    }
+
+    /// #5360 — a dependency registry after the first SSR bundle published
+    /// its module graph (`ssr_deps`).
+    fn published_deps(
+        ssr_deps: impl IntoIterator<Item = PathBuf>,
+    ) -> crate::policy::RawImportInvalidation {
+        let invalidation = crate::policy::RawImportInvalidation::default();
+        invalidation.replace_ssr_module_deps(ssr_deps);
+        invalidation
+    }
+
+    fn published() -> GranularityPolicy {
+        GranularityPolicy::default().with_raw_import_invalidation(published_deps([]))
+    }
+
+    fn change(path: &str, kind: ChangeKind) -> (PathBuf, ChangeKind) {
+        (PathBuf::from(path), kind)
+    }
+
+    fn refreshes(plan: &RebuildPlan) -> bool {
+        plan.rerun_islands && plan.ssr_reload_needed
+    }
+
+    /// #5360 — a plain stylesheet no bundle reads (the CSS entry and its
+    /// `@import`s) re-runs only the CSS pass when it is edited in place.
+    #[test]
+    fn a_stylesheet_only_the_css_pass_reads_reruns_only_css_5360() {
+        for path in ["/proj/styles/global.css", "/proj/styles/tokens.css"] {
+            let plan =
+                browser_refresh_tick_plan(published(), vec![change(path, ChangeKind::Modified)]);
+            assert!(plan.rerun_css, "{path}");
+            assert!(!plan.rerun_islands, "{path}");
+            assert!(!plan.ssr_reload_needed, "{path}");
+            assert!(!plan.rerun_client_scripts, "{path}");
+            assert!(plan.pages.is_empty(), "{path}");
+        }
+    }
+
+    /// #5360 — a created or removed stylesheet can change how an import
+    /// resolves; `.module.css` feeds the SSR class map; a configured loader
+    /// makes the bundles read a stylesheet's bytes; `.CSS` is not the
+    /// empty-loader extension.
+    #[test]
+    fn stylesheet_changes_that_may_reach_a_bundle_keep_the_refresh_5360() {
+        let cases = [
+            ("/proj/styles/new.css", ChangeKind::Created),
+            ("/proj/styles/old.css", ChangeKind::Removed),
+            ("/proj/components/card.module.css", ChangeKind::Modified),
+            ("/proj/styles/global.CSS", ChangeKind::Modified),
+        ];
+        for (path, kind) in cases {
+            let plan = browser_refresh_tick_plan(published(), vec![change(path, kind)]);
+            assert!(refreshes(&plan), "{path} {kind:?}");
+        }
+        let plan = browser_refresh_tick_plan(
+            published().with_bundle_loader_extensions([".txt", ".theme.css"]),
+            vec![change("/proj/styles/dark.theme.css", ChangeKind::Modified)],
+        );
+        assert!(refreshes(&plan));
+        let plan = browser_refresh_tick_plan(
+            published().with_bundle_loader_extensions([".theme.css"]),
+            vec![change("/proj/styles/global.css", ChangeKind::Modified)],
+        );
+        assert!(!plan.rerun_islands && !plan.ssr_reload_needed);
+    }
+
+    /// #5360 — before the first SSR bundle has published its module graph,
+    /// nothing tells which stylesheets a module imports.
+    #[test]
+    fn the_stylesheet_skip_waits_for_the_first_ssr_graph_5360() {
+        let plan = browser_refresh_tick_plan(
+            GranularityPolicy::default(),
+            vec![change("/proj/styles/global.css", ChangeKind::Modified)],
+        );
+        assert!(refreshes(&plan));
+    }
+
+    /// #5360 — a stylesheet edit in the same tick as a module edit leaves
+    /// the module's refresh in place.
+    #[test]
+    fn a_stylesheet_edit_beside_a_module_edit_keeps_the_refresh_5360() {
+        let plan = browser_refresh_tick_plan(
+            published(),
+            vec![
+                change("/proj/styles/global.css", ChangeKind::Modified),
+                change("/proj/components/Header.tsx", ChangeKind::Modified),
+            ],
+        );
+        assert!(plan.rerun_css && refreshes(&plan));
+    }
+
+    /// #5360 — a stylesheet a bundle reads (imported by a module, a `?raw`
+    /// target, a worker or sibling input, a plugin watch file) keeps the
+    /// whole refresh: its bytes reach the islands build token that the SSR
+    /// render embeds, so islands and SSR must move together.
+    #[test]
+    fn a_stylesheet_a_bundle_reads_keeps_the_refresh_5360() {
+        let target = PathBuf::from("/proj/components/card.css");
+        let plan_with = |invalidation: crate::policy::RawImportInvalidation| {
+            browser_refresh_tick_plan(
+                GranularityPolicy::default().with_raw_import_invalidation(invalidation),
+                vec![(target.clone(), ChangeKind::Modified)],
+            )
+        };
+        assert!(
+            refreshes(&plan_with(published_deps([target.clone()]))),
+            "SSR graph"
+        );
+        type Register = fn(&crate::policy::RawImportInvalidation, PathBuf);
+        let sets: [(&str, Register); 5] = [
+            ("islands", |set, path| set.replace_islands([path])),
+            ("client script", |set, path| {
+                set.replace_client_scripts([path])
+            }),
+            ("client worker", |set, path| {
+                set.replace_client_script_workers([path])
+            }),
+            ("client sibling", |set, path| {
+                set.replace_client_script_siblings([path])
+            }),
+            ("plugin watch", |set, path| {
+                set.replace_plugin_watch_files([path])
+            }),
+        ];
+        for (name, register) in sets {
+            let invalidation = published_deps([]);
+            register(&invalidation, target.clone());
+            assert!(refreshes(&plan_with(invalidation)), "{name}");
+        }
+    }
+
+    /// #5360 — without change kinds (the path-only `tick`) nothing changes.
+    #[test]
+    fn the_stylesheet_skip_needs_the_change_kind_5360() {
+        let config = OrchestratorConfig::new("/proj", vec![])
+            .with_policy(published().with_browser_graph_refresh());
+        let orch = BuildOrchestrator::new(config, make_graph(), CountingPipeline::default());
+        let plan = orch.plan_for_changes([PathBuf::from("/proj/styles/global.css")]);
+        assert!(refreshes(&plan));
     }
 
     #[test]
@@ -10300,20 +10473,35 @@ mod failed_tick_carry_4993 {
 
         let browser_prepared = Arc::new(AtomicUsize::new(0));
         let browser = with_preparer(
-            GranularityPolicy::default().with_browser_graph_refresh(),
+            GranularityPolicy::default()
+                .with_browser_graph_refresh()
+                .with_raw_import_invalidation({
+                    let published = crate::policy::RawImportInvalidation::default();
+                    published.replace_ssr_module_deps([]);
+                    published
+                }),
             &browser_prepared,
             &adopted,
         );
         browser.pipeline.defer_failed_tick(carried(true, false));
         browser
-            .tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .tick_with_kinds(vec![modified("/proj/data/site.json")], &ctx, None)
             .unwrap()
-            .expect("the stylesheet edit applies");
+            .expect("the data edit applies");
         assert_eq!(
             browser_prepared.load(Ordering::SeqCst),
             1,
-            "every change re-runs islands under the browser-graph refresh"
+            "every change but a plain stylesheet edit re-runs islands under the browser-graph refresh"
         );
+
+        // #5360 — a plain stylesheet edit does not re-run islands, so the
+        // carried islands pass keeps the tick inside the lock.
+        browser.pipeline.defer_failed_tick(carried(true, false));
+        browser
+            .tick_with_kinds(vec![modified(STYLESHEET)], &ctx, None)
+            .unwrap()
+            .expect("the stylesheet edit applies");
+        assert_eq!(browser_prepared.load(Ordering::SeqCst), 1);
     }
 
     /// #5002 — islands and client scripts both carried (a client-script
