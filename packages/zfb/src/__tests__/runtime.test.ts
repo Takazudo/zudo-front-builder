@@ -22,7 +22,7 @@ interface FakeObserverInstance {
   observe: ReturnType<typeof vi.fn>;
   unobserve: ReturnType<typeof vi.fn>;
   trigger: (target: Element, isIntersecting: boolean) => void;
-  options: { threshold?: number | number[] } | undefined;
+  options: { threshold?: number | number[]; rootMargin?: string } | undefined;
 }
 
 describe("scheduleHydrate", () => {
@@ -117,14 +117,17 @@ describe("scheduleHydrate", () => {
   describe("when='visible'", () => {
     let observers: FakeObserverInstance[];
     let ObserverSpy: MockInstance<
-      (cb: IntersectionCallback, options?: { threshold?: number | number[] }) => unknown
+      (
+        cb: IntersectionCallback,
+        options?: { threshold?: number | number[]; rootMargin?: string },
+      ) => unknown
     >;
 
     beforeEach(() => {
       observers = [];
       function FakeObserver(
         cb: IntersectionCallback,
-        options?: { threshold?: number | number[] },
+        options?: { threshold?: number | number[]; rootMargin?: string },
       ): FakeObserverInstance {
         const instance: FakeObserverInstance = {
           options,
@@ -154,6 +157,7 @@ describe("scheduleHydrate", () => {
       if (!inst) throw new Error("expected observer instance");
       expect(inst.observe).toHaveBeenCalledWith(target);
       expect(inst.options?.threshold).toBe(0);
+      expect(inst.options?.rootMargin).toBe("1px");
       expect(fire).not.toHaveBeenCalled();
 
       // Non-intersecting entry is ignored.

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>visible island at the end of the page</title>
+  </head>
+  <body style="margin: 0">
+    <div id="spacer"></div>
+    <div id="island"></div>
+    <script type="module">
+      import { scheduleHydrate } from "/zfb-dist/runtime.js";
+
+      // ?h=<px> sets the content height above the empty, zero-height island (#5267).
+      const height = new URLSearchParams(location.search).get("h") ?? "2000";
+      document.getElementById("spacer").style.height = `${height}px`;
+      const island = document.getElementById("island");
+      scheduleHydrate(island, "visible", () => island.setAttribute("data-started", ""));
+      window.__ready = true;
+    </script>
+  </body>
+</html>
