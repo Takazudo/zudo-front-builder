@@ -235,6 +235,11 @@ fn project(case: &Case) -> tempfile::TempDir {
 }
 
 /// `zfb build` in `root`; `None` on a binary built without V8.
+///
+/// Colour is decided entirely by this helper, not by the host environment.
+/// `supports-color` consults `FORCE_COLOR` before `CLICOLOR_FORCE`, and
+/// `TERM=dumb` disables colour when neither force variable is set, so both
+/// modes override those variables explicitly.
 fn build(root: &Path, colour: bool) -> Option<(i32, String)> {
     let mut command = Command::new(zfb_binary!());
     command
@@ -242,11 +247,15 @@ fn build(root: &Path, colour: bool) -> Option<(i32, String)> {
         .current_dir(root)
         .env_remove("NO_COLOR");
     if colour {
-        command.env("CLICOLOR_FORCE", "1");
+        command
+            .env("FORCE_COLOR", "1")
+            .env("CLICOLOR_FORCE", "1")
+            .env("TERM", "xterm-256color");
     } else {
         command
             .env_remove("CLICOLOR_FORCE")
-            .env_remove("FORCE_COLOR");
+            .env_remove("FORCE_COLOR")
+            .env("TERM", "dumb");
     }
     let output = command.output().unwrap();
     let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
