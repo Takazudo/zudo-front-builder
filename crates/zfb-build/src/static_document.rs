@@ -27,8 +27,9 @@ use swc_core::common::sync::Lrc;
 use swc_core::common::{FileName, SourceMap};
 use swc_core::ecma::ast::{
     Decl, EsVersion, Expr, ExprOrSpread, JSXAttrName, JSXAttrOrSpread, JSXAttrValue, JSXElement,
-    JSXElementChild, JSXElementName, JSXExpr, JSXFragment, JSXObject, Lit, MemberProp, ModuleDecl,
-    ModuleItem, ObjectPatProp, Pat, Prop, PropName, PropOrSpread, Stmt, UnaryOp, VarDeclKind,
+    JSXElementChild, JSXElementName, JSXExpr, JSXFragment, JSXObject, Lit, MemberProp, Module,
+    ModuleDecl, ModuleItem, ObjectPatProp, Pat, Prop, PropName, PropOrSpread, Stmt, UnaryOp,
+    VarDeclKind,
 };
 use swc_core::ecma::parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
 
@@ -75,7 +76,13 @@ pub fn static_document_from_module(source: &str) -> Option<StaticPrepared> {
     if !parser.take_errors().is_empty() {
         return None;
     }
+    static_document_from_parsed(&module)
+}
 
+/// [`static_document_from_module`] for a module already parsed without
+/// errors under the same syntax (TSX, ES2022).
+#[must_use]
+pub fn static_document_from_parsed(module: &Module) -> Option<StaticPrepared> {
     let mut headings = Value::Array(Vec::new());
     let mut body: Option<StaticDocument> = None;
     let mut saw_default = false;

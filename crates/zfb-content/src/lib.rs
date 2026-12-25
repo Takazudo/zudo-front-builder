@@ -5,6 +5,7 @@
 extern crate zfb_types;
 
 pub mod collection;
+mod compile_warm_up;
 pub mod content_bridge;
 pub mod content_index;
 pub mod dep_manifest;

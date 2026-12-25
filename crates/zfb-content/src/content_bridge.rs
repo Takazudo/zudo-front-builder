@@ -36,9 +36,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value as JsonValue;
 
 use crate::collection::{
-    walk_collection_with_cache_filter_and_options, CollectionError, CollectionFilter, Entry,
-    WalkOptions,
+    walk_collection_warmed, CollectionError, CollectionFilter, Entry, WalkOptions,
 };
+use crate::compile_warm_up::WarmUp;
 use crate::pipeline_spec::PipelineSpec;
 use crate::render_metadata::{region_id_addresses, RenderRegionMetadata};
 
@@ -413,6 +413,24 @@ pub fn build_snapshot_with_options_and_cache(
     options: SnapshotOptions,
     cache: &crate::mdx_jsx_emit::MdxModuleCache,
 ) -> Result<ContentSnapshot, BridgeError> {
+    build_snapshot_warmed(
+        collections,
+        pipeline_config,
+        options,
+        cache,
+        WarmUp::new(pipeline_config),
+    )
+}
+
+/// [`build_snapshot_with_options_and_cache`] with an explicit warm-up, so
+/// tests can compare worker counts.
+pub(crate) fn build_snapshot_warmed(
+    collections: &[CollectionConfig],
+    pipeline_config: &PipelineSpec,
+    options: SnapshotOptions,
+    cache: &crate::mdx_jsx_emit::MdxModuleCache,
+    warm: WarmUp<'_>,
+) -> Result<ContentSnapshot, BridgeError> {
     let mut out: BTreeMap<String, Vec<EntrySnapshot>> = BTreeMap::new();
 
     for cfg in collections {
@@ -453,24 +471,24 @@ pub fn build_snapshot_with_options_and_cache(
         // specifier per path, so cross-config or cross-file aliasing is
         // impossible; uncacheable pipelines (filesystem-reading
         // features) transparently bypass it.
-        let entries: Vec<Entry<UntypedFrontmatter>> =
-            walk_collection_with_cache_filter_and_options(
-                &cfg.root,
-                Some(cache),
-                Some(&mut pipeline),
-                &filter,
-                // The walker owns the markdown-only rule and the skip: with
-                // this off it computes no digest and retains no headings,
-                // rather than computing both for this loop to drop (#2431).
-                WalkOptions {
-                    render_metadata: options.render_metadata,
-                    entry_gate: options.entry_gate,
-                },
-            )
-            .map_err(|source| BridgeError::Walk {
-                collection: cfg.name.clone(),
-                source,
-            })?;
+        let entries: Vec<Entry<UntypedFrontmatter>> = walk_collection_warmed(
+            &cfg.root,
+            Some(cache),
+            Some(&mut pipeline),
+            &filter,
+            // The walker owns the markdown-only rule and the skip: with
+            // this off it computes no digest and retains no headings,
+            // rather than computing both for this loop to drop (#2431).
+            WalkOptions {
+                render_metadata: options.render_metadata,
+                entry_gate: options.entry_gate,
+            },
+            Some(warm),
+        )
+        .map_err(|source| BridgeError::Walk {
+            collection: cfg.name.clone(),
+            source,
+        })?;
         // `pipeline` is intentionally NOT drained here — the snapshot walk
         // runs first and its per-collection pipelines are dropped undrained.
         // Compile-cache replay (`mdx_jsx_emit.rs` — `replay_markdown_diagnostics`)
@@ -1668,5 +1686,210 @@ mod tests {
              otherwise the resolve_constructs path is not actually \
              threading through to the parser"
         );
+    }
+
+    /// #5361 perf-5: the parallel warm-up only fills the compile cache, so
+    /// what the snapshot and a later bundler-style walk report must be the
+    /// same bytes with one worker and with four. Level: the walk's real
+    /// output (snapshot JSON, entries, drained diagnostics), because the
+    /// warm-up is invisible there by design and a string compare of code
+    /// would not show a cache entry compiled under the wrong per-file state.
+    mod parallel_warm_up_5361 {
+        use super::*;
+        use crate::collection::{walk_collection_with_cache_filter_and_options, CollectionFilter};
+        use crate::compile_warm_up::WarmUp;
+        use crate::mdx_jsx_emit::MdxModuleCache;
+        use std::collections::HashMap;
+        use std::sync::atomic::Ordering;
+
+        const PAGES: usize = 80;
+
+        fn page(i: usize) -> String {
+            format!(
+                "---\ntitle: \"Page {i}\"\n---\n\n## Intro\n\nSee [next](./page-{next}.md) \
+                 and [gone](./missing-{i}.md).\n\n## Intro\n\n<Note client:load>n {i}</Note>\n",
+                next = (i + 1) % PAGES
+            )
+        }
+
+        fn write_corpus(tmp: &TmpDir) -> HashMap<PathBuf, String> {
+            let mut map = HashMap::new();
+            for i in 0..PAGES {
+                let rel = format!("docs/page-{i}.md");
+                let path = tmp.write(&rel, &page(i));
+                map.insert(path, format!("/docs/page-{i}/"));
+            }
+            // One page far larger than the rest, like docs' biggest page.
+            let mut big = String::from("---\ntitle: \"Big\"\n---\n\n");
+            for i in 0..4_000 {
+                big.push_str(&format!(
+                    "## Section\n\nParagraph {i} with `code` and *em*.\n\n"
+                ));
+            }
+            tmp.write("docs/big.mdx", &big);
+            map
+        }
+
+        fn spec(map: HashMap<PathBuf, String>) -> PipelineSpec {
+            PipelineSpec {
+                strip_md_ext: true,
+                resolve_source_map: Some(map),
+                ..Default::default()
+            }
+        }
+
+        /// Snapshot JSON, then the compiled JSX and diagnostics a
+        /// bundler-style walk gets from the same cache, and the warm-up
+        /// workers that ran.
+        fn run(
+            cfgs: &[CollectionConfig],
+            spec: &PipelineSpec,
+            cache: &MdxModuleCache,
+            workers: usize,
+        ) -> (Result<String, String>, String, usize) {
+            let warm = WarmUp {
+                spec,
+                max_workers: workers,
+            };
+            let snap = build_snapshot_warmed(cfgs, spec, SnapshotOptions::default(), cache, warm)
+                .map(|s| serde_json::to_string(&s).unwrap())
+                .map_err(|e| e.to_string());
+            let mut diagnostics = String::new();
+            if snap.is_ok() {
+                for cfg in cfgs {
+                    let mut pipeline = spec.build_pipeline().unwrap();
+                    let entries =
+                        walk_collection_with_cache_filter_and_options::<UntypedFrontmatter>(
+                            &cfg.root,
+                            Some(cache),
+                            Some(&mut pipeline),
+                            &CollectionFilter::none(),
+                            WalkOptions::default(),
+                        )
+                        .unwrap();
+                    for entry in entries {
+                        diagnostics.push_str(&entry.compiled_jsx_source);
+                    }
+                    diagnostics.push_str(&format!(
+                        "{:?}\n{:?}\n",
+                        pipeline.take_markdown_diagnostics(),
+                        pipeline.take_broken_links()
+                    ));
+                }
+            }
+            (
+                snap,
+                diagnostics,
+                cache.warm_workers.load(Ordering::Relaxed),
+            )
+        }
+
+        #[test]
+        fn one_and_four_workers_give_the_same_bytes_5361() {
+            let tmp = TmpDir::new("warm-parity");
+            let spec = spec(write_corpus(&tmp));
+            let cfgs = [CollectionConfig::new("docs", tmp.path.join("docs"))];
+
+            let serial = MdxModuleCache::for_build();
+            let (snap1, diag1, workers1) = run(&cfgs, &spec, &serial, 1);
+            let parallel = MdxModuleCache::for_build();
+            let (snap4, diag4, workers4) = run(&cfgs, &spec, &parallel, 4);
+
+            assert_eq!(workers1, 0);
+            assert_eq!(workers4, 4, "the warm-up must actually run");
+            // Each page compiled once in both runs: the serial walk found
+            // every warmed entry under the key it looks up.
+            assert_eq!(serial.compile_count(), PAGES + 1);
+            assert_eq!(parallel.compile_count(), PAGES + 1);
+            let snap1 = snap1.unwrap();
+            assert_eq!(snap1, snap4.unwrap());
+            assert!(diag1.contains("intro-1"), "slug collision exercised");
+            assert!(
+                diag1.contains("missing-3"),
+                "broken links exercised: {diag1}"
+            );
+            assert!(
+                diag1.contains("client:load"),
+                "markdown diagnostics exercised"
+            );
+            assert_eq!(diag1, diag4);
+        }
+
+        #[test]
+        fn several_broken_files_fail_in_the_same_order_and_words_5361() {
+            let tmp = TmpDir::new("warm-errors");
+            let spec = spec(write_corpus(&tmp));
+            tmp.write(
+                "docs/page-7.md",
+                "---\ntitle: \"Seven\"\n---\n\n<div>\n\nopen\n",
+            );
+            tmp.write("docs/page-41.md", "---\ntitle: [\n---\n\nbad frontmatter\n");
+            tmp.write("docs/page-63.md", "---\ntitle: \"Sixty\"\n---\n\n{1 +}\n");
+            tmp.write(
+                "docs/big.mdx",
+                "---\ntitle: \"Big\"\n---\n\n<Unclosed>\n\ntext\n",
+            );
+            let cfgs = [CollectionConfig::new("docs", tmp.path.join("docs"))];
+
+            let (err1, _, _) = run(&cfgs, &spec, &MdxModuleCache::for_build(), 1);
+            let parallel = MdxModuleCache::for_build();
+            let (err4, _, workers4) = run(&cfgs, &spec, &parallel, 4);
+
+            assert_eq!(workers4, 4);
+            let err1 = err1.unwrap_err();
+            assert_eq!(err1, err4.unwrap_err());
+            let order: Vec<usize> = ["big.mdx", "page-41.md", "page-63.md", "page-7.md"]
+                .iter()
+                .map(|name| {
+                    err1.find(name)
+                        .unwrap_or_else(|| panic!("{name} in {err1}"))
+                })
+                .collect();
+            assert!(order.windows(2).all(|w| w[0] < w[1]), "{err1}");
+        }
+
+        #[test]
+        fn a_full_build_cache_stops_the_warm_up_5361() {
+            let tmp = TmpDir::new("warm-full");
+            let spec = spec(write_corpus(&tmp));
+            let cfgs = [CollectionConfig::new("docs", tmp.path.join("docs"))];
+            // Room for a handful of pages, not for the big one or all 80.
+            let bytes = 64 * 1024;
+            let serial = MdxModuleCache::for_build_with_bytes(bytes);
+            let (snap1, diag1, _) = run(&cfgs, &spec, &serial, 1);
+            let parallel = MdxModuleCache::for_build_with_bytes(bytes);
+            let (snap4, diag4, workers4) = run(&cfgs, &spec, &parallel, 4);
+
+            assert_eq!(workers4, 4);
+            assert_eq!(snap1.unwrap(), snap4.unwrap());
+            assert_eq!(diag1, diag4);
+            assert!(serial.compile_count() > PAGES + 1, "the cap was reached");
+            // Once the cache declined an entry, each worker stopped after at
+            // most the compile it was already running.
+            assert!(
+                parallel.compile_count() <= serial.compile_count() + 4,
+                "{} vs {}",
+                parallel.compile_count(),
+                serial.compile_count()
+            );
+        }
+
+        #[test]
+        fn a_single_edit_after_a_warm_walk_starts_no_worker_5361() {
+            let tmp = TmpDir::new("warm-one-edit");
+            let spec = spec(write_corpus(&tmp));
+            let cfgs = [CollectionConfig::new("docs", tmp.path.join("docs"))];
+            let cache = MdxModuleCache::default();
+            let (_, _, first) = run(&cfgs, &spec, &cache, 4);
+            assert_eq!(first, 4);
+
+            tmp.write("docs/page-12.md", &page(12).replace("n 12", "edited"));
+            let (edited, diag, after) = run(&cfgs, &spec, &cache, 4);
+            assert_eq!(after, first, "one changed file must take the serial path");
+
+            let (fresh, fresh_diag, _) = run(&cfgs, &spec, &MdxModuleCache::default(), 1);
+            assert_eq!(edited.unwrap(), fresh.unwrap());
+            assert_eq!(diag, fresh_diag);
+        }
     }
 }

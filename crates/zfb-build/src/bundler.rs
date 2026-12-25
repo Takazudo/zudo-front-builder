@@ -12077,24 +12077,27 @@ fn decide_content_bridge_import(
     entry_key: (String, String),
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> ImportDecision {
-    if let Some(parse_err) = jsx_module_parse_failure(&compiled.jsx_source) {
-        eprintln!(
+    let module = match parse_jsx_module(&compiled.jsx_source) {
+        Ok(module) => module,
+        Err(parse_err) => {
+            eprintln!(
             "zfb bundler: skipping MDX content bridge for {} — compiled JSX does not parse ({parse_err}). Preparing this entry fails with prepare-failed until the source is fixed.",
             from.display(),
         );
-        // #2220 — report this fallback regardless of any
-        // policy: recorded UNCONDITIONALLY (the warning above
-        // fires unconditionally too), never gated on strict
-        // mode here. Whether a non-empty result fails the
-        // BUILD is decided later, by build.rs's own
-        // `strictContentBridge` policy — see
-        // `MaterialiseCtx::content_bridge_fallbacks`'s doc
-        // comment.
-        ctx.content_bridge_fallbacks
-            .borrow_mut()
-            .push(from.display().to_string());
-        return ImportDecision::DoNotCache;
-    }
+            // #2220 — report this fallback regardless of any
+            // policy: recorded UNCONDITIONALLY (the warning above
+            // fires unconditionally too), never gated on strict
+            // mode here. Whether a non-empty result fails the
+            // BUILD is decided later, by build.rs's own
+            // `strictContentBridge` policy — see
+            // `MaterialiseCtx::content_bridge_fallbacks`'s doc
+            // comment.
+            ctx.content_bridge_fallbacks
+                .borrow_mut()
+                .push(from.display().to_string());
+            return ImportDecision::DoNotCache;
+        }
+    };
     // Apply `idStripSuffix` to the specifier's slug segment
     // via the shared `zfb-content` helper so the bundler's
     // bridge-map key matches the snapshot's
@@ -12102,7 +12105,8 @@ fn decide_content_bridge_import(
     // the snapshot↔bridge byte-for-byte invariant.
     let specifier =
         zfb_content::collection::maybe_strip_specifier_suffix(&compiled.specifier, strip_suffix);
-    let static_json = crate::static_document::static_document_from_module(&compiled.jsx_source)
+    // One parse serves the gate above and the static document (#5361).
+    let static_json = crate::static_document::static_document_from_parsed(&module)
         .and_then(|prepared| serde_json::to_string(&prepared).ok())
         .map(std::sync::Arc::<str>::from);
     let (collection, id) = entry_key;
@@ -12441,6 +12445,12 @@ fn materialise_collection(
 /// ran; the render path parses the same module again later anyway). No
 /// caching, no size guard, no scanner pre-filter.
 pub fn jsx_module_parse_failure(jsx: &str) -> Option<String> {
+    parse_jsx_module(jsx).err()
+}
+
+/// The module [`jsx_module_parse_failure`] parses, when it passes that gate,
+/// so a caller that also needs the AST parses once.
+pub(crate) fn parse_jsx_module(jsx: &str) -> Result<swc_core::ecma::ast::Module, String> {
     use swc_core::common::sync::Lrc;
     use swc_core::common::{FileName, SourceMap, Spanned};
     use swc_core::ecma::ast::EsVersion;
@@ -12461,16 +12471,23 @@ pub fn jsx_module_parse_failure(jsx: &str) -> Option<String> {
         None,
     );
     let mut parser = Parser::new_from(lexer);
-    let hard_error = parser.parse_module().err();
+    let parsed = parser.parse_module();
     let recovered = parser.take_errors();
     // Recovered errors are recorded in source order during the single
     // forward parse, so the earliest error is the first recovered one
     // when any exist, else the hard error that stopped the parse.
-    let first = recovered.into_iter().next().or(hard_error)?;
+    let mut recovered = recovered.into_iter();
+    let first = match parsed {
+        Ok(module) => match recovered.next() {
+            None => return Ok(module),
+            Some(error) => error,
+        },
+        Err(hard_error) => recovered.next().unwrap_or(hard_error),
+    };
     // `span.lo` is SourceMap-global; subtracting the file's `start_pos`
     // yields a plain byte offset into the module source.
     let offset = first.span().lo.0.saturating_sub(fm.start_pos.0);
-    Some(format!("byte {offset}: {}", first.kind().msg()))
+    Err(format!("byte {offset}: {}", first.kind().msg()))
 }
 
 /// Per-call staging buffer for [`materialise_source_file`]'s four
