@@ -222,6 +222,7 @@ fn spawn_dev(root: &Path, extra_env: &[(&str, &str)]) -> DevSession {
 
     let mut command = Command::new(zfb_binary!());
     command
+        .arg("--verbose")
         .arg("dev")
         .arg("--port")
         .arg("0")

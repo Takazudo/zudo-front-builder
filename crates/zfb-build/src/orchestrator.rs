@@ -42,7 +42,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use tracing::{debug, info, warn};
@@ -654,6 +654,21 @@ pub type ExternalInvalidationHook =
 pub type PreTickRefreshFuture =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'static>>;
 
+/// What one finished watcher tick did, handed to a [`TickReportHook`].
+#[derive(Debug)]
+pub struct TickReport<'a> {
+    /// The tick's changed paths, as the watcher delivered them.
+    pub changed: &'a [PathBuf],
+    /// From the batch's dispatch to the end of the tick.
+    pub elapsed: Duration,
+    /// `None` for a tick that turned out to be a no-op.
+    pub outcome: Option<&'a BuildOutcome>,
+}
+
+/// Called after every successful watcher tick, so `zfb dev` can print one
+/// line per rebuild. Not called for a failed tick.
+pub type TickReportHook = Arc<dyn Fn(&TickReport<'_>) + Send + Sync>;
+
 /// Optional async pre-tick plugin-refresh hook (issue #2169, epic #2166
 /// "Plugin Watch Hook").
 ///
@@ -990,6 +1005,9 @@ pub struct OrchestratorConfig {
     /// tick the discovery hook already refreshed (`renderer_fresh`) or for a
     /// tick with no renderer work.
     pub renderer_preparer: Option<crate::RendererPreparer>,
+
+    /// Per-tick report hook. `None` (the default) reports nothing.
+    pub tick_report: Option<TickReportHook>,
 }
 
 impl std::fmt::Debug for OrchestratorConfig {
@@ -1018,6 +1036,7 @@ impl std::fmt::Debug for OrchestratorConfig {
                 "renderer_preparer",
                 &self.renderer_preparer.as_ref().map(|_| "<hook>"),
             )
+            .field("tick_report", &self.tick_report.as_ref().map(|_| "<hook>"))
             .finish()
     }
 }
@@ -1039,7 +1058,14 @@ impl OrchestratorConfig {
             pre_tick_refresh: None,
             intake_suppression: None,
             renderer_preparer: None,
+            tick_report: None,
         }
+    }
+
+    /// Set the per-tick report hook (chainable). See [`TickReportHook`].
+    pub fn with_tick_report(mut self, hook: TickReportHook) -> Self {
+        self.tick_report = Some(hook);
+        self
     }
 
     /// Set the edit-tick renderer preparation hook (chainable, issue #4991).
@@ -3005,6 +3031,12 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             // tick proceeds on the store's last-good memo — a refresh
             // failure must never kill the dev loop. See
             // [`PreTickRefreshHook`] / [`maybe_pre_tick_refresh`].
+            let tick_started = Instant::now();
+            let tick_paths: Vec<PathBuf> = if this.config.tick_report.is_some() {
+                changes.iter().map(|(path, _)| path.clone()).collect()
+            } else {
+                Vec::new()
+            };
             maybe_pre_tick_refresh(&this.config, &changes).await;
 
             let tick = tokio::task::spawn_blocking(move || {
@@ -3056,6 +3088,13 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             );
             pending = unobserved_edits_under(&this.config.policy, &newly_watched);
             pending.extend(boot_root_files.changes_in_armed(&watcher.refresh_boot_roots()));
+            if let (Ok(outcome), Some(hook)) = (&result, this.config.tick_report.as_ref()) {
+                hook(&TickReport {
+                    changed: &tick_paths,
+                    elapsed: tick_started.elapsed(),
+                    outcome: outcome.as_ref(),
+                });
+            }
             match result {
                 Ok(Some(outcome)) => on_outcome(&outcome),
                 Ok(None) => {

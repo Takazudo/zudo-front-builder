@@ -1415,7 +1415,7 @@ impl StartupProgress {
         let mut stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
         if matches!(*stage, StartupStage::Running(..)) {
             *stage = StartupStage::Running(name, std::time::Instant::now());
-            output::info(format!(
+            output::detail(format!(
                 "dev startup: {name} ({:.1}s elapsed)",
                 self.started.elapsed().as_secs_f64()
             ));
@@ -1437,7 +1437,7 @@ impl StartupProgress {
         let mut stage = self.stage.lock().unwrap_or_else(|p| p.into_inner());
         if !matches!(*stage, StartupStage::Interrupted) {
             *stage = StartupStage::Finished;
-            output::ready_with_interfaces("http", host, port);
+            output::ready_with_interfaces_after("http", host, port, Some(self.started.elapsed()));
         }
     }
 
@@ -1460,12 +1460,164 @@ impl StartupProgress {
     }
 }
 
+/// One stdout line per finished watcher tick (`↻ pages/a.tsx → 1 page
+/// rebuilt (42 ms)`).
+#[cfg(feature = "direct-v8")]
+fn rebuild_line_reporter(project_root: &Path) -> zfb_build::TickReportHook {
+    let mut roots = vec![project_root.to_path_buf()];
+    if let Ok(canonical) = project_root.canonicalize() {
+        if canonical != project_root {
+            roots.push(canonical);
+        }
+    }
+    Arc::new(move |report: &zfb_build::TickReport<'_>| {
+        let summary = RebuildSummary::from_outcome(report.outcome);
+        println!(
+            "{}",
+            format_rebuild_line(&roots, report.changed, &summary, report.elapsed)
+        );
+    })
+}
+
+/// What a tick changed, counted once per page.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+#[derive(Debug, Default, PartialEq, Eq)]
+struct RebuildSummary {
+    rendered: usize,
+    on_next_request: usize,
+    css: bool,
+    islands: bool,
+    scripts: bool,
+}
+
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+impl RebuildSummary {
+    fn from_outcome(outcome: Option<&zfb_build::BuildOutcome>) -> Self {
+        let Some(outcome) = outcome else {
+            return Self::default();
+        };
+        let stale: std::collections::BTreeSet<&PathBuf> = outcome.pages_stale.iter().collect();
+        Self {
+            rendered: outcome.pages_rendered,
+            on_next_request: stale.len(),
+            css: outcome.css_changed,
+            islands: outcome.islands_changed,
+            scripts: outcome.client_scripts_changed,
+        }
+    }
+}
+
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+fn pages_word(n: usize) -> &'static str {
+    if n == 1 {
+        "page"
+    } else {
+        "pages"
+    }
+}
+
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+fn format_rebuild_line(
+    roots: &[PathBuf],
+    changed: &[PathBuf],
+    summary: &RebuildSummary,
+    elapsed: std::time::Duration,
+) -> String {
+    let shown = |path: &Path| {
+        roots
+            .iter()
+            .find_map(|root| path.strip_prefix(root).ok())
+            .unwrap_or(path)
+            .to_string_lossy()
+            .replace('\\', "/")
+    };
+    let mut files = changed.first().map(|p| shown(p)).unwrap_or_default();
+    if changed.len() > 1 {
+        files.push_str(&format!(" (+{} more)", changed.len() - 1));
+    }
+    let mut parts = Vec::new();
+    if summary.css {
+        parts.push("CSS".to_string());
+    }
+    if summary.islands {
+        parts.push("islands".to_string());
+    }
+    if summary.scripts {
+        parts.push("scripts".to_string());
+    }
+    if summary.rendered > 0 {
+        parts.push(format!(
+            "{} {} rebuilt",
+            summary.rendered,
+            pages_word(summary.rendered)
+        ));
+    }
+    if summary.on_next_request > 0 {
+        parts.push(format!(
+            "{} {} updated on next request",
+            summary.on_next_request,
+            pages_word(summary.on_next_request)
+        ));
+    }
+    if parts.is_empty() {
+        parts.push("no pages affected".to_string());
+    }
+    use owo_colors::OwoColorize;
+    let arrow = "↻".if_supports_color(owo_colors::Stream::Stdout, |t| t.green().to_string());
+    format!(
+        "{arrow} {files} → {} ({} ms)",
+        parts.join(", "),
+        elapsed.as_millis()
+    )
+}
+
+/// `zfb dev` in a folder that holds no project: exit 1 with a fix.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+fn no_project_error(project_root: &Path) -> anyhow::Error {
+    anyhow::Error::new(crate::diagnostics::PlainReport {
+        headline: format!(
+            "no zfb project in {}: no {} and no pages/ directory",
+            project_root.display(),
+            config::CONFIG_FILE_NAMES.join(" or "),
+        ),
+        notes: Vec::new(),
+        help: Some(
+            "run `zfb dev` from a project folder, or create one with `zfb new <name>`".to_string(),
+        ),
+    })
+}
+
+/// The first line `zfb dev` prints: version and config file.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+fn format_dev_banner(project_root: &Path, config_file: Option<&Path>) -> String {
+    let version = option_env!("ZFB_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
+    let config = match config_file {
+        Some(path) => path
+            .strip_prefix(project_root)
+            .unwrap_or(path)
+            .display()
+            .to_string(),
+        None => "none (defaults)".to_string(),
+    };
+    format!("zfb {version} dev · config {config}")
+}
+
 #[cfg(feature = "direct-v8")]
 async fn run_dev(args: &DevArgs) -> Result<()> {
     let startup_started = std::time::Instant::now();
     // 1. Resolve the project root and load configuration.
     let project_root =
         zfb_types::current_dir_long().context("failed to read current working dir")?;
+    let config_file = config::config_file_in(&project_root);
+    // Before anything is created: a folder with neither a config file nor
+    // `pages/` is not a project, and dev must not litter it.
+    if config_file.is_none() && !project_root.join("pages").is_dir() {
+        return Err(no_project_error(&project_root));
+    }
+    println!(
+        "{}",
+        format_dev_banner(&project_root, config_file.as_deref())
+    );
 
     let mut cfg = config::load_from_dir(&project_root)
         .await
@@ -1637,6 +1789,11 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     // Keep setup_registries in scope for the lifetime of the dev session —
     // the hook entries hold references into it.
     let setup_registries = plugin_setup.setup_registries;
+    // The same rule as `zfb build`: without `pages/`, only plugin routes
+    // can make a project.
+    if !project_root.join("pages").is_dir() && setup_registries.injected_routes.is_empty() {
+        return Err(no_project_error(&project_root));
+    }
     // #1196 — package-registered client entries from addClientEntry.
     let registered_client_entries = setup_registries.client_entries.clone();
 
@@ -2570,7 +2727,8 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                     Ok(())
                 }) as zfb_build::PreTickRefreshFuture
             })
-        });
+        })
+        .with_tick_report(rebuild_line_reporter(&project_root));
     // #4991 — an edit tick bundles before the pipeline's tick/request
     // exclusion and only adopts the result inside it.
     let orch_config = match dev_session.as_ref() {
@@ -3349,18 +3507,14 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     //    - No leaked background task on a failed bind: the deferred task
     //      is spawned ONLY after the bind succeeds, so a bind failure
     //      returns with nothing to abort.
-    let listener = match TcpListener::bind(addr)
+    let listener = TcpListener::bind(addr)
         .await
-        .with_context(|| format!("failed to bind dev server to {addr}"))
-    {
-        Ok(l) => l,
-        Err(e) => return Err(e),
-    };
+        .map_err(|e| super::server_bind::bind_error(e, "dev", addr))?;
 
     // With --port 0 the OS picks the port. Keep the bind signal separate
     // from the readiness notification so either can be observed on its own.
     let bound_port = listener.local_addr().map(|a| a.port()).unwrap_or(port);
-    output::info(format!("listening on {host}:{bound_port} (routes pending)"));
+    output::detail(format!("listening on {host}:{bound_port} (routes pending)"));
     let startup = Arc::new(StartupProgress {
         started: startup_started,
         stage: Mutex::new(StartupStage::Running(
@@ -4763,11 +4917,11 @@ fn run_boot_render(
                 ));
             }
             match mode {
-                BootLazyMode::Cold => output::info(format!(
+                BootLazyMode::Cold => output::detail(format!(
                     "dev: cold-lazy — no prebuilt dist/ seed required; {n} route(s) render \
                      on first request (ZFB_DEV_BOOT_LAZY=cold)"
                 )),
-                _ => output::info(format!(
+                _ => output::detail(format!(
                     "dev: boot-lazy — serving prebuilt dist/ for {n} route(s); each \
                      re-renders on first request (ZFB_DEV_BOOT_LAZY=1)"
                 )),
@@ -8581,7 +8735,7 @@ impl DevRenderSession {
                 vanished,
             }) => {
                 if let Some(n) = self.recover_rejected_generation_after_publish(&mut changed) {
-                    output::info(format!(
+                    output::detail(format!(
                         "dev: generation recovered after a rejected refresh — {n} route \
                          source(s) reselected so edits made while it was rejected are served"
                     ));
@@ -9112,7 +9266,7 @@ impl DevRenderSession {
         // in the boot hook's success arm instead (see
         // `premark_stale_after_deferred_publish_decision`).
         if let Some(n) = self.recover_cold_bootstrap_after_publish() {
-            output::info(format!(
+            output::detail(format!(
                 "dev: cold-lazy bootstrap recovered — {n} route(s) published and marked \
                  stale; each renders on first request"
             ));
@@ -11097,7 +11251,7 @@ fn boot_dev_renderer(
         )
         .into_iter()
         .map(|s| {
-            crate::output::info(format!(
+            crate::output::detail(format!(
                 "injected route `{}` → dev route universe (serves at {})",
                 s.pattern,
                 s.output_path().display()
@@ -11110,7 +11264,7 @@ fn boot_dev_renderer(
             &resolution.materialized,
         );
         for seed in &ssr_seeds {
-            crate::output::info(format!(
+            crate::output::detail(format!(
                 "injected route `{}` → dev SSR routes (prerender: false)",
                 seed.route_key
             ));
@@ -11127,7 +11281,7 @@ fn boot_dev_renderer(
         let pages_root = match resolution.guard {
             Some(guard) => {
                 for mr in &resolution.materialized {
-                    crate::output::info(format!(
+                    crate::output::detail(format!(
                         "injected route `{}` → dev bundle (staged at pages/{})",
                         mr.pattern,
                         mr.pages_rel.display()
@@ -13499,6 +13653,102 @@ pub(crate) fn stub_session_for_adapter_tests(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // cli-3 (#5341): the start and rebuild lines a user sees.
+    #[test]
+    fn dev_banner_names_version_and_config_file() {
+        let root = Path::new("/p");
+        let banner = format_dev_banner(root, Some(Path::new("/p/zfb.config.ts")));
+        assert!(banner.starts_with("zfb "), "{banner}");
+        assert!(banner.ends_with(" dev · config zfb.config.ts"), "{banner}");
+        assert!(format_dev_banner(root, None).ends_with("config none (defaults)"));
+    }
+
+    #[test]
+    fn no_project_error_names_the_config_files_and_the_fix() {
+        let err = no_project_error(Path::new("/tmp/empty"));
+        let report = crate::diagnostics::plain_report(&err).expect("plain report");
+        for name in config::CONFIG_FILE_NAMES {
+            assert!(report.headline.contains(name), "{}", report.headline);
+        }
+        assert!(report.headline.contains("pages/"), "{}", report.headline);
+        assert!(report.help.unwrap().contains("zfb new"));
+    }
+
+    fn rebuild_line(changed: &[&str], summary: RebuildSummary) -> String {
+        let roots = vec![PathBuf::from("/p")];
+        let changed: Vec<PathBuf> = changed.iter().map(PathBuf::from).collect();
+        crate::output::strip_ansi(&format_rebuild_line(
+            &roots,
+            &changed,
+            &summary,
+            std::time::Duration::from_millis(42),
+        ))
+    }
+
+    #[test]
+    fn rebuild_line_names_the_file_pages_and_time() {
+        assert_eq!(
+            rebuild_line(
+                &["/p/pages/index.tsx"],
+                RebuildSummary {
+                    rendered: 1,
+                    ..Default::default()
+                }
+            ),
+            "↻ pages/index.tsx → 1 page rebuilt (42 ms)"
+        );
+        assert_eq!(
+            rebuild_line(
+                &["/p/styles/a.css", "/p/pages/a.tsx", "/p/pages/b.tsx"],
+                RebuildSummary {
+                    on_next_request: 3,
+                    css: true,
+                    ..Default::default()
+                }
+            ),
+            "↻ styles/a.css (+2 more) → CSS, 3 pages updated on next request (42 ms)"
+        );
+    }
+
+    #[test]
+    fn rebuild_line_with_nothing_affected_says_so() {
+        assert_eq!(
+            rebuild_line(&["/p/README.md"], RebuildSummary::default()),
+            "↻ README.md → no pages affected (42 ms)"
+        );
+        assert_eq!(
+            RebuildSummary::from_outcome(None),
+            RebuildSummary::default()
+        );
+    }
+
+    #[test]
+    fn rebuild_summary_counts_a_stale_page_once() {
+        let outcome = zfb_build::BuildOutcome {
+            pages_stale: vec![PathBuf::from("a.html"), PathBuf::from("a.html")],
+            ..Default::default()
+        };
+        assert_eq!(
+            RebuildSummary::from_outcome(Some(&outcome)).on_next_request,
+            1
+        );
+    }
+
+    #[test]
+    fn rebuild_line_keeps_paths_outside_the_project_whole() {
+        let line = rebuild_line(
+            &["/elsewhere/content/a.md"],
+            RebuildSummary {
+                on_next_request: 1,
+                ..Default::default()
+            },
+        );
+        assert!(
+            line.starts_with("↻ /elsewhere/content/a.md → 1 page"),
+            "{line}"
+        );
+    }
     use crate::commands::watcher_liveness_probe::{
         resolve_probe_parent_dir, unique_probe_session_dir_name,
     };

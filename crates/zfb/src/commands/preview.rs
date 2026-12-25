@@ -224,7 +224,7 @@ async fn run_static(
     let app = zfb_server::apply_host_validation_layer(app, host_validation);
     let listener = tokio::net::TcpListener::bind(addr)
         .await
-        .with_context(|| format!("failed to bind preview server to {addr}"))?;
+        .map_err(|e| super::server_bind::bind_error(e, "preview", addr))?;
 
     // Issue #1545: announce the ACTUAL bound port, not the requested one —
     // with `--port 0` the OS picks an ephemeral port, and printing the

@@ -191,6 +191,7 @@ fn spawn_dev_with_env(root: &Path, extra_env: &[(&str, &str)], log_tag: &str) ->
     let stderr = fs::File::create(&stderr_path).expect("create dev stderr log");
     let mut command = Command::new(zfb_binary!());
     command
+        .arg("--verbose")
         .arg("dev")
         .arg("--port")
         .arg("0")

@@ -345,6 +345,7 @@ async fn start_configured_session(
     let stderr = root.join(".zfb-dev-stderr.log");
     let mut command = Command::new(zfb_binary!());
     command
+        .arg("--verbose")
         .args(["dev", "--port", "0"])
         .current_dir(&root)
         .env("ZFB_DEV_TIMING", "1")

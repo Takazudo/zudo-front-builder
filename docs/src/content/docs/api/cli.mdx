@@ -100,6 +100,27 @@ zfb dev [--port <port>] [--host [<host>]]
 
 \* Falls back through: CLI flag → `port`/`host` in `zfb.config.json` → built-in default.
 
+### Terminal output
+
+`zfb dev` prints its version and config file, then one line when the server is ready, with the startup time:
+
+```text
+zfb <version> dev · config zfb.config.ts
+→ ready on http://localhost:3000 (0.4s)
+```
+
+After each rebuild it prints one line with the changed file, what was updated, and the time. With lazy rendering, changed pages render on their next request:
+
+```text
+↻ pages/index.tsx → 1 page updated on next request (42 ms)
+↻ styles/global.css (+2 more) → CSS, 3 pages updated on next request (118 ms)
+↻ README.md → no pages affected (3 ms)
+```
+
+Warnings and errors are always printed. The startup stages and other internal detail are printed only with the global `--verbose` flag (`zfb --verbose dev`). If the port is taken, `zfb dev` and `zfb preview` exit with code 1 and name the flags that fix it (`--port <other>`, or `--port 0` for any free port). In a folder with no `zfb.config.ts`, no `zfb.config.json` and no `pages/` directory, `zfb dev` exits with code 1 and creates nothing. A URL that matches no page is answered with the project's own `pages/404.tsx` and status 404, as in `zfb preview`.
+
+zfb 10.1.0 and earlier printed every startup stage, nothing after a successful rebuild, the raw "Address already in use" error, kept running in a folder with no project (creating `dist/`, `.zfb/` and `.zfb-build/`), and answered a missing page with a built-in "page not in cache" page.
+
 ### Lazy rendering
 
 The dev server defaults to **lazy rendering**: changed routes are marked stale and re-rendered on the first request rather than immediately on every file change. This keeps the inner loop fast for large sites.

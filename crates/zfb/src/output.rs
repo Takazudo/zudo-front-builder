@@ -116,6 +116,15 @@ pub fn info(msg: impl AsRef<str>) {
     println!("{}", fmt_info(msg.as_ref()));
 }
 
+/// [`info`], but only with `--verbose`: internal progress that a user does
+/// not need to see on every run.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+pub fn detail(msg: impl AsRef<str>) {
+    if verbose() {
+        info(msg);
+    }
+}
+
 /// Print a success message to `stdout`, prefixed with a green `✓`.
 pub fn success(msg: impl AsRef<str>) {
     println!("{}", fmt_success(msg.as_ref()));
@@ -207,12 +216,36 @@ fn host_is_unspecified(host: &str) -> bool {
 ///   are enumerated from the OS and printed as `Network:` entries alongside a
 ///   `Local: http://localhost:PORT/` entry (following Vite's convention).
 pub fn ready_with_interfaces(scheme: &str, host: &str, port: u16) {
+    ready_with_interfaces_after(scheme, host, port, None);
+}
+
+/// [`ready_with_interfaces`] with the startup time appended to the ready
+/// line (`→ ready on <url> (0.4s)`), separated from the URL by a space so
+/// callers that read the URL up to whitespace still find it.
+pub fn ready_with_interfaces_after(
+    scheme: &str,
+    host: &str,
+    port: u16,
+    elapsed: Option<std::time::Duration>,
+) {
+    let suffix = elapsed.map(fmt_elapsed_suffix).unwrap_or_default();
     if host_is_unspecified(host) {
         let network_urls = collect_network_urls(scheme, port);
-        print!("{}", fmt_ready_multi(scheme, port, &network_urls));
+        let banner = fmt_ready_multi(scheme, port, &network_urls);
+        match banner.split_once('\n') {
+            Some((first, rest)) => print!("{first}{suffix}\n{rest}"),
+            None => print!("{banner}"),
+        }
     } else {
-        println!("{}", fmt_ready(&format!("{}://{}:{}", scheme, host, port)));
+        println!(
+            "{}{suffix}",
+            fmt_ready(&format!("{}://{}:{}", scheme, host, port))
+        );
     }
+}
+
+fn fmt_elapsed_suffix(elapsed: std::time::Duration) -> String {
+    format!(" ({:.1}s)", elapsed.as_secs_f64())
 }
 
 /// Enumerate non-loopback IPv4 interfaces and build a URL for each.

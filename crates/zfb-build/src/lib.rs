@@ -110,7 +110,7 @@ pub use module_worker::{
 };
 pub use orchestrator::{
     BuildOrchestrator, DiscoveryChanges, DiscoveryHook, DiscoveryOutcome, ExternalInvalidationHook,
-    OrchestratorConfig, PreTickRefreshFuture, PreTickRefreshHook,
+    OrchestratorConfig, PreTickRefreshFuture, PreTickRefreshHook, TickReport, TickReportHook,
 };
 pub use pipeline::{
     apply_prod_asset_pipeline, normalize_finalized_assets, synthesize_page_id_from_output,
