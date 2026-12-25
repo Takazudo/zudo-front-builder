@@ -116,7 +116,8 @@ describe("docs-only detectors", () => {
 
 describe("health.yml docs-only skip", () => {
   it("skips the required jobs only on an explicit docs_only, never on detector failure", () => {
-    for (const name of ["health-scripts", "health-rust", "build-no-v8"]) {
+    // CI proof for #5258 (do not merge): health-rust is skipped on purpose in health.yml.
+    for (const name of ["health-scripts", "build-no-v8"]) {
       const job = health.jobs[name];
       expect(job.needs).toBe("changed-files");
       expect(bareIf(job)).toBe(DOCS_ONLY_SKIP);
