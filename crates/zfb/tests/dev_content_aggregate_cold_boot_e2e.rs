@@ -227,6 +227,7 @@ fn spawn_dev_with_env(
 
     let mut command = Command::new(zfb_binary!());
     command
+        .arg("--verbose")
         .arg("dev")
         .arg("--port")
         .arg("0")
@@ -2909,18 +2910,40 @@ enum FirstBootShape {
     Eager,
 }
 
+/// How the first content snapshot is broken before boot.
+#[derive(Clone, Copy, Debug)]
+enum FirstBootBreak {
+    /// An entry that cannot be read (not UTF-8) still fails the snapshot.
+    Unreadable,
+    /// A never-read entry whose frontmatter does not parse (a half-written
+    /// file) is left out with one ZB024 report (#5327).
+    Frontmatter,
+}
+
+/// `b.md` that is not UTF-8, so reading it fails.
+const MEMO_UNREADABLE_B: &[u8] = b"---\ntitle: Beta\n---\n\n\xff\xfe body.\n";
+
 /// Issue #4781: when the very first content snapshot fails there is no last
 /// good generation. The server stays up with unpublished routes, so a dev
 /// 404 says `unavailable` rather than claiming the URL is gone, and fixing
-/// the source publishes the routes without a restart.
-async fn run_first_boot_content_failure(shape: FirstBootShape) {
+/// the source publishes the routes without a restart. A half-written entry
+/// no longer fails the snapshot (#5327): the routes publish without it and
+/// it joins once fixed.
+async fn run_first_boot_content_failure(shape: FirstBootShape, breakage: FirstBootBreak) {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
 
     let temp = tempfile::tempdir().expect("create tempdir for memo-helper fixture");
     let (root, _) = memo_session_root(&temp);
     let b_md = root.join("content/articles/b.md");
-    fs::write(&b_md, MEMO_INVALID_B).expect("break b.md before boot");
+    match breakage {
+        FirstBootBreak::Unreadable => {
+            fs::write(&b_md, MEMO_UNREADABLE_B).expect("break b.md before boot");
+        }
+        FirstBootBreak::Frontmatter => {
+            fs::write(&b_md, MEMO_INVALID_B).expect("break b.md before boot");
+        }
+    }
 
     let (mode, boot_lazy) = match shape {
         FirstBootShape::Eager => (DevMode::Eager, None),
@@ -2947,28 +2970,60 @@ async fn run_first_boot_content_failure(shape: FirstBootShape) {
             "boot hook finished",
         )
         .await;
-        assert_ready_banner(&session, false, "rejected first generation");
         let logs = session.logs();
         assert!(
             logs.contains("ZB024"),
-            "[{shape:?}] the failed first snapshot must report ZB024\n{logs}"
+            "[{shape:?} {breakage:?}] the broken entry must report ZB024\n{logs}"
         );
         assert!(
             !logs.contains("renderer disabled"),
-            "[{shape:?}] a content failure must keep a recoverable session\n{logs}"
+            "[{shape:?} {breakage:?}] a content failure must keep a recoverable session\n{logs}"
         );
-        for url in [format!("{base}/"), format!("{base}/articles/a/")] {
-            let response = client.get(&url).send().await.expect("GET before repair");
-            assert_eq!(response.status().as_u16(), 404, "[{shape:?}] {url}");
-            assert_eq!(
-                response
-                    .headers()
-                    .get("x-zfb-dev-404-reason")
-                    .and_then(|v| v.to_str().ok()),
-                Some("unavailable"),
-                "[{shape:?}] {url} has no published route table yet\n{}",
-                session.logs()
-            );
+        match breakage {
+            FirstBootBreak::Unreadable => {
+                assert_ready_banner(&session, false, "rejected first generation");
+                for url in [format!("{base}/"), format!("{base}/articles/a/")] {
+                    let response = client.get(&url).send().await.expect("GET before repair");
+                    assert_eq!(response.status().as_u16(), 404, "[{shape:?}] {url}");
+                    assert_eq!(
+                        response
+                            .headers()
+                            .get("x-zfb-dev-404-reason")
+                            .and_then(|v| v.to_str().ok()),
+                        Some("unavailable"),
+                        "[{shape:?}] {url} has no published route table yet\n{}",
+                        session.logs()
+                    );
+                }
+            }
+            FirstBootBreak::Frontmatter => {
+                wait_for_ready_banner(&session, "boot without the half-written entry").await;
+                assert_eq!(
+                    session.logs().matches("ZB024").count(),
+                    1,
+                    "[{shape:?}] the half-written entry is reported once\n{}",
+                    session.logs()
+                );
+                poll_until_body_matches(&client, &format!("{base}/"), |body| {
+                    home_lists(body, &["Alpha Memo V1"]) && !body.contains("Beta")
+                })
+                .await
+                .unwrap_or_else(|last| {
+                    panic!(
+                        "[{shape:?}] home was not served without the half-written entry: \
+                         {last}\n{}",
+                        session.logs()
+                    )
+                });
+                poll_until_response_contains(
+                    &client,
+                    &format!("{base}/articles/a/"),
+                    "Alpha",
+                    "detail a beside the half-written entry",
+                    &session,
+                )
+                .await;
+            }
         }
 
         write_in_place(&b_md, b"---\ntitle: Beta Memo Fixed\n---\n\nBeta body.\n");
@@ -3007,17 +3062,33 @@ async fn run_first_boot_content_failure(shape: FirstBootShape) {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn first_boot_content_failure_recovers_cold_deferred() {
-    run_first_boot_content_failure(FirstBootShape::ColdDeferred).await;
+    run_first_boot_content_failure(FirstBootShape::ColdDeferred, FirstBootBreak::Unreadable).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn first_boot_content_failure_recovers_cold_eager_boot() {
-    run_first_boot_content_failure(FirstBootShape::ColdEagerBoot).await;
+    run_first_boot_content_failure(FirstBootShape::ColdEagerBoot, FirstBootBreak::Unreadable).await;
 }
 
 #[tokio::test(flavor = "multi_thread")]
 async fn first_boot_content_failure_recovers_eager() {
-    run_first_boot_content_failure(FirstBootShape::Eager).await;
+    run_first_boot_content_failure(FirstBootShape::Eager, FirstBootBreak::Unreadable).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn first_boot_half_written_entry_is_left_out_cold_deferred() {
+    run_first_boot_content_failure(FirstBootShape::ColdDeferred, FirstBootBreak::Frontmatter).await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn first_boot_half_written_entry_is_left_out_cold_eager_boot() {
+    run_first_boot_content_failure(FirstBootShape::ColdEagerBoot, FirstBootBreak::Frontmatter)
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn first_boot_half_written_entry_is_left_out_eager() {
+    run_first_boot_content_failure(FirstBootShape::Eager, FirstBootBreak::Frontmatter).await;
 }
 
 /// The bind line's port. A rejected first generation withholds the `ready on`

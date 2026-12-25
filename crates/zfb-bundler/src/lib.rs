@@ -12,5 +12,7 @@ pub mod request;
 #[doc(hidden)]
 pub use native::module_specifiers::module_specifiers;
 #[cfg(feature = "native")]
+pub use native::page_syntax::script_syntax_error;
+#[cfg(feature = "native")]
 pub use native::{bundle, generate};
 pub use request::*;

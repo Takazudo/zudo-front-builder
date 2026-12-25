@@ -42,7 +42,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use anyhow::Result;
 use tracing::{debug, info, warn};
@@ -191,10 +191,17 @@ fn register_dynamic_dependency_watches<R: DynamicWatchRegistrar>(
     // `exists` + `canonicalize` for every sibling on every tick.
     let mut one_per_parent: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
     let mut exact = BTreeSet::new();
+    let real_root = std::fs::canonicalize(project_root).ok();
+    let root_or_ancestor = |dir: &Path| {
+        project_root.starts_with(dir) || real_root.as_deref().is_some_and(|r| r.starts_with(dir))
+    };
     for path in watch_paths {
-        // A broad dependency watch here would defeat the root config/map
-        // filter and admit every sibling, including generated files.
-        if path.parent() == Some(project_root) && policy.is_ssr_module_dependency(&path) {
+        // A broad dependency watch on the project root or a folder above it
+        // (the tsconfig/jsconfig lookup reaches `/`) would admit every
+        // sibling: a log `zfb dev` writes into the project, or the temp
+        // files it writes when the project sits in the temp folder, would
+        // each start the next rebuild.
+        if path.parent().is_some_and(root_or_ancestor) {
             exact.insert(path);
             continue;
         }
@@ -654,6 +661,21 @@ pub type ExternalInvalidationHook =
 pub type PreTickRefreshFuture =
     std::pin::Pin<Box<dyn std::future::Future<Output = Result<()>> + Send + 'static>>;
 
+/// What one finished watcher tick did, handed to a [`TickReportHook`].
+#[derive(Debug)]
+pub struct TickReport<'a> {
+    /// The tick's changed paths, as the watcher delivered them.
+    pub changed: &'a [PathBuf],
+    /// From the batch's dispatch to the end of the tick.
+    pub elapsed: Duration,
+    /// `None` for a tick that turned out to be a no-op.
+    pub outcome: Option<&'a BuildOutcome>,
+}
+
+/// Called after every successful watcher tick, so `zfb dev` can print one
+/// line per rebuild. Not called for a failed tick.
+pub type TickReportHook = Arc<dyn Fn(&TickReport<'_>) + Send + Sync>;
+
 /// Optional async pre-tick plugin-refresh hook (issue #2169, epic #2166
 /// "Plugin Watch Hook").
 ///
@@ -990,6 +1012,9 @@ pub struct OrchestratorConfig {
     /// tick the discovery hook already refreshed (`renderer_fresh`) or for a
     /// tick with no renderer work.
     pub renderer_preparer: Option<crate::RendererPreparer>,
+
+    /// Per-tick report hook. `None` (the default) reports nothing.
+    pub tick_report: Option<TickReportHook>,
 }
 
 impl std::fmt::Debug for OrchestratorConfig {
@@ -1018,6 +1043,7 @@ impl std::fmt::Debug for OrchestratorConfig {
                 "renderer_preparer",
                 &self.renderer_preparer.as_ref().map(|_| "<hook>"),
             )
+            .field("tick_report", &self.tick_report.as_ref().map(|_| "<hook>"))
             .finish()
     }
 }
@@ -1039,7 +1065,14 @@ impl OrchestratorConfig {
             pre_tick_refresh: None,
             intake_suppression: None,
             renderer_preparer: None,
+            tick_report: None,
         }
+    }
+
+    /// Set the per-tick report hook (chainable). See [`TickReportHook`].
+    pub fn with_tick_report(mut self, hook: TickReportHook) -> Self {
+        self.tick_report = Some(hook);
+        self
     }
 
     /// Set the edit-tick renderer preparation hook (chainable, issue #4991).
@@ -3005,6 +3038,12 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             // tick proceeds on the store's last-good memo — a refresh
             // failure must never kill the dev loop. See
             // [`PreTickRefreshHook`] / [`maybe_pre_tick_refresh`].
+            let tick_started = Instant::now();
+            let tick_paths: Vec<PathBuf> = if this.config.tick_report.is_some() {
+                changes.iter().map(|(path, _)| path.clone()).collect()
+            } else {
+                Vec::new()
+            };
             maybe_pre_tick_refresh(&this.config, &changes).await;
 
             let tick = tokio::task::spawn_blocking(move || {
@@ -3056,6 +3095,13 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             );
             pending = unobserved_edits_under(&this.config.policy, &newly_watched);
             pending.extend(boot_root_files.changes_in_armed(&watcher.refresh_boot_roots()));
+            if let (Ok(outcome), Some(hook)) = (&result, this.config.tick_report.as_ref()) {
+                hook(&TickReport {
+                    changed: &tick_paths,
+                    elapsed: tick_started.elapsed(),
+                    outcome: outcome.as_ref(),
+                });
+            }
             match result {
                 Ok(Some(outcome)) => on_outcome(&outcome),
                 Ok(None) => {
@@ -7240,6 +7286,64 @@ mod tests {
         );
     }
 
+    /// A dependency in the project root or a folder above it (a tsconfig or
+    /// jsconfig candidate) gets an exact-file watch: a broad parent watch
+    /// there admitted dev's own log in the project and zfb's temp files in
+    /// the temp folder, each starting another rebuild without end.
+    #[test]
+    fn root_and_ancestor_dependencies_use_exact_file_watches() {
+        #[derive(Default)]
+        struct Recorder {
+            files: BTreeSet<PathBuf>,
+            exact: BTreeSet<PathBuf>,
+        }
+        impl DynamicWatchRegistrar for Recorder {
+            fn watch_additional_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                self.files.extend(paths);
+                Vec::new()
+            }
+            fn watch_exact_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                self.exact.extend(paths);
+                Vec::new()
+            }
+            fn sync_recursive_dir_watches(
+                &mut self,
+                _desired_roots: BTreeSet<PathBuf>,
+                _skip_dir_names: &[String],
+            ) -> Vec<PathBuf> {
+                Vec::new()
+            }
+        }
+
+        let project = Path::new("/tmp/x/site");
+        let candidates = [
+            project.join("tsconfig.json"),
+            PathBuf::from("/tmp/x/tsconfig.json"),
+            PathBuf::from("/tmp/jsconfig.json"),
+            PathBuf::from("/tsconfig.json"),
+        ];
+        let sibling = PathBuf::from("/tmp/x/lib/src/worker.ts");
+        let inside = project.join("components/card.tsx");
+        let invalidation = crate::policy::RawImportInvalidation::default();
+        invalidation.replace_islands(
+            candidates
+                .iter()
+                .cloned()
+                .chain([sibling.clone(), inside.clone()]),
+        );
+        let policy =
+            crate::policy::GranularityPolicy::default().with_raw_import_invalidation(invalidation);
+
+        let mut recorder = Recorder::default();
+        register_dynamic_dependency_watches(&mut recorder, project, &policy, &[]);
+        assert_eq!(recorder.exact, BTreeSet::from(candidates.clone()));
+        for candidate in &candidates {
+            assert!(!recorder.files.contains(candidate), "{candidate:?}");
+        }
+        assert!(recorder.files.contains(&sibling), "{:?}", recorder.files);
+        assert!(recorder.files.contains(&inside), "{:?}", recorder.files);
+    }
+
     #[tokio::test]
     async fn newly_admitted_root_helper_reconciles_an_edit_before_registration() {
         let tmp = tempfile::tempdir().unwrap();
@@ -9239,11 +9343,14 @@ mod tests {
     fn linked_ancestor_rules_are_watched_without_exempting_ignored_artifacts() {
         #[derive(Default)]
         struct Recorder {
-            files: BTreeSet<PathBuf>,
+            exact: BTreeSet<PathBuf>,
         }
         impl DynamicWatchRegistrar for Recorder {
-            fn watch_additional_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
-                self.files.extend(paths);
+            fn watch_additional_files(&mut self, _paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                Vec::new()
+            }
+            fn watch_exact_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                self.exact.extend(paths);
                 Vec::new()
             }
             fn sync_recursive_dir_watches(
@@ -9287,9 +9394,9 @@ mod tests {
         let mut recorder = Recorder::default();
         register_dynamic_dependency_watches(&mut recorder, &project, &policy, &[]);
         assert!(
-            recorder.files.contains(&ancestor_rule),
-            "the workspace ancestor rule must have a parent watch: {:?}",
-            recorder.files
+            recorder.exact.contains(&ancestor_rule),
+            "the workspace ancestor rule must have an exact-file watch: {:?}",
+            recorder.exact
         );
         assert!(
             !registry.linked_intake_exempt(&ignored, &[]),

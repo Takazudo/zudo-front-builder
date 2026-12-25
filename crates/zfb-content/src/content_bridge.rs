@@ -237,6 +237,8 @@ pub struct SnapshotOptions {
     /// (`emitRenderArtifacts` in `zfb.config.ts`). Off means the field is
     /// `None` everywhere and is skipped during serialization.
     pub render_metadata: bool,
+    /// `zfb dev` (#5327): see [`crate::entry_gate`].
+    pub entry_gate: Option<&'static crate::entry_gate::EntryGate>,
 }
 
 /// Errors produced by [`build_snapshot`].
@@ -462,6 +464,7 @@ pub fn build_snapshot_with_options_and_cache(
                 // rather than computing both for this loop to drop (#2431).
                 WalkOptions {
                     render_metadata: options.render_metadata,
+                    entry_gate: options.entry_gate,
                 },
             )
             .map_err(|source| BridgeError::Walk {
@@ -1317,6 +1320,108 @@ mod tests {
         );
     }
 
+    /// #5327: zfb 10.1.0 failed the whole snapshot on one half-written
+    /// entry. With the dev gate, an entry that never parsed is left out and
+    /// the others are served; one that parsed before still fails it.
+    #[test]
+    fn a_gate_leaves_a_never_parsed_entry_out_of_the_snapshot() {
+        let tmp = TmpDir::new("entry-gate");
+        tmp.write("posts/a.md", &md("A"));
+        let half = tmp.write("posts/half.md", "---\ntitle: Half\n\nno closing\n");
+        let cfg = [CollectionConfig::new("posts", tmp.path.join("posts"))];
+        let gate: &'static crate::entry_gate::EntryGate =
+            Box::leak(Box::new(crate::entry_gate::EntryGate::new()));
+        let options = SnapshotOptions {
+            entry_gate: Some(gate),
+            ..Default::default()
+        };
+        assert!(build_snapshot(&cfg).is_err(), "no gate: as before");
+        let snap = build_snapshot_with_options(&cfg, &PipelineSpec::default(), options).unwrap();
+        let slugs: Vec<_> = snap.collections["posts"]
+            .iter()
+            .map(|e| e.slug.as_str())
+            .collect();
+        assert_eq!(slugs, ["a"]);
+        assert_eq!(gate.left_out(), [half]);
+
+        tmp.write("posts/a.md", "---\ntitle: A\n\nsaving\n");
+        assert!(build_snapshot_with_options(&cfg, &PipelineSpec::default(), options).is_err());
+    }
+
+    /// #5327 review: two collections over one folder (different filters)
+    /// and nested collection roots each walk part of the other's files.
+    /// Neither may forget the other's records: a left-out entry is reported
+    /// once, and an entry that was read still fails the walk once broken.
+    #[test]
+    fn collections_that_share_or_nest_a_folder_keep_each_others_records() {
+        let tmp = TmpDir::new("entry-gate-shared");
+        tmp.write("content/posts/a.md", &md("A"));
+        tmp.write("content/posts/half.md", "---\ntitle: Half\n\nno closing\n");
+        tmp.write("content/notes.md", &md("Notes"));
+        let root = tmp.path.join("content");
+        let posts = root.join("posts");
+        let filtered = |name: &str, include: &str| {
+            let mut cfg = CollectionConfig::new(name, posts.clone());
+            cfg.include = Some(vec![include.to_string()]);
+            cfg
+        };
+        let shared = [filtered("first", "a.md"), filtered("second", "half.md")];
+        let nested = [
+            CollectionConfig::new("all", root.clone()),
+            CollectionConfig::new("posts", posts.clone()),
+        ];
+        for cfg in [&shared[..], &nested[..]] {
+            let gate: &'static crate::entry_gate::EntryGate =
+                Box::leak(Box::new(crate::entry_gate::EntryGate::new()));
+            let options = SnapshotOptions {
+                entry_gate: Some(gate),
+                ..Default::default()
+            };
+            let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+            zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+                for _ in 0..2 {
+                    build_snapshot_with_options(cfg, &PipelineSpec::default(), options).unwrap();
+                    crate::content_index::build_content_index_with_gate(cfg, Some(gate)).unwrap();
+                }
+            });
+            assert_eq!(sink.snapshot_sorted().len(), 1, "{cfg:?}");
+            tmp.write("content/posts/a.md", "---\ntitle: A\n\nsaving\n");
+            assert!(
+                build_snapshot_with_options(cfg, &PipelineSpec::default(), options).is_err(),
+                "{cfg:?}"
+            );
+            assert!(
+                crate::content_index::build_content_index_with_gate(cfg, Some(gate)).is_err(),
+                "{cfg:?}"
+            );
+            tmp.write("content/posts/a.md", &md("A"));
+        }
+    }
+
+    /// #5327: the snapshot and the content index walk the same files; one
+    /// left-out entry is reported once between them.
+    #[test]
+    fn the_snapshot_and_the_index_report_a_left_out_entry_once() {
+        let tmp = TmpDir::new("entry-gate-once");
+        tmp.write("posts/a.md", &md("A"));
+        tmp.write("posts/half.md", "---\ntitle: Half\n\nno closing\n");
+        let cfg = [CollectionConfig::new("posts", tmp.path.join("posts"))];
+        let gate: &'static crate::entry_gate::EntryGate =
+            Box::leak(Box::new(crate::entry_gate::EntryGate::new()));
+        let options = SnapshotOptions {
+            entry_gate: Some(gate),
+            ..Default::default()
+        };
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            for _ in 0..2 {
+                build_snapshot_with_options(&cfg, &PipelineSpec::default(), options).unwrap();
+                crate::content_index::build_content_index_with_gate(&cfg, Some(gate)).unwrap();
+            }
+        });
+        assert_eq!(sink.snapshot_sorted().len(), 1);
+    }
+
     /// Flag on: every markdown entry carries `{ headings, source_digest }`,
     /// resolvable by region id in both specifier spellings.
     #[test]
@@ -1333,6 +1438,7 @@ mod tests {
             &PipelineSpec::default(),
             SnapshotOptions {
                 render_metadata: true,
+                ..Default::default()
             },
         )
         .expect("snapshot");
@@ -1404,6 +1510,7 @@ mod tests {
             &PipelineSpec::default(),
             SnapshotOptions {
                 render_metadata: true,
+                ..Default::default()
             },
         )
         .expect("snapshot");
@@ -1439,6 +1546,7 @@ mod tests {
         let other = crate::mdx_jsx_emit::MdxModuleCache::for_build();
         let options = SnapshotOptions {
             render_metadata: true,
+            ..Default::default()
         };
         let first =
             build_snapshot_with_options_and_cache(&cfgs, &PipelineSpec::default(), options, &cache)
@@ -1486,6 +1594,7 @@ mod tests {
         let cfgs = [CollectionConfig::new("docs", tmp.path.join("docs"))];
         let options = SnapshotOptions {
             render_metadata: true,
+            ..Default::default()
         };
 
         let first = build_snapshot_with_options(&cfgs, &PipelineSpec::default(), options)

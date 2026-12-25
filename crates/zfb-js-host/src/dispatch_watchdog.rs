@@ -55,6 +55,7 @@ pub fn budget_from_env() -> Option<Duration> {
                 "[zfb-render] warning: ignoring {BUDGET_ENV}={:?} ({reason}); using the default {DEFAULT_BUDGET_SECS} s",
                 raw.unwrap_or_default()
             );
+            zfb_types::build_diagnostic_sink::count_printed_warning();
             Some(Duration::from_secs(DEFAULT_BUDGET_SECS))
         })
     })

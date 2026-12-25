@@ -5,6 +5,8 @@
 
 pub mod build;
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+pub(crate) mod build_summary;
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) mod build_timing;
 pub mod bundler_input;
 pub mod check;
@@ -26,6 +28,7 @@ pub(crate) mod mermaid_preserve;
 pub mod new;
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) mod outdir_guard;
+pub(crate) mod package_manager;
 // Package-owned routes are materialised only by `zfb build` with V8.
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub mod package_routes;
@@ -34,5 +37,6 @@ pub mod preview;
 pub(crate) mod render_artifact;
 pub mod resolve;
 pub(crate) mod scratch_dir;
+pub(crate) mod server_bind;
 pub(crate) mod watcher_liveness_probe;
 pub mod wind;

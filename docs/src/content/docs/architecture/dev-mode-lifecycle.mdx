@@ -97,9 +97,10 @@ setup then run in the background. Eager or non-deferred configurations can do
 renderer work before bind, so bind-first does not mean all project work is
 always postponed.
 
-Between the listening and ready messages, `dev startup:` logs name the work
-in progress and show elapsed time since the dev command started. Long stages
-report periodically, including when the server is already handling requests.
+With the global `--verbose` flag, `dev startup:` logs between the listening and
+ready messages name the work in progress and show elapsed time since the dev
+command started. A long stage reports `dev startup: still …` periodically even
+without the flag, including when the server is already handling requests.
 Ctrl+C ends startup reporting as graceful shutdown begins.
 
 A bound/listening socket is **not full readiness**. `/__zfb/ready` reports

@@ -34,12 +34,13 @@ use std::time::SystemTime;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use zfb_content::content_index::{build_content_index, ContentIndex, EntryFormat};
+use zfb_content::content_index::{build_content_index_with_gate, ContentIndex, EntryFormat};
+use zfb_content::entry_gate::EntryGate;
 use zfb_content::plugins::util::source_map::{
     build_docs_source_map, CollectionRoute, DocsSourceMapOptions,
 };
 use zfb_content::{CollectionConfig, PipelineSpec};
-use zfb_render::content_host::{ContentHostError, ContentHostService};
+use zfb_render::content_host::{self, ContentHostError, ContentHostService};
 
 /// Generations kept addressable for views that are still rendering.
 pub(crate) const RETAINED_GENERATIONS: usize = 8;
@@ -163,7 +164,9 @@ impl Generation {
 struct State {
     fingerprint: Option<Fingerprint>,
     current: Option<Arc<Generation>>,
-    retained: VecDeque<Arc<Generation>>,
+    /// Generations still addressable, oldest first, each with the
+    /// [`content_host::LeaseTable::supersede`] epoch at which it stopped being current.
+    retained: VecDeque<(Arc<Generation>, Option<u64>)>,
     serial: u64,
     force_new: bool,
     /// The published dev bundle's view of this source (#4902). Only the dev
@@ -204,6 +207,12 @@ pub struct RuntimeContentService {
     /// The `paths()` evaluation counter this service consults; the
     /// process-wide one outside unit tests.
     paths_expansions: &'static AtomicUsize,
+    /// The lease table that says which retired generations a running JS
+    /// call may still read; the JS host's process-wide one outside unit
+    /// tests.
+    leases: &'static content_host::LeaseTable,
+    /// `zfb dev` (#5327): leave out entries that never parsed.
+    entry_gate: Option<&'static EntryGate>,
 }
 
 #[derive(Deserialize)]
@@ -235,6 +244,8 @@ impl RuntimeContentService {
             compiles: AtomicU64::new(0),
             bodies_read_by_paths: AtomicBool::new(false),
             paths_expansions: &PATHS_EXPANSIONS,
+            leases: content_host::js_calls(),
+            entry_gate: None,
         }
     }
 
@@ -251,6 +262,16 @@ impl RuntimeContentService {
     #[must_use]
     pub fn with_executable_modules(mut self) -> Self {
         self.executable_modules = true;
+        self
+    }
+
+    /// Leave out entries whose frontmatter has never parsed in this process
+    /// instead of failing the source (`zfb dev`, #5327). An entry that
+    /// parsed before still fails the refresh, so its last good generation
+    /// keeps being served.
+    #[must_use]
+    pub fn with_entry_gate(mut self, gate: &'static EntryGate) -> Self {
+        self.entry_gate = Some(gate);
         self
     }
 
@@ -304,7 +325,7 @@ impl RuntimeContentService {
             && state.current.is_some();
         let mut failure = None;
         if !reuse {
-            match build_content_index(&self.configs) {
+            match build_content_index_with_gate(&self.configs, self.entry_gate) {
                 Ok(index) => {
                     let unchanged = !state.force_new
                         && state
@@ -341,10 +362,14 @@ impl RuntimeContentService {
                             index,
                             prepared: Mutex::new(PreparedCache::new(self.prepared_limit)),
                         });
-                        state.retained.push_back(Arc::clone(&generation));
-                        while state.retained.len() > self.retained_limit {
-                            state.retained.pop_front();
+                        let superseded_at = self.leases.supersede();
+                        if let Some((_, previous)) = state.retained.back_mut() {
+                            if previous.is_none() {
+                                *previous = Some(superseded_at);
+                            }
                         }
+                        state.retained.push_back((Arc::clone(&generation), None));
+                        self.trim(&mut state);
                         state.current = Some(generation);
                     }
                     state.force_new = false;
@@ -367,6 +392,22 @@ impl RuntimeContentService {
         }
         let generation = state.current.as_ref().map(Arc::clone).expect("set above");
         Ok((generation, failure))
+    }
+
+    /// Retire the oldest generations beyond the table bound, but never one
+    /// that a running JS call may still read (#5338): a render that opened
+    /// it before it was superseded keeps it until the render returns.
+    fn trim(&self, state: &mut State) {
+        while state.retained.len() > self.retained_limit {
+            let still_read = matches!(
+                state.retained.front(),
+                Some((_, Some(superseded_at))) if self.leases.may_be_read(*superseded_at)
+            );
+            if still_read {
+                break;
+            }
+            state.retained.pop_front();
+        }
     }
 
     fn open(&self) -> Result<Value, ContentHostError> {
@@ -509,6 +550,7 @@ impl RuntimeContentService {
             .retained
             .iter()
             .rev()
+            .map(|(generation, _)| generation)
             .chain(state.baseline.iter().map(|b| &b.generation))
             .find(|g| g.revision == revision)
             .map(Arc::clone)
@@ -790,6 +832,10 @@ impl ContentHostService for ContentSources {
 /// Routes whose `paths()` is being evaluated right now, process-wide.
 static PATHS_EXPANSIONS: AtomicUsize = AtomicUsize::new(0);
 
+/// The entries the dev server's content walkers have read (#5327): the
+/// snapshot, the content index and the runtime sources share it.
+pub(crate) static DEV_CONTENT_ENTRIES: EntryGate = EntryGate::new();
+
 /// Marks a `paths()` evaluation for its lifetime. Body reads made meanwhile
 /// disable the dev body-only fast path; a read from a render that happens to
 /// interleave is attributed conservatively the same way.
@@ -845,13 +891,27 @@ mod tests {
         }]
     }
 
+    /// Each test service has its own lease table: a lease that another
+    /// test (or a V8 render) holds on the process-wide table must not keep
+    /// this one's generations.
+    fn own_leases(mut s: RuntimeContentService) -> RuntimeContentService {
+        s.leases = Box::leak(Box::new(content_host::LeaseTable::new()));
+        s
+    }
+
     fn service(root: &Path) -> RuntimeContentService {
-        RuntimeContentService::new("runtime", config(root), PipelineSpec::default())
+        own_leases(RuntimeContentService::new(
+            "runtime",
+            config(root),
+            PipelineSpec::default(),
+        ))
     }
 
     fn dev_service(root: &Path) -> RuntimeContentService {
-        RuntimeContentService::new(DEV_SOURCE, config(root), PipelineSpec::default())
-            .with_executable_modules()
+        own_leases(
+            RuntimeContentService::new(DEV_SOURCE, config(root), PipelineSpec::default())
+                .with_executable_modules(),
+        )
     }
 
     fn commit(s: &RuntimeContentService, executable: BTreeSet<EntryKey>, inputs: &[&Path]) {
@@ -1043,6 +1103,88 @@ mod tests {
         assert!(call(&s, "prepare", entry(&r4, "a")).unwrap()["document"]
             .to_string()
             .contains("third"));
+    }
+
+    /// #5338: with one retained generation (the e2e setting), a render that
+    /// opened r1 kept reading it while a watcher tick committed r2; zfb
+    /// 10.1.0 retired r1 at once and the render answered 500.
+    #[test]
+    fn a_running_js_call_keeps_the_revision_it_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a.md"), "a\n");
+        write(&dir.path().join("b.md"), "b\n");
+        let s = service(dir.path()).with_limits(1, 8);
+        let entry = |r: &Value, id: &str| json!({"source": "runtime", "revision": r, "collection": "notes", "id": id});
+
+        let lease = s.leases.lease();
+        let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        write(&dir.path().join("a.md"), "a, second\n");
+        let r2 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        assert_ne!(r1, r2);
+        call(&s, "prepare", entry(&r1, "b")).expect("r1 is still being read");
+        drop(lease);
+
+        // Once the call is over, the bound applies again on the next commit.
+        write(&dir.path().join("a.md"), "a, third edit\n");
+        let r3 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        assert_ne!(r2, r3);
+        let err = call(&s, "prepare", entry(&r1, "b")).unwrap_err();
+        assert_eq!(err.code, "revision-retired");
+        let err = call(&s, "prepare", entry(&r2, "b")).unwrap_err();
+        assert_eq!(err.code, "revision-retired");
+        call(&s, "prepare", entry(&r3, "b")).unwrap();
+    }
+
+    #[test]
+    fn a_call_that_began_after_the_commit_does_not_keep_the_old_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a.md"), "a\n");
+        let s = service(dir.path()).with_limits(1, 8);
+        let entry = |r: &Value| json!({"source": "runtime", "revision": r, "collection": "notes", "id": "a"});
+        let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        write(&dir.path().join("a.md"), "a, second\n");
+        call(&s, "open", json!({"source": "runtime"})).unwrap();
+        let _later = s.leases.lease();
+        write(&dir.path().join("a.md"), "a, third edit\n");
+        call(&s, "open", json!({"source": "runtime"})).unwrap();
+        let err = call(&s, "prepare", entry(&r1)).unwrap_err();
+        assert_eq!(err.code, "revision-retired");
+    }
+
+    /// #5327: zfb 10.1.0 failed the source on one half-written entry, so a
+    /// dev server started with it served nothing from the collection. An
+    /// entry that never parsed is left out; one that parsed before keeps
+    /// its last good revision while it is broken.
+    #[test]
+    fn an_entry_that_never_parsed_is_left_out_and_a_known_one_keeps_its_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a.md"), "---\ntitle: A\n---\na\n");
+        write(&dir.path().join("half.md"), "---\ntitle: Half\n\nopen\n");
+        let gate: &'static EntryGate = Box::leak(Box::new(EntryGate::new()));
+        let s = service(dir.path()).with_entry_gate(gate);
+        let ids = |opened: &Value| -> Vec<String> {
+            opened["collections"]["notes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let opened = call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(ids(&opened), ["a"]);
+
+        write(&dir.path().join("a.md"), "---\ntitle: A, saving\n\nhalf\n");
+        let kept = call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(kept["revision"], opened["revision"]);
+
+        write(&dir.path().join("a.md"), "---\ntitle: A2\n---\na\n");
+        write(
+            &dir.path().join("half.md"),
+            "---\ntitle: Half\n---\nclosed\n",
+        );
+        let fixed = call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(ids(&fixed), ["a", "half"]);
+        assert_eq!(fixed["collections"]["notes"][0]["data"]["title"], "A2");
     }
 
     #[test]
@@ -1264,8 +1406,7 @@ mod tests {
 
         // Out-of-root spelling: `site/../shared-docs`.
         let dotted = dir.path().join("site").join("..").join("shared-docs");
-        let s = RuntimeContentService::new(DEV_SOURCE, config(&dotted), PipelineSpec::default())
-            .with_executable_modules();
+        let s = dev_service(&dotted);
         commit(&s, BTreeSet::new(), &[]);
         write(&a, "---\ntitle: A\n---\nalpha, edited\n");
         assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
@@ -1274,8 +1415,7 @@ mod tests {
         {
             let link = dir.path().join("linked-docs");
             std::os::unix::fs::symlink(&real, &link).unwrap();
-            let s = RuntimeContentService::new(DEV_SOURCE, config(&link), PipelineSpec::default())
-                .with_executable_modules();
+            let s = dev_service(&link);
             commit(&s, BTreeSet::new(), &[]);
             write(&a, "---\ntitle: A\n---\nalpha, edited via the link\n");
             assert_eq!(s.admit_body_only_edits(&[a]), Ok(1));

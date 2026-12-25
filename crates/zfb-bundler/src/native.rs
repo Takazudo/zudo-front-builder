@@ -15,6 +15,9 @@ pub(crate) mod module_specifiers;
 mod package_externals;
 #[cfg(test)]
 mod packages_tests;
+pub(crate) mod page_syntax;
+#[cfg(test)]
+mod page_syntax_tests;
 mod prepared;
 #[cfg(test)]
 mod splitting_tests;
@@ -524,6 +527,7 @@ async fn run(request: Request) -> Result<Generated> {
         .collect();
     for warning in &warnings {
         eprintln!("Rolldown warning: {warning}");
+        zfb_types::build_diagnostic_sink::count_printed_warning();
     }
     let graph = json!({"inputs":inputs,"outputs":outputs,"zfbBackend":BACKEND_IDENTITY,"warnings":warnings});
     if let Some(path) = request.metafile {

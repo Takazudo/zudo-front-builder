@@ -2040,7 +2040,9 @@ fn scan_reachable_modules_with_spellings<R: Resolver>(
                 path: current.clone(),
                 message,
             })?;
-        let module = parse_module(&current, &source)?;
+        let Some(module) = parse_or_skip(&current, &source)? else {
+            continue;
+        };
         let importer_dir = current
             .parent()
             .map(Path::to_path_buf)
@@ -2208,7 +2210,9 @@ pub fn scan_islands_with_meta_and_first_party_root<R: Resolver>(
                 message,
             })?;
 
-        let module = parse_module(&current, &source)?;
+        let Some(module) = parse_or_skip(&current, &source)? else {
+            continue;
+        };
         parsed_modules.insert(current.clone(), (module.clone(), source.clone()));
 
         // Directory of the importer — used to resolve this module's own
@@ -2440,7 +2444,9 @@ pub fn scan_islands_with_meta_and_first_party_root<R: Resolver>(
                     path: path.clone(),
                     message,
                 })?;
-                let module = parse_module(path, &source)?;
+                let Some(module) = parse_or_skip(path, &source)? else {
+                    continue;
+                };
                 let importer_dir = path.parent().unwrap_or_else(|| Path::new("."));
                 client_router_facts.insert(
                     path.clone(),
@@ -2787,7 +2793,9 @@ fn discover_module_workers<R: Resolver>(
                 path: current.clone(),
                 message,
             })?;
-        let module = parse_module(&current, &source)?;
+        let Some(module) = parse_or_skip(&current, &source)? else {
+            continue;
+        };
         let (module, unresolved_ctxt) = resolve_worker_bindings(module);
         let importer_dir = current
             .parent()
@@ -3303,6 +3311,60 @@ fn is_scannable_source(path: &Path) -> bool {
         ext.to_ascii_lowercase().as_str(),
         "ts" | "tsx" | "js" | "jsx" | "mjs" | "cjs" | "mts" | "cts"
     )
+}
+
+/// A module [`scan_skipping_unparsable`] left out because it did not parse.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnparsableModule {
+    /// Path of the module, as the scan spelled it.
+    pub path: PathBuf,
+    /// SWC's diagnostic, with line and column.
+    pub message: String,
+}
+
+thread_local! {
+    static UNPARSABLE: std::cell::RefCell<Option<Vec<UnparsableModule>>> =
+        const { std::cell::RefCell::new(None) };
+}
+
+/// Run `scan` so that a module that does not parse is left out of it, with
+/// its imports, instead of failing the whole scan, and return the modules
+/// left out. `zfb dev` uses this so one file with a syntax error does not
+/// drop every island; the caller reports the error. Scans run on the
+/// calling thread, so the mode is thread-local.
+pub fn scan_skipping_unparsable<T>(scan: impl FnOnce() -> T) -> (T, Vec<UnparsableModule>) {
+    let outer = UNPARSABLE.with(|cell| cell.replace(Some(Vec::new())));
+    let result = scan();
+    let mut skipped = UNPARSABLE
+        .with(|cell| cell.replace(outer))
+        .unwrap_or_default();
+    skipped.dedup();
+    UNPARSABLE.with(|cell| {
+        if let Some(outer) = cell.borrow_mut().as_mut() {
+            outer.extend(skipped.iter().cloned());
+        }
+    });
+    (result, skipped)
+}
+
+/// [`parse_module`], or `None` for a module that does not parse inside
+/// [`scan_skipping_unparsable`].
+fn parse_or_skip(path: &Path, source: &str) -> ScanResult<Option<Module>> {
+    match parse_module(path, source) {
+        Ok(module) => Ok(Some(module)),
+        Err(ScanError::Parse { path, message }) => {
+            UNPARSABLE.with(|cell| match cell.borrow_mut().as_mut() {
+                Some(skipped) => {
+                    if !skipped.iter().any(|module| module.path == path) {
+                        skipped.push(UnparsableModule { path, message });
+                    }
+                    Ok(None)
+                }
+                None => Err(ScanError::Parse { path, message }),
+            })
+        }
+        Err(error) => Err(error),
+    }
 }
 
 /// Parse a single TS/TSX source string into an SWC [`Module`].
@@ -4990,6 +5052,66 @@ mod tests {
             ts_swap_candidates(Path::new("/x/foo.cjs")),
             vec![PathBuf::from("/x/foo.cts")]
         );
+    }
+
+    /// #5315: `zfb dev` leaves a module that does not parse out of the scan,
+    /// with its imports, and keeps the other islands; outside the mode the
+    /// scan fails as before.
+    #[test]
+    fn scan_skipping_unparsable_leaves_out_only_the_broken_module() {
+        let resolver = InMemoryResolver::new()
+            .with_file(
+                root().join("pages/home.tsx"),
+                r#"import { Counter } from "../components/counter";
+                import { label } from "../components/broken";
+                export default function Home() { return <Counter/>; }
+                "#,
+            )
+            .with_file(
+                root().join("components/counter.tsx"),
+                r#""use client";
+                export function Counter() { return null; }
+                import { Island } from "@takazudo/zfb";
+                import { h } from "@takazudo/zfb/zudo-react";
+                Island({ children: h(Counter, {}) });
+                "#,
+            )
+            .with_file(
+                root().join("components/broken.ts"),
+                "import { Hidden } from \"./hidden\";\nexport const label = ;\n",
+            )
+            .with_file(
+                root().join("components/hidden.tsx"),
+                "\"use client\";\nexport function Hidden() { return null; }\n",
+            );
+        let pages = [root().join("pages/home.tsx")];
+        let scan = || scan_islands(&pages, &resolver);
+
+        assert!(matches!(scan(), Err(ScanError::Parse { .. })));
+        let (result, skipped) = scan_skipping_unparsable(scan);
+        assert_eq!(
+            paths(&result.expect("the rest scans")),
+            vec![(
+                "/proj/components/counter.tsx".to_string(),
+                "Counter".to_string()
+            )]
+        );
+        assert_eq!(skipped.len(), 1, "{skipped:?}");
+        assert_eq!(skipped[0].path, root().join("components/broken.ts"));
+        assert!(
+            skipped[0].message.starts_with("line 2, column "),
+            "{skipped:?}"
+        );
+
+        // Nested scans each see their own modules, and the mode ends.
+        let ((inner, outer_result), outer) = scan_skipping_unparsable(|| {
+            let inner = scan_skipping_unparsable(scan).1;
+            (inner, scan())
+        });
+        assert_eq!(inner, skipped);
+        assert!(outer_result.is_ok());
+        assert_eq!(outer, skipped);
+        assert!(matches!(scan(), Err(ScanError::Parse { .. })));
     }
 
     #[test]

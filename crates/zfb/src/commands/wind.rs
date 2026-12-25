@@ -137,6 +137,30 @@ async fn audit(args: &WindAuditArgs) -> Result<()> {
     };
     let coverage = plan_coverage(plan_mode, &plan, &plugin_virtual_modules, &project_root);
     let indexed = index_standalone_wind_sources(&plan, &project_config)?;
+    if indexed.audit_sources.is_empty()
+        && plugin_virtual_modules.is_empty()
+        && coverage.manifests.is_empty()
+    {
+        // 10.1.0 reported `outcome: complete` here after reading nothing.
+        if !output.json {
+            print!("{}", render_plan_coverage("audit", &coverage));
+        }
+        let roots: Vec<String> = coverage
+            .roots
+            .iter()
+            .map(|root| format!("{}/", root.path))
+            .collect();
+        anyhow::bail!(
+            "wind audit scanned no source files: none of {} has a file to read under {}. \
+             Run it in the project folder, or pass --project-root.",
+            if roots.is_empty() {
+                "the source roots".to_owned()
+            } else {
+                roots.join(", ")
+            },
+            project_root.display()
+        );
+    }
     let manifest_owners = add_manifest_candidates_to_audit_config(&mut wind_config, &plan)?;
     let mut audit_sources = indexed.audit_sources;
     append_plugin_audit_sources(

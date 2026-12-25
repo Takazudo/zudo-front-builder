@@ -35,9 +35,12 @@ class SmokeParity(unittest.TestCase):
         self.assertEqual(sorted(packed), sorted(packed_consumer.NON_CARRIER_PACKAGES))
 
     def test_overrides_match_the_clean_room_and_site_stages(self):
-        clean_room, site = override_blocks(self.script)
+        clean_room, site, cloudflare = override_blocks(self.script)
         self.assertEqual(clean_room, {f"@takazudo/{name}" for name in packed_consumer.CLEAN_ROOM_OVERRIDES})
         self.assertEqual(site, {f"@takazudo/{name}" for name in packed_consumer.CONSUMER_OVERRIDES})
+        # Stage 9 builds the cloudflare template (#5343), which needs the adapter as well:
+        # the clean-room set. packed-consumer.py does not run that stage.
+        self.assertEqual(cloudflare, clean_room)
 
 
 class LinkedStageParity(unittest.TestCase):

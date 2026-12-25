@@ -36,6 +36,12 @@
 # its real `zfb build` processes do not take the flock.
 # 2026-12-24 (#5199): `build_timing_5199_e2e` joins e2e-heavy-unlocked;
 # its real `zfb build` processes do not take the flock.
+# 2026-12-25 (#5344): `build_ending_e2e` and `cli_usage` join e2e-heavy-unlocked;
+# real `zfb build` / `zfb preview` processes, no flock.
+# 2026-12-25 (#5341): `dev_quiet_output_e2e` joins e2e-heavy-locked;
+# its real `zfb dev` / `zfb preview` processes take the flock.
+# 2026-12-25 (#5327): `dev_broken_at_boot_e2e` joins e2e-heavy-locked;
+# its real `zfb dev` processes take the flock.
 
 # ── Two-lane admission control for process and V8/bundler e2e tests ──────
 # #4635 removed esbuild: every `locate_esbuild()` self-skip mentioned below is
@@ -52,15 +58,15 @@
 # at most one flock adopter and one non-adopter concurrently: this preserves
 # serialization within each contention class while allowing genuine two-way
 # progress across the classes.
-# The measured split is 63 = 32 flock-adopting + 31 unlocked.
+# The measured split is 65 = 34 flock-adopting + 31 unlocked.
 # `scripts/__tests__/nextest-heavy-binary-drift.test.mjs` re-derives the exact
-# 63-member union from `crates/zfb/tests/*.rs` and fails the workspace Vitest
+# 65-member union from `crates/zfb/tests/*.rs` and fails the workspace Vitest
 # gate if the two explicit filters collectively drift.
 #
 # `preview_signal_supervision_e2e` spawns zfb preview but no V8/esbuild or
 # flock; the unlocked lane gives it admission control.
 # The two lanes are:
-#   • 32 flock-adopting binaries (client_bundling_cross_pipeline,
+#   • 33 flock-adopting binaries (client_bundling_cross_pipeline,
 #     dev_build_then_dev_default_layout_e2e (issue #4011: build→dev probe evidence),
 #     build_terminates, preview_cross_mode_e2e, the dev_*_e2e set,
 #     wasm_ssr_dev_smoke_e2e, page_extension_full_matrix_e2e,
@@ -432,7 +438,7 @@ max-threads = 1
 # (`inner_bundle_specifier_percent_encodes_unsafe_bytes`) is swept in too; it
 # is microseconds long, so serializing it costs nothing.
 [[profile.default.overrides]]
- filter = 'package(zfb) & (binary(=build_terminates) | binary(=client_bundling_cross_pipeline) | binary(=cold_rewrite_prewarm_e2e) | binary(=collection_seed_3133_baseline) | binary(=dev_bind_before_walk_e2e) | binary(=dev_build_static_parity) | binary(=dev_build_then_dev_default_layout_e2e) | binary(=dev_content_aggregate_cold_boot_e2e) | binary(=dev_content_on_demand_e2e) | binary(=dev_content_reload_2063_e2e) | binary(=dev_dep_invalidation_1284_e2e) | binary(=dev_out_of_root_collection_e2e) | binary(=dev_poll_backend_e2e) | binary(=dev_public_large_tree_smoke_e2e) | binary(=dev_serve_e2e) | binary(=dev_serve_injected_routes_e2e) | binary(=dev_sibling_watch_1678_e2e) | binary(=dev_supervision_e2e) | binary(=embedded_host_request_time_e2e) | binary(=esbuild_free_combined_e2e) | binary(=mirror_css_scan_mdx_e2e) | binary(=page_extension_full_matrix_e2e) | binary(=plugin_watch_hook_confirm_2170_e2e) | binary(=foreign_pragma_acceptance) | binary(=preview_cross_mode_e2e) | binary(=scanner_boundary_acceptance) | binary(=scratch_dir_concurrent_e2e) | binary(=ssr_contract_dev_warning_e2e) | binary(=ssr_reload_self_heal_e2e) | binary(=wasm_ssr_dev_smoke_e2e) | binary(=workerd_parity_e2e) | binary(=wind_clean_warm_identity_e2e))'
+ filter = 'package(zfb) & (binary(=build_terminates) | binary(=client_bundling_cross_pipeline) | binary(=cold_rewrite_prewarm_e2e) | binary(=collection_seed_3133_baseline) | binary(=dev_bind_before_walk_e2e) | binary(=dev_broken_at_boot_e2e) | binary(=dev_build_static_parity) | binary(=dev_build_then_dev_default_layout_e2e) | binary(=dev_content_aggregate_cold_boot_e2e) | binary(=dev_content_on_demand_e2e) | binary(=dev_content_reload_2063_e2e) | binary(=dev_dep_invalidation_1284_e2e) | binary(=dev_out_of_root_collection_e2e) | binary(=dev_poll_backend_e2e) | binary(=dev_quiet_output_e2e) | binary(=dev_public_large_tree_smoke_e2e) | binary(=dev_serve_e2e) | binary(=dev_serve_injected_routes_e2e) | binary(=dev_sibling_watch_1678_e2e) | binary(=dev_supervision_e2e) | binary(=embedded_host_request_time_e2e) | binary(=esbuild_free_combined_e2e) | binary(=mirror_css_scan_mdx_e2e) | binary(=page_extension_full_matrix_e2e) | binary(=plugin_watch_hook_confirm_2170_e2e) | binary(=foreign_pragma_acceptance) | binary(=preview_cross_mode_e2e) | binary(=scanner_boundary_acceptance) | binary(=scratch_dir_concurrent_e2e) | binary(=ssr_contract_dev_warning_e2e) | binary(=ssr_reload_self_heal_e2e) | binary(=wasm_ssr_dev_smoke_e2e) | binary(=workerd_parity_e2e) | binary(=wind_clean_warm_identity_e2e))'
 test-group = 'e2e-heavy-locked'
 # The true longest in-test watchdog is 300s
 # (dev_content_aggregate_cold_boot_e2e and dev_dep_invalidation_1284_e2e;
@@ -445,7 +451,7 @@ slow-timeout = { period = "120s", terminate-after = 5 }
 [[profile.default.overrides]]
 # These build-command binaries and the preview-signal process binary have no
 # flock; the unlocked lane is their cross-binary CPU/memory admission gate.
- filter = 'package(zfb) & (binary(=build_cleans_outdir) | binary(=build_config_robustness_e2e) | binary(=build_dynamic_paths_validation) | binary(=build_package_routes) | binary(=build_package_routes_consumer) | binary(=build_reproducibility_e2e) | binary(=build_timing_5199_e2e) | binary(=build_warnings_json) | binary(=client_router_autoinclude_build) | binary(=cloudflare_lock_e2e) | binary(=content_snapshot_no_deferred) | binary(=css_command) | binary(=css_modules_components_build) | binary(=end_to_end_basic_blog_build) | binary(=error_output_e2e) | binary(=framework_packages_no_pnpm) | binary(=gfm_footnotes_tasklists_confirm_build) | binary(=html_minify_build) | binary(=markdown_output) | binary(=npm_workspace_hoisted_runtime) | binary(=page_extension_route_table_build) | binary(=plugin_diagnostics_confirm_2375_e2e) | binary(=plugin_errors_5196_e2e) | binary(=preview_signal_supervision_e2e) | binary(=render_artifact_confirm_build) | binary(=render_artifact_determinism_build) | binary(=sibling_css_module_command_layer_build) | binary(=ssr_shared_assets_e2e) | binary(=strict_broken_links_e2e) | binary(=wasm_ssr_adapter_e2e) | binary(=wind_real_build_confirm_build) | binary(=zudo_react_build) | test(=render_pipeline::tests::eval_deferred_paths_via_worker_embedded_v8_non_literal_paths) | test(=version_stamp_from_env) | test(/^v8_host_adapter::tests::/))'
+ filter = 'package(zfb) & (binary(=build_cleans_outdir) | binary(=build_config_robustness_e2e) | binary(=build_dynamic_paths_validation) | binary(=build_package_routes) | binary(=build_package_routes_consumer) | binary(=build_reproducibility_e2e) | binary(=build_ending_e2e) | binary(=build_timing_5199_e2e) | binary(=build_warnings_json) | binary(=cli_usage) | binary(=client_router_autoinclude_build) | binary(=cloudflare_lock_e2e) | binary(=content_snapshot_no_deferred) | binary(=css_command) | binary(=css_modules_components_build) | binary(=end_to_end_basic_blog_build) | binary(=error_output_e2e) | binary(=framework_packages_no_pnpm) | binary(=gfm_footnotes_tasklists_confirm_build) | binary(=html_minify_build) | binary(=markdown_output) | binary(=npm_workspace_hoisted_runtime) | binary(=page_extension_route_table_build) | binary(=plugin_diagnostics_confirm_2375_e2e) | binary(=plugin_errors_5196_e2e) | binary(=preview_signal_supervision_e2e) | binary(=render_artifact_confirm_build) | binary(=render_artifact_determinism_build) | binary(=sibling_css_module_command_layer_build) | binary(=ssr_shared_assets_e2e) | binary(=strict_broken_links_e2e) | binary(=wasm_ssr_adapter_e2e) | binary(=wind_real_build_confirm_build) | binary(=zudo_react_build) | test(=render_pipeline::tests::eval_deferred_paths_via_worker_embedded_v8_non_literal_paths) | test(=version_stamp_from_env) | test(/^v8_host_adapter::tests::/))'
 test-group = 'e2e-heavy-unlocked'
 # The three shared-target predicate classes hold no flock, so they belong in
 # this lane deliberately. This lane is their CPU/memory admission control and

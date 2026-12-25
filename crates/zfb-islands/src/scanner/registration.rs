@@ -940,7 +940,11 @@ impl<'a, R: Resolver> Discovery<'a, R> {
                 path: path.to_path_buf(),
                 message,
             })?;
-        let parsed = parse_module(path, &source)?;
+        // A module left out by `scan_skipping_unparsable` reads as empty.
+        let parsed = match parse_or_skip(path, &source)? {
+            Some(parsed) => parsed,
+            None => parse_module(path, "")?,
+        };
         let client = has_use_client_directive(&parsed);
         let (ast, _) = resolve_worker_bindings(parsed);
         let module = Rc::new(SourceModule {

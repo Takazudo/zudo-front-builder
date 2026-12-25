@@ -2306,20 +2306,28 @@ pub async fn load_from_dir(dir: &Path) -> Result<Config> {
     load_from_dir_with_options(dir, &LoadOptions::default()).await
 }
 
+/// Config file names [`load_from_dir`] looks for, in resolution order: TS
+/// wins over JSON — the TypeScript form is the canonical, recommended path
+/// for new projects.
+pub const CONFIG_FILE_NAMES: [&str; 2] = ["zfb.config.ts", "zfb.config.json"];
+
+/// The config file [`load_from_dir`] would read in `dir`, if any.
+pub fn config_file_in(dir: &Path) -> Option<PathBuf> {
+    CONFIG_FILE_NAMES
+        .iter()
+        .map(|name| dir.join(name))
+        .find(|path| path.exists())
+}
+
 /// Variant of [`load_from_dir`] with explicit knobs. Most callers want
 /// [`load_from_dir`].
 pub async fn load_from_dir_with_options(dir: &Path, opts: &LoadOptions) -> Result<Config> {
-    let ts_path = dir.join("zfb.config.ts");
-    let json_path = dir.join("zfb.config.json");
-
-    // TS wins over JSON — the TypeScript form is the canonical, recommended
-    // path for new projects. See module docs for the full resolution order.
-    if ts_path.exists() {
-        return load_ts_config(&ts_path, dir, opts).await;
-    }
-
-    if json_path.exists() {
-        return load_json_config(&json_path, dir).await;
+    if let Some(path) = config_file_in(dir) {
+        return if path.extension().is_some_and(|ext| ext == "ts") {
+            load_ts_config(&path, dir, opts).await
+        } else {
+            load_json_config(&path, dir).await
+        };
     }
 
     // No file present → defaults.

@@ -1,33 +1,14 @@
-node_modules
-dist
-.zfb-build
+node_modules/
+dist/
 .DS_Store
 
-# Islands entry temp file synthesised by zfb-islands in the project root
-# (see zfb-islands's IN_PROJECT_ENTRY_PREFIX/IN_PROJECT_ENTRY_SUFFIX). The
-# bundler removes it on Drop and sweeps stale ones, so this only covers the
-# window after a zfb process is killed mid-bundle (issue #1970).
+# zfb caches and build output
+.zfb/
+.zfb-build/
+
+# Temporary files zfb deletes itself; they stay only if zfb is killed mid-build
 .zfb-esbuild-entry-*.tsx
-
-# Islands plugin tsconfig temp file synthesised by zfb-islands in the project
-# root (see zfb-islands's build_plugin_tsconfig, "islands" label). Removed on
-# Drop, so this only covers the window after a zfb process is killed
-# mid-bundle.
 .zfb-islands-tsconfig-*.json
-
-# Module-worker plugin tsconfig temp file synthesised by zfb-islands in the
-# project root (see zfb-islands's build_plugin_tsconfig, "worker" label).
-# Removed on Drop, so this only covers the window after a zfb process is
-# killed mid-bundle.
 .zfb-worker-tsconfig-*.json
-
-# Virtual-module temp file synthesised by zfb-plugin-resolver in the project
-# root (see zfb-plugin-resolver's VIRTUAL_MODULE_TEMP_PREFIX/
-# VIRTUAL_MODULE_TEMP_SUFFIX). Removed on Drop, so this only covers the
-# window after a zfb process is killed mid-bundle.
 .zfb-virtual-*.mjs
-
-# Plugin TS bundle temp file synthesised by zfb-build's plugin bundler
-# (see zfb-build's PLUGIN_BUNDLE_TEMP_PREFIX/PLUGIN_BUNDLE_TEMP_SUFFIX).
-# Plugin sources live at arbitrary depth, so this glob is not root-anchored.
 **/.zfb-plugin-bundle-*.mjs

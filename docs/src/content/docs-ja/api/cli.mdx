@@ -49,27 +49,38 @@ zfb 10.1.0 以前は、内部のエラーの連鎖を生成コード上の位置
 組み込みテンプレートから新しいプロジェクトをスキャフォールドします。
 
 ```sh
-zfb new <name> [--template <template>]
+zfb new <name> [--template <template>] [--no-install]
 ```
 
 ### 引数
 
-| 名前 | 型 | 必須 | 説明 |
-|---|---|---|---|
-| `name` | 位置引数 | はい | 新しいプロジェクトの名前。作成先ディレクトリとして使われます。 |
-| `--template` | string | いいえ | スキャフォールド元となるテンプレート。デフォルト: `basic-blog`。 |
+| 名前           | 型       | 必須   | 説明                                                                               |
+| -------------- | -------- | ------ | ---------------------------------------------------------------------------------- |
+| `name`         | 位置引数 | はい   | 新しいプロジェクトの名前。作成先ディレクトリとして使われます。                     |
+| `--template`   | string   | いいえ | スキャフォールド元となるテンプレート。デフォルト: `basic-blog`。                   |
+| `--no-install` | フラグ   | いいえ | 依存をインストールしません。次のコマンドの先頭にインストールのコマンドが入ります。 |
+
+`npm create zfb` では、フラグを `--` の後に書きます: `npm create zfb@latest my-site -- --no-install`。`create-zfb --help` と `create-zfb --version` は、`create-zfb` 自身の説明と版を表示します。
 
 ### テンプレート
 
 zfb は 3 つのテンプレートを同梱しており、いずれもコンパイル時に `crates/zfb/templates/` からバイナリに焼き込まれています。
 
-- `basic-blog`（デフォルト）— `package.json` を備えたフル機能のブログスキャフォールド。pnpm が `PATH` にある場合、`zfb new` は自動的に `pnpm install` を実行します。
-- `cloudflare` — `cloudflare.config.ts`、`@takazudo/zfb-adapter-cloudflare` アダプタ、リクエスト時に描画するルートを備えた Cloudflare Worker 用スキャフォールド。`basic-blog` と同様に `zfb new` が `pnpm install` を実行します。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
-- `node-free` — `package.json` を同梱せず、スキャフォールド後の `pnpm install` ステップも完全にスキップします。`PATH` に Node / pnpm がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
+- `basic-blog`（デフォルト）— `package.json` と TypeScript を備えたフル機能のブログスキャフォールド。
+- `cloudflare` — `cloudflare.config.ts`、`@takazudo/zfb-adapter-cloudflare` アダプタ、リクエスト時に描画するルートを備えた Cloudflare Worker 用スキャフォールド。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
+- `node-free` — `package.json` を同梱せず、何もインストールしません。`PATH` に Node.js がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
+
+どのテンプレートの `.gitignore` も、`node_modules/`、`dist/`、`.zfb/`（開発サーバーの依存グラフ）、`.zfb-build/` と、中断したビルドが残しうる一時ファイルを無視するので、新しいプロジェクトの `git status` には自分のソースだけが出ます。zfb 10.1.0 までは、どのテンプレートも `.zfb/` を無視せず、`cloudflare` は `.zfb-build/` も無視していませんでした。
+
+### 依存のインストール
+
+`basic-blog` と `cloudflare` では、`zfb new` は自分を起動したパッケージマネージャー（`npm create zfb`、`pnpm create zfb`、`yarn create zfb`、`bun create zfb`）で依存をインストールし、どれを使うかを表示します。`zfb` バイナリを直接動かしたときは pnpm を使い、pnpm が `PATH` に無ければ npm を使います。インストールが失敗したときは、作ったプロジェクトを残してインストールのコマンドを表示します。別のパッケージマネージャーでやり直すことはしません。Yarn 2 以降では、zfb が `node_modules` からパッケージを読むため、`zfb new` は `nodeLinker: node-modules` を書いた `.yarnrc.yml` を作ります。zfb 10.1.0 までは常に pnpm でインストールし、pnpm が無ければインストールを飛ばしていました。
+
+ソースからビルドした `zfb` の版は `0.0.0` です。それで作ったプロジェクトは、そのビルドではなく公開済みの最新の zfb パッケージに依存し、`zfb new` がそのことを表示します。リリース版のバイナリは、自分の版をそのまま固定します。
 
 ### 次のコマンド
 
-`zfb new` は最後に、開発サーバーを起動するコマンドを、自分を起動したパッケージマネージャー（`npm create zfb`、`pnpm create zfb`、`yarn create zfb`、`bun create zfb`）に合わせて表示します。例: `Next: cd my-site && npm run dev`。依存をインストールできなかったとき（pnpm が無い、または `pnpm install` が失敗したとき）は、先にインストールのコマンドが入ります: `Next: cd my-site && npm install && npm run dev`。Yarn 2 以降の `yarn create zfb` では、インストールが成功したときは `pnpm dev` を表示します。`zfb new` は pnpm でインストールし、Yarn 2 以降は `yarn.lock` に無いプロジェクトのスクリプトを動かさないためです。`node-free` のプロジェクトでは、公開版の CLI を動かすコマンド（例: `npx @takazudo/zfb dev`）を、単体のバイナリから作ったときは `zfb dev` を表示します。引用符が必要なフォルダ名は引用符で囲みます。zfb 10.1.0 までは常に `Next: cd <name> && zfb dev` を表示していたため、`npm create zfb` の後では `zfb` が `PATH` に無く失敗していました。
+`zfb new` は最後に、開発サーバーを起動するコマンドを、自分を起動したパッケージマネージャーに合わせて表示します。例: `Next: cd my-site && npm run dev`。依存をインストールしなかったとき（`--no-install`、パッケージマネージャーが見つからない、インストールの失敗）は、先にインストールのコマンドが入ります: `Next: cd my-site && npm install && npm run dev`。`node-free` のプロジェクトでは、公開版の CLI を動かすコマンド（例: `npx @takazudo/zfb dev`）を、単体のバイナリから作ったときは `zfb dev` を表示します。引用符が必要なフォルダ名は引用符で囲みます。zfb 10.1.0 までは常に `Next: cd <name> && zfb dev` を表示していたため、`npm create zfb` の後では `zfb` が `PATH` に無く失敗していました。
 
 ### 例
 
@@ -91,14 +102,35 @@ zfb dev [--port <port>] [--host [<host>]]
 
 ### フラグ
 
-| フラグ | 型 | デフォルト | 説明 |
-|---|---|---|---|
-| `--port` | u16 | `3000`* | dev サーバーがバインドするポート。 |
-| `--host` | string | `localhost`* | バインドするホストインターフェース。値なしの `--host` は `0.0.0.0` のショートカットです。 |
-| `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | この dev サーバー専用の、zfb の生成物を置くディレクトリを指定します。スクラッチディレクトリを使う dev は、ビルド済みの出力ディレクトリを読みません。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
-| `--define` | `KEY=EXPR`（複数指定可） | なし | この呼び出しに限ったバンドラーの define を追加し、`bundle.define` をキー単位で上書きします。[呼び出し単位の define](#呼び出し単位の-define) を参照してください。 |
+| フラグ          | 型                       | デフォルト                       | 説明                                                                                                                                                                                                                       |
+| --------------- | ------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--port`        | u16                      | `3000`\*                         | dev サーバーがバインドするポート。                                                                                                                                                                                         |
+| `--host`        | string                   | `localhost`\*                    | バインドするホストインターフェース。値なしの `--host` は `0.0.0.0` のショートカットです。                                                                                                                                  |
+| `--scratch-dir` | path                     | `ZFB_SCRATCH_DIR` / `.zfb-build` | この dev サーバー専用の、zfb の生成物を置くディレクトリを指定します。スクラッチディレクトリを使う dev は、ビルド済みの出力ディレクトリを読みません。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
+| `--define`      | `KEY=EXPR`（複数指定可） | なし                             | この呼び出しに限ったバンドラーの define を追加し、`bundle.define` をキー単位で上書きします。[呼び出し単位の define](#呼び出し単位の-define) を参照してください。                                                           |
 
 \* 次の順にフォールバックします: CLI フラグ → `zfb.config.json` の `port`/`host` → 組み込みのデフォルト。
+
+### 端末の表示
+
+`zfb dev` は、版と設定ファイルを表示し、サーバーの準備ができたところで起動にかかった時間と一緒に 1 行を表示します:
+
+```text
+zfb <version> dev · config zfb.config.ts
+→ ready on http://localhost:3000 (0.4s)
+```
+
+再ビルドのたびに、変えたファイル、更新したもの、かかった時間を 1 行で表示します。遅延レンダリングでは、変わったページは次のリクエストで描き直されます:
+
+```text
+↻ pages/index.tsx → 1 page updated on next request (42 ms)
+↻ styles/global.css (+2 more) → CSS, 3 pages updated on next request (118 ms)
+↻ README.md → no pages affected (3 ms)
+```
+
+警告とエラーはいつも表示します。起動の段階などの内部の詳細は、全体の `--verbose` フラグ（`zfb --verbose dev`）を付けたときだけ表示します。ポートが使われているときは、`zfb dev` と `zfb preview` は終了コード 1 で終わり、直すためのフラグ（別のポートの `--port <番号>`、または空いているポートを選ぶ `--port 0`）を表示します。`zfb.config.ts`、`zfb.config.json`、`pages/` ディレクトリのどれも無いフォルダでは、`zfb dev` は終了コード 1 で終わり、何も作りません。どのページにも当たらない URL には、`zfb preview` と同じく、プロジェクトの `pages/404.tsx` をステータス 404 で返します。
+
+zfb 10.1.0 以前は、起動のすべての段階を表示し、再ビルドが成功しても何も表示せず、ポートが使われているときは "Address already in use" をそのまま表示し、プロジェクトの無いフォルダでも動き続けて `dist/`、`.zfb/`、`.zfb-build/` を作り、無いページには組み込みの "page not in cache" ページを返していました。
 
 ### 遅延レンダリング
 
@@ -118,16 +150,16 @@ dev サーバーは、`pages/`、各コレクションのフォルダ、[`extraW
 
 ### 環境変数
 
-| 変数 | 値 | 説明 |
-|---|---|---|
-| `ZFB_DEV_EAGER` | `1` | dev の遅延レンダリングを無効化します。各ファイル変更時に影響を受けるすべてのルートを即座に再レンダリングします。 |
-| `ZFB_LAZY_DEV_RENDER` | `0` または `1` | 遅延 dev レンダリングスイッチの厳密なオーバーライド。`1` は遅延を強制し、`0` は即時を強制します。両方が設定されている場合は `ZFB_DEV_EAGER` より優先されます。 |
-| `ZFB_DEV_BOOT_LAZY` | `1` | 従来のシード付き高速起動。ビルド済み `dist/` を配信し、各ルートを最初のリクエストでレンダリングします。配信可能なシードがない場合、この明示指定モードは即時起動に戻ります。通常は変数を省略し、デフォルトのシード不要の遅延起動を使用してください。 |
-| `ZFB_DEV_BOOT_LAZY` | `cold`（デフォルト） | シード不要の遅延起動。レンダラーと必要なアセットを準備し、各ルートをリクエスト時にレンダリングします。未表示ページの処理が起動直後の編集を遅らせません。準備中はフォールバックがないルートにライブリロード付きの dev 用 404 を返します。ビルド済み `dist/` はフォールバックとして使用できます。プロセスごとに新しい HTML 出力ディレクトリを使用し、前回セッションの dev HTML は配信しません。`0` または `false` で全ページの即時起動に戻り、`ZFB_DEV_EAGER=1` で遅延レンダリング全体を無効化できます。 |
-| `ZFB_DEV_DEFER_BUNDLE` | `0` | boot-lazy のバンドル遅延をオプトアウトします（どちらのバリアントでも）: 最初の accept が遅くなる代わりに、bind 前にレンダラーをビルドします（SSR のみの 404 ウィンドウが発生しません）。boot-lazy が有効なときはデフォルトで有効です。 |
-| `ZFB_DEV_TIMING` | `1` または `true` | dev モードのプロファイリング用に、tick ごとのタイミング行を出力します。デフォルトでは無効です。 |
-| `MALLOC_ARENA_MAX` | 数値 | glibc を使う Linux のみ。この変数が未設定のとき、`zfb dev` は glibc の malloc アリーナ数を `2` に制限します。レンダラーの再ビルドは毎回新しいスレッドで動き、既定のスレッドごとのアリーナは解放したメモリを保持し続けるためです。946 ページのサイトでは、再ビルド 100 回後のメモリ使用量が半分になり、再ビルド時間は変わりませんでした。独自の上限を使うにはこの変数を設定してください。ほかのコマンドと、macOS、Windows、musl のビルドには影響しません。 |
-| `ZFB_KEEP_SHADOW_SESSION` | `1` または `true` | dev サーバーの永続的な shadow 一時ディレクトリを、プロセス終了時に削除せずディスク上に残します — 生成された shadow ツリー（injected route の shim、解決済みの `node_modules` レイアウト）を調査するためのものです。保持されたパスはシャットダウン時に一度だけログ出力されます。このフラグを設定せずに後で `zfb dev` を起動すると、内部の経過時間しきい値を超えた時点で以前保持したディレクトリが回収されます — デバッグセッション全体でフラグをエクスポートし続けてください（そのディレクトリを作成した起動時だけでは不十分です）。プロダクションビルド側の対になるフラグについては [`zfb build`](#zfb-build) の `ZFB_KEEP_BUILD_SHADOW` を参照してください — こちらは全く別の一時ディレクトリ種別で、このような回収は行われません。デフォルトでは無効です。 |
+| 変数                      | 値                   | 説明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| ------------------------- | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `ZFB_DEV_EAGER`           | `1`                  | dev の遅延レンダリングを無効化します。各ファイル変更時に影響を受けるすべてのルートを即座に再レンダリングします。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
+| `ZFB_LAZY_DEV_RENDER`     | `0` または `1`       | 遅延 dev レンダリングスイッチの厳密なオーバーライド。`1` は遅延を強制し、`0` は即時を強制します。両方が設定されている場合は `ZFB_DEV_EAGER` より優先されます。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| `ZFB_DEV_BOOT_LAZY`       | `1`                  | 従来のシード付き高速起動。ビルド済み `dist/` を配信し、各ルートを最初のリクエストでレンダリングします。配信可能なシードがない場合、この明示指定モードは即時起動に戻ります。通常は変数を省略し、デフォルトのシード不要の遅延起動を使用してください。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| `ZFB_DEV_BOOT_LAZY`       | `cold`（デフォルト） | シード不要の遅延起動。レンダラーと必要なアセットを準備し、各ルートをリクエスト時にレンダリングします。未表示ページの処理が起動直後の編集を遅らせません。準備中はフォールバックがないルートにライブリロード付きの dev 用 404 を返します。ビルド済み `dist/` はフォールバックとして使用できます。プロセスごとに新しい HTML 出力ディレクトリを使用し、前回セッションの dev HTML は配信しません。`0` または `false` で全ページの即時起動に戻り、`ZFB_DEV_EAGER=1` で遅延レンダリング全体を無効化できます。                                                                                                                                                                                                                                                       |
+| `ZFB_DEV_DEFER_BUNDLE`    | `0`                  | boot-lazy のバンドル遅延をオプトアウトします（どちらのバリアントでも）: 最初の accept が遅くなる代わりに、bind 前にレンダラーをビルドします（SSR のみの 404 ウィンドウが発生しません）。boot-lazy が有効なときはデフォルトで有効です。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `ZFB_DEV_TIMING`          | `1` または `true`    | dev モードのプロファイリング用に、tick ごとのタイミング行を出力します。デフォルトでは無効です。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `MALLOC_ARENA_MAX`        | 数値                 | glibc を使う Linux のみ。この変数が未設定のとき、`zfb dev` は glibc の malloc アリーナ数を `2` に制限します。レンダラーの再ビルドは毎回新しいスレッドで動き、既定のスレッドごとのアリーナは解放したメモリを保持し続けるためです。946 ページのサイトでは、再ビルド 100 回後のメモリ使用量が半分になり、再ビルド時間は変わりませんでした。独自の上限を使うにはこの変数を設定してください。ほかのコマンドと、macOS、Windows、musl のビルドには影響しません。                                                                                                                                                                                                                                                                                                    |
+| `ZFB_KEEP_SHADOW_SESSION` | `1` または `true`    | dev サーバーの永続的な shadow 一時ディレクトリを、プロセス終了時に削除せずディスク上に残します — 生成された shadow ツリー（injected route の shim、解決済みの `node_modules` レイアウト）を調査するためのものです。保持されたパスはシャットダウン時に一度だけログ出力されます。このフラグを設定せずに後で `zfb dev` を起動すると、内部の経過時間しきい値を超えた時点で以前保持したディレクトリが回収されます — デバッグセッション全体でフラグをエクスポートし続けてください（そのディレクトリを作成した起動時だけでは不十分です）。プロダクションビルド側の対になるフラグについては [`zfb build`](#zfb-build) の `ZFB_KEEP_BUILD_SHADOW` を参照してください — こちらは全く別の一時ディレクトリ種別で、このような回収は行われません。デフォルトでは無効です。 |
 
 ### 例
 
@@ -153,6 +185,15 @@ zfb dev --host 192.168.1.10 --port 4321
 
 デフォルトの `dist` は確認せずに空にします。それ以外の出力ディレクトリを空にするのは、空のとき、`.gitkeep` のような隠しファイルだけのとき、または zfb がそのディレクトリへビルドした記録を持っているときだけです。そうでなければ、何も消す前にビルドが止まり、そのディレクトリを表示します。記録は出力の外の `.zfb-build/outdir-records/` に置き、以前の zfb が残した `__zfb/routes.json` も記録として数えます。ディレクトリの中身をすべて消してよいなら、一度だけ `--empty-outdir` を付けてビルドしてください。その後のビルドにフラグは要りません。公開のときに出力ディレクトリを置き換える Cloudflare アダプタのビルドも、同じ決まりに従います。zfb 10.1.0 以前は、この確認をせずにどの出力ディレクトリでも空にしていました。
 
+成功したビルドは最後に、出力先、描画したページ数、出力ディレクトリの大きさ、表示した警告の数と、結果を見るためのコマンドを表示します。
+
+```text
+✓ Built 6 pages into dist/ in 0.59s (412 KB, no warnings)
+  Next: npm run preview
+```
+
+次のコマンドは、ビルドを動かしたパッケージマネージャーの書き方で、プロジェクトの `preview` スクリプトを動かすもの（`npm run preview`、`pnpm preview`、`yarn preview`、`bun run preview`）です。それ以外のときは `zfb preview` で、ビルドに `--outdir` を渡したときはそれも付きます。出力ディレクトリを読めないときは、大きさを省きます。zfb 10.1.0 は `✓ 6 pages built in 0.59s` だけを表示していました。
+
 ```sh
 zfb build [--outdir <dir>] [--empty-outdir] [--minify-html | --no-minify-html]
           [--strict-broken | --no-strict-broken]
@@ -165,24 +206,24 @@ zfb build [--outdir <dir>] [--empty-outdir] [--minify-html | --no-minify-html]
 
 ### フラグ
 
-| フラグ | 型 | デフォルト | 説明 |
-|---|---|---|---|
-| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。ビルドは最初にこのディレクトリを空にするため、プロジェクトルートやその祖先は指定できず、`pages/`、`publicDir`、コレクションのパス、`.git` と同じディレクトリ、それらを含むディレクトリ、それらの内側のディレクトリも指定できません。指定した場合、zfb はエラーで終了します。`dist` 以外で、zfb が書いていないファイルがあるディレクトリでは、ビルドが止まります（上の説明を参照）。 |
-| `--empty-outdir` | boolean flag | off | zfb が書いた記録のないファイルがある出力ディレクトリを、空にしてよいことを伝えます。付けなければビルドは止まります。デフォルトの `dist` はいつも空にします。zfb 10.1.0 にはありません。 |
-| `--minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを有効にします。`minifyHtml: false` または設定の省略より優先されます。 |
-| `--no-minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを無効にします。config や preset の `minifyHtml: true` より優先されます。 |
-| `--strict-broken` | boolean flag | config/default | マークダウンのリンク検証が壊れたリンクを見つけたとき、このビルドを失敗させます（非ゼロ終了）。`strictBrokenLinks: false` または設定の省略より優先されます。`linkValidation` の設定がまったくないプロジェクトでは、何もしないのではなく、デフォルト設定でリンク検証を強制的に有効化します。 |
-| `--no-strict-broken` | boolean flag | config/default | このビルドを壊れたリンクで失敗させません。config や preset の `strictBrokenLinks: true` より優先されます。無効にするのはトップレベルの strict オーバーレイだけで、`failOnBroken: true` を明示的に設定した `linkValidation` ブロックは有効なままです。 |
-| `--strict-content-bridge` | boolean flag | config/default | コンテンツコレクションの `.md` / `.mdx` エントリのコンパイル済み JSX がパースできず、準備済みの表現を持たないエントリが残る（`ctx.content.prepare()` が `prepare-failed` で失敗する）場合、このビルドを失敗させます（非ゼロ終了）。`strictContentBridge: false` または設定の省略より優先されます。 |
-| `--no-strict-content-bridge` | boolean flag | config/default | パースできないコンテンツエントリがあってもこのビルドを失敗させません。zfb は引き続き警告を出し、そのエントリの準備は `prepare-failed` で失敗します。config や preset の `strictContentBridge: true` より優先されます。 |
-| `--strict-plain-css-imports` | boolean flag | config/default | バンドラーが JavaScript / TypeScript からのプレーンな `.css` import を解決したものの、CSS のバイト列が出力されない場合にこのビルドを失敗させます。`strictPlainCssImports: false` または設定の省略より優先されます。 |
-| `--no-strict-plain-css-imports` | boolean flag | config/default | 出力されないプレーン CSS import を警告にとどめてビルドを続けます。config や preset の `strictPlainCssImports: true` より優先されます。 |
-| `--emit-render-artifacts` | boolean flag | config/default | トップレベルのコンテンツ領域がちょうど 1 つある Markdown/MDX 由来の各 HTML ルートについて、`__zfb/render/` の下に JSON レンダーアーティファクトを出力します。`emitRenderArtifacts: false` または設定の省略より優先されます。 |
-| `--no-emit-render-artifacts` | boolean flag | config/default | このビルドではレンダーアーティファクトを出力しません。config や preset の `emitRenderArtifacts: true` より優先されます。 |
-| `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | このビルド専用の、zfb の生成物を置くディレクトリを指定します。出力ディレクトリは引き続き共有されます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
-| `--warnings-json` | path | なし | ビルド診断を schemaVersion 1 の JSON ファイルに書き込みます。失敗したビルドのレポートは部分的な場合があります。 |
-| `--timing` | boolean flag | オフ | ビルドが成功したあと、各フェーズにかかった時間と、各プラグインが各フックで使った時間を stderr に表示します。[ビルドの所要時間](#zfb-build-ビルドの所要時間)を参照してください。 |
-| `--define` | `KEY=EXPR`（複数指定可） | なし | このビルドに限ったバンドラーの define を追加し、`bundle.define` をキー単位で上書きします。[呼び出し単位の define](#呼び出し単位の-define) を参照してください。 |
+| フラグ                          | 型                       | デフォルト                       | 説明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
+| ------------------------------- | ------------------------ | -------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--outdir`                      | path                     | config / `dist`                  | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。ビルドは最初にこのディレクトリを空にするため、プロジェクトルートやその祖先は指定できず、`pages/`、`publicDir`、コレクションのパス、`.git` と同じディレクトリ、それらを含むディレクトリ、それらの内側のディレクトリも指定できません。指定した場合、zfb はエラーで終了します。`dist` 以外で、zfb が書いていないファイルがあるディレクトリでは、ビルドが止まります（上の説明を参照）。 |
+| `--empty-outdir`                | boolean flag             | off                              | zfb が書いた記録のないファイルがある出力ディレクトリを、空にしてよいことを伝えます。付けなければビルドは止まります。デフォルトの `dist` はいつも空にします。zfb 10.1.0 にはありません。                                                                                                                                                                                                                                                                                                            |
+| `--minify-html`                 | boolean flag             | config/default                   | このビルドでプロダクション HTML ミニファイを有効にします。`minifyHtml: false` または設定の省略より優先されます。                                                                                                                                                                                                                                                                                                                                                                                   |
+| `--no-minify-html`              | boolean flag             | config/default                   | このビルドでプロダクション HTML ミニファイを無効にします。config や preset の `minifyHtml: true` より優先されます。                                                                                                                                                                                                                                                                                                                                                                                |
+| `--strict-broken`               | boolean flag             | config/default                   | マークダウンのリンク検証が壊れたリンクを見つけたとき、このビルドを失敗させます（非ゼロ終了）。`strictBrokenLinks: false` または設定の省略より優先されます。`linkValidation` の設定がまったくないプロジェクトでは、何もしないのではなく、デフォルト設定でリンク検証を強制的に有効化します。                                                                                                                                                                                                         |
+| `--no-strict-broken`            | boolean flag             | config/default                   | このビルドを壊れたリンクで失敗させません。config や preset の `strictBrokenLinks: true` より優先されます。無効にするのはトップレベルの strict オーバーレイだけで、`failOnBroken: true` を明示的に設定した `linkValidation` ブロックは有効なままです。                                                                                                                                                                                                                                              |
+| `--strict-content-bridge`       | boolean flag             | config/default                   | コンテンツコレクションの `.md` / `.mdx` エントリのコンパイル済み JSX がパースできず、準備済みの表現を持たないエントリが残る（`ctx.content.prepare()` が `prepare-failed` で失敗する）場合、このビルドを失敗させます（非ゼロ終了）。`strictContentBridge: false` または設定の省略より優先されます。                                                                                                                                                                                                 |
+| `--no-strict-content-bridge`    | boolean flag             | config/default                   | パースできないコンテンツエントリがあってもこのビルドを失敗させません。zfb は引き続き警告を出し、そのエントリの準備は `prepare-failed` で失敗します。config や preset の `strictContentBridge: true` より優先されます。                                                                                                                                                                                                                                                                             |
+| `--strict-plain-css-imports`    | boolean flag             | config/default                   | バンドラーが JavaScript / TypeScript からのプレーンな `.css` import を解決したものの、CSS のバイト列が出力されない場合にこのビルドを失敗させます。`strictPlainCssImports: false` または設定の省略より優先されます。                                                                                                                                                                                                                                                                                |
+| `--no-strict-plain-css-imports` | boolean flag             | config/default                   | 出力されないプレーン CSS import を警告にとどめてビルドを続けます。config や preset の `strictPlainCssImports: true` より優先されます。                                                                                                                                                                                                                                                                                                                                                             |
+| `--emit-render-artifacts`       | boolean flag             | config/default                   | トップレベルのコンテンツ領域がちょうど 1 つある Markdown/MDX 由来の各 HTML ルートについて、`__zfb/render/` の下に JSON レンダーアーティファクトを出力します。`emitRenderArtifacts: false` または設定の省略より優先されます。                                                                                                                                                                                                                                                                       |
+| `--no-emit-render-artifacts`    | boolean flag             | config/default                   | このビルドではレンダーアーティファクトを出力しません。config や preset の `emitRenderArtifacts: true` より優先されます。                                                                                                                                                                                                                                                                                                                                                                           |
+| `--scratch-dir`                 | path                     | `ZFB_SCRATCH_DIR` / `.zfb-build` | このビルド専用の、zfb の生成物を置くディレクトリを指定します。出力ディレクトリは引き続き共有されます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。                                                                                                                                                                                                                                                                                                                       |
+| `--warnings-json`               | path                     | なし                             | ビルド診断を schemaVersion 1 の JSON ファイルに書き込みます。失敗したビルドのレポートは部分的な場合があります。                                                                                                                                                                                                                                                                                                                                                                                    |
+| `--timing`                      | boolean flag             | オフ                             | ビルドが成功したあと、各フェーズにかかった時間と、各プラグインが各フックで使った時間を stderr に表示します。[ビルドの所要時間](#zfb-build-ビルドの所要時間)を参照してください。                                                                                                                                                                                                                                                                                                                    |
+| `--define`                      | `KEY=EXPR`（複数指定可） | なし                             | このビルドに限ったバンドラーの define を追加し、`bundle.define` をキー単位で上書きします。[呼び出し単位の define](#呼び出し単位の-define) を参照してください。                                                                                                                                                                                                                                                                                                                                     |
 
 HTML ミニファイは、`minifyHtml: true` を設定するか `--minify-html` を渡さない限りデフォルトでオフです。zfb の Rust 側の後処理パイプライン内で実行され、Node.js のミニファイ subprocess は起動しません。初回バージョンは保守的で、レンダリングされた HTML ページだけを対象候補にし、ソースが `.html` の passthrough ページはそのまま残し、HTML 以外の出力はスキップします。
 
@@ -194,8 +235,8 @@ MDX コンテンツブリッジとプレーン CSS import のゲートもデフ�
 
 ### 環境変数
 
-| 変数 | 値 | 説明 |
-|---|---|---|
+| 変数                    | 値                | 説明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| ----------------------- | ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `ZFB_KEEP_BUILD_SHADOW` | `1` または `true` | このビルドの shadow 一時ディレクトリを、プロセス終了時（ビルド失敗時も含む）に削除せずディスク上に残します — 外部のポーリング機構なしで、生成された shadow ツリー（injected route の shim、解決済みの `node_modules` レイアウト）を調査できます。対象となるのは正確に 3 種類の一時ディレクトリです: バンドラの shadow ルート、その exact-`node_modules` 分離ルート、そしてパッケージルートのオーバーレイ（プロジェクトがパッケージルートを登録している場合のみ割り当てられます）。保持された各パスは、その役割とともに stderr に一度だけ出力されます。それ以外の `zfb build` の一時ファイル生成元（設定の読み込み、islands のバンドル、CSS、プラグイン解決）は対象**外**です。保持されたディレクトリは自動では回収されません — 削除は自分で行う必要があります（対照的に、[`zfb dev`](#zfb-dev) の `ZFB_KEEP_SHADOW_SESSION` は後の起動で最終的に回収されます）。`zfb dev` はこのフラグの影響を一切受けません。たとえ `zfb build` と同じアロケータを共有する箇所であっても同様です。デフォルトでは無効です。 |
 
 ### 例
@@ -219,16 +260,17 @@ zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.
 
 ### ビルドの所要時間
 
-`zfb build --timing` は、成功の行のあとに表を stderr に出します。各行はビルドのフェーズで、経過時間とビルド全体に占める割合を示します。`production-assets` の中の `css` のように、別のフェーズの中にあるフェーズは字下げされます。`other` は、どの最上位のフェーズにも含まれない時間です。2 つ目の表は、プラグインとフックごとに、フックが動いた回数と、その中で使った経過時間（await で待った時間を含む）を示します。`init` はプラグインのモジュールの読み込みで、仮想モジュールのローダーは、プラグインのエラーと同じく `virtual module "<specifier>"` と表示されます。
+`zfb build --timing` は、最後の要約の前に表を stderr に出します。各行はビルドのフェーズで、経過時間とビルド全体に占める割合を示します。`production-assets` の中の `css` のように、別のフェーズの中にあるフェーズは字下げされます。`other` は、どの最上位のフェーズにも含まれない時間です。2 つ目の表は、プラグインとフックごとに、フックが動いた回数と、その中で使った経過時間（await で待った時間を含む）を示します。`init` はプラグインのモジュールの読み込みで、仮想モジュールのローダーは、プラグインのエラーと同じく `virtual module "<specifier>"` と表示されます。
 
 ```text
-✓ 1135 pages built in 346.44s
 build timing:
   phase                                     time   share
   config-load                             0.012s    0.0%
   plugin-host-spawn                       0.061s    0.0%
   plugin-setup                            0.420s    0.1%
   plugin-pre-build                        3.215s    0.9%
+  ...
+  render-bundle                          21.402s    6.2%
   ...
   html-post-processing                   18.630s    5.4%
   ...
@@ -239,9 +281,11 @@ build timing:
 plugin hooks:
   plugin        hook       calls       time
   search-index  postBuild      1    12.790s
+✓ Built 1135 pages into dist/ in 346.44s (312 MB, no warnings)
+  Next: zfb preview
 ```
 
-フラグがなければ何も表示されず、出力ディレクトリも変わりません。失敗したビルドは表を出しません。フェーズの名前は版によって変わることがあります。表はビルドの時間がどこにかかっているかを調べるためのもので、決まった形式として扱わないでください。以前からある環境変数 `ZFB_BUILD_TIMING=1` は、引き続き各フェーズの開始と終了ごとに `[zfb-build-timing]` の行を 1 つ出します。zfb 10.1.0 には `--timing` フラグも、プラグインごとの時間もありません。
+フラグがなければ何も表示されず、出力ディレクトリも変わりません。失敗したビルドは表を出しません。バンドラーは `render-bundle`（ページを描画するバンドル）と、デプロイアダプタがあるときは `runtime-bundle`（アダプタが包むリクエスト時のバンドル）として出ます。zfb 10.1.0 では、どちらも `main-esbuild-bundle` という名前でした。フェーズの名前は版によって変わることがあります。表はビルドの時間がどこにかかっているかを調べるためのもので、決まった形式として扱わないでください。以前からある環境変数 `ZFB_BUILD_TIMING=1` は、引き続き各フェーズの開始と終了ごとに `[zfb-build-timing]` の行を 1 つ出します。zfb 10.1.0 には `--timing` フラグも、プラグインごとの時間もありません。
 
 変更の前後でビルドを比べるには、zfb のリポジトリにある `scripts/bench-build.mjs` を使います。ビルドを何度か動かして中央値を示し、`-- --timing` を付けると各フェーズと各プラグインフックの中央値も示します。
 
@@ -255,47 +299,47 @@ plugin hooks:
 
 各レコードには `code`、`severity`、`message` があり、`sourceId`、`file`、`line`、`byteColumn` は分かる場合のみ付きます。`byteColumn` は 1 始まりの UTF-8 バイト列です。`sourceId` は不透明な識別子で、必ずしもパスではありません。文言ではなくコードを機械処理に使い、未知のコードも許容してください。
 
-| Code | 内容 |
-|---|---|
-| ZB001 | Broken Markdown link |
-| ZB002 | Image dimension probe |
-| ZB003 | Plain CSS input omitted |
-| ZB004 | Dangling symlink skipped |
-| ZB005 | Foreign JSX import-source pragma |
-| ZB006 | Raw plugin-host output |
-| ZB007 | Unsupported collection file |
-| ZB008 | Mirror preprocessing fallback |
-| ZB009 | Generic Markdown diagnostic |
-| ZB010 | Plugin logger message |
-| ZB011 | Transclusion diagnostic |
-| ZB012 | Directive diagnostic |
-| ZB013 | Invalid MDX spread attribute |
-| ZB014 | Astro の client 属性は Island を起動しない |
-| ZB015 | Island scanner failure |
-| ZB016 | No Island target found |
-| ZB017 | Embedded tool fallback |
-| ZB018 | Prerender data extraction fallback |
-| ZB019 | SSR route contract finding |
-| ZB020 | Empty route set |
-| ZB021 | Raw adapter stderr |
-| ZB022 | Invalid asset output path |
-| ZB023 | Deferred dynamic route（zfb 10.1.0 より後は出ません。失敗した `paths()` はビルドを止めます） |
-| ZB024 | Content snapshot fallback |
-| ZB025 | Render artifact failure |
-| ZB026 | Opt-in snapshot probe failure |
-| ZB027 | Public file copy warning |
-| ZB028 | Dev Island rebundle warning |
-| ZB029 | Dev client script cleanup |
-| ZB030 | Dev client script name collision |
+| Code  | 内容                                                                                               |
+| ----- | -------------------------------------------------------------------------------------------------- |
+| ZB001 | Broken Markdown link                                                                               |
+| ZB002 | Image dimension probe                                                                              |
+| ZB003 | Plain CSS input omitted                                                                            |
+| ZB004 | Dangling symlink skipped                                                                           |
+| ZB005 | Foreign JSX import-source pragma                                                                   |
+| ZB006 | Raw plugin-host output                                                                             |
+| ZB007 | Unsupported collection file                                                                        |
+| ZB008 | Mirror preprocessing fallback                                                                      |
+| ZB009 | Generic Markdown diagnostic                                                                        |
+| ZB010 | Plugin logger message                                                                              |
+| ZB011 | Transclusion diagnostic                                                                            |
+| ZB012 | Directive diagnostic                                                                               |
+| ZB013 | Invalid MDX spread attribute                                                                       |
+| ZB014 | Astro の client 属性は Island を起動しない                                                         |
+| ZB015 | Island scanner failure                                                                             |
+| ZB016 | No Island target found                                                                             |
+| ZB017 | Embedded tool fallback                                                                             |
+| ZB018 | Prerender data extraction fallback                                                                 |
+| ZB019 | SSR route contract finding                                                                         |
+| ZB020 | Empty route set                                                                                    |
+| ZB021 | Raw adapter stderr                                                                                 |
+| ZB022 | Invalid asset output path                                                                          |
+| ZB023 | Deferred dynamic route（zfb 10.1.0 より後は出ません。失敗した `paths()` はビルドを止めます）       |
+| ZB024 | Content snapshot fallback                                                                          |
+| ZB025 | Render artifact failure                                                                            |
+| ZB026 | Opt-in snapshot probe failure                                                                      |
+| ZB027 | Public file copy warning                                                                           |
+| ZB028 | Dev Island rebundle warning                                                                        |
+| ZB029 | Dev client script cleanup                                                                          |
+| ZB030 | Dev client script name collision                                                                   |
 | ZB031 | Markdown frontmatter fallback (no longer emitted: a broken `.md` page frontmatter fails the build) |
-| ZB032 | File under `pages/` skipped |
-| ZB033 | Build failure |
-| ZB034 | Misspelled plugin hook name |
-| ZB035 | Unknown config key |
-| ZB036 | Missing collection folder |
-| ZB037 | Unreadable `tsconfig.json` |
-| ZB038 | Symbolic link skipped |
-| ZB039 | Markdown image next to the page is not copied |
+| ZB032 | File under `pages/` skipped                                                                        |
+| ZB033 | Build failure                                                                                      |
+| ZB034 | Misspelled plugin hook name                                                                        |
+| ZB035 | Unknown config key                                                                                 |
+| ZB036 | Missing collection folder                                                                          |
+| ZB037 | Unreadable `tsconfig.json`                                                                         |
+| ZB038 | Symbolic link skipped                                                                              |
+| ZB039 | Markdown image next to the page is not copied                                                      |
 
 ZW001–ZW014 は既存の Wind 診断コードです。Wind の `sourceId` は不透明です。監査専用の ZW015 と ZW016 はビルド警告 JSON に入りません。ZW017（1 つのクラスに有効な解釈が複数あり、Wind がそのすべてを出力した）と ZW018（複数のトークンが当てはまり、Wind がその 1 つを使った）は入ります。これらのレコードには、クラスを示す `candidate` と、適用された解釈と無視された解釈、名前の変更案を示す `collision` も付きます。[Wind の診断](../zudo-wind/diagnostics-and-tools.mdx)を参照してください。
 
@@ -316,16 +360,16 @@ zfb css --input <entry.css> --output <compiled.css>
 
 ### フラグ
 
-| フラグ | 型 | デフォルト | 説明 |
-|---|---|---|---|
-| `--input` | path | 必須 | CSS エントリポイント。相対パスは現在の作業ディレクトリを基準に解決されます。 |
-| `--output` | path | 必須 | CSS の出力先。相対パスは現在の作業ディレクトリを基準に解決されます。入力と同じファイルに解決されるパスは指定できません。 |
-| `--project-root` | path | `--config` ファイルのディレクトリ。なければ現在の作業ディレクトリ | `--config` を省略したときの `zfb.config` の探索と、`--source` glob および慣例的なソースルートの解決に使うルート。このパス自体が相対パスの場合は、現在の作業ディレクトリを基準に解決されます。 |
-| `--config` | path | なし | プロジェクトルートで `zfb.config.ts` や `zfb.config.json` を探す代わりに読み込む zfb の config ファイル（`.ts`、`.mts`、`.js`、`.mjs`、`.json`）。相対パスは現在の作業ディレクトリを基準に解決されます。[明示的な config ファイル](#明示的な-config-ファイル) を参照してください。 |
-| `--source` | glob（複数指定可） | なし | zudo-wind のクラス候補を読み取る明示的なソース。`--project-root` を基準に解決され、各 glob は 1 つ以上のファイルに一致する必要があります。設定済みの `outDir` 内、`--output` のパス上、zfb のスクラッチルート内にある一致ファイルと、`wind.sources.exclude` のパターンに一致するファイルは除外されます。すべての一致が除外される指定は `ZW010` エラーで失敗し、一部だけが除外される指定は `ZW010` 警告を出して残りの一致を使います。指定順は保たれ、同じ指定が重複した場合は最初のものだけが使われます。単独コマンドでは build/dev の対象拡張子に加え、`.html` と `.mjs` も指定できます。 |
-| `--no-auto-source` | boolean flag | `false` | コマンドの慣例的なソースプランのルートを除外します。明示した `--source` と設定済みのシンタックスハイライトのロールクラスは引き続き有効です。 |
-| `--code-highlight-mode` | `class` または `inline` | config/default | zfb のシンタックスハイライト用フレームワーク CSS を含めるかどうかを決める際に、`codeHighlight.mode` を上書きします。`classPrefix` や `roleClasses` など、その他の `codeHighlight` 設定は引き続き config から読み込まれます。 |
-| `--no-default-highlight-styles` | boolean flag | `false` | class モード用の組み込み `zfb-hi.css` スタイルシートを出力しません。`codeHighlight.defaultStylesheet: true` よりも優先されます。 |
+| フラグ                          | 型                      | デフォルト                                                        | 説明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                      |
+| ------------------------------- | ----------------------- | ----------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--input`                       | path                    | 必須                                                              | CSS エントリポイント。相対パスは現在の作業ディレクトリを基準に解決されます。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `--output`                      | path                    | 必須                                                              | CSS の出力先。相対パスは現在の作業ディレクトリを基準に解決されます。入力と同じファイルに解決されるパスは指定できません。                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `--project-root`                | path                    | `--config` ファイルのディレクトリ。なければ現在の作業ディレクトリ | `--config` を省略したときの `zfb.config` の探索と、`--source` glob および慣例的なソースルートの解決に使うルート。このパス自体が相対パスの場合は、現在の作業ディレクトリを基準に解決されます。                                                                                                                                                                                                                                                                                                                                                                                             |
+| `--config`                      | path                    | なし                                                              | プロジェクトルートで `zfb.config.ts` や `zfb.config.json` を探す代わりに読み込む zfb の config ファイル（`.ts`、`.mts`、`.js`、`.mjs`、`.json`）。相対パスは現在の作業ディレクトリを基準に解決されます。[明示的な config ファイル](#明示的な-config-ファイル) を参照してください。                                                                                                                                                                                                                                                                                                        |
+| `--source`                      | glob（複数指定可）      | なし                                                              | zudo-wind のクラス候補を読み取る明示的なソース。`--project-root` を基準に解決され、各 glob は 1 つ以上のファイルに一致する必要があります。設定済みの `outDir` 内、`--output` のパス上、zfb のスクラッチルート内にある一致ファイルと、`wind.sources.exclude` のパターンに一致するファイルは除外されます。すべての一致が除外される指定は `ZW010` エラーで失敗し、一部だけが除外される指定は `ZW010` 警告を出して残りの一致を使います。指定順は保たれ、同じ指定が重複した場合は最初のものだけが使われます。単独コマンドでは build/dev の対象拡張子に加え、`.html` と `.mjs` も指定できます。 |
+| `--no-auto-source`              | boolean flag            | `false`                                                           | コマンドの慣例的なソースプランのルートを除外します。明示した `--source` と設定済みのシンタックスハイライトのロールクラスは引き続き有効です。                                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| `--code-highlight-mode`         | `class` または `inline` | config/default                                                    | zfb のシンタックスハイライト用フレームワーク CSS を含めるかどうかを決める際に、`codeHighlight.mode` を上書きします。`classPrefix` や `roleClasses` など、その他の `codeHighlight` 設定は引き続き config から読み込まれます。                                                                                                                                                                                                                                                                                                                                                              |
+| `--no-default-highlight-styles` | boolean flag            | `false`                                                           | class モード用の組み込み `zfb-hi.css` スタイルシートを出力しません。`codeHighlight.defaultStylesheet: true` よりも優先されます。                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 ### 例
 
@@ -392,7 +436,7 @@ zfb wind audit [--project-root <path>] [--config <file>] [--fail-on error|warnin
 
 `--severity` は指定した重大度以上の診断だけを表示します。出力を絞り込むだけで、終了ステータスは変わりません。`--group` はテキスト出力専用です。未認識クラスは候補名ごと、dead class と診断は候補名・コード・severity ごとにまとめ、出現数と決定的なレポート順で最初に現れる origin を表示します。診断の要約には、最初の発生位置のメッセージと、あれば推奨表記も残ります。既定のテキスト形式と終了ステータスは変わりません。`--json` はテキストの代わりに標準出力へ `{ "schemaVersion": 1, "command": "audit", "severity", "coverage", "report" }` を出力します。`--json` と `--group` を同時に指定しても JSON ドキュメントと出現ごとの配列は変わりません。coverage オブジェクトにはプランのモード、ルート、仮想モジュール、マニフェスト、除外が入ります。各由来には `sourceId`、1 始まりの `line`、1 始まりのバイト列 `byteColumn`、別の値として `byteOffset` があり、該当しないフィールドは `null` です。状態の案内と失敗は引き続き標準エラーに出力します。
 
-監査が完了した場合、デフォルトではエラー重大度の指摘があっても終了ステータスは 0 です。その場合、標準エラーに `--fail-on error` の案内が表示されます。設定が無効な場合、またはソースの走査に失敗した場合は非ゼロで終了します。`--fail-on error` はエラー重大度の診断があると非ゼロで終了し、`--fail-on warning` は警告も対象にします。`auditInfo` の指摘はどちらのしきい値にも影響しません。`wind: false` の場合、生成無効のレポートを返して終了ステータス 0 で終了します。
+監査が完了した場合、デフォルトではエラー重大度の指摘があっても終了ステータスは 0 です。その場合、標準エラーに `--fail-on error` の案内が表示されます。設定が無効な場合、またはソースの走査に失敗した場合は非ゼロで終了します。`--fail-on error` はエラー重大度の診断があると非ゼロで終了し、`--fail-on warning` は警告も対象にします。`auditInfo` の指摘はどちらのしきい値にも影響しません。`wind: false` の場合、生成無効のレポートを返して終了ステータス 0 で終了します。計画したルートのどれにも読むファイルが無いときは、計画を表示し、ソースファイルを 1 つも読まなかったと伝えて、完了の報告をせずに終了ステータス 1 で終了します。`--json` のときは標準出力に何も出しません。zfb 10.1.0 は、この場合も `outcome: complete` と報告して 0 で終了していました。
 
 これらのコマンドは設定済みのプロジェクトを調べます。クラス候補の探索のためにアプリケーションコードは実行しません（`--plan build` でのプラグインの `setup` を除きます）。結果と由来については [診断とツール](../zudo-wind/diagnostics-and-tools.mdx) を参照してください。
 
@@ -445,7 +489,7 @@ zfb preview [--port <port>] [--host [<host>]] [--outdir <dir>]
 
 <Note title="_redirects とカスタム `base`">
 
-静的 preview は選択された出力ディレクトリの下に `zfb build` が出力したものをそのまま配信し、プロジェクトの `base` プレフィックスについては関知しません — preview 自身にはプレフィックスを取り除くレイヤーがありません。そのため `_redirects` のルールの *source* は、ファイルに書かれたとおり **リクエストパス全体** に対してマッチングされます — `base` プレフィックスを付加したり取り除いたりする書き換えは一切行われません。`zfb.config.ts` で `base: "/pj/site/"` を設定している場合、`/pj/site/old-page` をリダイレクトしたいルールはプレフィックスを含めて書く必要があります（`/pj/site/old-page /pj/site/new-page 301`）。`/old-page /new-page 301` のようには書けません。
+静的 preview は選択された出力ディレクトリの下に `zfb build` が出力したものをそのまま配信し、プロジェクトの `base` プレフィックスについては関知しません — preview 自身にはプレフィックスを取り除くレイヤーがありません。そのため `_redirects` のルールの _source_ は、ファイルに書かれたとおり **リクエストパス全体** に対してマッチングされます — `base` プレフィックスを付加したり取り除いたりする書き換えは一切行われません。`zfb.config.ts` で `base: "/pj/site/"` を設定している場合、`/pj/site/old-page` をリダイレクトしたいルールはプレフィックスを含めて書く必要があります（`/pj/site/old-page /pj/site/new-page 301`）。`/old-page /new-page 301` のようには書けません。
 
 これは静的 preview に固有の話です。`zfb dev` のルーターは `base` の **下に** マウントされる（issue #229）ため、プレフィックスを **取り除いた** パスに対して `_redirects` の source をマッチングします — 同じルールを dev で発火させるにはプレフィックスなしで書く必要があります（`/old-page /new-page 301`）。今日の時点で `base` と `_redirects` を組み合わせるプロジェクトはモードごとに異なるルール source を用意する必要があります。これは意図的な設計ではなく、既知のギャップです（[#1562](https://github.com/Takazudo/zudo-front-builder/issues/1562)）。
 
@@ -461,12 +505,12 @@ zfb に送られた SIGKILL は捕捉できないため、その場合 zfb は�
 
 ### フラグ
 
-| フラグ | 型 | デフォルト | 説明 |
-|---|---|---|---|
-| `--port` | u16 | `4321`* | preview サーバーがバインドするポート。 |
-| `--host` | string | `localhost`* | バインドするホストインターフェース。値なしの `--host` は `0.0.0.0` のショートカットです。 |
-| `--outdir` | path | config / `dist` | ビルド済み成果物を配信するディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。 |
-| `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | この preview 用のスクラッチディレクトリを検証してロックします。zfb 自身はそこに何も書き込みませんが、プラグインはその `plugins/` サブディレクトリを `ctx.scratchDir` として受け取ります。preview は何もバンドルしないため、`--define` は受け付けません。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
+| フラグ          | 型     | デフォルト                       | 説明                                                                                                                                                                                                                                                                                                                           |
+| --------------- | ------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `--port`        | u16    | `4321`\*                         | preview サーバーがバインドするポート。                                                                                                                                                                                                                                                                                         |
+| `--host`        | string | `localhost`\*                    | バインドするホストインターフェース。値なしの `--host` は `0.0.0.0` のショートカットです。                                                                                                                                                                                                                                      |
+| `--outdir`      | path   | config / `dist`                  | ビルド済み成果物を配信するディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。                                                                                                                                                                                                                |
+| `--scratch-dir` | path   | `ZFB_SCRATCH_DIR` / `.zfb-build` | この preview 用のスクラッチディレクトリを検証してロックします。zfb 自身はそこに何も書き込みませんが、プラグインはその `plugins/` サブディレクトリを `ctx.scratchDir` として受け取ります。preview は何もバンドルしないため、`--define` は受け付けません。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
 
 \* 次の順にフォールバックします: CLI フラグ → `zfb.config.json` の `port`/`host` → 組み込みのデフォルト。
 
@@ -502,11 +546,11 @@ ZB005 の警告は、`pages/` 外のコンポーネントも含め、プロジ�
 
 ### フラグ
 
-| フラグ | 型 | デフォルト | 説明 |
-|---|---|---|---|
-| `--skip-tsc` | bool | `false` | `tsc --noEmit` サブプロセスをスキップします。スキーマ検証、ルート検査、JSX pragma の警告は引き続き実行されます。TypeScript がインストールされていない場合に使えます。 |
-| `--scratch-dir` | path | `ZFB_SCRATCH_DIR` / `.zfb-build` | スクラッチディレクトリを検証してロックします。`check` はそこに何も書き込みません。同じ引数リストや、エクスポートした `ZFB_SCRATCH_DIR` をすべてのコマンドで使えるようにするためのフラグです。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
-| `--define` | `KEY=EXPR`（複数指定可） | なし | 検証のみ行います。値は `tsc` には渡りません。[呼び出し単位の define](#呼び出し単位の-define) を参照してください。 |
+| フラグ          | 型                       | デフォルト                       | 説明                                                                                                                                                                                                                                                                |
+| --------------- | ------------------------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--skip-tsc`    | bool                     | `false`                          | `tsc --noEmit` サブプロセスをスキップします。スキーマ検証、ルート検査、JSX pragma の警告は引き続き実行されます。TypeScript がインストールされていない場合に使えます。                                                                                               |
+| `--scratch-dir` | path                     | `ZFB_SCRATCH_DIR` / `.zfb-build` | スクラッチディレクトリを検証してロックします。`check` はそこに何も書き込みません。同じ引数リストや、エクスポートした `ZFB_SCRATCH_DIR` をすべてのコマンドで使えるようにするためのフラグです。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
+| `--define`      | `KEY=EXPR`（複数指定可） | なし                             | 検証のみ行います。値は `tsc` には渡りません。[呼び出し単位の define](#呼び出し単位の-define) を参照してください。                                                                                                                                                   |
 
 ### 例
 
@@ -553,13 +597,13 @@ ZFB_SCRATCH_DIR=.zfb-build/dev-preview zfb dev --port 3001
 
 次の場所はいずれもエラーになります。エラーメッセージには、該当するルールのタグと関係するパスが表示されます。
 
-| タグ | 拒否される場所 |
-|---|---|
-| `R1` | プロジェクトルートそのもの、またはその祖先ディレクトリ。 |
-| `R2` | `.zfb-build/` の配下ではないプロジェクト内のパス（`.zfb-build` そのものを含む）。また、`.zfb-build/` より下のパスで、`dev-pages`、`dev-assets`、`watcher-liveness-probe`、`plugins`、`outdir-records` という名前の階層を含むもの。これらはデフォルトレイアウト自身が使うディレクトリです。 |
-| `R3` | そのコマンドの出力ディレクトリ（`--outdir`、なければ config の `outDir`）と重なるパス。内側にある場合も、出力ディレクトリを含む場合も該当します。 |
-| `R4` | `publicDir` と重なるパス（どちらの向きでも該当します）。 |
-| `R5` | 監視対象のルートと重なるパス（どちらの向きでも該当します）。監視対象のルートとは、デフォルトのルート（`pages`、`content`、`components`、`layouts`、`styles`、`data`、`src`、`zfb.config.*` ファイル）、コンテンツコレクションのディレクトリ、`extraWatchPaths` です。 |
+| タグ | 拒否される場所                                                                                                                                                                                                                                                                                             |
+| ---- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `R1` | プロジェクトルートそのもの、またはその祖先ディレクトリ。                                                                                                                                                                                                                                                   |
+| `R2` | `.zfb-build/` の配下ではないプロジェクト内のパス（`.zfb-build` そのものを含む）。また、`.zfb-build/` より下のパスで、`dev-pages`、`dev-assets`、`watcher-liveness-probe`、`plugins`、`outdir-records` という名前の階層を含むもの。これらはデフォルトレイアウト自身が使うディレクトリです。                 |
+| `R3` | そのコマンドの出力ディレクトリ（`--outdir`、なければ config の `outDir`）と重なるパス。内側にある場合も、出力ディレクトリを含む場合も該当します。                                                                                                                                                          |
+| `R4` | `publicDir` と重なるパス（どちらの向きでも該当します）。                                                                                                                                                                                                                                                   |
+| `R5` | 監視対象のルートと重なるパス（どちらの向きでも該当します）。監視対象のルートとは、デフォルトのルート（`pages`、`content`、`components`、`layouts`、`styles`、`data`、`src`、`zfb.config.*` ファイル）、コンテンツコレクションのディレクトリ、`extraWatchPaths` です。                                      |
 | `R6` | 別のスクラッチディレクトリの中にネストしたパス。つまり、上位のいずれかのディレクトリに `.zfb-scratch.lock` があるパスです。また、zfb 自身の一時ファイル掃除が削除する名前の階層を含むパス。`zfb-shadow-session-` で始まる名前と、`watcher-liveness-probe`、`zfb-dev-watcher-liveness-probe` が該当します。 |
 
 zfb はシンボリックリンクを解決したうえでパスを比較するため、シンボリックリンクの別名でルールをすり抜けることはできません。ルールはディレクトリの作成前に一度、作成後のディレクトリに対してもう一度チェックされます。一方、`R6` の逆、つまり既存のスクラッチディレクトリを内側に含むディレクトリを新たにスクラッチディレクトリにするケースは検出 **しません**。スクラッチディレクトリはネストさせず、`.zfb-build/dev-main` と `.zfb-build/build` のように兄弟として並べてください。
@@ -580,15 +624,15 @@ zfb はスクラッチディレクトリを削除せず、古いものを自動�
 
 ### 中に置かれるもの
 
-| エントリ | 書き込むもの |
-|---|---|
-| `.zfb-scratch.lock` | スクラッチディレクトリを使うすべてのコマンド。 |
-| `bundle.mjs`（とそのソースマップ、アセット） | `zfb dev` と `zfb build`。 |
-| `bundle-runtime.mjs` | デプロイアダプタを設定したときの `zfb build`（アダプタに渡されるバンドル）。 |
-| `dev-pages/`、`dev-assets/` | `zfb dev`。 |
-| `graph.bin` | `zfb dev`（永続化された依存グラフ。デフォルトレイアウトでは `.zfb/graph.bin` に置かれます）。 |
-| `watcher-liveness-probe/` | `zfb dev`。 |
-| `plugins/` | `ctx.scratchDir` を通じてプラグインが書き込みます。zfb 自身は作成しません。[プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx#中間ファイル用のスクラッチ領域) を参照してください。 |
+| エントリ                                     | 書き込むもの                                                                                                                                                                                          |
+| -------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `.zfb-scratch.lock`                          | スクラッチディレクトリを使うすべてのコマンド。                                                                                                                                                        |
+| `bundle.mjs`（とそのソースマップ、アセット） | `zfb dev` と `zfb build`。                                                                                                                                                                            |
+| `bundle-runtime.mjs`                         | デプロイアダプタを設定したときの `zfb build`（アダプタに渡されるバンドル）。                                                                                                                          |
+| `dev-pages/`、`dev-assets/`                  | `zfb dev`。                                                                                                                                                                                           |
+| `graph.bin`                                  | `zfb dev`（永続化された依存グラフ。デフォルトレイアウトでは `.zfb/graph.bin` に置かれます）。                                                                                                         |
+| `watcher-liveness-probe/`                    | `zfb dev`。                                                                                                                                                                                           |
+| `plugins/`                                   | `ctx.scratchDir` を通じてプラグインが書き込みます。zfb 自身は作成しません。[プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx#中間ファイル用のスクラッチ領域) を参照してください。 |
 
 `zfb check` と `zfb preview` は、スクラッチディレクトリに zfb 自身のファイルを何も書き込みません。検証してロックするだけです。ただし `zfb preview` で動くプラグインも `ctx.scratchDir` を受け取るため、そこに書き込むことはあります。
 
@@ -664,17 +708,17 @@ dev サーバーで直近の `zfb build` と異なる `--define` を使うとき
 
 以下の環境変数は、特定のサブコマンドに固有のものではありません。開発サーバー用の変数（`ZFB_DEV_EAGER`、`ZFB_LAZY_DEV_RENDER`、`ZFB_DEV_BOOT_LAZY`、`ZFB_DEV_DEFER_BUNDLE`、`ZFB_DEV_TIMING` など）は [`zfb dev`](#zfb-dev-環境変数) の下にあります。
 
-| 変数 | デフォルト | 説明 |
-|---|---|---|
-| `ZFB_PLUGIN_HOOK_TIMEOUT` | `120`（秒） | 単一のプラグインフックの応答を待つ最大時間（秒）。これを超えるとプラグインホストが強制終了され、ビルドが失敗します。優先順位: 設定の `pluginHookTimeoutSecs` > この環境変数 > 組み込みのデフォルト 120 秒。 |
-| `ZFB_BUNDLER`、`ZFB_ROLLDOWN_PROTOTYPE` | 未設定 | 削除済み。zfb は常に Rolldown でネイティブにバンドルし、esbuild はもう同梱も実行もしません。どちらかの変数を（値にかかわらず）設定すると、サブコマンドの実行前に失敗します。変数を外してください。`--help` と `--version` は引き続き出力されます。`ZFB_ESBUILD_BIN` はもう存在せず、無視されます。 |
-| `ZFB_DEBUG_SNAPSHOT` | 未設定 | `1` または `true` を設定すると、`zfb build` 実行時にコンテンツスナップショットのエントリ数とシリアライズ後のバイト数を stderr に出力します。大規模サイトでの V8 メモリ負荷の監視に使えます。[インクリメンタルリビルド](../architecture/incremental-rebuild.mdx) を参照してください。 |
-| `ZFB_BUILD_TIMING` | 未設定 | `1` または `true` を設定すると、`zfb build` の各フェーズにかかった時間を stderr に出力します。 |
-| `ZFB_SSR_FETCH_TIMEOUT_MS` | `30000` | ページのコードが描画中に行う `fetch()` 1 回ごとの制限時間（ミリ秒）。`zfb build` と、`zfb dev` のリクエスト時のルートで使われます。正の整数でない値は警告を出して無視されます。 |
-| `ZFB_RENDER_TIMEOUT_SECS` | `60` | ページの描画や `paths()` の呼び出しが進まないまま続いてよい秒数。これを超えると zfb は止め、ルートの名前を出してビルドを失敗させます。`fetch()` やモジュールの読み込みが 1 つ終わるたびに進んだとみなすので、遅くても答え続けるデータソースは止めません。何も待たずにこの時間だけ計算し続ける JavaScript は止めます。ビルド中のタイマーは遅れなしで次のマイクロタスクとして動くので、終わらない `setTimeout` の連鎖も計算とみなして止めます。`0` で制限をなくします。整数の秒数でないそのほかの値は、警告を出して無視します。もう何も解決できない Promise は、待たずにすぐ失敗します。Ctrl-C の後の `zfb dev` は、制限を 0 にしていても、進まない描画を最大 3 秒で止めます。止まらないページが終了を妨げることはありません。zfb 10.1.0 にはこの制限がなく、そうしたページや `paths()` は `zfb build` を止まらないままにしていました。 |
-| `ZFB_EMBEDDED_NODE_MODULES_CACHE` | 未設定 | `1` または `true` を設定すると、`node_modules` に zfb のパッケージがないプロジェクト（node-free のプロジェクトなど）のためにバイナリが展開するパッケージを共有のキャッシュに残し、実行のたびに展開し直さないようにします。 |
-| `ZFB_DEBUG_CONFIG` | 未設定 | 空でない値を設定すると、設定のフィールドの読み込みに失敗したとき、評価後の設定全体を出力します。既定では失敗したフィールドの値だけが表示されます。 |
-| `ZFB_SCRATCH_DIR` | 未設定 | `--scratch-dir` を渡さなかったときに `zfb dev`、`zfb build`、`zfb check`、`zfb preview` が使うスクラッチディレクトリ。空文字列や空白だけの値は未設定として扱われます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
+| 変数                                    | デフォルト  | 説明                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| --------------------------------------- | ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `ZFB_PLUGIN_HOOK_TIMEOUT`               | `120`（秒） | 単一のプラグインフックの応答を待つ最大時間（秒）。これを超えるとプラグインホストが強制終了され、ビルドが失敗します。優先順位: 設定の `pluginHookTimeoutSecs` > この環境変数 > 組み込みのデフォルト 120 秒。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| `ZFB_BUNDLER`、`ZFB_ROLLDOWN_PROTOTYPE` | 未設定      | 削除済み。zfb は常に Rolldown でネイティブにバンドルし、esbuild はもう同梱も実行もしません。どちらかの変数を（値にかかわらず）設定すると、サブコマンドの実行前に失敗します。変数を外してください。`--help` と `--version` は引き続き出力されます。`ZFB_ESBUILD_BIN` はもう存在せず、無視されます。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `ZFB_DEBUG_SNAPSHOT`                    | 未設定      | `1` または `true` を設定すると、`zfb build` 実行時にコンテンツスナップショットのエントリ数とシリアライズ後のバイト数を stderr に出力します。大規模サイトでの V8 メモリ負荷の監視に使えます。[インクリメンタルリビルド](../architecture/incremental-rebuild.mdx) を参照してください。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| `ZFB_BUILD_TIMING`                      | 未設定      | `1` または `true` を設定すると、`zfb build` の各フェーズにかかった時間を stderr に出力します。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| `ZFB_SSR_FETCH_TIMEOUT_MS`              | `30000`     | ページのコードが描画中に行う `fetch()` 1 回ごとの制限時間（ミリ秒）。`zfb build` と、`zfb dev` のリクエスト時のルートで使われます。正の整数でない値は警告を出して無視されます。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                       |
+| `ZFB_RENDER_TIMEOUT_SECS`               | `60`        | ページの描画や `paths()` の呼び出しが進まないまま続いてよい秒数。これを超えると zfb は止め、ルートの名前を出してビルドを失敗させます。`fetch()` やモジュールの読み込みが 1 つ終わるたびに進んだとみなすので、遅くても答え続けるデータソースは止めません。何も待たずにこの時間だけ計算し続ける JavaScript は止めます。ビルド中のタイマーは遅れなしで次のマイクロタスクとして動くので、終わらない `setTimeout` の連鎖も計算とみなして止めます。`0` で制限をなくします。整数の秒数でないそのほかの値は、警告を出して無視します。もう何も解決できない Promise は、待たずにすぐ失敗します。Ctrl-C の後の `zfb dev` は、制限を 0 にしていても、進まない描画を最大 3 秒で止めます。止まらないページが終了を妨げることはありません。zfb 10.1.0 にはこの制限がなく、そうしたページや `paths()` は `zfb build` を止まらないままにしていました。 |
+| `ZFB_EMBEDDED_NODE_MODULES_CACHE`       | 未設定      | `1` または `true` を設定すると、`node_modules` に zfb のパッケージがないプロジェクト（node-free のプロジェクトなど）のためにバイナリが展開するパッケージを共有のキャッシュに残し、実行のたびに展開し直さないようにします。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| `ZFB_DEBUG_CONFIG`                      | 未設定      | 空でない値を設定すると、設定のフィールドの読み込みに失敗したとき、評価後の設定全体を出力します。既定では失敗したフィールドの値だけが表示されます。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    |
+| `ZFB_SCRATCH_DIR`                       | 未設定      | `--scratch-dir` を渡さなかったときに `zfb dev`、`zfb build`、`zfb check`、`zfb preview` が使うスクラッチディレクトリ。空文字列や空白だけの値は未設定として扱われます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
 
 <Note>
 
