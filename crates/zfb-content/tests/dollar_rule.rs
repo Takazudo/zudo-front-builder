@@ -159,3 +159,20 @@ fn issue_5195_example_with_math_on_and_off() {
         assert!(mdx.contains(markup), "{markup}\n{mdx}");
     }
 }
+
+/// The break the rule brings to `.mdx` (docs: markdown-features/math): text
+/// between two `$` that is no longer math is MDX again, so a `{` there opens
+/// an expression. 10.1.0 read `$5 {or $` as math and built the page.
+#[test]
+fn mdx_text_that_is_no_longer_math_is_mdx_again() {
+    let err = mdx_to_jsx_module("It costs $5 {or $10.\n", MdxJsxOptions::default()).unwrap_err();
+    assert!(err.to_string().contains("expression"), "{err}");
+    for escaped in [
+        "It costs $5 \\{or $10.\n",
+        "It costs $5 \\<b or $10.\n",
+        "It costs \\$5 {\"or\"} $10.\n",
+    ] {
+        let out = mdx_to_jsx_module(escaped, MdxJsxOptions::default()).unwrap();
+        assert!(!out.contains("math-inline"), "{escaped:?}:\n{out}");
+    }
+}

@@ -19,8 +19,9 @@ itself. There is no config key: math is always read in the site build.
 
 A pair of single dollar signs is math only when:
 
-- the opening `$` is not followed by a space, and
-- the closing `$` is not preceded by a space and not followed by a digit.
+- the opening `$` is not followed by a space, tab or line ending, and
+- the closing `$` is not preceded by a space, tab or line ending, and not
+  followed by a digit.
 
 Otherwise the first `$` stays text, and the next one can still start or end
 another pair.
@@ -35,8 +36,13 @@ another pair.
 | `` `$5` `` | inline code |
 
 Write `\$` for a dollar sign that must never start math. In zfb 10.1.0 and
-earlier any two dollar signs on a line became math, so `It costs $5 or $10.`
+earlier any two dollar signs in a paragraph became math, so `It costs $5 or $10.`
 rendered `5 or ` as math.
+
+In `.mdx`, text between two dollar signs that is no longer math is read as MDX
+again, so a `{` or `<` there starts an expression or a JSX tag. A page that
+built with 10.1.0, such as one with `It costs $5 {or $10.`, can now stop with
+an MDX error. Write `\{` and `\<`, or `\$`, to keep the text.
 
 ## In the browser
 
