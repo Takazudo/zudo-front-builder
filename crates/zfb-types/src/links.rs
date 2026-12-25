@@ -85,6 +85,16 @@ pub fn register_generated_dirs<I: IntoIterator<Item = PathBuf>>(dirs: I) {
     }
 }
 
+/// The registered folder zfb writes that holds `path` (a real path), if any.
+pub fn generated_dir_holding(path: &Path) -> Option<PathBuf> {
+    GENERATED
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .find(|dir| path.starts_with(dir))
+        .cloned()
+}
+
 /// Classify `link` against `roots` and the registered generated folders,
 /// compared by real (canonical) path.
 pub fn link_verdict(link: &Path, roots: &[&Path]) -> LinkVerdict {

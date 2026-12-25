@@ -504,13 +504,15 @@ The loader enforces the following rules and reports errors with the file path pl
   gets warning ZB037, because its `paths` aliases are not applied. zfb 10.1.0
   kept the mark, which disabled the first CSS rule or redirect and failed the
   JSON, and ignored a broken `tsconfig.json` without a message.
-- A symbolic link under `pages/` or a collection folder, and under `public/`
-  in `zfb build`, is followed when its target is inside the project. A link
+- A symbolic link under `pages/`, a collection folder or `public/` is
+  followed when its target is inside the project. A link
   that points outside the project, to nothing, or back to a folder that
   contains it, or that points into the output or work folder (or a folder
   holding one), is skipped with warning ZB038. zfb 10.1.0 skipped every
   symbolic link without a message, so files it left out of the output now
-  appear there. `zfb dev` also watches the target of a followed link, so
+  appear there. `zfb dev` serves a linked `public/` file by the same rule;
+  zfb 10.1.0 served it only when the target was also inside `public/`, and
+  answered 404 without a message otherwise. `zfb dev` also watches the target of a followed link, so
   saving the target file updates the page, and a target edited while dev is
   stopped is read again at the next start. The same rule applies to Wind
   class extraction, `*.client.*` script discovery, `import.meta.glob`, the

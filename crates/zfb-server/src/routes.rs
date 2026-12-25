@@ -1859,12 +1859,21 @@ fn redirect_response(status: u16, location: &str) -> Response {
 }
 
 async fn serve_public_file(state: &AppState, trimmed: &str, lr_prefix: &str) -> Option<Response> {
-    let bytes = read_from_public(
+    let bytes = match read_from_public(
         &state.public_root,
         trimmed,
         state.canonical_public_root.as_deref(),
     )
-    .await?;
+    .await
+    {
+        Some(bytes) => bytes,
+        // Only a miss pays for the link walk; preview and embed keep
+        // serving `public/` targets alone.
+        None if state.mode == crate::ServerMode::Dev => {
+            read_public_project_link(&state.public_root, trimmed).await?
+        }
+        None => return None,
+    };
     let basename = trimmed.rsplit('/').next().unwrap_or(trimmed);
     let ext = basename.rsplit_once('.').map(|(_, e)| e).unwrap_or("");
     let content_type = if ext.is_empty() {
@@ -2189,6 +2198,51 @@ async fn read_from_public(
     // redirect the open; this is accepted (see assets_containment.rs
     // module doc for the reference model and full rationale).
     tokio::fs::read(&resolved).await.ok()
+}
+
+/// #5311: `zfb dev` serves a file reached through a symbolic link under
+/// `public/` whose target lies elsewhere in the project, as `zfb build`
+/// copies it. A link out of the project, to nowhere, or into a folder zfb
+/// writes is not followed and is reported once with ZB038, as in the build.
+async fn read_public_project_link(public_root: &std::path::Path, trimmed: &str) -> Option<Vec<u8>> {
+    if trimmed.is_empty() || !is_safe_url_path(trimmed) {
+        return None;
+    }
+    let public_root = public_root.to_path_buf();
+    let trimmed = trimmed.to_string();
+    let resolved =
+        tokio::task::spawn_blocking(move || resolve_public_project_link(&public_root, &trimmed))
+            .await
+            .ok()??;
+    tokio::fs::read(&resolved).await.ok()
+}
+
+fn resolve_public_project_link(public_root: &std::path::Path, trimmed: &str) -> Option<PathBuf> {
+    use zfb_types::links::{link_verdict, warn_skipped_link, LinkVerdict};
+    let project_root = zfb_types::links::project_root_above(public_root)?;
+    let mut path = public_root.to_path_buf();
+    let mut through_link = false;
+    for part in std::path::Path::new(trimmed).components() {
+        path.push(part);
+        let meta = std::fs::symlink_metadata(&path).ok()?;
+        if meta.file_type().is_symlink() {
+            through_link = true;
+            let verdict = link_verdict(&path, &[project_root.as_path()]);
+            if verdict != LinkVerdict::Follow {
+                warn_skipped_link(&path, &verdict);
+                return None;
+            }
+        }
+    }
+    if !through_link {
+        return None;
+    }
+    let resolved = std::fs::canonicalize(&path).ok()?;
+    let real_root = std::fs::canonicalize(&project_root).ok()?;
+    let servable = resolved.starts_with(&real_root)
+        && zfb_types::links::generated_dir_holding(&resolved).is_none()
+        && resolved.is_file();
+    servable.then_some(resolved)
 }
 
 /// Reject URL paths that would escape the dist root once joined.
@@ -6497,6 +6551,120 @@ mod tests {
             StatusCode::OK,
             "out-of-root symlink in dist must not be served (got {:?})",
             resp.status()
+        );
+    }
+
+    /// #5311: in dev, a link under `public/` is followed when its real
+    /// target stays inside the project (as `zfb build` copies it) and never
+    /// when it leaves the project, points into a folder zfb writes, or
+    /// reaches outside through a second link. Preview keeps `public/` alone.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn dev_follows_public_links_only_inside_the_project() {
+        use std::os::unix::fs::symlink;
+
+        let outside = tempfile::tempdir().expect("outside dir");
+        let outside = outside.path().canonicalize().unwrap();
+        std::fs::write(outside.join("secret.txt"), b"SECRET").unwrap();
+        let tmp = tempfile::tempdir().expect("project dir");
+        let project = tmp.path().canonicalize().unwrap().join("site");
+        let public = project.join("public");
+        let shared = project.join("shared");
+        std::fs::create_dir_all(public.join("sub")).unwrap();
+        std::fs::create_dir_all(shared.join("deep")).unwrap();
+        std::fs::create_dir_all(project.join("dist")).unwrap();
+        std::fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        std::fs::write(shared.join("hello.txt"), b"HELLO").unwrap();
+        std::fs::write(shared.join("deep/nested.txt"), b"NESTED").unwrap();
+        std::fs::write(project.join("dist/built.txt"), b"BUILT").unwrap();
+        symlink(outside.join("secret.txt"), shared.join("escape.txt")).unwrap();
+        symlink("hello.txt", shared.join("alias.txt")).unwrap();
+        // A folder link, a file link, a link to a link, a link whose target
+        // climbs out with `..`, an absolute link out, and a link into dist.
+        symlink("../shared", public.join("shared")).unwrap();
+        symlink("../../shared/hello.txt", public.join("sub/hello.txt")).unwrap();
+        symlink("../shared/alias.txt", public.join("alias.txt")).unwrap();
+        symlink("../shared/escape.txt", public.join("chained.txt")).unwrap();
+        let up = std::iter::repeat_n("..", project.components().count())
+            .collect::<Vec<_>>()
+            .join("/");
+        symlink(
+            format!("../{up}{}/secret.txt", outside.display()),
+            public.join("climb.txt"),
+        )
+        .unwrap();
+        symlink(outside.join("secret.txt"), public.join("absolute.txt")).unwrap();
+        symlink("../dist/built.txt", public.join("built.txt")).unwrap();
+        zfb_types::links::register_generated_dirs([project.join("dist")]);
+
+        let state = |mode| {
+            let (tx, _rx) = broadcast::channel::<ReloadEvent>(16);
+            AppState {
+                mode,
+                pages: PageCache::new(),
+                broadcast: tx,
+                plugins: None,
+                injected_routes: None,
+                ssr_routes: None,
+                embed_handlers: None,
+                dist_root: tmp.path().join("no-dist"),
+                html_root: tmp.path().join("no-html"),
+                public_root: public.clone(),
+                base_prefix: None,
+                trailing_slash: false,
+                islands_bundle_url: None,
+                css_bundle_url: None,
+                host_validation: crate::host_validation::HostValidation::disabled(),
+                render_on_request_hook: None,
+                dev_route_diagnostics: None,
+                redirects: None,
+                canonical_html_root: None,
+                canonical_dist_root: None,
+                dev_assets_root: None,
+                dev_dist_seed: false,
+                canonical_public_root: std::fs::canonicalize(&public).ok(),
+            }
+        };
+        async fn get(state: AppState, uri: &str) -> (StatusCode, String) {
+            let resp = build_router(state)
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            let status = resp.status();
+            let body = axum::body::to_bytes(resp.into_body(), usize::MAX)
+                .await
+                .unwrap();
+            (status, String::from_utf8_lossy(&body).into_owned())
+        }
+
+        for (uri, marker) in [
+            ("/shared/hello.txt", "HELLO"),
+            ("/shared/deep/nested.txt", "NESTED"),
+            ("/sub/hello.txt", "HELLO"),
+            ("/alias.txt", "HELLO"),
+        ] {
+            let (status, body) = get(state(crate::ServerMode::Dev), uri).await;
+            assert_eq!(status, StatusCode::OK, "{uri}");
+            assert!(body.contains(marker), "{uri}: {body}");
+        }
+        for uri in [
+            "/shared/escape.txt",
+            "/chained.txt",
+            "/climb.txt",
+            "/absolute.txt",
+            "/built.txt",
+            "/%2e%2e/shared/hello.txt",
+            "/shared/%2e%2e/%2e%2e/secret.txt",
+        ] {
+            let (status, body) = get(state(crate::ServerMode::Dev), uri).await;
+            assert_ne!(status, StatusCode::OK, "{uri}");
+            assert!(!body.contains("SECRET") && !body.contains("BUILT"), "{uri}");
+        }
+        let (status, _) = get(state(crate::ServerMode::Preview), "/shared/hello.txt").await;
+        assert_ne!(
+            status,
+            StatusCode::OK,
+            "preview serves public/ targets only"
         );
     }
 
