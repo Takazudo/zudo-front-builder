@@ -1,0 +1,7 @@
+{
+  "page": "mount-client",
+  "component": "component.tsx",
+  "props": {},
+  "mode": "none",
+  "static": true
+}

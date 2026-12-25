@@ -8,7 +8,13 @@ import {
   FormError,
   type FormPlan,
 } from "./forms.js";
-import { Fragment, isDescription, type Child, type Description } from "./description.js";
+import {
+  Fragment,
+  isDescription,
+  type Child,
+  type Component,
+  type Description,
+} from "./description.js";
 import { RuntimeScope, withScope } from "./scope.js";
 import { isReactive, read, styleText, setAttribute, bind, listener } from "./dom-bindings.js";
 import {
@@ -17,6 +23,7 @@ import {
   report,
   rootPath,
   storedRoot,
+  type MountClientOptions,
   type RootHandle,
   type RootOptions,
   type RootOwned,
@@ -360,6 +367,10 @@ function scalar(value: unknown, path: string): string {
   if (typeof value === "string" || (typeof value === "number" && Number.isFinite(value)))
     return String(value);
   fail("ZR_CHILD", "setup", "scalar", typeof value, path);
+}
+function componentName(component: Component<any>): string {
+  const { displayName } = component as { displayName?: unknown };
+  return (typeof displayName === "string" && displayName) || component.name || "Anonymous";
 }
 function childKind(value: ReadonlySignal<unknown> | Description): string {
   if (!isDescription(value)) return "signal";
@@ -1094,7 +1105,7 @@ function render(
   if (restricted.has(parentTag))
     fail("ZR_UNSUPPORTED_POSITION", "preflight", "intrinsic child", "component", path);
   const component = value.type;
-  const childScope = context.scope.child(component.name || "Anonymous");
+  const childScope = context.scope.child(componentName(component));
   const previous = context.scope;
   context.scope = childScope;
   try {
@@ -1282,12 +1293,25 @@ function compareChildren(
       path,
     );
 }
-function validate(container: Element, options: RootOptions, mode: "hydrate" | "mount"): void {
-  const path = rootPath(container);
+function validateRoot(
+  container: Element,
+  options: RootOptions,
+  path: string,
+  phase: "preflight" | "commit" = "preflight",
+): void {
   if (storedRoot(container) && !storedRoot(container)!.disposed)
-    fail("ZR_DUPLICATE_ROOT", "preflight", "unowned root", "live root", path);
+    fail("ZR_DUPLICATE_ROOT", phase, "unowned root", "live root", path);
   if (options.signal?.aborted || !container.isConnected)
-    fail("ZR_CANCELLED", "preflight", "connected root", "aborted or disconnected", path);
+    fail("ZR_CANCELLED", phase, "connected root", "aborted or disconnected", path);
+}
+function validateIsland(
+  node: Child,
+  container: Element,
+  options: RootOptions,
+  mode: "hydrate" | "mount",
+): void {
+  const path = rootPath(container);
+  validateRoot(container, options, path);
   const component =
     container.getAttribute(mode === "hydrate" ? "data-zfb-island" : "data-zfb-island-skip-ssr") ??
     container.getAttribute("data-zfb-island");
@@ -1309,31 +1333,50 @@ function validate(container: Element, options: RootOptions, mode: "hydrate" | "m
     );
   if (container.querySelector("[data-zfb-island], [data-zfb-island-skip-ssr]"))
     fail("ZR_UNSUPPORTED_POSITION", "preflight", "no nested root", "nested root", path);
+  if (
+    !isDescription(node) ||
+    typeof node.type !== "function" ||
+    ((node.type as typeof node.type & { displayName?: string }).displayName ?? node.type.name) !==
+      options.identity.component
+  )
+    fail("ZR_IDENTITY", "preflight", options.identity.component, "different child component", path);
+}
+function validateClient(node: Child, host: Element, options: RootOptions): void {
+  const path = rootPath(host);
+  const reject = (expected: string, actual: string): never =>
+    fail("ZR_CLIENT_HOST", "preflight", expected, actual, path);
+  if (host?.nodeType !== Node.ELEMENT_NODE)
+    reject("a DOM element", host ? host.nodeName : String(host));
+  validateRoot(host, options, path);
+  for (const name of ["data-zfb-island", "data-zfb-island-skip-ssr"])
+    if (host.hasAttribute(name)) reject("a host that is not an island", name);
+  const [content] = significant([...host.childNodes], false);
+  if (content)
+    reject(
+      "an empty host element",
+      storedRoot(host) ? "DOM kept by a disposed root" : content.nodeName.toLowerCase(),
+    );
+  if (!isDescription(node) || typeof node.type !== "function")
+    fail(
+      "ZR_CHILD",
+      "preflight",
+      "one component element",
+      isDescription(node) || isReactive(node) ? childKind(node) : typeof node,
+      path,
+    );
 }
 function execute(
   node: Child,
   container: Element,
   options: RootOptions,
   mode: "hydrate" | "mount",
+  validate: typeof validateIsland = validateIsland,
 ): RootHandle | null {
   let scope: RuntimeScope | undefined;
   const cleanups: Array<() => void> = [];
   let committed = false;
   try {
-    validate(container, options, mode);
-    if (
-      !isDescription(node) ||
-      typeof node.type !== "function" ||
-      ((node.type as typeof node.type & { displayName?: string }).displayName ?? node.type.name) !==
-        options.identity.component
-    )
-      fail(
-        "ZR_IDENTITY",
-        "preflight",
-        options.identity.component,
-        "different child component",
-        rootPath(container),
-      );
+    validate(node, container, options, mode);
     let reports = 0;
     scope = new RuntimeScope({
       component: options.identity.component,
@@ -1364,19 +1407,15 @@ function execute(
       collectRootRanges: true,
     };
     const fragment = container.ownerDocument.createDocumentFragment();
-    render(node, fragment, context, HTML, "", rootPath(container));
+    const namespace =
+      container.namespaceURI === SVG && container.localName !== "foreignObject" ? SVG : HTML;
+    render(node, fragment, context, namespace, "", rootPath(container));
     context.collectRootRanges = false;
     const map = mode === "hydrate" ? new Map<Node, Node>() : selfMap(fragment);
     if (mode === "hydrate") compareChildren(fragment, container, map, context, rootPath(container));
     const formBindings = prepareForms(context.forms, map, mode, container);
-    if (options.signal?.aborted || !container.isConnected)
-      fail(
-        "ZR_CANCELLED",
-        "commit",
-        "connected root",
-        "aborted or disconnected",
-        rootPath(container),
-      );
+    // Setup is user code: it can abort, detach the container, or mount into it.
+    validateRoot(container, options, rootPath(container), "commit");
     reconcileForms(formBindings, mode, context.container);
     if (mode === "mount") container.replaceChildren(fragment);
     else for (const replace of context.replacements) replace();
@@ -1429,6 +1468,8 @@ function execute(
         /* preserve original error */
       }
     scope?.dispose();
+    // As after an activation failure: no dead copy stays behind (#5197).
+    if (committed && mode === "mount") container.replaceChildren();
     const failure =
       error instanceof Failure
         ? error
@@ -1462,6 +1503,17 @@ export function hydrate(node: Child, container: Element, options: RootOptions): 
 }
 export function mount(node: Child, container: Element, options: RootOptions): RootHandle | null {
   return execute(node, container, options, "mount");
+}
+export function mountClient(
+  node: Description,
+  host: Element,
+  options: MountClientOptions = {},
+): RootHandle | null {
+  const component =
+    isDescription(node) && typeof node.type === "function" ? componentName(node.type) : "Anonymous";
+  const identity = { component, build: "client" };
+  // Untracked, so an effect that mounts a root does not follow the signals its setup reads.
+  return untracked(() => execute(node, host, { ...options, identity }, "mount", validateClient));
 }
 
 export interface BoundaryHost {
