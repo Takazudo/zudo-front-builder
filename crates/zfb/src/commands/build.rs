@@ -5295,6 +5295,7 @@ type IslandsPayload = (
     Option<String>,
 );
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_default_islands_payload(
     project_root: &Path,
@@ -5323,7 +5324,7 @@ pub(crate) fn prepare_default_islands_payload(
     )
 }
 
-/// [`prepare_default_islands_payload`], reusing the scan `islands_scan`
+/// Prepare the default islands payload, reusing the scan `islands_scan`
 /// holds for the same inputs (#5269).
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_default_islands_payload_with_scan(
