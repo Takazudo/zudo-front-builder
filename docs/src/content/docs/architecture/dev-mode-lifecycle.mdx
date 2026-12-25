@@ -1,135 +1,41 @@
 ---
 title: Dev mode lifecycle
-description: How the watcher refreshes the renderer and how the browser receives dev updates.
+description: What happens when you save a file while zfb dev runs, and what the browser sees.
 sidebar_position: 28
 category: Concepts
 ---
 
-The watcher coalesces editor events into a tick. The dev pipeline selects affected pages, refreshes the renderer when necessary, updates CSS and islands as needed, and broadcasts the outcome.
+## You save a file. Then what?
 
-## You save a `.tsx` file. Then what?
+`zfb dev` watches the project's source folders (`pages/`, `content/`, `components/`, `layouts/`, `styles/`, `data/`, `src/` and the like), the config file, collection folders and `extraWatchPaths`. A burst of editor writes counts as one change. zfb then works out which pages the change affects, rebuilds what they need, and tells the open browser tabs.
 
-zfb watches source roots such as `pages/`, `content/`, `components/`, `layouts/`, `styles/`, `data/`, and `src/`, plus the config, collection roots and `extraWatchPaths`. The watcher debounces native notifications over a 50 ms quiet window.
+- **A Markdown or MDX body edit** updates the content without rebuilding the server bundle, when nothing else changed. The edited entry's own pages render again at once.
+- **A page, component or frontmatter edit, or a new or deleted file,** rebuilds the server bundle first. While it builds, requests keep getting the previous version of the site; the new version takes over when it is ready. If the build fails, the previous version keeps serving and the next successful save recovers.
+- **Other affected pages** are marked stale and render on their next request.
+- **Files in `public/`** are read on each request; editing them does not reload the page.
+- **The config file:** only `wind` applies live. For any other field, such as `base`, `collections` or `plugins`, dev prints a warning naming it; restart `zfb dev` to apply it.
 
-Files under `public/` are read on request and do not trigger live reload. Imported package stylesheets are watched through the CSS import graph. If you replace an asset referenced by a package stylesheet's `url()`, restart dev or touch the watched stylesheet to recompile the companion asset. See [Static assets](../build-with-zfb/styles-assets/static-assets.mdx).
+Set `ZFB_DEV_TIMING=1` to print a timing line for each step, including whether a content edit took the fast path. The lazy-rendering switches and other variables are listed under [`zfb dev`](../api/cli.mdx#zfb-dev-environment-variables).
 
-Editing `zfb.config.ts` (or `zfb.config.json`) while dev runs applies only the CSS engine setting, `wind`, live. Every other field, such as `base`, `site`, `collections`, `plugins` or `trailingSlash`, keeps the value it had when dev started. When a config edit changes one of those fields, dev prints one warning naming them; restart `zfb dev` to apply the change.
+## What the browser receives
 
-An eligible static content body edit updates the content generation without rebuilding the SSR bundle. Other edits can refresh the renderer and route tables before affected pages render or become stale. [Incremental rebuild](./incremental-rebuild.mdx) describes the admission rules and invalidation.
-
-<Note title="Lazy dev rendering and boot defaults">
-
-By default a tick eagerly renders the edited content entry's own routes and
-marks other affected routes stale. Once the renderer is published, a stale
-route's first GET/HEAD renders through the live V8 host before returning fresh
-bytes. Startup has a separate boot-lazy decision; it is **cold-lazy by default**,
-so not every route has HTML on disk when the listener starts.
-
-These switches are resolved once at boot:
-
-- `ZFB_LAZY_DEV_RENDER=1|true` forces lazy rendering, `0|false` forces eager.
-  A recognized value takes priority over `ZFB_DEV_EAGER`.
-- Otherwise `ZFB_DEV_EAGER=1|true` disables lazy rendering; otherwise lazy is on.
-  Disabling lazy rendering also forces boot-lazy **Off**.
-- With lazy rendering on, unset `ZFB_DEV_BOOT_LAZY` or `cold` selects **Cold**,
-  which does not require a built `dist/` seed. `1|true` selects **Auto**, which
-  skips eager boot rendering only with a servable seed. `0|false` and
-  unrecognized values select **Off** (eager boot).
-- `ZFB_DEV_DEFER_BUNDLE` defaults on; only explicit `0|false` disables deferral.
-  Deferral requires active boot-lazy and, for Auto only, a servable seed.
-  Disabling deferral builds the renderer before bind but does not by itself
-  disable boot-lazy page rendering.
-
-Values are trimmed and recognized words are case-insensitive. Restart the dev
-server after changing them. See [Boot is bind-first](#boot-is-bind-first) for
-what a request can see before publication.
-
-</Note>
-
-## The three reload event types
-
-| Event | Trigger | Browser behavior |
+| Event | Trigger | Browser behaviour |
 | --- | --- | --- |
-| `Page` | Prerendered pages written, marked stale or pruned, changed client scripts, SSR publication during boot or recovery, or previously rendered dynamic injected routes marked stale | Full reload |
-| `Css` | CSS output changed | Swap the stylesheet with a cache-busting query string |
-| `Islands` | The islands bundle changed | Import the new bundle and rehydrate the page's islands |
+| `Page` | Pages written, marked stale or removed, or a client script changed | Full reload |
+| `Css` | CSS output changed | Swap the stylesheet without a reload |
+| `Islands` | The islands bundle changed | Load the new bundle and hydrate the page's islands again |
 
-Browser tabs listen on `/__zfb/reload/ws`. Tooling can use SSE at `/__zfb/reload`. The server emits one `Page` event even when multiple causes apply. All subscribed tabs reload on that event. Install `window.__zfbIslandsReload(component, swapUrl)` to control the island swap. The default reload hydrates the page's islands, and the dev pipeline currently reports an empty component name.
+Tabs listen on `/__zfb/reload/ws`; tooling can use SSE at `/__zfb/reload`. A request-time route (`prerender = false`) updates on the next request; refresh the tab yourself when nothing else triggers a reload.
 
-An ordinary successful edit to an SSR-only route updates later requests. Refresh the open tab manually when no other event calls for a reload. The `ssr_routes_published` signal covers successful deferred boot, recovery from failed cold bootstrap, and publication of a new generation after a rejected refresh. Those paths allow waiting tabs to recover even when the project has no prerendered pages.
+In dev, the islands bundle keeps the same URL (`/assets/islands.js`) on every rebuild so it can be swapped in place. Production builds use content-hashed names.
 
-## Why filenames stay stable in dev
+## Startup
 
-Production builds use content-hashed asset URLs (`/assets/islands-abc12345.js`) so
-that deployed CDN responses can be cached indefinitely and a new deploy's changed
-assets get fresh URLs. The hash is determined by file content; it changes every time
-the bundle changes.
+With the defaults, `zfb dev` starts listening before it has built anything, and renders each page the first time it is requested. A page requested before the first build finishes may come from the last `zfb build` in `dist/`; such a page shows a notice that it is from a previous build, and the response carries `X-Zfb-Dev-Document-Source: dist-seed`. With `--scratch-dir`, `dist/` is not used.
 
-Dev mode deliberately skips the content hash. The output lands at
-`.zfb-build/dev-assets/assets/islands.js`, served at `/assets/islands.js` — the same
-URL every tick. This is the URL-contract
-guarantee that makes WebSocket-driven hot-swap work: when the browser receives an
-`Islands` event, it knows the new bundle is always reachable at the same base URL.
-Changing the URL on every rebuild would force a full page reload because the browser
-would have no cached reference to swap from.
-
-Content hashing is the production pipeline's responsibility. In dev the stable name
-is correct by design, not an oversight.
-
-Lazy island chunks are the exception to that stable entry name: the bundler gives
-`islands-chunk-<hash>.js` files content-hashed names. Within one dev process, after
-lazy-render obligations have resolved, the server keeps the companion files from the
-two previous islands generations on disk. This lets a document that was already open
-before a rebuild perform its deferred `import()` without receiving a 404. Older
-generations are pruned, and `/__zfb/ready` still makes no promise that a deferred chunk
-needed later by an open document is available.
-
-## What this means in practice
-
-A CSS-only change can swap styles without reloading the page. Editing an island's client code can swap its bundle without changing the page HTML. A stale prerendered page triggers a full reload so the new request can render it.
-
-## Boot is bind-first
-
-Everything above describes the steady-state edit loop. With the default
-cold-lazy mode and bundle deferral, `zfb dev` binds the TCP listener before
-building/publishing the renderer. Manifest-digest work, graph loading and watcher
-setup then run in the background. Eager or non-deferred configurations can do
-renderer work before bind, so bind-first does not mean all project work is
-always postponed.
-
-With the global `--verbose` flag, `dev startup:` logs between the listening and
-ready messages name the work in progress and show elapsed time since the dev
-command started. A long stage reports `dev startup: still …` periodically even
-without the flag, including when the server is already handling requests.
-Ctrl+C ends startup reporting as graceful shutdown begins.
-
-A bound/listening socket is **not full readiness**. `/__zfb/ready` reports
-framework-owned asset publication readiness; it does not certify that every page
-has been prerendered or that every later lazy import is available. With boot-lazy,
-pages can remain stale until requested after publication.
-
-Before publication, an ordinary session can fall back to existing `dist/` files,
-which may reflect an older build. Cold does not require or certify such a seed.
-With `--scratch-dir` / `ZFB_SCRATCH_DIR`, session scratch mode does not serve or
-probe the project's `dist/` seed. Without a matching fallback, requests during
-the deferred window can receive the controlled dev 404 with livereload, then
-recover after publication. Once a live renderer and stale route are available,
-the request-time render hook blocks for fresh output.
-
-Dev HTML served from the last-resort `dist/` document lookup carries
-`X-Zfb-Dev-Document-Source: dist-seed` on GET and HEAD. GET also shows a
-notice that the page is from a previous build. The server selects this
-lookup only after the page cache, live dev output and live `public/` miss.
-The notice describes the source even after readiness. It disappears when
-the route serves current output. The source header is reserved for the
-framework. The original files in `dist/` stay intact.
-
-A large `public/` tree is neither copied during dev boot nor watched. Renderer,
-CSS and islands work still depends on the project; binding first does not make
-that work free.
+`/__zfb/ready` reports that zfb's own assets are published. It does not promise that every page has been rendered. Add the global `--verbose` flag to see each startup step.
 
 ## Related
 
-- [Build pipeline](./build-pipeline.mdx)
-- [Incremental rebuild](./incremental-rebuild.mdx)
 - [Islands](../build-with-zfb/components-interactivity/islands.mdx)
+- [CLI reference: `zfb dev`](../api/cli.mdx#zfb-dev)

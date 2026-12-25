@@ -332,6 +332,22 @@ island の worker は `/assets/worker-*.js`、クライアントスクリプト�
 
 **対処:** ファイルを `src/` などのフォルダへ移してそこから import するか、tsconfig の `paths` の別名を使います（`"paths": { "~/*": ["./*"] }` にして `import { siteName } from "~/site-data"`）。
 
+## リンクしたパッケージの中にある workspace のパッケージを配置できない
+
+**症状:** ビルドが失敗し、エラーに 2 つのパッケージの名前が出ます。workspace か `link:` の依存と、それを中に含む、すでにリンクされた依存です。
+
+**原因:** zfb はバンドルの前に、サイトとリンクしたパッケージを一時的な木へコピーします。リンクしたパッケージの中にある、別のリンクしたパッケージは、その木に置けません。
+
+**修正:** 入れ子のパッケージをサイトの直接の依存にするか、そのパッケージで `link-workspace-packages: deep` を止めます。
+
+## workspace の別のパッケージへの tsconfig の `extends` が見つからない
+
+**症状:** `extends` が、別の workspace パッケージの中の `node_modules` への相対パスのとき、tsconfig のパスの別名が使われないか、`extends` するファイルをビルドが解決できません。
+
+**原因:** workspace の別のパッケージの、巻き上げられていない `node_modules` へのパス形式の `extends` には対応していません。
+
+**修正:** そのパッケージの中の設定では、パッケージ名で `extends` します。そのパッケージの外の設定では、依存を workspace の直下へ巻き上げ、パッケージ名を使います。
+
 ## 描画が "ran out of JavaScript memory" で止まる
 
 **症状:** `zfb build` が `rendering /page (route ...): ran out of JavaScript memory (heap limit N MB) and was stopped` で失敗し、その後に描画するページは `not rendered: the JavaScript host stopped after ... ran out of memory` で失敗します。

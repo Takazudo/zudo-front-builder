@@ -153,11 +153,11 @@ for (const width of [1440, 390]) {
         await expanded(fundamentals, "false");
         await expanded(buildRuntime, "true");
         // Filtering finds articles in a collapsed group; Restore keeps the filter text.
-        await filter.fill(ja ? "なぜ Rust" : "Why Rust");
-        await expect(treeOf(side).locator(linkTo("architecture/why-rust", ja))).toHaveCount(1);
+        await filter.fill(ja ? "zfb を選ぶ" : "Choosing zfb");
+        await expect(treeOf(side).locator(linkTo("architecture/choosing-zfb", ja))).toHaveCount(1);
         await focusOf(side, fundamentals.slug, ja).click();
         await side.locator("[data-sidebar-restore]").click();
-        await expect(filter).toHaveValue(ja ? "なぜ Rust" : "Why Rust");
+        await expect(filter).toHaveValue(ja ? "zfb を選ぶ" : "Choosing zfb");
         await filter.fill("");
         await expanded(fundamentals, "true");
 
@@ -480,7 +480,7 @@ test("section trees stay correct across Architecture, Build, Wind, Deploy and ba
   const side = page.locator("#desktop-sidebar");
   const views = {
     architecture: async () => {
-      await page.goto(route("architecture/why-rust"));
+      await page.goto(route("architecture/choosing-zfb"));
       await expect(rowOf(side, "architecture/fundamentals")).toHaveCount(1);
       await expect(treeOf(side).locator(linkTo("build-with-zfb"))).toHaveCount(0);
     },
@@ -559,7 +559,7 @@ test("breadcrumbs, pagers and links stay valid on Architecture, Build and Deploy
     for (const slug of [
       "architecture",
       "architecture/fundamentals",
-      "architecture/build-pipeline",
+      "architecture/dev-mode-lifecycle",
       "build-with-zfb/pages-routes",
       "build-with-zfb/pages-routes/routing",
       "build-with-zfb/extensions-troubleshooting/troubleshooting",
@@ -589,7 +589,7 @@ for (const width of [1440, 390])
       }) => {
         await page.emulateMedia({ colorScheme: scheme });
         await page.setViewportSize({ width, height: 950 });
-        await page.goto(route("architecture/extending-the-markdown-pipeline", ja));
+        await page.goto(route("architecture/ssr-on-a-worker", ja));
         const side = await sidebarOf(page, width);
         const runtimeToggle = toggleOf(side, "architecture/build-runtime", ja);
         if ((await runtimeToggle.getAttribute("aria-expanded")) !== "true") {
@@ -609,9 +609,7 @@ for (const width of [1440, 390])
             expect(link.x + link.width, group.slug).toBeLessThanOrEqual(box.x + 0.5);
           }
         }
-        const current = treeOf(side).locator(
-          linkTo("architecture/extending-the-markdown-pipeline", ja),
-        );
+        const current = treeOf(side).locator(linkTo("architecture/ssr-on-a-worker", ja));
         await expect(current).toHaveAttribute("aria-current", "page");
         const box = await current.boundingBox();
         const sideBox = await side.boundingBox();
@@ -694,7 +692,7 @@ test("built pages carry one sidebar context per editorial forest", async ({ requ
       architecture: [
         "architecture",
         "architecture/fundamentals",
-        "architecture/build-pipeline",
+        "architecture/dev-mode-lifecycle",
         "architecture/three-ways-to-run-zfb",
       ],
       build: [

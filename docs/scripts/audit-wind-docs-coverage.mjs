@@ -27,8 +27,8 @@ import {
 } from "../src/config/navigation-groups.mjs";
 
 const EXPECTED = Object.freeze({
-  adjacentRoutes: 42,
-  adjacentSources: 43,
+  adjacentRoutes: 40,
+  adjacentSources: 41,
   catalogEntries: 470,
   diagnosticExamples: 5,
   editorialFamilies: 60,

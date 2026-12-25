@@ -170,7 +170,7 @@ zfb は islands バンドルのサイズに上限を設けていません。Isla
 
 すべての Island は `@takazudo/zfb` に同梱される zudo-react を使います。コンポーネントはセットアップ中に signal を作り、クライアントはラッパーの識別子と厳格な JSON props を検証してから、既存の子 DOM を引き受けます。プロジェクトごとのフレームワーク設定や互換エイリアスはありません。JSX 方言とコンポーネントモデルは [zudo-react の概要](../../zudo-react/overview.mdx)を参照してください。
 
-サーバーとクライアントの境界については [zudo-react ランタイム](../../architecture/framework-adapters.mdx)を参照してください。
+サーバーとクライアントの境界については [zudo-react のハイドレーション](../../zudo-react/hydration.mdx)を参照してください。
 
 ## 境界ターゲットの検出と移行
 
@@ -671,4 +671,4 @@ CSS のみのアプローチ（`:target`・`:checked` + `<label>`・`@starting-s
 
 正直な答えが「クリックでクラスを 1 つ切り替えたいだけ」なら、まず CSS か小さなインラインスクリプトに手を伸ばしてください。「2 回書くことになるステートフルな UI」に Island を、というのが正しい判断基準です。
 
-JSX ラッパーとハイドレーションオプションについてさらに詳しくは [`<Island>`](../../api/island.mdx) を参照してください。パイプラインの形についてさらに詳しくは [Build pipeline](../../architecture/build-pipeline.mdx) と [Build engine](../../architecture/build-engine.mdx) を参照してください。
+JSX ラッパーとハイドレーションオプションについてさらに詳しくは [`<Island>`](../../api/island.mdx) を参照してください。

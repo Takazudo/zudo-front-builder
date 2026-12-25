@@ -4,8 +4,8 @@ import { auditWindDocsCoverage } from "../audit-wind-docs-coverage.mjs";
 
 test("settled bilingual wind docs coverage, source syntax, and asset inventories are complete", async () => {
   assert.deepEqual(await auditWindDocsCoverage(), {
-    adjacentRoutes: 42,
-    adjacentSources: 43,
+    adjacentRoutes: 40,
+    adjacentSources: 41,
     catalogEntries: 470,
     editorialFamilies: 60,
     examples: 224,
@@ -13,7 +13,7 @@ test("settled bilingual wind docs coverage, source syntax, and asset inventories
     guideRecords: 9,
     historicalWindRoutes: 116,
     negativeExamples: 30,
-    parsedSources: 177,
+    parsedSources: 175,
     utilityGroups: 7,
     compatibilityPages: 2,
     positiveExamples: 194,

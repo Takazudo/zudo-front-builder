@@ -130,7 +130,7 @@ fn build_preserves_markdown_references_spacing_and_link_roots() {
 }
 
 /// zfb#5122: the three documented braced-attribute directive shapes
-/// (`docs/.../custom-directives.mdx`) build and render their attributes.
+/// (`docs/.../markdown-features/directives.mdx`) build and render their attributes.
 /// Before the fix the build failed with `ReferenceError: title is not
 /// defined`, because MDX parsed `{title="Custom"}` as an expression.
 #[test]

@@ -81,8 +81,7 @@ at config load time. An unknown key elsewhere at the top level or under
 | [Strip .md extension](./strip-md-ext.mdx) | Opt-in | `stripMdExt` | `boolean` | `false`; when `true`, strips `.md`/`.mdx` and appends `/`. |
 | [Math](./math.mdx) | Core | none | n/a | Always on; `$…$` and `$$` blocks become `language-math` code elements. |
 | [Hard breaks](./hard-breaks.mdx) | Opt-in | `markdown.hardBreaks` | `boolean` | `false`; when `true`, soft line breaks become `<br>`. |
-| [Syntax highlighting](./syntax-highlighting.mdx) | Core | `codeHighlight` | `{ theme?: string; themesDir?: string; themeLight?: string; themeDark?: string; mode?: "inline" \| "class"; classPrefix?: string; roleClasses?: Partial<Record<CodeHighlightRole, string>>; defaultStylesheet?: boolean }` | On with the default syntect theme (`mode: "inline"`); `mode: "class"` emits semantic role classes instead — see the linked page for the full shape. |
-| [Directives registry](./directives-registry.mdx) | Core primitive | `markdown.features.directives` or Rust API | `Record<string, DirectiveSpec>` | Registry visitor runs only when supplied; zero default names. |
+| [Syntax highlighting](../build-with-zfb/content-data/syntax-highlighting.mdx) | Core | `codeHighlight` | `{ theme?: string; themesDir?: string; themeLight?: string; themeDark?: string; mode?: "inline" \| "class"; classPrefix?: string; roleClasses?: Partial<Record<CodeHighlightRole, string>>; defaultStylesheet?: boolean }` | On with the default syntect theme (`mode: "inline"`); `mode: "class"` emits semantic role classes instead — see the linked page for the full shape. |
 | [Directives](./directives.mdx) | Opt-in | `markdown.features.directives` | `Record<string, string \| { component: string; kind?: "container" \| "leaf" \| "text"; titleFromLabel?: boolean }>` | Off when absent; `{}` wires an empty registry. |
 | [Mermaid diagrams](./mermaid.mdx) | Opt-in | `markdown.features.mermaid` | `boolean \| {}` | Off when absent or `false`; marks blocks as `<div class="mermaid">`. |
 | [Heading-marker TOC](./heading-marker-toc.mdx) | Opt-in | `markdown.features.headingMarkerToc` | `boolean \| { heading?: string; maxDepth?: number }` | Off when absent or `false`. |
@@ -100,10 +99,8 @@ at config load time. An unknown key elsewhere at the top level or under
 
 - [Design Philosophy](../architecture/design-philosophy.mdx) — the three-consumer
   threshold for promoting a recipe to an Opt-in feature.
-- [Extending the Markdown Pipeline](../architecture/extending-the-markdown-pipeline.mdx)
-  — write a Rust visitor and wire it into the engine.
-- [Custom Directives](../build-with-zfb/extensions-troubleshooting/custom-directives.mdx) — register new directive
-  names without writing Rust.
+- [Plugins: closed surface](../build-with-zfb/extensions-troubleshooting/plugins.mdx#setup-—-register-virtual-modules-aliases-injected-routes-and-client-entries-closed-surface-—-no-markdown-extension-hooks)
+  — why there is no userland Markdown visitor.
 - [Recipe: Enlargeable Images](../recipes/enlargeable-images.mdx) — userland
   replacement for the removed `imageEnlarge` built-in, using the `img`
   component override.

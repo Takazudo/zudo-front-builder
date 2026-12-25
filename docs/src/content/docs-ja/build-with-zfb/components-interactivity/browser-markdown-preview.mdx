@@ -476,8 +476,8 @@ const root = parsed.ast === null ? null : toMdastRoot(parsed.ast);
   可能性であり、ここでは実装されていません。
 - **設定は `zfb.config.ts` ではなく、解決済みの JSON です。** TypeScript の設定を評価する
   には JS エンジンが必要であり、それはビルド側にとどまります。まず設定を JSON へ解決し —
-  zfb がビルド時に `zfb.config.ts` から導出するのと同じ形、[Markdown のカスタマイズ](../content-data/customizing-markdown.mdx)
-  を参照 — それを `pipeline` オプションとして渡してください。
+  zfb がビルド時に `zfb.config.ts` から導出するのと同じ形、[Markdown 機能](../../markdown-features/index.mdx)
+  の一覧を参照 — それを `pipeline` オプションとして渡してください。
 - **クロスファイル機能はありません。** ルートテーブルのリンク解決とクロスファイルの
   アンカー解決には、プロジェクト全体のルートグラフが必要ですが、単一ドキュメントのブラウザ
   呼び出しはそれを決して持ちません。
@@ -550,8 +550,6 @@ gzip 後のバイトの約 54% に収まります。
 - [Playground](../../playground/render.mdx) — ブラウザで Rust パイプラインをインタラクティブに試せます。
 - [MDX Components](./mdx-components.mdx) — `compile()` の出力が従う `components`
   prop の規約。
-- [Markdown のカスタマイズ](../content-data/customizing-markdown.mdx) — `pipeline` オプションが反映する
-  パイプライン設定を zfb がどう解決するか。
 - [シンタックスハイライト](../content-data/syntax-highlighting.mdx) — wasm ビルドの `fancy-regex`
   バックエンドと比較するための、ネイティブ zfb の syntect のセットアップ。
 - [`@takazudo/zfb-md-wasm` API リファレンス](../../api/md-wasm.mdx) — `compile`、`renderHtml`、

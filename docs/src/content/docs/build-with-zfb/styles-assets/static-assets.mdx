@@ -171,7 +171,7 @@ If you change `public/logo.svg` while the dev server is running, the browser tab
 
 </Caution>
 
-**Boot does not scale with the size of `public/`.** `zfb dev` binds its listener before walking the project, and `public/` is excluded from the walked/watched tree. A large static-asset directory — thousands of images, or a big symlinked tree — no longer delays the moment the server starts accepting connections. This is independence from **static-asset / watched-tree size**, not from project size in general: the first render, CSS bundling, and the islands bundle still scale with how many pages, islands, and source files you have. For the full boot ordering see [Dev mode lifecycle — Boot is bind-first](../../architecture/dev-mode-lifecycle.mdx#boot-is-bind-first).
+**Boot does not scale with the size of `public/`.** `zfb dev` binds its listener before walking the project, and `public/` is excluded from the walked/watched tree. A large static-asset directory — thousands of images, or a big symlinked tree — no longer delays the moment the server starts accepting connections. This is independence from **static-asset / watched-tree size**, not from project size in general: the first render, CSS bundling, and the islands bundle still scale with how many pages, islands, and source files you have. For the boot order see [Dev mode lifecycle: Startup](../../architecture/dev-mode-lifecycle.mdx#startup).
 
 <Note title="Migration: no action required for most projects">
 

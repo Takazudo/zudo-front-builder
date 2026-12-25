@@ -70,8 +70,7 @@ Boolean shorthand は**普遍ではありません**。値の形に `boolean` �
 | [.md 拡張子の除去](./strip-md-ext.mdx) | Opt-in | `stripMdExt` | `boolean` | `false`; `true` のとき `.md` / `.mdx` を除去して `/` を付ける。 |
 | [数式](./math.mdx) | Core | なし | n/a | 常に有効。`$…$` と `$$` のブロックが `language-math` の code 要素になる。 |
 | [ハード改行](./hard-breaks.mdx) | Opt-in | `markdown.hardBreaks` | `boolean` | `false`; `true` のとき soft line break が `<br>` になる。 |
-| [シンタックスハイライト](./syntax-highlighting.mdx) | Core | `codeHighlight` | `{ theme?: string; themesDir?: string; themeLight?: string; themeDark?: string; mode?: "inline" \| "class"; classPrefix?: string; roleClasses?: Partial<Record<CodeHighlightRole, string>>; defaultStylesheet?: boolean }` | デフォルトの syntect テーマで有効（`mode: "inline"`）。`mode: "class"` はセマンティックな role class を出力する — 完全な形はリンク先ページを参照。 |
-| [ディレクティブレジストリ](./directives-registry.mdx) | Core primitive | `markdown.features.directives` or Rust API | `Record<string, DirectiveSpec>` | レジストリ visitor は指定されたときだけ実行。デフォルト名はゼロ。 |
+| [シンタックスハイライト](../build-with-zfb/content-data/syntax-highlighting.mdx) | Core | `codeHighlight` | `{ theme?: string; themesDir?: string; themeLight?: string; themeDark?: string; mode?: "inline" \| "class"; classPrefix?: string; roleClasses?: Partial<Record<CodeHighlightRole, string>>; defaultStylesheet?: boolean }` | デフォルトの syntect テーマで有効（`mode: "inline"`）。`mode: "class"` はセマンティックな role class を出力する — 完全な形はリンク先ページを参照。 |
 | [ディレクティブ](./directives.mdx) | Opt-in | `markdown.features.directives` | `Record<string, string \| { component: string; kind?: "container" \| "leaf" \| "text"; titleFromLabel?: boolean }>` | 省略時は off。`{}` は空のレジストリを配線する。 |
 | [Mermaid ダイアグラム](./mermaid.mdx) | Opt-in | `markdown.features.mermaid` | `boolean \| {}` | 省略または `false` で off。ブロックを `<div class="mermaid">` としてマークする。 |
 | [見出しマーカー TOC](./heading-marker-toc.mdx) | Opt-in | `markdown.features.headingMarkerToc` | `boolean \| { heading?: string; maxDepth?: number }` | 省略または `false` で off。 |
@@ -89,10 +88,8 @@ Boolean shorthand は**普遍ではありません**。値の形に `boolean` �
 
 - [設計思想](/ja/docs/architecture/design-philosophy/) — レシピをオプトイン機能へ
   昇格させるための「3 つの利用者」のしきい値。
-- [Markdown パイプラインを拡張する](/ja/docs/architecture/extending-the-markdown-pipeline/)
-  — Rust ビジターを書いてエンジンに組み込む。
-- [カスタムディレクティブ](/ja/docs/build-with-zfb/extensions-troubleshooting/custom-directives/) — Rust を書かずに
-  新しいディレクティブ名を登録する。
+- [プラグイン: 閉じた面](../build-with-zfb/extensions-troubleshooting/plugins.mdx#setup-—-仮想モジュール、エイリアス、注入ルート、client-entry-の登録-閉じた面-—-マークダウン拡張フックはなし)
+  — ユーザーランドの Markdown ビジターが無い理由。
 - [レシピ: 拡大可能な画像](/ja/docs/recipes/enlargeable-images/) — 削除された
   `imageEnlarge` 組み込み機能の代替を、`img` コンポーネントの上書きで
   ユーザーランドで実現する。

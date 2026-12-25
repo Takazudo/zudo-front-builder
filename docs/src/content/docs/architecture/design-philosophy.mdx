@@ -18,6 +18,10 @@ zfb's surface area is intentionally small. That choice has a cost, and it has
 benefits. This page makes both explicit, then explains why the LLM-in-loop
 shift makes the recipe path even more attractive than it was before.
 
+zfb is written in Rust so that routing, content, bundling and rendering ship as
+one binary: with a prebuilt binary, building static pages needs no Rust or Node
+installation.
+
 ## Narrow on purpose
 
 zfb is the SSG + SSR version of esbuild: a fast, focused engine that does
@@ -127,11 +131,9 @@ plurality of zfb sites actually uses — not a long tail of one-off conveniences
 that inflate the engine's apparent surface without earning their maintenance cost.
 
 If you have a Markdown feature that does not clear the bar, the recipe path
-is the right answer. Write the visitor in-tree for your project.
+is the right answer: a directive with your own component, or a post-build step.
 
-See [Markdown Features](../markdown-features/index.mdx) for the full opt-in catalog
-and [Extending the Markdown Pipeline](./extending-the-markdown-pipeline.mdx)
-for the in-tree visitor path.
+See [Markdown Features](../markdown-features/index.mdx) for the full opt-in catalog.
 
 ## Where to go next
 

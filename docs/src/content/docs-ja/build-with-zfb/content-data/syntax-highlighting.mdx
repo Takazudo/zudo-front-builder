@@ -6,7 +6,7 @@ sidebar_position: 5
 
 zfb は [syntect](https://github.com/trishume/syntect) による **サーバーサイドのシンタックスハイライト** を搭載しています。syntect は `crates/zfb-content` の内部でビルド時に動作する Rust ライブラリです。パイプラインがフェンス付きコードブロックに遭遇すると、`SyntectPlugin` が言語タグを調べ、設定されたテーマでソースをハイライトし、`<pre><code>` 要素を出力に焼き込まれた `<pre class="syntect-…"><code>…</code></pre>` の HTML 断片に置き換えます。ハイライトのために JavaScript がブラウザへ送られることはありません。
 
-設定キー、既定値、処理順の正本は [シンタックスハイライト](../../markdown-features/syntax-highlighting.mdx) です。このページは手順です。テーマを変える、`.tmTheme` を読み込む、クラスモードに切り替える、クライアント側の処理を足す、といった作業を書きます。
+ハイライトは常に有効です。出力モードは 3 つあります。単一テーマのインライン（既定、`theme` を 1 つ）、[デュアルテーマのインライン](#ライト-ダークのデュアルテーマ)（`themeLight` + `themeDark`）、[クラスモード](#クラスモード（推奨）)（`mode: "class"`）です。`mode` はどのテーマキーとも併用できません。
 
 ## 組み込みの挙動
 
@@ -441,8 +441,11 @@ Markdown/MDX エディタ、貼り付けてプレビューするボックス、�
 
 完全な API リファレンスについては [zfb-md-wasm](../../api/md-wasm.mdx) を参照してください。
 
+## 順序に関する注意
+
+`CodeTitlePlugin` や `MermaidPlugin` など、元の `<pre><code>` を読む必要があるビジターは `SyntectPlugin` より前に実行します。`codeEnrichment` が有効なら Syntect の後に実行し、行単位の構造に diff マーカー、行番号、ハイライトを加えます。Syntect が最後のビジターではありません。
+
 ## 関連項目
 
-- [Markdown パイプラインの拡張](../../architecture/extending-the-markdown-pipeline.mdx) — `SyntectPlugin` が hast フェーズのパイプラインにどう組み込まれるか、それをどう差し替え・拡張するか。
-- [カスタムディレクティブ](../extensions-troubleshooting/custom-directives.mdx) — `mermaid` ブロックは syntect ではなくこの経路を使います。
-- `crates/zfb-content/src/plugins/syntect_plugin.rs` — プラグインのソース。
+- [Mermaid](../../markdown-features/mermaid.mdx): `mermaid` ブロックは syntect を通りません。
+- `crates/zfb-content/src/plugins/syntect_plugin.rs`: プラグインのソース。

@@ -367,6 +367,22 @@ package-specific tooling. See
 
 **Fix:** move the file into a folder such as `src/` and import it from there, or import it through a tsconfig `paths` alias: `"paths": { "~/*": ["./*"] }` and `import { siteName } from "~/site-data"`.
 
+## A workspace package nested under a linked package fails to stage
+
+**Symptom:** the build fails and the error names two packages: a workspace or `link:` dependency, and the already-linked dependency it sits inside.
+
+**Cause:** zfb copies the site and its linked packages into a temporary tree before bundling. A linked package nested inside another linked package cannot be placed in that tree.
+
+**Fix:** make the nested package a direct dependency of the site, or turn off `link-workspace-packages: deep` for it.
+
+## A tsconfig `extends` into a workspace sibling is not found
+
+**Symptom:** path aliases from a tsconfig are missing, or the build cannot resolve the file a tsconfig `extends`, when `extends` is a relative path into another workspace package's own `node_modules`.
+
+**Cause:** a path-style `extends` into a workspace sibling's unhoisted `node_modules` is not supported.
+
+**Fix:** in a config inside the sibling, extend by bare package name. For a config outside the sibling, hoist the dependency to the workspace root and use the bare package name.
+
 ## A render "ran out of JavaScript memory"
 
 **Symptom:** `zfb build` fails with `rendering /page (route ...): ran out of JavaScript memory (heap limit N MB) and was stopped`, and pages rendered after it fail with `not rendered: the JavaScript host stopped after ... ran out of memory`.

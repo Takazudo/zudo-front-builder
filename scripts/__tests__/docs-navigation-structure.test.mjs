@@ -124,8 +124,8 @@ describe("documentation navigation contracts", () => {
   });
   it("assigns every Architecture article and utility family exactly once", () => {
     const architecture = ARCHITECTURE_GROUPS.flatMap((group) => group.members);
-    expect(architecture).toHaveLength(15);
-    expect(new Set(architecture).size).toBe(15);
+    expect(architecture).toHaveLength(9);
+    expect(new Set(architecture).size).toBe(9);
     const families = WIND_UTILITY_GROUPS.flatMap((group) =>
       group.members.map((slug) => slug.split("/").at(-1)),
     );
@@ -379,7 +379,7 @@ describe("documentation navigation contracts", () => {
       expect(root.children.map((group) => group.slug)).toEqual(
         ARCHITECTURE_GROUPS.map((group) => group.slug),
       );
-      expect(root.children.map((group) => group.children.length)).toEqual([6, 9]);
+      expect(root.children.map((group) => group.children.length)).toEqual([5, 4]);
       for (const [index, group] of ARCHITECTURE_GROUPS.entries()) {
         const row = root.children[index];
         expect(row.hasPage).toBe(true);
@@ -389,7 +389,7 @@ describe("documentation navigation contracts", () => {
         for (const child of row.children) expect(child.children).toEqual([]);
       }
       const slugs = walk([root]).map((current) => current.slug);
-      expect(slugs).toHaveLength(1 + 2 + 15);
+      expect(slugs).toHaveLength(1 + 2 + 9);
       expect(new Set(slugs).size).toBe(slugs.length);
       for (const current of walk([root])) expect(current.metadata.retained).toBe(true);
     }
@@ -587,7 +587,7 @@ describe("documentation navigation contracts", () => {
   it("gives every distinct editorial forest and baseline its own chrome cache key", () => {
     const cases = [
       ["architecture", "architecture"],
-      ["architecture/build-pipeline", "architecture"],
+      ["architecture/dev-mode-lifecycle", "architecture"],
       ["build-with-zfb", "build-with-zfb"],
       ["build-with-zfb/extensions-troubleshooting/troubleshooting", "build-with-zfb"],
       ["zudo-wind", "zudo-wind"],
@@ -637,7 +637,11 @@ describe("documentation navigation contracts", () => {
       for (const entry of readdirSync(dir, { withFileTypes: true })) {
         if (entry.isDirectory())
           slugs.push(...collect(`${dir}/${entry.name}`, `${prefix}/${entry.name}`));
-        else if (entry.name.endsWith(".mdx"))
+        // An `unlisted: true` page is a moved-page stub kept for old links; it has no menu.
+        else if (
+          entry.name.endsWith(".mdx") &&
+          !/^unlisted: true$/m.test(readFileSync(`${dir}/${entry.name}`, "utf8"))
+        )
           slugs.push(`${prefix}/${entry.name.replace(/\.mdx$/, "")}`.replace(/\/index$/, ""));
       }
       return slugs;
@@ -654,7 +658,7 @@ describe("documentation navigation contracts", () => {
     ].map((slug) => resolveNavigationScope(slug, "zudo-wind"));
     scopes.push(
       resolveNavigationScope("architecture", "architecture"),
-      resolveNavigationScope("architecture/build-pipeline", "architecture"),
+      resolveNavigationScope("architecture/dev-mode-lifecycle", "architecture"),
       resolveNavigationScope("build-with-zfb", "build-with-zfb"),
       resolveNavigationScope("build-with-zfb/pages-routes/routing", "build-with-zfb"),
       resolveNavigationScope("build-with-zfb/deployment/desktop-deployment", "build-with-zfb"),

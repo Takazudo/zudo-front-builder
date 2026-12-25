@@ -499,7 +499,7 @@ limitations for the browser build:
 - **Config is resolved JSON, not `zfb.config.ts`.** Evaluating a TypeScript
   config needs a JS engine, and that stays build-side. Resolve your config
   to JSON first — the same shape zfb derives from `zfb.config.ts` at build
-  time, see [Customizing Markdown](../content-data/customizing-markdown.mdx) — and pass it
+  time, as listed in [Markdown features](../../markdown-features/index.mdx) — and pass it
   as the `pipeline` option.
 - **No cross-file features.** Route-table link resolution and cross-file
   anchor resolution need the whole project's route graph, which a
@@ -579,8 +579,6 @@ input that triggered it.
 - [Playground](../../playground/render.mdx) — try the browser-based Rust pipeline interactively.
 - [MDX Components](./mdx-components.mdx) — the `components` prop
   convention `compile()`'s output follows.
-- [Customizing Markdown](../content-data/customizing-markdown.mdx) — how zfb resolves the
-  pipeline config that the `pipeline` option mirrors.
 - [Syntax Highlighting](../content-data/syntax-highlighting.mdx) — native zfb's syntect
   setup, for comparison with the wasm build's `fancy-regex` backend.
 - [`@takazudo/zfb-md-wasm` API reference](../../api/md-wasm.mdx) — the full
