@@ -14,6 +14,7 @@ ignore = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 unicode-id-start = "1.4.0"
+zfb-types = { path = "../zfb-types" }
 
 [dev-dependencies]
 tempfile = { workspace = true }
