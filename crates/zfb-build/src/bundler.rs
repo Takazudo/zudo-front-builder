@@ -7164,6 +7164,9 @@ pub fn bundle_with_session(
     // dropped at the end of this function's scope — inlined into the tail
     // expression it would outlive `mat_ctx` per this block's temporary-
     // lifetime rules.
+    if mat_ctx.isolate_page_errors {
+        refresh_live_module_stubs(&module_inputs);
+    }
     let content_bridge_fallback_pages = mat_ctx.content_bridge_fallbacks.borrow().clone();
     let content_executable_entries = content_imports
         .iter()
@@ -15844,6 +15847,38 @@ pub fn broken_page_error(page: &Path) -> Option<String> {
         .map(|(_, error)| error.clone())
 }
 
+/// `zfb dev` (#5350): the module stubs written this session, module →
+/// its error, and the errors of those the last dev bundle imports.
+static MODULE_STUBS: std::sync::Mutex<BTreeMap<PathBuf, String>> =
+    std::sync::Mutex::new(BTreeMap::new());
+static LIVE_MODULE_STUBS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// `zfb dev` (#5350): the errors of the module stubs the last dev bundle
+/// imports, in path order. Empty when every module it imports parses, so a
+/// broken file no page imports does not count.
+pub fn live_module_stub_errors() -> Vec<String> {
+    LIVE_MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+fn refresh_live_module_stubs(module_inputs: &BTreeSet<PathBuf>) {
+    let live = MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|(module, _)| {
+            module_inputs.contains(module.as_path())
+                || fs::canonicalize(module).is_ok_and(|real| module_inputs.contains(&real))
+        })
+        .map(|(_, error)| error.clone())
+        .collect();
+    *LIVE_MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = live;
+}
+
 /// `zfb dev` (#5315): what the terminal has shown for render failures of
 /// pages standing in for an error module: page → (failure line, digest of
 /// the page when shown).
@@ -15881,6 +15916,10 @@ pub fn page_failure_reported_above(text: &str, line: &str) -> Option<bool> {
 }
 
 fn clear_page_error(page: &Path) {
+    MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(page);
     REPORTED_PAGE_ERRORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -16026,6 +16065,16 @@ fn write_module_error_stub(
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> Result<()> {
     let mut stub = error_thrower(to, module, error, ctx, false)?;
+    if let Some(message) = REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(module)
+    {
+        MODULE_STUBS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(module.to_path_buf(), message.clone());
+    }
     stub.push_str(
         "const zfbStub = (target) => new Proxy(target, {\n  \
          apply: ZfbPageError,\n  construct: ZfbPageError,\n  get: ZfbPageError,\n  \
