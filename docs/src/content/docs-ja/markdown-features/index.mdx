@@ -16,21 +16,9 @@ Core パイプラインに実装されているものもあります。下の表
 このページは全体の地図です。各機能には、使用例・設定キー・順序に関する
 注意点をまとめた専用ページがあります。
 
-## 依存グラフ
-
-```
-zfb-content          — コア機能はここにある。常にコンパイルされる
-  └─ zfb-md-extras   — オプトイン機能。コンパイルはされるが実行時にゲートされる
-       └─ zfb-md-ast — 共有 AST 型（MdastNode、HastNode、ビジター）
-```
-
-`zfb-md-ast` クレートは `MdastVisitor` および `HastVisitor` トレイトと
-共有ノード型を定義します。コアとオプトインの両方の機能がこれらの
-トレイトを実装します。
-
 ## ティアの規約
 
-- **Core** — `zfb-content` またはトップレベルの Markdown config surface に実装されています。Core は常に「設定不可」を意味するわけではありません。設定キーとデフォルトは表で確認してください。
+- **Core** — 常に使えるか、トップレベルの Markdown config surface で設定します。Core は常に「設定不可」を意味するわけではありません。設定キーとデフォルトは表で確認してください。
 - **Opt-in** — config で有効化されない限り無効です。opt-in feature entry の多くは `markdown.features.*` 配下にありますが、`stripMdExt` と `markdown.hardBreaks` は opt-in のトップレベルオプションです。
 
 各機能ページでは、タイトル付近に `Core` または `Opt-in` のバッジが表示されます。

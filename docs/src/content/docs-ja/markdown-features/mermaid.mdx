@@ -42,7 +42,3 @@ graph TD;
 ```
 
 `data-mermaid` 属性と `mermaid` クラスは、クライアント側の Mermaid レンダラーに処理対象を伝えます。ソースは HAST のテキストノードとして保持され、HTML へのシリアライズ時に `&`、`<`、`>` を `&amp;`、`&lt;`、`&gt;` にエスケープします。ブラウザーが HTML を解析すると元の DOM テキストに戻るため、Mermaid レンダラーは変更されていない DSL を受け取ります。生の未エスケープ HTML を挿入する仕組みではありません。
-
-## ビジターの順序
-
-`MermaidPlugin` は hast フェーズで `SyntectPlugin` の**前に**実行されます。これにより、syntect が mermaid ブロックをシンタックスハイライトしようとしないことが保証されます。`<pre>` が `<div class="mermaid">` に置き換えられると、syntect の `<pre><code>` セレクターはもう一致しなくなるためです。

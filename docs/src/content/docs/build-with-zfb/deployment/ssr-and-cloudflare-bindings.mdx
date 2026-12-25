@@ -419,12 +419,8 @@ before sending HTML, so it is not a byte-for-byte or streaming passthrough.
 ## dev-prod parity for `prerender = false`
 
 `zfb dev` runs `prerender = false` routes through the **same render
-code** Cloudflare runs in production — your page modules and the code
-they import — although in zfb's embedded V8 host rather than workerd.
-The dev server hosts an embedded V8 isolate (the same one that drives
-build-time SSG), and the dev router dispatches a `prerender = false`
-URL into that isolate at request time — not at build time, not from a
-static snapshot.
+code** Cloudflare runs in production (your page modules and the code
+they import) at request time, in zfb's embedded V8 host rather than workerd.
 
 The parity guarantee is **semantic, not byte-for-byte**: status code,
 response body, and `Content-Type` match between dev and the deployed

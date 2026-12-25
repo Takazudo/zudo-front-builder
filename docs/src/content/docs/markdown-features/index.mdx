@@ -17,21 +17,9 @@ config type it mirrors for the current behavior.
 This page is the map. Each feature has its own page with a usage example,
 config key, and ordering notes.
 
-## Dependency graph
-
-```
-zfb-content          — Core features live here; always compiled in
-  └─ zfb-md-extras   — Opt-in features; compiled in but gated at runtime
-       └─ zfb-md-ast — Shared AST types (MdastNode, HastNode, visitors)
-```
-
-The `zfb-md-ast` crate defines the `MdastVisitor` and `HastVisitor` traits
-and the shared node types. Both Core and Opt-in features implement these
-traits.
-
 ## Tier convention
 
-- **Core** — implemented in `zfb-content` or the top-level markdown config
+- **Core** — always available, or set through the top-level markdown config
   surface. Core does not always mean "unconfigurable"; check the config key
   and default in the table.
 - **Opt-in** — inactive unless enabled in config. Most opt-in feature entries

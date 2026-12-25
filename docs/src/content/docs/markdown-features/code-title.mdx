@@ -36,15 +36,6 @@ Rendered output:
 
 Always on, no config key.
 
-## Ordering note
-
-`CodeTitlePlugin` runs **before** `SyntectPlugin` in the hast phase.
-`SyntectPlugin` replaces the entire `<pre>` element with a raw HTML fragment;
-once that happens, the `data-meta` attribute carrying `title="…"` is no
-longer reachable as structured AST. Running `CodeTitlePlugin` first ensures
-it reads the meta, creates the container, and leaves the inner `<pre>` for
-syntect to highlight afterward.
-
 ## See also
 
 - [Syntax highlighting](../build-with-zfb/content-data/syntax-highlighting.mdx) — the syntect

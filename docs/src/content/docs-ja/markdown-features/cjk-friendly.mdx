@@ -64,32 +64,6 @@ CJK の境界においても打ち消し線は正しく機能します。
 
 ## HTML レンダリングパスにおけるディレクティブ本体の強調
 
-`cjkFriendly` はマーカーを正しく再トークン化し、
-[`@takazudo/zfb-md-wasm`](../api/md-wasm.mdx) の `renderHtml` はコンテナ
-ディレクティブの子要素を通常の HTML パスで描画します。そのため、未解決の
-カスタムコンポーネントタグ内でもインライン書式とブロック境界が保持されます。
-次のソースは:
-
-```md
-:::note
-これは**重要。**テスト
-:::
-```
-
-このように描画されます:
-
-```html
-<Note><p>これは<strong>重要。</strong>テスト</p></Note>
-```
-
-これは `cjkFriendly` に固有の挙動ではなく、collapsed（空行なし）のディレクティブ
-本体に固有の挙動でもありません。`cjkFriendly` が off の ASCII でも、
-`plain **bold** text` を `:::note` で囲むとネストした `<strong>` が保持されます。
-本体の前後に空行を入れた場合も、対応する `<p>` 境界が保持されます。
-`cjkFriendly` が決めるのは、CJK に隣接する `**` が強調としてトークン化されるか
-どうかだけです。`cjkFriendly: false` では、そのマーカーはリテラルの `**` のまま
-残ります。
-
-`zfb build` は別の MDX/JSX エミッターを使い、コンポーネント JSX として同じ書式を
-保持します。[`hardBreaks`](./hard-breaks.mdx) が有効な場合、ディレクティブ本体内の
-ハードブレークは通常の HTML シリアライザー形式である `<br/>` として描画されます。
+コンテナディレクティブの中でも、強調と段落は普通に描画されます。[`@takazudo/zfb-md-wasm`](../api/md-wasm.mdx) の `renderHtml` でも `zfb build` でも同じです。
+`:::note` で `これは**重要。**テスト` を囲むと `<Note><p>これは<strong>重要。</strong>テスト</p></Note>` になります。
+`cjkFriendly: false` では、CJK に挟まれた `**` は文字のまま残ります。

@@ -129,9 +129,9 @@ TypeScript プラグインのバンドル出力は `node22` をターゲット�
 
 ### ステージされたバンドルの置き場所
 
-`.ts`/`.tsx`/`.mts`/`.cts` プラグイン entry は、`.zfb-plugin-bundle-<random>.mjs` という名前の一時ファイルにバンドルされ、**entry 自身のディレクトリ**にステージされます — 共有のシステム一時ディレクトリではありません。この配置は付随的なものではなく、正しく動作するための前提条件です。パッケージは external のまま残されるため、あらゆる bare import（`from "some-npm-package"`）はバンドル時には未解決のまま残され、代わりにロード時に Node 自身の `import()` によって、**ステージされたファイル自身の位置**（`import.meta.url`）から祖先の `node_modules` ディレクトリを辿って解決されます — これは元の、バンドルされていない entry が行っていたのとまったく同じ walk です。エイリアス、tsconfig の `paths`/`baseUrl` のマッピング、`package.json` の `#` imports は先に解決されるため、ローカルファイルを指すマッピングは引き続きバンドルされます。entry の隣にステージすることで、プロジェクトローカルのプラグイン（依存関係がプロジェクトの `node_modules` に hoist されている場合）とパッケージプラグイン（自身のネストした `node_modules` を持つ場合）のどちらでも、この解決が entry 本来のものと同一に保たれます。
+`.ts`/`.tsx`/`.mts`/`.cts` のプラグインの entry は、entry の隣の `.zfb-plugin-bundle-<random>.mjs` にバンドルされます。そのため bare import は元のファイルと同じ `node_modules` から解決されます。
 
-ステージされたファイルは、それを作ったプラグインホストがシャットダウンすると自動的に削除されます。その機会を得る前に `zfb` プロセスが kill された場合（`SIGKILL`、デバッガセッションの中断など）、`.zfb-plugin-bundle-*.mjs` の迷子ファイルが残ることがあります。同じディレクトリに次に `.ts`/`.tsx`/`.mts`/`.cts` プラグインバンドルがステージされる際、zfb は以前の実行が残した迷子ファイルを自動的に掃除します。掃除対象となるのは、10 分より古く、**かつ**存命のプロセスによるアドバイザリロックを保持していないファイルだけです — たとえ 10 分より古くても、ホストが一時停止しているだけで実際にバンドル中のファイルは決して触れられません。
+zfb は終了時にステージしたファイルを消します。強制終了した `zfb` が残すことがあり、次にそのフォルダで実行したときに、10 分より古く、動いているプロセスが持っていないものを消します。
 
 <Note title="既存プロジェクトでは gitignore に追記する">
 
@@ -441,7 +441,7 @@ export default defineConfig({
 
 ## `devMiddleware(ctx)`
 
-v1 から変更ありません。`ctx.register(path, handler)` で 1 つ以上の HTTP ハンドラを登録します。ハンドラは `{ status, headers, body }` を返します（または `undefined` を返すと zfb 組み込みの dev ルートにフォールスルーします）。
+`ctx.register(path, handler)` で 1 つ以上の HTTP ハンドラを登録します。ハンドラは `{ status, headers, body }` を返します（または `undefined` を返すと zfb 組み込みの dev ルートにフォールスルーします）。
 
 形については [`ZfbDevMiddlewareContext`](https://github.com/Takazudo/zudo-front-builder/blob/main/packages/zfb/src/plugins.ts) を参照してください。
 
