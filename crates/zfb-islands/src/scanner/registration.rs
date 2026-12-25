@@ -794,6 +794,10 @@ struct Discovery<'a, R: Resolver> {
     /// already resolved through `file_identity` -> their `modules` key, so a
     /// repeat lookup skips the realpath (#4503).
     module_aliases: HashMap<PathBuf, PathBuf>,
+    /// Real path of each spelling seen in this scan. Most lookups miss the
+    /// filesystem (`readlink` fails), so caching them saves most syscalls;
+    /// nothing is kept between scans.
+    canonical_paths: std::cell::RefCell<HashMap<PathBuf, PathBuf>>,
     resolving: HashSet<(PathBuf, String)>,
     summarizing: HashSet<Definition>,
     summary_cache: BTreeMap<Definition, WrapperSummary>,
@@ -826,6 +830,17 @@ struct Discovery<'a, R: Resolver> {
 }
 
 impl<'a, R: Resolver> Discovery<'a, R> {
+    fn canonical(&self, path: &Path) -> PathBuf {
+        if let Some(real) = self.canonical_paths.borrow().get(path) {
+            return real.clone();
+        }
+        let real = canonicalize_or_self(path);
+        self.canonical_paths
+            .borrow_mut()
+            .insert(path.to_path_buf(), real.clone());
+        real
+    }
+
     fn new(resolver: &'a R, modules: BTreeMap<PathBuf, SourceModule>) -> Self {
         let mut module_keys = HashMap::new();
         for path in modules.keys() {
@@ -837,6 +852,7 @@ impl<'a, R: Resolver> Discovery<'a, R> {
             resolver,
             module_keys,
             module_aliases: HashMap::new(),
+            canonical_paths: std::cell::RefCell::new(HashMap::new()),
             modules: modules
                 .into_iter()
                 .map(|(path, module)| (path, Rc::new(module)))
@@ -1015,7 +1031,7 @@ impl<'a, R: Resolver> Discovery<'a, R> {
     fn definition(&self, path: &Path, binding: &str, marker: String, span: Span) -> Value {
         Value::Function(FunctionValue {
             definition: Definition {
-                module: canonicalize_or_self(path),
+                module: self.canonical(path),
                 binding: binding.to_string(),
                 position: span.lo.0,
             },
@@ -1379,7 +1395,7 @@ impl<'a, R: Resolver> Discovery<'a, R> {
                 });
         }
         Ok(Definition {
-            module: canonicalize_or_self(path),
+            module: self.canonical(path),
             binding: ident.sym.to_string(),
             position: span.unwrap_or(ident.span).lo.0,
         })
@@ -2312,7 +2328,7 @@ impl<'a, R: Resolver> Discovery<'a, R> {
     fn resolve_form(&mut self, path: &Path, form: &Form) -> ScanResult<Option<FunctionValue>> {
         if self
             .deferred_forward_sites
-            .contains(&(canonicalize_or_self(path), form.span().lo.0))
+            .contains(&(self.canonical(path), form.span().lo.0))
         {
             return Ok(None);
         }

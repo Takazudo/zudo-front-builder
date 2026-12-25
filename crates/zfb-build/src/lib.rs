@@ -62,6 +62,7 @@ pub mod link_base_rewrite;
 pub mod metafile_deps;
 pub mod module_worker;
 pub mod orchestrator;
+pub mod page_pass;
 pub mod pipeline;
 pub mod plan;
 pub mod plugin_bundler;
@@ -81,7 +82,9 @@ pub use adapter::{
     resolve_package_bin, run_adapter_bundle, run_adapter_bundle_with, AdapterBundleInput,
     AdapterBundleOutput, AdapterChoice, AdapterRunner, DefaultAdapterRunner, SsrRouteRef,
 };
-pub use atomic::{atomic_write, atomic_write_string, validate_output_path};
+pub use atomic::{
+    atomic_write, atomic_write_rebuildable, atomic_write_string, validate_output_path,
+};
 pub use bundler::{
     bundle, bundle_with_session, BundleManifest, BundleMode, BundlerInput, BundlerOutput,
     ContentCollectionSpec, NodeModulesStagingStats, OnBrokenLinks, ResolveMarkdownLinksRoute,

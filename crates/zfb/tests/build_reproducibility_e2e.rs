@@ -1238,3 +1238,160 @@ mod lazy_shared_island {
         assert_no_chunk_imports_the_islands_entry("rolldown");
     }
 }
+
+/// perf-2: the HTML passes after render (asset rewrite, base rewrite,
+/// minify, island-marker check) run on several threads. One worker and four
+/// must give the same `dist/` bytes, the same warnings in the same order, and
+/// on failure the same error text and exit code.
+mod html_post_processing_threads {
+    use super::*;
+
+    const PAGES: usize = 60;
+    // Text the minifier guard reserves, so these pages are written unminified
+    // with a warning (see `MinifyFallback::AttributeMarkerInPage`).
+    const FALLBACK_PAGES: [usize; 3] = [7, 23, 51];
+
+    fn scaffold(root: &Path, ghost_pages: &[usize]) {
+        scaffold_project(root);
+        // No adapter: the SSR route is not needed here, and `base` makes the
+        // link rewrite pass run.
+        fs::remove_file(root.join("pages/runtime.tsx")).expect("drop the SSR route");
+        fs::write(
+            root.join("zfb.config.json"),
+            r#"{ "wind": false, "base": "/sub/", "minifyHtml": true }"#,
+        )
+        .expect("write config");
+        for i in 0..PAGES {
+            let next = (i + 1) % PAGES;
+            let fallback = if FALLBACK_PAGES.contains(&i) {
+                "<p>data-zfbattrq7x3k</p>"
+            } else {
+                ""
+            };
+            let ghost = if ghost_pages.contains(&i) {
+                format!(r#"<div data-zfb-island="Ghost{i}"></div>"#)
+            } else {
+                String::new()
+            };
+            fs::write(
+                root.join(format!("pages/many-{i}.tsx")),
+                format!(
+                    r#"export default function Page() {{
+  return (
+    <html lang="en">
+      <head><title>Page {i}</title></head>
+      <body>
+        <main>
+          <a href="/many-{next}/">next</a>
+          <p>   page   {i}   </p>
+          {fallback}
+          {ghost}
+        </main>
+      </body>
+    </html>
+  );
+}}
+"#
+                ),
+            )
+            .expect("write page");
+        }
+    }
+
+    struct Run {
+        success: bool,
+        code: Option<i32>,
+        warnings: Vec<String>,
+        errors: Vec<String>,
+    }
+
+    fn build(root: &Path, threads: &str) -> Run {
+        let dist = root.join("dist");
+        if dist.exists() {
+            fs::remove_dir_all(&dist).expect("clear dist");
+        }
+        let output = Command::new(zfb_binary!())
+            .arg("build")
+            .current_dir(root)
+            .env("ZFB_HTML_PASS_THREADS", threads)
+            .env("NO_COLOR", "1")
+            .output()
+            .expect("spawn real `zfb build`");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        Run {
+            success: output.status.success(),
+            code: output.status.code(),
+            warnings: stderr
+                .lines()
+                .filter(|l| l.contains("minifyHtml:") || l.contains("island marker"))
+                .map(str::to_owned)
+                .collect(),
+            errors: stderr
+                .lines()
+                .filter(|l| l.contains("no scanner registration"))
+                .map(str::to_owned)
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn one_and_many_workers_emit_identical_dist_and_warnings() {
+        let _guard = BUILD_LOCK.lock().unwrap();
+        if !toolchain() {
+            return;
+        }
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().join("app");
+        scaffold(&root, &[]);
+
+        let one = build(&root, "1");
+        assert!(one.success, "one-worker build failed");
+        let one_dist = read_dist_inventory(&root);
+        let many = build(&root, "4");
+        assert!(many.success, "four-worker build failed");
+        let many_dist = read_dist_inventory(&root);
+
+        assert_eq!(
+            one.warnings.len(),
+            FALLBACK_PAGES.len(),
+            "one minify fallback warning per reserved-text page: {:?}",
+            one.warnings
+        );
+        assert_eq!(one.warnings, many.warnings, "warnings and their order");
+        let differing: Vec<_> = one_dist
+            .keys()
+            .chain(many_dist.keys())
+            .filter(|p| one_dist.get(*p) != many_dist.get(*p))
+            .collect();
+        assert!(differing.is_empty(), "dist differs: {differing:?}");
+
+        // The passes really ran: minified, base-prefixed, fallback kept.
+        let page = String::from_utf8(one_dist[Path::new("many-3/index.html")].clone()).unwrap();
+        assert!(page.contains("/sub/many-4/"), "{page}");
+        assert!(!page.contains("   page   "), "{page}");
+        let kept = String::from_utf8(one_dist[Path::new("many-7/index.html")].clone()).unwrap();
+        assert!(kept.contains("   page   "), "{kept}");
+    }
+
+    #[test]
+    fn one_and_many_workers_fail_with_the_same_error() {
+        let _guard = BUILD_LOCK.lock().unwrap();
+        if !toolchain() {
+            return;
+        }
+        let temp = tempfile::tempdir().expect("tempdir");
+        let root = temp.path().join("app");
+        scaffold(&root, &[12, 44]);
+
+        let one = build(&root, "1");
+        let many = build(&root, "4");
+        assert!(
+            !one.success && !many.success,
+            "an unregistered marker fails"
+        );
+        assert_eq!(one.code, many.code, "exit code");
+        assert_eq!(one.errors.len(), 1, "{:?}", one.errors);
+        assert_eq!(one.errors, many.errors, "error text");
+        assert_eq!(one.warnings, many.warnings, "warnings before the error");
+    }
+}
