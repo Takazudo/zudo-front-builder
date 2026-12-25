@@ -36,7 +36,7 @@ needs:
 1. A bump of the exact pin (and the version that `record-graph.py` expects).
 2. A re-check of the unsafe surface below.
 3. The ICU refresh when the ICU version moves.
-4. The `direct-v8.yml` rows (`selection=default`).
+4. The native rows with `selection=default` (`prototypes/direct-v8/PLATFORMS.md`, CI rows).
 5. The owner-run Darwin rows in `PLATFORMS.md`.
 6. A re-check of the `RUSTSEC-2024-0436` (`paste`, reached only through `v8`)
    exception in `deny.toml`.

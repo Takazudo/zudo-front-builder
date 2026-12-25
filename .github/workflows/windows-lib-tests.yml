@@ -56,7 +56,7 @@ jobs:
         with:
           toolchain: stable
 
-      # No rust-cache, as in direct-v8.yml: a V8-linked Windows target tree
+      # No rust-cache: a V8-linked Windows target tree
       # would compete with health's caches for the repo's Actions cache budget.
 
       - run: pnpm install --frozen-lockfile

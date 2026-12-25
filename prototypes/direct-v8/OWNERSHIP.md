@@ -17,7 +17,7 @@ more, so zfb owns each item below directly (#4398, epic #4386).
   2. A re-check of the native surface below (`UnsafeRawIsolatePtr` and the
      `callback_scope!` sites).
   3. The ICU refresh when the ICU version moves.
-  4. The `direct-v8.yml` rows (`selection=default`).
+  4. The native rows with `selection=default` (`PLATFORMS.md`, CI rows).
   5. The owner-run Darwin rows (`PLATFORMS.md`).
 - Upstream advisories reach zfb through `cargo deny` and `security-audit.yml`.
   `deny.toml` keeps RUSTSEC-2024-0436 (`paste`, reached only through `v8`).
