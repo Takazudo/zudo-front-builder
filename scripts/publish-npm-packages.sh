@@ -631,7 +631,7 @@ verify_published_md_wasm() {
   "${ZFB_MD_WASM_VERIFY_NODE:-node}" "${PUBLISH_SCRIPT_DIR}/verify-zfb-md-wasm-published-digests.mjs" \
     --version "$version" \
     --manifest "${ZFB_MD_WASM_MANIFEST:-$(tarballs_dir)/zfb-md-wasm-shipped-artifacts.json}" \
-    "${recovery_flags[@]}"
+    ${recovery_flags[@]+"${recovery_flags[@]}"}
 }
 
 # Trust-downgrade advisory (issue #2623).
