@@ -680,8 +680,10 @@ pub struct TickReport<'a> {
 /// line per rebuild. Not called for a failed tick.
 pub type TickReportHook = Arc<dyn Fn(&TickReport<'_>) + Send + Sync>;
 
-/// Called after every failed watcher tick with its error.
-pub type TickFailureHook = Arc<dyn Fn(&anyhow::Error) + Send + Sync>;
+/// Called after every failed watcher tick with its error. Returns `true`
+/// when the caller already printed the failure, so the generic
+/// "rebuild tick failed" line is left out.
+pub type TickFailureHook = Arc<dyn Fn(&anyhow::Error) -> bool + Send + Sync>;
 
 /// `message` with `project_root` (as given and canonical) removed, so a
 /// failure reads `styles/global.css:1:1` rather than an absolute path.
@@ -3176,12 +3178,16 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 }
                 Err(e) => {
                     warn!(error = %e, "rebuild tick failed; watcher staying alive");
-                    eprintln!(
-                        "[zfb] rebuild tick failed; watcher staying alive: {}",
-                        relative_to_project(&format!("{e:#}"), &this.config.project_root)
-                    );
-                    if let Some(hook) = this.config.tick_failure.as_ref() {
-                        hook(&e);
+                    let reported = this
+                        .config
+                        .tick_failure
+                        .as_ref()
+                        .is_some_and(|hook| hook(&e));
+                    if !reported {
+                        eprintln!(
+                            "[zfb] rebuild tick failed; watcher staying alive: {}",
+                            relative_to_project(&format!("{e:#}"), &this.config.project_root)
+                        );
                     }
                 }
             }
