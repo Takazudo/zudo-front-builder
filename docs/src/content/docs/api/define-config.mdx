@@ -503,6 +503,11 @@ The loader enforces the following rules and reports errors with the file path pl
   gets warning ZB037, because its `paths` aliases are not applied. zfb 10.1.0
   kept the mark, which disabled the first CSS rule or redirect and failed the
   JSON, and ignored a broken `tsconfig.json` without a message.
+- A symbolic link under `pages/` or a collection folder, and under `public/`
+  in `zfb build`, is followed when its target is inside the project. A link
+  that points outside the project, to nothing, or back to a folder that
+  contains it is skipped with warning ZB038. zfb 10.1.0 skipped every
+  symbolic link without a message.
 - Collection names must be unique.
 - `path` cannot be an absolute path.
 - `path` cannot contain `..` segments that escape the project root — unless that collection sets `allowOutsideRoot: true`, which relaxes this one check (absolute paths are still rejected).

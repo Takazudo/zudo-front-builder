@@ -56,6 +56,9 @@ pub mod codes {
     /// A `tsconfig.json` / `jsconfig.json` (or a file it extends) that is
     /// not valid JSON with comments. Its path aliases are not applied.
     pub const UNREADABLE_TSCONFIG: &str = "ZB037";
+    /// A symbolic link in `pages/`, a collection folder or `public/` that
+    /// points outside the project or nowhere. It is skipped.
+    pub const SKIPPED_SYMLINK: &str = "ZB038";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

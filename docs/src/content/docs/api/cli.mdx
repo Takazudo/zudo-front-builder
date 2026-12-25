@@ -286,6 +286,7 @@ Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, a
 | ZB035 | Unknown config key |
 | ZB036 | Missing collection folder |
 | ZB037 | Unreadable `tsconfig.json` |
+| ZB038 | Symbolic link skipped |
 
 ZW001–ZW014 retain their existing Wind meanings. Wind `sourceId` values are opaque. Audit-only ZW015 and ZW016 do not appear in build warning JSON. ZW017 (a class has more than one valid interpretation, and Wind emits all of them) and ZW018 (more than one token fits, and Wind uses one) do appear; their records also carry `candidate`, the class, and `collision`, which describes the applied and ignored interpretations and a suggested rename. See [Wind diagnostics](../zudo-wind/diagnostics-and-tools.mdx).
 

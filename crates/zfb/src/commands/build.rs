@@ -9364,18 +9364,47 @@ fn copy_public_dir(
         .collect::<std::io::Result<std::collections::HashSet<_>>>()
         .context("public dir copy: identify rendered pages")?;
 
-    let mut entries = walkdir::WalkDir::new(&src).into_iter();
+    // R11 (#5277): links whose target stays inside the project (or
+    // `public/`) are copied as their target; other links are skipped with
+    // ZB038. zfb 10.1.0 dropped every link while `zfb dev` served it.
+    let link_roots = [project_root, src.as_path()];
+    let mut entries = walkdir::WalkDir::new(&src).follow_links(true).into_iter();
     while let Some(entry) = entries.next() {
         let entry = match entry {
             Ok(entry) => entry,
             Err(err) => {
-                warn_build(
-                    codes::PUBLIC_COPY,
-                    format!("public dir copy: skipping unreadable entry: {err}"),
-                );
+                let link = err.path().filter(|path| {
+                    std::fs::symlink_metadata(path).is_ok_and(|meta| meta.file_type().is_symlink())
+                });
+                match link {
+                    Some(path) if err.loop_ancestor().is_some() => {
+                        zfb_types::links::warn_skipped_link(
+                            path,
+                            &zfb_types::links::LinkVerdict::Loop,
+                        );
+                    }
+                    Some(path) => {
+                        let verdict = zfb_types::links::link_verdict(path, &link_roots);
+                        zfb_types::links::warn_skipped_link(path, &verdict);
+                    }
+                    None => warn_build(
+                        codes::PUBLIC_COPY,
+                        format!("public dir copy: skipping unreadable entry: {err}"),
+                    ),
+                }
                 continue;
             }
         };
+        if entry.path_is_symlink() {
+            let verdict = zfb_types::links::link_verdict(entry.path(), &link_roots);
+            if verdict != zfb_types::links::LinkVerdict::Follow {
+                zfb_types::links::warn_skipped_link(entry.path(), &verdict);
+                if entry.file_type().is_dir() {
+                    entries.skip_current_dir();
+                }
+                continue;
+            }
+        }
         let rel = entry
             .path()
             .strip_prefix(&src)
@@ -19110,6 +19139,50 @@ mod tests {
             "public/img/logo.svg must land at dist/img/logo.svg"
         );
         assert_eq!(std::fs::read(&dest).unwrap(), b"<svg/>");
+    }
+
+    /// R11 (#5277): a public file or folder linked from inside the project
+    /// is copied as its target; links out of the project, broken links and
+    /// loops are skipped with ZB038. zfb 10.1.0 dropped every link.
+    #[cfg(unix)]
+    #[test]
+    fn copy_public_dir_follows_links_inside_the_project_only() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempdir().unwrap();
+        let project_root = tmp.path().join("proj");
+        let public = project_root.join("public");
+        let outdir = project_root.join("dist");
+        std::fs::create_dir_all(&public).unwrap();
+        std::fs::create_dir_all(project_root.join("assets/icons")).unwrap();
+        std::fs::write(project_root.join("assets/f.txt"), "inside").unwrap();
+        std::fs::write(project_root.join("assets/icons/a.svg"), "<svg/>").unwrap();
+        std::fs::write(tmp.path().join("secret.txt"), "outside").unwrap();
+        symlink(project_root.join("assets/f.txt"), public.join("f.txt")).unwrap();
+        symlink(project_root.join("assets/icons"), public.join("icons")).unwrap();
+        symlink(tmp.path().join("secret.txt"), public.join("secret.txt")).unwrap();
+        symlink(project_root.join("nope.txt"), public.join("broken.txt")).unwrap();
+        symlink(&public, public.join("loop")).unwrap();
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            copy_public_dir(
+                &project_root,
+                &outdir,
+                std::path::Path::new("public"),
+                None,
+                &[],
+            )
+        })
+        .expect("copy must succeed");
+        assert_eq!(
+            std::fs::read_to_string(outdir.join("f.txt")).unwrap(),
+            "inside"
+        );
+        assert!(outdir.join("icons/a.svg").is_file());
+        assert!(!outdir.join("secret.txt").exists());
+        assert!(!outdir.join("broken.txt").exists());
+        assert!(!outdir.join("loop").exists());
+        let codes: Vec<_> = sink.snapshot_sorted().into_iter().map(|d| d.code).collect();
+        assert_eq!(codes, ["ZB038", "ZB038", "ZB038"], "{codes:?}");
     }
 
     /// With base = "/pj/test/", files land under out_dir/pj/test/.

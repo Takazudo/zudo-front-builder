@@ -5,6 +5,7 @@
 //!   built with every default; a misspelled key such as `outDirr` was
 //!   ignored; a missing collection folder was an empty collection.
 //! - R10: a UTF-8 byte order mark broke JSON configs and JSON imports.
+//! - R11: symlinked pages, content files and public files were skipped.
 //! - R17: `base: "/../../"` copied public files above the output folder and
 //!   `"/a?b#c/"` became a folder name.
 //!
@@ -193,4 +194,93 @@ fn a_json_import_with_a_bom_builds() {
     assert!(out.status.success(), "{}", dump(&out));
     let html = fs::read_to_string(root.join("dist/index.html")).unwrap();
     assert!(html.contains("BOM_VALUE"), "{html}");
+}
+
+// R11: zfb 10.1.0 skipped every symlinked page, content file and public
+// file without a message (exit 0). Links that stay inside the project are
+// now followed; links out of the project are skipped with ZB038.
+#[cfg(unix)]
+#[test]
+fn links_inside_the_project_are_built_and_links_outside_are_named() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("proj");
+    project(
+        &root,
+        "zfb.config.json",
+        "{ \"collections\": [{ \"name\": \"posts\", \"path\": \"content/posts\" }] }\n",
+    );
+    let shared = root.join("shared");
+    fs::create_dir_all(&shared).unwrap();
+    fs::create_dir_all(root.join("content/posts")).unwrap();
+    let post = |title: &str| format!("---\ntitle: {title}\n---\n\nbody\n");
+    fs::write(root.join("content/posts/plain.md"), post("PLAIN_POST")).unwrap();
+    fs::write(shared.join("linked.md"), post("LINKED_POST")).unwrap();
+    fs::write(tmp.path().join("outside.md"), post("OUTSIDE_POST")).unwrap();
+    symlink(
+        shared.join("linked.md"),
+        root.join("content/posts/linked.md"),
+    )
+    .unwrap();
+    symlink(
+        tmp.path().join("outside.md"),
+        root.join("content/posts/outside.md"),
+    )
+    .unwrap();
+    fs::write(
+        root.join("pages/index.tsx"),
+        r#"import type { StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", { title: string }>("posts");
+  return { props: { titles: posts.map((p) => p.data.title).sort() } };
+}
+
+export default function Home({ titles }: { titles: string[] }) {
+  return <html><body><p>{titles.join(",")}</p></body></html>;
+}
+"#,
+    )
+    .unwrap();
+    let page = "export default function Page() {\n  return <html><body><p>LINKED_PAGE</p></body></html>;\n}\n";
+    fs::write(shared.join("about.tsx"), page).unwrap();
+    fs::write(tmp.path().join("escape.tsx"), page).unwrap();
+    symlink(shared.join("about.tsx"), root.join("pages/about.tsx")).unwrap();
+    symlink(tmp.path().join("escape.tsx"), root.join("pages/escape.tsx")).unwrap();
+    fs::write(shared.join("f.txt"), "LINKED_PUBLIC").unwrap();
+    fs::write(tmp.path().join("secret.txt"), "SECRET").unwrap();
+    fs::remove_file(root.join("public/f.txt")).unwrap();
+    symlink(shared.join("f.txt"), root.join("public/f.txt")).unwrap();
+    symlink(
+        tmp.path().join("secret.txt"),
+        root.join("public/secret.txt"),
+    )
+    .unwrap();
+
+    let out = build(&root);
+    assert!(out.status.success(), "{}", dump(&out));
+    let dist = root.join("dist");
+    let home = fs::read_to_string(dist.join("index.html")).unwrap();
+    assert!(home.contains("LINKED_POST,PLAIN_POST"), "{home}");
+    assert!(!home.contains("OUTSIDE_POST"), "{home}");
+    let about = fs::read_to_string(dist.join("about/index.html"))
+        .or_else(|_| fs::read_to_string(dist.join("about.html")))
+        .unwrap_or_default();
+    assert!(about.contains("LINKED_PAGE"), "{}", dump(&out));
+    assert!(!dist.join("escape").exists() && !dist.join("escape.html").exists());
+    assert_eq!(
+        fs::read_to_string(dist.join("f.txt")).unwrap(),
+        "LINKED_PUBLIC"
+    );
+    assert!(!dist.join("secret.txt").exists());
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    for link in ["outside.md", "escape.tsx", "secret.txt"] {
+        assert!(
+            stderr
+                .lines()
+                .any(|line| line.contains("ZB038") && line.contains(link)),
+            "expected a ZB038 warning naming {link}\n{}",
+            dump(&out)
+        );
+    }
 }
