@@ -19,16 +19,17 @@ linkWorkspacePackages: false
 autoInstallPeers: true
 engineStrict: true
 
-# pnpm 11 defaults minimumReleaseAge to 1440 (24h), which would block CI
-# `pnpm install --frozen-lockfile` on any dep published in the last day. CI must be
-# deterministic, so the delay stays explicitly disabled under pnpm 12 too.
-minimumReleaseAge: 0
+# Supply-chain delay: every version must be at least a day old (pnpm minutes).
+# pnpm also checks every lockfile entry on a --frozen-lockfile install, so a
+# version under a day old in the lock fails CI's install too
+# (ERR_PNPM_MINIMUM_RELEASE_AGE_VIOLATION). For an urgent security fix, add only
+# that version to minimumReleaseAgeExclude and remove it once it is a day old.
+# First-party packages are exempt so a fresh zfb release can be adopted the same day.
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - "@takazudo/*"
 
 overrides:
-  devalue: "^5.8.1"
-  # The Cloudflare preview toolchain makes the PostCSS dependency reachable
-  # in production installs. Keep its source-map reader above GHSA-68fv-2mgg-jv7q.
-  "source-map-js@>=1.0.0 <1.2.2": "1.2.2"
   # Defensive floor above the Hono 4 advisories, the last of which is fixed in
   # 4.13.26 (#5187). First-party packages/zfb-runtime declares the same range;
   # the published zfb-runtime that docs/ installs still declares ^4.12.25, so
@@ -36,15 +37,6 @@ overrides:
   # Hono 4, because Hono 5 is a separate migration. Move it together with
   # HONO_VERSION in crates/zfb/build.rs and the zfb-runtime range.
   hono: "^4.13.28"
-  # Full-tree audit floors for transitive tooling that still resolves below the
-  # patched releases. Production `pnpm audit --prod --audit-level=high` is
-  # already green; these keep the same patched copies in the workspace graph.
-  "brace-expansion@>=5.0.0 <5.0.11": "5.1.6"
-  "fast-uri@>=3.0.0 <3.1.7": "3.1.9"
-  "ws@>=8.0.0 <8.23.0": "8.23.4"
-  "undici@>=7.0.0 <7.30.1": "7.30.5"
-  "sharp@<0.35.5": "0.35.6"
-  "semver@>=7.0.0 <7.8.6": "7.8.6"
   # Vite+ (#3557): every `vite` in the graph resolves to the Vite+ core alias
   # from the catalog below, so the bundled Vitest and any Vite consumer share
   # one copy. Written by `vp migrate`; the `@*` key form is its pnpm rule.

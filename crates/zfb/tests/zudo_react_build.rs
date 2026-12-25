@@ -263,20 +263,25 @@ fn replace_in(root: &Path, file: &str, from: &str, to: &str) {
 #[test]
 fn build_only_dialect_error_reports_the_authored_element_span() {
     let output = failed_diagnostics_build(|_| {});
-    assert!(
-        output.contains(
-            "[zudo-react] ZR_PROP_DIALECT render static-render root[1]: use `autocomplete` instead of `autoComplete` — at components/search-field.tsx:4:7"
-        ),
+    // One framed error at the authored element span.
+    assert_eq!(
+        output
+            .matches(
+                "error: [zudo-react] ZR_PROP_DIALECT render static-render root[1]: use `autocomplete` instead of `autoComplete`\n --> components/search-field.tsx:4:7\n"
+            )
+            .count(),
+        1,
         "{output}"
     );
-    // The worker's structural message and generated-bundle stack follow the span.
+    // The worker's structural message follows the frame; the generated-bundle
+    // stack is shown only with `--verbose`.
     assert!(
         output.contains(
             "ZR_PROP_DIALECT: input.autoComplete (use `autocomplete` instead of `autoComplete`) at root[1] in static render"
         ),
         "{output}"
     );
-    assert!(output.contains("file:///zfb/bundle.mjs:"), "{output}");
+    assert!(!output.contains("file:///zfb/bundle.mjs:"), "{output}");
     assert_no_internal_primary_location(&output);
 }
 
@@ -298,7 +303,7 @@ fn build_only_charset_error_points_at_the_layout() {
     });
     assert!(
         output.contains(
-            "[zudo-react] ZR_PROP_DIALECT render static-render root[0][0]: use `charset` instead of `charSet` — at layouts/document.tsx:5:9"
+            "error: [zudo-react] ZR_PROP_DIALECT render static-render root[0][0]: use `charset` instead of `charSet`\n --> layouts/document.tsx:5:9\n"
         ),
         "{output}"
     );

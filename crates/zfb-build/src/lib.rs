@@ -139,8 +139,9 @@ pub use plugin_registries::{
 };
 pub use plugin_runner::{
     annotate_with_plugin_error, extract_plugin_error, resolve_hook_timeout, BuildHookContext,
-    DevRegisterContext, DevRegistration, DevRequest, DevResponse, PluginError, PluginHost,
-    PluginSpec, PostBuildParamValue, PostBuildRouteEntry, PostBuildRouteManifest, SetupHookContext,
+    DevRegisterContext, DevRegistration, DevRequest, DevResponse, PluginError, PluginHookTiming,
+    PluginHost, PluginSpec, PostBuildParamValue, PostBuildRouteEntry, PostBuildRouteManifest,
+    SetupHookContext,
 };
 pub use plugin_watch_dirs::{compile_watch_directory_globs, PluginWatchDirectories};
 pub use policy::{

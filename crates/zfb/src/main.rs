@@ -13,6 +13,7 @@ fn main() -> std::process::ExitCode {
         return code;
     }
     let cli = Cli::parse();
+    zfb::set_verbose(cli.verbose);
     // Before V8 and the async runtime start threads (#5115).
     zfb::malloc_arena::apply_for(&cli.command);
     #[cfg(feature = "direct-v8")]

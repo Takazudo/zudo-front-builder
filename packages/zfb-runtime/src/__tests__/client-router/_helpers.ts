@@ -28,6 +28,7 @@ function getHappyWindow(): HappyDOMWindow {
  */
 export function installHappyDomShim(): void {
   const w = getHappyWindow();
+  if (w.happyDOM === undefined) return;
   w.happyDOM.settings["disableJavaScriptFileLoading"] = true;
   w.happyDOM.settings["disableCSSFileLoading"] = true;
   w.happyDOM.settings["disableIframePageLoading"] = true;
@@ -39,7 +40,7 @@ export function installHappyDomShim(): void {
  * Call from afterEach so async work doesn't race vitest's environment teardown.
  */
 export async function drainHappyDom(): Promise<void> {
-  await getHappyWindow().happyDOM.waitUntilComplete();
+  await getHappyWindow().happyDOM?.waitUntilComplete();
 }
 
 /**

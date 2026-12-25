@@ -654,6 +654,14 @@ pub enum RendererError {
     /// [`RendererError::RenderFailed`], not as this variant.
     #[error("embedded V8 host error: {0}")]
     EmbeddedV8(String),
+    /// The bundle threw while it was loaded (module-scope code), and the
+    /// first bundle frame maps to an authored file.
+    #[error("embedded V8 host error: {message} — at {user_location}")]
+    BundleLoadFailed {
+        message: String,
+        /// `pages/foo.tsx:3:7`, never a bundle offset.
+        user_location: String,
+    },
 }
 
 /// Structured fields of a zudo-react render failure, emitted by the SSR
@@ -842,7 +850,17 @@ pub fn render_all(input: RendererInput) -> Result<RendererOutput, RendererError>
 
     let timeout = request_timeout.unwrap_or(Duration::from_secs(60));
     let expected_inner_bundle_basename = inner_bundle_basename(&bundle_path);
-    let mut handle = launch(&backend, &bundle_path, timeout)?;
+    let mut handle = match launch(&backend, &bundle_path, timeout) {
+        Ok(handle) => handle,
+        Err(err) => {
+            return Err(locate_bundle_load_failure(
+                err,
+                &sourcemap_path,
+                &expected_inner_bundle_basename,
+                &project_root,
+            ))
+        }
+    };
     let sourcemap = load_sourcemap(&sourcemap_path);
 
     let mut written: Vec<PathBuf> = Vec::with_capacity(ssg_routes.len());
@@ -876,13 +894,8 @@ pub fn render_all(input: RendererInput) -> Result<RendererOutput, RendererError>
     drop(handle);
 
     if let Some(err) = last_err {
-        // Surface embedded V8 host logs so the operator can see what
-        // the worker printed before the 500. Without this, the logs
-        // are discarded and the user sees only "Internal Server Error"
-        // with no context.
-        if !logs.trim().is_empty() {
-            eprintln!("[zfb] backend logs at render failure:\n{logs}");
-        }
+        // The worker's console lines already reached stderr live through
+        // the host's passthrough; printing the buffer again doubled them.
         return Err(err);
     }
 
@@ -982,6 +995,33 @@ impl RendererState {
     }
 }
 
+/// Turn a bundle-load failure whose first bundle frame maps to an authored
+/// file into [`RendererError::BundleLoadFailed`]; other errors pass through.
+fn locate_bundle_load_failure(
+    err: RendererError,
+    sourcemap_path: &Path,
+    expected_inner_bundle_basename: &str,
+    project_root: &Path,
+) -> RendererError {
+    let RendererError::EmbeddedV8(message) = &err else {
+        return err;
+    };
+    if !message.starts_with("bundle load failed") {
+        return err;
+    }
+    let Some(sm) = load_sourcemap(sourcemap_path) else {
+        return err;
+    };
+    match reproject_first_frame(message, &sm, expected_inner_bundle_basename, project_root).authored
+    {
+        Some(user_location) => RendererError::BundleLoadFailed {
+            message: message.clone(),
+            user_location,
+        },
+        None => err,
+    }
+}
+
 /// Start the dev-mode renderer.
 pub fn start(input: RendererStartInput) -> Result<RendererState, RendererError> {
     let RendererStartInput {
@@ -1027,13 +1067,9 @@ pub fn render_one(
     // Drain the console-capture buffer after every dev-mode render so a
     // long-lived session does not pin stale logs at the buffer cap
     // (which would silently stop capturing fresh ones — issue #700).
-    // The lines already reached stdout live via the host's console
-    // passthrough; on failure, surface them next to the error the same
-    // way `render_all` does.
-    let logs = state.handle.collect_logs();
-    if result.is_err() && !logs.trim().is_empty() {
-        eprintln!("[zfb] backend logs at render failure:\n{logs}");
-    }
+    // The lines already reached stderr live via the host's console
+    // passthrough, so the drained copy is not printed again.
+    let _ = state.handle.collect_logs();
     result
 }
 

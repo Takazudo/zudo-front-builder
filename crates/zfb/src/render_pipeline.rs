@@ -1448,6 +1448,9 @@ pub fn build_prerender_map(
             // Any other extraction error means the frontmatter IS present but
             // malformed (parse error, duplicate/computed/wrong-shape export).
             // That's a real mistake worth surfacing.
+            // A syntax error fails the bundle step, which reports it with
+            // its location; a warning here would print it twice.
+            Err(TsxFrontmatterError::Parse { .. }) => {}
             Err(e) => {
                 warn_unreadable(&format!(
                     "frontmatter extraction failed for {} ({}); defaulting to SSG",

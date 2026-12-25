@@ -1,8 +1,10 @@
 [package]
 name = "zudo-wind"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "Owned utility CSS language parser and engine"
 
 [dependencies]
@@ -19,3 +21,6 @@ tempfile = { workspace = true }
 [[bench]]
 name = "extract_generated_html"
 harness = false
+
+[lints]
+workspace = true

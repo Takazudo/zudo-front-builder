@@ -45,7 +45,7 @@ For the "why this shape" answer — narrow scope, recipes-over-plugins, no middl
 - **Frontmatter and content collections** — Markdown, MDX, and TSX entries in a named directory are read from pages through `ctx.content`: `list`/`get` return metadata, `prepare` readies one document for rendering. Optional schemas are checked by `zfb check`, not automatically by every build.
 - **Dynamic routes** — `pages/blog/[slug].tsx` exports a `paths()` function; zfb evaluates it at build time to expand the route into one HTML file per slug.
 - **MDX components** — register TSX components in root `mdx-components.tsx` or pass a per-call `components` map, then use their JSX names in `.mdx`. Original MDX ESM imports are dropped by the current emitter; they do not create usable source-component bindings. See [MDX Components](../build-with-zfb/components-interactivity/mdx-components.mdx).
-- **Non-HTML pages** — a page file can export a `contentType` to produce JSON, XML, RSS, or any other text format instead of HTML.
+- **Non-HTML pages** — name a page file with the output extension, such as `feed.xml.tsx` or `data.json.tsx`, to produce XML, JSON, RSS, or any other text format instead of HTML. See [Non-HTML Pages](../build-with-zfb/pages-routes/non-html-pages.mdx).
 - **Content view** — `paths(ctx)`, `getStaticProps(ctx)` and the page component receive `ctx.content`, one immutable view per request. Query there, pass the data down as props, and supply MDX components through the supported maps; do not depend on original MDX ESM imports.
 - **Single-binary engine** — the engine is one native binary: install it standalone without Node, or through `@takazudo/zfb`, which delivers the same binary through a platform-specific package. There is no plugin registry to audit.
 

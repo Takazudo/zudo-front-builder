@@ -9,9 +9,8 @@ category: Concepts
 
 How script pages (`.tsx`, `.ts`, `.jsx`, `.js`) can emit non-HTML output
 (XML sitemaps, RSS feeds,
-`llms.txt`, JSON manifests). Covers the filename convention, the
-frontmatter override, the precedence rule between them, per-page
-`Content-Type` metadata, and what the engine does about stale outputs
+`llms.txt`, JSON manifests). Covers the filename convention,
+`Content-Type`, and what the engine does about stale outputs
 when the extension changes.
 
 </Info>
@@ -19,7 +18,7 @@ when the extension changes.
 zfb's page model isn't HTML-only. The same script-page file format that
 renders pages can also produce `.xml`, `.rss`, `.txt`, `.json`, or
 anything else you can stringify. The engine picks the output
-extension, sets the `Content-Type` for the dev server, and writes the
+extension from the filename, sets the `Content-Type` for the dev server, and writes the
 file under `dist/` exactly like an HTML page — only the extension
 changes.
 
@@ -28,11 +27,9 @@ Framework](../../architecture/engine-vs-framework.mdx) for the full list. Sitema
 feed generation, `llms.txt`, JSON API endpoints rendered at build time —
 they all sit on this primitive.
 
-## Two ways to declare the extension
+## The filename decides the extension
 
-### Filename convention
-
-The simplest path: name your page file with the target extension
+Name your page file with the target extension
 embedded as the second-to-last `.`-separated segment of the filename
 stem.
 
@@ -46,7 +43,8 @@ pages/about.tsx         → /about/index.html
 The last segment before the source extension is the output extension;
 earlier dots are part of the page name. `pages/api.v2.json.tsx` becomes
 `/api.v2.json`. `pages/about.tsx` has no convention hint and
-defaults to `.html`.
+defaults to `.html`. An `html` segment is not a hint: `pages/page.html.tsx`
+writes `/page.html/index.html`, like any other HTML page.
 
 The convention applies to every **script** page extension, not just
 `.tsx` — `.ts`, `.jsx`, and `.js` behave identically:
@@ -60,51 +58,15 @@ pages/llms.txt.jsx      → /llms.txt
 `.mdx`, `.md`, and `.html` pages are **not** covered: they always use the
 directory-index HTML layout, and a filename hint on them has no effect.
 
-### Frontmatter override
-
-Sometimes the filename is fixed and you want a different output. Add
-a sibling `extension` literal next to the page's frontmatter:
-
-```tsx
-// pages/raw.tsx
-export const frontmatter = { title: "Raw" };
-export const extension = "txt";
-
-export default function Raw() {
-  return "plain text body";
-}
-```
-
-Output: `/raw.txt`.
-
-Both `frontmatter` and `extension` are statically extracted by SWC
-without evaluating the module — see
-[Frontmatter](../content-data/frontmatter.mdx) for the literal-only contract.
-
-## Precedence
-
-When both mechanisms apply, the rule is:
-
-> **frontmatter `extension` &gt; filename convention &gt; `html` default**
-
-```text
-pages/page.html.tsx                     → .html (filename hint)
-pages/page.html.tsx + extension="txt"   → .txt  (frontmatter override wins)
-pages/about.tsx                         → .html (default)
-pages/about.tsx + extension="json"      → .json (frontmatter override)
-```
-
-The rule is enforced jointly by `zfb-content::tsx_frontmatter`
-(extracts the `extension` literal) and `zfb-router::route::Route`
-(parses the filename convention). Callers pass the extracted override
-to `Route::output_filename`, which applies the precedence when it
-constructs the output filename.
+The filename is the only way to choose the extension. An
+`export const extension = "txt"` in the page module is ignored:
+`pages/raw.tsx` still writes `/raw/index.html`. Rename the file to
+`pages/raw.txt.tsx` instead.
 
 ## `Content-Type` metadata
 
-Every output extension carries a default `Content-Type`, threaded
-through to the dev server so it can set the response header
-correctly:
+Every output extension carries a default `Content-Type`, which the dev
+server sends as the response header:
 
 | Extension | Default `Content-Type` |
 | --------- | ---------------------- |
@@ -123,7 +85,7 @@ correctly:
 | `woff`, `woff2`, `ttf`, `otf`, `eot` | matching font media type |
 | `mp4`, `webm`, `mp3`, `ogg` | matching video/audio media type |
 | `pdf` | `application/pdf` |
-| unknown extension | `application/octet-stream` (set `contentType` explicitly) |
+| unknown extension | `application/octet-stream` |
 
 The `unknown extension` row applies to a file that carries an
 extension zfb doesn't recognize (e.g. `.foo`) — it is not the same
@@ -132,28 +94,21 @@ case as an extensionless route. A route with no extension at all
 `text/html; charset=utf-8` directly; it never falls through to the
 `application/octet-stream` fallback above.
 
-Override per page with `export const contentType = "..."`:
-
-```tsx
-// pages/feed.xml.tsx
-export const frontmatter = { title: "Feed" };
-export const contentType = "application/rss+xml";
-
-export default function Feed() {
-  return /* the RSS body */;
-}
-```
-
-The override beats the table; the table beats the unknown-extension
-fallback. Static-file hosts (Cloudflare Workers Static Assets, Netlify,
-S3) derive the response `Content-Type` from the file extension instead — the
-in-engine `contentType` is purely a dev-server convenience.
+Pick the type through the extension. A page module can export
+`contentType`, but zfb 10.1.0 does not use it for prerendered pages:
+`zfb dev` serves `pages/feed.json.tsx` as `application/json` even with
+`export const contentType = "application/feed+json"`, and a page without
+an extension hint stays `text/html`. Static-file hosts (Cloudflare
+Workers Static Assets, Netlify, S3) also derive the response
+`Content-Type` from the file extension. To send another type, set it in
+the host's header rules, or return a `Response` with that header from a
+[request-time route](../deployment/ssr-and-cloudflare-bindings.mdx).
 
 ## Stale-output cleanup across builds
 
-A normal `pages/raw.tsx` without an extension override writes
-`dist/raw/index.html`, served at `/raw`. Adding `export const extension = "txt"`
-changes the output to `dist/raw.txt`, served at `/raw.txt`.
+`pages/raw.tsx` writes `dist/raw/index.html`, served at `/raw`. Renaming
+it to `pages/raw.txt.tsx` changes the output to `dist/raw.txt`, served at
+`/raw.txt`.
 
 Each `zfb build` clears `outDir` before `preBuild` and generates the current
 site afresh. That clean-output build removes old extension outputs and renamed
@@ -239,7 +194,7 @@ Filename convention picks `txt`. Output:
 ## See also
 
 - [Frontmatter](../content-data/frontmatter.mdx) — the literal-only contract
-  for `extension` and `contentType` exports.
+  for page exports.
 - [Routing](./routing.mdx) — the static-route side, including
   the filename convention table.
 - [Build Pipeline](../../architecture/build-pipeline.mdx) — where stale-output

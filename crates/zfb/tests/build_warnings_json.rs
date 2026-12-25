@@ -52,7 +52,13 @@ fn empty_success_and_early_config_failure_replace_stale_report() {
     assert!(!failure.status.success());
     let second = report(root);
     assert_eq!(second["status"], "failed");
-    assert_eq!(second["diagnostics"], serde_json::json!([]));
+    // The error that stopped the build is the one ZB033 record.
+    let diagnostics = second["diagnostics"].as_array().unwrap();
+    assert_eq!(diagnostics.len(), 1, "{second}");
+    assert_eq!(diagnostics[0]["code"], "ZB033");
+    assert_eq!(diagnostics[0]["severity"], "error");
+    assert_eq!(diagnostics[0]["file"], "zfb.config.json", "{second}");
+    assert_eq!(diagnostics[0]["line"], 1, "{second}");
 }
 
 #[test]
@@ -231,7 +237,22 @@ fn wind_error_keeps_native_code_and_opaque_source_identity() {
         wind.get("file").is_none(),
         "opaque source ID must not be labelled a file: {wind}"
     );
-    assert!(String::from_utf8_lossy(&output.stderr).contains("zfb error: ZW006"));
+    // The error is printed once, framed at the authored class.
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        stderr.matches("error: ZW006 rounded-missing").count(),
+        1,
+        "{stderr}"
+    );
+    assert!(stderr.contains("--> pages/index.tsx:1:"), "{stderr}");
+    assert!(
+        !value["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "ZB033"),
+        "the Wind error record already names the failure: {value}"
+    );
 }
 
 #[test]

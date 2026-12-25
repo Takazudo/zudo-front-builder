@@ -392,6 +392,23 @@ fn mdx_to_jsx_module_inner(
         }
     }
 
+    // After the visitors: directive attribute blocks such as `{id="a"}` are
+    // braces too, and only what is left is emitted as JavaScript.
+    #[cfg(feature = "compiler")]
+    if let Some(found) = crate::mdx_expression_check::first_invalid(&root) {
+        let offset = opts
+            .source_path
+            .as_deref()
+            .map_or(0, |path| body_line_offset(path, input)) as usize;
+        return Err(PipelineError::Parse(format!(
+            "{}: {}:{}: {} (zfb:mdx-expression)",
+            opts.filename,
+            found.line + offset,
+            found.column,
+            found.message
+        )));
+    }
+
     let all_children: Vec<MdastNode> = match root {
         MdastNode::Root(r) => r.children,
         // markdown-rs always produces a Root for to_mdast, but be
@@ -3394,7 +3411,7 @@ fn trailing_region_is_only_trivia(mut s: &str) -> bool {
 /// could be imported here anyway), and this scan survives purely as
 /// [`emit_mdx_expression_braced`]'s cheap trigger for the
 /// recover-invalid-expressions decision.
-fn expression_fragment_breaks_downstream_parser(jsx: &str) -> bool {
+pub(crate) fn expression_fragment_breaks_downstream_parser(jsx: &str) -> bool {
     let bytes = jsx.as_bytes();
     let mut in_string: Option<u8> = None;
     let mut in_line_comment = false;

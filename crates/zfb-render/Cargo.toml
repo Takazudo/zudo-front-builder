@@ -1,10 +1,11 @@
 [package]
 name = "zfb-render"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 # Internal workspace crate.
-publish = false
 description = "zfb render: SWC TSX→JS pipeline + JS runtime + page render orchestrator"
 
 [lib]
@@ -40,7 +41,7 @@ zfb-js-host = { path = "../zfb-js-host", default-features = false }
 
 # Tokio drives the config evaluator's `current_thread` runtime
 # (`config_eval`); the host itself is single-threaded by design.
-tokio = { version = "1", features = ["rt", "macros", "sync", "time"], optional = true }
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time"], optional = true }
 
 # Sibling crate: MDX → JSX-source emitter. The loader funnels `.mdx` and
 # `mdx://` specifiers through `mdx_to_jsx_module` before handing the
@@ -66,7 +67,6 @@ swc_core = { workspace = true, features = [
 ] }
 
 # Shared helpers.
-serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 async-trait = { workspace = true }
@@ -75,6 +75,7 @@ async-trait = { workspace = true }
 percent-encoding = "2"
 
 [dev-dependencies]
+serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 # Async test runtime for `#[tokio::test]` on async render-host tests.
@@ -85,10 +86,13 @@ tempfile = { workspace = true }
 # `#[tokio::test(flavor = "multi_thread")]` and `tokio::time::sleep`.
 # `net` + `io-util` drive the deterministic loopback HTTP server the
 # fetch-transport tests bind (guardrail 3: never the public internet).
-tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros", "time", "net", "io-util"] }
+tokio = { workspace = true, features = ["rt", "rt-multi-thread", "macros", "time", "net", "io-util"] }
 # Used by tests/integration_routing_rendering.rs to scan the routing
 # fixtures into a `Route` table. Lives in dev-deps because zfb-render
 # itself does not need to depend on zfb-router at runtime — the build
 # orchestrator (`zfb-build`) is what wires the two together in
 # production.
 zfb-router = { path = "../zfb-router" }
+
+[lints]
+workspace = true

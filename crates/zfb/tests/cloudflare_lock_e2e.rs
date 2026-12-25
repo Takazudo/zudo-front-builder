@@ -63,7 +63,9 @@ struct Project {
 impl Project {
     fn new() -> Self {
         let temp = tempfile::tempdir().expect("tempdir");
-        let root = temp.path().join("project");
+        // zfb reports paths under its getcwd(), which resolves symlinks such as
+        // macOS /var -> /private/var, so expect the resolved temp root.
+        let root = fs::canonicalize(temp.path()).unwrap().join("project");
         fs::create_dir_all(root.join("pages")).unwrap();
         fs::write(
             root.join("package.json"),

@@ -125,7 +125,7 @@ pnpm typecheck
 npx zfb check
 ```
 
-`zfb check` does two things in one pass: it type-checks the project with TypeScript, and it validates every collection entry's frontmatter against the JSON Schema declared for that collection in `zfb.config.ts`. The build itself does not validate frontmatter, so this is where a post missing `title` or `date` gets caught. See [CLI reference](../api/cli.mdx).
+`zfb check` type-checks the project with TypeScript and validates every collection entry's frontmatter against the JSON Schema declared for that collection in `zfb.config.ts`; it also checks request-time routes and runs the `ZB005` JSX advisory. The build itself does not validate frontmatter, so this is where a post missing `title` or `date` gets caught. See [`zfb check`](../api/cli.mdx#zfb-check) for the full list.
 
 ## A working example
 

@@ -7,6 +7,7 @@ Write here only what the code and the manifests cannot show: why a dependency st
 - A crate the code imports stays a direct dependency. A declaration nothing uses goes, even if another crate pulls the same package in. "It is in the graph anyway" is not an argument either way.
 - Stop a replacement, restore the dependency and record KEEP as soon as one of these is true: the replacement passes 40 formatted, non-test lines; it needs a second round of corrections; it needs `unsafe`, FFI, OS branches, polling, signal supervision or Unicode tables.
 - KEEP is final. New upstream evidence can reopen it. A review that finds the crate again cannot.
+- A dependency that several crates use is declared once in the root `[workspace.dependencies]`. Crates write `workspace = true` and add only their own features. Shared package fields and lints come from `[workspace.package]` and `[workspace.lints]` the same way.
 - cargo-machete guards unused Rust crates. If JavaScript needs a guard, try Knip in report-only mode first; it understands pnpm workspaces, entry points and exports better than depcheck.
 
 ## YAML: `serde_yaml` is an alias for noyalib
@@ -26,7 +27,7 @@ Stay on 5.3. Look again when crates.io has 6.0.0-alpha or later, when upstream t
 | Dependency | Why it stays |
 | --- | --- |
 | `lol_html` beside `html5ever` and `markup5ever_rcdom` | One rewrites a stream, the others build a tree for tests. They do not merge. The last two move as a pair. |
-| `bincode` 2 | It defines the on-disk graph cache. Changing it means a new cache format version. |
+| `postcard` 1 | It defines the on-disk graph cache (format version 3; it replaced the unmaintained `bincode` 2). Changing it means a new cache format version. |
 | `walkdir` | `ignore` follows `.gitignore` and would change which files are visited. |
 | `local-ip-address` | It lists every interface. The usual UDP trick finds one address. |
 | `wait-timeout` | It kills and reaps a child that ran too long. Polling would change the behaviour. |
@@ -36,4 +37,4 @@ Stay on 5.3. Look again when crates.io has 6.0.0-alpha or later, when upstream t
 | `reqwest` | It shares `hyper` with `axum`, so removing it saves little. |
 | `hex` | Removing it saves no package. |
 | `typescript-5.9`, `typescript-6.0` | Nothing imports them. They compile the packed declarations the way users on those versions do. |
-| Root `wrangler` | Only tests that need a real Workers runtime use it. Deployments use the pinned `cf`. |
+| Root `wrangler` | Only tests that need a real Workers runtime use it, and they read its version from the root `package.json`. Deployments use the pinned `cf`. |

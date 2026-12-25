@@ -2073,6 +2073,35 @@ fn wind_classification_fixture(wind: &str, source: &str) -> TempDir {
     temp
 }
 
+/// `(location, text)` for every Wind diagnostic in a `zfb css` error: the
+/// framed error with its ` --> ` line, and each `= also: location: text` note.
+fn wind_diagnostic_entries(stderr: &str) -> Vec<(String, String)> {
+    let lines: Vec<&str> = stderr.lines().collect();
+    let mut entries = Vec::new();
+    for (index, line) in lines.iter().enumerate() {
+        if let Some(text) = line.trim_start_matches("✗ ").strip_prefix("error: ") {
+            if let Some(location) = lines
+                .get(index + 1)
+                .and_then(|next| next.trim_start().strip_prefix("--> "))
+            {
+                entries.push((location.to_string(), text.to_string()));
+            }
+        } else if let Some(note) = line.trim_start().strip_prefix("= also: ") {
+            // `path:line:column: CODE candidate: message`
+            let mut parts = note.splitn(4, ':');
+            if let (Some(path), Some(line_no), Some(column), Some(text)) =
+                (parts.next(), parts.next(), parts.next(), parts.next())
+            {
+                entries.push((
+                    format!("{path}:{line_no}:{column}"),
+                    text.trim().to_string(),
+                ));
+            }
+        }
+    }
+    entries
+}
+
 fn run_wind_classification_css(project_root: &Path) -> Output {
     run_css(
         project_root,
@@ -2236,12 +2265,14 @@ fn css_command_multiline_jsx_invalid_class_keeps_utf8_crlf_source_position() {
     let line_start = before.rfind('\n').map_or(0, |at| at + 1);
     let byte_column = byte_offset - line_start + 1;
     let stderr = process_stderr(&output);
+    // The line is ASCII, so the frame's character column is the byte column.
     assert!(
-        stderr.lines().any(|diagnostic| {
-            diagnostic.contains(&format!(
-                "card.tsx:{line}:{byte_column}: ZW006 {candidate}:"
-            ))
-        }),
+        wind_diagnostic_entries(&stderr)
+            .iter()
+            .any(|(location, text)| {
+                location.ends_with(&format!("card.tsx:{line}:{byte_column}"))
+                    && text.starts_with(&format!("ZW006 {candidate}:"))
+            }),
         "CSS diagnostic must preserve the source byte line and column:\n{stderr}"
     );
 
@@ -2312,18 +2343,31 @@ fn css_command_conditional_transform_and_const_aria_fail_with_provenance() {
     assert_failure(&output, "unsupported tokens in proven class expressions");
     let stderr = process_stderr(&output);
     assert!(stderr.contains("ZW004"), "{stderr}");
-    let diagnostic_at = |location: &str, diagnostic: &str| {
-        stderr
-            .lines()
-            .any(|line| line.contains(location) && line.contains(diagnostic))
+    // Each diagnostic is either the framed error (`error: CODE candidate: …`
+    // with its ` --> location` line) or an `also: location: CODE candidate: …`
+    // note; pair every one with its own location.
+    let entries = wind_diagnostic_entries(&stderr);
+    let location_of = |diagnostic: &str| {
+        let found: Vec<_> = entries
+            .iter()
+            .filter(|(_, text)| text.contains(diagnostic))
+            .map(|(location, _)| location.as_str())
+            .collect();
+        assert_eq!(found.len(), 1, "{diagnostic} reported once:\n{stderr}");
+        found[0].to_string()
     };
     assert!(
-        diagnostic_at("card.tsx:3:", "ZW004 transform-gpu: "),
+        location_of("ZW004 transform-gpu: ").ends_with("card.tsx:3:60"),
         "transform-gpu must name its own line:\n{stderr}"
     );
     assert!(
-        diagnostic_at("card.tsx:1:", "ZW004 aria-[current=page]:bg-soft: "),
+        location_of("ZW004 aria-[current=page]:bg-soft: ").ends_with("card.tsx:1:25"),
         "const aria candidate must name its declaration:\n{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("card.tsx:1:25").count(),
+        1,
+        "the declaration's location appears once:\n{stderr}"
     );
     assert!(
         !temp.path().join("out.css").exists(),
@@ -2362,9 +2406,11 @@ fn css_command_foreign_names_warn_by_default_and_fail_under_strict() {
     assert_failure(&output, "foreign utility at a class position, strict");
     let stderr = process_stderr(&output);
     assert!(
-        stderr
-            .lines()
-            .any(|line| line.contains("card.tsx:1:") && line.contains("ZW014 float-left: ")),
+        wind_diagnostic_entries(&stderr)
+            .iter()
+            .any(|(location, text)| {
+                location.ends_with("card.tsx:1:34") && text.starts_with("ZW014 float-left: ")
+            }),
         "strict foreign name must keep its location:\n{stderr}"
     );
 }
@@ -2427,26 +2473,35 @@ fn css_command_failures_list_each_location_once_on_stderr() {
         "failures stay off stdout"
     );
     let stderr = process_stderr(&output);
-    let lines: Vec<_> = stderr
-        .lines()
-        .filter(|line| line.contains("ZW006 rounded-missing: "))
+    let locations: Vec<_> = wind_diagnostic_entries(&stderr)
+        .into_iter()
+        .filter(|(_, text)| text.starts_with("ZW006 rounded-missing: "))
+        .map(|(location, _)| location)
         .collect();
     assert_eq!(
-        lines.len(),
+        locations.len(),
         3,
-        "one line per distinct occurrence:\n{stderr}"
+        "one diagnostic per distinct occurrence:\n{stderr}"
+    );
+    assert_eq!(
+        stderr.matches("ZW006 rounded-missing: ").count(),
+        3,
+        "each occurrence printed once:\n{stderr}"
     );
     let column = "export const A = () => <div class=\"".len() + 1;
-    assert!(
-        lines
-            .iter()
-            .any(|line| line.contains(&format!("card.tsx:2:{column}: "))),
-        "{stderr}"
-    );
-    assert!(
-        lines.iter().any(|line| line.contains("other.tsx:1:")),
-        "{stderr}"
-    );
+    let column_b = "export const B = () => <p class=\"".len() + 1;
+    let column_c = "export const C = () => <i class=\"".len() + 1;
+    for expected in [
+        format!("card.tsx:2:{column}"),
+        format!("card.tsx:3:{column_b}"),
+        format!("other.tsx:1:{column_c}"),
+    ] {
+        assert_eq!(
+            locations.iter().filter(|l| l.ends_with(&expected)).count(),
+            1,
+            "{expected}:\n{stderr}"
+        );
+    }
     assert!(
         !stderr.contains("; ZW006"),
         "no semicolon-joined list:\n{stderr}"
@@ -2470,14 +2525,19 @@ fn css_command_reports_every_forbidden_directive_in_one_run() {
     let output = run_css(temp.path(), "entry.css", "out.css", Some("."), &[], &[]);
     assert_failure(&output, "several forbidden directives");
     let stderr = process_stderr(&output);
+    let entries = wind_diagnostic_entries(&stderr);
     for location in [
         "entry.css:2:1",
         "entry.css:3:1",
         "entry.css:4:1",
         "theme.css:2:1",
     ] {
-        assert!(
-            stderr.contains(&format!("{location}: ZW009")),
+        assert_eq!(
+            entries
+                .iter()
+                .filter(|(at, text)| at.ends_with(location) && text.starts_with("ZW009"))
+                .count(),
+            1,
             "{location}:\n{stderr}"
         );
     }

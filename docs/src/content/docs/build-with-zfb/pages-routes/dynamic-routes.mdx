@@ -228,14 +228,14 @@ this when it builds the route table — see
   commits a new revision, the next request re-evaluates `paths()` without a
   rebuild.
 - Two routes that resolve to the same template raise
-  `RouterError::AmbiguousRoute` at build time. The router also raises
-  `RouterError::AmbiguousShape` when two routes differ only in
+  an `ambiguous route "…": produced by both … and …` error at build time. The router also raises
+  an `ambiguous route shape "…": … and … differ only in parameter names` error when two routes differ only in
   parameter names but match the same URLs (e.g. `docs/[a].tsx` vs
-  `docs/[b].tsx`), and `RouterError::OptionalCatchallConflict` when an
+  `docs/[b].tsx`), and a `conflicting routes … and …` error when an
   optional catchall overlaps another route at the same position. The
   router never silently picks a winner.
 - A route whose first segment is `__paths__` and which has at least one
-  further segment raises `RouterError::ReservedRoutePrefix` during the
+  further segment raises a ``reserved route "…" in …: the `/__paths__/` prefix is reserved`` error during the
   scan. zfb registers `/__paths__/<route-key>` before every user page as
   its internal endpoint for evaluating `paths()` exports, so a page under
   that prefix could never serve GET or HEAD requests. Exactly `/__paths__`,

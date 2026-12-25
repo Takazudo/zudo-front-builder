@@ -15,15 +15,19 @@ If your project does not already have them, add Vitest and happy-dom as developm
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  esbuild: {
-    jsx: "automatic",
-    jsxImportSource: "@takazudo/zfb/zudo-react",
+  oxc: {
+    jsx: {
+      runtime: "automatic",
+      importSource: "@takazudo/zfb/zudo-react",
+    },
   },
   test: {
     environment: "happy-dom",
   },
 });
 ~~~
+
+This uses the `oxc` option of Vite 8, which current Vitest runs on. Vite 8 ignores the older `esbuild` JSX options with a warning; without the `tsconfig.json` setting below, tests then fail to resolve `react/jsx-dev-runtime`. With Vite 7 or earlier, use `esbuild: { jsx: "automatic", jsxImportSource: "@takazudo/zfb/zudo-react" }` instead.
 
 Set the same import source in `tsconfig.json` so TypeScript checks test JSX with the runtime's types.
 

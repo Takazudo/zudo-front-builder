@@ -139,16 +139,16 @@ jobs:
 
       - uses: ./.github/actions/setup-node-pnpm
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (2026-12-24)
         with:
           toolchain: stable
 
       # Same install mechanism as health.yml (issue #1340): SHA-pinned action,
       # checksum-verified prebuilt binary, no compile cost.
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
-          tool: nextest@0.9.140
+          tool: nextest@0.9.154
 
       # Rust cache identity (#4924). rust-cache v2.9.3 keys only on the OS name
       # and arch, the rustc versions and CARGO*/RUST* env (restore key), plus
@@ -377,14 +377,14 @@ jobs:
 
       - uses: ./.github/actions/setup-node-pnpm
 
-      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (2026-12-24)
         with:
           toolchain: stable
 
       - name: Install cargo-nextest
-        uses: taiki-e/install-action@9f78f439ff4ba5688fff80825994fe9316579347 # v2.90.17
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
-          tool: nextest@0.9.140
+          tool: nextest@0.9.154
 
       # Separate cache key from the ubuntu jobs — the target/ trees are not
       # interchangeable across OS/arch.

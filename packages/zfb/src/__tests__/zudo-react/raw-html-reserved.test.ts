@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";

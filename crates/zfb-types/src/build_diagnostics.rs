@@ -40,6 +40,13 @@ pub mod codes {
     pub const DEV_CLIENT_SCRIPT_CLEANUP: &str = "ZB029";
     pub const DEV_CLIENT_SCRIPT_COLLISION: &str = "ZB030";
     pub const MARKDOWN_FRONTMATTER_FALLBACK: &str = "ZB031";
+    pub const SKIPPED_PAGE_FILE: &str = "ZB032";
+    /// The error that stopped a failed build, appended last to a `failed`
+    /// report unless an error-severity record already names it.
+    pub const BUILD_FAILURE: &str = "ZB033";
+    /// A plugin function whose name is close to a hook name (`prebuild`)
+    /// and is therefore never called. Sent by the plugin host.
+    pub const UNKNOWN_PLUGIN_HOOK: &str = "ZB034";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

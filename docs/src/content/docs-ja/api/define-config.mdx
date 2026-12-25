@@ -120,7 +120,7 @@ declare module "zfb/zudo-react/testing" {
 - `output?: "static" | "hybrid" | "auto"` — プロジェクトの出力モード。`"static"` は、いずれかのルートが `prerender = false` をエクスポートしているとビルド開始時にエラーになります。`"hybrid"` は、現在 SSR ルートが存在しなくても常に V8 / SSR を有効にします。`"auto"`（デフォルト）はルートセットから検出します。
 - `site?: string` — 正規のオリジン URL（例: `"https://example.com"`）。設定すると `globalThis.__zfb.site` が公開され、レイアウトで正規の `<link>` タグ、OpenGraph メタ、サイトマップの絶対 href、hreflang の代替言語指定を構築できます。絶対 HTTP/HTTPS URL である必要があります。サーバーサイドでの正規 URL 構築が不要なビルドでは省略してください。`base` とは別物です（後述）。
 - `base?: string` — アセット URL 向けの公開 URL プレフィックス。サイトがサブパス配下にデプロイされる場合（例: `"/pj/my-site/"`）に使います。`site` とは別物です。`base` はアセット URL の前に付与され、`site` はメタデータで使う完全な正規オリジンです。
-- `copyPublicWithBase?: boolean` — `public/` のアセットを `base` サブパス配下へコピーするか（デフォルトの `true`）、`dist/` ルートへフラットにコピーするか（`false`）。デプロイ処理が `dist/` ツリー全体を base パスへ移動する場合（例: `cp -a dist/. deploy-root/pj/site/`）は、`dist/<base>/<base>/...` の二重ネストを避けるため `false` にします。[静的アセット — デプロイ時に再配置するパイプライン向けのフラットコピー](../build-with-zfb/styles-assets/static-assets.mdx)を参照してください。
+- `copyPublicWithBase?: boolean` — `public/` のアセットを `base` サブパス配下へコピーするか（デフォルトの `true`）、`dist/` ルートへフラットにコピーするか（`false`）。ページと `assets/` はいつも `dist/` の直下に書き出されるので、`dist/` ツリー全体を base パスで配信する場合は `false` にします。GitHub Pages のプロジェクトサイトや、`cp -a dist/. deploy-root/pj/site/` のようなデプロイ手順がこれにあたります。既定のままだと、public のファイルは `<base><base>...` の位置になり 404 になります。[サブパスで公開する](../build-with-zfb/deployment/index.mdx#サブパスで公開する)と[静的アセット — デプロイ時に再配置するパイプライン向けのフラットコピー](../build-with-zfb/styles-assets/static-assets.mdx)を参照してください。
 - `stripMdExt?: boolean` — MDX コンパイル時に内部リンクの href から `.md` / `.mdx` 拡張子を取り除き、末尾に `/` を付与します。デフォルト: `false`。
 - `trailingSlash?: boolean` — base パスの書き換え時に、拡張子なしの絶対 href に末尾の `/` を付与します。デフォルト: `false`。`true` のとき、`zfb dev` は `prerender = false` のページを末尾スラッシュ付きの URL でも配信します（`/live/first/` は `/live/first` と同じルートとパラメータに解決され、リダイレクトはしません）。ルート、拡張子付き、連続スラッシュの URL は対象外で、`zfb build` の出力は厳密なルート照合のままです。
 - `markdown?: MarkdownConfig` — Markdown / MDX のパースオプション。フィールド:
@@ -403,10 +403,10 @@ export default defineConfig({
 });
 ```
 
-ローダーは `zfb.config.ts`（推奨）と `zfb.config.json`（レガシーのフォールバック）を受け付けます。`zfb.config.json` のみが存在する場合は `serde_json` 経由で読み込まれます。`./...`、`../...`、または絶対パスとして宣言されたプラグインパスは設定ファイルからの相対で解決されます（`"@takazudo/some-plugin"` のような npm specifier はどちらの形式でも動作します）。
+ローダーは `zfb.config.ts` と `zfb.config.json` を受け付け、どちらも同じようにサポートされます。`cloudflare` と `node-free` のテンプレートは JSON の形式を使っています。型、`defineConfig()`、計算した値が必要なら TypeScript を使います。`zfb.config.json` のみが存在する場合は `serde_json` 経由で読み込まれます。`./...`、`../...`、または絶対パスとして宣言されたプラグインパスは設定ファイルからの相対で解決されます（`"@takazudo/some-plugin"` のような npm specifier はどちらの形式でも動作します）。
 
 ```json
-// zfb.config.json — レガシー形式。現在もサポート
+// zfb.config.json
 {
   "outDir": "dist",
   "collections": [

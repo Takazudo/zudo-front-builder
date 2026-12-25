@@ -129,8 +129,14 @@ pub async fn run(args: &CheckArgs) -> Result<()> {
         output::build_diagnostic(&diagnostic);
     }
 
+    // tsc without a tsconfig.json prints its help and exits 1, which is not
+    // a type error (R21).
+    let tsc_ran = !args.skip_tsc && project_root.join("tsconfig.json").is_file();
     let tsc_failed = if args.skip_tsc {
         output::info("skipping tsc (--skip-tsc)");
+        false
+    } else if !tsc_ran {
+        output::info("skipping tsc: no tsconfig.json in the project root");
         false
     } else {
         run_tsc(&project_root)?
@@ -141,13 +147,13 @@ pub async fn run(args: &CheckArgs) -> Result<()> {
         bail!("{}", parts);
     }
 
-    output::success(render_success(cfg.collections.len(), args.skip_tsc));
+    output::success(render_success(cfg.collections.len(), !tsc_ran));
     Ok(())
 }
 
-fn render_success(collections: usize, skip_tsc: bool) -> String {
+fn render_success(collections: usize, tsc_skipped: bool) -> String {
     let plural = if collections == 1 { "" } else { "s" };
-    if skip_tsc {
+    if tsc_skipped {
         format!("checked {collections} collection{plural} — no errors (tsc skipped)")
     } else {
         format!("checked {collections} collection{plural} and tsc — no errors")

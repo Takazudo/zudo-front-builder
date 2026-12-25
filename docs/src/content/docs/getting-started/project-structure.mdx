@@ -166,11 +166,11 @@ The config file uses a camelCase schema. Common keys include `outDir` (default `
 
 `outDir` is honored by `zfb dev`, `zfb build`, and `zfb preview`. For build and preview, CLI `--outdir` overrides config `outDir`; the built-in fallback is `dist/`.
 
-A plain `zfb.config.json` is also accepted as a legacy fallback — the schema is identical, but it gets no types and no `defineConfig()`. When both files are present, the `.ts` one wins.
+A plain `zfb.config.json` is an equal alternative, and the `cloudflare` and `node-free` templates ship one. The schema is identical; JSON gives no types and no `defineConfig()`, and it cannot compute values. When both files are present, the `.ts` one wins.
 
 ## package.json, tsconfig.json, README.md, .gitignore
 
-Standard project plumbing. `package.json` declares project dependencies and four scripts: `dev`, `build`, `preview`, and `typecheck` (which runs `zfb check` — TypeScript plus collection-schema validation). The owned JSX runtime is a subpath of `@takazudo/zfb`, so it does not require a separate framework package. `zfb new` pins its zfb packages to the version of the CLI that scaffolded the project, so a fresh scaffold does not silently drift to a future release.
+Standard project plumbing. `package.json` declares project dependencies and four scripts: `dev`, `build`, `preview`, and `typecheck` (which runs [`zfb check`](../api/cli.mdx#zfb-check): TypeScript, collection-schema validation and route checks). The owned JSX runtime is a subpath of `@takazudo/zfb`, so it does not require a separate framework package. `zfb new` pins its zfb packages to the version of the CLI that scaffolded the project, so a fresh scaffold does not silently drift to a future release.
 
 `tsconfig.json` sets `jsx` and `jsxImportSource` so TypeScript checks JSX against the same runtime that zfb uses. `zfb build` and `zfb dev` already compile page, component, and island JSX with the automatic transform and `@takazudo/zfb/zudo-react`, unless a file's `@jsxImportSource` pragma overrides it; they do not read those two tsconfig settings. The config also defines one path alias: `~/*` resolves to the project root. Use imports such as `~/lib/types` for root-relative files; bare imports such as `lib/types` are not root-relative. This alias works without `baseUrl`, and the template uses it consistently in every import.
 

@@ -314,17 +314,84 @@ pub struct DevRegistration {
 /// Error surfaced when a plugin hook throws on the JS side.
 ///
 /// Carries the plugin display name, the hook that threw (`preBuild`,
-/// `postBuild`, `devMiddleware`, or `init`), and the raw message
-/// (`error.stack` when available, else `error.message`). Build
-/// orchestration converts this into a context-bearing `anyhow::Error`
-/// so the user sees both the plugin and the hook in the failure
-/// banner.
-#[derive(Debug, thiserror::Error)]
+/// `postBuild`, `devMiddleware`, or `init`), and the message without its
+/// stack. Build orchestration converts this into a context-bearing
+/// `anyhow::Error` so the user sees both the plugin and the hook in the
+/// failure banner.
+///
+/// Since #5196 the host tells an expected user error (`expected`, branded
+/// with `Symbol.for("zfb.pluginUserError")`) apart from a bug. A user error
+/// carries the location the plugin gave; a bug carries the plugin's own
+/// stack frames and the first of them as `location`.
+#[derive(Debug, Clone, Default, thiserror::Error)]
 #[error("plugin `{plugin}` failed in hook `{hook}`: {message}")]
 pub struct PluginError {
     pub plugin: String,
     pub hook: String,
     pub message: String,
+    /// The error carried the user-error brand: print it without a stack.
+    pub expected: bool,
+    /// User error: the source path the plugin named, as given.
+    pub file: Option<String>,
+    /// User error: one-based line in `file`.
+    pub line: Option<u32>,
+    /// User error: one-based UTF-8 byte column in `line`.
+    pub byte_column: Option<u32>,
+    /// User error: the `cause` the plugin attached, as text.
+    pub cause: Option<String>,
+    /// Bug: the plugin's and its dependencies' stack frames, host and
+    /// Node frames removed, `file://` URLs turned into paths.
+    pub stack: Vec<String>,
+    /// Bug: where the first of `stack` points; for a load failure, where
+    /// the syntax error is.
+    pub location: Option<PluginErrorLocation>,
+}
+
+static HOOK_TIMINGS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Ask plugin hosts spawned from now on to measure hook times for
+/// [`PluginHost::hook_timings`]. Off by default, so the host does no
+/// timing work unless `zfb build --timing` asks for it.
+pub fn set_hook_timings(enabled: bool) {
+    HOOK_TIMINGS.store(enabled, Ordering::Relaxed);
+}
+
+/// Wall time one plugin spent in one hook, summed over its calls, as the
+/// host measured it (`zfb build --timing`, #5199). `hook` uses the names of
+/// plugin errors: `init` is loading the module, a virtual-module loader is
+/// `virtual module "<specifier>"`.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct PluginHookTiming {
+    pub plugin: String,
+    pub hook: String,
+    pub calls: u64,
+    pub ms: f64,
+}
+
+/// An absolute source position from a JS stack frame. `column` is the
+/// one-based column V8 reports (characters, not bytes).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct PluginErrorLocation {
+    pub file: String,
+    pub line: u32,
+    pub column: u32,
+}
+
+impl From<HostErrorPayload> for PluginError {
+    fn from(payload: HostErrorPayload) -> Self {
+        PluginError {
+            plugin: payload.plugin,
+            hook: payload.hook,
+            message: payload.message,
+            expected: payload.expected,
+            file: payload.file,
+            line: payload.line,
+            byte_column: payload.byte_column,
+            cause: payload.cause,
+            stack: payload.stack,
+            location: payload.location,
+        }
+    }
 }
 
 /// Long-lived plugin host. Cheap to clone (the heavy state lives
@@ -378,6 +445,13 @@ struct HostInner {
     /// ONE user-facing message per crash (#2104 codex review, finding 2).
     /// See [`HostInner::claim_death_report`].
     death_reported: AtomicBool,
+    /// The crash the host reported before exiting (#5196). Every reply
+    /// that will now never come fails with it instead of a bare
+    /// "stdout closed".
+    fatal: std::sync::Mutex<Option<HostErrorPayload>>,
+    /// Set once the stdout reader has drained, so the stderr reader can
+    /// let it read a `fatal` envelope before reporting a death itself.
+    stdout_drained: AtomicBool,
     /// Reader-task join handle, kept so teardown can be *bounded*: a hung
     /// child only closes stdout (and thus ends the reader loop) when it
     /// actually dies, so shutdown joins this with a deadline instead of
@@ -428,6 +502,10 @@ impl HostInner {
     fn claim_death_report(&self) -> bool {
         !self.death_reported.swap(true, Ordering::AcqRel)
     }
+
+    fn fatal(&self) -> Option<HostErrorPayload> {
+        self.fatal.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -437,6 +515,8 @@ enum HostLine {
     Reply(HostReply),
     /// Log passthrough — no `id`, no reply needed.
     Log(LogLine),
+    /// Crash report sent right before the host exits.
+    Fatal(FatalLine),
 }
 
 #[derive(Debug, Deserialize)]
@@ -452,11 +532,45 @@ struct HostReply {
     error: Option<HostErrorPayload>,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct HostErrorPayload {
     plugin: String,
     hook: String,
     message: String,
+    #[serde(default)]
+    expected: bool,
+    #[serde(default)]
+    file: Option<String>,
+    #[serde(default)]
+    line: Option<u32>,
+    #[serde(default)]
+    byte_column: Option<u32>,
+    #[serde(default)]
+    cause: Option<String>,
+    #[serde(default)]
+    stack: Vec<String>,
+    #[serde(default)]
+    location: Option<PluginErrorLocation>,
+}
+
+impl HostErrorPayload {
+    fn host(message: impl Into<String>) -> Self {
+        HostErrorPayload {
+            plugin: "(host)".into(),
+            hook: "(none)".into(),
+            message: message.into(),
+            ..Default::default()
+        }
+    }
+}
+
+/// The host's last words before it exits on a crash in plugin code
+/// (#5196): an uncaught exception, an unhandled rejection, or
+/// `process.exit()`. Names the plugin and hook that were running.
+#[derive(Debug, Deserialize)]
+struct FatalLine {
+    fatal: HostErrorPayload,
 }
 
 #[derive(Debug, Deserialize)]
@@ -750,6 +864,8 @@ impl PluginHost {
             shutting_down: AtomicBool::new(false),
             force_killed: AtomicBool::new(false),
             death_reported: AtomicBool::new(false),
+            fatal: std::sync::Mutex::new(None),
+            stdout_drained: AtomicBool::new(false),
             reader_handle: Mutex::new(None),
             stderr_reader_handle: Mutex::new(None),
             _tempdir: tmp,
@@ -831,6 +947,7 @@ impl PluginHost {
                 "init",
                 serde_json::json!({
                     "plugins": plugins,
+                    "hookTimings": HOOK_TIMINGS.load(Ordering::Relaxed),
                 }),
             )
             .await
@@ -873,6 +990,20 @@ impl PluginHost {
             .request_typed::<serde_json::Value>("postBuild", serde_json::json!({ "ctx": ctx }))
             .await?;
         Ok(())
+    }
+
+    /// The time each plugin has spent in each hook so far, in first-call
+    /// order (#5199). Empty unless [`set_hook_timings`] was on when this
+    /// host was spawned.
+    pub async fn hook_timings(&self) -> Result<Vec<PluginHookTiming>> {
+        #[derive(Deserialize)]
+        struct Reply {
+            hooks: Vec<PluginHookTiming>,
+        }
+        let reply = self
+            .request_typed::<Reply>("hookTimings", serde_json::json!({}))
+            .await?;
+        Ok(reply.hooks)
     }
 
     /// Run every plugin's new `setup` hook (in declaration order) and
@@ -1300,6 +1431,9 @@ impl PluginHost {
         body: serde_json::Value,
         timeout: std::time::Duration,
     ) -> Result<T> {
+        if let Some(fatal) = self.inner.fatal() {
+            return Err(anyhow::Error::new(PluginError::from(fatal)));
+        }
         let id = self.inner.next_id.fetch_add(1, Ordering::Relaxed);
         let (tx, rx) = oneshot::channel();
         {
@@ -1414,17 +1548,10 @@ impl PluginHost {
             }
         };
         if !reply.ok {
-            let payload = reply.error.unwrap_or(HostErrorPayload {
-                plugin: "(host)".into(),
-                hook: "(none)".into(),
-                message: "plugin host returned ok=false with no error payload".into(),
+            let payload = reply.error.unwrap_or_else(|| {
+                HostErrorPayload::host("plugin host returned ok=false with no error payload")
             });
-            let err = PluginError {
-                plugin: payload.plugin,
-                hook: payload.hook,
-                message: payload.message,
-            };
-            return Err(anyhow::Error::new(err));
+            return Err(anyhow::Error::new(PluginError::from(payload)));
         }
         let typed: T = serde_json::from_value(reply.result)
             .context("plugin host: deserialise reply.result")?;
@@ -1473,11 +1600,28 @@ impl PluginHost {
             }
             break;
         }
+        let fatal = inner.fatal();
+        inner.stdout_drained.store(true, Ordering::Release);
+        let has_pending = !inner.pending.lock().await.is_empty();
         if unexpected_eof && inner.claim_death_report() {
-            let msg = "plugin host: stdout reader ended unexpectedly (plugin-host process \
-                 likely died) — pending and future plugin hook calls will fail";
-            error!("{msg}");
-            eprintln!("zfb error: {msg}");
+            match &fatal {
+                // A waiting hook call reports the crash itself.
+                Some(_) if has_pending => {}
+                Some(payload) => {
+                    let msg = format!(
+                        "plugin `{}` crashed the plugin host after hook `{}`: {}",
+                        payload.plugin, payload.hook, payload.message
+                    );
+                    error!("{msg}");
+                    eprintln!("zfb error: {msg}");
+                }
+                None => {
+                    let msg = "plugin host: stdout reader ended unexpectedly (plugin-host process \
+                         likely died) — pending and future plugin hook calls will fail";
+                    error!("{msg}");
+                    eprintln!("zfb error: {msg}");
+                }
+            }
         }
         if unexpected_eof {
             if let Some(trace) = &inner.init_trace {
@@ -1492,28 +1636,28 @@ impl PluginHost {
         // we don't deadlock on a child that died early.
         let mut pend = inner.pending.lock().await;
         for (id, tx) in pend.drain() {
-            let message = if id == 1 {
-                if let Some(trace) = &inner.init_trace {
-                    format!(
-                        "plugin host stdout closed before reply (last init phase: {})",
-                        *trace.last_phase.lock().await
-                    )
-                } else {
-                    "plugin host stdout closed before reply".to_string()
-                }
-            } else {
-                "plugin host stdout closed before reply".to_string()
+            let init_phase = match (&inner.init_trace, id) {
+                (Some(trace), 1) => Some(trace.last_phase.lock().await.clone()),
+                _ => None,
+            };
+            let phase_suffix = init_phase
+                .map(|phase| format!(" (last init phase: {phase})"))
+                .unwrap_or_default();
+            let error = match &fatal {
+                Some(payload) => HostErrorPayload {
+                    message: format!("{}{phase_suffix}", payload.message),
+                    ..payload.clone()
+                },
+                None => HostErrorPayload::host(format!(
+                    "plugin host stdout closed before reply{phase_suffix}"
+                )),
             };
             let _ = tx.send(HostReply {
                 id,
                 synthetic: true,
                 ok: false,
                 result: serde_json::Value::Null,
-                error: Some(HostErrorPayload {
-                    plugin: "(host)".into(),
-                    hook: "(none)".into(),
-                    message,
-                }),
+                error: Some(error),
             });
         }
     }
@@ -1577,7 +1721,17 @@ impl PluginHost {
             }
             break;
         }
-        if unexpected_eof && inner.claim_death_report() {
+        if unexpected_eof {
+            // Give the stdout reader a moment to read a `fatal` envelope
+            // written just before the exit; it reports the death then.
+            for _ in 0..50 {
+                if inner.stdout_drained.load(Ordering::Acquire) {
+                    break;
+                }
+                tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            }
+        }
+        if unexpected_eof && inner.fatal().is_none() && inner.claim_death_report() {
             let msg =
                 "plugin host: stderr reader ended unexpectedly (plugin-host process likely died)";
             error!("{msg}");
@@ -1643,6 +1797,10 @@ impl PluginHost {
                     inner.emit_diagnostic(log.to_build_diagnostic());
                 }
             },
+            HostLine::Fatal(FatalLine { fatal }) => {
+                debug!(plugin = %fatal.plugin, hook = %fatal.hook, "plugin host: crash report");
+                *inner.fatal.lock().unwrap_or_else(|e| e.into_inner()) = Some(fatal);
+            }
             HostLine::Reply(reply) => {
                 let id = reply.id;
                 let mut pend = inner.pending.lock().await;
@@ -1823,6 +1981,47 @@ mod tests {
         let post = tokio::fs::read_to_string(&marker_post).await.unwrap();
         assert!(pre.ends_with("dist"), "pre marker: {pre}");
         assert!(post.ends_with("dist"), "post marker: {post}");
+    }
+
+    /// Two modules that declare the same name are one plugin in the hook
+    /// times, their load times added up (#5199). Hook timing is a process
+    /// flag; other tests in this binary only ever gain measurements from it.
+    #[tokio::test]
+    async fn hook_timings_add_up_modules_that_declare_the_same_name() {
+        if !host_node_available() {
+            eprintln!("skipping: node not on PATH");
+            return;
+        }
+        let tmp = tempfile::tempdir().unwrap();
+        let mut specs = Vec::new();
+        for file in ["a.mjs", "b.mjs"] {
+            let path = tmp.path().join(file);
+            tokio::fs::write(&path, "export default { name: \"dup\", preBuild() {} };\n")
+                .await
+                .unwrap();
+            specs.push(PluginSpec {
+                name: file.into(),
+                module: file_url_for_test(&path),
+                options: serde_json::json!({}),
+            });
+        }
+        set_hook_timings(true);
+        let host = PluginHost::spawn(specs, None).await.expect("host spawns");
+        let ctx = BuildHookContext {
+            project_root: tmp.path().to_path_buf(),
+            scratch_dir: tmp.path().join(".zfb-build").join("plugins"),
+            out_dir: tmp.path().join("dist"),
+            config: serde_json::json!({}),
+            routes: None,
+        };
+        host.run_pre_build(&ctx).await.expect("preBuild ok");
+        let timings = host.hook_timings().await.expect("timings");
+        host.shutdown().await.expect("shutdown ok");
+        let rows: Vec<(&str, &str, u64)> = timings
+            .iter()
+            .map(|t| (t.plugin.as_str(), t.hook.as_str(), t.calls))
+            .collect();
+        assert_eq!(rows, [("dup", "init", 2), ("dup", "preBuild", 2)]);
     }
 
     #[tokio::test]
@@ -2702,7 +2901,7 @@ mod tests {
             .expect("node spawns");
         let mut stdin = child.stdin.take().expect("child stdin");
         let stdout = child.stdout.take().expect("child stdout");
-        let mut lines = BufReader::new(stdout).lines();
+        let lines = BufReader::new(stdout).lines();
 
         let init_msg = serde_json::json!({
             "id": 1,
@@ -2717,7 +2916,9 @@ mod tests {
             .write_all(format!("{init_msg}\n").as_bytes())
             .await
             .unwrap();
-        let init_reply = lines.next_line().await.unwrap().expect("init reply line");
+        // Every envelope starts with a newline (#5196); skip the blank lines.
+        let mut lines = non_blank_lines(lines);
+        let init_reply = lines.next().await.expect("init reply line");
         let init_reply: serde_json::Value = serde_json::from_str(&init_reply).unwrap();
         assert_eq!(
             init_reply["ok"],
@@ -2743,7 +2944,7 @@ mod tests {
         // returns, so its log-envelope line is written to stdout before
         // the `preBuild` reply line — the same ordering the Rust reader
         // relies on in production.
-        let log_line = lines.next_line().await.unwrap().expect("log line");
+        let log_line = lines.next().await.expect("log line");
         let log_json: serde_json::Value = serde_json::from_str(&log_line).unwrap_or_else(|e| {
             panic!(
                 "log line must be well-formed JSON, not a raw parse-failure line: {e}\nline: {log_line}"
@@ -2760,11 +2961,7 @@ mod tests {
             }),
         );
 
-        let reply_line = lines
-            .next_line()
-            .await
-            .unwrap()
-            .expect("preBuild reply line");
+        let reply_line = lines.next().await.expect("preBuild reply line");
         let reply_json: serde_json::Value = serde_json::from_str(&reply_line).unwrap();
         assert_eq!(
             reply_json["ok"],
@@ -2776,8 +2973,26 @@ mod tests {
             .write_all(b"{\"id\":3,\"kind\":\"shutdown\"}\n")
             .await
             .unwrap();
-        let _ = lines.next_line().await;
+        let _ = lines.next().await;
         let _ = child.wait().await;
+    }
+
+    /// Non-blank stdout lines of a raw plugin host.
+    struct NonBlankLines<R>(tokio::io::Lines<R>);
+
+    impl<R: tokio::io::AsyncBufRead + Unpin> NonBlankLines<R> {
+        async fn next(&mut self) -> Option<String> {
+            while let Some(line) = self.0.next_line().await.unwrap() {
+                if !line.trim().is_empty() {
+                    return Some(line);
+                }
+            }
+            None
+        }
+    }
+
+    fn non_blank_lines<R>(lines: tokio::io::Lines<R>) -> NonBlankLines<R> {
+        NonBlankLines(lines)
     }
 
     #[tokio::test]
@@ -3574,6 +3789,8 @@ mod tests {
             shutting_down: AtomicBool::new(false),
             force_killed: AtomicBool::new(false),
             death_reported: AtomicBool::new(false),
+            fatal: std::sync::Mutex::new(None),
+            stdout_drained: AtomicBool::new(false),
             reader_handle: Mutex::new(None),
             stderr_reader_handle: Mutex::new(None),
             _tempdir: tmp,
@@ -3802,6 +4019,8 @@ mod tests {
             shutting_down: AtomicBool::new(false),
             force_killed: AtomicBool::new(false),
             death_reported: AtomicBool::new(false),
+            fatal: std::sync::Mutex::new(None),
+            stdout_drained: AtomicBool::new(false),
             reader_handle: Mutex::new(None),
             stderr_reader_handle: Mutex::new(None),
             _tempdir: tmp,

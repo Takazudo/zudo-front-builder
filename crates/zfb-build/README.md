@@ -189,7 +189,7 @@ actually moved.
 Issue #7 listed warm-start graph caching as an open question.
 
 **Status: implemented.** `zfb_graph::persist` serialises the
-`DependencyGraph` to `<project>/.zfb/graph.bin` via bincode and reads
+`DependencyGraph` to `<project>/.zfb/graph.bin` via postcard and reads
 it back on the next `zfb dev` cold start. The wiring lives in
 `crates/zfb/src/commands/dev.rs`.
 

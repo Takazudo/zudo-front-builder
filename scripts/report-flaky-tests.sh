@@ -72,7 +72,7 @@ ensure_label() {
   gh label create "$LABEL" \
     --description "Quarantined flaky test — tracked per the zudo-test-wisdom quarantine pipeline" \
     --color "fbca04" \
-    "${GH_REPO_ARGS[@]}" 2>/dev/null || true
+    ${GH_REPO_ARGS[@]+"${GH_REPO_ARGS[@]}"} 2>/dev/null || true
 }
 
 # ── Inspect evidence and extract flaky testcases ──────────────────────────
@@ -198,7 +198,7 @@ issue_number_for_title() {
   gh issue list --state open --label "$LABEL" \
     --search "in:title \"$title\"" \
     --json number,title \
-    "${GH_REPO_ARGS[@]}" 2>/dev/null \
+    ${GH_REPO_ARGS[@]+"${GH_REPO_ARGS[@]}"} 2>/dev/null \
     | python3 -c '
 import json, sys
 title = sys.argv[1]
@@ -244,7 +244,7 @@ Run: ${RUN_URL}"
     if [ "$DRY_RUN" = "1" ]; then
       echo "[DRY_RUN] would comment on existing issue for \"$title\": gh issue comment $existing_number --body \"...\""
     else
-      gh issue comment "$existing_number" --body "$body" "${GH_REPO_ARGS[@]}" \
+      gh issue comment "$existing_number" --body "$body" ${GH_REPO_ARGS[@]+"${GH_REPO_ARGS[@]}"} \
         || echo "::warning::could not comment on flaky-test issue #$existing_number for ${test_id} (likely a fork PR with read-only token)"
     fi
   else
@@ -256,7 +256,7 @@ Run: ${RUN_URL}"
     if [ "$DRY_RUN" = "1" ]; then
       echo "[DRY_RUN] would create issue: gh issue create --title \"$title\" --body \"...\" --label \"$LABEL\""
     else
-      gh issue create --title "$title" --body "$body" --label "$LABEL" "${GH_REPO_ARGS[@]}" \
+      gh issue create --title "$title" --body "$body" --label "$LABEL" ${GH_REPO_ARGS[@]+"${GH_REPO_ARGS[@]}"} \
         || echo "::warning::could not file flaky-test issue for ${test_id} (likely a fork PR with read-only token)"
     fi
   fi

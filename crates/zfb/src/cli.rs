@@ -43,6 +43,11 @@ fn long_version() -> &'static str {
 pub struct Cli {
     #[command(subcommand)]
     pub command: Command,
+
+    /// Show internal detail in error output: build stage names and stack
+    /// frames inside zfb's generated code.
+    #[arg(long, global = true)]
+    pub verbose: bool,
 }
 
 /// Subcommand dispatch. Each variant carries its own argument struct so that
@@ -468,6 +473,11 @@ pub struct BuildArgs {
         conflicts_with = "emit_render_artifacts"
     )]
     no_emit_render_artifacts: bool,
+
+    /// After a successful build, print to stderr how long each build phase
+    /// took and how long each plugin spent in each of its hooks.
+    #[arg(long)]
+    pub timing: bool,
 }
 
 impl BuildArgs {

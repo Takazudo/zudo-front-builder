@@ -119,4 +119,28 @@ describe("structured render diagnostics", () => {
     );
     expect(diagnosticLine(body)).toBeUndefined();
   });
+
+  it("keeps the original error when a cause or a thrown value has no string form", async () => {
+    const body = await renderBody(
+      {
+        default: () => {
+          throw new Error("boom", { cause: Object.create(null) });
+        },
+      },
+      true,
+    );
+    expect(body).toContain('[zfb-runtime] render threw for "/": boom\nError: boom');
+    expect(body).toContain("\nCaused by: [object Object]");
+
+    expect(
+      await renderBody(
+        {
+          default: () => {
+            throw Object.create(null);
+          },
+        },
+        false,
+      ),
+    ).toBe('[zfb-runtime] render threw for "/": [object Object]');
+  });
 });

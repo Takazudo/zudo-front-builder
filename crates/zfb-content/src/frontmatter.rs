@@ -63,7 +63,7 @@ pub struct UnifiedFrontmatter {
 pub enum FrontmatterError {
     #[error("frontmatter unterminated: missing closing `---`")]
     Unterminated,
-    #[error("invalid YAML in frontmatter: {0}")]
+    #[error("invalid YAML in frontmatter: {}", in_file_lines(&.0.to_string()))]
     Yaml(#[from] serde_yaml::Error),
     #[error("TSX frontmatter error: {0}")]
     Tsx(#[from] TsxFrontmatterError),
@@ -73,6 +73,25 @@ pub enum FrontmatterError {
     UnsupportedExtension(String),
     #[error("missing file extension; cannot dispatch frontmatter extraction")]
     MissingExtension,
+}
+
+/// serde_yaml counts lines from the first line after the opening `---`;
+/// shift every `line N` by one so the numbers match the file.
+fn in_file_lines(message: &str) -> String {
+    let mut out = String::with_capacity(message.len());
+    let mut rest = message;
+    while let Some(at) = rest.find("line ") {
+        let (head, tail) = rest.split_at(at + "line ".len());
+        out.push_str(head);
+        let digits = tail.bytes().take_while(u8::is_ascii_digit).count();
+        match tail[..digits].parse::<usize>() {
+            Ok(n) => out.push_str(&(n + 1).to_string()),
+            Err(_) => out.push_str(&tail[..digits]),
+        }
+        rest = &tail[digits..];
+    }
+    out.push_str(rest);
+    out
 }
 
 /// Extract frontmatter from `source`, dispatching on `path`'s extension.
