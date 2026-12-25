@@ -7396,7 +7396,7 @@ mod tests {
         #[tokio::test]
         async fn a_known_but_unrendered_route_keeps_the_dev_404() {
             let fake = FakeRoutes::with(&["/404", "/pending"]);
-            let mut state = test_state();
+            let state = test_state();
             state.pages.insert("/404", PROJECT_404).await;
             let router = router_with(state, &fake);
             let resp = navigate(&router, "/pending", BROWSER_ACCEPT).await;
