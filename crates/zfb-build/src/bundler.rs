@@ -11055,10 +11055,12 @@ fn materialise_shadow(
                 }
                 Err(error) => return Err(error),
             }
-        } else if let Some(error) =
-            broken_page_syntax(from, &logical_from, &to, rel, is_pages_dir, ctx)
-        {
-            write_page_error_module(&to, from, &error, ctx)?;
+        } else if let Some((error, source)) = broken_script_syntax(from, &logical_from, &to, ctx) {
+            if is_pages_dir && derive_route(rel).is_some() {
+                write_page_error_module(&to, from, &error, ctx)?;
+            } else {
+                write_module_error_stub(&to, from, &error, &source, ctx)?;
+            }
         } else {
             // Non-MDX source: copy/symlink, expanding eager
             // `import.meta.glob(...)` in JS/TS files first. The SAME
@@ -15886,20 +15888,19 @@ fn clear_page_error(page: &Path) {
         .remove(page);
 }
 
-/// `zfb dev` only (#5327): the syntax error of a script page under
-/// `pages/`, parsed the way the SSR bundle loads it, so one page with a
-/// syntax error stands in for an error module instead of failing every
-/// page. A page that last materialised cleanly and has not changed since
-/// is not parsed again; a page in error has no skip entry, so it is.
-fn broken_page_syntax(
+/// `zfb dev` only: the syntax error of a first-party script, parsed the way
+/// the SSR bundle loads it, with its source. A route page with one stands in
+/// for an error module (#5327), any other module for a stub that throws when
+/// used (#5350), instead of failing every page. A file that last
+/// materialised cleanly and has not changed since is not parsed again; a
+/// file in error has no skip entry, so it is.
+fn broken_script_syntax(
     physical_from: &Path,
     logical_from: &Path,
     to: &Path,
-    rel: &Path,
-    is_pages_dir: bool,
     ctx: &MaterialiseCtx<'_, '_>,
-) -> Option<anyhow::Error> {
-    if !ctx.isolate_page_errors || !is_pages_dir || derive_route(rel).is_none() {
+) -> Option<(anyhow::Error, String)> {
+    if !ctx.isolate_page_errors {
         return None;
     }
     let writer = ctx.writer;
@@ -15920,9 +15921,9 @@ fn broken_page_syntax(
     }
     let source = fs::read_to_string(physical_from).ok()?;
     match zfb_bundler::script_syntax_error(logical_from, &source, &ctx.page_loaders) {
-        Some(message) => Some(anyhow::anyhow!(
-            "syntax error in {}:{message}",
-            logical_from.display()
+        Some(message) => Some((
+            anyhow::anyhow!("syntax error in {}:{message}", logical_from.display()),
+            source,
         )),
         None => {
             clear_page_error(physical_from);
@@ -15942,6 +15943,24 @@ fn write_page_error_module(
     error: &anyhow::Error,
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> Result<()> {
+    let module = error_thrower(to, page, error, ctx)?.replacen(
+        "function ZfbPageError",
+        "export default function ZfbPageError",
+        1,
+    );
+    ctx.writer
+        .write_if_changed(to, module.as_bytes())
+        .with_context(|| format!("write page error module to {}", to.display()))
+}
+
+/// Record and print `error` for `page` once, and return a `ZfbPageError`
+/// function that throws it, for the module written to `to`.
+fn error_thrower(
+    to: &Path,
+    page: &Path,
+    error: &anyhow::Error,
+    ctx: &MaterialiseCtx<'_, '_>,
+) -> Result<String> {
     let mut message = format!("{error:#}");
     let root = ctx.project_root.display().to_string();
     for prefix in [format!("{root}/"), format!("{root}\\")] {
@@ -15974,11 +15993,128 @@ fn write_page_error_module(
         ctx.writer.source_skip_remove(&dest_rel);
     }
     let literal = serde_json::to_string(&message).context("encode page error")?;
-    let module =
-        format!("export default function ZfbPageError() {{\n  throw new Error({literal});\n}}\n");
+    Ok(format!(
+        "function ZfbPageError() {{\n  throw new Error({literal});\n}}\n"
+    ))
+}
+
+/// `zfb dev` only (#5350): stand a module that does not parse (a component,
+/// a layout, a `_` file) in for a stub with the same export names, each a
+/// function that throws its error. Evaluating the stub throws nothing, so
+/// only the pages that use the module fail, with its error and position;
+/// the others still bundle and serve. The names come from a scan of the
+/// broken source, since it cannot be parsed; a name the scan misses fails
+/// the bundle as before.
+fn write_module_error_stub(
+    to: &Path,
+    module: &Path,
+    error: &anyhow::Error,
+    source: &str,
+    ctx: &MaterialiseCtx<'_, '_>,
+) -> Result<()> {
+    let mut stub = error_thrower(to, module, error, ctx)?;
+    let names = broken_module_export_names(source);
+    if names.has_default {
+        stub.push_str("export default ZfbPageError;\n");
+    }
+    for name in &names.named {
+        stub.push_str(&format!("export const {name} = ZfbPageError;\n"));
+    }
+    for specifier in &names.star_from {
+        stub.push_str(&format!("export * from {specifier};\n"));
+    }
     ctx.writer
-        .write_if_changed(to, module.as_bytes())
-        .with_context(|| format!("write page error module to {}", to.display()))
+        .write_if_changed(to, stub.as_bytes())
+        .with_context(|| format!("write module error stub to {}", to.display()))
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ExportNames {
+    has_default: bool,
+    named: BTreeSet<String>,
+    star_from: Vec<String>,
+}
+
+/// The export names of a module that does not parse, from its
+/// `export` statements: declarations, `export { a, b as c }` lists,
+/// `export default` and `export * from "…"`. Type-only exports are left
+/// out, since a type import does not reach the bundle.
+fn broken_module_export_names(source: &str) -> ExportNames {
+    fn ident(text: &str) -> Option<&str> {
+        let end = text
+            .char_indices()
+            .find(|&(_, c)| !(c.is_alphanumeric() || c == '_' || c == '$'))
+            .map_or(text.len(), |(i, _)| i);
+        (end > 0 && !text.starts_with(|c: char| c.is_ascii_digit())).then(|| &text[..end])
+    }
+    let mut names = ExportNames::default();
+    let mut rest = source;
+    while let Some(at) = rest.find("export") {
+        let before_ok = rest[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '.'));
+        let after = &rest[at + "export".len()..];
+        rest = after;
+        if !before_ok || !after.starts_with(|c: char| c.is_whitespace() || c == '{' || c == '*') {
+            continue;
+        }
+        let after = after.trim_start();
+        if let Some(list) = after.strip_prefix('{') {
+            let Some(end) = list.find('}') else { continue };
+            for item in list[..end].split(',') {
+                let mut words = item.split_whitespace();
+                let Some(first) = words.next() else { continue };
+                if first == "type" {
+                    continue;
+                }
+                let exported = match (words.next(), words.next()) {
+                    (Some("as"), Some(alias)) => alias,
+                    _ => first,
+                };
+                if exported == "default" {
+                    names.has_default = true;
+                } else if let Some(name) = ident(exported) {
+                    names.named.insert(name.to_string());
+                }
+            }
+            continue;
+        }
+        if let Some(star) = after.strip_prefix('*') {
+            let star = star.trim_start();
+            if let Some(alias) = star.strip_prefix("as").map(str::trim_start).and_then(ident) {
+                names.named.insert(alias.to_string());
+            } else if let Some(from) = star.strip_prefix("from") {
+                let from = from.trim_start();
+                if let Some(quote) = from.chars().next().filter(|c| matches!(c, '"' | '\'')) {
+                    if let Some(end) = from[1..].find(quote) {
+                        names.star_from.push(from[..end + 2].to_string());
+                    }
+                }
+            }
+            continue;
+        }
+        let Some(mut word) = ident(after) else {
+            continue;
+        };
+        let mut tail = after[word.len()..].trim_start();
+        while matches!(word, "declare" | "async" | "abstract") {
+            let Some(next) = ident(tail) else { break };
+            word = next;
+            tail = tail[word.len()..].trim_start();
+        }
+        match word {
+            "default" => names.has_default = true,
+            "function" | "class" | "const" | "let" | "var" | "enum" => {
+                let tail = tail.strip_prefix('*').map_or(tail, str::trim_start);
+                if let Some(name) = ident(tail) {
+                    names.named.insert(name.to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    names
 }
 
 /// The frontmatter of a `pages/*.md` file does not parse (#5280). The CLI
@@ -28438,6 +28574,28 @@ mod tests {
     /// source), the other pages keep their links, and the fixed page is
     /// linked again.
     #[test]
+    fn broken_module_export_names_reads_every_export_form() {
+        let names = broken_module_export_names(
+            "import x from './x';\n\
+             export default function Card() { return <div>; }\n\
+             export function plain() {}\n\
+             export async function* gen() {}\n\
+             export const a = 1, notCaught = 2;\n\
+             export let b;\nexport class C {}\nexport enum E { A }\n\
+             export { d, e as f, g as default, type T };\n\
+             export type U = string;\nexport interface I {}\n\
+             export * as ns from './ns';\nexport * from \"./all\";\n\
+             const reexport = 1; obj.export = 2; exported(3);\n",
+        );
+        assert!(names.has_default);
+        assert_eq!(
+            names.named.iter().map(String::as_str).collect::<Vec<_>>(),
+            ["C", "E", "a", "b", "d", "f", "gen", "ns", "plain"]
+        );
+        assert_eq!(names.star_from, ["\"./all\""]);
+    }
+
+    #[test]
     fn dev_turns_a_page_with_a_syntax_error_into_a_throwing_module() {
         let tmp = tempfile::tempdir().unwrap();
         let project = tmp.path().canonicalize().unwrap().join("app");
@@ -28534,10 +28692,15 @@ mod tests {
             .unwrap()
             .file_type()
             .is_symlink());
-        // A non-route file is the bundle's to report, as before.
-        assert!(fs::read_to_string(work.join("pages/_part.tsx"))
-            .unwrap()
-            .contains("<p>;"));
+        // #5350: a non-route file is a stub with its exports, which throw
+        // its error when used and nothing when evaluated.
+        let part = fs::read_to_string(work.join("pages/_part.tsx")).unwrap();
+        assert!(!part.contains("<p>;"), "{part}");
+        assert!(part.contains("export const P = ZfbPageError;"), "{part}");
+        assert!(
+            part.contains("syntax error in pages/_part.tsx:1:27"),
+            "{part}"
+        );
         // Unchanged and still broken: the same module, no new report.
         assert_eq!(tick(&mut session), error_module);
         assert!(broken_page_error(&page).is_some_and(|e| e.contains("broken.tsx:3:1")));
