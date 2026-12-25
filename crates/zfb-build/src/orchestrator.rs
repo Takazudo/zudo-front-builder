@@ -693,8 +693,18 @@ pub fn relative_to_project(message: &str, project_root: &Path) -> String {
             roots.push(canonical);
         }
     }
+    let mut spelled: Vec<String> = Vec::new();
     for root in roots {
         let root = root.to_string_lossy().into_owned();
+        // Windows canonical paths carry `\\?\`; messages usually print the
+        // same path without it.
+        if let Some(plain) = root.strip_prefix(r"\\?\") {
+            spelled.push(plain.to_string());
+        }
+        spelled.push(root);
+    }
+    spelled.sort_by_key(|root| std::cmp::Reverse(root.len()));
+    for root in spelled {
         if root.is_empty() || root == "/" {
             continue;
         }
@@ -3236,6 +3246,31 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
     use zfb_graph::{DepKind, PageDeps, PageId};
+
+    /// cli-4: the failed-tick line names files relative to the project, in
+    /// every spelling of the root a message can carry.
+    #[test]
+    fn tick_failure_paths_are_relative_to_the_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let message = format!(
+            "could not resolve {}/styles/global.css from {}",
+            root.display(),
+            root.display()
+        );
+        assert_eq!(
+            relative_to_project(&message, root),
+            "could not resolve styles/global.css from ."
+        );
+        let verbatim = Path::new(r"\\?\C:\site");
+        assert_eq!(
+            relative_to_project(
+                r"error in \\?\C:\site\pages\a.tsx and C:\site\styles\b.css",
+                verbatim
+            ),
+            r"error in pages\a.tsx and styles\b.css"
+        );
+    }
 
     /// #5279: an edit at a link target is also reported at the link path.
     #[test]
