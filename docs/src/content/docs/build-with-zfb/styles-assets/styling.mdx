@@ -31,6 +31,8 @@ body {
 
 Imports inside CSS work as you would expect — split your styles across files and pull them together from `global.css`.
 
+A `{` that is never closed, in `global.css`, a file it imports or a CSS Module, stops the build with the file, line and column of that `{`. Browsers and the CSS compiler close it silently at the end of the file, so the rules after it would end up nested inside it. zfb 10.1.0 built such a file without a message.
+
 Package CSS imports such as `@import "@scope/pkg/theme.css"` resolve through the nearest installed package's `package.json` `exports` map. For conditional exports, zfb checks the `style` and `default` conditions in the order they appear in that package's map. A subpath that `exports` does not expose, or maps to `null`, cannot be reached through its physical file path; this follows Node's package-encapsulation rule. Packages without `exports` resolve subpaths by their physical paths. For a bare import such as `@import "pkg"`, zfb checks the package's `style` field, then `exports["."]`, then a CSS `main`.
 
 ## zudo-wind
