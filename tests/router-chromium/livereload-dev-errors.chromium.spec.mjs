@@ -124,6 +124,21 @@ test("text stays readable when the page CSP blocks inline styles", async ({ page
   await expect(overlay(page)).toBeVisible();
 });
 
+test("the dev 500 page shows no overlay and reloads once fixed", async ({ page }) => {
+  // #5350: a page that fails through a broken module answers with the dev
+  // 500 page, which already shows the error; there is no last good build
+  // below it for the overlay to sit on.
+  harness.open = { messages: ["components/card.tsx:1:40: Unexpected token"] };
+  await page.goto(`${harness.origin}/error.html`);
+  await expect.poll(() => harness.connections).toBe(1);
+  harness.send("error", { messages: ["components/card.tsx:1:40: Unexpected token"] });
+  await page.waitForTimeout(300); // a negative check: nothing may appear
+  await expect(page.locator("zfb-dev-errors")).toHaveCount(0);
+
+  harness.send("page", {});
+  await expect.poll(() => harness.requestsFor("/error.html").length).toBe(2);
+});
+
 function createHarness() {
   /** @type {URL[]} */
   const requests = [];
@@ -163,6 +178,14 @@ function createHarness() {
     if (url.pathname === "/page.html") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       response.end(page("dev errors"));
+      return;
+    }
+    if (url.pathname === "/error.html") {
+      requests.push(url);
+      response.writeHead(500, { "content-type": "text/html; charset=utf-8" });
+      response.end(`<!doctype html><html lang="en"><head><meta charset="utf-8">
+<script src="/__zfb/livereload.js"></script></head><body data-zfb-dev-render-error>
+<h1>500 — this page failed to render</h1><pre>components/card.tsx:1:40</pre></body></html>`);
       return;
     }
     if (url.pathname === "/csp.html") {
