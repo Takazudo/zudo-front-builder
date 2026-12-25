@@ -10,6 +10,7 @@ pub mod content_index;
 pub mod dep_manifest;
 pub mod diagnostics;
 pub mod directive_parser;
+pub mod entry_gate;
 pub mod facade;
 pub mod footnotes;
 pub mod frontmatter;

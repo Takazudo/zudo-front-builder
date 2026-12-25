@@ -1366,7 +1366,8 @@ fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
                 configs,
                 pipeline.clone(),
             )
-            .with_resolve_links_routes(resolve_links_routes.clone()),
+            .with_resolve_links_routes(resolve_links_routes.clone())
+            .with_entry_gate(&crate::runtime_content::DEV_CONTENT_ENTRIES),
         ));
     }
     let dev_source = (!cfg.collections.is_empty()).then(|| {
@@ -1382,7 +1383,8 @@ fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
             )
             .with_executable_modules()
             .with_resolve_links_routes(resolve_links_routes)
-            .with_limits(retained, crate::runtime_content::PREPARED_PER_GENERATION),
+            .with_limits(retained, crate::runtime_content::PREPARED_PER_GENERATION)
+            .with_entry_gate(&crate::runtime_content::DEV_CONTENT_ENTRIES),
         )
     });
     if let Some(dev) = &dev_source {
@@ -10270,7 +10272,11 @@ fn assemble_and_bundle_dev(
     // Issue #4781: a failed snapshot is not an empty one. Rejecting it here
     // aborts the refresh before P4, so the last successful renderer, route
     // tables, outputs and provenance stay published.
-    let snapshot = crate::commands::build::dev_content_snapshot_json(project_root, cfg);
+    let snapshot = crate::commands::build::dev_content_snapshot_json(
+        project_root,
+        cfg,
+        Some(&crate::runtime_content::DEV_CONTENT_ENTRIES),
+    );
     let (content_snapshot_json, content_files) = match snapshot {
         crate::commands::build::DevContentSnapshot::Built { json, snapshot } => (
             Some(json),
@@ -10286,15 +10292,18 @@ fn assemble_and_bundle_dev(
     };
     // #4900 — the metadata-only index the entry embeds. A failure rejects
     // this candidate exactly like a failed snapshot.
-    let content_index_json =
-        match crate::commands::build::try_build_content_index_json(project_root, cfg) {
-            Ok(json) => json,
-            Err(e) => {
-                let message = format!("content index build failed ({e})");
-                crate::commands::build::warn_dev_content_snapshot_rejected(&message);
-                return Err(anyhow::Error::new(DevCandidateRejected(message)));
-            }
-        };
+    let content_index_json = match crate::commands::build::try_build_content_index_json(
+        project_root,
+        cfg,
+        Some(&crate::runtime_content::DEV_CONTENT_ENTRIES),
+    ) {
+        Ok(json) => json,
+        Err(e) => {
+            let message = format!("content index build failed ({e})");
+            crate::commands::build::warn_dev_content_snapshot_rejected(&message);
+            return Err(anyhow::Error::new(DevCandidateRejected(message)));
+        }
+    };
     let snapshot_ms = snap_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
 
     // The full ~25-field BundlerInput assembly is shared with `zfb build`

@@ -34,7 +34,8 @@ use std::time::SystemTime;
 
 use serde::Deserialize;
 use serde_json::{json, Value};
-use zfb_content::content_index::{build_content_index, ContentIndex, EntryFormat};
+use zfb_content::content_index::{build_content_index_with_gate, ContentIndex, EntryFormat};
+use zfb_content::entry_gate::EntryGate;
 use zfb_content::plugins::util::source_map::{
     build_docs_source_map, CollectionRoute, DocsSourceMapOptions,
 };
@@ -210,6 +211,8 @@ pub struct RuntimeContentService {
     /// call may still read; the JS host's process-wide one outside unit
     /// tests.
     leases: &'static content_host::LeaseTable,
+    /// `zfb dev` (#5327): leave out entries that never parsed.
+    entry_gate: Option<&'static EntryGate>,
 }
 
 #[derive(Deserialize)]
@@ -242,6 +245,7 @@ impl RuntimeContentService {
             bodies_read_by_paths: AtomicBool::new(false),
             paths_expansions: &PATHS_EXPANSIONS,
             leases: content_host::js_calls(),
+            entry_gate: None,
         }
     }
 
@@ -258,6 +262,16 @@ impl RuntimeContentService {
     #[must_use]
     pub fn with_executable_modules(mut self) -> Self {
         self.executable_modules = true;
+        self
+    }
+
+    /// Leave out entries whose frontmatter has never parsed in this process
+    /// instead of failing the source (`zfb dev`, #5327). An entry that
+    /// parsed before still fails the refresh, so its last good generation
+    /// keeps being served.
+    #[must_use]
+    pub fn with_entry_gate(mut self, gate: &'static EntryGate) -> Self {
+        self.entry_gate = Some(gate);
         self
     }
 
@@ -311,7 +325,7 @@ impl RuntimeContentService {
             && state.current.is_some();
         let mut failure = None;
         if !reuse {
-            match build_content_index(&self.configs) {
+            match build_content_index_with_gate(&self.configs, self.entry_gate) {
                 Ok(index) => {
                     let unchanged = !state.force_new
                         && state
@@ -818,6 +832,10 @@ impl ContentHostService for ContentSources {
 /// Routes whose `paths()` is being evaluated right now, process-wide.
 static PATHS_EXPANSIONS: AtomicUsize = AtomicUsize::new(0);
 
+/// The entries the dev server's content walkers have read (#5327): the
+/// snapshot, the content index and the runtime sources share it.
+pub(crate) static DEV_CONTENT_ENTRIES: EntryGate = EntryGate::new();
+
 /// Marks a `paths()` evaluation for its lifetime. Body reads made meanwhile
 /// disable the dev body-only fast path; a read from a render that happens to
 /// interleave is attributed conservatively the same way.
@@ -1131,6 +1149,42 @@ mod tests {
         call(&s, "open", json!({"source": "runtime"})).unwrap();
         let err = call(&s, "prepare", entry(&r1)).unwrap_err();
         assert_eq!(err.code, "revision-retired");
+    }
+
+    /// #5327: zfb 10.1.0 failed the source on one half-written entry, so a
+    /// dev server started with it served nothing from the collection. An
+    /// entry that never parsed is left out; one that parsed before keeps
+    /// its last good revision while it is broken.
+    #[test]
+    fn an_entry_that_never_parsed_is_left_out_and_a_known_one_keeps_its_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a.md"), "---\ntitle: A\n---\na\n");
+        write(&dir.path().join("half.md"), "---\ntitle: Half\n\nopen\n");
+        let gate: &'static EntryGate = Box::leak(Box::new(EntryGate::new()));
+        let s = service(dir.path()).with_entry_gate(gate);
+        let ids = |opened: &Value| -> Vec<String> {
+            opened["collections"]["notes"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|e| e["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        let opened = call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(ids(&opened), ["a"]);
+
+        write(&dir.path().join("a.md"), "---\ntitle: A, saving\n\nhalf\n");
+        let kept = call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(kept["revision"], opened["revision"]);
+
+        write(&dir.path().join("a.md"), "---\ntitle: A2\n---\na\n");
+        write(
+            &dir.path().join("half.md"),
+            "---\ntitle: Half\n---\nclosed\n",
+        );
+        let fixed = call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(ids(&fixed), ["a", "half"]);
+        assert_eq!(fixed["collections"]["notes"][0]["data"]["title"], "A2");
     }
 
     #[test]

@@ -7699,6 +7699,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
             config,
             zfb_content::SnapshotOptions {
                 render_metadata: config.emit_render_artifacts,
+                entry_gate: None,
             },
             &mdx_module_cache,
         ) {
@@ -7725,8 +7726,8 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // #4900 — a content index that cannot be built fails the build: pages
     // read collections only through it, so an empty fallback would publish
     // silently wrong pages.
-    let content_index_json =
-        try_build_content_index_json(project_root, config).context("content index build failed")?;
+    let content_index_json = try_build_content_index_json(project_root, config, None)
+        .context("content index build failed")?;
 
     // #4900 — runtime collections are served by the native `zfb dev` host;
     // a deployed Worker has no local content provider to back them.
@@ -8897,14 +8898,19 @@ pub(crate) enum DevContentSnapshot {
 
 /// Fallible twin of [`build_content_snapshot_json`] for `zfb dev`. Emits
 /// no diagnostic; the caller reports [`DevContentSnapshot::Failed`].
+/// `entry_gate` leaves out entries that never parsed (#5327).
 pub(crate) fn dev_content_snapshot_json(
     project_root: &Path,
     config: &Config,
+    entry_gate: Option<&'static zfb_content::entry_gate::EntryGate>,
 ) -> DevContentSnapshot {
     let snapshot = match try_build_content_snapshot_with_cache(
         project_root,
         config,
-        zfb_content::SnapshotOptions::default(),
+        zfb_content::SnapshotOptions {
+            entry_gate,
+            ..Default::default()
+        },
         zfb_content::MdxModuleCache::process_global(),
     ) {
         Ok(None) => return DevContentSnapshot::NoCollections,
@@ -9013,18 +9019,20 @@ pub(crate) fn content_collection_configs(
 
 /// The metadata-only content index (#4900) the generated entry embeds as the
 /// snapshot content provider's data. `Ok(None)` when the project declares no
-/// collections. Parses frontmatter only; no body is compiled.
+/// collections. Parses frontmatter only; no body is compiled. `zfb dev`
+/// passes an `entry_gate` (#5327); `zfb build` passes none.
 pub(crate) fn try_build_content_index_json(
     project_root: &Path,
     config: &Config,
+    entry_gate: Option<&zfb_content::entry_gate::EntryGate>,
 ) -> anyhow::Result<Option<String>> {
     if config.collections.is_empty() {
         return Ok(None);
     }
-    let index = zfb_content::content_index::build_content_index(&content_collection_configs(
-        project_root,
-        config,
-    ))?;
+    let index = zfb_content::content_index::build_content_index_with_gate(
+        &content_collection_configs(project_root, config),
+        entry_gate,
+    )?;
     Ok(Some(index.to_json()?))
 }
 
@@ -20619,7 +20627,7 @@ mod tests {
         let tmp = tempdir().unwrap();
         let root = tmp.path();
         assert!(matches!(
-            dev_content_snapshot_json(root, &Config::default()),
+            dev_content_snapshot_json(root, &Config::default(), None),
             DevContentSnapshot::NoCollections
         ));
 
@@ -20637,7 +20645,7 @@ mod tests {
             }],
             ..Config::default()
         };
-        match dev_content_snapshot_json(root, &cfg) {
+        match dev_content_snapshot_json(root, &cfg, None) {
             DevContentSnapshot::Built { json, snapshot } => {
                 assert!(json.contains("posts"), "{json}");
                 assert_eq!(snapshot.collections.get("posts").map(Vec::len), Some(0));
@@ -20650,7 +20658,7 @@ mod tests {
             "---\ntitle: [unclosed\n---\n\nbody\n",
         )
         .unwrap();
-        match dev_content_snapshot_json(root, &cfg) {
+        match dev_content_snapshot_json(root, &cfg, None) {
             DevContentSnapshot::Failed(message) => {
                 assert!(
                     message.contains("content snapshot build failed"),

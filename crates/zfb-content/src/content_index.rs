@@ -30,6 +30,7 @@ use sha2::{Digest, Sha256};
 
 use crate::collection::{collect_collection_files, derive_slug_for_file, CollectionFilter};
 use crate::content_bridge::CollectionConfig;
+use crate::entry_gate::EntryGate;
 use crate::frontmatter;
 use crate::render_metadata::source_digest;
 
@@ -161,6 +162,18 @@ pub enum IndexError {
 pub fn index_collection(
     config: &CollectionConfig,
 ) -> Result<(Vec<IndexEntry>, BTreeMap<String, String>), IndexError> {
+    index_collection_with_gate(config, None)
+}
+
+/// [`index_collection`], leaving out the entries `gate` says to (`zfb dev`,
+/// see [`crate::entry_gate`]).
+///
+/// # Errors
+/// See [`IndexError`].
+pub fn index_collection_with_gate(
+    config: &CollectionConfig,
+    gate: Option<&EntryGate>,
+) -> Result<(Vec<IndexEntry>, BTreeMap<String, String>), IndexError> {
     let filter = CollectionFilter::new(
         config.include.as_deref(),
         config.exclude.as_deref(),
@@ -194,11 +207,25 @@ pub fn index_collection(
             path: path.clone(),
             source,
         })?;
-        let fm = frontmatter::extract(&path, &raw).map_err(|e| IndexError::Frontmatter {
-            collection: config.name.clone(),
-            path: path.clone(),
-            message: e.to_string(),
-        })?;
+        let fm = match frontmatter::extract(&path, &raw) {
+            Ok(fm) => {
+                if let Some(gate) = gate {
+                    gate.record_read(&path);
+                }
+                fm
+            }
+            Err(e) => {
+                let message = e.to_string();
+                if gate.is_some_and(|gate| gate.leave_out(&path, &message)) {
+                    continue;
+                }
+                return Err(IndexError::Frontmatter {
+                    collection: config.name.clone(),
+                    path: path.clone(),
+                    message,
+                });
+            }
+        };
         let data = if fm.value.is_null() {
             JsonValue::Object(serde_json::Map::new())
         } else {
@@ -234,12 +261,23 @@ pub fn index_collection(
 /// # Errors
 /// The first collection that fails; see [`IndexError`].
 pub fn build_content_index(collections: &[CollectionConfig]) -> Result<ContentIndex, IndexError> {
+    build_content_index_with_gate(collections, None)
+}
+
+/// [`build_content_index`] through [`index_collection_with_gate`].
+///
+/// # Errors
+/// The first collection that fails; see [`IndexError`].
+pub fn build_content_index_with_gate(
+    collections: &[CollectionConfig],
+    gate: Option<&EntryGate>,
+) -> Result<ContentIndex, IndexError> {
     let mut index = ContentIndex::default();
     for config in collections {
         if index.collections.contains_key(&config.name) {
             return Err(IndexError::DuplicateCollection(config.name.clone()));
         }
-        let (entries, sources) = index_collection(config)?;
+        let (entries, sources) = index_collection_with_gate(config, gate)?;
         index.collections.insert(config.name.clone(), entries);
         index.sources.insert(config.name.clone(), sources);
     }
@@ -290,6 +328,36 @@ mod tests {
         assert!(docs[0].digest.starts_with("sha256:"));
         assert_eq!(index.sources["docs"]["a"], "---\ntitle: A\n---\n# Hi\n");
         assert!(index.revision.starts_with('s') && index.revision.len() == 17);
+    }
+
+    /// #5327: in `zfb dev`, an entry whose frontmatter never parsed is left
+    /// out and the rest is indexed; one that parsed before fails the index,
+    /// so the caller keeps its last good revision.
+    #[test]
+    fn a_gate_leaves_out_only_entries_that_never_parsed() {
+        let tmp = tempfile::tempdir().unwrap();
+        write(tmp.path(), "a.md", "---\ntitle: A\n---\nbody\n");
+        write(tmp.path(), "half.md", "---\ntitle: Half\n\nno closing\n");
+        let cfg = [CollectionConfig::new("docs", tmp.path())];
+        let gate: &'static EntryGate = Box::leak(Box::new(EntryGate::new()));
+        assert!(build_content_index(&cfg).is_err(), "no gate: as before");
+        let index = build_content_index_with_gate(&cfg, Some(gate)).unwrap();
+        let ids: Vec<_> = index.collections["docs"]
+            .iter()
+            .map(|e| e.id.as_str())
+            .collect();
+        assert_eq!(ids, ["a"]);
+        assert_eq!(gate.left_out(), [tmp.path().join("half.md")]);
+
+        write(tmp.path(), "a.md", "---\ntitle: A\n\nsaving\n");
+        let err = build_content_index_with_gate(&cfg, Some(gate)).unwrap_err();
+        assert!(err.to_string().contains("a.md"), "{err}");
+
+        write(tmp.path(), "a.md", "---\ntitle: A\n---\nbody\n");
+        write(tmp.path(), "half.md", "---\ntitle: Half\n---\nfixed\n");
+        let index = build_content_index_with_gate(&cfg, Some(gate)).unwrap();
+        assert_eq!(index.collections["docs"].len(), 2);
+        assert!(gate.left_out().is_empty());
     }
 
     #[test]

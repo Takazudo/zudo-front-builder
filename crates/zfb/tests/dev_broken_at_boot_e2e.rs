@@ -1,0 +1,334 @@
+//! `zfb dev` started while one page has a syntax error or one collection
+//! entry is half-written (#5327).
+//!
+//! zfb 10.1.0 failed the whole dev bundle in both cases and answered 404 on
+//! every route until the file was fixed. Now only the broken page fails,
+//! the half-written entry is left out (reported once, with its file and
+//! line), the other files keep updating, and each recovers once fixed. An
+//! entry that was read correctly and is then broken keeps its last content,
+//! as before.
+//!
+//! Takes the cross-binary flock, so the binary is in nextest's
+//! `e2e-heavy-locked` group.
+#![cfg(unix)]
+
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
+
+const BOOT_DEADLINE: Duration = Duration::from_secs(120);
+const REBUILD_DEADLINE: Duration = Duration::from_secs(60);
+const POLL: Duration = Duration::from_millis(100);
+
+const CONFIG: &str = r#"{ "collections": [{ "name": "posts", "path": "content/posts" }] }"#;
+
+const INDEX: &str = r#"import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
+
+type PostData = { title: string };
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  return { props: { posts: [...posts].sort((a, b) => a.id.localeCompare(b.id)) } };
+}
+
+export default function Home({ posts }: { posts: EntryMeta<PostData>[] }) {
+  return (
+    <html><body><ul>{posts.map((p) => <li>{`POST:${p.data.title}`}</li>)}</ul></body></html>
+  );
+}
+"#;
+
+const POST: &str = r#"import type { EntryMeta, PathsContext } from "@takazudo/zfb/content";
+
+type PostData = { title: string };
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export default function Post({ post }: { post: EntryMeta<PostData> }) {
+  return <html><body><h1>{`TITLE:${post.data.title}`}</h1></body></html>;
+}
+"#;
+
+const BROKEN_PAGE: &str = "export default function Broken() {\n  return <main>;\n}\n";
+const FIXED_PAGE: &str =
+    "export default function Broken() { return <html><body>BROKEN_FIXED</body></html>; }\n";
+const HALF_ENTRY: &str = "---\ntitle: Half\n\nno closing line yet\n";
+
+fn about(marker: &str) -> String {
+    format!("export default function About() {{ return <html><body>{marker}</body></html>; }}\n")
+}
+
+fn post(title: &str) -> String {
+    format!("---\ntitle: {title}\n---\n\nbody\n")
+}
+
+fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("pages/posts")).unwrap();
+    fs::create_dir_all(root.join("content/posts")).unwrap();
+    fs::write(root.join("zfb.config.json"), CONFIG).unwrap();
+    fs::write(root.join("pages/index.tsx"), INDEX).unwrap();
+    fs::write(root.join("pages/posts/[slug].tsx"), POST).unwrap();
+    fs::write(root.join("pages/about.tsx"), about("ABOUT_V1")).unwrap();
+    fs::write(root.join("content/posts/a.md"), post("Alpha")).unwrap();
+    fs::write(root.join("content/posts/b.md"), post("Beta")).unwrap();
+    dir
+}
+
+struct Server {
+    child: Child,
+    stdout: PathBuf,
+    stderr: PathBuf,
+    _logs: tempfile::TempDir,
+}
+
+impl Server {
+    fn spawn(command: &mut Command) -> Self {
+        let logs = tempfile::tempdir().unwrap();
+        let stdout = logs.path().join("stdout.log");
+        let stderr = logs.path().join("stderr.log");
+        let child = command
+            .env("NO_COLOR", "1")
+            .env_remove("CLICOLOR_FORCE")
+            .env_remove("FORCE_COLOR")
+            .stdin(Stdio::null())
+            .stdout(fs::File::create(&stdout).unwrap())
+            .stderr(fs::File::create(&stderr).unwrap())
+            .spawn()
+            .expect("spawn zfb");
+        Self {
+            child,
+            stdout,
+            stderr,
+            _logs: logs,
+        }
+    }
+
+    fn stdout(&self) -> String {
+        fs::read_to_string(&self.stdout).unwrap_or_default()
+    }
+
+    fn stderr(&self) -> String {
+        fs::read_to_string(&self.stderr).unwrap_or_default()
+    }
+
+    fn logs(&self) -> String {
+        format!(
+            "--- stdout ---\n{}\n--- stderr ---\n{}",
+            self.stdout(),
+            self.stderr()
+        )
+    }
+
+    fn v8_off(&self) -> bool {
+        self.stderr().contains("direct-v8 = off")
+    }
+
+    /// Wait until stdout holds a line matching `want`, or the process exits.
+    fn wait_for_line(&mut self, deadline: Duration, want: impl Fn(&str) -> bool) -> Option<String> {
+        let start = Instant::now();
+        while start.elapsed() < deadline {
+            if let Some(line) = self.stdout().lines().find(|line| want(line)) {
+                return Some(line.to_string());
+            }
+            if self.child.try_wait().unwrap().is_some() {
+                return self
+                    .stdout()
+                    .lines()
+                    .find(|line| want(line))
+                    .map(String::from);
+            }
+            std::thread::sleep(POLL);
+        }
+        None
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn zfb(root: &Path) -> Command {
+    let mut command = Command::new(zfb_binary!());
+    command.current_dir(root);
+    command
+}
+
+fn ready_port(line: &str) -> u16 {
+    let url = line
+        .split("http://")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or_else(|| panic!("no URL in {line:?}"));
+    let port = url.rsplit_once(':').unwrap().1.trim_end_matches('/');
+    port.parse()
+        .unwrap_or_else(|_| panic!("no port in {line:?}"))
+}
+
+/// One HTTP/1.1 GET; returns the status and body.
+fn get(port: u16, path: &str, accept: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(60)))
+        .unwrap();
+    write!(
+        stream,
+        "GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: {accept}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let status = response
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or_else(|| panic!("no status in {response:?}"));
+    let body = response
+        .split_once("\r\n\r\n")
+        .map(|(_, body)| body.to_string())
+        .unwrap_or_default();
+    (status, body)
+}
+
+/// Poll `path` until `check` accepts the response.
+fn poll(port: u16, path: &str, check: impl Fn(u16, &str) -> bool) -> (u16, String) {
+    let start = Instant::now();
+    loop {
+        let (status, body) = get(port, path, "text/html");
+        if check(status, &body) || start.elapsed() > REBUILD_DEADLINE {
+            return (status, body);
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+fn boot(root: &Path) -> Option<(Server, u16)> {
+    let mut server = Server::spawn(zfb(root).arg("dev").args(["--port", "0"]));
+    let ready = server.wait_for_line(BOOT_DEADLINE, |line| line.contains("ready on "));
+    if server.v8_off() {
+        eprintln!("skipping: binary built without V8");
+        return None;
+    }
+    let ready = ready.unwrap_or_else(|| panic!("no ready line\n{}", server.logs()));
+    let port = ready_port(&ready);
+    Some((server, port))
+}
+
+#[test]
+fn a_broken_page_and_a_half_written_entry_at_boot_leave_the_rest_served() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    fs::write(root.join("pages/broken.tsx"), BROKEN_PAGE).unwrap();
+    fs::write(root.join("content/posts/half.md"), HALF_ENTRY).unwrap();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+
+    let (status, body) = poll(port, "/", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(
+        body.contains("POST:Alpha") && body.contains("POST:Beta"),
+        "{body}"
+    );
+    assert!(!body.contains("POST:Half"), "{body}");
+    let (status, body) = get(port, "/posts/a", "text/html");
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("TITLE:Alpha"), "{body}");
+    let (status, body) = get(port, "/broken", "text/html");
+    assert!(status >= 500, "{status} {body}\n{}", server.logs());
+
+    let page_report = "syntax error in pages/broken.tsx:3:1";
+    let entry_report = "ZB024 content/posts/half.md:1: frontmatter unterminated";
+    let stderr = server.stderr();
+    assert_eq!(stderr.matches(page_report).count(), 1, "{}", server.logs());
+    assert_eq!(stderr.matches(entry_report).count(), 1, "{}", server.logs());
+
+    // Other files keep updating while both stay broken, without new reports.
+    fs::write(root.join("pages/about.tsx"), about("ABOUT_V2")).unwrap();
+    let (_, body) = poll(port, "/about", |_, body| body.contains("ABOUT_V2"));
+    assert!(body.contains("ABOUT_V2"), "{body}\n{}", server.logs());
+    fs::write(root.join("content/posts/a.md"), post("Alpha two")).unwrap();
+    let (_, body) = poll(port, "/", |_, body| body.contains("POST:Alpha two"));
+    assert!(body.contains("POST:Alpha two"), "{body}\n{}", server.logs());
+    let stderr = server.stderr();
+    assert_eq!(stderr.matches(page_report).count(), 1, "{}", server.logs());
+    assert_eq!(stderr.matches(entry_report).count(), 1, "{}", server.logs());
+
+    // Each recovers once fixed.
+    fs::write(root.join("pages/broken.tsx"), FIXED_PAGE).unwrap();
+    let (status, body) = poll(port, "/broken", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("BROKEN_FIXED"), "{body}");
+    fs::write(root.join("content/posts/half.md"), post("Half")).unwrap();
+    let (_, body) = poll(port, "/", |_, body| body.contains("POST:Half"));
+    assert!(body.contains("POST:Half"), "{body}\n{}", server.logs());
+    let (status, body) = poll(port, "/posts/half", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("TITLE:Half"), "{body}");
+}
+
+#[test]
+fn breaking_an_entry_that_was_read_keeps_its_last_content() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    let (status, body) = poll(port, "/", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("POST:Alpha"), "{body}");
+
+    // Mid-save: the closing `---` is not written yet.
+    fs::write(
+        root.join("content/posts/a.md"),
+        "---\ntitle: Alpha new\n\nbody\n",
+    )
+    .unwrap();
+    // Requests keep the last content until the edit has been seen and
+    // rejected.
+    let start = Instant::now();
+    loop {
+        let (status, body) = get(port, "/", "text/html");
+        assert_eq!(status, 200, "{body}\n{}", server.logs());
+        assert!(
+            body.contains("POST:Alpha") && body.contains("POST:Beta"),
+            "{body}"
+        );
+        assert!(!body.contains("POST:Alpha new"), "{body}");
+        if server.stderr().contains("content/posts/a.md") || start.elapsed() > REBUILD_DEADLINE {
+            break;
+        }
+        std::thread::sleep(POLL);
+    }
+    assert!(
+        server.stderr().contains("content/posts/a.md"),
+        "the broken entry was never reported\n{}",
+        server.logs()
+    );
+    assert!(
+        !server.stderr().contains("this entry is left out"),
+        "{}",
+        server.logs()
+    );
+    let (status, body) = get(port, "/posts/a", "text/html");
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("TITLE:Alpha"), "{body}");
+
+    fs::write(root.join("content/posts/a.md"), post("Alpha new")).unwrap();
+    let (_, body) = poll(port, "/", |_, body| body.contains("POST:Alpha new"));
+    assert!(body.contains("POST:Alpha new"), "{body}\n{}", server.logs());
+}
