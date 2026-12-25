@@ -231,6 +231,25 @@ fn a_failed_install_keeps_the_scaffold_and_does_not_try_another_tool() {
     assert!(sb.work.join("site/package.json").is_file());
 }
 
+/// #5296: a `pnpm` script without a `#!` line failed with "Exec format
+/// error"; a shell runs such a script with `sh`, and so does zfb new now.
+#[cfg(unix)]
+#[test]
+fn a_package_manager_script_without_a_shebang_still_runs() {
+    use std::os::unix::fs::PermissionsExt;
+    let sb = Sandbox::new(&[]);
+    let pnpm = sb.bin.join("pnpm");
+    fs::write(
+        &pnpm,
+        "echo \"pnpm $* @ ${PWD##*/}\" >> \"$FAKE_LOG\"\nexit \"$FAKE_EXIT\"\n",
+    )
+    .unwrap();
+    fs::set_permissions(&pnpm, fs::Permissions::from_mode(0o755)).unwrap();
+    let out = assert_ok(&sb.zfb_new(&["site"], None, 0));
+    assert_eq!(sb.calls(), ["pnpm install @ site"], "{out}");
+    assert!(out.contains("Next: cd site && pnpm dev"), "{out}");
+}
+
 #[test]
 fn help_mentions_no_install() {
     let out = Command::new(zfb_binary!())

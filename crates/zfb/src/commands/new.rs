@@ -597,12 +597,29 @@ async fn run_install(pm: PackageManager, dest: &Path) -> InstallOutcome {
     let Some(program) = zfb_build::find_program_on_path(pm.program()) else {
         return InstallOutcome::Missing;
     };
-    let mut cmd = Command::new(program);
-    cmd.arg("install").current_dir(dest);
-
-    let mut child = match cmd.spawn() {
+    let mut child = match Command::new(&program)
+        .arg("install")
+        .current_dir(dest)
+        .spawn()
+    {
         Ok(child) => child,
         Err(e) if e.kind() == ErrorKind::NotFound => return InstallOutcome::Missing,
+        // A script without a `#!` line (some shims) cannot be exec'd, but a
+        // shell runs it with `sh`, so do the same (#5296).
+        Err(e) if is_exec_format_error(&e) => match Command::new(sh_program())
+            .arg(&program)
+            .arg("install")
+            .current_dir(dest)
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(e) => {
+                return InstallOutcome::Failed(format!(
+                    "{} has no #! line and `sh` could not run it: {e}",
+                    program.display()
+                ))
+            }
+        },
         Err(e) => return InstallOutcome::Failed(e.to_string()),
     };
 
@@ -611,6 +628,20 @@ async fn run_install(pm: PackageManager, dest: &Path) -> InstallOutcome {
         Ok(status) => InstallOutcome::Failed(status.to_string()),
         Err(e) => InstallOutcome::Failed(e.to_string()),
     }
+}
+
+#[cfg(unix)]
+fn is_exec_format_error(e: &std::io::Error) -> bool {
+    e.raw_os_error() == Some(libc::ENOEXEC)
+}
+
+#[cfg(not(unix))]
+fn is_exec_format_error(_: &std::io::Error) -> bool {
+    false
+}
+
+fn sh_program() -> std::path::PathBuf {
+    zfb_build::find_program_on_path("sh").unwrap_or_else(|| "/bin/sh".into())
 }
 
 #[cfg(test)]
