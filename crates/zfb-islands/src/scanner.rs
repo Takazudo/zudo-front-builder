@@ -1003,10 +1003,12 @@ impl FsResolver {
                 // ignores `main` entirely once `exports` is present. This
                 // is the shape `@takazudo/zudo-doc` ships (issue #999).
                 if let Some(target) = resolve_exports_dot(&value) {
-                    let candidate = pkg_dir.join(&target);
-                    if let Some(found) = probe_dir_or_file(candidate) {
-                        return Some(found);
-                    }
+                    // The `exports` map names the entry, so a missing target
+                    // (a linked package whose `dist/` is not built yet) is
+                    // left to the bundler, which reports `Could not resolve`.
+                    // Falling back to `src/index` scanned a file the bundler
+                    // never reads (#5263).
+                    return probe_dir_or_file(pkg_dir.join(&target));
                 } else if !is_workspace && value.get("exports").is_some() {
                     // `exports` present on a REGULAR npm package but no usable
                     // ESM target: Node treats `exports` as an encapsulation
@@ -5201,6 +5203,59 @@ mod tests {
         assert_eq!(islands[0].component_name, "Counter");
         let expected = pkg_src.join("index.tsx").canonicalize().expect("canon");
         assert_eq!(islands[0].source_path, expected);
+    }
+
+    /// #5263: a linked package whose `exports["."]` names a file that does
+    /// not exist yet (its `dist/` is not built, or is being rebuilt) is left
+    /// to the bundler, which reports `Could not resolve "linked"`. The
+    /// scanner used to fall back to `src/index.ts` and fail on whatever it
+    /// found there — here a `?inline` query, reported against a file that
+    /// is not part of the project. The fixture is the issue's repro: an
+    /// npm `file:` dependency, which is a symlink like a pnpm workspace link.
+    #[cfg(unix)]
+    #[test]
+    fn fs_resolver_leaves_a_linked_package_with_a_missing_exports_target_to_the_bundler() {
+        use std::fs;
+        let dir = tempfile::tempdir().expect("tempdir");
+        let linked = dir.path().join("linked");
+        let app = dir.path().join("app");
+        fs::create_dir_all(linked.join("src")).unwrap();
+        fs::create_dir_all(app.join("pages")).unwrap();
+        make_workspace_link(&linked, &app.join("node_modules/linked"));
+        fs::write(
+            linked.join("package.json"),
+            r#"{ "name": "linked", "version": "1.0.0", "type": "module", "exports": { ".": "./dist/index.js" } }"#,
+        )
+        .unwrap();
+        fs::write(
+            linked.join("src/index.ts"),
+            "import css from './style.css?inline';\nexport const hello = css.length > 0 ? 'hello' : 'empty';\n",
+        )
+        .unwrap();
+        fs::write(linked.join("src/style.css"), "body { color: red }\n").unwrap();
+        let page = app.join("pages/index.tsx");
+        fs::write(
+            &page,
+            "import { hello } from 'linked';\nexport default function Home() {\n  return <html lang=\"en\"><body>{hello}</body></html>;\n}\n",
+        )
+        .unwrap();
+
+        let resolver = FsResolver::new();
+        let islands = scan_islands(std::slice::from_ref(&page), &resolver)
+            .expect("the missing exports target is the bundler's to report, not src/index.ts");
+        assert!(islands.is_empty(), "got {islands:?}");
+
+        // Once dist/ exists, the scanner reads it, exactly as before.
+        fs::create_dir_all(linked.join("dist")).unwrap();
+        fs::write(
+            linked.join("dist/index.js"),
+            "export const hello = 'hello';\n",
+        )
+        .unwrap();
+        let entry = resolver
+            .resolve(&app.join("pages"), "linked")
+            .expect("the built exports target resolves");
+        assert_eq!(entry, linked.join("dist/index.js").canonicalize().unwrap());
     }
 
     /// Same shape as above but with a subpath specifier
