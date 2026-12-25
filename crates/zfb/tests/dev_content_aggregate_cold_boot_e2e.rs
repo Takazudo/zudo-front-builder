@@ -3719,6 +3719,24 @@ async fn run_css_edit_in_rejected_tick(mode: DevMode, boot_lazy: Option<&str>) {
     let stylesheet = root.join("styles/global.css");
     fs::create_dir_all(root.join("styles")).expect("create styles/");
     fs::write(&stylesheet, ":root { --memo-css-marker: css-v1; }\n").expect("write global.css");
+    // #5360: an in-place edit of a stylesheet no bundle reads runs the CSS
+    // pass alone and never reaches the native-bundle gate. The home page
+    // reads global.css through `?raw`, so each global.css tick bundles before
+    // its CSS pass, which is the overlap this scenario holds open.
+    let home = root.join("pages/index.tsx");
+    let home_source = fs::read_to_string(&home).expect("read home page");
+    assert!(home_source.contains("<h1>MEMO-HOME</h1>"), "{home_source}");
+    fs::write(
+        &home,
+        format!(
+            "import stylesheetSource from \"../styles/global.css?raw\";\n{}",
+            home_source.replace(
+                "<h1>MEMO-HOME</h1>",
+                "<h1 data-stylesheet-bytes={stylesheetSource.length}>MEMO-HOME</h1>",
+            )
+        ),
+    )
+    .expect("make the home page read global.css");
     let b_md = root.join("content/articles/b.md");
     let repaired = b"---\ntitle: Beta Repaired After Rejection\n---\n\nBeta body.\n";
     let mut original = fs::read(&b_md).expect("read baseline article");
