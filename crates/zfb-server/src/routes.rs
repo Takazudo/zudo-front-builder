@@ -1220,9 +1220,11 @@ async fn serve_page(
             // any I/O so the watcher's reload is never blocked by an
             // in-flight request.
             let snapshot: Redirects = handle.read().unwrap_or_else(|p| p.into_inner()).clone();
-            if let Some(outcome) =
-                snapshot.match_request(&redirects_path, uri.query(), method.as_str())
-            {
+            if let Some(outcome) = snapshot.match_request(
+                redirects_raw_path(uri, &redirects_path),
+                uri.query(),
+                method.as_str(),
+            ) {
                 match outcome {
                     RedirectOutcome::Redirect { status, location } => {
                         return redirect_response(status, &location);
@@ -1849,6 +1851,20 @@ fn redirects_match_path(trimmed: &str, base_prefix: Option<&str>) -> String {
         Some(prefix) if !prefix.is_empty() && local_path == "/" => format!("{prefix}/"),
         Some(prefix) if !prefix.is_empty() => format!("{prefix}{local_path}"),
         _ => local_path,
+    }
+}
+
+/// The raw request path for `_redirects` matching (R14, #5278): the rules
+/// compare raw segments so an escaped `/`, `?`, `#` or `%` in a captured
+/// value stays escaped. The router hands dev a decoded path; use the URI's
+/// own path when it is the same request path (it is, unless the base root
+/// was requested without its trailing slash).
+fn redirects_raw_path<'a>(uri: &'a Uri, decoded: &'a str) -> &'a str {
+    let raw = uri.path();
+    if percent_encoding::percent_decode_str(raw).decode_utf8_lossy() == decoded {
+        raw
+    } else {
+        decoded
     }
 }
 

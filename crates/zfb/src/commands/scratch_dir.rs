@@ -252,6 +252,13 @@ fn check_ownership(dir: &Path) -> Result<()> {
 /// does not take this lock, so a build next to a dev server still runs. An
 /// explicit scratch dir already has its own lock, so this returns `None`.
 pub(crate) fn wait_for_default_build_lock(layout: &ScratchLayout) -> Result<Option<File>> {
+    wait_for_default_build_lock_with(layout, std::env::var(BUILD_LOCK_HELD_ENV).ok().as_deref())
+}
+
+fn wait_for_default_build_lock_with(
+    layout: &ScratchLayout,
+    held_by_parent: Option<&str>,
+) -> Result<Option<File>> {
     if layout.is_session() {
         return Ok(None);
     }
@@ -259,6 +266,21 @@ pub(crate) fn wait_for_default_build_lock(layout: &ScratchLayout) -> Result<Opti
     fs::create_dir_all(dir)
         .with_context(|| format!("failed to create scratch dir {}", dir.display()))?;
     let lock_path = dir.join(BUILD_LOCK_FILE_NAME);
+    let lock_id = fs::canonicalize(dir)
+        .unwrap_or_else(|_| dir.to_path_buf())
+        .join(BUILD_LOCK_FILE_NAME)
+        .to_string_lossy()
+        .into_owned();
+    // A build started by a plugin of the build that holds this lock (from
+    // `preBuild` or `postBuild`) would wait for its own parent for ever;
+    // it runs unlocked, as in zfb 10.1.0. Another project's lock differs.
+    if held_by_parent == Some(lock_id.as_str()) {
+        return Ok(None);
+    }
+    let held = |file: File| {
+        zfb_build::plugin_runner::set_plugin_host_env(BUILD_LOCK_HELD_ENV, &lock_id);
+        Ok(Some(file))
+    };
     let file = OpenOptions::new()
         .read(true)
         .write(true)
@@ -267,20 +289,23 @@ pub(crate) fn wait_for_default_build_lock(layout: &ScratchLayout) -> Result<Opti
         .open(&lock_path)
         .with_context(|| format!("failed to open build lock {}", lock_path.display()))?;
     match file.try_lock() {
-        Ok(()) => return Ok(Some(file)),
+        Ok(()) => return held(file),
         Err(TryLockError::WouldBlock) => {}
         // A filesystem without locks: build unlocked, as zfb 10.1.0 did.
         Err(TryLockError::Error(_)) => return Ok(None),
     }
-    eprintln!(
+    zfb_types::eprintln!(
         "zfb: waiting for another `zfb build` of this project to finish (lock {}); \
          give each build its own `--scratch-dir` to run them at the same time",
         lock_path.display()
     );
     file.lock()
         .with_context(|| format!("failed to lock {}", lock_path.display()))?;
-    Ok(Some(file))
+    held(file)
 }
+
+/// Set for plugin hosts of a build that holds its project's build lock.
+const BUILD_LOCK_HELD_ENV: &str = "ZFB_BUILD_LOCK_HELD";
 
 fn take_lock(dir: &Path) -> Result<File> {
     let lock_path = dir.join(SCRATCH_LOCK_FILE_NAME);
@@ -480,6 +505,33 @@ mod tests {
             Ok(true)
         );
         waiter.join().unwrap();
+    }
+
+    #[test]
+    fn a_build_started_by_the_lock_holders_plugin_does_not_wait() {
+        let (_tmp, root, _cfg) = setup();
+        let other_root = root.with_file_name("other");
+        fs::create_dir_all(&other_root).unwrap();
+        let layout = ScratchLayout::default_for(&root);
+        let _parent = wait_for_default_build_lock(&layout).unwrap().unwrap();
+        let lock_id = fs::canonicalize(layout.root())
+            .unwrap()
+            .join(BUILD_LOCK_FILE_NAME)
+            .to_string_lossy()
+            .into_owned();
+        assert!(
+            wait_for_default_build_lock_with(&layout, Some(&lock_id))
+                .unwrap()
+                .is_none(),
+            "the nested build runs unlocked instead of waiting for its parent"
+        );
+        let other = ScratchLayout::default_for(&other_root);
+        assert!(
+            wait_for_default_build_lock_with(&other, Some(&lock_id))
+                .unwrap()
+                .is_some(),
+            "another project still takes its own lock"
+        );
     }
 
     #[test]

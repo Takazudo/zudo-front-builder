@@ -389,11 +389,10 @@ async fn serve_preview_request(
     }
 
     if !state.redirects.is_empty() {
-        if let Some(outcome) = state.redirects.match_request(
-            &zfb_server::redirects::decode_request_path(url_path),
-            uri.query(),
-            method.as_str(),
-        ) {
+        if let Some(outcome) = state
+            .redirects
+            .match_request(url_path, uri.query(), method.as_str())
+        {
             return match outcome {
                 RedirectOutcome::Redirect { status, location } => {
                     redirect_with_status(status, &location)
@@ -404,8 +403,6 @@ async fn serve_preview_request(
                     // the original request's — the engine's contract is
                     // that a rewrite never carries the request's query
                     // forward, see `zfb_server::redirects`' module docs).
-                    // Matched decoded (R14); serve_static takes a raw path.
-                    let target = zfb_server::redirects::encode_location(&target);
                     let (path, query) = match target.split_once('?') {
                         Some((p, q)) => (p, Some(q)),
                         None => (target.as_str(), None),
@@ -1827,8 +1824,9 @@ mod tests {
     #[tokio::test]
     async fn preview_redirects_match_decoded_paths_and_send_encoded_targets() {
         let dist = fixture_dist();
-        let redirects =
-            Redirects::parse("/古い /新しい 301\n/v1/* /v2/:splat 301\n/%E5%8F%A4 /moved 301\n");
+        let redirects = Redirects::parse(
+            "/古い /新しい 301\n/v1/* /v2/:splat 301\n/%E5%8F%A4 /moved 301\n/x/* /:splat 301\n",
+        );
         let router = build_static_router_full(
             dist.path().to_path_buf(),
             None,
@@ -1840,6 +1838,13 @@ mod tests {
             ("/v1/%E6%97%A5%E6%9C%AC", "/v2/%E6%97%A5%E6%9C%AC"),
             ("/v1/a%20b", "/v2/a%20b"),
             ("/%E5%8F%A4", "/moved"),
+            ("/v1/a%3Fb", "/v2/a%3Fb"),
+            ("/v1/100%2525", "/v2/100%2525"),
+            ("/x/%2Fevil.test", "/%2Fevil.test"),
+            (
+                "/v1/%E6%97%A5%E6%9C%AC?u=https://x.test/a",
+                "/v2/%E6%97%A5%E6%9C%AC?u=https://x.test/a",
+            ),
         ] {
             let resp = router
                 .clone()
@@ -1854,6 +1859,42 @@ mod tests {
                 .unwrap_or_default()
                 .to_string();
             assert_eq!(location, expected, "{request}");
+        }
+    }
+
+    /// R14: a 200 rewrite serves the file whose name the captured value
+    /// spells, escaped `?`, Japanese and spaces included (same as dev).
+    #[tokio::test]
+    async fn preview_rewrites_serve_files_named_by_escaped_captures() {
+        let dist = TempDir::new().unwrap();
+        let mut files = vec!["日本.txt", "a b.txt"];
+        if cfg!(unix) {
+            files.push("a?b.txt");
+        }
+        for name in &files {
+            fs::write(dist.path().join(name), format!("file {name}")).unwrap();
+        }
+        let router = build_static_router_full(
+            dist.path().to_path_buf(),
+            None,
+            Redirects::parse("/r/* /:splat 200\n"),
+            HostValidation::disabled(),
+        );
+        for (request, name) in [
+            ("/r/%E6%97%A5%E6%9C%AC.txt", "日本.txt"),
+            ("/r/a%20b.txt", "a b.txt"),
+            ("/r/a%3Fb.txt", "a?b.txt"),
+        ] {
+            if !files.contains(&name) {
+                continue;
+            }
+            let resp = router
+                .clone()
+                .oneshot(Request::builder().uri(request).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+            assert_eq!(resp.status(), StatusCode::OK, "{request}");
+            assert_eq!(body_string(resp).await, format!("file {name}"), "{request}");
         }
     }
 
