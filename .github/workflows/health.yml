@@ -189,12 +189,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # CI proof for #5258 (do not merge): a failing child must turn `health` red.
-      - name: Deliberate failure (CI proof)
-        run: |
-          echo "::error::Deliberate failure to prove the health gate fails closed."
-          exit 1
-
       # Syntax-only fail-fast gate (issue #791), kept before any toolchain
       # setup. bash -n is a pure parse check (bash parses the POSIX-sh scripts
       # fine) needing no node/toolchain, catching syntax errors in install.sh,
@@ -319,7 +313,8 @@ jobs:
     # PR (#4372). `!cancelled()` keeps a failed detector from skipping it;
     # the `health` gate then fails closed.
     needs: changed-files
-    if: ${{ !cancelled() && needs.changed-files.outputs.docs_only != 'true' }}
+    # CI proof for #5258 (do not merge): a child skipped on a non-docs PR must turn `health` red.
+    if: ${{ false }}
     # Profile 1.5 admits the exact Ubuntu 24.04 x64 browser matrix.
     runs-on: ubuntu-24.04
     # Job-level permissions override (issue #1341): the "Detect and report
