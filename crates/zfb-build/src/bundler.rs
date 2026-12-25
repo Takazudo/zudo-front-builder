@@ -10662,19 +10662,33 @@ fn materialise_shadow(
     // "basic-usage-7" in one walk and "basic-usage" in the other,
     // producing different content_hash values and breaking the
     // mdx://<collection>/<slug>#<hash> bridge lookup (zfb#187).
+    // R11 (#5277): the router follows a link under `pages/` whose target
+    // stays inside the project, so the shadow must hold that page too, or
+    // its route renders 404. Other links under `pages/` were already
+    // reported (ZB038) by the router scan and are left out here.
+    let page_link_roots = [src, ctx.project_root];
+    let follows_page_link = |e: &walkdir::DirEntry| {
+        !e.path_is_symlink()
+            || zfb_types::links::link_verdict(e.path(), &page_link_roots)
+                == zfb_types::links::LinkVerdict::Follow
+    };
     for entry in WalkDir::new(src)
-        .follow_links(false)
+        .follow_links(is_pages_dir)
         .sort_by_file_name()
         .into_iter()
         .filter_entry(|e| {
             if is_pages_dir {
-                !is_pruned_pages_dir(e)
+                !is_pruned_pages_dir(e) && follows_page_link(e)
             } else {
                 !is_pruned_infra_dir(e)
             }
         })
     {
-        let entry = entry.with_context(|| format!("walking {}", src.display()))?;
+        let entry = match entry {
+            // A link back to a folder that contains it (the router names it).
+            Err(error) if is_pages_dir && error.loop_ancestor().is_some() => continue,
+            entry => entry.with_context(|| format!("walking {}", src.display()))?,
+        };
         let from = entry.path();
         // WalkDir always yields paths under `src`, so `strip_prefix`
         // succeeds in practice. We surface the (impossible) failure as
@@ -27610,6 +27624,48 @@ mod tests {
             &mut Vec::new(),
         );
         (tmp, result)
+    }
+
+    /// R11 (#5277): the router follows links under `pages/` that stay in the
+    /// project, so the shadow must hold their pages, or the route renders
+    /// 404 (base/robust CI). Links out of the project and loops stay out.
+    #[cfg(unix)]
+    #[test]
+    fn linked_pages_inside_the_project_get_a_route() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap().join("proj");
+        let src = root.join("pages");
+        let shared = root.join("shared");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(shared.join("guide")).unwrap();
+        let page = "export default function P() { return <p>x</p>; }\n";
+        fs::write(src.join("index.tsx"), page).unwrap();
+        fs::write(shared.join("about.tsx"), page).unwrap();
+        fs::write(shared.join("guide/intro.tsx"), page).unwrap();
+        fs::write(tmp.path().join("escape.tsx"), page).unwrap();
+        symlink(shared.join("about.tsx"), src.join("about.tsx")).unwrap();
+        symlink(shared.join("guide"), src.join("guide")).unwrap();
+        symlink(tmp.path().join("escape.tsx"), src.join("escape.tsx")).unwrap();
+        symlink(&src, src.join("loop")).unwrap();
+        let dest = root.join("shadow").join("pages");
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(&root, &exclude);
+        let mut routes = Vec::new();
+        materialise_shadow(
+            &src,
+            &dest,
+            &mut routes,
+            &ctx,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let mut names: Vec<String> = routes.iter().map(|r| r.route.clone()).collect();
+        names.sort();
+        assert_eq!(names, ["/", "/about", "/guide/intro"], "{routes:?}");
     }
 
     /// #5280: zfb 10.1.0 warned (ZB031) and built these with the slug title;
