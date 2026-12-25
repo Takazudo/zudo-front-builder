@@ -4119,6 +4119,8 @@ struct CacheState {
     entries: HashMap<String, CachedMdxModule>,
     retained_bytes: usize,
     epoch: u64,
+    /// A retaining cache has declined a new entry since the last clear.
+    declined: bool,
 }
 
 /// One cache slot: the compiled output plus the broken-link
@@ -4262,6 +4264,9 @@ pub struct MdxModuleCache {
     compiles: std::sync::atomic::AtomicUsize,
     #[cfg(test)]
     counters: CacheCounters,
+    /// Workers started by compile warm-ups that filled this cache.
+    #[cfg(test)]
+    pub(crate) warm_workers: std::sync::atomic::AtomicUsize,
 }
 
 impl Default for MdxModuleCache {
@@ -4318,6 +4323,15 @@ impl MdxModuleCache {
         })
     }
 
+    /// A build cache with a smaller byte budget, to reach it in a test.
+    #[cfg(test)]
+    pub(crate) fn for_build_with_bytes(bytes: usize) -> Self {
+        Self::with_policy(CachePolicy::Retain {
+            entries: MDX_MODULE_CACHE_CAP,
+            bytes,
+        })
+    }
+
     fn with_policy(policy: CachePolicy) -> Self {
         Self {
             inner: Mutex::new(CacheState::default()),
@@ -4326,6 +4340,8 @@ impl MdxModuleCache {
             compiles: std::sync::atomic::AtomicUsize::new(0),
             #[cfg(test)]
             counters: CacheCounters::default(),
+            #[cfg(test)]
+            warm_workers: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -4367,6 +4383,7 @@ impl MdxModuleCache {
         let mut state = self.lock();
         state.entries.clear();
         state.retained_bytes = 0;
+        state.declined = false;
         // An in-flight miss must not repopulate a deliberately cleared cache.
         state.epoch = state.epoch.checked_add(1).expect("cache epoch exhausted");
         #[cfg(test)]
@@ -4425,6 +4442,7 @@ impl MdxModuleCache {
                 if state.entries.len() >= entries
                     || entry.retained_bytes > bytes.saturating_sub(state.retained_bytes)
                 {
+                    state.declined = true;
                     return;
                 }
             }
@@ -4438,6 +4456,40 @@ impl MdxModuleCache {
         self.counters
             .admissions
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// True when compiling `input` at `file_path` through `pipeline` (whose
+    /// config fingerprint is `fingerprint`, with its per-file state already
+    /// set) would find an entry. Presence only: dependency validation is left
+    /// to the compile that looks the entry up.
+    pub(crate) fn holds(
+        &self,
+        input: &str,
+        file_path: &Path,
+        fingerprint: &str,
+        pipeline: &Pipeline,
+    ) -> bool {
+        let key = module_cache_key(input, file_path, fingerprint, Some(pipeline));
+        self.lock().entries.contains_key(&key)
+    }
+
+    /// How many new entries this cache can still take without clearing
+    /// itself (clear-on-overflow) or declining them (retain). A retaining
+    /// cache that has declined an entry, or has no bytes left, takes none.
+    pub(crate) fn room_for_new_entries(&self) -> usize {
+        let state = self.lock();
+        match self.policy {
+            CachePolicy::ClearOnOverflow => {
+                MDX_MODULE_CACHE_CAP.saturating_sub(state.entries.len())
+            }
+            CachePolicy::Retain { entries, bytes } => {
+                if state.declined || state.retained_bytes >= bytes {
+                    0
+                } else {
+                    entries.saturating_sub(state.entries.len())
+                }
+            }
+        }
     }
 
     /// Lock-or-recover after a prior writer panic.
@@ -4625,71 +4677,7 @@ pub fn compile_mdx_to_jsx_module_cached_with_deps(
     // sources that happen to share an 8-hex prefix on their *output*
     // don't clobber each other in the cache.
     let cache_key = match (cache_for_lookup, fingerprint.as_deref()) {
-        (Some(_), Some(fp)) => {
-            let mut h = Sha256::new();
-            h.update(input.as_bytes());
-            let input_hash = hex::encode(h.finalize());
-            // Per-call context segment (zfb#939): per-FILE pipeline
-            // state that shapes the output but is invisible to the
-            // construction-time config fingerprint — today the
-            // resolve-links `source_dir`. Absent context keeps the
-            // pre-#939 two-part key shape byte-for-byte.
-            let mut key = match pipeline.as_deref().and_then(Pipeline::cache_key_context) {
-                Some(ctx) => format!("{input_hash};{fp};{ctx}"),
-                None => format!("{input_hash};{fp}"),
-            };
-            // Recorder source-dir segment (zfb#942): a recorder-armed
-            // pipeline may carry plugins that resolve reads RELATIVE
-            // to the file being compiled (transclude's `./include.md`),
-            // so identical bodies in different directories can read
-            // different files and emit different JSX. Manifest
-            // validation alone cannot catch that aliasing — the first
-            // file's deps still validate when the second file looks
-            // up — so the resolution basis (the source file's parent
-            // dir) joins the key whenever a recorder is attached.
-            // Identical bodies in the SAME directory keep sharing one
-            // entry (their relative reads resolve identically); the
-            // pre-#942 key shape is untouched for every
-            // recorder-less pipeline.
-            if pipeline
-                .as_deref()
-                .is_some_and(|p| p.read_recorder().is_some())
-            {
-                let source_dir = file_path
-                    .parent()
-                    .map(crate::path_norm::normalize_path_lexically)
-                    .unwrap_or_default();
-                key.push_str(";recorder_source_dir=");
-                key.push_str(&source_dir);
-            }
-            // Context source-path segment (zfb#944): a context-armed
-            // pipeline threads a per-file BuildContext whose plugins
-            // observe the source PATH itself — transclude's cycle
-            // detection and linkValidation's diagnostic locations are
-            // path-dependent, so even identical bodies in the SAME
-            // directory must not share an entry. See the key-shape docs
-            // above.
-            // R8: under `markdown.mdDialect: "markdown"` a `.md` body and the
-            // same body in `.mdx` compile differently, so they must not
-            // share an entry.
-            if pipeline
-                .as_deref()
-                .is_some_and(Pipeline::reads_md_as_markdown)
-                && file_path
-                    .extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
-            {
-                key.push_str(";md=markdown");
-            }
-            if pipeline
-                .as_deref()
-                .is_some_and(|p| p.build_context_roots().is_some())
-            {
-                key.push_str(";context_source_path=");
-                key.push_str(&crate::path_norm::normalize_path_lexically(file_path));
-            }
-            Some(key)
-        }
+        (Some(_), Some(fp)) => Some(module_cache_key(input, file_path, fp, pipeline.as_deref())),
         _ => None,
     };
 
@@ -4876,6 +4864,71 @@ pub fn compile_mdx_to_jsx_module_cached_with_deps(
         p.extend_markdown_diagnostics(astro_client_attribute_warnings(input, file_path));
     }
     Ok((compiled, recorded_deps))
+}
+
+/// The cache key of one compile: `sha256(input)` + the pipeline config
+/// fingerprint `fp` + the per-file context segments documented inline.
+fn module_cache_key(
+    input: &str,
+    file_path: &Path,
+    fp: &str,
+    pipeline: Option<&Pipeline>,
+) -> String {
+    let mut h = Sha256::new();
+    h.update(input.as_bytes());
+    let input_hash = hex::encode(h.finalize());
+    // Per-call context segment (zfb#939): per-FILE pipeline
+    // state that shapes the output but is invisible to the
+    // construction-time config fingerprint — today the
+    // resolve-links `source_dir`. Absent context keeps the
+    // pre-#939 two-part key shape byte-for-byte.
+    let mut key = match pipeline.and_then(Pipeline::cache_key_context) {
+        Some(ctx) => format!("{input_hash};{fp};{ctx}"),
+        None => format!("{input_hash};{fp}"),
+    };
+    // Recorder source-dir segment (zfb#942): a recorder-armed
+    // pipeline may carry plugins that resolve reads RELATIVE
+    // to the file being compiled (transclude's `./include.md`),
+    // so identical bodies in different directories can read
+    // different files and emit different JSX. Manifest
+    // validation alone cannot catch that aliasing — the first
+    // file's deps still validate when the second file looks
+    // up — so the resolution basis (the source file's parent
+    // dir) joins the key whenever a recorder is attached.
+    // Identical bodies in the SAME directory keep sharing one
+    // entry (their relative reads resolve identically); the
+    // pre-#942 key shape is untouched for every
+    // recorder-less pipeline.
+    if pipeline.is_some_and(|p| p.read_recorder().is_some()) {
+        let source_dir = file_path
+            .parent()
+            .map(crate::path_norm::normalize_path_lexically)
+            .unwrap_or_default();
+        key.push_str(";recorder_source_dir=");
+        key.push_str(&source_dir);
+    }
+    // Context source-path segment (zfb#944): a context-armed
+    // pipeline threads a per-file BuildContext whose plugins
+    // observe the source PATH itself — transclude's cycle
+    // detection and linkValidation's diagnostic locations are
+    // path-dependent, so even identical bodies in the SAME
+    // directory must not share an entry. See the key-shape docs
+    // above.
+    // R8: under `markdown.mdDialect: "markdown"` a `.md` body and the
+    // same body in `.mdx` compile differently, so they must not
+    // share an entry.
+    if pipeline.is_some_and(Pipeline::reads_md_as_markdown)
+        && file_path
+            .extension()
+            .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+    {
+        key.push_str(";md=markdown");
+    }
+    if pipeline.is_some_and(|p| p.build_context_roots().is_some()) {
+        key.push_str(";context_source_path=");
+        key.push_str(&crate::path_norm::normalize_path_lexically(file_path));
+    }
+    key
 }
 
 /// Inspect parsed MDX component attributes, then locate the corresponding

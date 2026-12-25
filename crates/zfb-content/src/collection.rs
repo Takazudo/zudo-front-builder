@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 use sha2::{Digest, Sha256};
 use zfb_types::path_to_posix_string;
 
+use crate::compile_warm_up::WarmUp;
 use crate::frontmatter::{self, FrontmatterError, UnifiedFrontmatter};
 use crate::mdx_jsx_emit::{compile_mdx_to_jsx_module_cached, CompiledMdx, MdxModuleCache};
 use crate::pipeline::{Pipeline, PipelineError};
@@ -517,9 +518,25 @@ where
 pub fn walk_collection_with_cache_filter_and_options<T>(
     dir: &Path,
     cache: Option<&MdxModuleCache>,
+    pipeline: Option<&mut Pipeline>,
+    filter: &CollectionFilter,
+    options: WalkOptions,
+) -> Result<Vec<Entry<T>>, CollectionError>
+where
+    T: DeserializeOwned + garde::Validate<Context = ()>,
+{
+    walk_collection_warmed(dir, cache, pipeline, filter, options, None)
+}
+
+/// [`walk_collection_with_cache_filter_and_options`], which first compiles
+/// the uncached Markdown on several threads when `warm` is given (#5361).
+pub(crate) fn walk_collection_warmed<T>(
+    dir: &Path,
+    cache: Option<&MdxModuleCache>,
     mut pipeline: Option<&mut Pipeline>,
     filter: &CollectionFilter,
     options: WalkOptions,
+    warm: Option<WarmUp<'_>>,
 ) -> Result<Vec<Entry<T>>, CollectionError>
 where
     T: DeserializeOwned + garde::Validate<Context = ()>,
@@ -551,6 +568,10 @@ where
     retain_filter_matches(dir, &mut files, filter);
     if let Some(gate) = options.entry_gate {
         gate.sync_collection(dir, &files);
+    }
+
+    if let (Some(cache), Some(p), Some(warm)) = (cache, pipeline.as_deref_mut(), warm) {
+        crate::compile_warm_up::warm_collection(&files, cache, p, warm);
     }
 
     let mut entries: Vec<Entry<T>> = Vec::new();
@@ -922,7 +943,7 @@ where
     })
 }
 
-fn entry_kind_from_path(path: &Path) -> EntryKind {
+pub(crate) fn entry_kind_from_path(path: &Path) -> EntryKind {
     match path.extension().and_then(|s| s.to_str()) {
         Some("tsx") => EntryKind::Tsx,
         // Markdown is the default — `is_collection_entry` already
