@@ -354,6 +354,10 @@ pub struct Pipeline {
     /// `markdown.mdDialect: "markdown"` (R8): the JSX emitter reads `.md`
     /// files as CommonMark with raw HTML instead of MDX.
     md_as_markdown: bool,
+    /// Set by the JSX emitter for the one compile it runs: the document is
+    /// a `.md` file read as plain Markdown. Re-parsing visitors learn it
+    /// through [`MdastVisitor::set_markdown_reading`].
+    plain_markdown_source: bool,
     /// When the `StripMdExtensionPlugin` is wired into the pipeline,
     /// this flag controls whether the plugin appends `/` to internal
     /// hrefs after stripping `.md`/`.mdx` (and to any extensionless
@@ -610,6 +614,7 @@ impl Pipeline {
             cjk_friendly: false,
             hard_breaks: false,
             md_as_markdown: false,
+            plain_markdown_source: false,
             add_trailing_slash: true,
             resolve_links: None,
             jsx_nested_link_collector: None,
@@ -647,6 +652,18 @@ impl Pipeline {
     pub fn read_md_as_markdown(&mut self) {
         self.md_as_markdown = true;
         self.extend_config_fingerprint("md=markdown".to_string());
+    }
+
+    /// Mark the next mdast visit as a `.md` file read as plain Markdown.
+    pub(crate) fn set_plain_markdown_source(&mut self, plain: bool) {
+        self.plain_markdown_source = plain;
+    }
+
+    fn markdown_reading(&self, target: SecondaryParseTarget) -> zfb_md_ast::MarkdownReading {
+        zfb_md_ast::MarkdownReading {
+            md_as_markdown: self.md_as_markdown,
+            source_is_plain: target == SecondaryParseTarget::Jsx && self.plain_markdown_source,
+        }
     }
 
     /// Whether [`Pipeline::read_md_as_markdown`] was called.
@@ -2197,8 +2214,10 @@ impl Pipeline {
     /// mdast visitors (i.e. after the directives step) so the source
     /// map lookup sees the final mdast link nodes.
     pub fn apply_mdast_visitors(&mut self, node: &mut MdastNode) {
+        let reading = self.markdown_reading(SecondaryParseTarget::Jsx);
         for v in &mut self.mdast_visitors {
             v.set_secondary_parse_target(SecondaryParseTarget::Jsx);
+            v.set_markdown_reading(reading);
             v.visit(node);
         }
         // Apply ResolveLinksPlugin last in the mdast phase (after the
@@ -2313,8 +2332,10 @@ impl Pipeline {
         self.normalize_nested_links(&mut mdast);
         Self::normalize_table_paragraphs(&mut mdast);
 
+        let reading = self.markdown_reading(SecondaryParseTarget::Html);
         for v in &mut self.mdast_visitors {
             v.set_secondary_parse_target(SecondaryParseTarget::Html);
+            v.set_markdown_reading(reading);
             v.visit(&mut mdast);
         }
 
@@ -2358,8 +2379,10 @@ impl Pipeline {
         self.normalize_nested_links(&mut mdast);
         Self::normalize_table_paragraphs(&mut mdast);
 
+        let reading = self.markdown_reading(SecondaryParseTarget::Html);
         for v in &mut self.mdast_visitors {
             v.set_secondary_parse_target(SecondaryParseTarget::Html);
+            v.set_markdown_reading(reading);
             v.visit_with_context(&mut mdast, ctx);
         }
         if let Some(p) = self.resolve_links.as_mut() {
@@ -2393,8 +2416,10 @@ impl Pipeline {
         node: &mut MdastNode,
         ctx: &mut BuildContext<'_>,
     ) {
+        let reading = self.markdown_reading(SecondaryParseTarget::Jsx);
         for v in &mut self.mdast_visitors {
             v.set_secondary_parse_target(SecondaryParseTarget::Jsx);
+            v.set_markdown_reading(reading);
             v.visit_with_context(node, ctx);
         }
         if let Some(p) = self.resolve_links.as_mut() {

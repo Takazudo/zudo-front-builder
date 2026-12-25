@@ -235,7 +235,7 @@ fn md_dialect_markdown_builds_plain_markdown_pages_and_entries() {
             "Before <!-- comment --> after.",
             &["<!-- comment -->", "after."],
         ),
-        ("br", "Line one<br>line two.", &["Line one<br>line two."]),
+        ("br", "Line one<br>line two.", &["Line one", "<br>", "line two."]),
         (
             "img",
             "An image: <img src=\"/a.png\" alt=\"a\">",
@@ -264,7 +264,12 @@ fn md_dialect_markdown_builds_plain_markdown_pages_and_entries() {
         (
             "bold-html",
             "Some <b>bold</b> text.",
-            &["Some <b>bold</b> text."],
+            &["Some ", "<b>bold</b>", " text."],
+        ),
+        (
+            "details",
+            "<details>\n<summary>More</summary>\n\nSome **bold** text.\n\n</details>",
+            &["<details>\n<summary>More</summary><p>Some <strong>bold</strong> text.</p></details>"],
         ),
         (
             "table",

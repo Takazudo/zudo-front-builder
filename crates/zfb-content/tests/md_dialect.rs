@@ -49,15 +49,15 @@ const CASES: &[(&str, &[&str])] = &[
     ),
     (
         "Before <!-- comment --> after.",
-        &[r#"rawHtml={"Before <!-- comment --> after."}"#],
+        &[r#"{"Before "}<span rawHtml={"<!-- comment -->"} />{" after."}"#],
     ),
     (
         "Line one<br>line two.",
-        &[r#"rawHtml={"Line one<br>line two."}"#],
+        &[r#"{"Line one"}<span rawHtml={"<br>"} />{"line two."}"#],
     ),
     (
         "An image: <img src=\"/a.png\" alt=\"a\">",
-        &[r#"rawHtml={"An image: <img src=\"/a.png\" alt=\"a\">"}"#],
+        &[r#"{"An image: "}<span rawHtml={"<img src=\"/a.png\" alt=\"a\">"} />"#],
     ),
     ("I <3 this.", &[r#"{"I <3 this."}"#]),
     ("Use Map<K, V> here.", &[r#"{"Use Map<K, V> here."}"#]),
@@ -78,7 +78,38 @@ const CASES: &[(&str, &[&str])] = &[
     ),
     (
         "Some <b>bold</b> text.",
-        &[r#"rawHtml={"Some <b>bold</b> text."}"#],
+        &[r#"{"Some "}<span rawHtml={"<b>bold</b>"} />{" text."}"#],
+    ),
+    (
+        "<details>\n<summary>More</summary>\n\nSome **bold** text.\n\n</details>",
+        &[
+            r#"<div rawHtml={"<details>\n<summary>More</summary><p>Some <strong>bold</strong> text.</p></details>"} />"#,
+        ],
+    ),
+    (
+        "<div align=\"center\">\n\n![logo](/logo.png)\n\n</div>",
+        &[
+            r#"<div rawHtml={"<div align=\"center\"><p><img src=\"/logo.png\" alt=\"logo\"/></p></div>"} />"#,
+        ],
+    ),
+    (
+        "Line<br>see [link](x) and `code`.",
+        &[
+            r#"<span rawHtml={"<br>"} />"#,
+            r#"<_components.a href="x">"#,
+            "<_components.code>",
+        ],
+    ),
+    (
+        "A <b><i>nested</i></b> run.",
+        &[r#"{"A "}<span rawHtml={"<b><i>nested</i></b>"} />{" run."}"#],
+    ),
+    (
+        "<p>\nNever closed\n\nAfter.",
+        &[
+            r#"rawHtml={"<p>\nNever closed"}"#,
+            r#"<_components.p>{"After."}</_components.p>"#,
+        ],
     ),
     (
         "| a | b |\n|---|---|\n| <br> | {x} |",
@@ -220,4 +251,100 @@ fn template_md_pages_compile_as_plain_markdown() {
         // readings give the same page.
         assert_eq!(module, as_mdx, "{file}");
     }
+}
+
+/// Directive bodies are parsed again by the directives plugin; in a plain
+/// `.md` file they are plain Markdown too, so `<br>`, `{name}` and a
+/// comment survive instead of falling back to flat text. Attributes in
+/// braces on the directive line still work.
+#[test]
+fn directive_bodies_in_plain_md_are_plain_markdown() {
+    let spec = |md_as_markdown| PipelineSpec {
+        md_as_markdown,
+        features: Some(
+            serde_json::from_value(serde_json::json!({ "directives": { "note": "Note" } }))
+                .unwrap(),
+        ),
+        ..PipelineSpec::default()
+    };
+    let src = ":::note{title=\"Hi\"}\n\nLine<br>two and {name} <!-- c -->.\n\n:::\n";
+    let mut pipeline = spec(true).build_pipeline().unwrap();
+    let module =
+        compile_mdx_to_jsx_module_cached(src, Path::new("a.md"), None, Some(&mut pipeline))
+            .unwrap()
+            .jsx_source;
+    assert_valid_module(&module, src);
+    for want in [
+        "<Note",
+        r#"title="Hi""#,
+        r#"<span rawHtml={"<br>"} />"#,
+        "two and &#123;name&#125; ",
+        r#"<span rawHtml={"<!-- c -->"} />"#,
+    ] {
+        assert!(module.contains(want), "missing {want}\n{module}");
+    }
+    // The same body in `.mdx` is still read as MDX.
+    let mut pipeline = spec(true).build_pipeline().unwrap();
+    let mdx = compile_mdx_to_jsx_module_cached(src, Path::new("a.mdx"), None, Some(&mut pipeline));
+    assert!(mdx.map_or(true, |c| !c.jsx_source.contains(r#"rawHtml={"<br>"}"#)));
+}
+
+/// A `.md` file included with `:::include` is plain Markdown when the
+/// project reads `.md` that way, from a `.md` or an `.mdx` page.
+#[test]
+fn included_md_files_follow_the_setting() {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    std::fs::create_dir_all(root.join("public")).unwrap();
+    std::fs::write(root.join("snippet.md"), "Shared<br>snippet {x}.\n").unwrap();
+    for host in ["page.md", "page.mdx"] {
+        let spec = PipelineSpec {
+            md_as_markdown: true,
+            features: Some(
+                serde_json::from_value(serde_json::json!({ "transclude": {} })).unwrap(),
+            ),
+            build_context_roots: Some((root.to_path_buf(), root.join("public"))),
+            ..PipelineSpec::default()
+        };
+        let mut pipeline = spec.build_pipeline().unwrap();
+        let src = ":::include{file=\"./snippet.md\"}\n";
+        let module =
+            compile_mdx_to_jsx_module_cached(src, &root.join(host), None, Some(&mut pipeline))
+                .unwrap_or_else(|e| panic!("{host}: {e}"))
+                .jsx_source;
+        assert_valid_module(&module, host);
+        for want in [r#"<span rawHtml={"<br>"} />"#, r#"{"snippet {x}."}"#] {
+            // `:::include{…}` in a plain `.md` page is text with braces;
+            // in `.mdx` the braces are the usual expression form.
+            assert!(module.contains(want), "{host}: missing {want}\n{module}");
+        }
+    }
+}
+
+/// The compile cache keys `.md` apart from `.mdx` when the setting is on:
+/// the same body compiles differently in the two.
+#[test]
+fn cache_keeps_md_and_mdx_apart() {
+    let cache = zfb_content::MdxModuleCache::default();
+    let mut pipeline = PipelineSpec {
+        md_as_markdown: true,
+        ..PipelineSpec::default()
+    }
+    .build_pipeline()
+    .unwrap();
+    let src = "A {1} b.\n";
+    let md =
+        compile_mdx_to_jsx_module_cached(src, Path::new("a.md"), Some(&cache), Some(&mut pipeline))
+            .unwrap()
+            .jsx_source;
+    let mdx = compile_mdx_to_jsx_module_cached(
+        src,
+        Path::new("b.mdx"),
+        Some(&cache),
+        Some(&mut pipeline),
+    )
+    .unwrap()
+    .jsx_source;
+    assert!(md.contains(r#"{"A {1} b."}"#), "{md}");
+    assert!(!mdx.contains(r#"{"A {1} b."}"#), "{mdx}");
 }
