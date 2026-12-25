@@ -69,6 +69,8 @@ function renderHtml(source: string, options?: ZfbMdWasmOptions): Promise<RenderH
 
 Markdown/MDX → mdast → visitors → hast → HTML string, skipping SWC entirely. `options` defaults to `{}`. Without an explicit `dialect`, a `.md` filename selects CommonMark and `.mdx` selects MDX; omitting `filename` uses `"<anonymous>.md"`, hence CommonMark. `dialect: "markdown" | "mdx"` overrides either valid extension without waiving the extension gate.
 
+In MDX, a top-level `import` or `export` statement is module code, so the HTML leaves it out, as `compile` and the site build do. A block counts as a statement when the words after the keyword have statement syntax, such as `export const meta = …` or `import { A } from "./a"`. A paragraph that only starts with the word, such as `export your data as CSV.`, stays text; `compile` reports that paragraph as an error instead. zfb-md-wasm 10.1.0 printed every such statement as a paragraph.
+
 ## `parseToAst(source, options?)`
 
 ```ts

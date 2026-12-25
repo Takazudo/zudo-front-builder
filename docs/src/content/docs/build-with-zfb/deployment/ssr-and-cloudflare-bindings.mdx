@@ -479,7 +479,7 @@ A `prerender = false` page is called as `default(props, ctx)` on every request. 
 - **JSX** is rendered to HTML and sent with status 200 and `text/html`, or the module's `contentType` export.
 - **A string** is sent with the same status and content type, which suits feeds and other non-HTML routes. Only an HTML string that starts with `<html` gets `<!doctype html>` in front; nothing else is changed.
 - **A `Response`** is returned unchanged, so the page owns its status, headers and body, for example a redirect after a form `POST`.
-- **A thrown error** becomes a 500 plain-text response whose body names the route and includes the error message, in production too. If an error can carry a secret, catch it in the page and return your own `Response`.
+- **A thrown error** (in the page, `paths()` or `getStaticProps()`) becomes a 500 plain-text response. On the Worker, under `zfb preview` as well as in production, the body is only `Internal Server Error`, and the route, message and stack go to the Worker's log through `console.error`. `zfb dev` and `zfb build` still put the route and message in the body. `@takazudo/zfb-runtime` 10.1.0 put the message in the body in production too. To answer with your own error page, catch the error in the page and return a `Response`.
 
 `getCloudflareContext()` returns `{ env, ctx, request }` anywhere in the call tree during a Worker request, so layouts and helpers can read bindings without passing `env` down. It relies on `node:async_hooks`, which is why the Worker needs the `nodejs_compat` flag.
 

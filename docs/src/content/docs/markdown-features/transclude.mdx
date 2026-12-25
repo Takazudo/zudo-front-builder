@@ -83,6 +83,10 @@ emits an Error diagnostic and skips the offending directive rather than looping 
 - **Project-root confinement** — the resolved path must remain inside the project root.
   Path traversal (e.g. `../../outside`) is rejected.
 
+## Files from installed packages
+
+A file inside `node_modules` can be included like any other file in the project. `zfb dev` does not watch `node_modules`, so after `pnpm install` changes the package, the open page keeps the old content. Restart `zfb dev`, or save the page that includes the file (saving it unchanged is enough), to pick up the new version. zfb 10.1.0 kept the old version on a save when the old package folder stayed on disk.
+
 ## Blank-line requirement
 
 The `:::include` fence line must be separated from surrounding content by blank lines so the

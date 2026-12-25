@@ -608,6 +608,12 @@ fn resolve_and_expand(
             // the hash without a second filesystem read (zfb#944).
             if let Some(r) = env.recorder {
                 r.record_bytes(&canonical, c.as_bytes());
+                // #5374: also the spelling before symlinks are followed. A
+                // pnpm upgrade re-points `node_modules/<pkg>` and may leave
+                // the old target on disk, which only this path notices.
+                if resolved != canonical {
+                    r.record_bytes(&resolved, c.as_bytes());
+                }
             }
             c
         }
@@ -1574,6 +1580,43 @@ mod tests {
             reads.get(&canonical),
             Some(&ReadOutcome::of_bytes(b"shared text\n")),
             "the include read must record the FULL file contents hash: {reads:?}"
+        );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn include_through_a_symlink_notices_a_repointed_link() {
+        let dir = tempfile::Builder::new()
+            .prefix("transclude_rec_link")
+            .tempdir()
+            .unwrap();
+        for version in ["1", "2"] {
+            let target = dir.path().join(format!(".pnpm/snip@{version}/snip"));
+            std::fs::create_dir_all(&target).unwrap();
+            std::fs::write(target.join("intro.md"), format!("version {version}\n")).unwrap();
+        }
+        std::fs::create_dir_all(dir.path().join("node_modules")).unwrap();
+        let link = dir.path().join("node_modules/snip");
+        std::os::unix::fs::symlink(dir.path().join(".pnpm/snip@1/snip"), &link).unwrap();
+        let source = dir.path().join("input.md");
+        let input = r#":::include{file="./node_modules/snip/intro.md"}"#;
+        std::fs::write(&source, input).unwrap();
+
+        let (_, diags, reads) = run_transclude_recorded(input, source, dir.path().to_path_buf());
+        assert!(diags.is_empty(), "no diagnostics: {diags:?}");
+        let still_valid = |reads: &std::collections::BTreeMap<PathBuf, ReadOutcome>| {
+            reads
+                .iter()
+                .all(|(path, outcome)| &ReadOutcome::probe(path) == outcome)
+        };
+        assert!(still_valid(&reads), "fresh reads must validate: {reads:?}");
+
+        // `pnpm install` of version 2 re-points the link and keeps version 1.
+        std::fs::remove_file(&link).unwrap();
+        std::os::unix::fs::symlink(dir.path().join(".pnpm/snip@2/snip"), &link).unwrap();
+        assert!(
+            !still_valid(&reads),
+            "a re-pointed link must invalidate the recorded reads: {reads:?}"
         );
     }
 

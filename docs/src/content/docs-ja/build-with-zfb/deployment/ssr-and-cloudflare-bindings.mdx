@@ -361,7 +361,7 @@ export const prerender = computeFlag();
 - **JSX** は HTML に描画され、ステータス 200 と `text/html`（モジュールに `contentType` のエクスポートがあればその値）で送られます。
 - **文字列** は同じステータスと content type で送られます。フィードなど HTML 以外のルートに向きます。`<html` で始まる HTML の文字列にだけ `<!doctype html>` が前に付き、ほかは変わりません。
 - **`Response`** は変更されずに返ります。フォームの `POST` の後のリダイレクトなど、ステータス・ヘッダー・本文をページが決められます。
-- **投げられたエラー** は 500 のテキストのレスポンスになり、本文にルート名とエラーのメッセージが入ります。本番でも同じです。秘密を含み得るエラーは、ページの中で捕まえて自分の `Response` を返してください。
+- **投げられたエラー** （ページ、`paths()`、`getStaticProps()` の中のもの）は 500 のテキストのレスポンスになります。Worker の上では、本番でも `zfb preview` でも本文は `Internal Server Error` だけで、ルート名、メッセージ、スタックは `console.error` で Worker のログに出ます。`zfb dev` と `zfb build` では、これまでどおり本文にルート名とメッセージが入ります。`@takazudo/zfb-runtime` 10.1.0 は、本番でも本文にメッセージを入れていました。独自のエラーページで答えるときは、ページの中でエラーを捕まえて `Response` を返してください。
 
 `getCloudflareContext()` は、Worker のリクエストの間、呼び出しのどこからでも `{ env, ctx, request }` を返します。レイアウトやヘルパーは `env` を受け渡さずにバインディングを読めます。仕組みに `node:async_hooks` を使うため、Worker には `nodejs_compat` フラグが要ります。
 
