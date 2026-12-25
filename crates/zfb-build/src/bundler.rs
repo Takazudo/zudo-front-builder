@@ -16758,6 +16758,14 @@ fn friendly_bundle_error(
             ("project", shadow, importer_abs.clone(), project_root)
         };
 
+        if scope == "project" {
+            if let Some(note) =
+                unstaged_root_file_note(specifier, &real_importer, &target, shadow, project_root)
+            {
+                notes.push(note);
+                continue;
+            }
+        }
         if target.strip_prefix(staged_boundary).is_ok() {
             // Stays inside the importer's OWN staged boundary (e.g.
             // `../sibling/file.ts` from a project page resolving to a
@@ -16790,6 +16798,39 @@ fn friendly_bundle_error(
         out.push_str(&notes.join("\n\n"));
     }
     out
+}
+
+/// #5280: the staged copy holds the project's folders, not the files
+/// directly in its root, so `import "../site-data"` from `pages/` failed
+/// with a bare "Could not resolve". Name the real file and the two fixes.
+fn unstaged_root_file_note(
+    specifier: &str,
+    real_importer: &Path,
+    target: &Path,
+    shadow: &Path,
+    project_root: &Path,
+) -> Option<String> {
+    let rel = target.strip_prefix(shadow).ok()?;
+    let mut components = rel.components();
+    let name = components.next()?.as_os_str().to_str()?.to_string();
+    if components.next().is_some() {
+        return None;
+    }
+    const EXTENSIONS: &[&str] = &["", ".ts", ".tsx", ".mts", ".js", ".jsx", ".mjs", ".json"];
+    let real = EXTENSIONS
+        .iter()
+        .map(|ext| project_root.join(format!("{name}{ext}")))
+        .find(|candidate| candidate.is_file())?;
+    let stem = name.split('.').next().unwrap_or(&name);
+    Some(format!(
+        "zfb: \"{specifier}\" (imported from {}) is {}, a file directly in the project \
+         root. zfb bundles from a copy of the project's folders, and files directly in the \
+         root are not copied. Move it into a folder (for example `src/`) and import it from \
+         there, or import it through a tsconfig `paths` alias such as `~/{stem}` with \
+         `\"paths\": {{ \"~/*\": [\"./*\"] }}`.",
+        real_importer.display(),
+        real.display(),
+    ))
 }
 
 #[cfg(test)]
@@ -19315,6 +19356,30 @@ mod tests {
             friendly, stderr,
             "non-escaping resolve failures should pass through unchanged"
         );
+    }
+
+    /// #5280: a file directly in the project root is not staged; the bare
+    /// "Could not resolve" now names the file and the fixes.
+    #[test]
+    fn friendly_bundle_error_names_an_unstaged_project_root_file() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project_root = tmp.path().join("proj");
+        let shadow = tmp.path().join("shadow");
+        fs::create_dir_all(project_root.join("pages")).unwrap();
+        fs::write(project_root.join("site-data.ts"), "export const a = 1;\n").unwrap();
+        let stderr = "\u{2718} [ERROR] Could not resolve \"../site-data\"\n\n    pages/rel.tsx:1:25:\n      1 \u{2502} import { siteName } from \"../site-data\";\n\n1 error";
+        let friendly =
+            friendly_bundle_error(stderr, &shadow, &project_root, &project_root, &shadow);
+        assert!(friendly.starts_with(stderr), "{friendly}");
+        assert!(
+            friendly.contains("a file directly in the project root"),
+            "{friendly}"
+        );
+        assert!(
+            friendly.contains(&project_root.join("site-data.ts").display().to_string()),
+            "{friendly}"
+        );
+        assert!(friendly.contains("`~/site-data`"), "{friendly}");
     }
 
     #[test]

@@ -322,6 +322,14 @@ island の worker は `/assets/worker-*.js`、クライアントスクリプト�
 
 **対処:** ルート外のターゲットを相対インポートではなくパッケージインポートとして公開してください。ターゲットパッケージの `package.json` にワイルドカードの `exports` エントリ（例: `"./src/*": "./src/*"`）を追加し、パッケージ指定子でインポートします（例: `@scope/pkg/src/button.tsx`）。`node_modules`（`file:`/ワークスペースリンクされたパッケージを含む）はシャドウコピーに含まれるため、パッケージ指定子のインポートは通常どおり解決されます。詳細は [`defineConfig`: プロジェクトルート外のパスを監視する](../../api/define-config.mdx#プロジェクトルート外のパスを監視する) を参照してください。
 
+## プロジェクトルート直下のファイルへの相対インポートが "Could not resolve" になる
+
+**症状:** `pages/` の中の `import { siteName } from "../site-data"` が、`site-data.ts` はプロジェクトルートにあるのに `Could not resolve "../site-data"` で失敗する。
+
+**原因:** シャドウコピーに入るのはプロジェクトのフォルダで、ルート直下のファイルは入りません。エラーの下の zfb の注記がそのファイルを示します。zfb 10.1.0 はこの注記なしでエラーだけを出していました。
+
+**対処:** ファイルを `src/` などのフォルダへ移してそこから import するか、tsconfig の `paths` の別名を使います（`"paths": { "~/*": ["./*"] }` にして `import { siteName } from "~/site-data"`）。
+
 ## 組み込みの `zfb-server` が `.ts` 設定にはコンパイラワーカーが必要だと報告する
 
 **症状:** `zfb-server` を組み込んだ Rust ホスト（[ライブラリとして組み込む](../deployment/embed-as-library.mdx) を参照）が、`config_path` が `zfb.config.ts` ファイルを指しているときに、`build()` で `` … is a `.ts` config, which needs a compiler worker `` というエラーで失敗する。
