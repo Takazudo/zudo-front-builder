@@ -208,12 +208,6 @@ impl Watchdog {
 
     /// Start counting for one dispatch.
     pub fn arm(&mut self) {
-        {
-            let mut state = self.shared.lock();
-            state.armed = true;
-            state.fired = false;
-            state.by_shutdown = false;
-        }
         // The thread runs even without a budget: a shutdown can still give
         // this dispatch a deadline.
         if self.thread.is_none() {
@@ -223,23 +217,27 @@ impl Watchdog {
                 .spawn(move || run(&shared))
                 .ok();
         }
-        let Some(budget) = self.effective_budget() else {
-            return;
-        };
+        // The budget is read under the lock: `stop_all_in` sets `stopped`
+        // before it takes this lock, so either this sees the stop or the
+        // stop sees this deadline and shortens it.
         let mut state = self.shared.lock();
-        state.deadline = Some(Instant::now() + budget);
+        state.armed = true;
+        state.fired = false;
+        state.by_shutdown = false;
+        state.deadline = self
+            .effective_budget()
+            .map(|budget| Instant::now() + budget);
         drop(state);
         self.shared.wake.notify_all();
     }
 
     /// Progress was made: restart the budget.
     pub fn kick(&self) {
-        let Some(budget) = self.effective_budget() else {
-            return;
-        };
         let mut state = self.shared.lock();
         if state.deadline.is_some() {
-            state.deadline = Some(Instant::now() + budget);
+            if let Some(budget) = self.effective_budget() {
+                state.deadline = Some(Instant::now() + budget);
+            }
         }
     }
 
