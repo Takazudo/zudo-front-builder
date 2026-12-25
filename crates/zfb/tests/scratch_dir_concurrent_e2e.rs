@@ -26,7 +26,8 @@
 //!    deleted `public/assets/` file 404s even though `dist/assets/` still
 //!    holds a copy — a scratch session has no dist-seed fallback.
 //!
-//! The other tests cover the placement rule (R2) at process level and a
+//! The other tests cover the placement rule (R2) at process level, two
+//! parallel default-scratch builds (R5, #5278), and a
 //! Cloudflare-adapter build whose scratch dir lies outside the project.
 
 use std::fs;
@@ -1018,4 +1019,53 @@ async fn cloudflare_adapter_build_with_out_of_project_scratch_dir_runs_the_emitt
         stdout.contains(&format!("SSR_WASM_VALUE:{SSR_WASM_VALUE}")),
         "the runtime page must execute the wasm module: {stdout}"
     );
+}
+
+/// R5 (#5278): two `zfb build` runs of one project at the same time, each
+/// with its own `--outdir` and `--define`, used to share `.zfb-build` and
+/// publish each other's bundle (9 of 10 runs on zfb 10.1.0, exit 0 for
+/// both). The second build now waits for the first, so each output keeps
+/// its own define.
+#[tokio::test(flavor = "multi_thread")]
+async fn parallel_default_builds_keep_their_own_defines() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path().join("proj");
+    fs::create_dir_all(root.join("pages")).unwrap();
+    fs::write(root.join("zfb.config.json"), "{}\n").unwrap();
+    fs::write(
+        root.join("pages/index.tsx"),
+        "declare const WHO: string;\nexport default function Page() {\n  return <html><body><p>WHO={WHO}</p></body></html>;\n}\n",
+    )
+    .unwrap();
+    for run in 0..5 {
+        let spawn = |outdir: &str, who: &str| {
+            let root = root.clone();
+            let args = [
+                "build".to_string(),
+                "--outdir".to_string(),
+                outdir.to_string(),
+                "--define".to_string(),
+                format!("WHO=\"{who}\""),
+            ];
+            std::thread::spawn(move || {
+                let args: Vec<&str> = args.iter().map(String::as_str).collect();
+                run_zfb(&root, &args)
+            })
+        };
+        let a = spawn("da", "A");
+        let b = spawn("db", "B");
+        let (a, b) = (a.join().unwrap(), b.join().unwrap());
+        assert!(a.success, "run {run}: build A failed\n{}", a.combined());
+        assert!(b.success, "run {run}: build B failed\n{}", b.combined());
+        let da = read_text(&root.join("da/index.html"));
+        let db = read_text(&root.join("db/index.html"));
+        assert!(
+            da.contains("WHO=A") && db.contains("WHO=B"),
+            "run {run}: each build must keep its own define\nda: {da}\ndb: {db}\nA:\n{}\nB:\n{}",
+            a.combined(),
+            b.combined()
+        );
+    }
 }

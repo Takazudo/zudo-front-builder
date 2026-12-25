@@ -367,6 +367,7 @@ async fn run_inner(
         &outdir,
         args.scratch.scratch_dir.as_deref(),
     )?;
+    let _build_lock = crate::commands::scratch_dir::wait_for_default_build_lock(scratch.layout())?;
 
     let outdir = stage.as_ref().map_or(outdir, CloudflareBuildStage::outdir);
 

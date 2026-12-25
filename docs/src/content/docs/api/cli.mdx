@@ -515,7 +515,7 @@ zfb check --skip-tsc
 
 ## Scratch dirs
 
-By default, every command writes its generated artifacts to fixed locations in the project: the bundle and dev files under `<root>/.zfb-build/`, and the dev server's dependency graph at `<root>/.zfb/graph.bin`. Two commands running at the same time in one checkout therefore share those files. A `zfb build` can overwrite the bundle a running `zfb dev` is serving, and two dev servers overwrite each other's bundle and persisted dependency graph. `--scratch-dir <PATH>` gives one invocation its own directory for these artifacts, so concurrent commands stay apart. Give **each** concurrent command its own scratch dir.
+By default, every command writes its generated artifacts to fixed locations in the project: the bundle and dev files under `<root>/.zfb-build/`, and the dev server's dependency graph at `<root>/.zfb/graph.bin`. Two commands running at the same time in one checkout therefore share those files. A `zfb build` can overwrite the bundle a running `zfb dev` is serving, and two dev servers overwrite each other's bundle and persisted dependency graph. `--scratch-dir <PATH>` gives one invocation its own directory for these artifacts, so concurrent commands stay apart. Give **each** concurrent command its own scratch dir. Two `zfb build` runs without a scratch dir do not run at once: the second waits for the first and says so. zfb 10.1.0 ran both, and each could publish the other's bundle.
 
 ```sh
 # Two dev servers and a build in one checkout, each with its own scratch dir

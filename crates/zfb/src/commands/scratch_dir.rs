@@ -12,7 +12,8 @@ use std::path::{Path, PathBuf};
 use anyhow::{bail, Context, Result};
 use zfb_types::helpers::{canonicalize_existing_prefix, normalize_path_lexical};
 use zfb_types::scratch_layout::{
-    ScratchLayout, DEFAULT_SCRATCH_DIR_NAME, RESERVED_CHILD_NAMES, SCRATCH_LOCK_FILE_NAME,
+    ScratchLayout, BUILD_LOCK_FILE_NAME, DEFAULT_SCRATCH_DIR_NAME, RESERVED_CHILD_NAMES,
+    SCRATCH_LOCK_FILE_NAME,
 };
 
 use crate::commands::dev::authored_watch_roots;
@@ -245,6 +246,42 @@ fn check_ownership(dir: &Path) -> Result<()> {
     Ok(())
 }
 
+/// R5 (#5278): two `zfb build` runs of one project with the default scratch
+/// folder wrote the same bundles, and each could publish the other's output
+/// (exit 0 for both). The second build now waits for the first. `zfb dev`
+/// does not take this lock, so a build next to a dev server still runs. An
+/// explicit scratch dir already has its own lock, so this returns `None`.
+pub(crate) fn wait_for_default_build_lock(layout: &ScratchLayout) -> Result<Option<File>> {
+    if layout.is_session() {
+        return Ok(None);
+    }
+    let dir = layout.root();
+    fs::create_dir_all(dir)
+        .with_context(|| format!("failed to create scratch dir {}", dir.display()))?;
+    let lock_path = dir.join(BUILD_LOCK_FILE_NAME);
+    let file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(true)
+        .truncate(false)
+        .open(&lock_path)
+        .with_context(|| format!("failed to open build lock {}", lock_path.display()))?;
+    match file.try_lock() {
+        Ok(()) => return Ok(Some(file)),
+        Err(TryLockError::WouldBlock) => {}
+        // A filesystem without locks: build unlocked, as zfb 10.1.0 did.
+        Err(TryLockError::Error(_)) => return Ok(None),
+    }
+    eprintln!(
+        "zfb: waiting for another `zfb build` of this project to finish (lock {}); \
+         give each build its own `--scratch-dir` to run them at the same time",
+        lock_path.display()
+    );
+    file.lock()
+        .with_context(|| format!("failed to lock {}", lock_path.display()))?;
+    Ok(Some(file))
+}
+
 fn take_lock(dir: &Path) -> Result<File> {
     let lock_path = dir.join(SCRATCH_LOCK_FILE_NAME);
     let file = OpenOptions::new()
@@ -417,6 +454,39 @@ mod tests {
         assert!(err(&root, &cfg, &outer.join("inner")).contains("R6"));
         assert!(err(&root, &cfg, &t.path().join("zfb-shadow-session-x")).contains("R6"));
         assert!(err(&root, &cfg, &t.path().join("watcher-liveness-probe/a")).contains("R6"));
+    }
+
+    #[test]
+    fn a_second_default_build_waits_for_the_first() {
+        let (_tmp, root, _cfg) = setup();
+        let layout = ScratchLayout::default_for(&root);
+        let first = wait_for_default_build_lock(&layout).unwrap();
+        assert!(first.is_some());
+        let (done_tx, done_rx) = std::sync::mpsc::channel();
+        let waiter_layout = layout.clone();
+        let waiter = std::thread::spawn(move || {
+            let lock = wait_for_default_build_lock(&waiter_layout).unwrap();
+            done_tx.send(lock.is_some()).unwrap();
+        });
+        assert!(
+            done_rx
+                .recv_timeout(std::time::Duration::from_millis(300))
+                .is_err(),
+            "the second build must wait while the first holds the lock"
+        );
+        drop(first);
+        assert_eq!(
+            done_rx.recv_timeout(std::time::Duration::from_secs(10)),
+            Ok(true)
+        );
+        waiter.join().unwrap();
+    }
+
+    #[test]
+    fn an_explicit_scratch_dir_takes_no_build_lock() {
+        let (_tmp, root, _cfg) = setup();
+        let layout = ScratchLayout::for_scratch_dir(&root, root.join("s"));
+        assert!(wait_for_default_build_lock(&layout).unwrap().is_none());
     }
 
     #[test]
