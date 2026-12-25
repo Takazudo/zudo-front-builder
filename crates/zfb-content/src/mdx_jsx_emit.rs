@@ -229,6 +229,21 @@ fn offset_parse_message(message: &mut markdown::message::Message, offset: u32) {
     message.reason = out;
 }
 
+/// The `mdx_esm_parse` hook for a document whose body is `input`. Without
+/// a JavaScript parser every block is accepted as ESM.
+fn esm_hook(input: &str) -> Box<markdown::MdxEsmParse> {
+    #[cfg(feature = "compiler")]
+    {
+        let input = input.to_string();
+        Box::new(move |value: &str| crate::mdx_esm_check::hook(value, &input))
+    }
+    #[cfg(not(feature = "compiler"))]
+    {
+        let _ = input;
+        Box::new(|_: &str| markdown::MdxSignal::Ok)
+    }
+}
+
 /// Internal core for [`mdx_to_jsx_module`] that optionally runs the
 /// supplied [`Pipeline`]'s mdast AND hast visitors against the parsed
 /// tree before JSX emission.
@@ -303,21 +318,61 @@ fn mdx_to_jsx_module_inner(
         .unwrap_or(ResolvedGfmConstructs::CONSERVATIVE);
     let parse_options = markdown::ParseOptions {
         constructs: constructs_for_jsx_emit(resolved_gfm),
-        mdx_esm_parse: Some(Box::new(|_value: &str| -> markdown::MdxSignal {
-            markdown::MdxSignal::Ok
-        })),
+        mdx_esm_parse: Some(esm_hook(input)),
         ..markdown::ParseOptions::default()
     };
-    let mut root = zfb_md_ast::to_mdast_guarded(input, &parse_options).map_err(|mut m| {
-        if let Some(path) = opts.source_path.as_deref() {
-            let offset = body_line_offset(path, input);
-            if offset > 0 {
-                offset_parse_message(&mut m, offset);
+    let parse = |text: &str| {
+        zfb_md_ast::to_mdast_guarded(text, &parse_options).map_err(|mut m| {
+            if let Some(path) = opts.source_path.as_deref() {
+                let offset = body_line_offset(path, input);
+                if offset > 0 {
+                    offset_parse_message(&mut m, offset);
+                }
             }
+            // markdown-rs's Display already emits "line:col-line:col: reason".
+            PipelineError::Parse(format!("{}: {m}", opts.filename))
+        })
+    };
+    #[allow(unused_mut)]
+    let mut root = parse(input)?;
+    // R7 (2026-12 plan): every block that starts with `import ` or `export `
+    // reaches the emitter as ESM, which it drops. A block that is not a
+    // module is an error in `.mdx`; in `.md` the whole document is parsed
+    // again with that keyword hidden, so the block is ordinary text in its
+    // real context (reference links, a list that continues below it).
+    #[cfg(feature = "compiler")]
+    {
+        let is_markdown = [Some(Path::new(&opts.filename)), opts.source_path.as_deref()]
+            .into_iter()
+            .flatten()
+            .any(|path| {
+                path.extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+            });
+        let mut hidden: Vec<usize> = Vec::new();
+        loop {
+            let (offsets, first) = crate::mdx_esm_check::invalid_blocks(&root);
+            let Some(found) = first else { break };
+            let stuck = offsets.iter().all(|offset| hidden.contains(offset));
+            if !is_markdown || stuck {
+                let offset = opts
+                    .source_path
+                    .as_deref()
+                    .map_or(0, |path| body_line_offset(path, input))
+                    as usize;
+                return Err(PipelineError::Parse(format!(
+                    "{}: {}:{}: {} (zfb:mdx-esm)",
+                    opts.filename,
+                    found.line + offset,
+                    found.column,
+                    found.message
+                )));
+            }
+            hidden.extend(offsets);
+            root = parse(&crate::mdx_esm_check::hide_keywords(input, &hidden))?;
         }
-        // markdown-rs's Display already emits "line:col-line:col: reason".
-        PipelineError::Parse(format!("{}: {m}", opts.filename))
-    })?;
+        crate::mdx_esm_check::restore_keywords(&mut root, &hidden);
+    }
     crate::mdx_expression_source::restore(&mut root, input);
     crate::reference_links::resolve(&mut root);
     // Strip autolink literals markdown-rs created inside a link label
@@ -4696,6 +4751,168 @@ mod tests {
 
     fn emit(src: &str) -> String {
         mdx_to_jsx_module(src, MdxJsxOptions::default()).expect("emit ok")
+    }
+
+    // ── R7 (2026-12 plan): prose that starts with `import ` / `export ` ────
+
+    const R7_PROSE: &str = "Intro.\n\nexport your data as CSV and send it.\n- item one\n- item two\n\nimport duties are paid at the border.\n\nexport NODE_ENV=production\n\nimport 文は使いません。\n\nEnd.\n";
+
+    #[test]
+    fn r7_markdown_keeps_prose_that_starts_with_import_or_export() {
+        let out = mdx_to_jsx_module(R7_PROSE, MdxJsxOptions::default().with_filename("post.md"))
+            .expect("a .md file with such prose builds");
+        for text in [
+            "export your data as CSV and send it.",
+            "item one",
+            "item two",
+            "import duties are paid at the border.",
+            "export NODE_ENV=production",
+            "import 文は使いません。",
+            "End.",
+        ] {
+            assert!(out.contains(text), "{text:?} missing from:\n{out}");
+        }
+        assert!(out.contains("_components.li"), "the list survives: {out}");
+    }
+
+    #[test]
+    fn r7_mdx_reports_prose_that_starts_with_import_or_export() {
+        let err = mdx_to_jsx_module(R7_PROSE, MdxJsxOptions::default().with_filename("post.mdx"))
+            .expect_err("an .mdx file must not drop the paragraph silently");
+        let text = err.to_string();
+        assert!(text.contains("post.mdx: 3:"), "{text}");
+        assert!(
+            text.contains("This block starts with `export` but is not a valid"),
+            "{text}"
+        );
+        assert!(text.ends_with("(zfb:mdx-esm)"), "{text}");
+        for (src, line) in [
+            ("Hi.\n\nimport duties are paid.\n", 3),
+            ("export NODE_ENV=production\n", 1),
+            ("A\n\nimport 文は使いません。\n", 3),
+        ] {
+            let text = mdx_to_jsx_module(src, MdxJsxOptions::default())
+                .expect_err(src)
+                .to_string();
+            assert!(text.contains(&format!(": {line}:")), "{src:?}: {text}");
+        }
+    }
+
+    #[test]
+    fn r7_markdown_text_that_fails_to_parse_is_an_error_not_dropped() {
+        let md = MdxJsxOptions::default().with_filename("post.md");
+        let with_keyword =
+            mdx_to_jsx_module("Hi.\n\nexport files smaller than <5 MB.\n", md.clone())
+                .expect_err("the sentence must not vanish")
+                .to_string();
+        let without_keyword = mdx_to_jsx_module("Hi.\n\nExport files smaller than <5 MB.\n", md)
+            .expect_err("the same sentence without the keyword fails too")
+            .to_string();
+        assert_eq!(with_keyword, without_keyword);
+        assert!(with_keyword.contains("post.md: 3:"), "{with_keyword}");
+    }
+
+    #[test]
+    fn r7_markdown_text_keeps_its_document_context() {
+        let md = MdxJsxOptions::default().with_filename("post.md");
+        let out = mdx_to_jsx_module(
+            "export the [report][ref] now.\n\n[ref]: https://example.com/r\n",
+            md.clone(),
+        )
+        .expect("builds");
+        assert!(
+            out.contains("https://example.com/r"),
+            "reference resolves: {out}"
+        );
+        assert!(out.contains("export the "), "{out}");
+
+        let out = mdx_to_jsx_module(
+            "export your data:\n- one\n\n- two\n\n  more about two\n\nAfter.\n",
+            md,
+        )
+        .expect("builds");
+        assert_eq!(
+            out.matches("<_components.ul>").count(),
+            1,
+            "one list: {out}"
+        );
+        assert!(
+            out.contains(
+                r#"<_components.p>{"two"}</_components.p><_components.p>{"more about two"}</_components.p></_components.li></_components.ul>"#
+            ),
+            "the paragraph stays in the second item: {out}"
+        );
+    }
+
+    #[test]
+    fn r7_real_statements_with_blank_lines_stay_one_block() {
+        let src = "export const meta = {\n  a: 1,\n\n  b: 2,\n}\n\nexport function f() {\n  const x = 1;\n\n  return x;\n}\n\nText.\n";
+        for filename in ["post.mdx", "post.md"] {
+            let out = mdx_to_jsx_module(src, MdxJsxOptions::default().with_filename(filename))
+                .unwrap_or_else(|e| panic!("{filename}: {e}"));
+            assert!(out.contains("Text."), "{filename}: {out}");
+            for leaked in ["b: 2", "return x"] {
+                assert!(!out.contains(leaked), "{filename} leaked {leaked:?}: {out}");
+            }
+        }
+    }
+
+    #[test]
+    fn r7_unfinished_statement_on_the_last_line() {
+        for (src, line, kept) in [
+            ("Intro.\n\nimport duties\n", 3, "import duties"),
+            (
+                "export const meta = {\n  a: 1,\n\n  b: 2,\n}\n\nText.\n\nimport duties\n",
+                9,
+                "import duties",
+            ),
+        ] {
+            let out = mdx_to_jsx_module(src, MdxJsxOptions::default().with_filename("post.md"))
+                .unwrap_or_else(|e| panic!("{src:?}: {e}"));
+            assert!(out.contains(kept), "{src:?}: {out}");
+            assert!(!out.contains("b: 2"), "{src:?}: {out}");
+            let text = mdx_to_jsx_module(src, MdxJsxOptions::default().with_filename("post.mdx"))
+                .expect_err(src)
+                .to_string();
+            assert!(
+                text.contains(&format!("post.mdx: {line}:")),
+                "{src:?}: {text}"
+            );
+            assert!(
+                text.contains(": This block starts with `"),
+                "{src:?}: {text}"
+            );
+            assert!(text.ends_with("(zfb:mdx-esm)"), "{src:?}: {text}");
+        }
+        // `{` opens an MDX expression in `.md` text too, so the sentence is
+        // the same error it is without the keyword, not a vanished block.
+        let md = MdxJsxOptions::default().with_filename("post.md");
+        let with_keyword = mdx_to_jsx_module("Intro.\n\nexport {\n", md.clone())
+            .expect_err("unclosed brace")
+            .to_string();
+        let without = mdx_to_jsx_module("Intro.\n\nExport {\n", md)
+            .expect_err("unclosed brace")
+            .to_string();
+        assert_eq!(with_keyword, without);
+        let text = mdx_to_jsx_module("Intro.\n\nexport {\n", MdxJsxOptions::default())
+            .expect_err("unclosed export")
+            .to_string();
+        assert!(
+            text.contains(": 3:") && text.ends_with("(zfb:mdx-esm)"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn r7_real_statements_are_still_dropped_and_escapes_keep_text() {
+        let src = "import { Foo } from \"pkg\"\nexport const meta = { a: 1 }\n\n&#101;xport your data.\n\nExport it.\n";
+        for filename in ["post.mdx", "post.md"] {
+            let out = mdx_to_jsx_module(src, MdxJsxOptions::default().with_filename(filename))
+                .expect("real statements still compile");
+            assert!(!out.contains("pkg"), "{filename}: {out}");
+            assert!(out.contains("export your data."), "{filename}: {out}");
+            assert!(out.contains("Export it."), "{filename}: {out}");
+        }
     }
 
     // ── collect_jsx_anchor_ids (#2246, Registration A) ──────────────────────

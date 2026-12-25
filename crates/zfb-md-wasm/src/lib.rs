@@ -61,7 +61,8 @@
 //! Unknown fields are rejected at both levels (`deny_unknown_fields`).
 //! [`parse_to_ast`] instead accepts a distinct closed document containing
 //! `filename`, `dialect` (`"markdown"` or `"mdx"`), `directives`,
-//! `frontmatter` (`"extract"`, `"node"`, or `"none"`), and `pipeline.gfm`.
+//! `frontmatter` (`"extract"`, `"node"`, or `"none"`), `pipeline.gfm`, and
+//! `pipeline.math`.
 //! Its absent filename defaults to `<anonymous>.mdx`; absent dialect is
 //! inferred as Markdown for `.md` and MDX for `.mdx`, while an explicit
 //! dialect overrides either valid extension.
@@ -151,6 +152,7 @@ struct WasmOptions {
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 struct ParsePipelineOptions {
     gfm: GfmOptions,
+    math: bool,
 }
 
 /// The distinct, closed options document consumed only by [`parse_to_ast`].
@@ -864,40 +866,73 @@ fn build_utf16_prefix(source: &str) -> Vec<u32> {
 /// (remark/unist convention: `line` is unit-agnostic and needs no
 /// conversion). See [`parse_to_ast`]'s docs for why UTF-16, not bytes.
 ///
+/// `column` is always recomputed from the source's own line starts:
+/// markdown-rs advances `column` across the virtual spaces of a tab stop,
+/// while remark/unist counts a tab as one character (R22 of the 2026-12
+/// plan). Deriving the line start from `column` therefore broke on a tab:
+/// the column ran past the line start and the conversion panicked.
+///
 /// `prefix` is `None` on the ASCII fast path (a cheap `str::is_ascii` scan):
-/// for a pure-ASCII source, byte offsets already equal UTF-16 offsets, so
-/// [`apply`](Self::apply) is a no-op and the prefix map is never built —
-/// this keeps ASCII-source call cost, and the ASCII benchmark numbers, the
-/// same as before this conversion existed.
+/// for a pure-ASCII source, byte offsets already equal UTF-16 offsets and
+/// the prefix map is never built. A source that is ASCII and has no tab
+/// skips the conversion entirely.
 #[cfg(feature = "parse")]
 struct Utf16Positions {
     prefix: Option<Vec<u32>>,
+    /// Byte offset of every line start, ascending. Empty on the fast path.
+    line_starts: Vec<usize>,
 }
 
 #[cfg(feature = "parse")]
 impl Utf16Positions {
     fn for_source(source: &str) -> Self {
+        let ascii = source.is_ascii();
+        if ascii && !source.contains('\t') {
+            return Self {
+                prefix: None,
+                line_starts: Vec::new(),
+            };
+        }
         Self {
-            prefix: (!source.is_ascii()).then(|| build_utf16_prefix(source)),
+            prefix: (!ascii).then(|| build_utf16_prefix(source)),
+            line_starts: line_starts(source),
         }
     }
 
-    /// Convert one already-shifted point in place. `column` is recomputed as
-    /// UTF-16 units from the point's own line start rather than tracking
-    /// line-start byte offsets separately: `point.column - 1` already counts
-    /// BYTES since that line start (that is what a byte-based column means),
-    /// so `point.offset - (point.column - 1)` recovers the line start's byte
-    /// offset directly.
+    /// Convert one already-shifted point in place.
     fn apply(&self, point: &mut markdown::unist::Point) {
-        let Some(prefix) = &self.prefix else {
+        if self.line_starts.is_empty() {
             return;
+        }
+        let line_start_byte = match self.line_starts.binary_search(&point.offset) {
+            Ok(index) => self.line_starts[index],
+            Err(index) => self.line_starts[index.saturating_sub(1)],
         };
-        let line_start_byte = point.offset - (point.column - 1);
-        let utf16_offset = prefix[point.offset];
-        let utf16_line_start = prefix[line_start_byte];
-        point.column = (utf16_offset - utf16_line_start) as usize + 1;
-        point.offset = utf16_offset as usize;
+        match &self.prefix {
+            Some(prefix) => {
+                let utf16_offset = prefix[point.offset];
+                point.column = (utf16_offset - prefix[line_start_byte]) as usize + 1;
+                point.offset = utf16_offset as usize;
+            }
+            None => point.column = point.offset - line_start_byte + 1,
+        }
     }
+}
+
+/// Byte offsets of every line start, with the line endings markdown-rs
+/// recognizes: LF, CRLF and a lone CR.
+#[cfg(feature = "parse")]
+fn line_starts(source: &str) -> Vec<usize> {
+    let bytes = source.as_bytes();
+    let mut starts = vec![0];
+    for (index, byte) in bytes.iter().enumerate() {
+        match byte {
+            b'\n' => starts.push(index + 1),
+            b'\r' if bytes.get(index + 1) != Some(&b'\n') => starts.push(index + 1),
+            _ => {}
+        }
+    }
+    starts
 }
 
 /// Recursively transform every node's `position` (and every embedded stop
@@ -1171,6 +1206,7 @@ fn parse_to_ast_impl(source: &str, options_json: &str) -> ParseToAstResult {
             dialect,
             gfm: opts.pipeline.gfm,
             frontmatter: markdown_frontmatter,
+            math: opts.pipeline.math,
         },
         &input,
         opts.directives,
@@ -1326,8 +1362,9 @@ pub fn render_html(source: &str, options_json: &str) -> String {
 /// markdown-rs's `serde` feature, with every `position` shifted back into
 /// original-source coordinates (see [`shift_interop_positions`]). Its
 /// distinct closed options document accepts only `filename`, `dialect`,
-/// `directives`, and `pipeline.gfm`; compile/visitor/serializer knobs are
-/// rejected rather than silently ignored. A missing filename defaults to
+/// `directives`, `frontmatter`, `pipeline.gfm` and `pipeline.math`;
+/// compile/visitor/serializer knobs are rejected rather than silently
+/// ignored. A missing filename defaults to
 /// `<anonymous>.mdx`.
 /// Otherwise `.md` infers Markdown and `.mdx` infers MDX; an explicit dialect
 /// overrides either valid extension without waiving the extension gate.

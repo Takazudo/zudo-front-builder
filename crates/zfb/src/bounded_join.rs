@@ -27,37 +27,13 @@ pub fn join_with_deadline<T: Send + 'static>(
     handle: thread::JoinHandle<T>,
     timeout: Duration,
 ) -> Option<T> {
-    match observe_join(handle, timeout) {
-        JoinOutcome::Completed(value) => Some(value),
-        _ => None,
-    }
-}
-
-#[derive(Debug, PartialEq, Eq)]
-pub(crate) enum JoinOutcome<T> {
-    Completed(T),
-    Panicked,
-    TimedOut,
-    Disconnected,
-}
-
-pub(crate) fn observe_join<T: Send + 'static>(
-    handle: thread::JoinHandle<T>,
-    timeout: Duration,
-) -> JoinOutcome<T> {
     let (tx, rx) = mpsc::channel::<thread::Result<T>>();
     thread::spawn(move || {
         let _ = tx.send(handle.join());
     });
-    receive_join(&rx, timeout)
-}
-
-fn receive_join<T>(rx: &mpsc::Receiver<thread::Result<T>>, timeout: Duration) -> JoinOutcome<T> {
     match rx.recv_timeout(timeout) {
-        Ok(Ok(value)) => JoinOutcome::Completed(value),
-        Ok(Err(_)) => JoinOutcome::Panicked,
-        Err(mpsc::RecvTimeoutError::Timeout) => JoinOutcome::TimedOut,
-        Err(mpsc::RecvTimeoutError::Disconnected) => JoinOutcome::Disconnected,
+        Ok(Ok(value)) => Some(value),
+        _ => None,
     }
 }
 
@@ -75,20 +51,9 @@ mod tests {
     }
 
     #[test]
-    fn observation_distinguishes_join_outcomes() {
-        let deadline = Duration::from_secs(5);
-        assert_eq!(
-            observe_join(thread::spawn(|| 17), deadline),
-            JoinOutcome::Completed(17),
-        );
-        assert_eq!(
-            observe_join(thread::spawn(|| panic!("join test panic")), deadline),
-            JoinOutcome::<()>::Panicked,
-        );
-        let (tx, rx) = mpsc::channel::<thread::Result<()>>();
-        assert_eq!(receive_join(&rx, Duration::ZERO), JoinOutcome::TimedOut);
-        drop(tx);
-        assert_eq!(receive_join(&rx, deadline), JoinOutcome::Disconnected);
+    fn panicked_thread_returns_none() {
+        let handle = thread::spawn(|| -> u32 { panic!("join test panic") });
+        assert_eq!(join_with_deadline(handle, Duration::from_secs(5)), None);
     }
 
     #[test]

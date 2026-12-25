@@ -937,6 +937,7 @@ fn raw_parser_applies_each_gfm_switch_independently_in_both_dialects() {
                         footnote_definition: false,
                     },
                     frontmatter: false,
+                    math: false,
                 },
                 case.source,
             )
@@ -955,6 +956,7 @@ fn raw_parser_applies_each_gfm_switch_independently_in_both_dialects() {
                     dialect,
                     gfm,
                     frontmatter: false,
+                    math: false,
                 },
                 case.source,
             )

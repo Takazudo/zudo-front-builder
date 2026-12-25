@@ -3660,6 +3660,7 @@ padded body
                 dialect: ParseDialect::Markdown,
                 gfm: GfmOptions::default(),
                 frontmatter: false,
+                math: false,
             };
             let root = parse_directive_mdast(opts, src).expect("oracle parses the form");
             assert_eq!(
