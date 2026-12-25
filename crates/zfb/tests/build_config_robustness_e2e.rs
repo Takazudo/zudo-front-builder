@@ -38,6 +38,22 @@ fn build(root: &Path) -> Output {
         .expect("spawn `zfb build`")
 }
 
+fn walk_files(dir: &Path) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    let Ok(entries) = fs::read_dir(dir) else {
+        return out;
+    };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.is_dir() {
+            out.extend(walk_files(&path));
+        } else {
+            out.push(path);
+        }
+    }
+    out
+}
+
 fn dump(out: &Output) -> String {
     format!(
         "status={:?}\n--- stdout ---\n{}\n--- stderr ---\n{}",
@@ -227,6 +243,38 @@ fn links_inside_the_project_are_built_and_links_outside_are_named() {
         root.join("content/posts/outside.md"),
     )
     .unwrap();
+    // A linked folder of MDX entries: the body must render, not only the
+    // title (base/robust CI review). A broken link is skipped, not fatal.
+    fs::create_dir_all(shared.join("more")).unwrap();
+    fs::write(
+        shared.join("more/deep.mdx"),
+        "---\ntitle: DEEP_POST\n---\n\nLINKED_MDX_BODY\n",
+    )
+    .unwrap();
+    symlink(shared.join("more"), root.join("content/posts/more")).unwrap();
+    symlink(shared.join("gone.md"), root.join("content/posts/broken.md")).unwrap();
+    fs::create_dir_all(root.join("pages/posts")).unwrap();
+    fs::write(
+        root.join("pages/posts/[...slug].tsx"),
+        r#"import { defaultComponents } from "@takazudo/zfb";
+import type { EntryMeta, PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", { title: string }>("posts");
+  return posts.map((post) => ({ params: { slug: post.id.split("/") }, props: { post } }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  const { post } = props as { post: EntryMeta<{ title: string }> };
+  return { props: { prepared: await content.prepare(post.ref) } };
+}
+
+export default function Post({ prepared }: { prepared: any }) {
+  return <html><body><article><prepared.Content components={{ ...defaultComponents }} /></article></body></html>;
+}
+"#,
+    )
+    .unwrap();
     fs::write(
         root.join("pages/index.tsx"),
         r#"import type { StaticPropsContext } from "@takazudo/zfb/content";
@@ -243,9 +291,22 @@ export default function Home({ titles }: { titles: string[] }) {
     )
     .unwrap();
     let page = "export default function Page() {\n  return <html><body><p>LINKED_PAGE</p></body></html>;\n}\n";
-    fs::write(shared.join("about.tsx"), page).unwrap();
+    // The linked page holds an Island: its component must ship in the
+    // islands bundle, not only render on the server.
+    fs::create_dir_all(root.join("components")).unwrap();
+    fs::write(
+        root.join("components/mark.tsx"),
+        "'use client';\nexport function Mark() {\n  return <b>LINKED_ISLAND_MARK</b>;\n}\n",
+    )
+    .unwrap();
+    fs::write(
+        shared.join("about.tsx"),
+        "import { Island } from '@takazudo/zfb';\nimport { Mark } from '../components/mark';\n\nexport default function Page() {\n  return <html><body><p>LINKED_PAGE</p><Island when=\"load\"><Mark /></Island></body></html>;\n}\n",
+    )
+    .unwrap();
     fs::write(tmp.path().join("escape.tsx"), page).unwrap();
     symlink(shared.join("about.tsx"), root.join("pages/about.tsx")).unwrap();
+    symlink(shared.join("gone.tsx"), root.join("pages/broken.tsx")).unwrap();
     symlink(tmp.path().join("escape.tsx"), root.join("pages/escape.tsx")).unwrap();
     fs::write(shared.join("f.txt"), "LINKED_PUBLIC").unwrap();
     fs::write(tmp.path().join("secret.txt"), "SECRET").unwrap();
@@ -261,12 +322,25 @@ export default function Home({ titles }: { titles: string[] }) {
     assert!(out.status.success(), "{}", dump(&out));
     let dist = root.join("dist");
     let home = fs::read_to_string(dist.join("index.html")).unwrap();
-    assert!(home.contains("LINKED_POST,PLAIN_POST"), "{home}");
+    assert!(home.contains("DEEP_POST,LINKED_POST,PLAIN_POST"), "{home}");
+    let deep = fs::read_to_string(dist.join("posts/more/deep/index.html"))
+        .or_else(|_| fs::read_to_string(dist.join("posts/more/deep.html")))
+        .unwrap_or_default();
+    assert!(deep.contains("LINKED_MDX_BODY"), "{}", dump(&out));
     assert!(!home.contains("OUTSIDE_POST"), "{home}");
     let about = fs::read_to_string(dist.join("about/index.html"))
         .or_else(|_| fs::read_to_string(dist.join("about.html")))
         .unwrap_or_default();
     assert!(about.contains("LINKED_PAGE"), "{}", dump(&out));
+    let island_shipped = walk_files(&dist).into_iter().any(|path| {
+        path.extension().is_some_and(|ext| ext == "js")
+            && fs::read_to_string(&path).is_ok_and(|js| js.contains("LINKED_ISLAND_MARK"))
+    });
+    assert!(
+        island_shipped,
+        "the linked page's island is not in any script\n{}",
+        dump(&out)
+    );
     assert!(!dist.join("escape").exists() && !dist.join("escape.html").exists());
     assert_eq!(
         fs::read_to_string(dist.join("f.txt")).unwrap(),
@@ -274,7 +348,13 @@ export default function Home({ titles }: { titles: string[] }) {
     );
     assert!(!dist.join("secret.txt").exists());
     let stderr = String::from_utf8_lossy(&out.stderr);
-    for link in ["outside.md", "escape.tsx", "secret.txt"] {
+    for link in [
+        "outside.md",
+        "escape.tsx",
+        "secret.txt",
+        "broken.md",
+        "broken.tsx",
+    ] {
         assert!(
             stderr
                 .lines()

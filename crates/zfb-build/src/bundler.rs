@@ -10685,8 +10685,15 @@ fn materialise_shadow(
         })
     {
         let entry = match entry {
-            // A link back to a folder that contains it (the router names it).
-            Err(error) if is_pages_dir && error.loop_ancestor().is_some() => continue,
+            // A link back to a folder that contains it, or to nothing: the
+            // router scan already named it with ZB038.
+            Err(error)
+                if is_pages_dir
+                    && (error.loop_ancestor().is_some()
+                        || dangling_symlink_from_walk_error(&error).is_some()) =>
+            {
+                continue
+            }
             entry => entry.with_context(|| format!("walking {}", src.display()))?,
         };
         let from = entry.path();
@@ -12052,13 +12059,30 @@ fn materialise_collection(
     // level, matching walk_collection's explicit files.sort() contract so
     // the two walks feed entries to their respective Pipeline instances in
     // the same order (zfb#187).
+    // R11 (#5277): zfb-content lists a linked entry or folder whose target
+    // stays inside the collection or the project, so its body must be
+    // compiled here too. Other links were already named (ZB038) there.
+    let entry_link_roots = [src, ctx.project_root];
     for entry in WalkDir::new(src)
-        .follow_links(false)
+        .follow_links(true)
         .sort_by_file_name()
         .into_iter()
-        .filter_entry(|e| !is_pruned_infra_dir(e))
+        .filter_entry(|e| {
+            !is_pruned_infra_dir(e)
+                && (!e.path_is_symlink()
+                    || zfb_types::links::link_verdict(e.path(), &entry_link_roots)
+                        == zfb_types::links::LinkVerdict::Follow)
+        })
     {
-        let entry = entry.with_context(|| format!("walking {}", src.display()))?;
+        let entry = match entry {
+            Err(error)
+                if error.loop_ancestor().is_some()
+                    || dangling_symlink_from_walk_error(&error).is_some() =>
+            {
+                continue
+            }
+            entry => entry.with_context(|| format!("walking {}", src.display()))?,
+        };
         let from = entry.path();
         let rel = from.strip_prefix(src).map_err(|_| {
             anyhow!(
@@ -21070,6 +21094,57 @@ mod tests {
         );
     }
 
+    /// R11 (#5277): zfb-content lists linked entries and folders, so their
+    /// bodies must be compiled into the bridge too; a broken link or a loop
+    /// must not fail the build.
+    #[cfg(unix)]
+    #[test]
+    fn materialise_collection_compiles_linked_entries() {
+        use std::os::unix::fs::symlink;
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let src = root.join("docs");
+        let shared = root.join("shared");
+        fs::create_dir_all(&src).unwrap();
+        fs::create_dir_all(shared.join("more")).unwrap();
+        fs::write(src.join("plain.mdx"), "# Plain\n").unwrap();
+        fs::write(shared.join("linked.mdx"), "# Linked\n").unwrap();
+        fs::write(shared.join("more/deep.mdx"), "# Deep\n").unwrap();
+        symlink(shared.join("linked.mdx"), src.join("linked.mdx")).unwrap();
+        symlink(shared.join("more"), src.join("more")).unwrap();
+        symlink(shared.join("gone.mdx"), src.join("broken.mdx")).unwrap();
+        symlink(&src, src.join("loop")).unwrap();
+        let dest = root.join("shadow_content").join("docs");
+        let mut imports: Vec<ContentImport> = Vec::new();
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(&root, &exclude);
+        materialise_collection(
+            &src,
+            &dest,
+            "docs",
+            &mut imports,
+            &ctx,
+            None,
+            None,
+            None,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let mut rels: Vec<&str> = imports.iter().map(|i| i.shadow_rel_path.as_str()).collect();
+        rels.sort_unstable();
+        assert_eq!(
+            rels,
+            [
+                "content/docs/linked.mdx",
+                "content/docs/more/deep.mdx",
+                "content/docs/plain.mdx"
+            ]
+        );
+    }
+
     #[test]
     fn materialise_collection_records_imports_and_compiles_mdx() {
         // The per-collection materialiser must:
@@ -27648,6 +27723,7 @@ mod tests {
         symlink(shared.join("guide"), src.join("guide")).unwrap();
         symlink(tmp.path().join("escape.tsx"), src.join("escape.tsx")).unwrap();
         symlink(&src, src.join("loop")).unwrap();
+        symlink(shared.join("gone.tsx"), src.join("broken.tsx")).unwrap();
         let dest = root.join("shadow").join("pages");
         let exclude = no_bundle_exclude();
         let ctx = default_mat_ctx(&root, &exclude);
