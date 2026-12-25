@@ -165,7 +165,7 @@ Three lifetimes stay separate here:
 - **The root.** Each panel owns one element and one root. If the library drops the container, the panel keeps running, and the next `showIn` puts it into the new one.
 - **The application.** `createWorkspace` owns the `selected` signal and both panels. Closing one panel leaves the other one working, and `close()` ends everything.
 
-A library may create its container before it adds it to the document. `showIn` then returns `false`, and you call it again when the library reports that the container is attached. It also returns `false` when the component failed, and then the console has a diagnostic.
+A library may create its container before it adds it to the document. Before the first mount, `showIn` then returns `false`, and you call it again when the library reports that the container is attached. It also returns `false` when the component failed, and then the console has a diagnostic.
 
 Inside a component, mount another root in `onActivate` on an element you hold with a ref, and return `() => root?.unmount()` as the cleanup.
 

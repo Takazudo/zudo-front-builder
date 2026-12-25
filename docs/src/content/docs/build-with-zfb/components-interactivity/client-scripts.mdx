@@ -235,11 +235,29 @@ zfb 10.1.0. With earlier versions, use `mount` and set the wrapper attributes
 yourself; see
 [Mount from a host you own](../../zudo-react/hydration.mdx#mount-from-a-host-you-own).
 
-zfb ends the roots of its Islands on navigation, but not a root that your script
-created. If the site uses [client-side routing](./client-side-routing.mdx), keep
-the handle that `mountClient` returns and call `unmount()` on it in a
-`zfb:before-swap` listener. [Client-only rendering](../../zudo-react/client-rendering.mdx)
-explains the result, failures and cleanup.
+This entry is enough when every link loads a new document. With
+[client-side routing](./client-side-routing.mdx), a client script runs only once,
+even when the visitor comes back to the page, and zfb does not end a root that
+your script created. Mount on each page load and unmount after each swap instead:
+
+```tsx
+// pages/search-widget.client.tsx
+import { mountClient, type RootHandle } from "@takazudo/zfb/zudo-react/client";
+import SearchWidget from "../components/search-widget";
+
+let root: RootHandle | null = null;
+document.addEventListener("zfb:page-load", () => {
+  const element = document.getElementById("search-root");
+  if (element) root ??= mountClient(<SearchWidget />, element);
+});
+document.addEventListener("zfb:after-swap", () => {
+  root?.unmount();
+  root = null;
+});
+```
+
+[Client-only rendering](../../zudo-react/client-rendering.mdx) explains the
+result, failures and cleanup.
 
 **`pages/search.tsx`** — the SSR page that loads the widget:
 

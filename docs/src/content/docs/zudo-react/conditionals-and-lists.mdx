@@ -189,7 +189,7 @@ export function CountrySelect(props: {
 
 `Keyed` is the small helper from [Start over when the subject changes](./application-patterns.mdx#start-over-when-the-subject-changes). Its key is the content of the list, so the `select` is rebuilt only when an option really changes. The chosen value lives in the `value` signal outside the region, so the new `select` shows it again. Focus inside the old one is lost.
 
-The value must be one of the options. If a new list may not contain it, set `value` to `""` in the same handler that sets the list. Otherwise the update reports `ZR_MODEL_VALUE` and the old `select` stays. On the first render, such a value stops the whole root from mounting, so set `value` only once the list is loaded.
+The value must be one of the options. If a new list may not contain it, set `value` to `""` in the same handler that sets the list. Otherwise the update reports `ZR_SUBSCRIBER_ERROR`, with `ZR_MODEL_VALUE` in `actual`, and the old `select` stays. To select a value that only the new list has, set the list first and the value after it. On the first render, such a value stops the whole root from mounting, so set `value` only once the list is loaded.
 
 ## Parser positions and composition
 

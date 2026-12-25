@@ -155,7 +155,25 @@ if (element) mountClient(<SearchWidget />, element);
 
 `mountClient` は、空の要素の中にウィジェットを描画します。zfb 10.1.0 より後で利用できます。それ以前のバージョンでは、ラッパーの属性を自分で設定して `mount` を使います。[自分で所有するホストから mount する](../../zudo-react/hydration.mdx#自分で所有するホストから-mount-する)を参照してください。
 
-ページ遷移のとき、zfb は自身の Island のルートを終了しますが、スクリプトで作ったルートは終了しません。[クライアントサイドルーティング](./client-side-routing.mdx)を使うサイトでは、`mountClient` が返すハンドルを保持し、`zfb:before-swap` のリスナーで `unmount()` を呼んでください。結果の確認、失敗時の扱い、クリーンアップは[クライアント専用レンダリング](../../zudo-react/client-rendering.mdx)で説明しています。
+リンクをたどるたびに新しいドキュメントを読み込むサイトなら、このエントリで足ります。[クライアントサイドルーティング](./client-side-routing.mdx)を使うサイトでは、同じページに戻ってきてもクライアントスクリプトは一度しか実行されません。また、スクリプトで作ったルートは zfb が終了しません。その場合は、ページの読み込みごとにマウントし、差し替えの後にアンマウントします。
+
+```tsx
+// pages/search-widget.client.tsx
+import { mountClient, type RootHandle } from "@takazudo/zfb/zudo-react/client";
+import SearchWidget from "../components/search-widget";
+
+let root: RootHandle | null = null;
+document.addEventListener("zfb:page-load", () => {
+  const element = document.getElementById("search-root");
+  if (element) root ??= mountClient(<SearchWidget />, element);
+});
+document.addEventListener("zfb:after-swap", () => {
+  root?.unmount();
+  root = null;
+});
+```
+
+結果の確認、失敗時の扱い、クリーンアップは[クライアント専用レンダリング](../../zudo-react/client-rendering.mdx)で説明しています。
 
 **`pages/search.tsx`** — ウィジェットを読み込む SSR ページ：
 
