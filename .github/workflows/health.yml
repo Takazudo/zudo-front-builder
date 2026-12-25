@@ -57,6 +57,7 @@ jobs:
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: ${{ github.event_name == 'pull_request' && 1 || 0 }}
           sparse-checkout: ${{ github.event_name == 'pull_request' && '.github/path-filters' || '' }}
+          persist-credentials: false
 
       - name: Detect wasm-md and browser-related changes
         id: filter
@@ -188,6 +189,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Syntax-only fail-fast gate (issue #791), kept before any toolchain
       # setup. bash -n is a pure parse check (bash parses the POSIX-sh scripts
@@ -284,6 +286,23 @@ jobs:
       - run: pnpm format:check
         if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
 
+      # Oxlint through vite-plus, configured in vite.config.mjs. Type-aware, so
+      # it needs the installed workspace.
+      - run: pnpm lint
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+
+      # Workflow security lint, configured in .github/zizmor.yml. Offline: the
+      # online audits need a token and network the check should not depend on.
+      - name: Install zizmor (pinned)
+        if: ${{ !cancelled() }}
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: zizmor@1.33.1
+
+      - name: Workflow security lint (zizmor)
+        if: ${{ !cancelled() }}
+        run: zizmor --offline --no-progress .github
+
       - name: Wind policy, inventory, accounting and mutation contracts
         if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
         run: |
@@ -342,6 +361,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       # Keep a cleanup fallback before the rust-cache restore + V8 first-compile
       # (issue #687), but do not pay its 1m20s cost on a healthy runner. The
@@ -840,7 +860,8 @@ jobs:
         if: ${{ steps.wind_route.outputs.relevant == 'true' }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
-        run: bash scripts/wind-compatibility/ci-run.sh '${{ steps.wind_route.outputs.mode }}'
+          WIND_MODE: ${{ steps.wind_route.outputs.mode }}
+        run: bash scripts/wind-compatibility/ci-run.sh "$WIND_MODE"
 
       - name: Assert explicit irrelevant Wind no-op
         if: ${{ steps.wind_route.outputs.relevant == 'false' }}
@@ -954,6 +975,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -1057,6 +1080,8 @@ jobs:
             graph_config: pipeline
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -1232,6 +1257,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
