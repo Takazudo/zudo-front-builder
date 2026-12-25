@@ -263,6 +263,26 @@ let currentHistoryIndex = 0;
 // Forward onto that entry arrives with an equal index.
 let onUnindexedEntry = false;
 
+let loadedAddressChecked = false;
+
+/**
+ * True when this document was loaded for another address than the current
+ * entry's, which happens when Back reaches a router-made entry of the same
+ * document before init() could listen for `popstate` (#5366). Checked once,
+ * before any navigation of this document: afterwards the two differ by design.
+ * `name` is the address the document was loaded for, also after a redirect, a
+ * reload and Back. An entry without a router index was not made by an in-place
+ * navigation, so a page that changes its own address before init() keeps it.
+ */
+function documentBelongsToAnotherEntry(): boolean {
+  if (loadedAddressChecked) return false;
+  loadedAddressChecked = true;
+  if (navigationStateSeeded || !Number.isFinite(history.state?.index)) return false;
+  const [loaded] = performance.getEntriesByType?.("navigation") ?? [];
+  if (!loaded?.name) return false;
+  return !samePage(new URL(loaded.name), new URL(location.href));
+}
+
 // Once-guard for the navigation bookkeeping below. `init()` sets it too, so a
 // later ensureNavigationState() can never clobber the activation-time seed.
 let navigationStateSeeded = false;
@@ -1946,6 +1966,11 @@ let initialized = false;
  */
 export function init(_options?: InitOptions): void {
   if (!inBrowser) return;
+
+  if (documentBelongsToAnotherEntry()) {
+    location.reload();
+    return;
+  }
 
   // Phase 1 — runs on every browser page, even a view-transition-ineligible
   // one, and therefore BEFORE the eligibility early-return below.
