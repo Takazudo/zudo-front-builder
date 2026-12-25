@@ -174,6 +174,8 @@ pub struct RawImportInvalidation {
     /// stored — see [`Self::replace_ssr_module_deps`]. Dev-only: `zfb build`
     /// never publishes or reads it.
     ssr_module_deps: Arc<RwLock<BTreeSet<PathBuf>>>,
+    /// Whether a dev SSR bundle has published [`Self::ssr_module_deps`] yet.
+    ssr_module_deps_published: Arc<std::sync::atomic::AtomicBool>,
 
     /// Authored stylesheet inputs of the latest successful CSS pass. Asset
     /// files referenced by url() are deliberately not watched.
@@ -970,6 +972,35 @@ impl RawImportInvalidation {
         if let Ok(mut set) = self.ssr_module_deps.write() {
             *set = deps;
         }
+        self.ssr_module_deps_published
+            .store(true, std::sync::atomic::Ordering::Release);
+    }
+
+    /// Whether a dev bundle reads `path` (#5360): it is in the SSR module
+    /// graph, an islands or client-script dependency set, or a plugin watch
+    /// declaration. `None` until the first SSR bundle has published its
+    /// graph, because nothing can be ruled out before that.
+    ///
+    /// The islands build token hashes every input of the islands graph, and
+    /// the SSR render embeds that token, so a file in any of these sets must
+    /// re-run both. The islands graph has no set of its own: its modules are
+    /// rendered on the server too, so they are in the SSR graph, and its
+    /// module workers are in the islands set.
+    pub fn is_bundle_dependency(&self, path: &Path) -> Option<bool> {
+        if !self
+            .ssr_module_deps_published
+            .load(std::sync::atomic::Ordering::Acquire)
+        {
+            return None;
+        }
+        Some(
+            self.is_ssr_module_dependency(path)
+                || self.is_islands_target(path)
+                || self.is_client_script_target(path)
+                || self.is_client_script_worker_target(path)
+                || self.is_client_script_sibling_target(path)
+                || self.is_plugin_watch_target(path),
+        )
     }
 
     /// [`Self::replace_page_entries_read_since`], without a read start
@@ -1601,6 +1632,10 @@ pub struct GranularityPolicy {
     /// CLI enables this because esbuild loaders can consume arbitrary file
     /// classes; the scanner's raw/worker registry is not the whole graph.
     pub refresh_browser_graph: bool,
+    /// `bundle.loaders` extensions ending in `.css` (such as `.theme.css`).
+    /// The bundles read a matching stylesheet's bytes, so its edits keep the
+    /// browser-graph refresh.
+    pub stylesheet_loader_extensions: Vec<String>,
     /// Treat any change under this list of relative roots as triggering
     /// the islands re-bundle. Defaults to `["components", "src"]` —
     /// callers can override with [`GranularityPolicy::with_islands_roots`].
@@ -1632,6 +1667,7 @@ impl Default for GranularityPolicy {
     fn default() -> Self {
         Self {
             refresh_browser_graph: false,
+            stylesheet_loader_extensions: Vec::new(),
             islands_roots: vec![PathBuf::from("components"), PathBuf::from("src")],
             content_roots: Vec::new(),
             raw_import_invalidation: RawImportInvalidation::default(),
@@ -1646,6 +1682,40 @@ impl GranularityPolicy {
     pub fn with_browser_graph_refresh(mut self) -> Self {
         self.refresh_browser_graph = true;
         self
+    }
+
+    /// Record the configured `bundle.loaders` extensions; see
+    /// [`Self::bundles_ignore_stylesheet_bytes`].
+    pub fn with_bundle_loader_extensions<I, S>(mut self, extensions: I) -> Self
+    where
+        I: IntoIterator<Item = S>,
+        S: Into<String>,
+    {
+        self.stylesheet_loader_extensions = extensions
+            .into_iter()
+            .map(Into::into)
+            .filter(|extension| extension.ends_with(".css"))
+            .collect();
+        self
+    }
+
+    /// Whether no dev bundle reads this file: a plain `.css` file that no
+    /// bundle's dependency set holds, so only the CSS pass reads it. The
+    /// bundles load plain `.css` with the empty loader, but its bytes still
+    /// reach the islands build token when a module imports it, and a `?raw`
+    /// import reads it; both put it in a dependency set. `.module.css` is
+    /// excluded because the SSR bundle embeds its class map.
+    pub fn bundles_ignore_stylesheet_bytes(&self, path: &Path) -> bool {
+        let Some(name) = path.file_name().and_then(|name| name.to_str()) else {
+            return false;
+        };
+        name.ends_with(".css")
+            && !name.ends_with(".module.css")
+            && !self
+                .stylesheet_loader_extensions
+                .iter()
+                .any(|extension| name.ends_with(extension.as_str()))
+            && self.raw_import_invalidation.is_bundle_dependency(path) == Some(false)
     }
 
     /// Override the islands source roots. Used when the project's
