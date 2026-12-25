@@ -5,6 +5,13 @@ use crate::dispatch::{HttpRequestLike, HttpResponseLike};
 use crate::dispatch_mode::DispatchMode;
 use crate::modules::BundleModuleLoader;
 
+/// JS calls the watchdog or the heap guard stopped, process-wide (#5317).
+/// A promise such a call left unsettled never settles, so the runtime's
+/// `paths()` memo reads this through `__zfbHost.stoppedCalls()` and drops
+/// an unsettled entry made before a stop.
+pub(super) static STOPPED_CALLS: std::sync::atomic::AtomicU64 =
+    std::sync::atomic::AtomicU64::new(0);
+
 #[derive(Debug, Clone)]
 pub struct ModuleHandle {
     specifier: String,
@@ -167,6 +174,9 @@ impl NativeHost {
     /// leaves the isolate usable for the next call.
     fn watch_end<T>(&mut self, result: Result<T, NativeError>) -> Result<T, NativeError> {
         let fired = self.watchdog.disarm();
+        if fired || self.heap_guard.exhausted() {
+            STOPPED_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        }
         if self.heap_guard.exhausted() {
             // #5280: the heap filled during this call; the host stays stopped.
             self.isolate.cancel_terminate_execution();

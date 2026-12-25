@@ -27,12 +27,24 @@ pub(super) fn install(scope: &mut v8::PinScope) -> Result<(), String> {
     bind!("registerErrorClass", register_error_class);
     bind!("content", content);
     bind!("encodeUtf8", encode_utf8);
+    bind!("stoppedCalls", stopped_calls);
     let global = scope.get_current_context().global(scope);
     let key = v8::String::new(scope, "__zfbHost").ok_or("bridge global allocation failed")?;
     if global.create_data_property(scope, key.into(), bridge.into()) != Some(true) {
         return Err("bridge global installation failed".into());
     }
     Ok(())
+}
+
+/// `stoppedCalls() -> number`: how many JS calls the watchdog or the heap
+/// guard has stopped in this process (#5317).
+fn stopped_calls(
+    _scope: &mut v8::PinScope,
+    _args: v8::FunctionCallbackArguments,
+    mut rv: v8::ReturnValue,
+) {
+    let stopped = super::worker::STOPPED_CALLS.load(std::sync::atomic::Ordering::SeqCst);
+    rv.set_double(stopped as f64);
 }
 
 /// `encodeUtf8(string) -> Uint8Array`: the body of `TextEncoder.encode`.
