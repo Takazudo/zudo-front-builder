@@ -4735,8 +4735,10 @@ fn rebundle_islands_inner(
     // again. The shadow TempDir is created and dropped entirely within the
     // call below (esbuild runs synchronously inside it), so no shadow state
     // leaks across dev ticks.
+    // #5269: reuse the scan this tick's SSR bundle preflight made, when the
+    // inputs are the same; otherwise scan here.
     let (payload, _marker_names, build_token) =
-        crate::commands::build::prepare_default_islands_payload(
+        crate::commands::build::prepare_default_islands_payload_with_scan(
             project_root,
             &project_root.join("pages"),
             package_route_entrypoints,
@@ -4747,6 +4749,7 @@ fn rebundle_islands_inner(
             crate::commands::build::IslandsGlobPolicy::WarnAndSkip,
             Some(raw_invalidation),
             false,
+            Some(&crate::commands::build::DEV_ISLANDS_SCAN),
         )?;
     let Some(payload) = payload else {
         url_handle
