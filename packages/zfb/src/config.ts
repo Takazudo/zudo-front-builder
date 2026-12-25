@@ -1067,6 +1067,20 @@ export type MarkdownConfig = {
   hardBreaks?: boolean;
 
   /**
+   * How `.md` files are read. `.mdx` files are always MDX.
+   *
+   * - **absent / `"mdx"` (default):** `.md` is read as MDX, as in 10.1.0,
+   *   so `<br>`, `<!-- -->`, `{name}` and `<https://…>` are MDX syntax and
+   *   can stop the build, and indented code becomes a paragraph.
+   * - **`"markdown"`:** `.md` is read as CommonMark (plus the configured
+   *   GFM) with raw HTML. Components, `{expressions}` and `import` /
+   *   `export` then work only in `.mdx`. `zfb new` templates set this.
+   *
+   * Mirrors `MarkdownConfig::md_dialect` in crates/zfb/src/config.rs.
+   */
+  mdDialect?: "mdx" | "markdown";
+
+  /**
    * Per-feature markdown pipeline toggles.
    *
    * Each field is a [`FeatureToggle`] (`true` / `false` / options object)

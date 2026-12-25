@@ -218,3 +218,137 @@ export default function DocPage({ prepared }) {
         );
     }
 }
+
+/// R8 (#5282): with `markdown.mdDialect: "markdown"`, `.md` pages and `.md`
+/// collection entries are plain Markdown. In 10.1.0, where `.md` is always
+/// MDX, all but two of these snippets stop the build.
+#[test]
+fn md_dialect_markdown_builds_plain_markdown_pages_and_entries() {
+    let cases: &[(&str, &str, &[&str])] = &[
+        (
+            "autolink",
+            "See <https://example.com> now.",
+            &["href=\"https://example.com\""],
+        ),
+        (
+            "comment",
+            "Before <!-- comment --> after.",
+            &["<!-- comment -->", "after."],
+        ),
+        ("br", "Line one<br>line two.", &["Line one", "<br>", "line two."]),
+        (
+            "img",
+            "An image: <img src=\"/a.png\" alt=\"a\">",
+            &["<img src=\"/a.png\" alt=\"a\">"],
+        ),
+        ("heart", "I <3 this.", &["I &lt;3 this."]),
+        ("generic", "Use Map<K, V> here.", &["Use Map&lt;K, V"]),
+        ("brace", "Hello {name}.", &["Hello {name}."]),
+        (
+            "double-brace",
+            "Template {{ x }} here.",
+            &["Template {{ x }} here."],
+        ),
+        (
+            "style",
+            "<style>\np { color: red; }\n</style>\n\nText.",
+            &["<style>", "color: red;"],
+        ),
+        ("attr", "## Heading {#id}", &["Heading {#id}"]),
+        ("empty-braces", "Empty {} braces.", &["Empty {} braces."]),
+        (
+            "indented-code",
+            "Intro.\n\n    indented code\n    more\n\nEnd.",
+            &["<pre><code>indented code\nmore"],
+        ),
+        (
+            "bold-html",
+            "Some <b>bold</b> text.",
+            &["Some ", "<b>bold</b>", " text."],
+        ),
+        (
+            "details",
+            "<details>\n<summary>More</summary>\n\nSome **bold** text.\n\n</details>",
+            &["<details>\n<summary>More</summary><p>Some <strong>bold</strong> text.</p></details>"],
+        ),
+        (
+            "table",
+            "| a | b |\n|---|---|\n| <br> | {x} |",
+            &["<table>", "<br>", "{x}"],
+        ),
+    ];
+    let site = tempfile::tempdir().unwrap();
+    let root = site.path();
+    fs::create_dir_all(root.join("pages/notes")).unwrap();
+    fs::create_dir_all(root.join("content/notes")).unwrap();
+    for (name, source, _) in cases {
+        fs::write(root.join(format!("pages/{name}.md")), format!("{source}\n")).unwrap();
+    }
+    fs::write(
+        root.join("content/notes/entry.md"),
+        "---\ntitle: Entry\n---\n\nAn entry with <br> and {braces}.\n",
+    )
+    .unwrap();
+    fs::write(
+        root.join("pages/notes/[slug].tsx"),
+        r#"export async function paths({ content }) {
+  const notes = await content.list("notes");
+  return notes.map((n) => ({ params: { slug: n.id }, props: { note: n } }));
+}
+
+export async function getStaticProps({ content, props }) {
+  return { props: { prepared: await content.prepare(props.note.ref) } };
+}
+
+export default function NotePage({ prepared }) {
+  return (
+    <main>
+      <prepared.Content />
+    </main>
+  );
+}
+"#,
+    )
+    .unwrap();
+    let build = |md_dialect: Option<&str>| {
+        let mut config = serde_json::json!({
+            "collections": [{ "name": "notes", "path": "content/notes" }],
+        });
+        if let Some(dialect) = md_dialect {
+            config["markdown"] = serde_json::json!({ "mdDialect": dialect });
+        }
+        fs::write(root.join("zfb.config.json"), config.to_string()).unwrap();
+        Command::new(zfb_binary!())
+            .arg("build")
+            .current_dir(root)
+            .output()
+            .unwrap()
+    };
+
+    let result = build(Some("markdown"));
+    assert!(
+        result.status.success(),
+        "zfb build failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&result.stdout),
+        String::from_utf8_lossy(&result.stderr)
+    );
+    let read = |route: &str| {
+        fs::read_to_string(root.join("dist").join(route).join("index.html"))
+            .unwrap_or_else(|e| panic!("{route}: {e}"))
+    };
+    for (name, _, expected) in cases {
+        let html = read(name);
+        for want in *expected {
+            assert!(html.contains(want), "{name}: missing {want:?}\n{html}");
+        }
+    }
+    let entry = read("notes/entry");
+    assert!(
+        entry.contains("<br>") && entry.contains("{braces}"),
+        "{entry}"
+    );
+
+    // Without the setting `.md` is MDX, as in 10.1.0, and the build stops.
+    let result = build(None);
+    assert!(!result.status.success(), "the MDX reading must still fail");
+}

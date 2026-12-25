@@ -436,8 +436,9 @@ where
 /// file recompiles). `cache: None` recompiles every entry, matching
 /// the simple [`walk_collection`] contract.
 ///
-/// `.md` and `.mdx` files take the same MDX→JSX path (CommonMark is a
-/// strict MDX subset, so one emitter handles both). `.tsx` files skip
+/// `.md` and `.mdx` files take the same JSX emitter. It reads `.md` as MDX
+/// unless the pipeline reads `.md` as plain Markdown
+/// (`markdown.mdDialect`); CommonMark is not a subset of MDX. `.tsx` files skip
 /// the MDX compile step entirely — the source is already JSX-shaped and
 /// the renderer feeds it straight to SWC. Each successful entry gets its
 /// [`Entry::module_specifier`] and [`Entry::compiled_jsx_source`]
@@ -839,8 +840,8 @@ where
     let (body, compiled_jsx_source, module_specifier, render_metadata) = match kind {
         EntryKind::Markdown => {
             let md_body = body.unwrap_or_default();
-            // Compile body to JSX (same path for `.md` and `.mdx` —
-            // CommonMark is a strict MDX subset). The cache opt-in
+            // Compile body to JSX (same emitter for `.md` and `.mdx`; the
+            // pipeline decides whether `.md` is MDX). The cache opt-in
             // means repeat walks of an unchanged corpus skip the
             // emitter entirely. #46 plumbs an optional
             // [`Pipeline`] through; today's callers pass `None`.

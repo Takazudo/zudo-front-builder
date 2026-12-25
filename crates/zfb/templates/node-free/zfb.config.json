@@ -65,5 +65,8 @@
         "minWidthPx": 960
       }
     }
+  },
+  "markdown": {
+    "mdDialect": "markdown"
   }
 }
