@@ -112,8 +112,9 @@ pub use module_worker::{
     ModuleWorkerEdge, ModuleWorkerRawImportEdge, ModuleWorkerRewrite,
 };
 pub use orchestrator::{
-    BuildOrchestrator, DiscoveryChanges, DiscoveryHook, DiscoveryOutcome, ExternalInvalidationHook,
-    OrchestratorConfig, PreTickRefreshFuture, PreTickRefreshHook, TickReport, TickReportHook,
+    relative_to_project, BuildOrchestrator, DiscoveryChanges, DiscoveryHook, DiscoveryOutcome,
+    ExternalInvalidationHook, OrchestratorConfig, PreTickRefreshFuture, PreTickRefreshHook,
+    TickFailureHook, TickReport, TickReportHook,
 };
 pub use pipeline::{
     apply_prod_asset_pipeline, normalize_finalized_assets, synthesize_page_id_from_output,

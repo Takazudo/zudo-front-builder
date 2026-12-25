@@ -172,6 +172,10 @@ struct State {
     /// The published dev bundle's view of this source (#4902). Only the dev
     /// source uses it.
     baseline: Option<Baseline>,
+    /// The error of the last failed refresh, while the source stays broken.
+    failure: Option<String>,
+    /// The failure already printed, so it is printed once until fixed.
+    reported: Option<String>,
 }
 
 /// What the published dev bundle and route tables were computed against.
@@ -317,7 +321,10 @@ impl RuntimeContentService {
     /// Validate the source and return the latest committed generation plus
     /// the refresh failure, when the rebuild failed and the last good
     /// generation is served instead.
-    fn refresh(&self) -> Result<(Arc<Generation>, Option<String>), ContentHostError> {
+    ///
+    /// `report` prints a new failure. The dev tick passes `false`: it
+    /// reports the same error itself as ZB024.
+    fn refresh(&self, report: bool) -> Result<(Arc<Generation>, Option<String>), ContentHostError> {
         let fingerprint = self.fingerprint();
         let mut state = self.lock();
         let reuse = !state.force_new
@@ -374,6 +381,8 @@ impl RuntimeContentService {
                     }
                     state.force_new = false;
                     state.fingerprint = Some(fingerprint);
+                    state.failure = None;
+                    state.reported = None;
                 }
                 Err(e) => {
                     if state.current.is_none() {
@@ -382,11 +391,16 @@ impl RuntimeContentService {
                             format!("content source \"{}\" failed to open: {e}", self.source),
                         ));
                     }
-                    eprintln!(
-                        "zfb: content source \"{}\" failed to refresh, serving the last good revision: {e}",
-                        self.source
-                    );
-                    failure = Some(e.to_string());
+                    let message = e.to_string();
+                    if report && state.reported.as_deref() != Some(message.as_str()) {
+                        eprintln!(
+                            "zfb: content source \"{}\" failed to refresh, serving the last good revision: {message}",
+                            self.source
+                        );
+                        state.reported = Some(message.clone());
+                    }
+                    state.failure = Some(message.clone());
+                    failure = Some(message);
                 }
             }
         }
@@ -411,7 +425,7 @@ impl RuntimeContentService {
     }
 
     fn open(&self) -> Result<Value, ContentHostError> {
-        let (generation, _) = self.refresh()?;
+        let (generation, _) = self.refresh(true)?;
         Ok(json!({
             "revision": generation.revision,
             "collections": generation.index.collections,
@@ -420,7 +434,14 @@ impl RuntimeContentService {
 
     /// Commit the latest generation without a JS call (dev bundle baseline).
     pub(crate) fn open_generation(&self) -> Result<Arc<Generation>, ContentHostError> {
-        self.refresh().map(|(generation, _)| generation)
+        self.refresh(false).map(|(generation, _)| generation)
+    }
+
+    /// Count the current refresh failure as printed: the dev tick printed it
+    /// as ZB024, so a render that hits it does not print it again.
+    pub(crate) fn mark_failure_reported(&self) {
+        let mut state = self.lock();
+        state.reported = state.failure.clone();
     }
 
     /// Make the next `open` commit a new generation (fresh prepared cache)
@@ -494,7 +515,7 @@ impl RuntimeContentService {
         if baseline.paths_read_bodies != Some(false) {
             return Err("a route's paths() reads document bodies".to_string());
         }
-        let (current, failure) = self.refresh().map_err(|e| e.message)?;
+        let (current, failure) = self.refresh(false).map_err(|e| e.message)?;
         if let Some(failure) = failure {
             return Err(format!("content refresh failed ({failure})"));
         }
@@ -1250,6 +1271,42 @@ mod tests {
         let fixed = call(&s, "open", json!({"source": "runtime"})).unwrap();
         assert_eq!(ids(&fixed), ["a", "half"]);
         assert_eq!(fixed["collections"]["notes"][0]["data"]["title"], "A2");
+    }
+
+    /// cli-4: a broken source printed its error on every refresh, twice per
+    /// dev tick and again on each request. It is printed once until fixed,
+    /// not at all when the dev tick reports it, and again after a fix.
+    #[test]
+    fn a_refresh_failure_is_reported_once_until_fixed() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        write(&a, "---\ntitle: A\n---\na\n");
+        let s = service(dir.path());
+        call(&s, "open", json!({"source": "runtime"})).unwrap();
+        let broken = "---\ntitle: [unclosed\n---\na\n";
+        let reported = |s: &RuntimeContentService| s.lock().reported.clone();
+
+        write(&a, broken);
+        s.open_generation().unwrap();
+        assert!(s.lock().failure.is_some(), "the tick's refresh fails");
+        assert_eq!(reported(&s), None, "the tick's refresh does not print");
+        s.mark_failure_reported();
+        let first = reported(&s).expect("marked by the tick's ZB024");
+        call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(reported(&s).as_deref(), Some(first.as_str()));
+
+        write(&a, "---\ntitle: A2\n---\na\n");
+        call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(reported(&s), None);
+        assert_eq!(s.lock().failure, None);
+
+        write(&a, broken);
+        call(&s, "open", json!({"source": "runtime"})).unwrap();
+        assert_eq!(
+            reported(&s).as_deref(),
+            Some(first.as_str()),
+            "the same error after a fix is printed again"
+        );
     }
 
     #[test]
