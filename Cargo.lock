@@ -7307,4 +7307,5 @@ dependencies = [
  "serde_json",
  "tempfile",
  "unicode-id-start",
+ "zfb-types",
 ]

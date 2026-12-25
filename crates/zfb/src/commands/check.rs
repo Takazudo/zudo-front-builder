@@ -172,8 +172,8 @@ fn validate_collection(project_root: &Path, collection: &CollectionDef) -> Resul
         return Ok(Vec::new());
     }
 
-    // Same membership rules as the build's collection walker: dotfiles,
-    // dot-directories and symlinks are skipped and the include / exclude
+    // Same membership rules as the build's collection walker: dotfiles and
+    // dot-directories are skipped, links follow R11, and the include / exclude
     // globs apply (#5128). Without the shared list, check validated (and
     // failed on) `.trash/old.md` or `.wip.md` that the build never sees.
     let filter = zfb_content::collection::CollectionFilter::new(
@@ -280,54 +280,7 @@ fn collect_authored_pragma_warnings(
     } else {
         project_root.join(out_dir)
     };
-    let mut files = Vec::new();
-    fn walk(dir: &Path, root: &Path, output: &Path, scratch: &Path, files: &mut Vec<PathBuf>) {
-        let Ok(entries) = std::fs::read_dir(dir) else {
-            return;
-        };
-        for entry in entries {
-            let Ok(entry) = entry else { continue };
-            let path = entry.path();
-            let Ok(ty) = entry.file_type() else {
-                continue;
-            };
-            if ty.is_symlink() || path.starts_with(output) || path.starts_with(scratch) {
-                continue;
-            }
-            if ty.is_dir() {
-                let name = entry.file_name();
-                let name = name.to_string_lossy();
-                if name.starts_with('.')
-                    || matches!(
-                        name.as_ref(),
-                        "node_modules" | "target" | "worktrees" | "dist" | "coverage"
-                    )
-                {
-                    continue;
-                }
-                walk(&path, root, output, scratch, files);
-            } else if ty.is_file()
-                && matches!(
-                    path.extension().and_then(|s| s.to_str()),
-                    Some("tsx" | "jsx")
-                )
-            {
-                if let Ok(rel) = path.strip_prefix(root) {
-                    files.push(rel.to_path_buf());
-                }
-            }
-        }
-    }
-    // The new advisory must not make an otherwise successful check fail
-    // because an unrelated directory cannot be read.
-    walk(
-        project_root,
-        project_root,
-        &output,
-        scratch_root,
-        &mut files,
-    );
-    files.sort();
+    let files = authored_pragma_candidates(project_root, &output, scratch_root);
     files
         .into_iter()
         .filter_map(|file| {
@@ -348,6 +301,110 @@ fn collect_authored_pragma_warnings(
             Some(diagnostic)
         })
         .collect()
+}
+
+/// Folder names the authored-pragma walk never enters.
+const PRAGMA_SKIPPED_DIRS: &[&str] = &["node_modules", "target", "worktrees", "dist", "coverage"];
+
+fn pragma_skipped_name(name: &str) -> bool {
+    name.starts_with('.') || PRAGMA_SKIPPED_DIRS.contains(&name)
+}
+
+/// Every authored `.tsx` / `.jsx` file below `project_root`, relative to
+/// it and sorted, outside the output and scratch folders and the skipped
+/// folder names.
+///
+/// #5319: links whose target stays inside the project are followed like
+/// the page and content walks do (R11); a link that leaves the project,
+/// points nowhere, loops, or lands in the output, scratch or a skipped
+/// folder is not. A file reached both directly and through a link is
+/// listed once, under its direct path. zfb 10.1.0 skipped every link.
+fn authored_pragma_candidates(project_root: &Path, output: &Path, scratch: &Path) -> Vec<PathBuf> {
+    let real = |path: &Path| {
+        zfb_types::helpers::canonicalize_existing_prefix(path).unwrap_or_else(|| path.to_path_buf())
+    };
+    let real_root = real(project_root);
+    let generated = [real(output), real(scratch)];
+    let link_allowed = |link: &Path| {
+        let verdict = zfb_types::links::link_verdict(link, &[project_root]);
+        zfb_types::links::warn_skipped_link(link, &verdict);
+        if verdict != zfb_types::links::LinkVerdict::Follow {
+            return false;
+        }
+        let Ok(target) = std::fs::canonicalize(link) else {
+            return false;
+        };
+        if generated
+            .iter()
+            .any(|dir| target.starts_with(dir) || dir.starts_with(&target))
+        {
+            return false;
+        }
+        // A link gives a dot-folder a visible name, so only the tool and
+        // output folder names are refused at the target.
+        let inside = target.strip_prefix(&real_root).unwrap_or(&target);
+        !inside.components().any(|part| {
+            part.as_os_str()
+                .to_str()
+                .is_some_and(|name| PRAGMA_SKIPPED_DIRS.contains(&name))
+        })
+    };
+    let mut direct = Vec::new();
+    let mut linked = Vec::new();
+    // The advisory must not make an otherwise successful check fail
+    // because an unrelated directory cannot be read: walk errors are skipped.
+    for entry in walkdir::WalkDir::new(project_root)
+        .follow_links(true)
+        .sort_by_file_name()
+        .into_iter()
+        .filter_entry(|entry| {
+            if entry.depth() == 0 {
+                return true;
+            }
+            let path = entry.path();
+            if path.starts_with(output) || path.starts_with(scratch) {
+                return false;
+            }
+            if entry.file_type().is_dir()
+                && entry.file_name().to_str().is_some_and(pragma_skipped_name)
+            {
+                return false;
+            }
+            !entry.path_is_symlink() || link_allowed(path)
+        })
+        .filter_map(Result::ok)
+    {
+        let path = entry.path();
+        if !entry.file_type().is_file()
+            || !matches!(
+                path.extension().and_then(|s| s.to_str()),
+                Some("tsx" | "jsx")
+            )
+        {
+            continue;
+        }
+        let Ok(rel) = path.strip_prefix(project_root) else {
+            continue;
+        };
+        let Ok(target) = std::fs::canonicalize(path) else {
+            continue;
+        };
+        if real_root.join(rel) == target {
+            direct.push((rel.to_path_buf(), target));
+        } else {
+            linked.push((rel.to_path_buf(), target));
+        }
+    }
+    let mut seen: std::collections::HashSet<PathBuf> =
+        direct.iter().map(|(_, target)| target.clone()).collect();
+    let mut files: Vec<PathBuf> = direct.into_iter().map(|(rel, _)| rel).collect();
+    for (rel, target) in linked {
+        if seen.insert(target) {
+            files.push(rel);
+        }
+    }
+    files.sort();
+    files
 }
 
 /// Run `tsc --noEmit` as a subprocess. Returns `true` if tsc reported
@@ -531,6 +588,51 @@ mod tests {
         assert!(warnings
             .iter()
             .all(|d| d.code == "ZB005" && d.line == Some(1) && d.byte_column == Some(5)));
+    }
+
+    /// #5319: the pragma walk skipped every symbolic link, so a component
+    /// reached only through `components/linked -> ../shared` was never
+    /// checked. Links follow the page walk's rule: inside the project, not
+    /// into the output, scratch or skipped folders, no loops, one report
+    /// per file.
+    #[cfg(unix)]
+    #[test]
+    fn pragma_advisories_follow_links_inside_the_project() {
+        use std::os::unix::fs::symlink;
+        let tmp = TmpDir::new("pragma-links");
+        let base = tmp.path.canonicalize().unwrap();
+        let root = base.join("proj");
+        let foreign = "/** @jsxImportSource preact */\nexport const A = () => <p />;\n";
+        write(&root, "shared/linked.tsx", foreign);
+        write(&root, "dist/built.tsx", foreign);
+        write(&root, ".zfb-build/work.tsx", foreign);
+        write(&root, "node_modules/pkg/a.tsx", foreign);
+        write(&base, "outside/far.tsx", foreign);
+        std::fs::create_dir_all(root.join("components")).unwrap();
+        symlink(root.join("shared"), root.join("components/linked")).unwrap();
+        symlink(root.join("dist"), root.join("components/to-dist")).unwrap();
+        symlink(root.join(".zfb-build"), root.join("components/to-scratch")).unwrap();
+        symlink(
+            root.join("node_modules/pkg"),
+            root.join("components/to-pkg"),
+        )
+        .unwrap();
+        symlink(base.join("outside"), root.join("components/to-outside")).unwrap();
+        symlink(root.join("components"), root.join("components/loop")).unwrap();
+
+        let warnings =
+            collect_authored_pragma_warnings(&root, Path::new("dist"), &root.join(".zfb-build"));
+        let files: Vec<_> = warnings.iter().filter_map(|d| d.file.as_deref()).collect();
+        // Reached directly and through the link: reported once, directly.
+        assert_eq!(files, ["shared/linked.tsx"]);
+
+        std::fs::rename(root.join("shared"), root.join(".shared")).unwrap();
+        std::fs::remove_file(root.join("components/linked")).unwrap();
+        symlink(root.join(".shared"), root.join("components/linked")).unwrap();
+        let warnings =
+            collect_authored_pragma_warnings(&root, Path::new("dist"), &root.join(".zfb-build"));
+        let files: Vec<_> = warnings.iter().filter_map(|d| d.file.as_deref()).collect();
+        assert_eq!(files, ["components/linked/linked.tsx"]);
     }
 
     #[test]

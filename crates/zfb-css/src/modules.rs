@@ -189,6 +189,7 @@ impl CssModulesProcessor {
     }
 
     fn process_one(&self, path: &Path, source: &str) -> Result<(String, HashMap<String, String>)> {
+        crate::unclosed_block::check_unclosed_block(path, source)?;
         let pattern = self
             .config
             .pattern
@@ -357,6 +358,24 @@ mod tests {
         assert!(!out.css.contains('\u{feff}'), "{:?}", out.css);
         let names = out.class_maps.values().next().unwrap();
         assert!(names.contains_key("section"), "{names:?}");
+    }
+
+    /// #5301: an unclosed `{` in a CSS Module stops with its position.
+    #[test]
+    fn an_unclosed_block_in_a_css_module_names_file_and_line() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("card.module.css");
+        std::fs::write(&path, ".section {\n  color: red;\n").unwrap();
+        let error = processor_with_root(&dir.path().to_string_lossy())
+            .process(std::slice::from_ref(&path))
+            .unwrap_err();
+        let located = error
+            .downcast_ref::<crate::css_imports::CssSourceError>()
+            .expect("located");
+        assert_eq!(
+            (located.line, located.column, located.file.as_path()),
+            (1, 10, path.as_path())
+        );
     }
 
     /// #825: byte-identical sources at the *same project-relative path*
