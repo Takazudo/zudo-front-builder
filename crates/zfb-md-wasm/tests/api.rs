@@ -749,6 +749,7 @@ fn version_falls_back_to_cargo_pkg_version_in_dev_builds() {
 /// #5195: `pipeline.math` parses `$…$` / `$$…$$` with the site build's `$`
 /// rule (`crates/zfb-md-ast/tests/fixtures/dollar-rule.json`) and writes the
 /// site build's markup; without it the output is the 10.1.0 output.
+#[cfg(feature = "render")]
 #[test]
 fn render_html_math_option_follows_the_dollar_rule() {
     let source = "Inline $a^2$ here.\n\n$$\nE=mc^2\n$$\n";
