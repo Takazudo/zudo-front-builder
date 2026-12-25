@@ -183,3 +183,77 @@ async fn folder_content_events_are_dropped_native() {
 async fn folder_content_events_are_dropped_poll() {
     folder_events_with(common::poll_backend()).await;
 }
+
+/// Wait until a change at or under `rel` (a `/`-separated path under
+/// `root`) arrives, and return every change seen until then.
+async fn changes_until_under(
+    rx: &mut Receiver<Change>,
+    root: &Path,
+    rel: &str,
+) -> Result<Vec<Change>, Vec<Change>> {
+    let prefix = format!("{rel}/");
+    let mut seen = Vec::new();
+    let found = tokio::time::timeout(DEADLINE, async {
+        while let Some(change) = rx.recv().await {
+            let name = relative(&change.path, root);
+            let name = name.strip_prefix("./").unwrap_or(&name);
+            let hit = name == rel || name.starts_with(&prefix);
+            seen.push(change);
+            if hit {
+                return;
+            }
+        }
+    })
+    .await;
+    if found.is_ok() {
+        Ok(seen)
+    } else {
+        Err(seen)
+    }
+}
+
+/// #5383 follow-up: a folder of pages moved out of the watched tree and back
+/// keeps its on-disk identity (on Windows, only its creation time), and on
+/// Windows its return is a single Create for the folder, with no event for
+/// the files inside. That Create must not be taken for a known folder's
+/// listing change, or dev never sees the pages come back.
+async fn folder_moved_out_and_back_with(backend: WatchBackend) {
+    let tmp = tempdir().expect("tempdir");
+    let base = tmp.path().canonicalize().expect("canonicalize tempdir");
+    let root = base.join("site");
+    let outside = base.join("outside");
+    let posts = root.join("pages/posts");
+    fs::create_dir_all(&posts).unwrap();
+    fs::create_dir_all(&outside).unwrap();
+    fs::write(posts.join("a.md"), "# a\n").unwrap();
+    let (_watcher, mut rx) = start_with(&root, backend);
+    handshake_live(&root, &mut rx).await;
+
+    fs::rename(&posts, outside.join("posts")).unwrap();
+    let gone = changes_until_under(&mut rx, &root, "pages/posts").await;
+    assert!(
+        gone.is_ok(),
+        "moving the folder out must be reported: {:?}",
+        names(&gone.unwrap_or_else(|seen| seen), &root)
+    );
+    fs::write(root.join("sentinel-out.txt"), "out").unwrap();
+    changes_until(&mut rx, &root.join("sentinel-out.txt")).await;
+
+    fs::rename(outside.join("posts"), &posts).unwrap();
+    let back = changes_until_under(&mut rx, &root, "pages/posts").await;
+    assert!(
+        back.is_ok(),
+        "the folder moved back into the watched tree must be reported: {:?}",
+        names(&back.unwrap_or_else(|seen| seen), &root)
+    );
+}
+
+#[tokio::test]
+async fn a_folder_moved_out_and_back_is_reported_native() {
+    folder_moved_out_and_back_with(WatchBackend::Native).await;
+}
+
+#[tokio::test]
+async fn a_folder_moved_out_and_back_is_reported_poll() {
+    folder_moved_out_and_back_with(common::poll_backend()).await;
+}
