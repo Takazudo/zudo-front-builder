@@ -10,7 +10,8 @@
 //!
 //! The terminal line and the reload event of a stylesheet-only edit are the
 //! same as before, and a broken stylesheet still reports its error and
-//! recovers once it is fixed.
+//! recovers once it is fixed. A stylesheet edit after a failed tick still
+//! retries the work that tick left undone.
 //!
 //! Takes the cross-binary flock, so the binary is in nextest's
 //! `e2e-heavy-locked` group.
@@ -445,6 +446,53 @@ fn stylesheet_edits_rebuild_what_reads_them() {
         "pages/index.tsx",
         &INDEX.replace("home v1", "home v2"),
         |port| get(port, "/").1.contains("home v2"),
+    );
+    session.assert_tokens_agree();
+
+    // A stylesheet edit after a failed tick: the work the failed tick left
+    // undone joins the stylesheet tick and is retried, and the stylesheet
+    // reaches the browser once the module is fixed.
+    let stderr_before = session.server.stderr().len();
+    fs::write(
+        session.root.join("components/counter.tsx"),
+        format!(
+            "{}export const broken = ;\n",
+            COUNTER.replace("counter-v1", "counter-v3")
+        ),
+    )
+    .unwrap();
+    wait_until(&session.server, "the failed module tick", || {
+        session.server.stderr()[stderr_before..]
+            .contains("rebuild tick failed")
+            .then_some(())
+    });
+    let stderr_before = session.server.stderr().len();
+    fs::write(
+        session.root.join("styles/global.css"),
+        "@import \"./tokens.css\";\n.global-v5 { color: red; }\n",
+    )
+    .unwrap();
+    let retried = wait_until(&session.server, "the retried tick", || {
+        let fresh = &session.server.stderr()[stderr_before..];
+        fresh
+            .contains("rebuild tick failed")
+            .then(|| fresh.to_string())
+    });
+    assert!(
+        retried.contains("styles/global.css:Modified")
+            && retried.contains("failed-tick carry:")
+            && retried.contains("ssr_reload=true")
+            && retried.contains("ssr-bundle: start"),
+        "the stylesheet tick must retry the carried refresh\n{}",
+        session.server.logs()
+    );
+    session.edit(
+        "components/counter.tsx",
+        &COUNTER.replace("counter-v1", "counter-v4"),
+        |port| {
+            get(port, "/assets/islands.js").1.contains("counter-v4")
+                && get(port, "/assets/styles.css").1.contains("global-v5")
+        },
     );
     session.assert_tokens_agree();
 }

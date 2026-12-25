@@ -6084,6 +6084,64 @@ mod tests {
         }
     }
 
+    /// #5360 — work a failed tick left undone still joins a stylesheet-only
+    /// tick, so a CSS edit after a rejected tick retries the carried refresh.
+    #[test]
+    fn a_stylesheet_only_tick_still_retries_the_failed_tick_carry_5360() {
+        #[derive(Default)]
+        struct CarryingPipeline {
+            applies: Arc<Mutex<Vec<RebuildPlan>>>,
+            carry: Mutex<crate::FailedTickCarry>,
+        }
+        impl AssetPipeline for CarryingPipeline {
+            fn apply(&self, plan: &RebuildPlan, _ctx: &BuildContext) -> Result<BuildOutcome> {
+                self.applies.lock().unwrap().push(plan.clone());
+                Ok(BuildOutcome::default())
+            }
+            fn defer_failed_tick(&self, carry: crate::FailedTickCarry) {
+                self.carry.lock().unwrap().merge(carry);
+            }
+            fn take_failed_tick_carry(&self) -> crate::FailedTickCarry {
+                std::mem::take(&mut *self.carry.lock().unwrap())
+            }
+        }
+
+        let pipeline = CarryingPipeline::default();
+        let applies = pipeline.applies.clone();
+        pipeline.defer_failed_tick(crate::FailedTickCarry {
+            pages: [pid("/proj/pages/index.tsx")].into_iter().collect(),
+            rerun_islands: true,
+            rerun_client_scripts: false,
+            ssr_reload_needed: true,
+        });
+        let config = OrchestratorConfig::new("/proj", vec![])
+            .with_policy(published().with_browser_graph_refresh());
+        let orch = BuildOrchestrator::new(config, make_graph(), pipeline);
+        let dist = tempfile::tempdir().unwrap();
+        orch.tick_with_kinds(
+            vec![change("/proj/styles/global.css", ChangeKind::Modified)],
+            &noop_ctx(dist.path()),
+            None,
+        )
+        .unwrap();
+
+        let plan = applies
+            .lock()
+            .unwrap()
+            .last()
+            .cloned()
+            .expect("the tick applies");
+        assert!(plan.rerun_css);
+        assert!(plan.rerun_islands, "{plan:?}");
+        assert!(plan.ssr_reload_needed, "{plan:?}");
+        assert!(
+            matches!(&plan.pages, crate::PageSelection::Specific(pages)
+                if pages.contains(&pid("/proj/pages/index.tsx"))),
+            "{plan:?}"
+        );
+        assert!(orch.pipeline.take_failed_tick_carry().is_empty());
+    }
+
     /// #5360 — a created or removed stylesheet can change how an import
     /// resolves; `.module.css` feeds the SSR class map; a configured loader
     /// makes the bundles read a stylesheet's bytes; `.CSS` is not the
