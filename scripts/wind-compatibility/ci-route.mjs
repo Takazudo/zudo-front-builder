@@ -13,7 +13,7 @@ export function irrelevant(path) {
   );
 }
 
-export function route({ event, before, base, full, paths }) {
+export function route({ event, base, full, paths }) {
   if (event === "workflow_dispatch") {
     if (full !== "true") throw Error("Manual Wind admission requires wind_full=true");
     return { relevant: true, mode: "full" };

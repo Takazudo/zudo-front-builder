@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { runEphemeralPromotion } from "./bootstrap-admission.mjs";
-import { testedInputIdentity } from "./reference-identity.mjs";
+import { sameTestedInputs, testedInputIdentity } from "./reference-identity.mjs";
 import { digest, fromRoot, outsideCheckout, paths, readJson, sha256 } from "./reference.mjs";
 
 const CLI = fromRoot("scripts/wind-compatibility/reference-cli.mjs");
@@ -431,6 +431,7 @@ async function main(argv) {
     "Comparison output tree changed",
   );
   requireThat(cacheTree === (await snapshotTree(cache)), "Reference cache tree changed");
+  requireThat(sameTestedInputs(inputs, await testedInputIdentity()), "Tested input files changed");
   requireThat(
     (await readFile(acceptedPath)).equals(originalAccepted) &&
       (await readFile(reviewedPath)).equals(originalReviewed),

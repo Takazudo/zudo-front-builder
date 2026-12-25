@@ -111,8 +111,6 @@ const firstInitListenerTypes: string[] = (() => {
   return types;
 })();
 
-const PERSIST_ATTR = "data-zfb-transition-persist";
-
 // Tests that drive the router into a full-document load call captureLoads()
 // instead of shimming `location.href` by hand. The one global afterEach below
 // restores happy-dom's own `location` descriptors, so a later test's
@@ -142,10 +140,9 @@ afterEach(async () => {
 // ---------------------------------------------------------------------------
 
 function htmlResponse(body: string, init?: ResponseInit): Response {
-  return new Response(body, {
-    ...init,
-    headers: { "content-type": "text/html; charset=utf-8", ...(init?.headers ?? {}) },
-  });
+  const headers = new Headers(init?.headers);
+  if (!headers.has("content-type")) headers.set("content-type", "text/html; charset=utf-8");
+  return new Response(body, { ...init, headers });
 }
 
 function pageHtml(title: string, mainContent: string, optIn = true): string {
@@ -277,7 +274,7 @@ describe("zfb:navigation-aborted — rapid-navigation race (signal-aborted branc
       releaseA = resolve;
     });
 
-    const fetchMock = vi.fn(async (url: RequestInfo, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: RequestInfo) => {
       const u = String(url);
       if (u.includes("/page-a")) return promiseA;
       if (u.includes("/page-b")) return htmlResponse(pageHtml("B", "page b content"));
@@ -864,7 +861,7 @@ describe("navigate() — fallback=none + no View Transitions → full page load 
     expect(fetchMock).toHaveBeenCalledOnce();
     const init = fetchMock.mock.calls[0]![1];
     expect(init?.method).toBe("POST");
-    expect((init?.body as FormData).get("k")).toBe("v");
+    expect((init!.body as FormData).get("k")).toBe("v");
   });
 
   it("uses location.replace (not href) when options.history is 'replace'", async () => {
@@ -2232,7 +2229,7 @@ describe("handleSubmit — form intercept (#1400)", () => {
       const expected = new URL(config.expected, location.origin);
       expect(String(url)).toBe(expected.href);
       expect(init?.method).toBe("POST");
-      expect((init?.body as FormData).get("q")).toBe("value");
+      expect((init!.body as FormData).get("q")).toBe("value");
     },
   );
 
@@ -2425,7 +2422,7 @@ describe("handleSubmit — form intercept (#1400)", () => {
       expect(event.defaultPrevented).toBe(true);
       await drain();
       expect(fetchMock).toHaveBeenCalledOnce();
-      expect((fetchMock.mock.calls[0]![1]?.body as FormData).get("q")).toBe("value");
+      expect((fetchMock.mock.calls[0]![1]!.body as FormData).get("q")).toBe("value");
     });
 
     it("routes a form moved into another document and back before submission", async () => {
@@ -2580,7 +2577,7 @@ describe("handleSubmit — form intercept (#1400)", () => {
       const [url, init] = fetchMock.mock.calls[0]!;
       expect(init?.method).toBe(expected === "post" ? "POST" : undefined);
       if (expected === "get") expect(new URL(String(url)).searchParams.get("q")).toBe("value");
-      else expect((init?.body as FormData).get("q")).toBe("value");
+      else expect((init!.body as FormData).get("q")).toBe("value");
     }
   });
 
@@ -2628,7 +2625,7 @@ describe("handleSubmit — form intercept (#1400)", () => {
     expect(url.search).toBe(""); // untouched — the GET query-rewrite branch never runs
     expect(calledInit?.method).toBe("POST");
     expect(calledInit?.body).toBeInstanceOf(FormData);
-    expect((calledInit?.body as FormData).get("k")).toBe("v");
+    expect((calledInit!.body as FormData).get("k")).toBe("v");
     expect(document.querySelector("main")?.textContent).toBe("posted content");
   });
 
@@ -2860,7 +2857,7 @@ describe("handleSubmit — form intercept (#1400)", () => {
     const [url, init] = fetchMock.mock.calls[0]!;
     expect(new URL(String(url)).pathname).toBe("/shadowed");
     expect(init?.method).toBe("POST");
-    expect((init?.body as FormData).get("q")).toBe("value");
+    expect((init!.body as FormData).get("q")).toBe("value");
   });
 
   it("honors data-zfb-reload when dataset is shadowed", async () => {
@@ -2937,7 +2934,7 @@ describe("transition() defaultLoader — form body consumption (#1400)", () => {
     expect(fetchMock).toHaveBeenCalledOnce();
     const [, init] = fetchMock.mock.calls[0]!;
     expect(init?.body).toBeInstanceOf(URLSearchParams);
-    expect((init?.body as URLSearchParams).get("k")).toBe("v");
+    expect((init!.body as URLSearchParams).get("k")).toBe("v");
   });
 
   it("keeps the raw FormData body when no enctype attribute is present (Astro-compat default)", async () => {

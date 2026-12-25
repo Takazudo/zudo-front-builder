@@ -32,6 +32,7 @@ function simulate(job, overrides = {}, cancelBefore) {
       const explicit = /\b(success|failure|cancelled|always)\(/.test(expression);
       run =
         (explicit || (!failed && !cancelled)) &&
+        // oxlint-disable-next-line typescript/no-implied-eval -- evaluates a translated workflow condition
         Function(
           "steps",
           "cancelled",

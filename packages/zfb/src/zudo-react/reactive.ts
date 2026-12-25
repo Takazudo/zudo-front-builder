@@ -53,7 +53,7 @@ class Writable<T> implements Signal<T>, Source {
     if (evaluating > 0) throw new Error("ZR_COMPUTED_WRITE: write during computed evaluation");
     if (Object.is(value, this.current)) return;
     this.current = value;
-    for (const observer of [...this.subscribers]) observer.invalidate();
+    for (const observer of Array.from(this.subscribers)) observer.invalidate();
   }
 }
 
@@ -83,6 +83,7 @@ class Computed<T> implements ReadonlySignal<T>, Source, Observer {
   private evaluate(): void {
     detachAndRelease(this);
     const previous = currentObserver;
+    // oxlint-disable-next-line typescript/no-this-alias -- the observer being run
     currentObserver = this;
     this.evaluatingNow = true;
     evaluationStack.push(this as Computed<unknown>);
@@ -103,7 +104,7 @@ class Computed<T> implements ReadonlySignal<T>, Source, Observer {
   invalidate(): void {
     if (this.dirty) return;
     this.dirty = true;
-    for (const observer of [...this.subscribers]) observer.invalidate();
+    for (const observer of Array.from(this.subscribers)) observer.invalidate();
   }
   release(): void {
     if (this.subscribers.size === 0) {

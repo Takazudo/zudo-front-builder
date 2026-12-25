@@ -884,7 +884,9 @@ describe("null-state traversal supersedes pending navigation", () => {
     const hrefDescriptor = Object.getOwnPropertyDescriptor(location, "href")!;
     Object.defineProperty(location, "href", {
       ...hrefDescriptor,
-      set: (url: string) => popNull(url),
+      set: (url: string) => {
+        popNull(url);
+      },
     });
     const push = vi.spyOn(history, "pushState");
     await navigate("/null-race-a#first");

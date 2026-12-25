@@ -25,7 +25,7 @@ import {
 import { createServer } from "node:http";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "@playwright/test";
 import {
@@ -214,7 +214,7 @@ async function verifyPinsAndLockfile() {
     if (key === "") continue;
     assert(!entry.link, `${key} is a link; the fixture installs registry tarballs only`);
     assert(entry.resolved?.startsWith(REGISTRY), `${key} does not resolve from ${REGISTRY}`);
-    assert(/^sha512-/.test(entry.integrity ?? ""), `${key} has no sha512 integrity`);
+    assert(String(entry.integrity ?? "").startsWith("sha512-"), `${key} has no sha512 integrity`);
   }
   for (const [name, version] of Object.entries(pins)) {
     const entry = lock.packages[`node_modules/${name}`];
@@ -710,7 +710,7 @@ async function runNestedCopyNegative(installRoot, workRoot) {
     "two installed runtime copies": facts.installedCopies.length === 2,
     "build fails closed with ZR_NO_SCOPE":
       build.exitCode !== 0 &&
-      /^ZR_NO_SCOPE: getScope requires synchronous setup/.test(diagnostic ?? ""),
+      String(diagnostic ?? "").startsWith("ZR_NO_SCOPE: getScope requires synchronous setup"),
   };
   // The render fails after bundling, so the server bundle is always emitted
   // and must show both runtime copies, while client assets are never emitted.

@@ -239,6 +239,7 @@ function previewDocument(
   const css = standalone ? PREVIEW_CSS.replace(/\.inspect-on[^}]*}/g, "") : PREVIEW_CSS;
   const script = specimenScript(!standalone);
   if (standalone) markup = markup.replace(/ data-inspect="[^"]*"/g, "");
+  // oxlint-disable-next-line no-useless-escape -- keeps the source safe to inline in a <script>
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${title} · ${PRESETS[state.preset].name}</title><style id="ds-variables">${variablesCSS(state.values)}</style><style>${css}</style></head><body${inspection && !standalone ? ' class="inspect-on"' : ""}>${markup}<div class="sample-toast" id="sample-toast" role="status" hidden></div><script>${script}<\/script></body></html>`;
 }
 function windObject() {

@@ -9,24 +9,6 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-// ---------------------------------------------------------------------------
-// Runtime dependency version pin (sub #209 — embed framework dependencies)
-//
-// `hono` is not downloaded by `build.rs`; zfb's own `pnpm install` resolves
-// its version in `pnpm-lock.yaml`, and `embed_framework_packages()` copies
-// its resolved tree from `node_modules/.pnpm/<name>@<ver>*/node_modules/<name>`
-// into `$OUT_DIR/vendor/<name>/`. This constant must match the lockfile.
-//
-// Source of truth: zfb's own `pnpm-lock.yaml`. To verify alignment, run:
-//
-//   pnpm list hono --depth 0 -r
-//
-// from the workspace root and confirm the output matches the constant below.
-// ---------------------------------------------------------------------------
-
-/// Pinned `hono` version (transitive dep of `@takazudo/zfb-runtime`).
-const HONO_VERSION: &str = "4.13.28";
-
 fn main() {
     // Re-run this build script (and thus recompile the binary) whenever the
     // release version env var changes. Without this directive, cargo will NOT
@@ -177,8 +159,7 @@ fn copy_ts_src(src: &Path, dst: &Path) {
 /// keep the embedded snapshot lean. Hono has no nested deps that need
 /// following.
 ///
-/// Source of truth for versions: `pnpm-lock.yaml` (mirrored by the
-/// `HONO_VERSION` constant near the top of this file).
+/// The Hono version comes from `hono_version()`.
 fn embed_framework_packages() {
     let manifest_dir = PathBuf::from(std::env::var("CARGO_MANIFEST_DIR").unwrap());
     let workspace_root = manifest_dir
@@ -192,7 +173,8 @@ fn embed_framework_packages() {
 
     let pnpm_store = workspace_root.join("node_modules").join(".pnpm");
 
-    let packages: [(&str, &str); 1] = [("hono", HONO_VERSION)];
+    let hono = hono_version(workspace_root);
+    let packages: [(&str, &str); 1] = [("hono", &hono)];
 
     for (name, version) in &packages {
         let src_pkg = locate_pnpm_pkg(&pnpm_store, name, version).unwrap_or_else(|| {
@@ -200,8 +182,8 @@ fn embed_framework_packages() {
                 "runtime dependency `{name}@{version}` not found under {}.\n\
                  Run `pnpm install --frozen-lockfile` from the workspace root, \
                  then re-run cargo build.\n\
-                 If the package has been bumped in pnpm-lock.yaml, also update \
-                 the *_VERSION constant in crates/zfb/build.rs.",
+                 Its version comes from the `^X.Y.Z` range in \
+                 packages/zfb-runtime/package.json.",
                 pnpm_store.display()
             )
         });
@@ -218,6 +200,41 @@ fn embed_framework_packages() {
     // `embed_runtime()` and points at the same `$OUT_DIR/vendor` dir, so the
     // framework packages we just staged are picked up by the existing
     // `include_dir!("$ZFB_VENDOR_DIR")` macro in `render_pipeline.rs`.
+}
+
+/// The `hono` version to embed: X.Y.Z from the `"hono": "^X.Y.Z"` dependency
+/// of `packages/zfb-runtime/package.json`. The lockfile resolves that range to
+/// exactly X.Y.Z (`scripts/__tests__/hono-version-pins.test.mjs`), so the
+/// binary embeds the Hono the runtime's tests resolved. That file is already a
+/// rerun-if-changed input of `embed_runtime()`.
+fn hono_version(workspace_root: &Path) -> String {
+    let manifest = workspace_root.join("packages/zfb-runtime/package.json");
+    let text = fs::read_to_string(&manifest)
+        .unwrap_or_else(|e| panic!("failed to read {}: {e}", manifest.display()));
+    let ranges: Vec<&str> = text
+        .match_indices("\"hono\":")
+        .filter_map(|(at, key)| {
+            let rest = text[at + key.len()..].trim_start().strip_prefix('"')?;
+            Some(&rest[..rest.find('"')?])
+        })
+        .collect();
+    let version = match ranges.as_slice() {
+        [range] => range.strip_prefix('^'),
+        _ => None,
+    }
+    .filter(|v| {
+        let parts: Vec<&str> = v.split('.').collect();
+        parts.len() == 3
+            && parts
+                .iter()
+                .all(|p| !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()))
+    });
+    version.map(str::to_owned).unwrap_or_else(|| {
+        panic!(
+            "{} must declare hono exactly once as \"^X.Y.Z\"; found {ranges:?}",
+            manifest.display()
+        )
+    })
 }
 
 /// Find the pnpm-store directory for `<name>@<version>` under

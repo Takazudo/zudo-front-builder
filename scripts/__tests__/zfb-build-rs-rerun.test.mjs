@@ -34,9 +34,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vite-plus/test";
 const execFileAsync = promisify(execFile);
 const REPO = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const BUILD_RS = join(REPO, "crates/zfb/build.rs");
-const HONO_VERSION = /const HONO_VERSION: &str = "([^"]+)";/.exec(
-  readFileSync(BUILD_RS, "utf8"),
-)?.[1];
+const HONO_VERSION = JSON.parse(
+  readFileSync(join(REPO, "packages/zfb-runtime/package.json"), "utf8"),
+).dependencies.hono.replace(/^\^/, "");
 
 const PAST = new Date("2001-01-01T00:00:00Z");
 const future = () => new Date(Date.now() + 3600_000);
@@ -179,7 +179,8 @@ beforeAll(async () => {
   write("crates/zfb/src/main.rs", 'fn main() {\n    println!("{}", env!("ZFB_VENDOR_DIR"));\n}\n');
 
   for (const pkg of PACKAGES) {
-    write(`packages/${pkg}/package.json`, `{"name":"@takazudo/${pkg}","version":"0.0.0"}\n`);
+    const deps = pkg === "zfb-runtime" ? `,"dependencies":{"hono":"^${HONO_VERSION}"}` : "";
+    write(`packages/${pkg}/package.json`, `{"name":"@takazudo/${pkg}","version":"0.0.0"${deps}}\n`);
     write(`packages/${pkg}/src/index.ts`, `export const name = "${pkg}";\n`);
     write(`packages/${pkg}/README.md`, `# ${pkg}\n`);
   }
@@ -299,9 +300,22 @@ describe("crates/zfb/build.rs rerun-if-changed scope (#4925)", { timeout: 120_00
     rewindAll();
     write(
       "packages/zfb-runtime/package.json",
-      '{"name":"@takazudo/zfb-runtime","version":"9.9.9"}\n',
+      `{"name":"@takazudo/zfb-runtime","version":"9.9.9","dependencies":{"hono":"^${HONO_VERSION}"}}\n`,
     );
     touchFuture("packages/zfb-runtime/package.json");
+    expectRerun(await build());
+    expectStagedMatches();
+  });
+
+  it("refuses a runtime manifest whose hono is not ^X.Y.Z", async () => {
+    const manifest = "packages/zfb-runtime/package.json";
+    const original = readFileSync(join(ws, manifest), "utf8");
+    rewindAll();
+    write(manifest, original.replace(`"^${HONO_VERSION}"`, `"~${HONO_VERSION}"`));
+    touchFuture(manifest);
+    await expect(build()).rejects.toThrow(/must declare hono exactly once as "\^X\.Y\.Z"/);
+    write(manifest, original);
+    touchFuture(manifest);
     expectRerun(await build());
     expectStagedMatches();
   });

@@ -49,6 +49,8 @@ jobs:
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -108,6 +110,8 @@ jobs:
       CARGO_TERM_COLOR: never
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -185,6 +189,8 @@ jobs:
       ROW_DIR: ${{ github.workspace }}/target/windows-cli-rows
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -213,24 +219,31 @@ jobs:
       # is a \\?\ verbatim path.
       - name: Plugin virtual module build
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        env:
+          ZFB_BINARY: ${{ steps.binary.outputs.path }}
         run: |
           python prototypes/direct-v8/check-plugin-virtual-module.py \
-            --binary "${{ steps.binary.outputs.path }}" --output "$ROW_DIR/plugin-virtual-module"
+            --binary "$ZFB_BINARY" --output "$ROW_DIR/plugin-virtual-module"
 
       # #4347 regression: plugin addAlias (#3002) from a node_modules importer.
       - name: Plugin alias from node_modules
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        env:
+          ZFB_BINARY: ${{ steps.binary.outputs.path }}
         run: |
           python prototypes/direct-v8/check-plugin-alias-node-modules.py \
-            --binary "${{ steps.binary.outputs.path }}" --output "$ROW_DIR/plugin-alias"
+            --binary "$ZFB_BINARY" --output "$ROW_DIR/plugin-alias"
 
       # Build and dev lifecycle; `zfb dev` is stopped with a real console
       # Ctrl-C through console-ctrl-c.py.
       - name: CLI lifecycle (console Ctrl-C)
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        env:
+          ZFB_BINARY: ${{ steps.binary.outputs.path }}
+          ZFB_BINARY_SHA256: ${{ steps.binary.outputs.sha256 }}
         run: |
-          python prototypes/direct-v8/check-cli-lifecycle.py --binary "${{ steps.binary.outputs.path }}" \
-            --sha256 "${{ steps.binary.outputs.sha256 }}" --output "$ROW_DIR/lifecycle"
+          python prototypes/direct-v8/check-cli-lifecycle.py --binary "$ZFB_BINARY" \
+            --sha256 "$ZFB_BINARY_SHA256" --output "$ROW_DIR/lifecycle"
 
       # The browser rows need it: a failed install turns the job red, and the
       # cases step below also fails when a row is NOT RUN.
@@ -244,11 +257,13 @@ jobs:
       # Every case runs and is recorded; any failing row turns the step red.
       - name: CLI interoperability cases
         if: ${{ !cancelled() && steps.binary.outcome == 'success' }}
+        env:
+          ZFB_BINARY: ${{ steps.binary.outputs.path }}
         run: |
           extra=()
           [ -n "${CASE_CHROMIUM:-}" ] && extra+=(--chromium "$CASE_CHROMIUM")
           status=0
-          python prototypes/direct-v8/check-cli-cases.py --binary "${{ steps.binary.outputs.path }}" \
+          python prototypes/direct-v8/check-cli-cases.py --binary "$ZFB_BINARY" \
             --output "$ROW_DIR/cases" "${extra[@]}" || status=$?
           # A row that did not run is a missing prerequisite, not a pass.
           python -c 'import json,sys; r=json.load(open(sys.argv[1])); missing=r.get("not_run", []); [print("::error::NOT RUN:", row.get("name"), row.get("reason")) for row in missing]; sys.exit(1 if missing else 0)' \

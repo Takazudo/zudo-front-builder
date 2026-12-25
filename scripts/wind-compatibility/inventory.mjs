@@ -450,7 +450,7 @@ export function makeInventory(
   const windStates = [
     ...(variantSource
       .match(/pub\(crate\) fn is_state[\s\S]*?\[([\s\S]*?)\]/)?.[1]
-      .matchAll(/\"([^\"]+)\"/g) ?? []),
+      .matchAll(/"([^"]+)"/g) ?? []),
   ].map((m) => m[1]);
   const windPseudo = ["before", "after", "marker", "placeholder", "backdrop", "selection"];
   const variantMapping = (kind, name) => {

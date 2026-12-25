@@ -9,6 +9,75 @@ import { defineConfig } from "vite-plus";
 // Prettier formatted before. @takazudo/mdx-formatter alone owns .md and .mdx
 // (`.mdx-formatter.json`), and Rust stays with `cargo fmt`.
 export default defineConfig({
+  // `vp lint` (`pnpm lint`, the `health` lint step). Every enabled finding is
+  // an error, so CI fails on a new one. Silence a single site with
+  // `// oxlint-disable-next-line <rule> -- <reason>` rather than a rule here.
+  lint: {
+    categories: {
+      correctness: "error",
+    },
+    options: {
+      typeAware: true,
+    },
+    rules: {
+      // `catch (e) {}` and `const { omitted, ...rest } = value` are deliberate.
+      "no-unused-vars": [
+        "error",
+        {
+          argsIgnorePattern: "^_",
+          varsIgnorePattern: "^_",
+          caughtErrors: "none",
+          ignoreRestSiblings: true,
+        },
+      ],
+      "typescript/no-floating-promises": [
+        "error",
+        {
+          // node:test tracks the promises its own test()/describe() return.
+          allowForKnownSafeCalls: [
+            {
+              from: "package",
+              name: ["test", "describe", "it", "suite"],
+              package: "node:test",
+            },
+          ],
+        },
+      ],
+      // Type-aware rules that are not adopted yet. Most of the repo is untyped
+      // .mjs, where these flag string sorts, template strings and method
+      // references by the hundreds; adopting one needs its own site review.
+      "typescript/no-base-to-string": "off",
+      "typescript/no-meaningless-void-operator": "off",
+      "typescript/require-array-sort-compare": "off",
+      "typescript/restrict-template-expressions": "off",
+      "typescript/unbound-method": "off",
+      // `"back" | "forward" | string` keeps editor completion for the known
+      // values while accepting any string; the rule calls that redundant.
+      "typescript/no-redundant-type-constituents": "off",
+    },
+    ignorePatterns: [
+      "worktrees/",
+      "node_modules/",
+      "target/",
+      "dist/",
+      ".pnpm-store/",
+      "docs/dist/",
+      "docs/.zudo-doc/",
+      "__inbox/",
+      "_temp-resource/",
+      "crates/zfb-md-wasm/npm/src/wasm/",
+      "crates/zfb-md-wasm/npm/src/wasm-highlight/",
+      "crates/zfb-md-wasm/npm/src/wasm-render/",
+      "crates/zfb-md-wasm/npm/src/wasm-parse/",
+      // Inputs to Rust tests: unused bindings, empty modules and odd syntax
+      // there are what the compiler, resolver or extractor is tested on.
+      "crates/*/tests/fixtures/",
+      // Projects whose tsconfig extends or names packages that exist only after
+      // the project installs its own dependencies; type-aware lint cannot load it.
+      "crates/zfb/templates/basic-blog/",
+      "tests/published-preset-identity/site/",
+    ],
+  },
   fmt: {
     // The former .prettierrc.json settings.
     semi: true,
