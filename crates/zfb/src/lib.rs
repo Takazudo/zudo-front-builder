@@ -11,6 +11,8 @@ pub mod bounded_join;
 pub mod cli;
 pub mod commands;
 pub mod config;
+#[cfg(feature = "direct-v8")]
+pub(crate) mod dev_error_overlay;
 pub mod diagnostics;
 pub mod malloc_arena;
 pub(crate) mod output;

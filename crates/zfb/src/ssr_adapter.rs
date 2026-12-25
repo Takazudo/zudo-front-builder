@@ -30,6 +30,8 @@
 //! didn't hold the mutex). Multiple parallel SSR requests would
 //! require a host pool, not finer-grained locking.
 
+use std::collections::HashMap;
+use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -45,11 +47,68 @@ pub type SharedRendererState = Arc<Mutex<Option<RendererState>>>;
 /// renderer's embedded V8 host.
 pub struct EmbeddedV8SsrAdapter {
     state: SharedRendererState,
+    /// `zfb dev` (cli-4): report a page that failed at request time in the
+    /// terminal and, to a browser, as the dev error page.
+    project_root: Option<PathBuf>,
 }
 
 impl EmbeddedV8SsrAdapter {
     pub fn new(state: SharedRendererState) -> Self {
-        Self { state }
+        Self {
+            state,
+            project_root: None,
+        }
+    }
+
+    #[must_use]
+    pub fn with_dev_errors(mut self, project_root: PathBuf) -> Self {
+        self.project_root = Some(project_root);
+        self
+    }
+}
+
+/// The failure last printed per URL, so one failure is printed once until
+/// the page renders again (the #5315 rule). One dev session per process.
+static REPORTED_FAILURES: Mutex<Option<HashMap<String, String>>> = Mutex::new(None);
+
+/// Whether `message` for `url` is new since the URL last rendered; records it.
+fn first_report(url: &str, message: Option<&str>) -> bool {
+    let mut guard = REPORTED_FAILURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let reported = guard.get_or_insert_with(HashMap::new);
+    match message {
+        None => {
+            reported.remove(url);
+            false
+        }
+        Some(message) => {
+            reported
+                .insert(url.to_string(), message.to_string())
+                .as_deref()
+                != Some(message)
+        }
+    }
+}
+
+/// A browser navigation asks for HTML; `fetch()` for JSON and tools that
+/// send no `Accept` keep the runtime's own body.
+fn accepts_html(headers: &std::collections::BTreeMap<String, String>) -> bool {
+    headers
+        .iter()
+        .find(|(name, _)| name.eq_ignore_ascii_case("accept"))
+        .is_some_and(|(_, value)| value.to_ascii_lowercase().contains("text/html"))
+}
+
+/// The dev error page answering a failed request-time render.
+fn dev_error_response(message: &str) -> SsrResponse {
+    SsrResponse {
+        status: 500,
+        headers: vec![
+            ("content-type".into(), "text/html; charset=utf-8".into()),
+            ("cache-control".into(), "no-store".into()),
+        ],
+        body: zfb_server::dev_render_error_page(message).into_bytes(),
     }
 }
 
@@ -58,6 +117,8 @@ impl SsrDispatcher for EmbeddedV8SsrAdapter {
     async fn dispatch(&self, request: SsrRequest) -> Result<SsrResponse, SsrDispatchError> {
         let state = Arc::clone(&self.state);
         let url_for_err = request.url_path.clone();
+        let wants_html = accepts_html(&request.headers);
+        let project_root = self.project_root.clone();
         // `dispatch_fetch_full` is sync (it blocks on `mpsc::recv`
         // waiting for the V8 thread's reply); hop to a blocking task
         // so the axum worker thread stays unwedged.
@@ -71,7 +132,7 @@ impl SsrDispatcher for EmbeddedV8SsrAdapter {
         // (test stubs); `ThreadedV8Host` overrides the default and
         // threads everything through.
         let dispatch_result: std::result::Result<
-            HttpResponseLike,
+            (HttpResponseLike, Option<zfb_build::renderer::RendererError>),
             zfb_build::renderer::RendererError,
         > = tokio::task::spawn_blocking(move || {
             let mut guard = match state.lock() {
@@ -93,13 +154,23 @@ impl SsrDispatcher for EmbeddedV8SsrAdapter {
             // tick's build-time prerender pass and with the build-time
             // dev content-trace endpoint, so the mode travels with the
             // dispatch rather than living on the host.
-            host.dispatch_fetch_full_with_mode(
+            let resp = host.dispatch_fetch_full_with_mode(
                 &request.url_path,
                 &request.method,
                 &request.headers,
                 &request.body,
                 zfb_build::renderer::DispatchMode::RequestTime,
-            )
+            )?;
+            let failure = project_root.as_deref().and_then(|root| {
+                st.runtime_render_failure(
+                    &request.url_path,
+                    resp.status,
+                    &resp.content_type,
+                    &resp.body,
+                    root,
+                )
+            });
+            Ok((resp, failure))
         })
         .await
         .map_err(|join_err| SsrDispatchError {
@@ -107,12 +178,30 @@ impl SsrDispatcher for EmbeddedV8SsrAdapter {
             message: format!("spawn_blocking join error: {join_err}"),
         })?;
 
-        let resp = dispatch_result.map_err(|e| SsrDispatchError {
+        let (resp, failure) = dispatch_result.map_err(|e| SsrDispatchError {
             url_path: url_for_err.clone(),
             message: e.to_string(),
         })?;
 
-        Ok(http_response_to_ssr(resp))
+        let (Some(failure), Some(root)) = (failure, self.project_root.as_deref()) else {
+            if self.project_root.is_some() {
+                first_report(&url_for_err, None);
+            }
+            return Ok(http_response_to_ssr(resp));
+        };
+        let failure = anyhow::Error::from(failure);
+        let message = crate::output::format_error_for_page(&failure, root);
+        if first_report(&url_for_err, Some(&message)) {
+            crate::output::error(format!(
+                "request-time render failed for {url_for_err}\n{}",
+                message.trim_end()
+            ));
+        }
+        if wants_html {
+            Ok(dev_error_response(message.trim_end()))
+        } else {
+            Ok(http_response_to_ssr(resp))
+        }
     }
 }
 
@@ -153,6 +242,46 @@ fn http_response_to_ssr(resp: HttpResponseLike) -> SsrResponse {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_a_browser_navigation_gets_the_error_page() {
+        let mut headers = std::collections::BTreeMap::new();
+        assert!(!accepts_html(&headers));
+        headers.insert("accept".into(), "application/json".into());
+        assert!(!accepts_html(&headers));
+        headers.insert(
+            "accept".into(),
+            "text/html,application/xhtml+xml;q=0.9,*/*;q=0.8".into(),
+        );
+        assert!(accepts_html(&headers));
+    }
+
+    #[test]
+    fn the_error_page_escapes_the_message() {
+        let page = dev_error_response("Error: <script>alert(1)</script> & \"x\"");
+        assert_eq!(page.status, 500);
+        let body = String::from_utf8(page.body).unwrap();
+        assert!(!body.contains("<script>alert(1)"), "{body}");
+        assert!(
+            body.contains("&lt;script&gt;alert(1)&lt;/script&gt; &amp;"),
+            "{body}"
+        );
+        assert_eq!(
+            first(&page.headers, "content-type").as_deref(),
+            Some("text/html; charset=utf-8")
+        );
+    }
+
+    #[test]
+    fn one_failure_is_reported_once_until_the_page_renders_again() {
+        let url = "/__ssr-adapter-report-test";
+        assert!(first_report(url, Some("boom")));
+        assert!(!first_report(url, Some("boom")));
+        assert!(first_report(url, Some("other")));
+        assert!(!first_report(url, None));
+        assert!(first_report(url, Some("other")));
+        first_report(url, None);
+    }
 
     /// First value for `name` (case-insensitive) in an ordered header list.
     fn first(headers: &[(String, String)], name: &str) -> Option<String> {

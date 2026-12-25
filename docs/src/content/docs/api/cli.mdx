@@ -144,6 +144,14 @@ When a page fails to render, the dev server answers that request with HTTP 500 a
 
 A page under `pages/` whose Markdown or MDX does not compile, such as a half-written `.md` file with no closing `---`, answers with its error in the same way, and the terminal shows the error when the page is saved. The other pages keep serving, also when `zfb dev` starts with the broken page. `zfb build` stops on the error. zfb 10.1.0 served every route as 404 until the next edit when an `.mdx` page did not compile.
 
+### Rebuild errors in the browser
+
+When a rebuild fails, for example a stylesheet with a broken `@import` or a content file with invalid frontmatter, every open tab shows the error over the page, with paths relative to the project. The page underneath stays the last good build, and its scroll position, form input and island state are left as they are. The error disappears when a rebuild succeeds. If another failure is still open, that one stays. Press Esc or the close button to hide it; the same error is not shown again until it changes. A tab that is opened or reloaded while an error is open shows it too.
+
+A page with `prerender = false` that throws answers a browser with the same 500 error page as above, and the error is printed in the terminal once. A request that does not ask for HTML, such as a `fetch()` for JSON, gets the runtime's plain-text answer as before.
+
+The error is only sent to pages on the dev server's own origin. zfb 10.1.0 showed a failed rebuild only in the terminal and kept the old page in the browser. A failing `prerender = false` page answered with plain text and printed nothing in the terminal, and the page did not reload after the fix. `zfb build`, `zfb preview` and production output are unchanged.
+
 ### Watched folders
 
 The dev server keeps watching `pages/`, each collection folder and every path in [`extraWatchPaths`](./define-config.mdx#watching-paths-outside-the-project-root) even when the folder is replaced: deleted and created again, or renamed away and back. A folder that does not exist when the server starts is watched once it appears, and its files are picked up then. An edit to the target of a symbolic link that dev follows reaches the server under the link's path. zfb 10.1.0 stopped seeing changes in a replaced folder, never noticed a folder created after startup, and ignored edits at a link target, until the server was restarted.
