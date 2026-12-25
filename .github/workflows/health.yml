@@ -290,6 +290,14 @@ jobs:
           node scripts/wind-compatibility/inventory-cli.mjs validate
           node --test tests/wind-compatibility/*.test.mjs tests/wind-compatibility/reference/*.test.mjs tests/wind-compatibility/empty-token/*.test.mjs tests/wind-compatibility/corpus/*.test.mjs
 
+      # Offline unit tests of the native-row scripts (#5256). Windows runs them
+      # in windows-cli-rows; the POSIX-only ones run only here.
+      - name: Native-row script unit tests (prototypes/direct-v8)
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest discover -s prototypes/direct-v8 -p 'test_*.py'
+
       # SSE endpoint literal guard (issue #2644): reqwest's `.timeout()` bounds
       # the whole streaming response while the server keep-alive is 15s, so a
       # hand-written `/__zfb/reload` subscriber can time out. Keep the literal

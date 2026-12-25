@@ -434,6 +434,11 @@ jobs:
           node scripts/wind-compatibility/inventory-cli.mjs validate
           node --test tests/wind-compatibility/*.test.mjs tests/wind-compatibility/reference/*.test.mjs tests/wind-compatibility/empty-token/*.test.mjs tests/wind-compatibility/corpus/*.test.mjs
 
+      - name: Native-row script unit tests (prototypes/direct-v8)
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest discover -s prototypes/direct-v8 -p 'test_*.py'
+
       - name: Check SSE endpoint literal ownership
         run: node scripts/check-sse-endpoint.mjs
 

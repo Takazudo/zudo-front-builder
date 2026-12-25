@@ -156,14 +156,16 @@ hand on 2026-10-25. What it recorded is covered as follows.
   unit tests of this folder, the plugin virtual-module and alias rows, the
   console Ctrl-C lifecycle (`check-cli-lifecycle.py`) and the CLI cases with
   Chromium.
+- **Linux x64, on every PR that is not docs-only:** `health-scripts` runs the
+  offline unit tests of this folder, including the ones that skip on Windows.
 - **Linux x86_64 and arm64 shipping binaries:** `node-free-smoke.yml` builds
   them with the release recipe, fails above GLIBC 2.34 and runs the packed
   tarballs through the scaffold E2E.
 - **No longer in CI; run by hand on a V8 upgrade or when a row is needed:** the
   dependency resolution rows for the five targets (`record-graph.py`), the
-  `qualify-target.py` native rows on Linux, the CLI cases on Linux,
-  `packed-consumer.py` for the Windows carrier, and the offline unit tests that
-  skip on Windows. Set `SEL` as in the Darwin block below:
+  `qualify-target.py` native rows on Linux, the CLI cases on Linux
+  and `packed-consumer.py` for the Windows carrier. Set `SEL` as in the
+  Darwin block below:
 
 ```sh
 python3 -m unittest discover -s prototypes/direct-v8 -p 'test_*.py'
