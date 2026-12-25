@@ -19,7 +19,7 @@ use crate::mdx_jsx_emit::{compile_mdx_to_jsx_module_cached_with_deps, MdxModuleC
 use crate::pipeline::Pipeline;
 use crate::pipeline_spec::PipelineSpec;
 
-/// More workers than this gained nothing measurable and only add memory.
+/// Caps the memory the workers hold at once (one compile each).
 const MAX_WORKERS: usize = 8;
 /// Each worker needs this many uncached files, so a small change (one edit
 /// in `zfb dev`) starts no thread and takes the serial path unchanged.
