@@ -171,7 +171,8 @@ pub fn sequence_open(tokenizer: &mut Tokenizer) -> State {
     // Not enough markers in the sequence.
     else if tokenizer.tokenize_state.marker == b'$'
         && tokenizer.tokenize_state.size == 1
-        && !tokenizer.parse_state.options.math_text_single_dollar
+        && (!tokenizer.parse_state.options.math_text_single_dollar
+            || matches!(tokenizer.current, Some(b' ' | b'\t' | b'\n' | b'\r')))
     {
         tokenizer.tokenize_state.marker = 0;
         tokenizer.tokenize_state.size = 0;
@@ -209,6 +210,7 @@ pub fn between(tokenizer: &mut Tokenizer) -> State {
         }
         _ => {
             if tokenizer.current == Some(tokenizer.tokenize_state.marker) {
+                tokenizer.tokenize_state.marker_b = tokenizer.previous.unwrap_or(0);
                 tokenizer.enter(tokenizer.tokenize_state.token_2.clone());
                 State::Retry(StateName::RawTextSequenceClose)
             } else {
@@ -250,7 +252,22 @@ pub fn sequence_close(tokenizer: &mut Tokenizer) -> State {
         State::Next(StateName::RawTextSequenceClose)
     } else {
         tokenizer.exit(tokenizer.tokenize_state.token_2.clone());
-        if tokenizer.tokenize_state.size == tokenizer.tokenize_state.size_b {
+        let single_dollar_close_breaks_rule = tokenizer.tokenize_state.marker == b'$'
+            && tokenizer.tokenize_state.size == 1
+            && (matches!(tokenizer.tokenize_state.marker_b, b' ' | b'\t' | b'\n' | b'\r')
+                || matches!(tokenizer.current, Some(b'0'..=b'9')));
+        tokenizer.tokenize_state.marker_b = 0;
+        if tokenizer.tokenize_state.size == tokenizer.tokenize_state.size_b
+            && single_dollar_close_breaks_rule
+        {
+            tokenizer.tokenize_state.marker = 0;
+            tokenizer.tokenize_state.size = 0;
+            tokenizer.tokenize_state.size_b = 0;
+            tokenizer.tokenize_state.token_1 = Name::Data;
+            tokenizer.tokenize_state.token_2 = Name::Data;
+            tokenizer.tokenize_state.token_3 = Name::Data;
+            State::Nok
+        } else if tokenizer.tokenize_state.size == tokenizer.tokenize_state.size_b {
             tokenizer.exit(tokenizer.tokenize_state.token_1.clone());
             tokenizer.tokenize_state.marker = 0;
             tokenizer.tokenize_state.size = 0;
