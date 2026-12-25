@@ -136,7 +136,10 @@ impl Plugin for GraphPlugin {
     ) -> Result<()> {
         let mut inputs = self.inputs.lock().unwrap();
         let mut copy_outputs = self.copy_outputs.lock().unwrap();
-        for id in ctx.get_module_ids() {
+        let PluginContext::Native(native) = ctx else {
+            bail!("native plugin context required")
+        };
+        for id in native.get_module_ids() {
             if let Some(reference) = copy_reference::reference(id.as_str())? {
                 copy_outputs.insert(id.to_string(), ctx.get_file_name(reference)?.to_string());
                 // Actual source nodes are installed from emitted asset provenance below.
@@ -155,7 +158,7 @@ impl Plugin for GraphPlugin {
                 (&info.imported_ids, "import-statement"),
                 (&info.dynamically_imported_ids, "dynamic-import"),
             ] {
-                for imported in ids {
+                for imported in ids.iter() {
                     if let Some(reference) = copy_reference::reference(imported.as_str())? {
                         let filename = ctx.get_file_name(reference)?.to_string();
                         copy_outputs.insert(imported.to_string(), filename.clone());

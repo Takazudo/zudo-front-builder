@@ -7,7 +7,7 @@ use rolldown::plugin::{
     PluginContextResolveOptions,
 };
 use rolldown_common::TsConfig;
-use rolldown_resolver::ResolveError;
+use rolldown_resolver::{ResolveError, Resolver};
 use std::{
     borrow::Cow,
     path::{Path, PathBuf},
@@ -16,17 +16,45 @@ use std::{
 #[derive(Debug)]
 pub(super) struct TrailingPaths {
     config_path: Option<PathBuf>,
+    resolver: Option<Resolver>,
 }
 
 impl TrailingPaths {
     pub(super) fn new(options: &rolldown::BundlerOptions) -> Self {
+        let config_path = match &options.tsconfig {
+            Some(TsConfig::Manual(path)) => Some(path.clone()),
+            _ => None,
+        };
+        let resolver = config_path
+            .as_ref()
+            .map(|path| native_resolver(options, path));
         Self {
-            config_path: match &options.tsconfig {
-                Some(TsConfig::Manual(path)) => Some(path.clone()),
-                _ => None,
-            },
+            config_path,
+            resolver,
         }
     }
+}
+
+/// Rolldown 1.6 no longer exposes its resolver to plugins, so build an
+/// equivalent one the way `prepare_build_context` (rev b085a16) does.
+fn native_resolver(options: &rolldown::BundlerOptions, config_path: &Path) -> Resolver {
+    use rolldown_common::{OutputFormat, Platform};
+    use rolldown_fs::OxcResolverFileSystem as _;
+    let platform = options.platform.unwrap_or(match options.format {
+        Some(OutputFormat::Cjs) => Platform::Node,
+        _ => Platform::Browser,
+    });
+    let mut resolve = options.resolve.clone().unwrap_or_default();
+    if resolve.condition_names.is_none() && matches!(platform, Platform::Browser | Platform::Node) {
+        resolve.condition_names = Some(vec!["module".to_string()]);
+    }
+    let cwd = options
+        .cwd
+        .clone()
+        .unwrap_or_else(|| std::env::current_dir().unwrap_or_default());
+    let tsconfig = TsConfig::Manual(config_path.to_path_buf()).with_base(&cwd);
+    let fs = rolldown_fs::OsFileSystem::new(resolve.yarn_pnp.unwrap_or(false));
+    Resolver::new(fs, cwd, platform, &tsconfig, resolve)
 }
 
 impl Plugin for TrailingPaths {
@@ -43,7 +71,7 @@ impl Plugin for TrailingPaths {
         ctx: &PluginContext,
         args: &HookResolveIdArgs<'_>,
     ) -> Result<Option<HookResolveIdOutput>> {
-        let Some(config_path) = &self.config_path else {
+        let (Some(config_path), Some(native)) = (&self.config_path, &self.resolver) else {
             return Ok(None);
         };
         let Some(importer) = args.importer else {
@@ -58,7 +86,7 @@ impl Plugin for TrailingPaths {
         {
             return Ok(None);
         }
-        let config = ctx.resolver().resolve_tsconfig(config_path)?;
+        let config = native.resolve_tsconfig(config_path)?;
         // Prepared configs have no project references. Leave native reference
         // discovery untouched instead of applying the root's map to a child.
         if !config.references.is_empty() {
@@ -90,7 +118,7 @@ impl Plugin for TrailingPaths {
                 // package main/index. A normal resolve of dir/basename could
                 // instead enter a nested directory, so select only real files.
                 if let Some(name) = target.file_name() {
-                    if let Some(file) = file_candidate(ctx, importer, &target.join(name))? {
+                    if let Some(file) = file_candidate(native, importer, &target.join(name))? {
                         if let Some(resolved) = resolve(ctx, args, &file).await? {
                             return Ok(Some(resolved));
                         }
@@ -156,13 +184,13 @@ fn trailing_separator(path: &Path) -> bool {
 }
 
 fn file_candidate(
-    ctx: &PluginContext,
+    native: &Resolver,
     importer: &str,
     path: &Path,
 ) -> Result<Option<std::path::PathBuf>> {
     // Keep native extension/alias/symlink resolution, but forbid descending
     // into a basename child directory. This clone shares the native cache.
-    let resolver = ctx.resolver().clone_default_resolver();
+    let resolver = native.clone_default_resolver();
     let mut options = resolver.options().clone();
     options.main_fields.clear();
     options.main_files.clear();

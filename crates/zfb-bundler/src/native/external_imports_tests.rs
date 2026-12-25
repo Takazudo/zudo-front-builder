@@ -204,7 +204,7 @@ fn every_internal_output_import_is_its_output_key_byte_for_byte() {
             statics += 1;
         }
     }
-    // Rolldown 24bc2d0b lists no emitted asset among chunk imports (#4505), so a
+    // Rolldown b085a16 lists no emitted asset among chunk imports (#4505), so a
     // copy-asset edge is not expected here; its absence is the #4490 asset gap.
     assert_eq!(
         copies, 0,

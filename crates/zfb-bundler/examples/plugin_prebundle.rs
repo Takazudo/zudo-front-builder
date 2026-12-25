@@ -80,7 +80,7 @@ fn main() -> anyhow::Result<()> {
     };
     completed.publish(Path::new(&args[1]))?;
     supervisor.drain()?;
-    eprintln!("zfb-plugin-probe: native rolldown 24bc2d0");
+    eprintln!("zfb-plugin-probe: native rolldown b085a16");
     Ok(())
 }
 

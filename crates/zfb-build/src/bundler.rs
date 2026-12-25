@@ -7454,9 +7454,7 @@ mod esbuild_module_label_tests {
             .find(|key| key.starts_with("../"))
             .expect("outside input key");
         assert!(
-            bundle
-                .lines()
-                .any(|line| line == format!("//#region {key}")),
+            bundle.lines().any(|line| line == format!("// {key}")),
             "{bundle}"
         );
     }
