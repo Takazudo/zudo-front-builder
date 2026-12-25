@@ -111,12 +111,10 @@ write_overrides "$CLEAN_ROOM"
 
 SITE_NAME="esbuild-free-site"
 SITE_DIR="$CLEAN_ROOM/$SITE_NAME"
-(cd "$CLEAN_ROOM" && node node_modules/create-zfb/bin/create-zfb.mjs "$SITE_NAME") \
+(cd "$CLEAN_ROOM" && node node_modules/create-zfb/bin/create-zfb.mjs "$SITE_NAME" --no-install) \
   >"$EVIDENCE_DIR/scaffold.log" 2>&1 ||
   { tail -40 "$EVIDENCE_DIR/scaffold.log" >&2; fail "scaffold via packed create-zfb failed"; }
 [[ -f "$SITE_DIR/package.json" ]] || fail "scaffold did not produce $SITE_DIR/package.json"
-# `zfb new`'s own best-effort install targets the registry; start clean.
-rm -rf "$SITE_DIR/node_modules" "$SITE_DIR/pnpm-lock.yaml"
 write_overrides "$SITE_DIR"
 (cd "$SITE_DIR" && pnpm install) >"$EVIDENCE_DIR/site-install.log" 2>&1 ||
   { tail -40 "$EVIDENCE_DIR/site-install.log" >&2; fail "site install from packed tarballs failed"; }

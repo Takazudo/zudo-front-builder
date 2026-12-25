@@ -49,7 +49,7 @@ zfb 10.1.0 and earlier printed the internal error chain instead, with locations 
 Scaffold a new project from a built-in template.
 
 ```sh
-zfb new <name> [--template <template>]
+zfb new <name> [--template <template>] [--no-install]
 ```
 
 ### Arguments
@@ -58,18 +58,29 @@ zfb new <name> [--template <template>]
 |---|---|---|---|
 | `name` | positional | yes | Name of the new project. Used as the destination directory. |
 | `--template` | string | no | Template to scaffold from. Default: `basic-blog`. |
+| `--no-install` | flag | no | Do not install dependencies. The next steps then start with the install command. |
+
+With `npm create zfb`, pass the flags after `--`: `npm create zfb@latest my-site -- --no-install`. `create-zfb --help` and `create-zfb --version` describe `create-zfb` itself.
 
 ### Templates
 
 zfb ships three templates, all baked into the binary at compile time from `crates/zfb/templates/`:
 
-- `basic-blog` (default) — full-featured blog scaffold with `package.json`; `zfb new` runs `pnpm install` for it automatically when pnpm is on `PATH`.
-- `cloudflare` — Cloudflare Worker scaffold with `cloudflare.config.ts`, the `@takazudo/zfb-adapter-cloudflare` adapter and a request-time route; `zfb new` runs `pnpm install` for it like `basic-blog`. See [SSR and Cloudflare bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
-- `node-free` — ships no `package.json` and skips the post-scaffold `pnpm install` step entirely, for projects run with no Node/pnpm on `PATH`. See [Markdown and HTML Pages](../build-with-zfb/pages-routes/md-html-pages.mdx) for the `.md`/`.html` page-authoring surface, and [Install without Node](../getting-started/installation.mdx) for installing the `zfb` binary itself without Node.
+- `basic-blog` (default) — full-featured blog scaffold with `package.json` and TypeScript.
+- `cloudflare` — Cloudflare Worker scaffold with `cloudflare.config.ts`, the `@takazudo/zfb-adapter-cloudflare` adapter and a request-time route. See [SSR and Cloudflare bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
+- `node-free` — ships no `package.json` and installs nothing, for projects run with no Node.js on `PATH`. See [Markdown and HTML Pages](../build-with-zfb/pages-routes/md-html-pages.mdx) for the `.md`/`.html` page-authoring surface, and [Install without Node](../getting-started/installation.mdx) for installing the `zfb` binary itself without Node.
+
+Every template's `.gitignore` covers `node_modules/`, `dist/`, `.zfb/` (the dev server's dependency graph), `.zfb-build/` and the temporary files a killed build can leave, so a new project's `git status` shows only its own source. zfb 10.1.0 and earlier did not ignore `.zfb/` in any template, nor `.zfb-build/` in `cloudflare`.
+
+### Installing dependencies
+
+For `basic-blog` and `cloudflare`, `zfb new` installs the dependencies with the package manager that started it (`npm create zfb`, `pnpm create zfb`, `yarn create zfb` or `bun create zfb`), and prints which one it uses. Run directly, the `zfb` binary uses pnpm, or npm when pnpm is not on `PATH`. A failed install keeps the new project and prints the install command; zfb does not retry with another package manager. After Yarn 2 or later, `zfb new` writes `.yarnrc.yml` with `nodeLinker: node-modules`, because zfb reads packages from `node_modules`. zfb 10.1.0 and earlier always installed with pnpm and skipped the install without it.
+
+A `zfb` built from source reports version `0.0.0`. Its new projects depend on the latest published zfb packages, not on the build itself, and `zfb new` says so; released binaries pin their own version exactly.
 
 ### Next steps
 
-When it finishes, `zfb new` prints the commands to start the dev server, for the package manager that ran it (`npm create zfb`, `pnpm create zfb`, `yarn create zfb` or `bun create zfb`): for example `Next: cd my-site && npm run dev`. If dependencies were not installed (pnpm missing or `pnpm install` failed), the install command comes first: `Next: cd my-site && npm install && npm run dev`. After `yarn create zfb` with Yarn 2 or later, a successful install prints `pnpm dev`, because `zfb new` installs with pnpm and Yarn 2+ does not run scripts in a project that is missing from `yarn.lock`. A `node-free` project gets the package manager's way to run the published CLI, such as `npx @takazudo/zfb dev`, or `zfb dev` when the standalone binary ran it. Folder names that need quoting are quoted. zfb 10.1.0 and earlier always printed `Next: cd <name> && zfb dev`, which fails after `npm create zfb` because `zfb` is not on `PATH`.
+When it finishes, `zfb new` prints the commands to start the dev server for the package manager that ran it: for example `Next: cd my-site && npm run dev`. If dependencies were not installed (`--no-install`, no package manager found, or a failed install), the install command comes first: `Next: cd my-site && npm install && npm run dev`. A `node-free` project gets the package manager's way to run the published CLI, such as `npx @takazudo/zfb dev`, or `zfb dev` when the standalone binary ran it. Folder names that need quoting are quoted. zfb 10.1.0 and earlier always printed `Next: cd <name> && zfb dev`, which fails after `npm create zfb` because `zfb` is not on `PATH`.
 
 ### Example
 

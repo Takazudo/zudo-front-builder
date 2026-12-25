@@ -264,6 +264,12 @@ pub struct NewArgs {
     /// The node-free template needs no Node.js, pnpm, or package installation.
     #[arg(long, default_value = "basic-blog")]
     pub template: String,
+
+    /// Do not install dependencies. Without this flag, zfb new installs them
+    /// with the package manager that started it (npm, pnpm, yarn or bun), or
+    /// with pnpm, then npm, when run directly.
+    #[arg(long)]
+    pub no_install: bool,
 }
 
 pub(crate) const DEV_ENV_HELP: &str = "Environment variables:

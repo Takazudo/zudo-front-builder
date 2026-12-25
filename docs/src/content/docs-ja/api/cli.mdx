@@ -49,7 +49,7 @@ zfb 10.1.0 以前は、内部のエラーの連鎖を生成コード上の位置
 組み込みテンプレートから新しいプロジェクトをスキャフォールドします。
 
 ```sh
-zfb new <name> [--template <template>]
+zfb new <name> [--template <template>] [--no-install]
 ```
 
 ### 引数
@@ -58,18 +58,29 @@ zfb new <name> [--template <template>]
 |---|---|---|---|
 | `name` | 位置引数 | はい | 新しいプロジェクトの名前。作成先ディレクトリとして使われます。 |
 | `--template` | string | いいえ | スキャフォールド元となるテンプレート。デフォルト: `basic-blog`。 |
+| `--no-install` | フラグ | いいえ | 依存をインストールしません。次のコマンドの先頭にインストールのコマンドが入ります。 |
+
+`npm create zfb` では、フラグを `--` の後に書きます: `npm create zfb@latest my-site -- --no-install`。`create-zfb --help` と `create-zfb --version` は、`create-zfb` 自身の説明と版を表示します。
 
 ### テンプレート
 
 zfb は 3 つのテンプレートを同梱しており、いずれもコンパイル時に `crates/zfb/templates/` からバイナリに焼き込まれています。
 
-- `basic-blog`（デフォルト）— `package.json` を備えたフル機能のブログスキャフォールド。pnpm が `PATH` にある場合、`zfb new` は自動的に `pnpm install` を実行します。
-- `cloudflare` — `cloudflare.config.ts`、`@takazudo/zfb-adapter-cloudflare` アダプタ、リクエスト時に描画するルートを備えた Cloudflare Worker 用スキャフォールド。`basic-blog` と同様に `zfb new` が `pnpm install` を実行します。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
-- `node-free` — `package.json` を同梱せず、スキャフォールド後の `pnpm install` ステップも完全にスキップします。`PATH` に Node / pnpm がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
+- `basic-blog`（デフォルト）— `package.json` と TypeScript を備えたフル機能のブログスキャフォールド。
+- `cloudflare` — `cloudflare.config.ts`、`@takazudo/zfb-adapter-cloudflare` アダプタ、リクエスト時に描画するルートを備えた Cloudflare Worker 用スキャフォールド。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を参照してください。
+- `node-free` — `package.json` を同梱せず、何もインストールしません。`PATH` に Node.js がない環境で実行するプロジェクト向けです。`.md`/`.html` によるページ作成については [Markdown と HTML ページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を、Node なしで `zfb` バイナリ自体をインストールする方法については [Node なしでインストール](../getting-started/installation.mdx) を参照してください。
+
+どのテンプレートの `.gitignore` も、`node_modules/`、`dist/`、`.zfb/`（開発サーバーの依存グラフ）、`.zfb-build/` と、中断したビルドが残しうる一時ファイルを無視するので、新しいプロジェクトの `git status` には自分のソースだけが出ます。zfb 10.1.0 までは、どのテンプレートも `.zfb/` を無視せず、`cloudflare` は `.zfb-build/` も無視していませんでした。
+
+### 依存のインストール
+
+`basic-blog` と `cloudflare` では、`zfb new` は自分を起動したパッケージマネージャー（`npm create zfb`、`pnpm create zfb`、`yarn create zfb`、`bun create zfb`）で依存をインストールし、どれを使うかを表示します。`zfb` バイナリを直接動かしたときは pnpm を使い、pnpm が `PATH` に無ければ npm を使います。インストールが失敗したときは、作ったプロジェクトを残してインストールのコマンドを表示します。別のパッケージマネージャーでやり直すことはしません。Yarn 2 以降では、zfb が `node_modules` からパッケージを読むため、`zfb new` は `nodeLinker: node-modules` を書いた `.yarnrc.yml` を作ります。zfb 10.1.0 までは常に pnpm でインストールし、pnpm が無ければインストールを飛ばしていました。
+
+ソースからビルドした `zfb` の版は `0.0.0` です。それで作ったプロジェクトは、そのビルドではなく公開済みの最新の zfb パッケージに依存し、`zfb new` がそのことを表示します。リリース版のバイナリは、自分の版をそのまま固定します。
 
 ### 次のコマンド
 
-`zfb new` は最後に、開発サーバーを起動するコマンドを、自分を起動したパッケージマネージャー（`npm create zfb`、`pnpm create zfb`、`yarn create zfb`、`bun create zfb`）に合わせて表示します。例: `Next: cd my-site && npm run dev`。依存をインストールできなかったとき（pnpm が無い、または `pnpm install` が失敗したとき）は、先にインストールのコマンドが入ります: `Next: cd my-site && npm install && npm run dev`。Yarn 2 以降の `yarn create zfb` では、インストールが成功したときは `pnpm dev` を表示します。`zfb new` は pnpm でインストールし、Yarn 2 以降は `yarn.lock` に無いプロジェクトのスクリプトを動かさないためです。`node-free` のプロジェクトでは、公開版の CLI を動かすコマンド（例: `npx @takazudo/zfb dev`）を、単体のバイナリから作ったときは `zfb dev` を表示します。引用符が必要なフォルダ名は引用符で囲みます。zfb 10.1.0 までは常に `Next: cd <name> && zfb dev` を表示していたため、`npm create zfb` の後では `zfb` が `PATH` に無く失敗していました。
+`zfb new` は最後に、開発サーバーを起動するコマンドを、自分を起動したパッケージマネージャーに合わせて表示します。例: `Next: cd my-site && npm run dev`。依存をインストールしなかったとき（`--no-install`、パッケージマネージャーが見つからない、インストールの失敗）は、先にインストールのコマンドが入ります: `Next: cd my-site && npm install && npm run dev`。`node-free` のプロジェクトでは、公開版の CLI を動かすコマンド（例: `npx @takazudo/zfb dev`）を、単体のバイナリから作ったときは `zfb dev` を表示します。引用符が必要なフォルダ名は引用符で囲みます。zfb 10.1.0 までは常に `Next: cd <name> && zfb dev` を表示していたため、`npm create zfb` の後では `zfb` が `PATH` に無く失敗していました。
 
 ### 例
 
