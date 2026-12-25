@@ -7244,7 +7244,8 @@ fn rewrite_esbuild_module_labels(
             continue;
         };
         labels.insert(format!(" {key}"), format!(" {label}"));
-        // Rolldown labels each module with a `//#region <path>` comment instead.
+        // Rolldown 1.6 labels modules `// <path>` (the entry above); older revisions
+        // used `//#region <path>`, kept so either spelling is rewritten.
         labels.insert(format!("#region {key}"), format!("#region {label}"));
     }
     if labels.is_empty() {
@@ -7421,6 +7422,25 @@ mod esbuild_module_label_tests {
     }
 
     #[test]
+    fn rewrites_rolldown_1_6_line_labels_like_esbuild_labels() {
+        let key = "../.tmpAbc123/a/app/node_modules/hono/dist/compose.js";
+        let bundle = format!("// {key}\nexport {{}};\n");
+        let metafile = serde_json::json!({"inputs": {key: {}}});
+        let rewritten = rewrite_esbuild_module_labels(
+            &bundle,
+            &serde_json::to_vec(&metafile).unwrap(),
+            Path::new("/tmp/shadow"),
+            Path::new("/tmp/.tmpAbc123/a/app"),
+            Path::new("/tmp/shadow"),
+        )
+        .unwrap();
+        assert_eq!(
+            rewritten,
+            "// node_modules/hono/dist/compose.js\nexport {};\n"
+        );
+    }
+
+    #[test]
     fn native_region_label_spelling_matches_metafile_key() {
         let temp = tempfile::tempdir().unwrap();
         let shadow = temp.path().join("shadow");
@@ -7457,6 +7477,20 @@ mod esbuild_module_label_tests {
             bundle.lines().any(|line| line == format!("// {key}")),
             "{bundle}"
         );
+        // The label the engine really emits is rewritten, not left as the raw key.
+        let rewritten = rewrite_esbuild_module_labels(
+            &bundle,
+            &fs::read(shadow.join("meta.json")).unwrap(),
+            &shadow,
+            temp.path(),
+            &shadow,
+        )
+        .unwrap();
+        assert!(
+            rewritten.lines().any(|line| line == "// outside/dep.js"),
+            "{rewritten}"
+        );
+        assert!(!rewritten.contains(&format!("// {key}")), "{rewritten}");
     }
 }
 

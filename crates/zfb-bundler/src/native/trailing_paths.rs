@@ -189,7 +189,8 @@ fn file_candidate(
     path: &Path,
 ) -> Result<Option<std::path::PathBuf>> {
     // Keep native extension/alias/symlink resolution, but forbid descending
-    // into a basename child directory. This clone shares the native cache.
+    // into a basename child directory. This clone shares the cache of this
+    // plugin's own resolver (Rolldown 1.6 no longer exposes its own).
     let resolver = native.clone_default_resolver();
     let mut options = resolver.options().clone();
     options.main_fields.clear();

@@ -205,7 +205,7 @@ for (const test of rows) {
       assert.match(build.stderr, test.buildError);
     } else {
       assert.equal(build.status, 0, build.stderr);
-      assert.match(build.stderr, /zfb-plugin-probe: native rolldown 24bc2d0/);
+      assert.match(build.stderr, /zfb-plugin-probe: native rolldown b085a16/);
       assert.match(readFileSync(outfile, "utf8"), /sourceMappingURL=data:/);
       if (test.latePackage) pkg(lateDep, expected);
       const expression = `const m = await import(${JSON.stringify(pathToFileURL(outfile).href)}); console.log(JSON.stringify(typeof m.default === 'function' ? await m.default() : m.default));`;
