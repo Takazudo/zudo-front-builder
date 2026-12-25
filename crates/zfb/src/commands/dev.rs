@@ -8925,6 +8925,7 @@ impl DevRenderSession {
         let p1_bundle_ms = bundle_result.sub_timing.as_ref().map(|t| t.bundle_ms);
         let bundler_out = bundle_result.output;
         let content_baseline = bundle_result.content_baseline;
+        let paths_window = bundle_result.paths_window;
         self.publish_linked_package_snapshots(bundler_out.linked_package_snapshots.clone());
         // Issue #3202 — the snapshot is the bundle's first read, so the
         // bundle's read start covers it.
@@ -9102,6 +9103,7 @@ impl DevRenderSession {
             page_sources: collect_page_sources(&router),
             skip_key: new_skip_key,
             content_baseline,
+            paths_window,
             bundler_out,
             browser_build_token: bundle_result.browser_build_token,
             timing: tick_start.map(|start| RefreshTiming {
@@ -9151,7 +9153,7 @@ impl DevRenderSession {
                     .page_sources
                     .clone();
                 self.publish_known_page_sources(&sources);
-                commit_content_baseline(content_baseline.as_ref(), &bundler_out);
+                commit_content_baseline(content_baseline.as_ref(), &bundler_out, None);
                 return BundleRefresh::Skipped;
             }
             PreparedBundle::Candidate(candidate) => *candidate,
@@ -9165,6 +9167,7 @@ impl DevRenderSession {
             page_sources: published_page_sources,
             skip_key: new_skip_key,
             content_baseline,
+            paths_window,
             bundler_out,
             browser_build_token,
             timing,
@@ -9285,7 +9288,7 @@ impl DevRenderSession {
         // fully (Correctness Req 1). See `commit_skip_key` for the
         // `None`-clears-the-key rationale.
         self.inner.commit_skip_key(new_skip_key);
-        commit_content_baseline(content_baseline.as_ref(), &bundler_out);
+        commit_content_baseline(content_baseline.as_ref(), &bundler_out, Some(paths_window));
 
         // Issue #1809 (epic #1806) — cold-bootstrap recovery. If the DEFERRED
         // boot bundle failed in Cold, this successful publish is the first
@@ -9392,6 +9395,7 @@ struct RefreshCandidate {
     page_sources: HashSet<PathBuf>,
     skip_key: Option<[u8; 32]>,
     content_baseline: Option<std::sync::Arc<crate::runtime_content::Generation>>,
+    paths_window: crate::runtime_content::PathsWindow,
     bundler_out: BundlerOutput,
     browser_build_token: Option<String>,
     /// `Some` under `ZFB_DEV_TIMING=1`.
@@ -10170,14 +10174,20 @@ struct AssembledBundleResult {
     /// bundle read any source. Committed as the content baseline when the
     /// bundle publishes; `None` without snapshot collections.
     content_baseline: Option<std::sync::Arc<crate::runtime_content::Generation>>,
+    /// #5272 — opened with `content_baseline`, before this bundle's routes
+    /// evaluate `paths()`.
+    paths_window: crate::runtime_content::PathsWindow,
 }
 
 /// #4902 — record the host content generation and executable entry set the
 /// just-published bundle and route tables were computed from.
+/// `paths_window` is `None` when the route tables of the last publish are
+/// kept (#5272).
 #[cfg(feature = "direct-v8")]
 fn commit_content_baseline(
     baseline: Option<&std::sync::Arc<crate::runtime_content::Generation>>,
     bundler_out: &BundlerOutput,
+    paths_window: Option<crate::runtime_content::PathsWindow>,
 ) {
     if let (Some(generation), Some(dev)) = (baseline, crate::runtime_content::dev_snapshot_source())
     {
@@ -10185,6 +10195,7 @@ fn commit_content_baseline(
             generation: std::sync::Arc::clone(generation),
             executable_entries: bundler_out.content_executable_entries.clone(),
             module_inputs: bundler_out.module_inputs.clone(),
+            paths_read_bodies: paths_window.map(|window| window.saw_body_reads()),
         });
     }
 }
@@ -10284,6 +10295,7 @@ fn assemble_and_bundle_dev(
         dev.invalidate();
         dev.open_generation().ok()
     });
+    let paths_window = crate::runtime_content::PathsWindow::open();
     let snap_start = if timing_enabled {
         Some(std::time::Instant::now())
     } else {
@@ -10406,6 +10418,7 @@ fn assemble_and_bundle_dev(
         sub_timing,
         content_files,
         content_baseline,
+        paths_window,
     })
 }
 
@@ -11508,6 +11521,7 @@ fn boot_dev_renderer(
         boot_browser_build_token = assembled.browser_build_token;
         let bundler_out: BundlerOutput = assembled.output;
         let boot_content_baseline = assembled.content_baseline;
+        let boot_paths_window = assembled.paths_window;
         boot_linked_package_snapshots = Some(bundler_out.linked_package_snapshots.clone());
         let (trace_token, trace_wrapper_source) =
             wrap_dev_bundle_with_content_trace(&bundler_out, router.routes())?;
@@ -11562,7 +11576,11 @@ fn boot_dev_renderer(
             &mut paths_cache,
         );
         let (mut routes_by_source, mut ssr_routes, mut url_index) = tables?;
-        commit_content_baseline(boot_content_baseline.as_ref(), &bundler_out);
+        commit_content_baseline(
+            boot_content_baseline.as_ref(),
+            &bundler_out,
+            Some(boot_paths_window),
+        );
 
         // S3 (#1231) — seed the STATIC injected routes into the boot tables so
         // `lookup_by_url` resolves their URLs (URL == pattern). The router scan
@@ -23591,6 +23609,7 @@ mod tests {
                         page_sources,
                         skip_key: None,
                         content_baseline: None,
+                        paths_window: crate::runtime_content::PathsWindow::open(),
                         bundler_out: make_bundler_out(self.root.join("bundle.js")),
                         browser_build_token: None,
                         timing: None,

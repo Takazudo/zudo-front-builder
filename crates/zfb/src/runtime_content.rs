@@ -28,7 +28,7 @@
 //! - prepares lazily, per entry, into a bounded per-generation cache.
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, RwLock};
 use std::time::SystemTime;
 
@@ -178,6 +178,11 @@ struct State {
 #[derive(Clone)]
 pub(crate) struct Baseline {
     pub(crate) generation: Arc<Generation>,
+    /// Whether the `paths()` evaluation behind the published route tables
+    /// read document bodies (#5272). `None` when this commit kept the route
+    /// tables of the previous baseline: the value is inherited, and with no
+    /// previous baseline it is taken as `true`.
+    pub(crate) paths_read_bodies: Option<bool>,
     /// Entries the bundle carries as executable modules.
     pub(crate) executable_entries: BTreeSet<EntryKey>,
     /// Canonical paths of every source module the bundle imports. A static
@@ -200,13 +205,9 @@ pub struct RuntimeContentService {
     resolve_links_routes: Option<Vec<CollectionRoute>>,
     state: Mutex<State>,
     compiles: AtomicU64,
-    /// A `prepare`/`source` call arrived while a route's `paths()` was being
-    /// evaluated. Sticky: route tables then depend on document bodies, so a
-    /// body edit can change them (#4902).
-    bodies_read_by_paths: AtomicBool,
-    /// The `paths()` evaluation counter this service consults; the
+    /// The `paths()` activity this service reports body reads to; the
     /// process-wide one outside unit tests.
-    paths_expansions: &'static AtomicUsize,
+    paths_activity: &'static PathsActivity,
     /// The lease table that says which retired generations a running JS
     /// call may still read; the JS host's process-wide one outside unit
     /// tests.
@@ -242,8 +243,7 @@ impl RuntimeContentService {
             resolve_links_routes: None,
             state: Mutex::new(State::default()),
             compiles: AtomicU64::new(0),
-            bodies_read_by_paths: AtomicBool::new(false),
-            paths_expansions: &PATHS_EXPANSIONS,
+            paths_activity: &PATHS_ACTIVITY,
             leases: content_host::js_calls(),
             entry_gate: None,
         }
@@ -434,8 +434,16 @@ impl RuntimeContentService {
 
     /// Record the generation the published dev bundle and route tables
     /// were computed against.
-    pub(crate) fn commit_baseline(&self, baseline: Baseline) {
-        self.lock().baseline = Some(baseline);
+    pub(crate) fn commit_baseline(&self, mut baseline: Baseline) {
+        let mut state = self.lock();
+        if baseline.paths_read_bodies.is_none() {
+            let inherited = state
+                .baseline
+                .as_ref()
+                .and_then(|previous| previous.paths_read_bodies);
+            baseline.paths_read_bodies = Some(inherited.unwrap_or(true));
+        }
+        state.baseline = Some(baseline);
     }
 
     /// #4902 — decide whether a tick of in-place content edits can skip the
@@ -481,7 +489,9 @@ impl RuntimeContentService {
                 .clone()
                 .ok_or_else(|| "no published content baseline".to_string())?
         };
-        if self.bodies_read_by_paths.load(Ordering::Relaxed) {
+        // A route table whose `paths()` read bodies can change with a body
+        // edit (#4902); unknown counts as read.
+        if baseline.paths_read_bodies != Some(false) {
             return Err("a route's paths() reads document bodies".to_string());
         }
         let (current, failure) = self.refresh().map_err(|e| e.message)?;
@@ -525,8 +535,9 @@ impl RuntimeContentService {
     }
 
     fn note_body_read(&self) {
-        if self.paths_expansions.load(Ordering::SeqCst) > 0 {
-            self.bodies_read_by_paths.store(true, Ordering::Relaxed);
+        let activity = self.paths_activity;
+        if activity.running.load(Ordering::SeqCst) > 0 {
+            activity.body_reads.fetch_add(1, Ordering::SeqCst);
         }
     }
 
@@ -829,32 +840,76 @@ impl ContentHostService for ContentSources {
     }
 }
 
-/// Routes whose `paths()` is being evaluated right now, process-wide.
-static PATHS_EXPANSIONS: AtomicUsize = AtomicUsize::new(0);
+/// `paths()` evaluations and the body reads made while one runs,
+/// process-wide.
+static PATHS_ACTIVITY: PathsActivity = PathsActivity::new();
+
+pub(crate) struct PathsActivity {
+    /// Routes whose `paths()` is being evaluated right now.
+    running: AtomicUsize,
+    /// `prepare`/`source` calls made while any `paths()` ran.
+    body_reads: AtomicU64,
+}
+
+impl PathsActivity {
+    const fn new() -> Self {
+        Self {
+            running: AtomicUsize::new(0),
+            body_reads: AtomicU64::new(0),
+        }
+    }
+}
+
+/// Opened before a dev candidate evaluates its routes' `paths()` (#5272):
+/// says whether a body was read while any `paths()` ran since. A read from
+/// a render that happens to interleave counts too, which costs the fast
+/// path for that one generation only.
+#[derive(Clone, Copy)]
+pub(crate) struct PathsWindow {
+    activity: &'static PathsActivity,
+    body_reads: u64,
+}
+
+impl PathsWindow {
+    pub(crate) fn open() -> Self {
+        Self::open_on(&PATHS_ACTIVITY)
+    }
+
+    fn open_on(activity: &'static PathsActivity) -> Self {
+        Self {
+            activity,
+            body_reads: activity.body_reads.load(Ordering::SeqCst),
+        }
+    }
+
+    pub(crate) fn saw_body_reads(&self) -> bool {
+        self.activity.body_reads.load(Ordering::SeqCst) != self.body_reads
+    }
+}
 
 /// The entries the dev server's content walkers have read (#5327): the
 /// snapshot, the content index and the runtime sources share it.
 pub(crate) static DEV_CONTENT_ENTRIES: EntryGate = EntryGate::new();
 
 /// Marks a `paths()` evaluation for its lifetime. Body reads made meanwhile
-/// disable the dev body-only fast path; a read from a render that happens to
-/// interleave is attributed conservatively the same way.
-pub(crate) struct PathsExpansion(&'static AtomicUsize);
+/// disable the dev body-only fast path for the route tables being computed
+/// (see [`PathsWindow`]).
+pub(crate) struct PathsExpansion(&'static PathsActivity);
 
 impl PathsExpansion {
     pub(crate) fn enter() -> Self {
-        Self::enter_on(&PATHS_EXPANSIONS)
+        Self::enter_on(&PATHS_ACTIVITY)
     }
 
-    fn enter_on(counter: &'static AtomicUsize) -> Self {
-        counter.fetch_add(1, Ordering::SeqCst);
-        Self(counter)
+    fn enter_on(activity: &'static PathsActivity) -> Self {
+        activity.running.fetch_add(1, Ordering::SeqCst);
+        Self(activity)
     }
 }
 
 impl Drop for PathsExpansion {
     fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::SeqCst);
+        self.0.running.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -922,6 +977,16 @@ mod tests {
                 .iter()
                 .map(|p| fs::canonicalize(p).unwrap())
                 .collect(),
+            paths_read_bodies: Some(false),
+        });
+    }
+
+    fn commit_paths(s: &RuntimeContentService, paths_read_bodies: Option<bool>) {
+        s.commit_baseline(Baseline {
+            generation: s.open_generation().unwrap(),
+            executable_entries: BTreeSet::new(),
+            module_inputs: BTreeSet::new(),
+            paths_read_bodies,
         });
     }
 
@@ -1369,28 +1434,76 @@ mod tests {
     }
 
     #[test]
-    fn a_body_read_during_paths_disables_the_fast_path() {
-        static COUNTER: AtomicUsize = AtomicUsize::new(0);
+    fn a_body_read_during_paths_disables_the_fast_path_for_that_generation() {
+        static ACTIVITY: PathsActivity = PathsActivity::new();
         let dir = tempfile::tempdir().unwrap();
         let a = dir.path().join("a.md");
         write(&a, "---\ntitle: A\n---\nalpha\n");
         let mut s = dev_service(dir.path());
-        s.paths_expansions = &COUNTER;
-        commit(&s, BTreeSet::new(), &[]);
-        let r = call(&s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
-        let entry = json!({"source": "dev", "revision": r, "collection": "notes", "id": "a"});
+        s.paths_activity = &ACTIVITY;
+        let entry = |s: &RuntimeContentService| {
+            let r = call(s, "open", json!({"source": "dev"})).unwrap()["revision"].clone();
+            json!({"source": "dev", "revision": r, "collection": "notes", "id": "a"})
+        };
 
-        // A render-time read leaves the fast path available.
-        call(&s, "prepare", entry.clone()).unwrap();
+        // A generation whose paths() read no body; a render-time read
+        // leaves the fast path available.
+        let window = PathsWindow::open_on(&ACTIVITY);
+        drop(PathsExpansion::enter_on(&ACTIVITY));
+        call(&s, "prepare", entry(&s)).unwrap();
+        commit_paths(&s, Some(window.saw_body_reads()));
         write(&a, "---\ntitle: A\n---\nalpha, edited\n");
         assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
 
-        // A read while paths() runs disables it for the session.
+        // A read while paths() runs disables it for that generation.
+        let window = PathsWindow::open_on(&ACTIVITY);
         {
-            let _paths = PathsExpansion::enter_on(&COUNTER);
-            call(&s, "source", entry).unwrap();
+            let _paths = PathsExpansion::enter_on(&ACTIVITY);
+            call(&s, "source", entry(&s)).unwrap();
         }
+        commit_paths(&s, Some(window.saw_body_reads()));
         write(&a, "---\ntitle: A\n---\nalpha, edited again\n");
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
+        assert!(reason.contains("paths()"), "{reason}");
+
+        // A commit that kept those route tables (no paths() of its own)
+        // inherits the verdict instead of assuming no body was read.
+        commit_paths(&s, None);
+        write(&a, "---\ntitle: A\n---\nalpha, edited a third time\n");
+        let reason = s
+            .admit_body_only_edits(std::slice::from_ref(&a))
+            .unwrap_err();
+        assert!(reason.contains("paths()"), "{reason}");
+
+        // The next generation whose paths() read no body enables it again.
+        let window = PathsWindow::open_on(&ACTIVITY);
+        drop(PathsExpansion::enter_on(&ACTIVITY));
+        commit_paths(&s, Some(window.saw_body_reads()));
+        write(&a, "---\ntitle: A\n---\nalpha, edited a fourth time\n");
+        assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
+
+        // A read made while the window is open but before the commit (a
+        // paths() still running when the candidate is adopted) counts.
+        let window = PathsWindow::open_on(&ACTIVITY);
+        {
+            let _paths = PathsExpansion::enter_on(&ACTIVITY);
+            call(&s, "prepare", entry(&s)).unwrap();
+            commit_paths(&s, Some(window.saw_body_reads()));
+        }
+        write(&a, "---\ntitle: A\n---\nalpha, edited a fifth time\n");
+        assert!(s.admit_body_only_edits(&[a]).is_err());
+    }
+
+    #[test]
+    fn an_unknown_first_verdict_takes_the_slow_path() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = dir.path().join("a.md");
+        write(&a, "---\ntitle: A\n---\nalpha\n");
+        let s = dev_service(dir.path());
+        commit_paths(&s, None);
+        write(&a, "---\ntitle: A\n---\nalpha, edited\n");
         let reason = s.admit_body_only_edits(&[a]).unwrap_err();
         assert!(reason.contains("paths()"), "{reason}");
     }
