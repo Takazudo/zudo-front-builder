@@ -1246,34 +1246,36 @@ rl.on("line", (line) => {
   // readline loop is sequential by line, but allowing concurrent
   // handler execution is fine because the protocol is request/reply
   // keyed by `id`.
+  // A rejection lands in the unhandledRejection handler above, which
+  // reports it as a fatal protocol message.
   switch (msg.kind) {
     case "init":
       initTrace(msg.id, "received");
-      handleInit(msg.id, msg);
+      void handleInit(msg.id, msg);
       break;
     case "setup":
-      handleSetup(msg.id, msg);
+      void handleSetup(msg.id, msg);
       break;
     case "preBuild":
-      runBuildHook(msg.id, "preBuild", msg.ctx);
+      void runBuildHook(msg.id, "preBuild", msg.ctx);
       break;
     case "postBuild":
-      runBuildHook(msg.id, "postBuild", msg.ctx);
+      void runBuildHook(msg.id, "postBuild", msg.ctx);
       break;
     case "devRegister":
-      handleDevRegister(msg.id, msg);
+      void handleDevRegister(msg.id, msg);
       break;
     case "devInvoke":
-      handleDevInvoke(msg.id, msg);
+      void handleDevInvoke(msg.id, msg);
       break;
     case "previewRegister":
-      handlePreviewRegister(msg.id, msg);
+      void handlePreviewRegister(msg.id, msg);
       break;
     case "previewInvoke":
-      handlePreviewInvoke(msg.id, msg);
+      void handlePreviewInvoke(msg.id, msg);
       break;
     case "virtualLoad":
-      handleVirtualLoad(msg.id, msg);
+      void handleVirtualLoad(msg.id, msg);
       break;
     case "hookTimings":
       sendOk(msg.id, { hooks: [...hookTimes.values()] });
