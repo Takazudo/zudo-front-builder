@@ -1288,7 +1288,15 @@ function onPopState(ev: PopStateEvent) {
       // handled it, and this URL is now where the router is. (A raw `?q=`
       // entry is not re-pointed: Back to the router's own entry of this
       // document must stay a same-page traverse.)
-      if (documentKey(to) === documentKey(renderedLocation)) originalLocation = to;
+      if (documentKey(to) === documentKey(renderedLocation)) {
+        originalLocation = to;
+        // The browser made this entry (an address-bar fragment edit, a hash
+        // link the router left alone) and it inherited "manual" from the
+        // router's entry before it. Without a state the router has no
+        // position to restore, so leave a reload or Back to the browser.
+        // The setting belongs to this entry only (#5290).
+        history.scrollRestoration = "auto";
+      }
       // Detach before dispatch: an abort listener can synchronously navigate,
       // and that newer owner must survive this traversal's cleanup.
       const supersededNavigation = mostRecentNavigation;
