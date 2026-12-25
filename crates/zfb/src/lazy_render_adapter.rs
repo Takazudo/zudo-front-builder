@@ -137,10 +137,6 @@ type PublicationResolved = Arc<dyn Fn(&Path) + Send + Sync>;
 /// released the renderer mutex and before the guarded write takes the
 /// tick/request exclusion — the gap a watcher tick can complete in.
 #[cfg(test)]
-#[cfg_attr(
-    all(feature = "renderer-memory-observe", target_os = "linux"),
-    allow(dead_code)
-)]
 pub(crate) mod before_guarded_write_seam {
     use std::cell::RefCell;
 
@@ -512,12 +508,8 @@ impl LazyRenderAdapter {
             }
         };
 
-        let (claim, bytes, prov_generation) = match rendered {
-            Ok(RenderUnderLock::Rendered {
-                claim,
-                bytes,
-                generation,
-            }) => (claim, bytes, generation),
+        let (claim, bytes) = match rendered {
+            Ok(RenderUnderLock::Rendered { claim, bytes }) => (claim, bytes),
             Ok(RenderUnderLock::RendererUnavailable) => {
                 return LazyRenderOutcome::RendererUnavailable;
             }
@@ -571,35 +563,6 @@ impl LazyRenderAdapter {
             },
         ) {
             Ok(GuardedWriteOutcome::Written(outcome)) => {
-                // `publish` (lazy): `{mode: "lazy", url, output, page,
-                // written, generation, drain, drain_contains_page,
-                // provenance_current}`. `drain` is the content-trace drain
-                // this thread ran right after the render. Another thread can
-                // drain this render's trace first, so `drain_contains_page`
-                // says whether that drain reported ANY slot for `page`; the
-                // slot may come from another render of the same page, so it
-                // is presence, not proof that these bytes produced it
-                // (`null` when the page or the drain is unknown).
-                if zfb_build::provenance_trace::enabled() {
-                    let page = self.session.source_for_output_path(&entry.output_path);
-                    let drain_contains_page = page
-                        .as_deref()
-                        .and_then(zfb_build::provenance_trace::last_drain_contains);
-                    zfb_build::provenance_trace::emit(
-                        "publish",
-                        serde_json::json!({
-                            "mode": "lazy",
-                            "url": url_path,
-                            "output": zfb_build::provenance_trace::path_value(&entry.output_path),
-                            "page": page.as_deref().map(zfb_build::provenance_trace::path_value),
-                            "written": outcome.written,
-                            "generation": prov_generation.map(zfb_build::provenance_trace::Generation::to_json),
-                            "drain": zfb_build::provenance_trace::last_drain_on_thread(),
-                            "drain_contains_page": drain_contains_page,
-                            "provenance_current": provenance_current,
-                        }),
-                    );
-                }
                 if timing {
                     eprintln!(
                         "{}",
@@ -671,13 +634,7 @@ impl LazyRenderAdapter {
         // bodies) render through the exact same path as HTML.
         let bytes = std::fs::read(&written)
             .with_context(|| format!("failed to read rendered page {}", written.display()))?;
-        // Sampled under the renderer mutex the host swap adopts under.
-        let generation = zfb_build::provenance_trace::current_generation();
-        Ok(RenderUnderLock::Rendered {
-            claim,
-            bytes,
-            generation,
-        })
+        Ok(RenderUnderLock::Rendered { claim, bytes })
     }
 }
 
@@ -760,13 +717,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
 /// Result of [`LazyRenderAdapter::render_claimed_entry`] — what happened
 /// under the renderer mutex.
 enum RenderUnderLock {
-    Rendered {
-        claim: StaleClaim,
-        bytes: Vec<u8>,
-        /// Provenance-trace generation of the host that rendered `bytes`
-        /// (`None` while `ZFB_DEV_PROVENANCE_TRACE` is off).
-        generation: Option<zfb_build::provenance_trace::Generation>,
-    },
+    Rendered { claim: StaleClaim, bytes: Vec<u8> },
     RendererUnavailable,
     Raced,
 }
