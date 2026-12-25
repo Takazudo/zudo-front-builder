@@ -15944,6 +15944,8 @@ fn broken_script_syntax(
     to: &Path,
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> Option<(anyhow::Error, String)> {
+    // page-extension-drift-guard: allow — every script module extension, not
+    // a page allowlist.
     const SCRIPT_EXTENSIONS: &[&str] = &["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts"];
     if !ctx.isolate_page_errors
         || !logical_from
