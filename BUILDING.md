@@ -57,9 +57,9 @@ zfb downloads, stages and runs no external bundler binary. Pages and the SSR bun
 | Group | Packages | Source | Pin location |
 | --- | --- | --- | --- |
 | `@takazudo/*` (sub #198) | `@takazudo/zfb`, `@takazudo/zfb-runtime` | `packages/<name>/src/` (TypeScript source) | the workspace itself — versions follow `packages/<name>/package.json` |
-| Router runtime | `hono` | `node_modules/.pnpm/hono@<ver>/node_modules/hono/` (published tree) | `pnpm-lock.yaml`; mirrored by `HONO_VERSION` in `crates/zfb/build.rs` |
+| Router runtime | `hono` | `node_modules/.pnpm/hono@<ver>/node_modules/hono/` (published tree) | the `^X.Y.Z` range in `packages/zfb-runtime/package.json`, resolved to exactly X.Y.Z in `pnpm-lock.yaml` |
 
-To bump Hono, change it in `packages/zfb-runtime/package.json`, run `pnpm install`, and move `HONO_VERSION` in `crates/zfb/build.rs` to the new lockfile entry in the same commit.
+To bump Hono, change the range in `packages/zfb-runtime/package.json` and the `hono` override in `pnpm-workspace.yaml` together, then run `pnpm install`. `crates/zfb/build.rs` reads the version from the runtime manifest.
 
 `pnpm install --frozen-lockfile` is a hard prerequisite for `cargo build` because the build script reads Hono from `node_modules/.pnpm/`. The smoke test `embedded_node_modules_extracts_runtime_layout` (in `crates/zfb/src/render_pipeline.rs`) and the integration test `framework_packages_no_pnpm` (in `crates/zfb/tests/`) verify the embedded owned runtime and Hono layout.
 
