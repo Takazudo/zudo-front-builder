@@ -6,6 +6,7 @@
 
 use markdown::mdast::Node;
 use markdown::unist::Position;
+use markdown::MdxSignal;
 use swc_core::common::{sync::Lrc, FileName, SourceMap, Spanned};
 use swc_core::ecma::parser::{lexer::Lexer, Parser, StringInput, Syntax, TsSyntax};
 
@@ -71,45 +72,69 @@ pub(crate) fn check(value: &str, position: Option<&Position>) -> Option<InvalidE
     })
 }
 
-/// Parse `value` again as plain text blocks (no ESM) and move the result to
-/// where `value` sits in the document, so it can replace the ESM node.
-pub(crate) fn reparse_as_text(
-    value: &str,
-    position: Option<&Position>,
-    options: &markdown::ParseOptions,
-) -> Option<Vec<Node>> {
-    let options = markdown::ParseOptions {
-        constructs: options.constructs.clone(),
-        gfm_strikethrough_single_tilde: options.gfm_strikethrough_single_tilde,
-        math_text_single_dollar: options.math_text_single_dollar,
-        mdx_esm_parse: None,
-        mdx_expression_parse: None,
-    };
-    let Ok(Node::Root(root)) = zfb_md_ast::to_mdast_guarded(value, &options) else {
-        return None;
-    };
-    let mut children = root.children;
-    if let Some(start) = position.map(|p| p.start.clone()) {
-        for child in &mut children {
-            shift(child, &start);
-        }
+/// The `mdx_esm_parse` hook. A block that stops in the middle of a
+/// statement asks markdown-rs for more lines, so a real statement with a
+/// blank line inside (`export const meta = {` … blank line … `}`) stays one
+/// block. Everything else is accepted here and judged by [`check`] once the
+/// whole document is parsed.
+pub(crate) fn hook(value: &str) -> MdxSignal {
+    match parse_error(value) {
+        Some((offset, reason)) if offset >= value.trim_end().len() => MdxSignal::Eof(
+            reason,
+            Box::new("zfb".to_string()),
+            Box::new("mdx-esm".to_string()),
+        ),
+        _ => MdxSignal::Ok,
     }
-    Some(children)
 }
 
-fn shift(node: &mut Node, start: &markdown::unist::Point) {
-    if let Some(position) = node.position_mut() {
-        for point in [&mut position.start, &mut position.end] {
-            if point.line == 1 {
-                point.column += start.column - 1;
+/// Byte offsets of the top-level `MdxjsEsm` blocks that are not modules,
+/// with the first failure.
+pub(crate) fn invalid_blocks(root: &Node) -> (Vec<usize>, Option<InvalidEsm>) {
+    let mut offsets = Vec::new();
+    let mut first = None;
+    for child in root.children().into_iter().flatten() {
+        let Node::MdxjsEsm(esm) = child else { continue };
+        let Some(found) = check(&esm.value, esm.position.as_ref()) else {
+            continue;
+        };
+        if let Some(position) = &esm.position {
+            offsets.push(position.start.offset);
+        }
+        first.get_or_insert(found);
+    }
+    (offsets, first)
+}
+
+/// Upper-case the first letter of each block at `offsets` so markdown-rs
+/// reads it as text. The byte length does not change, so every position in
+/// the new parse still points into the original source.
+pub(crate) fn hide_keywords(input: &str, offsets: &[usize]) -> String {
+    let mut bytes = input.as_bytes().to_vec();
+    for &offset in offsets {
+        if let Some(byte) = bytes.get_mut(offset) {
+            byte.make_ascii_uppercase();
+        }
+    }
+    String::from_utf8(bytes).expect("only an ASCII letter changed")
+}
+
+/// Undo [`hide_keywords`] in the text nodes that start at `offsets`.
+pub(crate) fn restore_keywords(node: &mut Node, offsets: &[usize]) {
+    if let Node::Text(text) = node {
+        let starts_at_offset = text
+            .position
+            .as_ref()
+            .is_some_and(|p| offsets.contains(&p.start.offset));
+        if starts_at_offset {
+            if let Some(first) = text.value.get_mut(..1) {
+                first.make_ascii_lowercase();
             }
-            point.line += start.line - 1;
-            point.offset += start.offset;
         }
     }
     if let Some(children) = node.children_mut() {
         for child in children {
-            shift(child, start);
+            restore_keywords(child, offsets);
         }
     }
 }
