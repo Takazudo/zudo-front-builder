@@ -4815,6 +4815,11 @@ pub fn bundle_with_session(
         copy_mode,
         emit_render_artifacts: input.emit_render_artifacts,
         isolate_page_errors: !input.mode.is_prod(),
+        page_loaders: if input.mode.is_prod() {
+            Vec::new()
+        } else {
+            ssr_loaders(&input)?
+        },
         bundle_exclude: &bundle_exclude,
         project_root: &input.project_root,
         writer: &writer,
@@ -10459,10 +10464,13 @@ struct MaterialiseCtx<'a, 's> {
     /// markers through the `<entry.Content>` bridge instead.
     emit_render_artifacts: bool,
     /// `zfb dev` (development bundles): a page under `pages/` whose
-    /// Markdown or MDX does not compile becomes a module that throws that
-    /// error when rendered, so the other pages still bundle and serve.
+    /// Markdown or MDX does not compile, or whose script does not parse
+    /// (#5327), becomes a module that throws that error when rendered, so the other pages still bundle and serve.
     /// `zfb build` stops on the error instead.
     isolate_page_errors: bool,
+    /// The SSR pass's loaders, which the dev page syntax check parses a
+    /// page with (#5327). Empty outside `zfb dev`.
+    page_loaders: Vec<(String, Loader)>,
     /// Shared across every `materialise_shadow` call; `materialise_collection`
     /// does not use it (collections have no `bundle.exclude` filter).
     bundle_exclude: &'a BundleExcludeMatcher,
@@ -10939,6 +10947,10 @@ fn materialise_shadow(
                 }
                 Err(error) => return Err(error),
             }
+        } else if let Some(error) =
+            broken_page_syntax(from, &logical_from, &to, rel, is_pages_dir, ctx)
+        {
+            write_page_error_module(&to, from, &error, ctx)?;
         } else {
             // Non-MDX source: copy/symlink, expanding eager
             // `import.meta.glob(...)` in JS/TS files first. The SAME
@@ -15507,6 +15519,51 @@ fn clear_page_error(page: &Path) {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .remove(page);
+}
+
+/// `zfb dev` only (#5327): the syntax error of a script page under
+/// `pages/`, parsed the way the SSR bundle loads it, so one page with a
+/// syntax error stands in for an error module instead of failing every
+/// page. A page that last materialised cleanly and has not changed since
+/// is not parsed again; a page in error has no skip entry, so it is.
+fn broken_page_syntax(
+    physical_from: &Path,
+    logical_from: &Path,
+    to: &Path,
+    rel: &Path,
+    is_pages_dir: bool,
+    ctx: &MaterialiseCtx<'_, '_>,
+) -> Option<anyhow::Error> {
+    if !ctx.isolate_page_errors || !is_pages_dir || derive_route(rel).is_none() {
+        return None;
+    }
+    let writer = ctx.writer;
+    if writer.in_session() {
+        let unchanged = writer.rel_of(to).ok().and_then(|dest_rel| {
+            let entry = writer.source_skip_get(&dest_rel)?;
+            let (mtime, size) = file_stat(physical_from)?;
+            Some(
+                entry.source == physical_from
+                    && entry.mtime == mtime
+                    && entry.size == size
+                    && fs::symlink_metadata(to).is_ok(),
+            )
+        });
+        if unchanged == Some(true) {
+            return None;
+        }
+    }
+    let source = fs::read_to_string(physical_from).ok()?;
+    match zfb_bundler::script_syntax_error(logical_from, &source, &ctx.page_loaders) {
+        Some(message) => Some(anyhow::anyhow!(
+            "syntax error in {}:{message}",
+            logical_from.display()
+        )),
+        None => {
+            clear_page_error(physical_from);
+            None
+        }
+    }
 }
 
 /// `zfb dev` only: stand a broken Markdown or MDX page in for a module that
@@ -21718,6 +21775,7 @@ mod tests {
             copy_mode: false,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: &exclude,
             project_root: &project_root,
             writer: &writer,
@@ -21791,6 +21849,7 @@ mod tests {
             copy_mode: false,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: &exclude,
             project_root: &project_root,
             writer: &writer,
@@ -23503,6 +23562,7 @@ mod tests {
             copy_mode: true,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23558,6 +23618,7 @@ mod tests {
             copy_mode: true,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23620,6 +23681,7 @@ mod tests {
             copy_mode: true,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23680,6 +23742,7 @@ mod tests {
             copy_mode: true,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -23962,6 +24025,7 @@ mod tests {
             copy_mode: true,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -24020,6 +24084,7 @@ mod tests {
             copy_mode: true,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: &exclude,
             project_root: root,
             writer: &writer,
@@ -24369,6 +24434,7 @@ mod tests {
                 copy_mode: true,
                 emit_render_artifacts: false,
                 isolate_page_errors: false,
+                page_loaders: Vec::new(),
                 bundle_exclude: &exclude,
                 project_root: root,
                 writer: &writer,
@@ -27914,6 +27980,7 @@ mod tests {
                 copy_mode: false,
                 emit_render_artifacts: false,
                 isolate_page_errors: true,
+                page_loaders: Vec::new(),
                 bundle_exclude: &exclude,
                 project_root: &project,
                 writer: &writer,
@@ -27950,6 +28017,130 @@ mod tests {
         let restored = tick(&mut session);
         assert!(!restored.contains("throw new Error("), "{restored}");
         assert!(restored.contains("GOOD_PAGE"), "{restored}");
+    }
+
+    /// #5327: zfb 10.1.0 bundled a `pages/*.tsx` with a JSX syntax error
+    /// into the one SSR bundle, which then failed, so a dev server started
+    /// with it served 404 on every route. In a dev session the page becomes
+    /// an error module (never written through the shadow's symlink into the
+    /// source), the other pages keep their links, and the fixed page is
+    /// linked again.
+    #[test]
+    fn dev_turns_a_page_with_a_syntax_error_into_a_throwing_module() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = tmp.path().canonicalize().unwrap().join("app");
+        let pages = project.join("pages");
+        fs::create_dir_all(&pages).unwrap();
+        let page = pages.join("broken.tsx");
+        let good = "export default function Page() { return <main>GOOD</main>; }\n";
+        let broken = "export default function Page() {\n  return <main>;\n}\n";
+        fs::write(&page, good).unwrap();
+        fs::write(pages.join("index.tsx"), "export default () => null;\n").unwrap();
+        fs::write(pages.join("_part.tsx"), "export const P = () => <p>;\n").unwrap();
+        let exclude = no_bundle_exclude();
+        let mut session = ShadowSession::new(&project).unwrap();
+        let work = session.shadow_root().to_path_buf();
+        let shadow_page = work.join("pages/broken.tsx");
+        let tick = |session: &mut ShadowSession| {
+            let fingerprint = spec_fingerprint(&zfb_content::PipelineSpec::default());
+            let writer =
+                ShadowWriter::new(work.clone(), Some(session), false, fingerprint).unwrap();
+            let ctx = MaterialiseCtx {
+                mdx_module_cache: MdxModuleCache::process_global(),
+                pipeline_spec: zfb_content::PipelineSpec::default(),
+                copy_mode: false,
+                emit_render_artifacts: false,
+                isolate_page_errors: true,
+                page_loaders: Vec::new(),
+                bundle_exclude: &exclude,
+                project_root: &project,
+                writer: &writer,
+                glob_matched_files: GlobMatchQueue::default(),
+                raw_import_edges: RefCell::new(BTreeSet::new()),
+                raw_import_aliases: RawImportAliasContext::empty(),
+                module_worker_dependencies: RefCell::new(BTreeSet::new()),
+                worker_build_context: ModuleWorkerBuildContext::default(),
+                raw_preflight_complete: Cell::new(false),
+                markdown_compiles: MarkdownCompiles::default(),
+                snapshot_specifiers: None,
+                content_bridge_fallbacks: RefCell::new(Vec::new()),
+            };
+            let mut routes = Vec::new();
+            materialise_shadow(
+                &pages,
+                &work.join("pages"),
+                &mut routes,
+                &ctx,
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+                &mut Vec::new(),
+            )
+            .unwrap();
+            writer.mark_clean();
+            let mut names: Vec<String> = routes.iter().map(|r| r.route.clone()).collect();
+            names.sort();
+            assert_eq!(names, ["/", "/broken"]);
+            fs::read_to_string(&shadow_page).unwrap()
+        };
+
+        assert!(tick(&mut session).contains("GOOD"));
+        fs::write(&page, broken).unwrap();
+        let error_module = tick(&mut session);
+        assert!(error_module.contains("throw new Error("), "{error_module}");
+        assert!(
+            error_module.contains("syntax error in pages/broken.tsx:3:1: Unexpected token"),
+            "{error_module}"
+        );
+        assert!(!error_module.contains(&project.display().to_string()));
+        assert_eq!(
+            fs::read_to_string(&page).unwrap(),
+            broken,
+            "source written through"
+        );
+        assert!(fs::symlink_metadata(work.join("pages/index.tsx"))
+            .unwrap()
+            .file_type()
+            .is_symlink());
+        // A non-route file is the bundle's to report, as before.
+        assert!(fs::read_to_string(work.join("pages/_part.tsx"))
+            .unwrap()
+            .contains("<p>;"));
+        // Unchanged and still broken: the same module, no new report.
+        assert_eq!(tick(&mut session), error_module);
+
+        fs::write(&page, good).unwrap();
+        assert!(tick(&mut session).contains("GOOD"));
+        #[cfg(unix)]
+        assert!(fs::symlink_metadata(&shadow_page)
+            .unwrap()
+            .file_type()
+            .is_symlink());
+    }
+
+    #[test]
+    fn build_bundles_a_page_with_a_syntax_error_as_it_is() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        let src = root.join("pages");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join("broken.tsx"), "export default () => <main>;\n").unwrap();
+        let dest = root.join("shadow/pages");
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(&root, &exclude);
+        materialise_shadow(
+            &src,
+            &dest,
+            &mut Vec::new(),
+            &ctx,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        )
+        .unwrap();
+        let shadow = fs::read_to_string(dest.join("broken.tsx")).unwrap();
+        assert!(!shadow.contains("throw new Error("), "{shadow}");
     }
 
     /// #5280: zfb 10.1.0 warned (ZB031) and built these with the slug title;
@@ -29559,6 +29750,7 @@ mod tests {
                 copy_mode: false,
                 emit_render_artifacts: false,
                 isolate_page_errors: false,
+                page_loaders: Vec::new(),
                 bundle_exclude: &exclude,
                 project_root: &project,
                 writer: &writer,
@@ -29595,6 +29787,7 @@ mod tests {
                 copy_mode: false,
                 emit_render_artifacts: false,
                 isolate_page_errors: false,
+                page_loaders: Vec::new(),
                 bundle_exclude: &exclude,
                 project_root: &project,
                 writer: &writer,
@@ -30331,6 +30524,7 @@ mod tests {
             copy_mode: false,
             emit_render_artifacts: false,
             isolate_page_errors: false,
+            page_loaders: Vec::new(),
             bundle_exclude: exclude,
             project_root,
             writer: leaked_passthrough_writer(),
