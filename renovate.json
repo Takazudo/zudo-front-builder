@@ -143,14 +143,6 @@
   "customManagers": [
     {
       "customType": "regex",
-      "description": "Hono embedded in the binary",
-      "managerFilePatterns": ["/^crates/zfb/build\\.rs$/"],
-      "matchStrings": ["const HONO_VERSION: &str = \"(?<currentValue>[^\"]+)\""],
-      "depNameTemplate": "hono",
-      "datasourceTemplate": "npm"
-    },
-    {
-      "customType": "regex",
       "description": "npm packages installed by exact version in workflows",
       "managerFilePatterns": ["/^\\.github/workflows/.+\\.yml$/"],
       "matchStrings": ["\\s(?<depName>hono|@playwright/test)@(?<currentValue>\\d+\\.\\d+\\.\\d+)"],

@@ -32,6 +32,7 @@ describe("showcase workflow tool provenance", () => {
   it("evaluates the preview guard for draft, fork, bot and trusted ready events", () => {
     const preview = job("showcase-preview");
     const expression = preview.match(/^    if: >-\n((?:      .+\n)+)/m)[1];
+    // oxlint-disable-next-line typescript/no-implied-eval -- evaluates a translated workflow condition
     const allowed = Function("github", "return (" + expression + ")");
     const github = {
       event_name: "pull_request",

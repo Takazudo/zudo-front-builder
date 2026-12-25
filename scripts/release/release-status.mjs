@@ -275,7 +275,7 @@ export async function collectStatus({
 }) {
   const version = tag.slice(1);
   const status = { schema: "zfb-release-status/v1", tag, version, repo };
-  status.tag = { name: tag, ...(resolveTag({ tag, repo, gh }) ?? {}) };
+  status.tag = { name: tag, ...resolveTag({ tag, repo, gh }) };
   const release = readRelease({ tag, repo, gh });
   status.source = resolveSource({ tagInfo: status.tag, release });
   if (status.source.kind === "draft-target") {

@@ -43,6 +43,7 @@ async function waitForChildExit(child, timeoutMs) {
 function parseReadyPort(log) {
   const readyLines = log
     .split(/\r?\n/)
+    // oxlint-disable-next-line no-control-regex -- strips ANSI color codes
     .map((line) => line.replace(/\u001b\[[0-9;]*m/g, ""))
     .filter((line) => /\bready\b|\bLocal:/i.test(line));
   for (const line of readyLines) {
@@ -146,6 +147,7 @@ export async function startWindRawDevServer() {
       if (!childResult && !childError) {
         try {
           if (process.platform === "win32") child.kill("SIGTERM");
+          // oxlint-disable-next-line typescript/no-unsafe-unary-minus -- spawn succeeded, so pid is set
           else process.kill(-child.pid, "SIGTERM");
         } catch (error) {
           if (error.code !== "ESRCH") throw error;
@@ -153,6 +155,7 @@ export async function startWindRawDevServer() {
         if (!(await waitForChildExit(child, 5000))) {
           try {
             if (process.platform === "win32") child.kill("SIGKILL");
+            // oxlint-disable-next-line typescript/no-unsafe-unary-minus -- spawn succeeded, so pid is set
             else process.kill(-child.pid, "SIGKILL");
           } catch (error) {
             if (error.code !== "ESRCH") throw error;

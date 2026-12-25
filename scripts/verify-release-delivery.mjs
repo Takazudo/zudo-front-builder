@@ -482,7 +482,7 @@ function registryPath(name) {
 }
 
 async function mapLimit(items, limit, fn) {
-  const results = new Array(items.length);
+  const results = Array.from({ length: items.length });
   let next = 0;
   async function worker() {
     while (next < items.length) {
@@ -936,10 +936,13 @@ export function expectedBuildTrigger(path) {
 }
 
 function cleanLog(text) {
-  return text
-    .replace(/^﻿/, "")
-    .split(/\r?\n/)
-    .map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").replace(/\x1b\[[0-9;]*m/g, ""));
+  return (
+    text
+      .replace(/^﻿/, "")
+      .split(/\r?\n/)
+      // oxlint-disable-next-line no-control-regex -- strips ANSI color codes
+      .map((line) => line.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").replace(/\x1b\[[0-9;]*m/g, ""))
+  );
 }
 
 /**
@@ -1720,7 +1723,7 @@ async function verifyNpmPackage(ctx, name) {
     record.name !== name ||
     record.version !== version ||
     !pkg.tarball ||
-    !/^sha512-/.test(integrity ?? "")
+    !String(integrity ?? "").startsWith("sha512-")
   ) {
     mark("metadata", STATUS.FAILED, {
       reason: "registry metadata name/version/tarball/integrity is wrong or missing",

@@ -34,7 +34,7 @@ function validKey(value: unknown): value is Key {
 export function createDescription(
   type: ElementType,
   props: Record<string, unknown> | null,
-  key?: Key | undefined,
+  key?: Key,
 ): Description {
   const copy = { ...props };
   const resolved = key === undefined ? copy.key : key;

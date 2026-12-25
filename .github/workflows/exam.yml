@@ -136,6 +136,8 @@ jobs:
       rc: ${{ steps.run_manifest.outputs.rc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -374,6 +376,8 @@ jobs:
       rc: ${{ steps.run_macos_suite.outputs.rc }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -525,6 +529,8 @@ jobs:
       GH_TOKEN: ${{ github.token }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Close tracking issue (both legs green)
         if: ${{ needs.quarantine-heavy.result == 'success' && needs.macos-exam.result == 'success' && needs.quarantine-heavy.outputs.rc == '0' && needs.macos-exam.outputs.rc == '0' }}

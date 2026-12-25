@@ -114,7 +114,10 @@ const parsed: Promise<ParseToAstResult> = parseToAst("# Parse\n", {
 declare const raw: MdastRoot;
 const adapted: ReturnType<typeof toMdastRoot> = toMdastRoot(raw);
 const error: MdastAdapterError | undefined = undefined;
+// Both exported names must resolve; they alias the same type.
+// oxlint-disable-next-line typescript/no-duplicate-type-constituents
 declare const diagnostic: Diagnostic | ParseDiagnostic | undefined;
+// oxlint-disable-next-line typescript/no-duplicate-type-constituents
 const source: DiagnosticSource | ParseDiagnosticSource | undefined = diagnostic?.source;
 
 type RenderTypes = [

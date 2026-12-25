@@ -67,6 +67,7 @@ export class RuntimeScope implements Scope {
   declare readonly abortSignal: AbortSignal;
   report(code: string, phase: Diagnostic["phase"], actual: string): void {
     const stack: string[] = [];
+    // oxlint-disable-next-line typescript/no-this-alias -- walks up from this scope
     for (let scope: RuntimeScope | undefined = this; scope; scope = scope.parent)
       stack.unshift(scope.component);
     try {
@@ -103,7 +104,7 @@ export class RuntimeScope implements Scope {
   activate(): void {
     if (!this.live || this.activated) return;
     try {
-      for (const child of [...this.children]) child.activate();
+      for (const child of Array.from(this.children)) child.activate();
     } catch (error) {
       this.dispose();
       throw error;

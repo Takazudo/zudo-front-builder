@@ -31,6 +31,7 @@ describe("strict props transport", () => {
     ],
     [{ bad: h("div", null) }, "ZR_PROPS_RUNTIME_VALUE", "props.bad"],
     [{ bad: signal(1) }, "ZR_PROPS_RUNTIME_VALUE", "props.bad"],
+    // oxlint-disable-next-line no-sparse-arrays -- an array hole is the case under test
     [{ bad: [1, , 3] }, "ZR_PROPS_UNDEFINED", "props.bad[1]"],
   ])("rejects invalid values with paths", (input, code, path) => {
     expect(() => serializeProps(input)).toThrow(`${code} at ${path}`);

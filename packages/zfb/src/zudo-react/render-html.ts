@@ -707,6 +707,7 @@ function island(
     (typeof options.persist !== "string" ||
       !options.persist.trim() ||
       options.persist !== options.persist.trim() ||
+      // oxlint-disable-next-line no-control-regex -- rejects control characters on purpose
       /[\u0000-\u001f\u007f]/.test(options.persist))
   )
     fail(

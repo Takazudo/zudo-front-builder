@@ -79,7 +79,7 @@ describe("check-cloudflare-pin", () => {
   });
 
   it("reads quoted lockfile scalar values", () => {
-    const lock = `importers:\n\n  .:\n    devDependencies:\n      cf:\n        specifier: '${EXPECTED_CF_VERSION}'\n        version: \"${EXPECTED_CF_VERSION}\"\n`;
+    const lock = `importers:\n\n  .:\n    devDependencies:\n      cf:\n        specifier: '${EXPECTED_CF_VERSION}'\n        version: "${EXPECTED_CF_VERSION}"\n`;
 
     expect(readLockImporterDependency(lock, ".", "cf")).toEqual({
       specifier: EXPECTED_CF_VERSION,

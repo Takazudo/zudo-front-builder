@@ -689,7 +689,7 @@ function renderNode(node: StaticNode, resolved: Record<string, unknown>): unknow
   const [kind, name, props, ...children] = node;
   const type =
     kind === 0 ? Fragment : kind === 1 || kind === 2 ? resolved[name] : (name as unknown);
-  const nextProps: Record<string, unknown> = { ...(props ?? {}) };
+  const nextProps: Record<string, unknown> = { ...props };
   const rendered = children.length === 0 ? undefined : renderChildren(children, resolved);
   if (rendered !== undefined) nextProps["children"] = rendered;
   const factory = children.length > 1 ? jsxs : jsx;

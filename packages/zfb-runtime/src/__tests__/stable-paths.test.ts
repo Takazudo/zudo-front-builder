@@ -204,7 +204,9 @@ describe("stablePaths preparation failures", () => {
     [{}],
     [{ params: null }],
     [{ params: [] }],
+    // oxlint-disable-next-line unicorn/no-new-array -- a sparse array is the case under test
     new Array(1),
+    // oxlint-disable-next-line unicorn/no-new-array -- a sparse array is the case under test
     [{ params: { slug: new Array(1) } }],
     [{ params: { slug: Infinity } }],
     [{ params: { slug: undefined } }],

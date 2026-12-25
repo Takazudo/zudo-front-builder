@@ -80,7 +80,7 @@ export function validateMetadata(meta, requested) {
   exactVersion(meta.version);
   if (
     !/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(meta.dist?.integrity ?? "") ||
-    !/^https:\/\//.test(meta.dist?.tarball ?? "")
+    !String(meta.dist?.tarball ?? "").startsWith("https://")
   )
     throw Error("Missing artifact provenance");
   return {
@@ -348,7 +348,7 @@ export function assessBundle(bundle, plan) {
     if (
       !entry ||
       entry.complete !== true ||
-      !/^https:\/\//.test(entry.source ?? "") ||
+      !String(entry.source ?? "").startsWith("https://") ||
       !entry.sourceDigest ||
       !Array.isArray(entry.pages) ||
       !entry.pages.length ||
@@ -375,7 +375,7 @@ export function assessBundle(bundle, plan) {
         page.index !== i + 1 ||
         page.totalPages !== entry.pages.length ||
         page.truncated !== false ||
-        !/^https:\/\//.test(page.url ?? "") ||
+        !String(page.url ?? "").startsWith("https://") ||
         page.httpStatus !== 200 ||
         !page.contentType ||
         typeof page.body !== "string" ||
@@ -410,7 +410,7 @@ export function assessBundle(bundle, plan) {
           ids.has(item.id) ||
           typeof item.content !== "string" ||
           !item.content.trim() ||
-          !/^https:\/\//.test(item.url ?? "") ||
+          !String(item.url ?? "").startsWith("https://") ||
           item.contentSha256 !== sha256(item.content)
         )
           missing.push(`${section}: missing/duplicate/unverifiable raw item`);

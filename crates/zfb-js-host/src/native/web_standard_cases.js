@@ -63,6 +63,7 @@
   out.usp = new URLSearchParams({ a: "x y!'()~*", b: "日" }).toString();
   const dec = (label, bytes, opts) => {
     try {
+      // oxlint-disable-next-line typescript/no-misused-spread -- compares code points
       return [...new TextDecoder(label, opts).decode(new Uint8Array(bytes))].map((c) =>
         c.codePointAt(0),
       );
@@ -115,6 +116,7 @@
   out.streamFlushTail =
     tail.decode(new Uint8Array([0xe6]), { stream: true }).length +
     "|" +
+    // oxlint-disable-next-line typescript/no-misused-spread -- compares code points
     [...tail.decode()].map((c) => c.codePointAt(0));
   const m = structuredClone(
     new Map([

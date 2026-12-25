@@ -82,7 +82,7 @@ export function checkCloudflarePins(rootDir) {
   ];
   for (const [label, actual] of manifests) {
     if (actual !== EXPECTED_CF_VERSION) {
-      errors.push(`${label} has \"${actual}\", expected \"${EXPECTED_CF_VERSION}\"`);
+      errors.push(`${label} has "${actual}", expected "${EXPECTED_CF_VERSION}"`);
     }
   }
 
@@ -93,8 +93,8 @@ export function checkCloudflarePins(rootDir) {
       const pinnedValue = field === "version" ? actual?.version?.split("(")[0] : actual?.specifier;
       if (pinnedValue !== EXPECTED_CF_VERSION) {
         errors.push(
-          `pnpm-lock.yaml importer ${importer} cf ${field} is \"${actual?.[field]}\", ` +
-            `expected \"${EXPECTED_CF_VERSION}\"`,
+          `pnpm-lock.yaml importer ${importer} cf ${field} is "${actual?.[field]}", ` +
+            `expected "${EXPECTED_CF_VERSION}"`,
         );
       }
     }
