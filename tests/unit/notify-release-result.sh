@@ -38,31 +38,31 @@ for pair in \
   for result in failure cancelled; do
     export "$variable=$result"
     run_case
-    [[ -e "$SINK" ]]
+    [ -e "$SINK" ]
     grep -Fq "$job $result" "$SINK"
     grep -Fq 'https://github.com/owner/repo/actions/runs/123' "$SINK"
     export "$variable=success"
   done
 done
 BUILD_RESULT=cancelled RELEASE_ASSETS_RESULT=skipped PUBLISH_RESULT=skipped SMOKE_CLEAN_ROOM_RESULT=skipped run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'build cancelled' "$SINK"
 grep -Fq 'release-assets, publish, smoke-clean-room' "$SINK"
 DRY_RUN=true SMOKE_CLEAN_ROOM_RESULT=skipped run_case
 [[ ! -e "$SINK" ]] || { echo 'successful dry run notified' >&2; exit 1; }
 DRY_RUN=true BUILD_WASM_MD_RESULT=failure SMOKE_CLEAN_ROOM_RESULT=skipped run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'build-wasm-md failure' "$SINK"
 DRY_RUN=true BUILD_RESULT=cancelled RELEASE_ASSETS_RESULT=skipped PUBLISH_RESULT=skipped SMOKE_CLEAN_ROOM_RESULT=skipped run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'build cancelled' "$SINK"
 RELEASE_ASSETS_RESULT=skipped run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'required stage skipped' "$SINK"
 # A normal run whose finalize job is skipped is not incomplete; a normal run
 # whose finalize RAN and failed is.
 FINALIZE_RESULT=failure run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'finalize failure' "$SINK"
 # Finalize-only (#4690): build/build-wasm-md/release-assets/publish skips are
 # expected; a skipped finalize or smoke is not.
@@ -73,31 +73,31 @@ finalize_case() {
 FINALIZE_RESULT=success FINALIZE_ASSETS_RESULT=success finalize_case
 [[ ! -e "$SINK" ]] || { echo 'successful finalize notified' >&2; exit 1; }
 FINALIZE_RESULT=success FINALIZE_ASSETS_RESULT=skipped finalize_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'skipped: finalize-assets' "$SINK"
 # A tagged dry run skips every write job and the smoke, nothing else.
 DRY_RUN=true PUBLISH_RESULT=skipped MD_WASM_ASSET_RESULT=skipped SMOKE_CLEAN_ROOM_RESULT=skipped run_case
 [[ ! -e "$SINK" ]] || { echo 'successful dry run (write jobs skipped) notified' >&2; exit 1; }
 DRY_RUN=true PACK_RESULT=skipped PUBLISH_RESULT=skipped SMOKE_CLEAN_ROOM_RESULT=skipped run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'skipped: pack' "$SINK"
 FINALIZE_RESULT=skipped finalize_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'skipped: finalize' "$SINK"
 FINALIZE_RESULT=failure SMOKE_CLEAN_ROOM_RESULT=skipped finalize_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'finalize failure' "$SINK"
 ADMIT_DARWIN_RESULT=failure BUILD_RESULT=skipped RELEASE_ASSETS_RESULT=skipped PUBLISH_RESULT=skipped SMOKE_CLEAN_ROOM_RESULT=skipped run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'admit-darwin failure' "$SINK"
 # npm still processing (publish job exit 3): distinct from a plain publish failure.
 PUBLISH_RESULT=failure NPM_PROCESSING=true NPM_PROCESSING_PACKAGES=@takazudo/zfb-linux-arm64-gnu@6.1.3 \
   FINALIZE_RESULT=skipped run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'publish pending: npm accepted but is still processing @takazudo/zfb-linux-arm64-gnu@6.1.3' "$SINK"
 ! grep -Fq 'publish failure' "$SINK"
 PUBLISH_RESULT=failure NPM_PROCESSING=false run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'publish failure' "$SINK"
 PUBLISH_RESULT=failure run_case
 grep -Fq 'publish failure' "$SINK"
@@ -111,7 +111,7 @@ DRY_RUN=true EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=skippe
 EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=success run_case
 [[ ! -e "$SINK" ]] || { echo 'dispatched installer smoke notified' >&2; exit 1; }
 EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=skipped run_case
-[[ -e "$SINK" ]]
+[ -e "$SINK" ]
 grep -Fq 'skipped: installer-smoke-dispatch' "$SINK"
 EVENT_NAME=workflow_dispatch INSTALLER_SMOKE_DISPATCH_RESULT=failure run_case
 grep -Fq 'installer-smoke-dispatch failure' "$SINK"
