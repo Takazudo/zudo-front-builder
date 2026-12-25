@@ -58,8 +58,12 @@ export default function Post({ post }: { post: EntryMeta<PostData> }) {
 "#;
 
 const BROKEN_PAGE: &str = "export default function Broken() {\n  return <main>;\n}\n";
-const FIXED_PAGE: &str =
-    "export default function Broken() { return <html><body>BROKEN_FIXED</body></html>; }\n";
+/// The fixed page brings an island no other page uses.
+const FIXED_PAGE: &str = "import { Island } from \"@takazudo/zfb\";\n\
+     import { FixedProbe } from \"../components/fixed-probe\";\n\
+     export default function Broken() { return <html><head><title>fixed</title></head>\
+     <body>BROKEN_FIXED<Island when=\"load\"><FixedProbe /></Island></body></html>; }\n";
+const FIXED_PROBE: &str = "\"use client\";\nexport function FixedProbe() { return <button>FIXED_ISLAND_MARKER</button>; }\n";
 const HALF_ENTRY: &str = "---\ntitle: Half\n\nno closing line yet\n";
 
 fn about(marker: &str) -> String {
@@ -81,6 +85,19 @@ fn assert_island_script(body: &str) {
     );
 }
 
+/// The islands bundle a page loads.
+fn islands_bundle(port: u16, body: &str) -> String {
+    let tag = "<script type=\"module\" src=\"";
+    let start = body
+        .find(tag)
+        .unwrap_or_else(|| panic!("no islands script: {body}"))
+        + tag.len();
+    let src = &body[start..start + body[start..].find('"').unwrap()];
+    let (status, bundle) = get(port, src, "*/*");
+    assert_eq!(status, 200, "{src}: {bundle}");
+    bundle
+}
+
 fn post(title: &str) -> String {
     format!("---\ntitle: {title}\n---\n\nbody\n")
 }
@@ -95,6 +112,7 @@ fn project() -> tempfile::TempDir {
     fs::write(root.join("pages/posts/[slug].tsx"), POST).unwrap();
     fs::create_dir_all(root.join("components")).unwrap();
     fs::write(root.join("components/probe.tsx"), PROBE).unwrap();
+    fs::write(root.join("components/fixed-probe.tsx"), FIXED_PROBE).unwrap();
     fs::write(root.join("pages/about.tsx"), about("ABOUT_V1")).unwrap();
     fs::write(root.join("content/posts/a.md"), post("Alpha")).unwrap();
     fs::write(root.join("content/posts/b.md"), post("Beta")).unwrap();
@@ -278,6 +296,10 @@ fn a_broken_page_and_a_half_written_entry_at_boot_leave_the_rest_served() {
     let (_, body) = poll(port, "/about", |_, body| body.contains("ABOUT_V2"));
     assert!(body.contains("ABOUT_V2"), "{body}\n{}", server.logs());
     assert_island_script(&body);
+    assert!(
+        !islands_bundle(port, &body).contains("FIXED_ISLAND_MARKER"),
+        "the broken page's island is not bundled yet"
+    );
     fs::write(root.join("content/posts/a.md"), post("Alpha two")).unwrap();
     let (_, body) = poll(port, "/", |_, body| body.contains("POST:Alpha two"));
     assert!(body.contains("POST:Alpha two"), "{body}\n{}", server.logs());
@@ -290,6 +312,21 @@ fn a_broken_page_and_a_half_written_entry_at_boot_leave_the_rest_served() {
     let (status, body) = poll(port, "/broken", |status, _| status == 200);
     assert_eq!(status, 200, "{body}\n{}", server.logs());
     assert!(body.contains("BROKEN_FIXED"), "{body}");
+    // Its island joins the islands bundle without a restart.
+    let start = Instant::now();
+    loop {
+        let (_, body) = get(port, "/broken", "text/html");
+        let bundle = islands_bundle(port, &body);
+        if bundle.contains("FIXED_ISLAND_MARKER") {
+            break;
+        }
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "the fixed page's island never joined the bundle\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
     fs::write(root.join("content/posts/half.md"), post("Half")).unwrap();
     let (_, body) = poll(port, "/", |_, body| body.contains("POST:Half"));
     assert!(body.contains("POST:Half"), "{body}\n{}", server.logs());

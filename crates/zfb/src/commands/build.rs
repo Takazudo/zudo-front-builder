@@ -5151,7 +5151,6 @@ pub(crate) fn page_tree_entries(pages: &Path) -> impl Iterator<Item = walkdir::D
         .filter_map(Result::ok)
 }
 
-#[allow(clippy::too_many_arguments)]
 /// The pages the dev SSR bundle can parse (#5327); the others stand in for
 /// error modules there and are left out of the islands scans.
 pub(crate) fn dev_parsable_pages(
@@ -5168,6 +5167,7 @@ pub(crate) fn dev_parsable_pages(
         .collect()
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_default_islands_payload(
     project_root: &Path,
     user_pages_dir: &Path,
