@@ -15852,18 +15852,21 @@ static REPORTED_PAGE_FAILURES: std::sync::Mutex<BTreeMap<PathBuf, BTreeMap<Strin
 
 /// `zfb dev` (#5315): `None` when `text` (a page's render failure) does not
 /// carry the error of a page standing in for an error module; the caller
-/// prints it in full. Otherwise the terminal has shown that error already,
-/// and the caller prints `line`, which names it as reported above, only
+/// prints it in full. Otherwise the terminal has shown that error already
+/// (a module stub's is printed now, once), and the caller prints `line`, which names it as reported above, only
 /// when this returns `Some(true)`: once per content of the page, so an
 /// unrelated rebuild or request does not repeat it, and again after the
 /// page compiled and broke once more.
 pub fn page_failure_reported_above(text: &str, line: &str) -> Option<bool> {
-    let page = REPORTED_PAGE_ERRORS
+    let (page, message) = REPORTED_PAGE_ERRORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .iter()
         .find(|(_, message)| text.contains(message.as_str()))
-        .map(|(page, _)| page.clone())?;
+        .map(|(page, message)| (page.clone(), message.clone()))?;
+    // A module stub (#5350) is printed here, by the first page that fails
+    // through it; a page error module was printed when it was written.
+    report_file_error_once(&page, &format!("zfb error: {message}"), true);
     let Some(digest) = file_digest(&page) else {
         return Some(true);
     };
@@ -15943,7 +15946,7 @@ fn write_page_error_module(
     error: &anyhow::Error,
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> Result<()> {
-    let module = error_thrower(to, page, error, ctx)?.replacen(
+    let module = error_thrower(to, page, error, ctx, true)?.replacen(
         "function ZfbPageError",
         "export default function ZfbPageError",
         1,
@@ -15960,6 +15963,7 @@ fn error_thrower(
     page: &Path,
     error: &anyhow::Error,
     ctx: &MaterialiseCtx<'_, '_>,
+    report_now: bool,
 ) -> Result<String> {
     let mut message = format!("{error:#}");
     let root = ctx.project_root.display().to_string();
@@ -15983,7 +15987,9 @@ fn error_thrower(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(page.to_path_buf(), message.clone());
-    report_file_error_once(page, &format!("zfb error: {message}"), true);
+    if report_now {
+        report_file_error_once(page, &format!("zfb error: {message}"), true);
+    }
     // A cached compile of the page's last good version must not outlive
     // this module: restoring that version with the same mtime and size
     // (moving the file away and back) would otherwise skip the recompile
@@ -15999,12 +16005,17 @@ fn error_thrower(
 }
 
 /// `zfb dev` only (#5350): stand a module that does not parse (a component,
-/// a layout, a `_` file) in for a stub with the same export names, each a
-/// function that throws its error. Evaluating the stub throws nothing, so
-/// only the pages that use the module fail, with its error and position;
-/// the others still bundle and serve. The names come from a scan of the
-/// broken source, since it cannot be parsed; a name the scan misses fails
-/// the bundle as before.
+/// a layout, a `_` file) in for a stub with the same export names. Each is
+/// a proxy that throws the module's error on any use: a call, `new`, a
+/// property read, `in`, a key listing, a coercion to text. Writing a
+/// property (`Card.displayName = …`) and evaluating the stub throw nothing,
+/// so only the pages that use the module fail, with its error and
+/// position; the others still bundle and serve. A name that a page calls
+/// or renders as a component is a function proxy; one read as a value is an
+/// object proxy, so rendering it as a child throws too. The names come from
+/// a scan of the broken source, since it cannot be parsed; a name the scan
+/// misses fails the bundle as before. The error is printed only when a page
+/// that uses the module fails, so a broken file nothing imports stays quiet.
 fn write_module_error_stub(
     to: &Path,
     module: &Path,
@@ -16012,13 +16023,23 @@ fn write_module_error_stub(
     source: &str,
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> Result<()> {
-    let mut stub = error_thrower(to, module, error, ctx)?;
+    let mut stub = error_thrower(to, module, error, ctx, false)?;
+    stub.push_str(
+        "const zfbStub = (target) => new Proxy(target, {\n  \
+         apply: ZfbPageError,\n  construct: ZfbPageError,\n  get: ZfbPageError,\n  \
+         has: ZfbPageError,\n  ownKeys: ZfbPageError,\n  \
+         getOwnPropertyDescriptor: ZfbPageError,\n  \
+         set: (t, key, value) => Reflect.set(t, key, value),\n  \
+         defineProperty: (t, key, descriptor) => Reflect.defineProperty(t, key, descriptor),\n  \
+         deleteProperty: (t, key) => Reflect.deleteProperty(t, key),\n});\n",
+    );
     let names = broken_module_export_names(source);
     if names.has_default {
-        stub.push_str("export default ZfbPageError;\n");
+        stub.push_str("export default zfbStub(function () {});\n");
     }
-    for name in &names.named {
-        stub.push_str(&format!("export const {name} = ZfbPageError;\n"));
+    for (name, callable) in &names.named {
+        let target = if *callable { "function () {}" } else { "{}" };
+        stub.push_str(&format!("export const {name} = zfbStub({target});\n"));
     }
     for specifier in &names.star_from {
         stub.push_str(&format!("export * from {specifier};\n"));
@@ -16031,23 +16052,153 @@ fn write_module_error_stub(
 #[derive(Debug, Default, PartialEq, Eq)]
 struct ExportNames {
     has_default: bool,
-    named: BTreeSet<String>,
+    /// Exported name → whether a page may call it or render it as a
+    /// component.
+    named: BTreeMap<String, bool>,
     star_from: Vec<String>,
+}
+
+/// Words that cannot name a `const`, so a scan hit on one (from a comment
+/// or a string) would make the stub itself fail to parse.
+const RESERVED_WORDS: &[&str] = &[
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "function",
+    "if",
+    "implements",
+    "import",
+    "in",
+    "instanceof",
+    "interface",
+    "let",
+    "new",
+    "null",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+    "arguments",
+    "eval",
+];
+
+fn script_ident(text: &str) -> Option<&str> {
+    let end = text
+        .char_indices()
+        .find(|&(_, c)| !(c.is_alphanumeric() || c == '_' || c == '$'))
+        .map_or(text.len(), |(i, _)| i);
+    (end > 0 && !text.starts_with(|c: char| c.is_ascii_digit())).then(|| &text[..end])
+}
+
+/// Whether a `const`/`let`/`var` initializer looks like a function: a
+/// `function`, `class` or `async` expression, a generic or parenthesised
+/// arrow, or `x => …`. A capitalised name counts as a component whatever
+/// its initializer (`memo(…)`, `forwardRef(…)`).
+fn initializer_is_callable(name: &str, init: &str) -> bool {
+    if name.starts_with(|c: char| c.is_uppercase()) {
+        return true;
+    }
+    let init = init.trim_start();
+    if ["function", "class", "async"]
+        .iter()
+        .any(|word| script_ident(init) == Some(word))
+        || init.starts_with('<')
+    {
+        return true;
+    }
+    if let Some(inner) = init.strip_prefix('(') {
+        let mut depth = 1usize;
+        for (i, c) in inner.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        let after = inner[i + 1..].trim_start();
+                        return after.starts_with("=>") || after.starts_with(':');
+                    }
+                }
+                _ => {}
+            }
+        }
+        return false;
+    }
+    script_ident(init).is_some_and(|param| init[param.len()..].trim_start().starts_with("=>"))
+}
+
+/// Whether the local binding `name` in `source` looks callable, from its
+/// declaration; a name with no declaration found is taken as callable.
+fn local_is_callable(source: &str, name: &str) -> bool {
+    for keyword in ["function", "class", "const", "let", "var"] {
+        let mut rest = source;
+        while let Some(at) = rest.find(keyword) {
+            let before_ok = rest[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '.'));
+            let tail = &rest[at + keyword.len()..];
+            rest = tail;
+            if !before_ok || !tail.starts_with(char::is_whitespace) {
+                continue;
+            }
+            let tail = tail.trim_start();
+            let tail = tail.strip_prefix('*').map_or(tail, str::trim_start);
+            if script_ident(tail) != Some(name) {
+                continue;
+            }
+            if matches!(keyword, "function" | "class") {
+                return true;
+            }
+            let after = tail[name.len()..].trim_start();
+            return match after.strip_prefix('=') {
+                Some(init) if !init.starts_with(['=', '>']) => initializer_is_callable(name, init),
+                _ => name.starts_with(|c: char| c.is_uppercase()),
+            };
+        }
+    }
+    true
 }
 
 /// The export names of a module that does not parse, from its
 /// `export` statements: declarations, `export { a, b as c }` lists,
-/// `export default` and `export * from "…"`. Type-only exports are left
-/// out, since a type import does not reach the bundle.
+/// `export default`, `export * as ns` and `export * from "…"`. Type-only
+/// exports and reserved words are left out.
 fn broken_module_export_names(source: &str) -> ExportNames {
-    fn ident(text: &str) -> Option<&str> {
-        let end = text
-            .char_indices()
-            .find(|&(_, c)| !(c.is_alphanumeric() || c == '_' || c == '$'))
-            .map_or(text.len(), |(i, _)| i);
-        (end > 0 && !text.starts_with(|c: char| c.is_ascii_digit())).then(|| &text[..end])
-    }
     let mut names = ExportNames::default();
+    let add = |names: &mut ExportNames, name: &str, callable: bool| {
+        if !RESERVED_WORDS.contains(&name) {
+            names.named.insert(name.to_string(), callable);
+        }
+    };
     let mut rest = source;
     while let Some(at) = rest.find("export") {
         let before_ok = rest[..at]
@@ -16062,6 +16213,7 @@ fn broken_module_export_names(source: &str) -> ExportNames {
         let after = after.trim_start();
         if let Some(list) = after.strip_prefix('{') {
             let Some(end) = list.find('}') else { continue };
+            let reexport = list[end + 1..].trim_start().starts_with("from");
             for item in list[..end].split(',') {
                 let mut words = item.split_whitespace();
                 let Some(first) = words.next() else { continue };
@@ -16074,16 +16226,21 @@ fn broken_module_export_names(source: &str) -> ExportNames {
                 };
                 if exported == "default" {
                     names.has_default = true;
-                } else if let Some(name) = ident(exported) {
-                    names.named.insert(name.to_string());
+                } else if let Some(name) = script_ident(exported) {
+                    let callable = reexport || local_is_callable(source, first);
+                    add(&mut names, name, callable);
                 }
             }
             continue;
         }
         if let Some(star) = after.strip_prefix('*') {
             let star = star.trim_start();
-            if let Some(alias) = star.strip_prefix("as").map(str::trim_start).and_then(ident) {
-                names.named.insert(alias.to_string());
+            if let Some(alias) = star
+                .strip_prefix("as")
+                .map(str::trim_start)
+                .and_then(script_ident)
+            {
+                add(&mut names, alias, false);
             } else if let Some(from) = star.strip_prefix("from") {
                 let from = from.trim_start();
                 if let Some(quote) = from.chars().next().filter(|c| matches!(c, '"' | '\'')) {
@@ -16094,21 +16251,35 @@ fn broken_module_export_names(source: &str) -> ExportNames {
             }
             continue;
         }
-        let Some(mut word) = ident(after) else {
+        let Some(mut word) = script_ident(after) else {
             continue;
         };
         let mut tail = after[word.len()..].trim_start();
-        while matches!(word, "declare" | "async" | "abstract") {
-            let Some(next) = ident(tail) else { break };
+        while matches!(word, "declare" | "async" | "abstract")
+            || (word == "const" && script_ident(tail) == Some("enum"))
+        {
+            let Some(next) = script_ident(tail) else {
+                break;
+            };
             word = next;
             tail = tail[word.len()..].trim_start();
         }
         match word {
             "default" => names.has_default = true,
-            "function" | "class" | "const" | "let" | "var" | "enum" => {
+            "function" | "class" | "enum" => {
                 let tail = tail.strip_prefix('*').map_or(tail, str::trim_start);
-                if let Some(name) = ident(tail) {
-                    names.named.insert(name.to_string());
+                if let Some(name) = script_ident(tail) {
+                    add(&mut names, name, word != "enum");
+                }
+            }
+            "const" | "let" | "var" => {
+                if let Some(name) = script_ident(tail) {
+                    let init = tail[name.len()..].trim_start();
+                    let callable = match init.strip_prefix('=') {
+                        Some(init) => initializer_is_callable(name, init),
+                        None => local_is_callable(source, name),
+                    };
+                    add(&mut names, name, callable);
                 }
             }
             _ => {}
@@ -28567,34 +28738,64 @@ mod tests {
         assert!(restored.contains("GOOD_PAGE"), "{restored}");
     }
 
+    /// #5350: the export names a stub for a module that does not parse
+    /// keeps, and whether each is callable, from a scan of its source.
+    #[test]
+    fn broken_module_export_names_reads_every_export_form() {
+        let names = broken_module_export_names(
+            "import x from './x';\n\
+             // export function for rendering\n\
+             export default function Card() { return <div>; }\n\
+             export function plain() {}\n\
+             export async function* gen() {}\n\
+             export const a = 1, notCaught = 2;\n\
+             export const arrow = (x: number): string => `${x}`;\n\
+             export const short = x => x;\n\
+             export const Memo = memo(Card);\n\
+             export const enum Dir { Up }\n\
+             export let b;\nexport class C {}\nexport enum E { A }\n\
+             const local = { title: 't' };\nfunction helper() {}\n\
+             export { local, helper as h, g as default, type T, Unknown };\n\
+             export { fromElsewhere } from './elsewhere';\n\
+             export type U = string;\nexport interface I {}\n\
+             export * as ns from './ns';\nexport * from \"./all\";\n\
+             const reexport = 1; obj.export = 2; exported(3);\n",
+        );
+        assert!(names.has_default);
+        let named: Vec<(&str, bool)> = names
+            .named
+            .iter()
+            .map(|(name, callable)| (name.as_str(), *callable))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("C", true),
+                ("Dir", false),
+                ("E", false),
+                ("Memo", true),
+                ("Unknown", true),
+                ("a", false),
+                ("arrow", true),
+                ("b", false),
+                ("fromElsewhere", true),
+                ("gen", true),
+                ("h", true),
+                ("local", false),
+                ("ns", false),
+                ("plain", true),
+                ("short", true),
+            ]
+        );
+        assert_eq!(names.star_from, ["\"./all\""]);
+    }
+
     /// #5327: zfb 10.1.0 bundled a `pages/*.tsx` with a JSX syntax error
     /// into the one SSR bundle, which then failed, so a dev server started
     /// with it served 404 on every route. In a dev session the page becomes
     /// an error module (never written through the shadow's symlink into the
     /// source), the other pages keep their links, and the fixed page is
     /// linked again.
-    #[test]
-    fn broken_module_export_names_reads_every_export_form() {
-        let names = broken_module_export_names(
-            "import x from './x';\n\
-             export default function Card() { return <div>; }\n\
-             export function plain() {}\n\
-             export async function* gen() {}\n\
-             export const a = 1, notCaught = 2;\n\
-             export let b;\nexport class C {}\nexport enum E { A }\n\
-             export { d, e as f, g as default, type T };\n\
-             export type U = string;\nexport interface I {}\n\
-             export * as ns from './ns';\nexport * from \"./all\";\n\
-             const reexport = 1; obj.export = 2; exported(3);\n",
-        );
-        assert!(names.has_default);
-        assert_eq!(
-            names.named.iter().map(String::as_str).collect::<Vec<_>>(),
-            ["C", "E", "a", "b", "d", "f", "gen", "ns", "plain"]
-        );
-        assert_eq!(names.star_from, ["\"./all\""]);
-    }
-
     #[test]
     fn dev_turns_a_page_with_a_syntax_error_into_a_throwing_module() {
         let tmp = tempfile::tempdir().unwrap();
@@ -28696,7 +28897,10 @@ mod tests {
         // its error when used and nothing when evaluated.
         let part = fs::read_to_string(work.join("pages/_part.tsx")).unwrap();
         assert!(!part.contains("<p>;"), "{part}");
-        assert!(part.contains("export const P = ZfbPageError;"), "{part}");
+        assert!(
+            part.contains("export const P = zfbStub(function () {});"),
+            "{part}"
+        );
         assert!(
             part.contains("syntax error in pages/_part.tsx:1:27"),
             "{part}"
