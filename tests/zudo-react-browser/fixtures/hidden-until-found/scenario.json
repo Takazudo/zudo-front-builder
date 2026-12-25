@@ -1,0 +1,13 @@
+{
+  "page": "hidden-until-found",
+  "stylesheet": "page.css",
+  "roots": [
+    { "component": "component.tsx", "props": { "name": "hydrated" }, "mode": "hydrate" },
+    {
+      "component": "component.tsx",
+      "props": { "name": "mounted" },
+      "mode": "mount",
+      "skipSsr": true
+    }
+  ]
+}

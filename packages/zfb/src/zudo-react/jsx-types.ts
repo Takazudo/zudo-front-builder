@@ -40,7 +40,6 @@ interface CommonAttributes<T extends Element = Element> extends ReservedProps<T>
   slot?: StringAttribute;
   role?: StringAttribute;
   style?: Value<string | CSSProperties | null>;
-  hidden?: BooleanAttribute;
   inert?: BooleanAttribute;
   contenteditable?: Value<string | boolean | null>;
   draggable?: Value<string | boolean | null>;
@@ -54,6 +53,7 @@ interface CommonAttributes<T extends Element = Element> extends ReservedProps<T>
 }
 
 interface HtmlBaseAttributes<T extends HTMLElement = HTMLElement> extends CommonAttributes<T> {
+  hidden?: Value<boolean | "until-found" | null>;
   href?: StringAttribute;
   target?: StringAttribute;
   rel?: StringAttribute;
@@ -292,6 +292,8 @@ export type SelectProps = HTMLAttributes<HTMLSelectElement> & {
 };
 
 interface SvgBaseAttributes<T extends SVGElement = SVGElement> extends CommonAttributes<T> {
+  // HTML defines until-found for HTML elements only.
+  hidden?: BooleanAttribute;
   width?: DimensionAttribute;
   height?: DimensionAttribute;
   viewBox?: StringAttribute;

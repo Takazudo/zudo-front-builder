@@ -46,7 +46,27 @@ function ResultsTable({ rows }: { rows: { name: string }[] }) {
 
 真偽値の HTML 属性は true なら存在し、false なら省略されます。contenteditable などの列挙属性は文字列です。通常の属性では null と undefined は省略されます。サポートされるスカラー属性にはリアクティブな値を使えますが、[フォームガイド](./forms.mdx)のフォーム制御の規則に従います。この規則には、静的な `readonly={true}` または `disabled={true}` を持つテキスト入力と textarea の表示専用バインディングも含まれます。
 
-hidden 属性は真偽値だけを受け付け、until-found は使えません。inert も真偽値です。ランタイムは非表示用の CSS を追加しないため、表示の挙動はページ側のスタイルで指定します。
+`hidden` には `true`、`false`、または文字列 `until-found` だけを指定できます。`inert` は真偽値です。ランタイムは非表示用の CSS を追加しないため、表示の挙動はページ側のスタイルで指定します。`until-found` は zfb 10.1.0 より後のバージョンで使えます。10.1.0 以前では `ZR_ATTRIBUTE` で拒否されます。
+
+`hidden="until-found"` を指定すると、内容は非表示のままですが、ページ内検索や、内容の中のフラグメントへのリンクがあれば、ブラウザが内容を表示します。このときブラウザは `beforematch` を発火してから、`hidden` 属性を自分で取り除きます。`hidden` にバインドした signal にはこの変更が伝わらないため、`on:beforematch` で signal を更新してください。更新しないと、後から `"until-found"` を代入しても何も変わらず、内容は表示されたままになります。
+
+~~~tsx
+function ShippingAnswer() {
+  const hidden = signal<boolean | "until-found">("until-found");
+  return (
+    <section>
+      <button on:click={() => { hidden.value = hidden.value ? false : "until-found"; }}>
+        発送はいつですか？
+      </button>
+      <div hidden={hidden} on:beforematch={() => { hidden.value = false; }}>
+        <p id="shipping">2 日以内に発送します。</p>
+      </div>
+    </section>
+  );
+}
+~~~
+
+`#shipping` を付けてページを開いたときなど、Island が有効になる前にブラウザが内容を表示することもあります。その場合にも signal を合わせるには、`onActivate` で属性を読み取ります。`until-found` の要素を入れ子にするときは、それぞれの要素にハンドラーを付けてください。ハンドラーが属性を取り除くと、ブラウザは外側の要素の表示をそこで中止します。
 
 `ol` の `start` には数値または文字列を指定でき、`reversed` は真偽値の属性です。
 
