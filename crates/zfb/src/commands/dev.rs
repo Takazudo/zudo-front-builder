@@ -4622,19 +4622,6 @@ fn dev_client_script_urls(url_prefix: &str, output_filenames: &HashSet<String>) 
     urls
 }
 
-/// Re-bundle the project's `"use client"` islands once and publish the
-/// result: build the payload, write the stable `islands.js` under
-/// `assets_root/assets/` (issue #1189: the isolated `.zfb-build/dev-assets`
-/// root, NOT the build-shared `dist/`),
-/// write and stage chunk, module-worker, and resource companions, and rewrite
-/// the shared bundle-URL handle. Returns
-/// `Some(IslandsBundleInfo { changed: true, .. })` when a generation was
-/// published (so `outcome_to_events` emits `ReloadEvent::Islands`), or the
-/// same info with `changed: false` when fresh resolution proves the committed
-/// generation remains current. Returns `None` when the project has no `"use client"`
-/// components this run — in which case the handle and staged companion set
-/// are cleared.
-///
 /// A page's render failure in a dev tick. A page that stands in for an error
 /// module (#5327) has had its error shown already (#5315).
 fn report_page_render_error(page: &Path, err: &anyhow::Error) {
@@ -4649,6 +4636,19 @@ fn report_page_render_error(page: &Path, err: &anyhow::Error) {
     }
 }
 
+/// Re-bundle the project's `"use client"` islands once and publish the
+/// result: build the payload, write the stable `islands.js` under
+/// `assets_root/assets/` (issue #1189: the isolated `.zfb-build/dev-assets`
+/// root, NOT the build-shared `dist/`),
+/// write and stage chunk, module-worker, and resource companions, and rewrite
+/// the shared bundle-URL handle. Returns
+/// `Some(IslandsBundleInfo { changed: true, .. })` when a generation was
+/// published (so `outcome_to_events` emits `ReloadEvent::Islands`), or the
+/// same info with `changed: false` when fresh resolution proves the committed
+/// generation remains current. Returns `None` when the project has no `"use client"`
+/// components this run — in which case the handle and staged companion set
+/// are cleared.
+///
 /// Shared by the watcher-tick `run_islands` callback and the deferred boot
 /// build (issue #1170) so both write disk, stage companions, and publish the URL
 /// IDENTICALLY — the two paths cannot drift. Lock poisoning is recovered (a
