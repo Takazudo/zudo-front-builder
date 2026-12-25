@@ -286,5 +286,6 @@ impl NativeHost {
     }
 }
 
-const NEVER_SETTLES: &str = "the promise returned by the page or its paths() never settles: \
+pub(super) const NEVER_SETTLES: &str =
+    "the promise returned by the page or its paths() never settles: \
      nothing is left that could resolve it";

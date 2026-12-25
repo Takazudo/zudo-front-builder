@@ -488,7 +488,10 @@ async fn load_ts_via_inprocess_v8(
             drop(bundled.dir);
             return Err(match located {
                 Some(error) => anyhow::Error::new(error),
-                None => anyhow!("embedded V8 evaluator failed: {text}"),
+                None => anyhow!(
+                    "embedded V8 evaluator failed for {}: {text}",
+                    ts_path.display()
+                ),
             });
         }
     };
