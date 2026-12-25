@@ -191,10 +191,17 @@ fn register_dynamic_dependency_watches<R: DynamicWatchRegistrar>(
     // `exists` + `canonicalize` for every sibling on every tick.
     let mut one_per_parent: BTreeMap<PathBuf, PathBuf> = BTreeMap::new();
     let mut exact = BTreeSet::new();
+    let real_root = std::fs::canonicalize(project_root).ok();
+    let root_or_ancestor = |dir: &Path| {
+        project_root.starts_with(dir) || real_root.as_deref().is_some_and(|r| r.starts_with(dir))
+    };
     for path in watch_paths {
-        // A broad dependency watch here would defeat the root config/map
-        // filter and admit every sibling, including generated files.
-        if path.parent() == Some(project_root) && policy.is_ssr_module_dependency(&path) {
+        // A broad dependency watch on the project root or a folder above it
+        // (the tsconfig/jsconfig lookup reaches `/`) would admit every
+        // sibling: a log `zfb dev` writes into the project, or the temp
+        // files it writes when the project sits in the temp folder, would
+        // each start the next rebuild.
+        if path.parent().is_some_and(root_or_ancestor) {
             exact.insert(path);
             continue;
         }
@@ -7279,6 +7286,64 @@ mod tests {
         );
     }
 
+    /// A dependency in the project root or a folder above it (a tsconfig or
+    /// jsconfig candidate) gets an exact-file watch: a broad parent watch
+    /// there admitted dev's own log in the project and zfb's temp files in
+    /// the temp folder, each starting another rebuild without end.
+    #[test]
+    fn root_and_ancestor_dependencies_use_exact_file_watches() {
+        #[derive(Default)]
+        struct Recorder {
+            files: BTreeSet<PathBuf>,
+            exact: BTreeSet<PathBuf>,
+        }
+        impl DynamicWatchRegistrar for Recorder {
+            fn watch_additional_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                self.files.extend(paths);
+                Vec::new()
+            }
+            fn watch_exact_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                self.exact.extend(paths);
+                Vec::new()
+            }
+            fn sync_recursive_dir_watches(
+                &mut self,
+                _desired_roots: BTreeSet<PathBuf>,
+                _skip_dir_names: &[String],
+            ) -> Vec<PathBuf> {
+                Vec::new()
+            }
+        }
+
+        let project = Path::new("/tmp/x/site");
+        let candidates = [
+            project.join("tsconfig.json"),
+            PathBuf::from("/tmp/x/tsconfig.json"),
+            PathBuf::from("/tmp/jsconfig.json"),
+            PathBuf::from("/tsconfig.json"),
+        ];
+        let sibling = PathBuf::from("/tmp/x/lib/src/worker.ts");
+        let inside = project.join("components/card.tsx");
+        let invalidation = crate::policy::RawImportInvalidation::default();
+        invalidation.replace_islands(
+            candidates
+                .iter()
+                .cloned()
+                .chain([sibling.clone(), inside.clone()]),
+        );
+        let policy =
+            crate::policy::GranularityPolicy::default().with_raw_import_invalidation(invalidation);
+
+        let mut recorder = Recorder::default();
+        register_dynamic_dependency_watches(&mut recorder, project, &policy, &[]);
+        assert_eq!(recorder.exact, BTreeSet::from(candidates.clone()));
+        for candidate in &candidates {
+            assert!(!recorder.files.contains(candidate), "{candidate:?}");
+        }
+        assert!(recorder.files.contains(&sibling), "{:?}", recorder.files);
+        assert!(recorder.files.contains(&inside), "{:?}", recorder.files);
+    }
+
     #[tokio::test]
     async fn newly_admitted_root_helper_reconciles_an_edit_before_registration() {
         let tmp = tempfile::tempdir().unwrap();
@@ -9278,11 +9343,14 @@ mod tests {
     fn linked_ancestor_rules_are_watched_without_exempting_ignored_artifacts() {
         #[derive(Default)]
         struct Recorder {
-            files: BTreeSet<PathBuf>,
+            exact: BTreeSet<PathBuf>,
         }
         impl DynamicWatchRegistrar for Recorder {
-            fn watch_additional_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
-                self.files.extend(paths);
+            fn watch_additional_files(&mut self, _paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                Vec::new()
+            }
+            fn watch_exact_files(&mut self, paths: BTreeSet<PathBuf>) -> Vec<PathBuf> {
+                self.exact.extend(paths);
                 Vec::new()
             }
             fn sync_recursive_dir_watches(
@@ -9326,9 +9394,9 @@ mod tests {
         let mut recorder = Recorder::default();
         register_dynamic_dependency_watches(&mut recorder, &project, &policy, &[]);
         assert!(
-            recorder.files.contains(&ancestor_rule),
-            "the workspace ancestor rule must have a parent watch: {:?}",
-            recorder.files
+            recorder.exact.contains(&ancestor_rule),
+            "the workspace ancestor rule must have an exact-file watch: {:?}",
+            recorder.exact
         );
         assert!(
             !registry.linked_intake_exempt(&ignored, &[]),
