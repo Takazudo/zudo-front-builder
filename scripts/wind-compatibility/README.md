@@ -2,18 +2,22 @@
 
 ## Required CI routing
 
-`.github/workflows/health.yml` keeps the existing required `health` job as the
-native producer and Wind compatibility gate. Its cheap Node policy, inventory,
-accounting, and mutation contracts run on every event. On a pull request,
-`ci-route.mjs` compares the exact PR base with the tested checkout. Only changes
-confined to root `README.md` or GitHub issue/discussion templates are an explicit
-Chromium no-op; every unknown path runs the Chromium pilot and corpus. The
-required health job fails if routing or selected evidence fails, is cancelled,
-missing, incomplete or stale. Every main push runs the full three-engine
-comparison and production shipping suite even for an otherwise irrelevant
-change. A manual dispatch requires `wind_full=true` and runs the same full lane.
-The required `Docs gate` remains the documentation gate; no ruleset change or
-optional workflow is used for Wind admission.
+`.github/workflows/health.yml` keeps the existing required `health` check as
+the native producer and the pull-request Wind gate. Its cheap Node policy,
+inventory, accounting, and mutation contracts run on every event. On a pull
+request, `ci-route.mjs` compares the exact PR base with the tested checkout. Only
+changes confined to root `README.md` or GitHub issue/discussion templates are an
+explicit Chromium no-op; every unknown path runs the Chromium pilot and corpus.
+The required health check fails if routing or selected evidence fails, is
+cancelled, missing, incomplete or stale.
+
+`.github/workflows/wind-full.yml` runs the full three-engine comparison and
+production shipping suite on every main push, even for an otherwise irrelevant
+change, in its own `wind-full` job. A later push never cancels it. A manual
+dispatch requires `wind_full=true` and runs the same full lane. It is not a
+required check: a release requires its `wind-full` job to be green on the source
+commit (`RELEASING.md` A9). The required `Docs gate` remains the documentation
+gate; no ruleset change is used for Wind admission.
 
 The full lane compiles the real-build Rust fixture before producing the exact
 current-source `zfb` Cargo artifact, then runs that retained fixture executable
@@ -22,16 +26,15 @@ comparison and shipping validators against raw outputs and the pinned reference
 cache. `ci-gate.mjs` checks exact report membership, tested SHA, complete input
 digest, profile browser versions and artifact hashes. Reports and actual browser
 inputs are retained as `wind-required-health-evidence` for seven days. A green
-health check is regression evidence; baseline admission remains a separate
+health check or `wind-full` job is regression evidence; baseline admission remains a separate
 checked promotion under #3840.
 
 This is the test-only reference boundary for [profile 1.6](../../tests/wind-compatibility/profile.json). The initial candidate is exactly `tailwindcss@4.3.2`. It is a deliberate initial target because the existing lockfile resolves `@tailwindcss/browser@4.3.2` transitively; it is **not** a historical consumer baseline. No Tailwind dependency is added to a product or workspace manifest. The live [accepted](../../tests/wind-compatibility/reference/accepted.json) and [reviewed-through](../../tests/wind-compatibility/reference/reviewed-through.json) records are separate. The profile's `referencePolicy.initialState` is immutable bootstrap policy, not live state.
 
-The optional Tailwind release detector is dispatch-only and has no active
-schedule. It can file a deduplicated manual review issue for a newer on-track
-release, but never changes the profile or reference records. See the
-[release detection contract](../../tests/wind-compatibility/reference/README.md#release-detection-optional-dispatch-only)
-for its statuses, dry-run behavior, secret boundary and manual review flow.
+The Tailwind release detector runs by hand only; no workflow runs it. It reports a
+newer on-track release for manual review and never changes the profile or reference
+records. See [release detection](../../tests/wind-compatibility/reference/README.md#release-detection-local)
+for its statuses and the manual review flow.
 
 Run from the repository root with Node 24:
 

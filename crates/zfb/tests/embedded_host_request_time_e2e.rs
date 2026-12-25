@@ -79,9 +79,8 @@
 //! ## Tiering
 //!
 //! NOT `#[ignore]`d — like `wasm_ssr_dev_smoke_e2e.rs`, this test
-//! self-skips at runtime when `zfb dev`/`zfb build`
-//! exits with a known environment-gate indicator (`direct-v8` cfg off,
-//! "no esbuild"). It spawns a real `zfb dev` AND a real `zfb build`, so
+//! self-skips at runtime (locally only; it fails in CI) when `zfb dev`/`zfb build`
+//! exits with the `direct-v8 = off` indicator. It spawns a real `zfb dev` AND a real `zfb build`, so
 //! it joins the flock-adopting bucket of `.config/nextest.toml`'s
 //! `e2e-heavy` test-group (see that file and crates/CLAUDE.md's nextest
 //! inventory, both updated alongside this test) and acquires
@@ -361,7 +360,7 @@ async fn boot_dev_or_skip(session: &mut DevSession) -> Option<u16> {
     loop {
         if let Some(status) = session.guard.try_exit_status() {
             let combined = session.logs();
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("embedded_host_request_time_e2e", &combined) {
                 eprintln!(
                     "[embedded_host_request_time_e2e] `zfb dev` exited with a known \
                      environment gate; skipping.\n{combined}",
@@ -746,7 +745,7 @@ async fn build_still_denies_network_at_ssg_time() {
     let combined = format!("{stdout}{stderr}");
 
     if !output.status.success()
-        && (combined.contains("direct-v8 = off") || combined.contains("no esbuild"))
+        && zfb_test_utils::skip_if_v8_off("embedded_host_request_time_e2e", &combined)
     {
         eprintln!(
             "[embedded_host_request_time_e2e] `zfb build` exited with a known \

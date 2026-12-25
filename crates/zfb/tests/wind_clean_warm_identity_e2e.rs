@@ -176,7 +176,7 @@ async fn boot_and_handshake(session: &mut DevSession) -> Option<(String, reqwest
     let port = loop {
         if let Some(status) = session.guard.try_exit_status() {
             let logs = session.logs();
-            if logs.contains("direct-v8 = off") || logs.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("wind_clean_warm_identity_e2e", &logs) {
                 eprintln!("[wind_clean_warm_identity_e2e] known environment skip:\n{logs}");
                 return None;
             }

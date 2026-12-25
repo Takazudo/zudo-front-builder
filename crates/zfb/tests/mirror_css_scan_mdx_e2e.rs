@@ -182,7 +182,7 @@ async fn wait_for_ready(session: &mut DevSession) -> Option<u16> {
     loop {
         if let Some(status) = session.guard.try_status() {
             let logs = session.logs();
-            if logs.contains("direct-v8 = off") || logs.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("mirror_css_scan_mdx_e2e", &logs) {
                 eprintln!(
                     "[mirror_css_scan_mdx] `zfb dev` exited with a known-skip indicator \
                      (V8/esbuild unavailable); skipping test.\n{logs}"
@@ -329,7 +329,7 @@ fn write_sibling_mdx_dev_fixture(ws_root: &Path) -> (PathBuf, tempfile::TempDir)
 /// can never be misread as a CSS-rerun regression.
 ///
 #[tokio::test(flavor = "multi_thread")]
-#[ignore = "heavy: run with --ignored — spawns a real zfb build/dev e2e (native Rolldown + V8)"]
+#[ignore = "heavy: run with --ignored — spawns a real `zfb build` or `zfb dev` (embedded V8, native Rolldown)"]
 async fn sibling_mdx_utility_class_reaches_dev_css_scan() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
 

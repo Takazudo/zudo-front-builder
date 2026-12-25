@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 /**
- * Dispatch-only Tailwind release detection. A channel change appears through
+ * Tailwind release detection, run by hand. A channel change appears through
  * offTrackNewest / prerelease-only; it never becomes an on-track candidate.
- * Local runs are read-only and always emit a deterministic report.
+ * Runs are read-only and always emit a deterministic report.
  */
 import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";

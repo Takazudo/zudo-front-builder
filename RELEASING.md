@@ -243,10 +243,9 @@ Print the proposal (current → new version, categorized commits, the five lane 
 
 ### A4. Artifact reports (not a rebaseline)
 
-A version bump never rebaselines sizes. Do not edit `shipped-sizes.json` or
-`decision-linux-x64.json` for it, and never refresh them from a Mac. CI's md-wasm, island-size and
-Wind checks report size differences as information and still fail a missing artifact, a failed
-build, a hash mismatch or a real CSS/HTML change.
+A version bump never rebaselines sizes. Do not edit `shipped-sizes.json` for it, and never refresh
+it from a Mac. CI's md-wasm and Wind checks report size differences as information and still fail a
+missing artifact, a failed build, a hash mismatch or a real CSS/HTML change.
 
 ### A5. Bump, sync, lockfile
 
@@ -343,8 +342,7 @@ the bump commit at A9. Run it locally only when the release has Rust changes CI 
 ### A8. Commit and push (freezes the source SHA)
 
 One atomic commit: the lockstep `package.json` files, `pnpm-lock.yaml` and the pages A6 created.
-Do not edit historical size tables, `shipped-sizes.json` or the island-size decision to match the
-new version.
+Do not edit historical size tables or `shipped-sizes.json` to match the new version.
 
 ```sh
 git add packages/*/package.json crates/zfb-md-wasm/npm/package.json pnpm-lock.yaml \
@@ -378,6 +376,15 @@ must also be reachable from `origin/main`. A fix on `main` is a new source commi
 `SOURCE_SHA` to that commit and run A9 again, and if the fix is visible to users, correct the
 changelog pages first (A6, then A8).
 No draft Release before exit 0.
+
+The full Wind comparison is not a required context: it runs in `wind-full.yml` on every push to
+`main`. Continue only when that workflow's `wind-full` job concluded `success` on exactly
+`SOURCE_SHA`; pending, cancelled, skipped, failed and missing stop the release like exit 1:
+
+```sh
+gh api "repos/Takazudo/zudo-front-builder/actions/workflows/wind-full.yml/runs?head_sha=$SOURCE_SHA&event=push" \
+  --jq '.workflow_runs[] | [.id, .status, .conclusion] | @tsv'
+```
 
 ### A10. Partial state and the draft Release
 
@@ -432,7 +439,7 @@ ZFB_X64_NODE=/absolute/path/to/x64/node CARGO_BUILD_JOBS=1 \
 - A compile timeout means **build incomplete**. A receipt with `status=failed` is never uploaded.
 
 Record the receipt digests, each `host.arch_label` (`native-arm64`, `rosetta-translated`) and the
-`sw_vers` line. `scripts/build-macos-x64-local.sh` never produces release inputs.
+`sw_vers` line.
 
 ### Paste-ready Mac prompt
 

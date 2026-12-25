@@ -65,8 +65,8 @@
 //! - **Windows:** `zfb dev` awaits `tokio::signal::ctrl_c()`, which only a
 //!   console `CTRL_C_EVENT` reaches, and that event cannot target a nonzero
 //!   process group. [`ProcessTreeSpawner::interruptible`] therefore ports
-//!   `prototypes/direct-v8/console-ctrl-c.py` (the mechanism proven by
-//!   `direct-v8.yml`'s windows-x64 lifecycle): a PowerShell helper is
+//!   `prototypes/direct-v8/console-ctrl-c.py` (the mechanism the Windows CLI
+//!   rows' console Ctrl-C lifecycle checks): a PowerShell helper is
 //!   spawned with `CREATE_NEW_CONSOLE`, clears its inherited "ignore Ctrl-C"
 //!   attribute, and starts the real command, which inherits the private
 //!   console, the cleared attribute and the helper's stdout/stderr. A line on

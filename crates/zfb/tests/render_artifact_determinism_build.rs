@@ -57,7 +57,7 @@ fn run_zfb_build(root: &Path) -> std::process::Output {
 /// `true` when the non-zero build is a known-skip (no embedded V8 / no
 /// esbuild).
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("render_artifact_determinism_build", combined)
 }
 
 /// Recursively collect every regular file under `dir` into a

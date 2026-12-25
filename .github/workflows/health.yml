@@ -13,10 +13,6 @@ on:
     branches: [main, "base/**"]
   workflow_dispatch:
     inputs:
-      wind_full:
-        description: Run full Wind compatibility and shipping evidence
-        type: boolean
-        default: true
       default_layout_checkpoint:
         description: Run the exact default-layout build-to-dev checkpoint with passing timelines
         type: boolean
@@ -176,9 +172,146 @@ jobs:
           echo "docs_only=${docs_only} (event=${EVENT_NAME} base=${BASE_REF:-<unset>} code=${CODE_CHANGED:-<unset>} files=${FILE_COUNT:-<unset>} test_inputs=${TEST_INPUTS_CHANGED:-<unset>})"
           echo "docs_only=${docs_only}" >> "$GITHUB_OUTPUT"
 
-  health:
-    # Skipped (which a required check reads as success) only for a docs-only
-    # PR (#4372). `!cancelled()` keeps a failed detector from skipping it.
+  # health is split (#5258): health-scripts runs the checks that need no Rust
+  # build, health-rust builds and tests the workspace, and the `health` job
+  # below keeps the required check name and passes only when both did. The
+  # two run side by side, so a red check in one never hides the other's
+  # results.
+  health-scripts:
+    # Skipped only for a docs-only PR (#4372). `!cancelled()` keeps a failed
+    # detector from skipping it; the `health` gate then fails closed.
+    needs: changed-files
+    if: ${{ !cancelled() && needs.changed-files.outputs.docs_only != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      # Syntax-only fail-fast gate (issue #791), kept before any toolchain
+      # setup. bash -n is a pure parse check (bash parses the POSIX-sh scripts
+      # fine) needing no node/toolchain, catching syntax errors in install.sh,
+      # scripts/*.sh, and tests/unit/*.sh before paying for setup.
+      - name: Shell script syntax check
+        run: |
+          for f in install.sh scripts/*.sh tests/unit/*.sh; do
+            bash -n "$f"
+          done
+
+      - uses: ./.github/actions/setup-node-pnpm
+
+      # Offline shell unit tests (issue #791). tests/unit/install-prerelease.sh
+      # pins install.sh's prerelease tag resolution (jq path + awk fallback +
+      # brace-injection fail-loud, added by #788) but was never executed by any
+      # workflow. Runs here, after setup-node, because
+      # tests/unit/publish-npm-packages.sh and tests/unit/check-sse-endpoint.sh
+      # invoke `node` and must use the pinned node-version above, not whatever
+      # node the runner image happens to preinstall (#2929). No `command -v
+      # node` guard: if node is missing, the step must fail loudly rather than
+      # silently skip. The glob auto-wires future tests/unit/*.sh files —
+      # #791's root cause was a test that existed but was never wired.
+      - name: Run offline shell unit tests
+        run: |
+          for t in tests/unit/*.sh; do
+            echo "+ sh $t"
+            sh "$t"
+          done
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (2026-12-24)
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+
+      # cargo-machete (issue #2752) — a fast workspace dependency audit. Keep
+      # the exact crates.io release pinned through the same checksum-verified
+      # prebuilt-tool action as cargo-nextest; the metadata mode honors the
+      # build.rs false-positive allowlist in crates/zfb/Cargo.toml.
+      - name: Install cargo-machete (pinned)
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: cargo-machete@0.10.1
+
+      - name: Dead-dependency check (cargo-machete)
+        run: cargo machete --with-metadata
+
+      # Fmt gate (issue #988): near-free fail-fast check before the expensive
+      # rust-cache restore + V8 build. Note: cargo fmt --check on the stable
+      # toolchain can change behaviour on a future toolchain bump — accepted
+      # cost; same posture as `clippy -D warnings` (a future stable rustfmt
+      # can change defaults and turn CI red with zero code changes).
+      - run: cargo fmt --all --check
+
+      - run: pnpm install --frozen-lockfile
+
+      # TypeScript typecheck gate (issue #1332): b4push has run this since its
+      # inception, but CI never did — the `pnpm test:workspace` lane below only runs vitest,
+      # which transpiles (via esbuild/swc) without type-checking, so a type
+      # error could merge green. `--if-present` mirrors b4push's invocation:
+      # packages without a `typecheck` script are skipped rather than failing.
+      # @takazudo/zfb-md-wasm is excluded: its src/index.ts type-imports the
+      # wasm-bindgen-generated ./wasm/zfb_md_wasm.js glue, which does not
+      # exist until the crate has been compiled for wasm32-unknown-unknown —
+      # this job never installs that target. The wasm-md job below builds
+      # the package (which runs `tsc` as its own final step, catching the
+      # same type errors) so coverage isn't lost, just relocated.
+      - run: pnpm typecheck:workspace
+
+      # Capture successful setup before contract tests: their verdict must not
+      # prevent the existing native build from collecting size evidence.
+      - name: Record successful native build prerequisites
+        id: native_prerequisites
+        run: echo "Native setup and package installation succeeded"
+
+      # Run JS/TS suites across the SDK, runtime, and slugify helper. The
+      # helper's parity tests consume the shared Rust fixture, while the SDK
+      # tests prove its root and subpath compatibility exports.
+      # @takazudo/zfb-md-wasm is excluded for the same reason as the
+      # typecheck step above — its tests import the built `dist/index.js`,
+      # which needs the wasm32 toolchain this job doesn't have. Covered by
+      # the wasm-md job below instead.
+      # The canonical `pnpm test:workspace` script passes --include-workspace-root;
+      # a plain recursive invocation skips the root, so the scripts/** vitest
+      # suite (vitest.config.mjs, scoped to scripts/**/__tests__) would silently
+      # never run here.
+      - run: pnpm test:workspace
+        id: workspace_tests
+
+      # The fast checks and the Rust lane below gate on their own prerequisites,
+      # not on the implicit success(), so a red workspace test does not hide
+      # their results. Each
+      # step's own failure still fails the job; nothing here turns a failure green.
+      - run: pnpm format:check
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+
+      - name: Wind policy, inventory, accounting and mutation contracts
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+        run: |
+          node scripts/wind-compatibility/inventory-cli.mjs validate
+          node --test tests/wind-compatibility/*.test.mjs tests/wind-compatibility/reference/*.test.mjs tests/wind-compatibility/empty-token/*.test.mjs tests/wind-compatibility/corpus/*.test.mjs
+
+      # Offline unit tests of the native-row scripts (#5256). Windows runs them
+      # in windows-cli-rows; the POSIX-only ones run only here.
+      - name: Native-row script unit tests (prototypes/direct-v8)
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: python3 -m unittest discover -s prototypes/direct-v8 -p 'test_*.py'
+
+      # SSE endpoint literal guard (issue #2644): reqwest's `.timeout()` bounds
+      # the whole streaming response while the server keep-alive is 15s, so a
+      # hand-written `/__zfb/reload` subscriber can time out. Keep the literal
+      # confined to its route/helper source homes and the one bounded Embed
+      # probe; tests must use zfb_test_utils::open_sse(). This is an offline
+      # source scan and mirrors scripts/run-b4push.sh's cheap guard step.
+      - name: Check SSE endpoint literal ownership
+        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
+        run: node scripts/check-sse-endpoint.mjs
+
+  health-rust:
+    # Skipped only for a docs-only
+    # PR (#4372). `!cancelled()` keeps a failed detector from skipping it;
+    # the `health` gate then fails closed.
     needs: changed-files
     if: ${{ !cancelled() && needs.changed-files.outputs.docs_only != 'true' }}
     # Profile 1.5 admits the exact Ubuntu 24.04 x64 browser matrix.
@@ -210,16 +343,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # Syntax-only fail-fast gate (issue #791), kept before any toolchain
-      # setup. bash -n is a pure parse check (bash parses the POSIX-sh scripts
-      # fine) needing no node/toolchain, catching syntax errors in install.sh,
-      # scripts/*.sh, and tests/unit/*.sh before paying for setup.
-      - name: Shell script syntax check
-        run: |
-          for f in install.sh scripts/*.sh tests/unit/*.sh; do
-            bash -n "$f"
-          done
-
       # Keep a cleanup fallback before the rust-cache restore + V8 first-compile
       # (issue #687), but do not pay its 1m20s cost on a healthy runner. The
       # ubuntu-latest image is ~145 GB; run 33177844413 observed ~86 GB free
@@ -231,7 +354,7 @@ jobs:
       # Haskell, CodeQL) plus the Docker image cache. Cleanup uses plain sudo
       # rm -rf rather than a third-party action to preserve this workflow's
       # SHA-pinned-`uses` / least-privilege posture (see the pin-update header).
-      # Scoped to `health` only — the build-no-v8 job has no V8 to compile and
+      # Scoped to `health-rust` only — the build-no-v8 job has no V8 to compile and
       # stays light. Pure infra hardening: no build/test/lint behavior changes.
       - name: Free disk space for V8 build (issue #687)
         run: |
@@ -267,23 +390,6 @@ jobs:
 
       - uses: ./.github/actions/setup-node-pnpm
 
-      # Offline shell unit tests (issue #791). tests/unit/install-prerelease.sh
-      # pins install.sh's prerelease tag resolution (jq path + awk fallback +
-      # brace-injection fail-loud, added by #788) but was never executed by any
-      # workflow. Runs here, after setup-node, because
-      # tests/unit/publish-npm-packages.sh and tests/unit/check-sse-endpoint.sh
-      # invoke `node` and must use the pinned node-version above, not whatever
-      # node the runner image happens to preinstall (#2929). No `command -v
-      # node` guard: if node is missing, the step must fail loudly rather than
-      # silently skip. The glob auto-wires future tests/unit/*.sh files —
-      # #791's root cause was a test that existed but was never wired.
-      - name: Run offline shell unit tests
-        run: |
-          for t in tests/unit/*.sh; do
-            echo "+ sh $t"
-            sh "$t"
-          done
-
       - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable (2026-12-24)
         with:
           toolchain: stable
@@ -299,25 +405,6 @@ jobs:
         uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
         with:
           tool: nextest@0.9.154
-
-      # cargo-machete (issue #2752) — a fast workspace dependency audit. Keep
-      # the exact crates.io release pinned through the same checksum-verified
-      # prebuilt-tool action as cargo-nextest; the metadata mode honors the
-      # build.rs false-positive allowlist in crates/zfb/Cargo.toml.
-      - name: Install cargo-machete (pinned)
-        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
-        with:
-          tool: cargo-machete@0.10.1
-
-      - name: Dead-dependency check (cargo-machete)
-        run: cargo machete --with-metadata
-
-      # Fmt gate (issue #988): near-free fail-fast check before the expensive
-      # rust-cache restore + V8 build. Note: cargo fmt --check on the stable
-      # toolchain can change behaviour on a future toolchain bump — accepted
-      # cost; same posture as `clippy -D warnings` (a future stable rustfmt
-      # can change defaults and turn CI red with zero code changes).
-      - run: cargo fmt --all --check
 
       # Rust cache identity (#4924). rust-cache v2.9.3 keys only on the OS name
       # and arch, the rustc versions and CARGO*/RUST* env (restore key), plus
@@ -359,6 +446,9 @@ jobs:
       # for what the key covers).
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # Only main saves (#5259): PR-scoped saves of ~1-1.7 GB each evicted
+          # main's caches from the 10 GB budget; PRs restore main's cache.
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           # v3 (#4924): v2.9.1's cleanup dropped Cargo 1.100's bare build/<pkg>
           # dirs (proc-macro2, unicode-ident, cfg-if, ...), so v2 trees lack them;
           # a new namespace keeps restore fallback from inheriting those trees.
@@ -397,69 +487,12 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # TypeScript typecheck gate (issue #1332): b4push has run this since its
-      # inception, but CI never did — the `pnpm test:workspace` lane below only runs vitest,
-      # which transpiles (via esbuild/swc) without type-checking, so a type
-      # error could merge green. `--if-present` mirrors b4push's invocation:
-      # packages without a `typecheck` script are skipped rather than failing.
-      # @takazudo/zfb-md-wasm is excluded: its src/index.ts type-imports the
-      # wasm-bindgen-generated ./wasm/zfb_md_wasm.js glue, which does not
-      # exist until the crate has been compiled for wasm32-unknown-unknown —
-      # this job never installs that target. The wasm-md job below builds
-      # the package (which runs `tsc` as its own final step, catching the
-      # same type errors) so coverage isn't lost, just relocated.
-      - run: pnpm typecheck:workspace
-
-      # Run JS/TS suites across the SDK, runtime, and slugify helper. The
-      # helper's parity tests consume the shared Rust fixture, while the SDK
-      # tests prove its root and subpath compatibility exports.
-      # @takazudo/zfb-md-wasm is excluded for the same reason as the
-      # typecheck step above — its tests import the built `dist/index.js`,
-      # which needs the wasm32 toolchain this job doesn't have. Covered by
-      # the wasm-md job below instead.
-      # The canonical `pnpm test:workspace` script passes --include-workspace-root;
-      # a plain recursive invocation skips the root, so the scripts/** vitest
-      # suite (vitest.config.mjs, scoped to scripts/**/__tests__) would silently
-      # never run here.
-      # ZFB_SUPERVISOR_TIMELINE opts the docs-dev-supervisor suite into emitting
-      # [supervisor-timeline] phase lines to stderr (#2889). Nothing else in the
-      # repo set this, so the platform this job runs on (ubuntu) had produced
-      # zero samples for #2887's R-B/R-C rules (#2904). This is observability
-      # only, not aggregation or storage: lines land in this job's own log
-      # under GitHub's retention.
-      # Capture successful setup before contract tests: their verdict must not
-      # prevent the existing native build from collecting size evidence.
+      # Setup and package installation succeeded. The Rust lane below gates on
+      # this, not on the implicit success(), so its steps keep their own
+      # prerequisites.
       - name: Record successful native build prerequisites
         id: native_prerequisites
         run: echo "Native setup and package installation succeeded"
-
-      - run: pnpm test:workspace
-        id: workspace_tests
-        env:
-          ZFB_SUPERVISOR_TIMELINE: "1"
-
-      # The fast checks and the Rust lane below gate on their own prerequisites,
-      # not on the implicit success(), so a red contract test (e.g. an island-size
-      # contract awaiting native evidence) does not hide their results. Each
-      # step's own failure still fails the job; nothing here turns a failure green.
-      - run: pnpm format:check
-        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
-
-      - name: Wind policy, inventory, accounting and mutation contracts
-        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
-        run: |
-          node scripts/wind-compatibility/inventory-cli.mjs validate
-          node --test tests/wind-compatibility/*.test.mjs tests/wind-compatibility/reference/*.test.mjs tests/wind-compatibility/empty-token/*.test.mjs tests/wind-compatibility/corpus/*.test.mjs
-
-      # SSE endpoint literal guard (issue #2644): reqwest's `.timeout()` bounds
-      # the whole streaming response while the server keep-alive is 15s, so a
-      # hand-written `/__zfb/reload` subscriber can time out. Keep the literal
-      # confined to its route/helper source homes and the one bounded Embed
-      # probe; tests must use zfb_test_utils::open_sse(). This is an offline
-      # source scan and mirrors scripts/run-b4push.sh's cheap guard step.
-      - name: Check SSE endpoint literal ownership
-        if: ${{ !cancelled() && steps.native_prerequisites.outcome == 'success' }}
-        run: node scripts/check-sse-endpoint.mjs
 
       # Compiles every target (incl. benches/examples). Since #4635 the zfb
       # build stages no external bundler: native Rolldown is linked into zfb.
@@ -770,87 +803,30 @@ jobs:
           # at the 1-day floor like release.yml's transfer artifacts.
           retention-days: 1
 
-      # The size contract pins Node 24.14.0 and zlib 1.3.1-e00f703 separately
-      # because gzip-9 is part of the measured byte oracle. The workspace
-      # toolchain above is 26.15.1; this step stays on the oracle so the
-      # reviewed ceilings remain comparable.
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        id: size_node
-        if: ${{ !cancelled() && steps.build_binary.outcome == 'success' }}
-        with:
-          node-version: 24.14.0
-          cache: pnpm
-
-      - name: Assert island-size toolchain
-        id: size_toolchain
-        if: ${{ !cancelled() && steps.size_node.outcome == 'success' }}
-        run: |
-          node --input-type=module -e '
-            if (process.version !== "v24.14.0") {
-              throw new Error("expected Node v24.14.0, got " + process.version);
-            }
-            if (process.versions.zlib !== "1.3.1-e00f703") {
-              throw new Error("expected zlib 1.3.1-e00f703, got " + process.versions.zlib);
-            }
-            if (process.platform !== "linux" || process.arch !== "x64") {
-              throw new Error("expected Linux x64, got " + process.platform + " " + process.arch);
-            }
-            console.log("Node " + process.version + "; zlib " + process.versions.zlib + "; " + process.platform + " " + process.arch);
-          '
-
-      # This is part of the existing required health job. It shares the
+      # This is part of health-rust, which the required `health` gate needs. It shares the
       # already-built native Cargo target and cannot be silently skipped by a
       # path-filtered optional workflow or by a failed upstream job.
+      # Pull requests only: main and manual runs get the full three-engine
+      # lane from wind-full.yml, outside the required check (#5259 K11).
       - name: Route required Wind compatibility evidence
         id: wind_route
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          WIND_FULL: ${{ inputs.wind_full }}
         run: |
           test -z "$(git status --porcelain)" || { echo 'Dirty source before Wind routing' >&2; exit 1; }
           node scripts/wind-compatibility/ci-route.mjs --github-output "$GITHUB_OUTPUT"
 
-      # The start-of-job cleanup above is skipped on a healthy runner, but
-      # the full lane still filled the disk after the V8 build from 92 GB
-      # free at job start (issue #4376). Full mode installs three browser
-      # engines and writes three-engine evidence, so it always reclaims the
-      # preinstalled toolchains this job never uses. Chromium-only PR routes
-      # keep the cheaper path.
-      - name: Free disk space for full Wind lane (issue #4376)
-        if: ${{ steps.wind_route.outputs.mode == 'full' }}
-        run: |
-          set -euo pipefail
-          report() {
-            echo "::group::Disk usage ($1)"
-            df -h / "$RUNNER_TEMP" 2>/dev/null || df -h /
-            sudo du -sh target "$RUNNER_TEMP" "$HOME/.cargo" "$HOME/.cache" 2>/dev/null || true
-            echo "::endgroup::"
-          }
-          report "before full Wind cleanup"
-          sudo rm -rf /usr/local/lib/android || true
-          sudo rm -rf /usr/share/dotnet || true
-          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
-          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
-          sudo docker image prune --all --force || true
-          sudo apt-get clean || true
-          report "after full Wind cleanup"
-
-      # Independent of the Chromium step above: a Firefox/WebKit failure here
-      # never changes `steps.chromium.outcome`. Healthy full-mode main runs took
-      # 26 s-2m31s; 48m39s was observed when the same mirror served 87 MB at
-      # 30 kB/s (run 42214732419). The 10 + 20 minute totals plus the ~31-36
-      # minutes healthy runs spend elsewhere stay inside the 90-minute job.
+      # Independent of the Chromium step above. Pull requests route only to
+      # the Chromium lane; the full three-engine lane is wind-full.yml's (#5259).
       - name: Install profile browser engines
         if: ${{ steps.wind_route.outputs.relevant == 'true' }}
         env:
           WIND_MODE: ${{ steps.wind_route.outputs.mode }}
         run: |
           case "$WIND_MODE" in
-            full)
-              node scripts/install-playwright-linux.mjs --label health-wind-full --engines chromium,firefox,webkit --acquire-timeout 300 --install-timeout 240 --browser-timeout 300 --total-timeout 1200
-              ;;
             chromium)
               node scripts/install-playwright-linux.mjs --label health-wind-chromium --engines chromium --acquire-timeout 180 --install-timeout 180 --browser-timeout 180 --total-timeout 600
               ;;
@@ -865,10 +841,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash scripts/wind-compatibility/ci-run.sh '${{ steps.wind_route.outputs.mode }}'
-
-      - name: Report disk headroom after full Wind lane (issue #4376)
-        if: ${{ always() && steps.wind_route.outputs.mode == 'full' }}
-        run: df -h /
 
       - name: Assert explicit irrelevant Wind no-op
         if: ${{ steps.wind_route.outputs.relevant == 'false' }}
@@ -892,98 +864,6 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      # Rebuild and pack both packages from this checkout so workspace and
-      # published-consumer resolution are measured from the same source SHA.
-      - name: Build and pack packages for island-size measurement
-        id: size_packages
-        if: ${{ !cancelled() && steps.build_binary.outcome == 'success' && steps.size_toolchain.outcome == 'success' }}
-        run: |
-          ZFB_SIZE_OUT="$GITHUB_WORKSPACE/target/island-size"
-          ZFB_SIZE_VERSION="$(node -p "require('./packages/zfb/package.json').version")"
-          # A cached or interrupted prior run must not supply any package/output.
-          rm -rf "$ZFB_SIZE_OUT"
-          mkdir -p "$ZFB_SIZE_OUT/pack" "$ZFB_SIZE_OUT/packed-package" "$ZFB_SIZE_OUT/packed-runtime" "$ZFB_SIZE_OUT/packed-slugify"
-          pnpm -C packages/zfb-slugify build
-          pnpm -C packages/zfb build
-          pnpm -C packages/zfb-runtime build
-          pnpm -C packages/zfb-slugify pack --pack-destination "$ZFB_SIZE_OUT/pack"
-          pnpm -C packages/zfb pack --pack-destination "$ZFB_SIZE_OUT/pack"
-          pnpm -C packages/zfb-runtime pack --pack-destination "$ZFB_SIZE_OUT/pack"
-          tar -xzf "$ZFB_SIZE_OUT/pack/takazudo-zfb-slugify-$ZFB_SIZE_VERSION.tgz" -C "$ZFB_SIZE_OUT/packed-slugify"
-          tar -xzf "$ZFB_SIZE_OUT/pack/takazudo-zfb-$ZFB_SIZE_VERSION.tgz" -C "$ZFB_SIZE_OUT/packed-package"
-          tar -xzf "$ZFB_SIZE_OUT/pack/takazudo-zfb-runtime-$ZFB_SIZE_VERSION.tgz" -C "$ZFB_SIZE_OUT/packed-runtime"
-
-      # Exact Linux x64 contract selected after the reviewed Linux replay.
-      # Keep the complete workspace and packed real CLI matrices together so
-      # the guard checks fresh saved dist bytes from this checkout. The
-      # contract measures gzip-identity-normalized (#4131): after each real
-      # run, normalize-identity.mjs writes measurement.normalized.json next to
-      # measurement.json from the saved pass bytes, and check-budget.mjs
-      # recomputes both metrics from those bytes before comparing raw and
-      # gzipNormalized against the zero-allowance ceilings. zfb bundles with
-      # its embedded native Rolldown (#4635); measure-real.mjs records the
-      # identity `zfb --version` reports instead of an esbuild binary.
-      - name: Collect Linux x64 island-size measurements
-        id: size_measurements
-        if: ${{ !cancelled() && steps.size_packages.outcome == 'success' }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          ZFB_SIZE_SHA="$(git rev-parse HEAD)"
-          ZFB_SIZE_BIN="$ZFB_PINNED_BIN"
-          ZFB_SIZE_HONO="$GITHUB_WORKSPACE/packages/zfb-runtime/node_modules/hono"
-          ZFB_SIZE_OUT="$GITHUB_WORKSPACE/target/island-size"
-          ZFB_SIZE_VERSION="$(node -p "require('./packages/zfb/package.json').version")"
-          node research/v3-island-size/measure-real.mjs \
-            --mode workspace \
-            --package "$GITHUB_WORKSPACE/packages/zfb" \
-            --runtime-package "$GITHUB_WORKSPACE/packages/zfb-runtime" \
-            --slugify-package "$GITHUB_WORKSPACE/packages/zfb-slugify" \
-            --hono-package "$ZFB_SIZE_HONO" \
-            --zfb-tarball "$ZFB_SIZE_OUT/pack/takazudo-zfb-$ZFB_SIZE_VERSION.tgz" \
-            --runtime-tarball "$ZFB_SIZE_OUT/pack/takazudo-zfb-runtime-$ZFB_SIZE_VERSION.tgz" \
-            --zfb "$ZFB_SIZE_BIN" \
-            --source-sha "$ZFB_SIZE_SHA" \
-            --out "$ZFB_SIZE_OUT/real-workspace"
-          node research/v3-island-size/measure-real.mjs \
-            --mode packed \
-            --package "$ZFB_SIZE_OUT/packed-package/package" \
-            --runtime-package "$ZFB_SIZE_OUT/packed-runtime/package" \
-            --slugify-package "$ZFB_SIZE_OUT/packed-slugify/package" \
-            --hono-package "$ZFB_SIZE_HONO" \
-            --zfb-tarball "$ZFB_SIZE_OUT/pack/takazudo-zfb-$ZFB_SIZE_VERSION.tgz" \
-            --runtime-tarball "$ZFB_SIZE_OUT/pack/takazudo-zfb-runtime-$ZFB_SIZE_VERSION.tgz" \
-            --zfb "$ZFB_SIZE_BIN" \
-            --source-sha "$ZFB_SIZE_SHA" \
-            --out "$ZFB_SIZE_OUT/real-packed"
-          node research/v3-island-size/normalize-identity.mjs \
-            --measurement "$ZFB_SIZE_OUT/real-workspace/measurement.json"
-          node research/v3-island-size/normalize-identity.mjs \
-            --measurement "$ZFB_SIZE_OUT/real-packed/measurement.json"
-
-      # A complete pair is uploaded when this step passes. Historical size,
-      # lockfile, and toolchain differences are warnings. Incomplete
-      # measurements, hash mismatches, and a wrong source SHA still fail.
-      - name: Enforce Linux x64 island-size budgets
-        id: size_budget
-        if: ${{ !cancelled() && steps.size_measurements.outcome == 'success' }}
-        run: node scripts/island-size-evidence.mjs
-
-      # Keep emitted JS, both-pass dist inventories, and normalized sidecars
-      # for paired review, including an old-Cargo-pin-only enforced rejection.
-      # Incomplete or changed-total diagnostics are not qualifying evidence.
-      # Omit the packed tarballs and native binary; preserve the consumer layout.
-      - name: Upload island-size measurement evidence
-        if: ${{ !cancelled() && steps.size_measurements.outcome == 'success' && steps.size_budget.outputs.complete == 'true' }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: island-size-linux-x64
-          path: |
-            target/island-size/real-workspace/
-            target/island-size/real-packed/
-          if-no-files-found: error
-          retention-days: 7
-
       # Setup receipts from both browser stages, including failed or
       # recovered acquisition attempts. Absent receipts are unavailable
       # evidence, never a pass.
@@ -996,11 +876,65 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
 
+  # The required check `health` (scripts/apply-main-ruleset.sh,
+  # scripts/release/verify-source-ci.mjs): it keeps the job id and the name
+  # `health`, and passes only when every child below succeeded, or, on a
+  # docs-only PR, when every child was skipped by design. A failed detector,
+  # or a child that failed, was cancelled or skipped otherwise, fails it, as
+  # in docs-checks.yml's Docs gate. Every child of health is listed in
+  # `needs` and in HEALTH_CHILDREN; scripts/__tests__/health-gate.test.mjs
+  # keeps the two equal.
+  health:
+    name: health
+    needs: [changed-files, health-scripts, health-rust]
+    if: ${{ always() }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report gate verdict
+        env:
+          DETECTOR_RESULT: ${{ needs.changed-files.result }}
+          DOCS_ONLY: ${{ needs.changed-files.outputs.docs_only }}
+          HEALTH_CHILDREN: health-scripts health-rust
+          RESULT_HEALTH_SCRIPTS: ${{ needs.health-scripts.result }}
+          RESULT_HEALTH_RUST: ${{ needs.health-rust.result }}
+        run: |
+          set -euo pipefail
+          echo "changed-files: result=${DETECTOR_RESULT} docs_only=${DOCS_ONLY:-<unset>}"
+          if [ "${DETECTOR_RESULT}" != "success" ]; then
+            echo "::error::health: the changed-files detector ended '${DETECTOR_RESULT}', so the docs-only scope cannot be proven."
+            exit 1
+          fi
+          status=0
+          for child in ${HEALTH_CHILDREN}; do
+            var="RESULT_$(printf '%s' "${child}" | tr 'a-z-' 'A-Z_')"
+            result="${!var:-<unset>}"
+            case "${result}" in
+              success)
+                echo "health: ${child} passed."
+                ;;
+              skipped)
+                # Fail closed unless the detector said exactly "true".
+                if [ "${DOCS_ONLY}" = "true" ]; then
+                  echo "health: ${child} skipped on a docs-only change."
+                else
+                  echo "::error::health: ${child} was skipped, but docs_only='${DOCS_ONLY:-<unset>}'."
+                  status=1
+                fi
+                ;;
+              *)
+                echo "::error::health: ${child} ended '${result}'."
+                status=1
+                ;;
+            esac
+          done
+          exit "${status}"
+
   # V8-off feature matrix (issue #371, sub-task 4.1a).
   #
   # Without this job the `direct-v8` runtime feature gate can rot
   # silently — a missing gate on a
-  # new V8 reference would still pass the V8-on health job above,
+  # new V8 reference would still pass the V8-on health-rust job above,
   # leaving the V8-off path broken until a downstream consumer notices.
   #
   # We build the `zfb` binary with --no-default-features here as the
@@ -1029,6 +963,9 @@ jobs:
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # Only main saves (#5259): PR-scoped saves of ~1-1.7 GB each evicted
+          # main's caches from the 10 GB budget; PRs restore main's cache.
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           # Separate cache key from the V8-on job — the target/ trees
           # are not interchangeable (different feature set, different
           # rmeta).
@@ -1058,7 +995,7 @@ jobs:
       # `--lib` here (unit tests only, including the render_pipeline/config
       # coverage that exercises the no-v8 fallback paths); the workspace's
       # full integration coverage for those subcommands still runs under V8
-      # in the `health` job above.
+      # in the `health-rust` job above.
       # `--features syntect-onig`: since zfb#1576 the syntect regex backend
       # is independently selectable on zfb-render (its zfb-content edge is
       # default-features = false so wasm consumers can pick syntect-fancy),
@@ -1138,6 +1075,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ matrix.label == 'default' }}
         with:
+          # Only main saves (#5259): PR-scoped saves of ~1-1.7 GB each evicted
+          # main's caches from the 10 GB budget; PRs restore main's cache.
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           # Own prefix: the wasm32 target dir isn't interchangeable with the
           # native-target caches the other two jobs above key on. Only the
           # expensive default leg restores/saves this key: the other five
@@ -1284,8 +1224,9 @@ jobs:
     # direct need so this job uses the same job-level path gate; when the
     # matrix is skipped, its normal needs semantics skip this job before any
     # artifact download, rather than waiting for or failing on a missing
-    # zfb-md-wasm tarball.
-    needs: [health, wasm-md, changed-files]
+    # zfb-md-wasm tarball. It waits for health-rust, the job that uploads the
+    # zfb binary, not for the whole health gate (#5258 K12).
+    needs: [health-rust, wasm-md, changed-files]
     if: ${{ needs.changed-files.outputs.wasm_md == 'true' && needs.changed-files.outputs.docs_only != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 20

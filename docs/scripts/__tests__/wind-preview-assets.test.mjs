@@ -448,7 +448,10 @@ test("missing artifact fails freshness", () => {
 
 test("required Docs gate fails closed for preview failures, cancellation and unexplained skips", () => {
   const workflow = readFileSync(join(REPO_ROOT, ".github/workflows/docs-checks.yml"), "utf8");
-  assert.match(workflow, /needs: \[changed-files, build, wind-previews, docs-only-checks\]/);
+  assert.match(
+    workflow,
+    /needs: \[changed-files, build, build-subpath, wind-previews, docs-only-checks\]/,
+  );
   assert.match(workflow, /wind-previews:[\s\S]*?--compiler "\$PWD\/target\/debug\/zfb" --check/);
   const gate = workflow.split("      - name: Report gate verdict")[1];
   assert.ok(gate);
@@ -466,6 +469,7 @@ test("required Docs gate fails closed for preview failures, cancellation and une
         DETECTOR_RESULT: "success",
         DOCS_CHANGED: "false",
         BUILD_RESULT: "skipped",
+        SUBPATH_BUILD_RESULT: "skipped",
         WIND_CHANGED: "true",
         WIND_RESULT: "success",
         DOCS_ONLY: "false",
@@ -485,6 +489,8 @@ test("required Docs gate fails closed for preview failures, cancellation and une
     { DETECTOR_RESULT: "cancelled" },
     { BUILD_RESULT: "failure" },
     { BUILD_RESULT: "cancelled" },
+    { SUBPATH_BUILD_RESULT: "failure" },
+    { SUBPATH_BUILD_RESULT: "cancelled" },
     { DOCS_ONLY: "true", DOCS_ONLY_RESULT: "failure" },
     { DOCS_ONLY: "true", DOCS_ONLY_RESULT: "cancelled" },
     { DOCS_ONLY: "true", DOCS_ONLY_RESULT: "skipped" },

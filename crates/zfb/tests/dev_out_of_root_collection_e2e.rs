@@ -425,7 +425,7 @@ async fn boot_and_handshake(
                 read_log(&session.stdout_path),
                 read_log(&session.stderr_path)
             );
-            if combined.contains("direct-v8 = off") || combined.contains("no esbuild") {
+            if zfb_test_utils::skip_if_v8_off("dev_out_of_root_collection_e2e", &combined) {
                 eprintln!(
                     "[out_of_root_e2e] `zfb dev` exited with a known-skip indicator \
                      (V8/esbuild unavailable); skipping test.\n{}",

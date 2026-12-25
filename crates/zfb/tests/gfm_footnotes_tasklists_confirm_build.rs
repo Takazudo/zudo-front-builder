@@ -118,7 +118,7 @@ use zfb_test_utils::zfb_binary;
 /// esbuild binary), matching the skip pattern used
 /// across the sibling build-command tests.
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("gfm_footnotes_tasklists_confirm_build", combined)
 }
 
 fn write_fixture(root: &Path) {

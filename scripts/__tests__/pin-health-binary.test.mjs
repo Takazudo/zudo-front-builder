@@ -88,7 +88,7 @@ describe("pin-health-binary", () => {
 
 describe("health.yml wiring (#4930)", () => {
   const jobs = parse(readFileSync(join(root, ".github/workflows/health.yml"), "utf8")).jobs;
-  const steps = jobs.health.steps;
+  const steps = jobs["health-rust"].steps;
   const at = (predicate) => steps.findIndex(predicate);
   const named = (fragment) => steps.find((step) => String(step.name ?? "").includes(fragment));
   const pinIndex = at((step) => step.id === "pin_binary");
@@ -104,9 +104,6 @@ describe("health.yml wiring (#4930)", () => {
 
   it("points every branch-binary consumer at the pinned copy", () => {
     expect(named("ZW016").run).toContain('"$ZFB_PINNED_BIN"');
-    expect(named("Collect Linux x64 island-size measurements").run).toContain(
-      'ZFB_SIZE_BIN="$ZFB_PINNED_BIN"',
-    );
     for (const step of steps.slice(pinIndex + 1)) {
       const text = JSON.stringify({ run: step.run, env: step.env, with: step.with });
       // The dispatch-only #4012 checkpoint records the binary its own cargo

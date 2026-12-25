@@ -5,8 +5,7 @@ edition.workspace = true
 license.workspace = true
 publish.workspace = true
 rust-version.workspace = true
-# Internal workspace crate; the island-size cargo-internal-rewire re-pin proves
-# "unpublished" from this field, never from the crate name (#4258).
+# Internal workspace crate.
 description = "zfb render: SWC TSX→JS pipeline + JS runtime + page render orchestrator"
 
 [lib]

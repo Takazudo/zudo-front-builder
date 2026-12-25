@@ -79,13 +79,14 @@ environment, because the CLI rejects both retired selectors.
 
 `check-cli-cases.py` runs the actual binary over `site/` and small fixtures it
 writes itself, one row per case, and records every row even when an earlier one
-fails. The CI lane runs it on every host after the row, with the retired
-`ZFB_BUNDLER`/`ZFB_ROLLDOWN_PROTOTYPE` selectors removed from its environment.
+fails. The Windows CLI rows run it on Windows x64 (see [CI rows](#ci-rows));
+on other hosts it runs by hand. The retired `ZFB_BUNDLER`/`ZFB_ROLLDOWN_PROTOTYPE`
+selectors must not be in its environment.
 The `--rolldown` columns below are historical results from the removed
 `direct-v8-rolldown` row.
 Any failing row turns that step red. The browser rows need an installed
-Chromium (`--chromium`, installed by the lane with Playwright, never downloaded
-by the harness); without one they are listed as NOT RUN, not passed.
+Chromium (`--chromium`, installed with Playwright, never downloaded by the
+harness); without one they are listed as NOT RUN, not passed.
 
 | Row | What it proves |
 | --- | --- |
@@ -135,7 +136,7 @@ install step was skipped after the failed lifecycle row; that step, and the
 Linux packaging steps the packed consumer with Rolldown needs, now run after a
 failed row too.
 
-No Darwin row is recorded in these results yet. On every row the lane also builds the Linux x86_64
+No Darwin row is recorded in these results yet. The removed CI lane also built the Linux x86_64
 packed carrier's scaffolded site with `packed-consumer.py --rolldown-timing`,
 which sets `ZFB_DEV_TIMING=1` and requires the native compiler's own
 `[zfb-timing] rolldown-prototype:` line as proof that Rolldown bundled it. Still not covered by any
@@ -143,63 +144,44 @@ actual-CLI case: source maps for client or island bundles (production ships
 none), and failure and replacement under Rolldown beyond the lifecycle observer,
 which stops at the known `routes` case below.
 
-## Opt-in CI lane
+## CI rows
 
-`.github/workflows/direct-v8.yml` records native rows on standard
-GitHub-hosted runners (free for this public repo): Linux x86_64
-(`ubuntu-latest`), Linux arm64 (`ubuntu-24.04-arm`), Windows x64
-(`windows-latest`). The two Darwin rows are not run on Actions (macOS runner
-cost); they come from an owner-run local Mac qualification, see "Darwin rows
-(owner-run, local Mac)" below. Its row jobs run only for a labelled PR or by manual dispatch once the
-workflow is on the default branch; it is not a required check. On other PRs only
-a small `plan` job runs and the row jobs report as skipped, never as a green
-no-op.
+The opt-in `direct-v8.yml` lane was removed in #5256; its last rows were run by
+hand on 2026-10-25. What it recorded is covered as follows.
 
-| Request | Row label | Selection | Cargo features |
-| --- | --- | --- | --- |
-| PR label `direct-v8`; dispatch `selection=direct-v8` (default) | `direct-v8` | `direct-v8` | `--no-default-features --features direct-v8` |
-| PR label `native-default`; dispatch `selection=default` | `native-default` | `default` | none (the default build) |
+- **Windows x64, on every PR that touches the Rust or package sources:**
+  `windows-lib-tests.yml`. `Windows lib tests` runs the `zfb-bundler` native
+  library tests, the only tests that hand Rolldown real Windows verbatim paths.
+  `Windows CLI rows` builds the release-recipe `zfb.exe` and runs the offline
+  unit tests of this folder, the plugin virtual-module and alias rows, the
+  console Ctrl-C lifecycle (`check-cli-lifecycle.py`) and the CLI cases with
+  Chromium.
+- **Linux x64, on every PR that is not docs-only:** `health-scripts` runs the
+  offline unit tests of this folder, including the ones that skip on Windows.
+- **Linux x86_64 and arm64 shipping binaries:** `node-free-smoke.yml` builds
+  them with the release recipe, fails above GLIBC 2.34 and runs the packed
+  tarballs through the scaffold E2E.
+- **No longer in CI; run by hand on a V8 upgrade or when a row is needed:** the
+  dependency resolution rows for the five targets (`record-graph.py`), the
+  `qualify-target.py` native rows on Linux, the CLI cases on Linux
+  and `packed-consumer.py` for the Windows carrier. Set `SEL` as in the
+  Darwin block below:
 
-Recipe for the CI rows at a PR head: dispatch the workflow on the PR's branch
-(`gh workflow run direct-v8.yml --ref <branch> -f selection=direct-v8`), or add
-the label; read each row's `row.json` (artifacts
-`direct-v8-<host>-<direct|default>`, `host` one of `linux-x64`,
-`linux-arm64`, `windows-x64`) and record the run, job and artifact IDs and the
-first result of each row. The Darwin rows are added from the local Mac run. A failing row needs a
-named cause and an owner issue. Run it again with `selection=default` to qualify
-the default build; before the default flip its graph check fails on `deno_core`.
-Each row run:
+```sh
+python3 -m unittest discover -s prototypes/direct-v8 -p 'test_*.py'
+python3 prototypes/direct-v8/prepare-icu.py --verify
+for target in x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu aarch64-apple-darwin \
+              x86_64-apple-darwin x86_64-pc-windows-msvc; do
+  python3 prototypes/direct-v8/record-graph.py --cli --selection "$SEL" --target "$target" \
+    --output "target/direct-v8-graph-$target.json"
+done
+python3 prototypes/direct-v8/qualify-target.py --target x86_64-unknown-linux-gnu --build \
+  --selection "$SEL" --source-sha "$(git rev-parse HEAD)" --output target/direct-v8-qualify
+python3 prototypes/direct-v8/check-cli-cases.py --binary target/debug/zfb --output target/direct-v8-cases
+```
 
-- runs the offline controls and the five dependency resolution rows for the
-  selection (on the other hosts, that host's own target);
-- runs `qualify-target.py --build --selection <selection>` against the PR head
-  SHA (not the merge ref);
-- records the native binary's highest GLIBC symbol (not gated: the binary is
-  built on the runner, not with the shipping `cross` recipe);
-- on Linux x86_64, builds the release binary with the shipping `cross` recipe
-  (Amazon Linux 2023 image) and fails if it needs more than GLIBC 2.34, then
-  runs `scripts/smoke-packed-clean-room.sh` with that binary and the
-  `cross`-built CSS addon (local tarballs, `create-zfb` scaffold, site build);
-- on Windows x64, builds the release binary and CSS addon natively with cargo
-  (`scripts/build-css-node.sh`), as `release.yml` does but with the row's
-  selection (no feature flags for `native-default`), and runs
-  `packed-consumer.py` for the `win32-x64-msvc` carrier (the cross-platform
-  counterpart of the smoke script, which stays the Linux required check);
-- on Windows x64, runs `cargo test -p zfb-bundler
-  --features native --lib`, the only tests that see Windows verbatim canonical
-  paths (log: `rolldown-prototype-lib-tests.log`).
-
-On Windows the lifecycle observer stops `zfb dev` with a real console Ctrl-C:
-`console-ctrl-c.py` runs it on a private hidden console, because Windows cannot
-deliver Ctrl-C to a process group and Ctrl-Break would end `zfb dev` without
-its shutdown path.
-
-It uploads the graph rows, `row.json`, the build, lifecycle and packed
-clean-room logs, the CLI case reports and logs, the Rolldown prototype test log,
-the GLIBC record and disk snapshots, kept for 14 days. The runner uses the
-current stable Rust, so the exact toolchain of a row comes from its `row.json`,
-and a CI row is evidence for that exact SHA and toolchain only.
-The arm64 shipping `cross` recipe (QEMU) is not part of this lane.
+A row is evidence for that exact SHA and toolchain only; record the toolchain
+from `row.json`.
 
 ### Darwin rows (owner-run, local Mac)
 

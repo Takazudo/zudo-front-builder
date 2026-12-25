@@ -116,11 +116,18 @@ describe("docs-only detectors", () => {
 
 describe("health.yml docs-only skip", () => {
   it("skips the required jobs only on an explicit docs_only, never on detector failure", () => {
-    for (const name of ["health", "build-no-v8"]) {
+    for (const name of ["health-scripts", "health-rust", "build-no-v8"]) {
       const job = health.jobs[name];
       expect(job.needs).toBe("changed-files");
       expect(bareIf(job)).toBe(DOCS_ONLY_SKIP);
     }
+  });
+
+  it("keeps the required health gate reporting on every run (#5258)", () => {
+    const gate = health.jobs.health;
+    expect(gate.name).toBe("health");
+    expect(bareIf(gate)).toBe("always()");
+    expect(gate.needs).toEqual(["changed-files", "health-scripts", "health-rust"]);
   });
 
   it("has no embed_v8 rollback lane after the Deno host was removed (#4395)", () => {
@@ -182,7 +189,10 @@ describe("docs-checks.yml docs-only lane", () => {
     const lane = docsChecks.jobs["docs-only-checks"];
     expect(bareIf(lane)).toBe("needs.changed-files.outputs.docs_only == 'true'");
 
-    const healthRuns = health.jobs.health.steps.map((step) => step.run).filter(Boolean);
+    const healthRuns = ["health-scripts", "health-rust"]
+      .flatMap((job) => health.jobs[job].steps)
+      .map((step) => step.run)
+      .filter(Boolean);
     const laneRuns = lane.steps.map((step) => step.run).filter(Boolean);
     for (const command of [
       "pnpm typecheck:workspace",
@@ -195,22 +205,10 @@ describe("docs-checks.yml docs-only lane", () => {
     }
     for (const run of laneRuns) expect(healthRuns).toContain(run);
 
-    // The other direction: every non-Rust command health runs before its
-    // native build is the JS/format subset, so the lane must carry it too.
-    const healthSteps = health.jobs.health.steps;
-    const nativeBuild = healthSteps.findIndex((step) => step.id === "build_binary");
-    expect(nativeBuild).toBeGreaterThan(0);
-    const healthJsSubset = healthSteps
-      .slice(0, nativeBuild)
+    // The other direction: every non-Rust command of health-scripts (#5258)
+    // is the JS/format subset, so the lane must carry it too.
+    const healthJsSubset = health.jobs["health-scripts"].steps
       .filter((step) => step.run && !/\bcargo\b/.test(step.run))
-      // Runner disk cleanup for the V8 build, not a check.
-      .filter((step) => !step.name?.startsWith("Free disk space for V8 build"))
-      // Rust cache key and restored-target plumbing (#4924), not checks.
-      .filter(
-        (step) =>
-          step.name !== "Compute Rust cache identity" &&
-          step.name !== "Re-run the v8 build script when its archive is absent",
-      )
       .filter((step) => step.id !== "native_prerequisites")
       .map((step) => step.run);
     expect(healthJsSubset.length).toBeGreaterThan(5);
