@@ -284,3 +284,39 @@ export default function Home({ titles }: { titles: string[] }) {
         );
     }
 }
+
+// #5280: zfb 10.1.0 wrote an empty file for a page whose default export
+// returned null or undefined, with exit 0.
+#[test]
+fn a_page_that_returns_nothing_fails_and_an_empty_string_is_written() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("proj");
+    project(&root, "zfb.config.json", "{}\n");
+    fs::write(
+        root.join("pages/blank.txt.tsx"),
+        "export default function Blank() {\n  return \"\";\n}\n",
+    )
+    .unwrap();
+    let out = build(&root);
+    assert!(out.status.success(), "{}", dump(&out));
+    assert_eq!(fs::read_to_string(root.join("dist/blank.txt")).unwrap(), "");
+
+    for (name, value) in [("empty.tsx", "null"), ("data.json.tsx", "undefined")] {
+        let page = root.join("pages").join(name);
+        fs::write(
+            &page,
+            format!("export default function Nothing() {{\n  return {value};\n}}\n"),
+        )
+        .unwrap();
+        let out = build(&root);
+        assert!(!out.status.success(), "{name} must fail\n{}", dump(&out));
+        let stderr = String::from_utf8_lossy(&out.stderr);
+        assert!(
+            stderr.contains(&format!("returned {value}"))
+                && stderr.contains("\"\" for an intentionally empty file"),
+            "{name}\n{}",
+            dump(&out)
+        );
+        fs::remove_file(&page).unwrap();
+    }
+}

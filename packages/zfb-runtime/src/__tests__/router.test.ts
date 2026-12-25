@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 
 import { createContentRuntime, createMemoryProvider } from "@takazudo/zfb/content";
+import { jsx } from "@takazudo/zfb/zudo-react/jsx-runtime";
 import type {
   ContentProvider,
   ContentRuntime,
@@ -269,7 +270,7 @@ describe("createPageRouter", () => {
     const dynamicPage: PageModule & { paths: () => unknown[] } = {
       default: (input) => {
         received = input;
-        return null;
+        return "";
       },
       paths: () => [
         { params: { slug: "hello" }, props: { title: "Hello" } },
@@ -297,7 +298,7 @@ describe("createPageRouter", () => {
     const dynamicPage: PageModule & { paths: () => unknown[] } = {
       default: (input) => {
         received = input;
-        return null;
+        return "";
       },
       paths: () => [{ params: { slug: "hello" } }],
     };
@@ -324,7 +325,7 @@ describe("createPageRouter", () => {
     const ssrPage: PageModule = {
       default: (input) => {
         received = input;
-        return null;
+        return "";
       },
     };
     const router = createPageRouter({
@@ -339,7 +340,7 @@ describe("createPageRouter", () => {
 
   it("returns 404 when paths() exists but the URL does not match any entry", async () => {
     const dynamicPage: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => [{ params: { slug: "hello" } }],
     };
     const router = createPageRouter({
@@ -353,7 +354,7 @@ describe("createPageRouter", () => {
 
   it("returns 500 when paths() returns an entry whose params is not an object", async () => {
     const brokenPage: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => [{ params: "not-an-object" } as unknown],
     };
     const router = createPageRouter({
@@ -378,6 +379,47 @@ describe("createPageRouter", () => {
     const body = await res.text();
     expect(body).toContain("did not export a default component");
     expect(body).toContain('"/x"');
+  });
+
+  // #5280: zfb 10.1.0 wrote an empty file for these, with exit 0.
+  it.each([null, undefined])(
+    "returns 500 naming the page when a prerendered page returns %s",
+    async (value) => {
+      const page: PageModule = { default: () => value as never };
+      const router = createPageRouter({
+        pages: [{ route: "/empty", module: () => Promise.resolve(page) }],
+        content: emptyContent(),
+      });
+      const res = await router(new Request("http://test.local/empty"));
+      expect(res.status).toBe(500);
+      const body = await res.text();
+      expect(body).toContain('render threw for "/empty"');
+      expect(body).toContain(`returned ${String(value)}`);
+      expect(body).toContain('"" for an intentionally empty file');
+    },
+  );
+
+  it("still writes an empty string and leaves request-time pages alone", async () => {
+    const emptyString: PageModule = { default: () => "" as never };
+    const requestTime: PageModule = { default: () => null as never, prerender: false };
+    const nested: PageModule = {
+      default: () => jsx("html", { children: jsx(() => null, {}) }) as never,
+    };
+    const router = createPageRouter({
+      pages: [
+        { route: "/blank", module: () => Promise.resolve(emptyString) },
+        { route: "/ssr", module: () => Promise.resolve(requestTime) },
+        { route: "/nested", module: () => Promise.resolve(nested) },
+      ],
+      content: emptyContent(),
+    });
+    const blank = await router(new Request("http://test.local/blank"));
+    expect(blank.status).toBe(200);
+    expect(await blank.text()).toBe("");
+    const ssr = await router(new Request("http://test.local/ssr"));
+    expect(await ssr.text()).not.toContain("nothing to write");
+    const nestedRes = await router(new Request("http://test.local/nested"));
+    expect(nestedRes.status).toBe(200);
   });
 
   // -------------------------------------------------------------------------
@@ -636,7 +678,7 @@ describe("createPageRouter — determinism", () => {
 describe("createPageRouter — __paths__ endpoint", () => {
   it("returns the paths() array as JSON for a registered route", async () => {
     const slugPage: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => [{ params: { slug: "hello" } }, { params: { slug: "world" } }],
     };
     const router = createPageRouter({
@@ -654,7 +696,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
 
   it("returns the result of an async paths() export", async () => {
     const asyncPage: PageModule & { paths: () => Promise<unknown[]> } = {
-      default: () => null,
+      default: () => "",
       paths: async () => [{ params: { tag: "rust" } }, { params: { tag: "js" } }],
     };
     const router = createPageRouter({
@@ -698,7 +740,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
 
   it("returns 500 when paths() throws", async () => {
     const brokenPage: PageModule & { paths: () => Promise<unknown[]> } = {
-      default: () => null,
+      default: () => "",
       paths: async () => {
         throw new Error("collection unavailable");
       },
@@ -726,14 +768,14 @@ describe("createPageRouter — __paths__ endpoint", () => {
   }
 
   it("returns 500 naming the value when paths() returns undefined", async () => {
-    const res = await pathsResponse({ default: () => null, paths: () => undefined });
+    const res = await pathsResponse({ default: () => "", paths: () => undefined });
     expect(res.status).toBe(500);
     expect(await res.text()).toContain("returned undefined; it must return an array");
   });
 
   it("returns 500 with the serializer error when the result holds a BigInt", async () => {
     const res = await pathsResponse({
-      default: () => null,
+      default: () => "",
       paths: () => [{ params: { slug: "a" }, props: { n: 1n } }],
     });
     expect(res.status).toBe(500);
@@ -743,7 +785,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
   });
 
   it("says that an exported array is not a function", async () => {
-    const res = await pathsResponse({ default: () => null, paths: [{ params: { slug: "a" } }] });
+    const res = await pathsResponse({ default: () => "", paths: [{ params: { slug: "a" } }] });
     expect(res.status).toBe(404);
     expect(await res.text()).toContain("exports `paths` as an array; it must be a function");
   });
@@ -755,11 +797,11 @@ describe("createPageRouter — __paths__ endpoint", () => {
     // against it and we'd never reach the synthetic handler. The
     // router registers `/__paths__/...` first to defeat this.
     const slugPage: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => [{ params: { slug: "hello" } }],
     };
     const wildcardPage: PageModule = {
-      default: () => null,
+      default: () => "",
     };
     const router = createPageRouter({
       pages: [
@@ -785,7 +827,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
     // round-trip if the build pipeline ever produced one. We use a
     // simple ASCII key here to confirm no extra decode happens.
     const page: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => [{ params: { x: "1" } }],
     };
     const router = createPageRouter({
@@ -804,7 +846,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
     // The canonical bundled basic-blog template pattern: paths() lists
     // metadata from the view the router passes in.
     const contentPage: PageModule = {
-      default: () => null,
+      default: () => "",
       paths: async ({ content }: PathsContext) => {
         const posts = await content.list("blog");
         return posts.map((p) => ({ params: { slug: p.id } }));
@@ -921,7 +963,7 @@ describe("createPageRouter — optional catchall (issue #812)", () => {
     const page: PageModule & { paths: () => unknown[] } = {
       default: (input) => {
         received = input;
-        return null;
+        return "";
       },
       paths: () => [
         { params: { slug: [] }, props: { title: "Docs home" } },
@@ -974,7 +1016,7 @@ describe("createPageRouter — optional catchall (issue #812)", () => {
 
   it("required catchall keeps rejecting the bare URL (no zero-segment match)", async () => {
     const page: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => [{ params: { slug: ["a"] } }],
     };
     const router = createPageRouter({
@@ -989,7 +1031,7 @@ describe("createPageRouter — optional catchall (issue #812)", () => {
 
   it("zero-segment URL 404s when paths() has no `[]` entry", async () => {
     const page: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => [{ params: { slug: ["a"] } }],
     };
     const router = createPageRouter({
@@ -1015,7 +1057,7 @@ describe("createPageRouter — paths() invocation-count memo (issue #974)", () =
     // content change paths() runs exactly once across every request.
     let counter = 0;
     const blogPage: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => {
         counter++;
         return [
@@ -1052,7 +1094,7 @@ describe("createPageRouter — paths() invocation-count memo (issue #974)", () =
     // request can succeed once the transient error resolves.
     let callCount = 0;
     const flakyPage: PageModule & { paths: () => unknown[] } = {
-      default: () => null,
+      default: () => "",
       paths: () => {
         callCount++;
         if (callCount === 1) throw new Error("transient failure");
@@ -1080,7 +1122,7 @@ describe("createPageRouter — paths() invocation-count memo (issue #974)", () =
   it("two separate createPageRouter instances each evaluate paths() once independently", async () => {
     // Each router instance has its own memo map — they do not share state.
     const makeModule = (counter: { n: number }): PageModule & { paths: () => unknown[] } => ({
-      default: () => null,
+      default: () => "",
       paths: () => {
         counter.n++;
         return [{ params: { slug: "x" } }];

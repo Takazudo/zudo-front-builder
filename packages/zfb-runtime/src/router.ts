@@ -675,6 +675,16 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       };
       try {
         const result = await mod.default(componentInput, pageContext);
+        // #5280: a prerendered page whose default export returns nothing
+        // would publish an empty file; zfb 10.1.0 did, with exit 0. A
+        // request-time page (`prerender = false`) keeps its old behaviour.
+        if ((result === null || result === undefined) && mod.prerender !== false) {
+          return c.body(
+            `[zfb-runtime] render threw for "${page.route}": the page's default export returned ${String(result)}, so there is nothing to write; return JSX, a string ("" for an intentionally empty file) or a Response`,
+            500,
+            { "Content-Type": "text/plain; charset=utf-8" },
+          );
+        }
         // API route short-circuit: a page module that returns a Response
         // directly (e.g. `pages/api/*.tsx` handlers that use Web Fetch
         // primitives instead of returning JSX) is responsible for its own
