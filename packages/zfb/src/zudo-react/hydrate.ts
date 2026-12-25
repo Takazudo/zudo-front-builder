@@ -361,6 +361,11 @@ function scalar(value: unknown, path: string): string {
     return String(value);
   fail("ZR_CHILD", "setup", "scalar", typeof value, path);
 }
+function childKind(value: ReadonlySignal<unknown> | Description): string {
+  if (!isDescription(value)) return "signal";
+  if (typeof value.type === "string") return value.type;
+  return value.type === Fragment ? "fragment" : "component";
+}
 function validateRawHtml(value: unknown, tag: string, path: string): asserts value is string {
   if (typeof value !== "string") fail("ZR_RAW_HTML", "setup", "valid rawHtml", typeof value, path);
   if (
@@ -651,7 +656,7 @@ function element(
       if (Array.isArray(value))
         return value.map((item, index) => text(item, `${at}[${index}]`)).join("");
       if (isReactive(value) || isDescription(value))
-        fail("ZR_UNSUPPORTED_POSITION", "preflight", "static text", tag, at);
+        fail("ZR_PARSER_CONTEXT", "preflight", `${tag} requires static text`, childKind(value), at);
       return scalar(value, at);
     };
     const value = text(props.children, `${path}/${tag}`);
