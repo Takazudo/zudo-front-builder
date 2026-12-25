@@ -861,6 +861,32 @@ describe("parseToAst UTF-16 position parity with remark-parse (zfb#1856)", () =>
     }
   });
 
+  // R22 of the 2026-12 plan: a tab next to non-ASCII text trapped the wasm
+  // instance, and a tab on any line shifted the later columns of that line.
+  // remark counts a tab as one column.
+  for (const source of ["項目\t値", "é\tx", "👍\tok", "a\n\tb c", "first\nsecond\tafter"]) {
+    it(`matches remark-parse positions with a tab: ${JSON.stringify(source)}`, async () => {
+      const zfbOut = await parseToAst(source, { dialect: "markdown" });
+      expect(zfbOut.diagnostics).toHaveLength(0);
+      const zfbFlat = flattenPositions(zfbOut.ast);
+      const remarkFlat = flattenPositions(unified().use(remarkParse).parse(source));
+      expect(zfbFlat.map((n) => n.type)).toEqual(remarkFlat.map((n) => n.type));
+      for (const [i, zfbNode] of zfbFlat.entries()) {
+        const remarkNode = remarkFlat[i]!;
+        expect(zfbNode.start, `${zfbNode.type}[${i}] start`).toEqual(remarkNode.start);
+        expect(zfbNode.end, `${zfbNode.type}[${i}] end`).toEqual(remarkNode.end);
+      }
+    });
+  }
+
+  it("parses a tab next to non-ASCII text more than 16 times in a row", async () => {
+    // The runtime stops re-instantiating the module after 16 traps.
+    for (let i = 0; i < 20; i += 1) {
+      const out = await parseToAst("項目\t値", { dialect: "markdown" });
+      expect(out.diagnostics).toHaveLength(0);
+    }
+  });
+
   for (const [slug, oracle] of [
     ["markdown-commonmark-dialect", "markdown"],
     ["mdx-dialect", "mdx"],

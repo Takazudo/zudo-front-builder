@@ -1661,3 +1661,55 @@ fn assert_no_phrasing_jsx_under_flow_jsx(node: &Value, wrapped: &mut usize) {
         assert_no_phrasing_jsx_under_flow_jsx(child, wrapped);
     }
 }
+
+/// R22 of the 2026-12 plan: a tab used to trap the wasm module when the line
+/// held non-ASCII text, and shifted every later column on its line. Columns
+/// follow remark/unist: one per UTF-16 code unit, a tab counts as one.
+#[test]
+fn tab_columns_count_one_code_unit_from_the_source_line_start() {
+    fn check(node: &Value, units: &[u16], line_starts: &[usize], source: &str) {
+        for side in ["start", "end"] {
+            let point = &node["position"][side];
+            let offset = point["offset"].as_u64().unwrap() as usize;
+            let line = point["line"].as_u64().unwrap() as usize;
+            assert_eq!(
+                point["column"].as_u64().unwrap() as usize,
+                offset - line_starts[line - 1] + 1,
+                "{side} column of {} in {source:?}",
+                node["type"]
+            );
+        }
+        let start = node["position"]["start"]["offset"].as_u64().unwrap() as usize;
+        let end = node["position"]["end"]["offset"].as_u64().unwrap() as usize;
+        assert!(String::from_utf16(&units[start..end]).is_ok(), "{source:?}");
+        for child in node["children"].as_array().into_iter().flatten() {
+            check(child, units, line_starts, source);
+        }
+    }
+    for source in [
+        "項目\t値",
+        "é\tx",
+        "👍\tok",
+        "a\n\tb c",
+        "first\nsecond\tafter",
+        "x\r\n項目\t値\ry",
+    ] {
+        for options in [r#"{"dialect":"markdown"}"#, r#"{"dialect":"mdx"}"#] {
+            let out = parse(zfb_md_wasm::parse_to_ast(source, options));
+            assert_eq!(
+                out["diagnostics"].as_array().map(Vec::len),
+                Some(0),
+                "{source:?} {options}: {out}"
+            );
+            let units: Vec<u16> = source.encode_utf16().collect();
+            let mut line_starts = vec![0];
+            for (index, unit) in units.iter().enumerate() {
+                let lone_cr = *unit == u16::from(b'\r') && units.get(index + 1) != Some(&10);
+                if *unit == u16::from(b'\n') || lone_cr {
+                    line_starts.push(index + 1);
+                }
+            }
+            check(&out["ast"], &units, &line_starts, source);
+        }
+    }
+}
