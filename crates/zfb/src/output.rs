@@ -271,9 +271,14 @@ fn format_error_with(err: &anyhow::Error, verbose: bool) -> String {
         }
         return out;
     }
-    // A plugin failure without a location (#5196): its headline and notes
-    // replace the chain the same way, without a frame.
-    if let Some((headline, notes)) = crate::diagnostics::plain_plugin_report(err) {
+    // A failure without a location (a plugin's, #5196, or a plain report):
+    // its headline, notes and help replace the chain, without a frame.
+    if let Some(crate::diagnostics::PlainReport {
+        headline,
+        notes,
+        help,
+    }) = crate::diagnostics::plain_report(err)
+    {
         let label = "error".if_supports_color(Stream::Stderr, |t| t.red().bold().to_string());
         let eq = "=".if_supports_color(Stream::Stderr, |t| t.cyan().to_string());
         let mut out = format!("{label}: {headline}\n");
@@ -285,6 +290,10 @@ fn format_error_with(err: &anyhow::Error, verbose: bool) -> String {
                     out.push_str(&format!("    {line}\n"));
                 }
             }
+        }
+        if let Some(help) = &help {
+            let label = "help".if_supports_color(Stream::Stderr, |t| t.green().bold().to_string());
+            out.push_str(&format!("  {eq} {label}: {help}\n"));
         }
         if verbose {
             push_verbose_chain(&mut out, err, &[&headline]);
@@ -537,6 +546,22 @@ mod tests {
         assert!(
             rendered.contains("  caused by: disk read failure\n"),
             "got: {rendered}"
+        );
+    }
+
+    #[test]
+    fn format_error_renders_a_plain_report_once_with_its_help_last() {
+        let err = anyhow::Error::new(crate::diagnostics::PlainReport {
+            headline: "the output folder `src` holds files that zfb did not write".into(),
+            notes: vec!["why it stopped".into()],
+            help: Some("run with `--empty-outdir`".into()),
+        })
+        .context("outdir safety check failed");
+        let rendered = format_error_with(&err, false);
+        assert_eq!(
+            rendered,
+            "error: the output folder `src` holds files that zfb did not write\n  \
+             = why it stopped\n  = help: run with `--empty-outdir`\n"
         );
     }
 

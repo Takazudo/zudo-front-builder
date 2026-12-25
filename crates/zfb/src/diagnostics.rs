@@ -719,6 +719,41 @@ fn plugin_diagnostic(err: &zfb_build::plugin_runner::PluginError) -> Option<Diag
     Some(diag)
 }
 
+/// A failure that has no source location but still says what went wrong,
+/// why, and how to fix it: printed as a headline, `= note` lines and a
+/// final `= help:` line, the same way as a plugin failure without a frame.
+#[derive(Debug, Clone)]
+pub struct PlainReport {
+    pub headline: String,
+    pub notes: Vec<String>,
+    pub help: Option<String>,
+}
+
+impl std::fmt::Display for PlainReport {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.headline)
+    }
+}
+
+impl std::error::Error for PlainReport {}
+
+/// The unframed report for `err`: a [`PlainReport`] in its chain, or a
+/// plugin failure without a full location.
+pub fn plain_report(err: &anyhow::Error) -> Option<PlainReport> {
+    if let Some(report) = err
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<PlainReport>())
+    {
+        return Some(report.clone());
+    }
+    let (headline, notes) = plain_plugin_report(err)?;
+    Some(PlainReport {
+        headline,
+        notes,
+        help: None,
+    })
+}
+
 /// The output for a plugin failure without a full location, which has no
 /// frame: the headline (prefixed with the partial location of a user
 /// error) and the same notes as the framed form.

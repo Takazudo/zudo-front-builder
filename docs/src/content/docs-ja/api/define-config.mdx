@@ -93,7 +93,7 @@ declare module "zfb/zudo-react/testing" {
 
 すべてのキーは camelCase です。形状は Rust の serde デシリアライザ（`crates/zfb/src/config.rs`）によって強制されます。`packages/zfb/src/config.ts` の TypeScript 型は、エディタの IntelliSense のためにそれを反映しています。
 
-- `outDir?: string` — build と preview が使う出力ディレクトリです。dev ではライブ出力先ではなく、読み取り専用の事前ビルド済みシードとして扱われます。デフォルト: `"dist"`。build と preview では、明示的な `--outdir` がこの設定より優先されます。
+- `outDir?: string` — build と preview が使う出力ディレクトリです。dev ではライブ出力先ではなく、読み取り専用の事前ビルド済みシードとして扱われます。デフォルト: `"dist"`。build と preview では、明示的な `--outdir` がこの設定より優先されます。`dist` 以外で、zfb が書いていないファイルがあるディレクトリは、`zfb build --empty-outdir` なしでは空にしません。[`zfb build`](./cli.mdx#zfb-build) を参照してください。
 - `publicDir?: string` — 静的アセットのディレクトリ。そのままコピーされます。デフォルト: `"public"`。
 - `host?: string` — dev / preview サーバーがバインドするホスト。
 - `port?: number` — dev / preview サーバーのポート。省略時の組み込みフォールバックはコマンドごとに異なり、`zfb dev` は `3000`、`zfb preview` は `4321` にフォールバックします。ここで `port` を設定すると両コマンドのフォールバックを上書きし、さらに CLI の `--port` フラグがこの設定値を上書きします。[CLI リファレンス](./cli.mdx)を参照してください。

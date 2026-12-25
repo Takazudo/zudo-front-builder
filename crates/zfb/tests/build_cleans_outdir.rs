@@ -24,6 +24,13 @@
 //! 7. **Source-overlap rejection** — an outdir equal to, containing or inside
 //!    `pages/`, `publicDir`, a collection path or `.git` exits non-zero and
 //!    leaves the authored files in place (#5116).
+//! 8. **Unrecorded outdir refusal (R1, #5275)** — zfb 10.1.0 emptied any
+//!    `--outdir` / `outDir` folder, so `--outdir src` deleted every authored
+//!    file with exit 0, and a sibling folder outside the project was emptied
+//!    after a warning. A folder other than the default `dist/` is now emptied
+//!    only when it is empty, holds only hidden files, carries zfb's record, or
+//!    `--empty-outdir` is passed. The Cloudflare half is in
+//!    `cloudflare_lock_e2e`.
 //!
 //! All tests drive the real `zfb` binary via `Command::new(zfb_binary!())` so
 //! the full async `pub async fn run()` path — including the new
@@ -553,4 +560,167 @@ fn outdir_containing_a_collection_dir_is_rejected() {
 #[test]
 fn outdir_inside_public_dir_is_rejected() {
     assert_source_outdir_rejected("public/build");
+}
+
+// ---------------------------------------------------------------------------
+// Test 8 — an output folder zfb did not write is never emptied (R1, #5275)
+// ---------------------------------------------------------------------------
+
+fn run_zfb_build_args(root: &Path, args: &[&str]) -> std::process::Output {
+    Command::new(zfb_binary!())
+        .arg("build")
+        .args(args)
+        .current_dir(root)
+        .output()
+        .expect("spawn `zfb build`")
+}
+
+fn assert_refused(out: &std::process::Output, shown: &str) {
+    assert!(
+        !out.status.success(),
+        "the build must stop before emptying `{shown}`\n{}",
+        dump(out)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        stderr.contains(&format!("`{shown}`")) && stderr.contains("--empty-outdir"),
+        "the error must name the folder and `--empty-outdir`\n{}",
+        dump(out)
+    );
+}
+
+#[test]
+fn an_authored_src_folder_is_refused_and_kept() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_minimal_fixture(root);
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::write(root.join("src/keep.ts"), "export const a = 1;\n").unwrap();
+
+    let out = run_zfb_build_with_outdir(root, "src");
+    assert_refused(&out, "src");
+    assert_eq!(
+        fs::read_to_string(root.join("src/keep.ts")).unwrap(),
+        "export const a = 1;\n"
+    );
+    assert!(!root.join("src/index.html").exists(), "{}", dump(&out));
+}
+
+#[test]
+fn an_unrecorded_sibling_folder_is_refused_and_kept() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    write_minimal_fixture(&root);
+    let sibling = tmp.path().join("sib");
+    fs::create_dir_all(&sibling).unwrap();
+    fs::write(sibling.join("notes.txt"), "mine").unwrap();
+
+    let out = run_zfb_build_with_outdir(&root, "../sib");
+    assert!(!out.status.success(), "{}", dump(&out));
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(stderr.contains("--empty-outdir"), "{}", dump(&out));
+    assert_eq!(
+        fs::read_to_string(sibling.join("notes.txt")).unwrap(),
+        "mine"
+    );
+}
+
+#[test]
+fn a_symlink_to_an_authored_folder_is_refused_and_kept() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path().join("project");
+    fs::create_dir_all(&root).unwrap();
+    write_minimal_fixture(&root);
+    let notes = tmp.path().join("notes");
+    fs::create_dir_all(&notes).unwrap();
+    fs::write(notes.join("todo.md"), "keep").unwrap();
+    symlink(&notes, root.join("out")).unwrap();
+
+    let out = run_zfb_build_with_outdir(&root, "out");
+    assert_refused(&out, "out");
+    assert_eq!(fs::read_to_string(notes.join("todo.md")).unwrap(), "keep");
+}
+
+#[test]
+fn a_folder_with_only_a_gitkeep_is_accepted() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_minimal_fixture(root);
+    fs::create_dir_all(root.join("out")).unwrap();
+    fs::write(root.join("out/.gitkeep"), "").unwrap();
+
+    let out = run_zfb_build_with_outdir(root, "out");
+    assert!(out.status.success(), "{}", dump(&out));
+    assert!(root.join("out/index.html").is_file(), "{}", dump(&out));
+}
+
+#[test]
+fn empty_outdir_flag_allows_it_once_and_the_record_keeps_it_allowed() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_minimal_fixture(root);
+    fs::create_dir_all(root.join("site")).unwrap();
+    fs::write(root.join("site/old.html"), "old").unwrap();
+
+    let out = run_zfb_build_args(root, &["--outdir", "site", "--empty-outdir"]);
+    assert!(out.status.success(), "{}", dump(&out));
+    assert!(!root.join("site/old.html").exists(), "{}", dump(&out));
+    assert!(root.join("site/index.html").is_file(), "{}", dump(&out));
+
+    fs::write(root.join("site/stale.html"), "stale").unwrap();
+    let out = run_zfb_build_with_outdir(root, "site");
+    assert!(out.status.success(), "{}", dump(&out));
+    assert!(!root.join("site/stale.html").exists(), "{}", dump(&out));
+}
+
+/// The record is written before the wipe, so a build that fails after it
+/// does not lock the user out of their own output folder.
+#[test]
+fn its_own_folder_is_still_cleaned_after_a_failed_build() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_minimal_fixture(root);
+    let good = fs::read_to_string(root.join("pages/index.tsx")).unwrap();
+
+    let out = run_zfb_build_with_outdir(root, "out");
+    assert!(out.status.success(), "first build failed\n{}", dump(&out));
+
+    fs::write(
+        root.join("pages/index.tsx"),
+        "export default function Page() {\n  throw new Error(\"render boom\");\n}\n",
+    )
+    .unwrap();
+    let out = run_zfb_build_with_outdir(root, "out");
+    assert!(
+        !out.status.success(),
+        "the broken page must fail\n{}",
+        dump(&out)
+    );
+
+    // Whatever the failed build left, plus a stray file, is still zfb's.
+    fs::create_dir_all(root.join("out")).unwrap();
+    fs::write(root.join("out/stray.html"), "stray").unwrap();
+    fs::write(root.join("pages/index.tsx"), good).unwrap();
+    let out = run_zfb_build_with_outdir(root, "out");
+    assert!(
+        out.status.success(),
+        "rebuild after a failure\n{}",
+        dump(&out)
+    );
+    assert!(!root.join("out/stray.html").exists(), "{}", dump(&out));
+}
+
+#[test]
+fn an_unmarked_default_dist_is_still_cleaned() {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_minimal_fixture(root);
+    fs::create_dir_all(root.join("dist")).unwrap();
+    fs::write(root.join("dist/unmarked.txt"), "x").unwrap();
+
+    let out = run_zfb_build(root);
+    assert!(out.status.success(), "{}", dump(&out));
+    assert!(!root.join("dist/unmarked.txt").exists(), "{}", dump(&out));
+    assert!(root.join("dist/index.html").is_file(), "{}", dump(&out));
 }

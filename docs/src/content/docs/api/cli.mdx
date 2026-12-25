@@ -145,8 +145,10 @@ Build the project for production. Emits static HTML (and, when an adapter is con
 
 The build empties the output directory before it writes, so a build that exits non-zero can leave a partial output directory: pages written before the failure are there, the rest are missing. Do not deploy after a non-zero exit. A configuration error stops the build before anything is removed.
 
+The default `dist` is emptied without a check. Any other output directory is emptied only when it is empty, holds nothing but hidden files such as `.gitkeep`, or zfb has a record of building into it; otherwise the build stops before it removes anything and names the directory. zfb keeps that record in `.zfb-build/outdir-records/`, outside the output, and counts a `__zfb/routes.json` left by an older zfb as one too. If everything in the directory may be deleted, run the build once with `--empty-outdir`; later builds into it need no flag. The same rule applies to a Cloudflare adapter build, which replaces its output directory when it publishes. zfb 10.1.0 and earlier emptied any output directory without this check.
+
 ```sh
-zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
+zfb build [--outdir <dir>] [--empty-outdir] [--minify-html | --no-minify-html]
           [--strict-broken | --no-strict-broken]
           [--strict-content-bridge | --no-strict-content-bridge]
           [--strict-plain-css-imports | --no-strict-plain-css-imports]
@@ -159,7 +161,8 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 
 | Flag | Type | Default | Description |
 |---|---|---|---|
-| `--outdir` | path | config / `dist` | Output directory for the production build. Overrides config `outDir`; when both are absent, uses `dist`. The build empties this directory first, so it must not be the project root or one of its ancestors, and must not be, contain or sit inside `pages/`, `publicDir`, a collection path or `.git`; zfb exits with an error instead. |
+| `--outdir` | path | config / `dist` | Output directory for the production build. Overrides config `outDir`; when both are absent, uses `dist`. The build empties this directory first, so it must not be the project root or one of its ancestors, and must not be, contain or sit inside `pages/`, `publicDir`, a collection path or `.git`; zfb exits with an error instead. A directory other than `dist` that holds files zfb did not write stops the build; see above. |
+| `--empty-outdir` | boolean flag | off | Allow emptying an output directory that holds files zfb has no record of writing. Without it the build stops instead. The default `dist` is always emptied. Not in zfb 10.1.0. |
 | `--minify-html` | boolean flag | config/default | Enable production HTML minification for this build. Overrides `minifyHtml: false` or an omitted config value. |
 | `--no-minify-html` | boolean flag | config/default | Disable production HTML minification for this build. Overrides `minifyHtml: true` from config or presets. |
 | `--strict-broken` | boolean flag | config/default | Fail this build (non-zero exit) when markdown link validation finds a broken link. Overrides `strictBrokenLinks: false` or an omitted config value. On a project with no `linkValidation` config at all, it force-enables link validation with its defaults rather than doing nothing. |

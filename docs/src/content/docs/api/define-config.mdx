@@ -89,7 +89,7 @@ declare module "zfb/zudo-react/testing" {
 
 All keys are camelCase. The shape is enforced by the Rust serde deserializer (`crates/zfb/src/config.rs`) — the TypeScript type in `packages/zfb/src/config.ts` mirrors it for editor IntelliSense.
 
-- `outDir?: string` — output directory used by build and preview; dev treats it as a read-only prebuilt seed rather than a live-output directory. Default: `"dist"`. An explicit `--outdir` overrides it for build and preview.
+- `outDir?: string` — output directory used by build and preview; dev treats it as a read-only prebuilt seed rather than a live-output directory. Default: `"dist"`. An explicit `--outdir` overrides it for build and preview. A directory other than `dist` that holds files zfb did not write is not emptied without `zfb build --empty-outdir`; see [`zfb build`](./cli.mdx#zfb-build).
 - `publicDir?: string` — static assets directory, copied verbatim. Default: `"public"`.
 - `host?: string` — dev/preview server bind host.
 - `port?: number` — dev/preview server port. The built-in fallback differs per command when this is omitted: `zfb dev` falls back to `3000`, `zfb preview` falls back to `4321`. Setting `port` here overrides both commands' fallback; the CLI `--port` flag in turn overrides this config value. See [CLI Reference](./cli.mdx).

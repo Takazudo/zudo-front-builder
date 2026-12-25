@@ -145,8 +145,10 @@ zfb dev --host 192.168.1.10 --port 4321
 
 ビルドは書き込む前に出力ディレクトリを空にします。そのため、0 以外の終了コードで終わったビルドは、出力ディレクトリを途中の状態で残すことがあります。失敗の前に書かれたページは残り、残りのページはありません。0 以外で終わったときはデプロイしないでください。設定のエラーでは、何かを消す前にビルドが止まります。
 
+デフォルトの `dist` は確認せずに空にします。それ以外の出力ディレクトリを空にするのは、空のとき、`.gitkeep` のような隠しファイルだけのとき、または zfb がそのディレクトリへビルドした記録を持っているときだけです。そうでなければ、何も消す前にビルドが止まり、そのディレクトリを表示します。記録は出力の外の `.zfb-build/outdir-records/` に置き、以前の zfb が残した `__zfb/routes.json` も記録として数えます。ディレクトリの中身をすべて消してよいなら、一度だけ `--empty-outdir` を付けてビルドしてください。その後のビルドにフラグは要りません。公開のときに出力ディレクトリを置き換える Cloudflare アダプタのビルドも、同じ決まりに従います。zfb 10.1.0 以前は、この確認をせずにどの出力ディレクトリでも空にしていました。
+
 ```sh
-zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
+zfb build [--outdir <dir>] [--empty-outdir] [--minify-html | --no-minify-html]
           [--strict-broken | --no-strict-broken]
           [--strict-content-bridge | --no-strict-content-bridge]
           [--strict-plain-css-imports | --no-strict-plain-css-imports]
@@ -159,7 +161,8 @@ zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
 
 | フラグ | 型 | デフォルト | 説明 |
 |---|---|---|---|
-| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。ビルドは最初にこのディレクトリを空にするため、プロジェクトルートやその祖先は指定できず、`pages/`、`publicDir`、コレクションのパス、`.git` と同じディレクトリ、それらを含むディレクトリ、それらの内側のディレクトリも指定できません。指定した場合、zfb はエラーで終了します。 |
+| `--outdir` | path | config / `dist` | プロダクションビルドの出力ディレクトリ。config の `outDir` より優先され、どちらもない場合は `dist` を使います。ビルドは最初にこのディレクトリを空にするため、プロジェクトルートやその祖先は指定できず、`pages/`、`publicDir`、コレクションのパス、`.git` と同じディレクトリ、それらを含むディレクトリ、それらの内側のディレクトリも指定できません。指定した場合、zfb はエラーで終了します。`dist` 以外で、zfb が書いていないファイルがあるディレクトリでは、ビルドが止まります（上の説明を参照）。 |
+| `--empty-outdir` | boolean flag | off | zfb が書いた記録のないファイルがある出力ディレクトリを、空にしてよいことを伝えます。付けなければビルドは止まります。デフォルトの `dist` はいつも空にします。zfb 10.1.0 にはありません。 |
 | `--minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを有効にします。`minifyHtml: false` または設定の省略より優先されます。 |
 | `--no-minify-html` | boolean flag | config/default | このビルドでプロダクション HTML ミニファイを無効にします。config や preset の `minifyHtml: true` より優先されます。 |
 | `--strict-broken` | boolean flag | config/default | マークダウンのリンク検証が壊れたリンクを見つけたとき、このビルドを失敗させます（非ゼロ終了）。`strictBrokenLinks: false` または設定の省略より優先されます。`linkValidation` の設定がまったくないプロジェクトでは、何もしないのではなく、デフォルト設定でリンク検証を強制的に有効化します。 |

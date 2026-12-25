@@ -8,6 +8,8 @@
 //! staging directory exist, then require the next build to pass and leave no
 //! staging directory; and they freeze one build (SIGSTOP) while a second one
 //! starts, which must stop with the lock path, the owner and how to remove it.
+//! It also holds the Cloudflare half of R1 (#5275): an unrecorded `--outdir`
+//! is never replaced.
 //!
 //! Unix only: it drives real signals. The lock rule itself is unit-tested on
 //! every platform in `commands::cloudflare_lock`. Serialized by nextest's
@@ -120,8 +122,13 @@ impl Project {
     }
 
     fn build(&self) -> (bool, String) {
+        self.build_with(&[])
+    }
+
+    fn build_with(&self, args: &[&str]) -> (bool, String) {
         let output = Command::new(zfb_binary!())
             .arg("build")
+            .args(args)
             .current_dir(&self.root)
             .output()
             .expect("run zfb build");
@@ -305,4 +312,43 @@ fn the_previous_output_left_only_in_a_killed_stage_survives_a_failing_next_build
     );
     assert_eq!(project.stages(), Vec::<String>::new());
     assert!(!project.root.join(LOCK).exists());
+}
+
+/// R1 (#5275): zfb 10.1.0 moved an authored `--outdir` folder aside and
+/// deleted it when it published a Cloudflare build, exit 0. The staged build
+/// follows the same rule as a plain one: an unrecorded folder with files
+/// stops the build untouched, `--empty-outdir` allows it once, and the record
+/// then lets later builds replace it without the flag.
+#[test]
+fn a_cloudflare_build_never_replaces_an_unrecorded_outdir() {
+    if !node_available() {
+        return;
+    }
+    let project = Project::new();
+    let authored = project.root.join("authored");
+    fs::create_dir_all(&authored).unwrap();
+    fs::write(authored.join("notes.txt"), "mine").unwrap();
+
+    let (ok, output) = project.build_with(&["--outdir", "authored"]);
+    assert!(!ok, "the build must stop:\n{output}");
+    assert!(
+        output.contains("`authored`") && output.contains("--empty-outdir"),
+        "the error must name the folder and the flag:\n{output}"
+    );
+    assert_eq!(
+        fs::read_to_string(authored.join("notes.txt")).unwrap(),
+        "mine",
+        "the authored file must survive:\n{output}"
+    );
+    assert!(
+        project.stages().is_empty(),
+        "no staging directory may be left"
+    );
+
+    let (ok, output) = project.build_with(&["--outdir", "authored", "--empty-outdir"]);
+    assert!(ok, "`--empty-outdir` must allow the build:\n{output}");
+    assert!(!authored.join("notes.txt").exists(), "{output}");
+
+    let (ok, output) = project.build_with(&["--outdir", "authored"]);
+    assert!(ok, "the recorded folder must be accepted:\n{output}");
 }

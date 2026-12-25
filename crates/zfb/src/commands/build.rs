@@ -337,6 +337,16 @@ async fn run_inner(
 
     let selected_outdir = resolve_outdir_arg(args.outdir.clone(), &config.out_dir);
     let outdir = resolve_outdir(&project_root, &selected_outdir);
+    // R1: decide before any work whether the output folder may be emptied;
+    // the source-overlap refusals come first because they say more.
+    validate_outdir_safety(
+        &project_root,
+        &outdir,
+        &crate::commands::resolve::protected_source_dirs(&project_root, &config),
+    )
+    .context("outdir safety check failed")?;
+    let outdir_claim =
+        super::outdir_guard::claim_outdir(&project_root, &outdir, args.empty_outdir)?;
     let stage = if config.adapter.as_deref() == Some("@takazudo/zfb-adapter-cloudflare")
         && project_root.join("cloudflare.config.ts").is_file()
     {
@@ -422,6 +432,11 @@ async fn run_inner(
             &crate::commands::resolve::protected_source_dirs(&project_root, &config),
         )
         .context("outdir safety check failed")?;
+        // Recorded before the wipe, so a build that is interrupted or fails
+        // from here on is still recognised as zfb's next time. With the
+        // Cloudflare adapter the wipe empties the staging folder and
+        // `publish` replaces the recorded destination.
+        outdir_claim.record()?;
         wipe_outdir_contents(&outdir)
             .with_context(|| format!("failed to wipe outdir {}", outdir.display()))?;
 
@@ -652,8 +667,8 @@ fn build_failure_record(err: &anyhow::Error) -> BuildDiagnostic {
 
 fn build_failure_record_located(err: &anyhow::Error) -> BuildDiagnostic {
     let Some(diag) = crate::diagnostics::diagnostic_for(err) else {
-        let message = match crate::diagnostics::plain_plugin_report(err) {
-            Some((headline, _)) => headline,
+        let message = match crate::diagnostics::plain_report(err) {
+            Some(report) => report.headline,
             None => format!("{err:#}"),
         };
         let message = output::strip_ansi(message.lines().next().unwrap_or_default());
