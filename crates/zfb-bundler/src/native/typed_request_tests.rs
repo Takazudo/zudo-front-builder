@@ -145,3 +145,31 @@ fn single_file_output_keeps_the_asset_name_pattern() {
     );
     fs::remove_dir_all(&dir).unwrap();
 }
+
+/// R10 (#5277): a JSON import that starts with a UTF-8 BOM failed with
+/// "expected value at line 1 column 1".
+#[test]
+fn a_json_import_with_a_bom_is_bundled() {
+    let dir = temp_dir("json-bom");
+    fs::write(dir.join("data.json"), "\u{feff}{\"answer\":\"BOM_OK\"}").unwrap();
+    fs::write(
+        dir.join("entry.mjs"),
+        "import data from './data.json';\nconsole.log(data.answer);\n",
+    )
+    .unwrap();
+    let request = BundleRequest::new(
+        &dir,
+        "entry.mjs",
+        OutputLayout::file("out/bundle.mjs"),
+        Platform::Neutral,
+    );
+    let generated = crate::generate(&request).unwrap();
+    let bundle = String::from_utf8(
+        generated
+            .file(&dir.join("out/bundle.mjs"))
+            .expect("bundle generated")
+            .to_vec(),
+    )
+    .unwrap();
+    assert!(bundle.contains("BOM_OK"), "{bundle}");
+}

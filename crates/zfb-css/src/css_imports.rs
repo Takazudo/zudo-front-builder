@@ -89,7 +89,7 @@ pub fn resolve_css_imports(entry: &Path, project_root: &Path) -> Vec<PathBuf> {
 
     let mut stack: Vec<PathBuf> = vec![entry_real];
     while let Some(importer_real) = stack.pop() {
-        let text = match std::fs::read_to_string(&importer_real) {
+        let text = match zfb_types::text::read_text(&importer_real) {
             Ok(t) => t,
             Err(_) => continue,
         };
@@ -282,7 +282,7 @@ fn css_bundle_error(
 /// when hoisting external imports moved its lines (the position would be
 /// of the rewritten text).
 fn parse_failure_at(file: &Path) -> Option<CssSourceError> {
-    let css = std::fs::read_to_string(file).ok()?;
+    let css = zfb_types::text::read_text(file).ok()?;
     let hoisted = crate::pipeline::hoist_external_imports(&css);
     if hoisted != css {
         return None;
@@ -303,7 +303,7 @@ fn import_position(file: &Path, message: &str) -> Option<(usize, usize)> {
     if !message.contains("import") {
         return None;
     }
-    let source = std::fs::read_to_string(file).ok()?;
+    let source = zfb_types::text::read_text(file).ok()?;
     let specifier = message.split('"').nth(1)?;
     source.lines().enumerate().find_map(|(index, line)| {
         let at = line.find("@import")?;
@@ -325,6 +325,8 @@ pub fn bundle_authored_css(
     project_root: &Path,
     authored_css: &str,
 ) -> anyhow::Result<String> {
+    // R10 (#5277): a BOM glued itself to the first selector.
+    let authored_css = zfb_types::text::strip_bom(authored_css);
     let entry_real = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
     let import_ordered =
         order_authored_imports(authored_css).map_err(|error| match parse_failure_at(entry) {
@@ -357,6 +359,8 @@ pub fn bundle_authored_css_with_assets(
     project_root: &Path,
     authored_css: &str,
 ) -> anyhow::Result<AuthoredCssBundle> {
+    // R10 (#5277): a BOM glued itself to the first selector.
+    let authored_css = zfb_types::text::strip_bom(authored_css);
     let entry_real = std::fs::canonicalize(entry).unwrap_or_else(|_| entry.to_path_buf());
     reject_forbidden_imports(authored_css, &entry_real)?;
     let import_ordered =
@@ -558,7 +562,7 @@ impl SourceProvider for AuthoredCssSourceProvider<'_> {
             .cloned()
             .unwrap_or_else(|| (file.to_path_buf(), file.display().to_string()));
         let source =
-            std::fs::read_to_string(file).map_err(|source| AuthoredCssSourceError::Read {
+            zfb_types::text::read_text(file).map_err(|source| AuthoredCssSourceError::Read {
                 origin: origin.clone(),
                 specifier: specifier.clone(),
                 path: file.to_path_buf(),
@@ -1350,6 +1354,22 @@ mod tests {
             vec![tokens_real],
             "workspace dep resolves through the node_modules symlink to its real path"
         );
+    }
+
+    /// R10 (#5277): a BOM in the entry or an imported file stayed in front
+    /// of its first selector, which made that rule dead.
+    #[test]
+    fn a_bom_in_the_entry_or_an_import_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let entry = root.join("entry.css");
+        let authored = "\u{feff}@import \"./a.css\";\n.entry { color: red; }\n";
+        fs::write(&entry, authored).unwrap();
+        fs::write(root.join("a.css"), "\u{feff}.first { color: blue; }\n").unwrap();
+        let bundled = bundle_authored_css(&entry, root, authored).unwrap();
+        assert!(!bundled.contains('\u{feff}'), "{bundled:?}");
+        assert!(bundled.contains(".first"), "{bundled}");
+        assert!(bundled.contains(".entry"), "{bundled}");
     }
 
     #[test]

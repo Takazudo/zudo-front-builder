@@ -21,6 +21,7 @@ pub mod page_privacy;
 pub mod render_region;
 pub mod scratch_layout;
 pub mod segment;
+pub mod text;
 
 pub use asset_urls::{
     stable_client_script_filename, stable_client_script_relative_path, stable_client_script_url,

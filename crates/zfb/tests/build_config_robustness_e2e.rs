@@ -4,6 +4,7 @@
 //! - R12: `export default Promise.resolve({...})` and `export default []`
 //!   built with every default; a misspelled key such as `outDirr` was
 //!   ignored; a missing collection folder was an empty collection.
+//! - R10: a UTF-8 byte order mark broke JSON configs and JSON imports.
 //! - R17: `base: "/../../"` copied public files above the output folder and
 //!   `"/a?b#c/"` became a folder name.
 //!
@@ -154,4 +155,42 @@ fn a_base_with_query_or_fragment_is_refused() {
         "{ \"base\": \"/a?b#c/\", \"copyPublicWithBase\": true }\n",
         &["contains `?` or `#`"],
     );
+}
+
+// R10: zfb 10.1.0 failed both builds below with "expected value at line 1
+// column 1" because the UTF-8 byte order mark stayed in the text.
+
+#[test]
+fn a_config_json_with_a_bom_loads() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("proj");
+    project(
+        &root,
+        "zfb.config.json",
+        "\u{feff}{ \"outDir\": \"out\" }\n",
+    );
+    let out = build(&root);
+    assert!(out.status.success(), "{}", dump(&out));
+    assert!(root.join("out/index.html").is_file(), "{}", dump(&out));
+}
+
+#[test]
+fn a_json_import_with_a_bom_builds() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("proj");
+    project(&root, "zfb.config.json", "{}\n");
+    fs::write(
+        root.join("pages/data.json"),
+        "\u{feff}{ \"v\": \"BOM_VALUE\" }",
+    )
+    .unwrap();
+    fs::write(
+        root.join("pages/index.tsx"),
+        "import data from \"./data.json\";\nexport default function Page() {\n  return <html><body><p>{data.v}</p></body></html>;\n}\n",
+    )
+    .unwrap();
+    let out = build(&root);
+    assert!(out.status.success(), "{}", dump(&out));
+    let html = fs::read_to_string(root.join("dist/index.html")).unwrap();
+    assert!(html.contains("BOM_VALUE"), "{html}");
 }

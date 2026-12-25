@@ -90,6 +90,22 @@ impl Plugin for GraphPlugin {
         // Keep the resolved ID (including the suffix) in native provenance,
         // but read the underlying file and derive its output extension from it.
         let file_id = args.id.strip_suffix("?url").unwrap_or(args.id);
+        let file_loaded = self
+            .file_extensions
+            .iter()
+            .any(|ext| file_id.ends_with(ext));
+        // R10 (#5277): a JSON import starting with a BOM failed with
+        // "expected value at line 1 column 1". The loader stays Rolldown's.
+        if !file_loaded && file_id == args.id && file_id.ends_with(".json") {
+            if let Ok(text) = std::fs::read_to_string(file_id) {
+                if let Some(rest) = text.strip_prefix(zfb_types::text::BOM) {
+                    return Ok(Some(HookLoadOutput {
+                        code: rest.to_owned().into(),
+                        ..Default::default()
+                    }));
+                }
+            }
+        }
         if !self
             .file_extensions
             .iter()

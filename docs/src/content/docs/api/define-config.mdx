@@ -497,6 +497,12 @@ The loader enforces the following rules and reports errors with the file path pl
   folder.
 - A collection whose folder does not exist is empty and gets warning ZB036
   from every command. zfb 10.1.0 warned only in `zfb check`.
+- A UTF-8 byte order mark at the start of `zfb.config.json`, `tsconfig.json`,
+  a stylesheet, a CSS Module, an imported JSON file or `public/_redirects` is
+  ignored. A `tsconfig.json` (or a file it extends) that is not valid JSON
+  gets warning ZB037, because its `paths` aliases are not applied. zfb 10.1.0
+  kept the mark, which disabled the first CSS rule or redirect and failed the
+  JSON, and ignored a broken `tsconfig.json` without a message.
 - Collection names must be unique.
 - `path` cannot be an absolute path.
 - `path` cannot contain `..` segments that escape the project root — unless that collection sets `allowOutsideRoot: true`, which relaxes this one check (absolute paths are still rejected).

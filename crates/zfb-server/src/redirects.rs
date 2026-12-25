@@ -119,6 +119,8 @@ impl Redirects {
     /// counts as malformed.
     pub fn parse(input: &str) -> Self {
         let mut rules = Vec::new();
+        // R10 (#5277): a leading BOM made the first rule never match.
+        let input = zfb_types::text::strip_bom(input);
         for (idx, raw_line) in input.lines().enumerate() {
             let line = raw_line.trim();
             if line.is_empty() || line.starts_with('#') {
@@ -890,5 +892,11 @@ no-leading-slash /target 301
             })
         );
         assert_eq!(r.match_request("/foo", None, "GET"), None);
+    }
+
+    #[test]
+    fn a_leading_bom_does_not_hide_the_first_rule() {
+        let redirects = Redirects::parse("\u{feff}/old /new 301\n");
+        assert!(redirects.match_request("/old", None, "GET").is_some());
     }
 }

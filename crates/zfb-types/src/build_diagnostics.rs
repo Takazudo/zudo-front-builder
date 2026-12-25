@@ -53,6 +53,9 @@ pub mod codes {
     /// A snapshot collection whose folder does not exist. The collection
     /// is empty, so its pages have no entries.
     pub const MISSING_COLLECTION_DIR: &str = "ZB036";
+    /// A `tsconfig.json` / `jsconfig.json` (or a file it extends) that is
+    /// not valid JSON with comments. Its path aliases are not applied.
+    pub const UNREADABLE_TSCONFIG: &str = "ZB037";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

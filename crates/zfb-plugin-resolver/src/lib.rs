@@ -520,6 +520,31 @@ pub fn read_tsconfig_paths(tsconfig_dir: &Path) -> Option<TsConfigPaths> {
 /// selected the closest config for a source file use this entry point so a
 /// nested `jsconfig.json` is not accidentally replaced by a more distant
 /// `tsconfig.json`.
+/// R10 (#5277): a `tsconfig.json` that does not parse used to drop every
+/// alias silently; the only symptom was an unresolved `~/...` import. Warn
+/// once per file and process (ZB037), since many readers load it.
+fn warn_unreadable_tsconfig(file: &Path, error: &serde_json::Error) {
+    use std::collections::HashSet;
+    use std::sync::{Mutex, OnceLock};
+    static WARNED: OnceLock<Mutex<HashSet<PathBuf>>> = OnceLock::new();
+    let first = WARNED
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .insert(file.to_path_buf());
+    if !first {
+        return;
+    }
+    zfb_types::build_diagnostic_sink::emit(zfb_types::build_diagnostics::BuildDiagnostic::new(
+        zfb_types::build_diagnostics::codes::UNREADABLE_TSCONFIG,
+        zfb_types::build_diagnostics::DiagnosticSeverity::Warning,
+        format!(
+            "{} is not valid JSON ({error}), so its `paths` aliases are not applied; fix the file",
+            file.display()
+        ),
+    ));
+}
+
 pub fn read_tsconfig_paths_file(config_file: &Path) -> Option<TsConfigPaths> {
     #[derive(Clone)]
     struct EffectivePaths {
@@ -538,9 +563,15 @@ pub fn read_tsconfig_paths_file(config_file: &Path) -> Option<TsConfigPaths> {
             return None;
         }
         let dir = file.parent()?;
-        let raw = std::fs::read_to_string(file).ok()?;
+        let raw = zfb_types::text::read_text(file).ok()?;
         let cleaned = strip_tsconfig_jsonc(&raw);
-        let value: serde_json::Value = serde_json::from_str(&cleaned).ok()?;
+        let value: serde_json::Value = match serde_json::from_str(&cleaned) {
+            Ok(value) => value,
+            Err(error) => {
+                warn_unreadable_tsconfig(file, &error);
+                return None;
+            }
+        };
 
         let extends_values: Vec<&str> = match value.get("extends") {
             Some(serde_json::Value::String(extends)) => vec![extends],
@@ -1913,6 +1944,27 @@ mod tests {
             &vec![expected_target.clone()],
             "@/* target must be absolute"
         );
+    }
+
+    /// R10 (#5277): a UTF-8 BOM in front of `tsconfig.json` (or a file it
+    /// extends) used to drop every alias.
+    #[test]
+    fn read_tsconfig_paths_ignores_a_leading_bom() {
+        use std::fs;
+        let dir = TempDir::new().unwrap();
+        let root = dir.path();
+        fs::write(
+            root.join("tsconfig.json"),
+            "\u{feff}{ \"extends\": \"./base.json\" }",
+        )
+        .unwrap();
+        fs::write(
+            root.join("base.json"),
+            "\u{feff}{ \"compilerOptions\": { \"paths\": { \"~/*\": [\"lib/*\"] } } }",
+        )
+        .unwrap();
+        let result = read_tsconfig_paths_into_map(root);
+        assert!(result.contains_key("~/*"), "got {result:?}");
     }
 
     /// `extends` chain is followed: the leaf tsconfig has no `paths` of its

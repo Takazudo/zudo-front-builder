@@ -2358,6 +2358,8 @@ async fn load_json_config(json_path: &Path, dir: &Path) -> Result<Config> {
     let text = tokio::fs::read_to_string(json_path)
         .await
         .with_context(|| format!("reading {}", json_path.display()))?;
+    // R10 (#5277): a BOM failed the parse at "line 1 column 1".
+    let text = zfb_types::text::strip_bom(&text).to_owned();
     // Parse to a raw Value first so the preset merge can run at the Value
     // layer (#1199, #1202): key *presence* is observable there, so a user
     // who explicitly sets a scalar to its type default still beats a
