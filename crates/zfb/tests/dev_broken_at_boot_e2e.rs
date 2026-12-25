@@ -261,6 +261,27 @@ fn boot(root: &Path) -> Option<(Server, u16)> {
     Some((server, port))
 }
 
+/// Start `zfb --verbose dev` and wait only for the bound port: a module
+/// broken at boot fails the whole first bundle, so `ready on` comes only
+/// after the fix.
+fn boot_listening(root: &Path) -> Option<(Server, u16)> {
+    let mut server = Server::spawn(zfb(root).args(["--verbose", "dev", "--port", "0"]));
+    let listening = server.wait_for_line(BOOT_DEADLINE, |line| line.contains("listening on "));
+    if server.v8_off() {
+        eprintln!("skipping: binary built without V8");
+        return None;
+    }
+    let listening = listening.unwrap_or_else(|| panic!("no listening line\n{}", server.logs()));
+    let port = listening
+        .split("listening on ")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .and_then(|address| address.rsplit_once(':'))
+        .and_then(|(_, port)| port.parse().ok())
+        .unwrap_or_else(|| panic!("no port in {listening:?}"));
+    Some((server, port))
+}
+
 #[test]
 fn a_broken_page_and_a_half_written_entry_at_boot_leave_the_rest_served() {
     let _lock = CrossBinaryE2eLock::acquire();
@@ -585,13 +606,26 @@ fn a_module_broken_at_boot_brings_its_islands_back_when_fixed() {
     let dir = project();
     let root = dir.path();
     add_widgets(root, BROKEN_WIDGETS);
-    let Some((server, port)) = boot(root) else {
+    let Some((mut server, port)) = boot_listening(root) else {
         return;
     };
     wait_for_widgets_report(&server);
 
     edit_panel_while_broken(&server, root);
+    let report = "syntax error in components/widgets.ts:2:23";
+    assert_eq!(
+        server.stderr().matches(report).count(),
+        1,
+        "{}",
+        server.logs()
+    );
     fs::write(root.join("components/widgets.ts"), WIDGETS).unwrap();
+    let ready = server.wait_for_line(REBUILD_DEADLINE, |line| line.contains("ready on "));
+    assert!(
+        ready.is_some(),
+        "no ready line after the fix\n{}",
+        server.logs()
+    );
     wait_for_panel(&server, port, "PANEL_V2");
 }
 

@@ -4623,16 +4623,19 @@ fn dev_client_script_urls(url_prefix: &str, output_filenames: &HashSet<String>) 
 }
 
 /// A page's render failure in a dev tick. A page that stands in for an error
-/// module (#5327) has had its error shown already (#5315).
+/// module (#5327) has had its error shown already (#5315); its failure is
+/// named once per content of the page, since the log may sit in the watched
+/// project and a repeated line would start another rebuild.
 fn report_page_render_error(page: &Path, err: &anyhow::Error) {
     let message = format!("{err:#}");
-    if zfb_build::bundler::mentions_reported_page_error(&message) {
-        output::error(format!(
-            "renderer error for {}: its error is reported above",
-            page.display()
-        ));
-    } else {
-        output::error(format!("renderer error for {}: {message}", page.display()));
+    let short = format!(
+        "renderer error for {}: its error is reported above",
+        page.display()
+    );
+    match zfb_build::bundler::page_failure_reported_above(&message, &short) {
+        Some(true) => output::error(short),
+        Some(false) => {}
+        None => output::error(format!("renderer error for {}: {message}", page.display())),
     }
 }
 

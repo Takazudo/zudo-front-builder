@@ -15706,20 +15706,45 @@ pub fn broken_page_error(page: &Path) -> Option<String> {
         .map(|(_, error)| error.clone())
 }
 
-/// `zfb dev` (#5315): whether `text` (a page's render failure) carries an
-/// error a page stands in for, which the terminal has already shown. The
-/// render failure of such a page then names it as reported above instead
-/// of printing it again.
-pub fn mentions_reported_page_error(text: &str) -> bool {
-    REPORTED_PAGE_ERRORS
+/// `zfb dev` (#5315): what the terminal has shown for render failures of
+/// pages standing in for an error module: page → (failure line, digest of
+/// the page when shown).
+static REPORTED_PAGE_FAILURES: std::sync::Mutex<BTreeMap<PathBuf, BTreeMap<String, [u8; 32]>>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+/// `zfb dev` (#5315): `None` when `text` (a page's render failure) does not
+/// carry the error of a page standing in for an error module; the caller
+/// prints it in full. Otherwise the terminal has shown that error already,
+/// and the caller prints `line`, which names it as reported above, only
+/// when this returns `Some(true)`: once per content of the page, so an
+/// unrelated rebuild or request does not repeat it, and again after the
+/// page compiled and broke once more.
+pub fn page_failure_reported_above(text: &str, line: &str) -> Option<bool> {
+    let page = REPORTED_PAGE_ERRORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .values()
-        .any(|message| text.contains(message.as_str()))
+        .iter()
+        .find(|(_, message)| text.contains(message.as_str()))
+        .map(|(page, _)| page.clone())?;
+    let Some(digest) = file_digest(&page) else {
+        return Some(true);
+    };
+    let mut shown = REPORTED_PAGE_FAILURES
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let previous = shown
+        .entry(page)
+        .or_default()
+        .insert(line.to_string(), digest);
+    Some(previous != Some(digest))
 }
 
 fn clear_page_error(page: &Path) {
     REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(page);
+    REPORTED_PAGE_FAILURES
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .remove(page);
@@ -28350,12 +28375,20 @@ mod tests {
             let end = start + error_module[start..].find(");").unwrap();
             serde_json::from_str(&error_module[start..end]).unwrap()
         };
-        assert!(mentions_reported_page_error(&format!(
+        let failure = format!(
             "render threw for \"/broken\": {thrown}\n    at <generated>/pages/broken.tsx:2:9"
-        )));
-        assert!(!mentions_reported_page_error(
-            "render threw for \"/\": boom"
-        ));
+        );
+        assert_eq!(page_failure_reported_above(&failure, "tick"), Some(true));
+        assert_eq!(
+            page_failure_reported_above(&failure, "tick"),
+            Some(false),
+            "an unrelated rebuild does not repeat it"
+        );
+        assert_eq!(page_failure_reported_above(&failure, "request"), Some(true));
+        assert_eq!(
+            page_failure_reported_above("render threw for \"/\": boom", "tick"),
+            None
+        );
         assert_eq!(
             fs::read_to_string(&page).unwrap(),
             broken,
@@ -28376,6 +28409,15 @@ mod tests {
         fs::write(&page, good).unwrap();
         assert!(tick(&mut session).contains("GOOD"));
         assert_eq!(broken_page_error(&page), None);
+        fs::write(&page, broken).unwrap();
+        assert_eq!(tick(&mut session), error_module);
+        assert_eq!(
+            page_failure_reported_above(&failure, "tick"),
+            Some(true),
+            "fixed, then broken the same way: shown again"
+        );
+        fs::write(&page, good).unwrap();
+        assert!(tick(&mut session).contains("GOOD"));
         #[cfg(unix)]
         assert!(fs::symlink_metadata(&shadow_page)
             .unwrap()

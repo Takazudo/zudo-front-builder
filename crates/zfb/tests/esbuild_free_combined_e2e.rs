@@ -907,8 +907,8 @@ async fn dev_serves_every_surface_and_recovers_from_a_syntax_error() {
     );
 
     // 2b. A syntax error in the page itself (#5327): reported once against
-    //     the original file:line, the page answers 500 with that error and
-    //     the other pages keep their bundle.
+    //     the original file:line. This session renders eagerly, so the page
+    //     keeps its last good output, as a failed eager render always has.
     let stderr_offset = session.stderr().len();
     let broken = original.replace(
         &format!("<p id=\"page\">{PAGE_V1}</p>"),
@@ -922,26 +922,29 @@ async fn dev_serves_every_surface_and_recovers_from_a_syntax_error() {
         contains_location(&window, "pages/index.tsx", broken_line),
         "the page error must point at pages/index.tsx:{broken_line}:\n{window}"
     );
-    let started = Instant::now();
-    let error_page = loop {
-        session.assert_alive("page failure");
-        if let Ok(response) = reqwest::get(format!("{base}/")).await {
-            let status = response.status();
-            let body = response.text().await.unwrap_or_default();
-            if status.is_server_error() {
-                break body;
-            }
-        }
-        assert!(
-            started.elapsed() < SCENARIO_DEADLINE,
-            "page failure: / never answered with its error\n{}",
-            session.logs()
-        );
-        tokio::time::sleep(POLL_INTERVAL).await;
-    };
+    let last_good = wait_for_body(
+        &mut session,
+        &format!("{base}/"),
+        "ZFB_COMBINED_PAGE:v2",
+        "page failure",
+    )
+    .await;
     assert!(
-        error_page.contains(page_report) && !error_page.contains("ZFB_COMBINED_PAGE:v2"),
-        "{error_page}"
+        !last_good.contains("ZFB_COMBINED_PAGE:broken"),
+        "{last_good}"
+    );
+    // The stderr log lives in the watched project, so a line printed on
+    // every rebuild starts the next one: while the page stays broken, the
+    // rebuilds must stop (one more for the last line written is allowed).
+    let rebuilds = |session: &DevSession| session.stdout().matches('↻').count();
+    let before = rebuilds(&session);
+    tokio::time::sleep(Duration::from_secs(3)).await;
+    session.assert_alive("page failure");
+    let after = rebuilds(&session);
+    assert!(
+        after <= before + 1,
+        "rebuilds kept going while the page stayed broken ({before} -> {after})\n{}",
+        session.logs()
     );
     let window = session
         .stderr()
@@ -949,6 +952,10 @@ async fn dev_serves_every_surface_and_recovers_from_a_syntax_error() {
         .unwrap_or_default()
         .to_owned();
     assert_eq!(window.matches(page_report).count(), 1, "{window}");
+    assert!(
+        window.matches("its error is reported above").count() <= 1,
+        "{window}"
+    );
 
     // 3. Recovery: fixing the source publishes the new page again.
     let sse = subscribe(&base).await;
