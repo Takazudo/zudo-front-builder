@@ -163,23 +163,27 @@ pub fn apply_prod_asset_pipeline(
             // ordering doesn't matter; `apply` just iterates the result
             // verbatim. The narrowing hint is ignored — production renders
             // every page in full (issue #958).
-            let mut out = Vec::with_capacity(pages_for_callback.len());
-            for entry in &pages_for_callback {
-                let on_disk = dist_root.join(entry.output_path.as_path());
-                let html = std::fs::read_to_string(&on_disk).with_context(|| {
-                    format!(
-                        "prod orchestrator: failed to read rendered page from disk at {}",
-                        on_disk.display()
-                    )
-                })?;
-                out.push(RenderedPage {
-                    page: entry.page.clone(),
-                    output_path: entry.output_path.clone(),
-                    html,
-                    content_type: None,
-                });
-            }
-            Ok(out)
+            crate::page_pass::run_ordered(
+                &pages_for_callback,
+                crate::page_pass::threads(),
+                |entry| entry.output_path.as_path(),
+                |entry| {
+                    let on_disk = dist_root.join(entry.output_path.as_path());
+                    let html = std::fs::read_to_string(&on_disk).with_context(|| {
+                        format!(
+                            "prod orchestrator: failed to read rendered page from disk at {}",
+                            on_disk.display()
+                        )
+                    })?;
+                    Ok(RenderedPage {
+                        page: entry.page.clone(),
+                        output_path: entry.output_path.clone(),
+                        html,
+                        content_type: None,
+                    })
+                },
+            )
+            .into_result()
         });
 
     let ctx = BuildContext {

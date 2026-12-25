@@ -64,7 +64,7 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 use zfb_graph::PageId;
 
-use crate::atomic::{atomic_write, validate_output_path};
+use crate::atomic::{atomic_write_rebuildable, validate_output_path};
 use crate::pipeline::{AssetPipeline, BuildContext, BuildOutcome};
 use crate::plan::{PageSelection, RebuildPlan};
 
@@ -464,22 +464,27 @@ impl AssetPipeline for ProductionAssetPipeline {
         //    depth even with the boundary check, since two registered
         //    stable URLs could still nest.
         rewrites.sort_by_key(|r| std::cmp::Reverse(r.0.len()));
-        for r in rendered {
-            let dest = validate_output_path(&ctx.dist_root, r.output_path.as_path())
-                .with_context(|| format!("while building page {:?}", r.page))?;
-            let body = if rewrites.is_empty() {
-                r.html
-            } else {
-                let mut buf = r.html;
+        let dist_root = &ctx.dist_root;
+        let written = crate::page_pass::run_ordered(
+            &rendered,
+            crate::page_pass::threads(),
+            |r| r.output_path.as_path(),
+            |r| {
+                let dest = validate_output_path(dist_root, r.output_path.as_path())
+                    .with_context(|| format!("while building page {:?}", r.page))?;
+                let mut body = std::borrow::Cow::Borrowed(r.html.as_str());
                 for (from, to) in &rewrites {
-                    if buf.contains(from.as_str()) {
-                        buf = boundary_replace(&buf, from, to);
+                    if body.contains(from.as_str()) {
+                        body = std::borrow::Cow::Owned(boundary_replace(&body, from, to));
                     }
                 }
-                buf
-            };
-            atomic_write(&dest, body.as_bytes())?;
-            outcome.pages_written.push(r.page);
+                atomic_write_rebuildable(&dest, body.as_bytes())?;
+                Ok(r.page.clone())
+            },
+        );
+        outcome.pages_written.extend(written.outputs);
+        if let Some(err) = written.error {
+            return Err(err);
         }
 
         outcome.finalized_assets = normalize_finalized_assets(&outcome.finalized_assets)?;
@@ -642,14 +647,14 @@ fn ship_asset(
     // classes (chunks, workers, and file-loader resources), so write every
     // companion first and make the hashed entry the final publish step.
     for (companion, companion_dest) in companion_dests {
-        atomic_write(&companion_dest, &companion.bytes).with_context(|| {
+        atomic_write_rebuildable(&companion_dest, &companion.bytes).with_context(|| {
             format!(
                 "production: failed to write companion file {}",
                 companion_dest.display()
             )
         })?;
     }
-    atomic_write(&dest, &asset.bytes).with_context(|| {
+    atomic_write_rebuildable(&dest, &asset.bytes).with_context(|| {
         format!(
             "production: failed to write hashed asset {}",
             dest.display()

@@ -83,31 +83,37 @@ pub fn apply_link_base_rewrite(
         // CDN-style base; user links stay same-origin.
         return Ok(());
     }
-    for page in written_pages {
-        if !is_html_path(page) {
-            continue;
-        }
-        let bytes = std::fs::read(page)
-            .with_context(|| format!("link-base-rewrite: failed to read {}", page.display()))?;
-        // The renderer wrote UTF-8 HTML; bail if a binary-ish file
-        // somehow snuck through with a `.html` extension instead of
-        // silently corrupting it via lossy decoding.
-        let html = std::str::from_utf8(&bytes)
-            .with_context(|| format!("link-base-rewrite: {} is not valid UTF-8", page.display()))?;
-        let new_html =
-            rewrite_links_in_html(html, &prefix, add_trailing_slash).with_context(|| {
-                format!(
-                    "link-base-rewrite: lol_html failed on {} (under {})",
-                    page.display(),
-                    out_dir.display()
-                )
+    let html_pages: Vec<&PathBuf> = written_pages.iter().filter(|p| is_html_path(p)).collect();
+    zfb_build::page_pass::run_ordered(
+        &html_pages,
+        zfb_build::page_pass::threads(),
+        |page| page.as_path(),
+        |page| {
+            let bytes = std::fs::read(page)
+                .with_context(|| format!("link-base-rewrite: failed to read {}", page.display()))?;
+            // The renderer wrote UTF-8 HTML; bail if a binary-ish file
+            // somehow snuck through with a `.html` extension instead of
+            // silently corrupting it via lossy decoding.
+            let html = std::str::from_utf8(&bytes).with_context(|| {
+                format!("link-base-rewrite: {} is not valid UTF-8", page.display())
             })?;
-        if new_html != html {
-            std::fs::write(page, new_html).with_context(|| {
-                format!("link-base-rewrite: failed to write {}", page.display())
-            })?;
-        }
-    }
+            let new_html =
+                rewrite_links_in_html(html, &prefix, add_trailing_slash).with_context(|| {
+                    format!(
+                        "link-base-rewrite: lol_html failed on {} (under {})",
+                        page.display(),
+                        out_dir.display()
+                    )
+                })?;
+            if new_html != html {
+                std::fs::write(page, new_html).with_context(|| {
+                    format!("link-base-rewrite: failed to write {}", page.display())
+                })?;
+            }
+            Ok(())
+        },
+    )
+    .into_result()?;
     Ok(())
 }
 
