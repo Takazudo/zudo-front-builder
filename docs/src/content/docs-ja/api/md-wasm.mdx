@@ -68,6 +68,8 @@ function renderHtml(source: string, options?: ZfbMdWasmOptions): Promise<RenderH
 
 Markdown/MDX → mdast → ビジター → hast → HTML 文字列。SWC を完全にスキップします。`options` のデフォルトは `{}` です。明示的な `dialect` がない場合、`.md` のファイル名は CommonMark、`.mdx` は MDX を選びます。`filename` を省略すると `"<anonymous>.md"` が使われるため CommonMark になります。`dialect: "markdown" | "mdx"` は、拡張子のゲートを免除せずに、どちらの有効な拡張子も上書きします。
 
+MDX では、トップレベルの `import` 文と `export` 文はモジュールのコードなので、`compile` やサイトのビルドと同じく HTML には出しません。キーワードの後が文の書き方になっているブロック（`export const meta = …` や `import { A } from "./a"` など）を文として扱います。`export your data as CSV.` のように単語で始まるだけの段落は文字のまま残ります（`compile` はこの段落をエラーにします）。zfb-md-wasm 10.1.0 は、こうした文をすべて段落として出していました。
+
 ## `parseToAst(source, options?)`
 
 ```ts
