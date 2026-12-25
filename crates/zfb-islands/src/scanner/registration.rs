@@ -786,6 +786,12 @@ impl Visit for FactoryReferenceCollector {
 struct Discovery<'a, R: Resolver> {
     resolver: &'a R,
     modules: BTreeMap<PathBuf, Rc<SourceModule>>,
+    /// The same entries as `modules`, for lookups only. The registration
+    /// fixpoint looks a module up about 90,000 times per scan of a large
+    /// site, and a `BTreeMap<PathBuf, _>` lookup compares paths component by
+    /// component. Everything that iterates still walks `modules`, so the
+    /// order of the output does not depend on this map (#5269).
+    module_index: HashMap<PathBuf, Rc<SourceModule>>,
     /// [`Resolver::file_identity`] -> the `modules` key that loaded it, so a
     /// definition's canonical module path reuses the scan's own spelling
     /// instead of loading the file again as a demanded module (#4480).
@@ -848,15 +854,21 @@ impl<'a, R: Resolver> Discovery<'a, R> {
                 .entry(resolver.file_identity(path))
                 .or_insert_with(|| path.clone());
         }
+        let modules: BTreeMap<PathBuf, Rc<SourceModule>> = modules
+            .into_iter()
+            .map(|(path, module)| (path, Rc::new(module)))
+            .collect();
+        let module_index = modules
+            .iter()
+            .map(|(path, module)| (path.clone(), module.clone()))
+            .collect();
         Self {
             resolver,
             module_keys,
             module_aliases: HashMap::new(),
             canonical_paths: std::cell::RefCell::new(HashMap::new()),
-            modules: modules
-                .into_iter()
-                .map(|(path, module)| (path, Rc::new(module)))
-                .collect(),
+            module_index,
+            modules,
             resolving: HashSet::new(),
             summarizing: HashSet::new(),
             summary_cache: BTreeMap::new(),
@@ -890,10 +902,10 @@ impl<'a, R: Resolver> Discovery<'a, R> {
     }
 
     fn loaded_by_spelling(&self, path: &Path) -> Option<&Rc<SourceModule>> {
-        self.modules.get(path).or_else(|| {
+        self.module_index.get(path).or_else(|| {
             self.module_aliases
                 .get(path)
-                .and_then(|key| self.modules.get(key))
+                .and_then(|key| self.module_index.get(key))
         })
     }
 
@@ -908,7 +920,7 @@ impl<'a, R: Resolver> Discovery<'a, R> {
         self.loaded_by_spelling(path).or_else(|| {
             self.module_keys
                 .get(&self.identity(path))
-                .and_then(|key| self.modules.get(key))
+                .and_then(|key| self.module_index.get(key))
         })
     }
 
@@ -919,7 +931,7 @@ impl<'a, R: Resolver> Discovery<'a, R> {
         // One realpath per spelling: reused for the alias memo or the new key.
         let identity = self.identity(path);
         if let Some(key) = self.module_keys.get(&identity) {
-            if let Some(module) = self.modules.get(key).cloned() {
+            if let Some(module) = self.module_index.get(key).cloned() {
                 let key = key.clone();
                 self.module_aliases.insert(path.to_path_buf(), key);
                 return Ok(module);
@@ -955,8 +967,13 @@ impl<'a, R: Resolver> Discovery<'a, R> {
         self.module_keys
             .entry(identity)
             .or_insert_with(|| path.to_path_buf());
-        self.modules.insert(path.to_path_buf(), module.clone());
+        self.insert_module(path.to_path_buf(), module.clone());
         Ok(module)
+    }
+
+    fn insert_module(&mut self, path: PathBuf, module: Rc<SourceModule>) {
+        self.module_index.insert(path.clone(), module.clone());
+        self.modules.insert(path, module);
     }
 
     fn diagnostic(&self, path: &Path, span: Span, message: impl Into<String>) -> ScanError {
@@ -3743,7 +3760,7 @@ mod tests {
         let later_path = PathBuf::from("/proj/later.tsx");
         let later_source = "import { Island } from '@takazudo/zfb'; export function Later({ children }) { return <Island>{children}</Island>; }";
         let (ast, _) = resolve_worker_bindings(parse_module(&later_path, later_source).unwrap());
-        discovery.modules.insert(
+        discovery.insert_module(
             later_path,
             Rc::new(SourceModule {
                 ast,

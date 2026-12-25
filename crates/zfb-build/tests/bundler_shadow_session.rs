@@ -562,3 +562,102 @@ fn shadow_session_replays_diagnostics_on_unchanged_tick() {
         "replayed diagnostics must match the original: {err2:#}"
     );
 }
+
+/// #5269: a package whose version changes while `zfb dev` runs must reach
+/// the next tick's bundle, both through a `?raw` read of one of its files and
+/// through a plain module import. The session keeps its skip entries when it
+/// first links `<shadow>/node_modules`, so this pins that no skip entry
+/// outside the link holds the old version's bytes. Each step also compares
+/// the session bundle with a fresh one.
+#[test]
+fn shadow_session_sees_a_package_upgraded_during_dev_5269() {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path();
+    write_fixture(root);
+    fs::write(
+        root.join("pages/package-text.tsx"),
+        r#"import text from "../node_modules/pkg/data.txt?raw";
+import { version } from "pkg";
+export default function PackageText() {
+  return <p data-version={version}>{text}</p>;
+}
+"#,
+    )
+    .unwrap();
+
+    let install = |dir: &Path, version: &str| {
+        fs::create_dir_all(dir).unwrap();
+        fs::write(
+            dir.join("package.json"),
+            r#"{ "name": "pkg", "version": "0.0.0", "type": "module", "main": "index.js" }"#,
+        )
+        .unwrap();
+        fs::write(
+            dir.join("index.js"),
+            format!("export const version = \"pkg-module-{version}\";\n"),
+        )
+        .unwrap();
+        fs::write(dir.join("data.txt"), format!("pkg-raw-{version}")).unwrap();
+    };
+    let node_modules = root.join("node_modules");
+    install(&node_modules.join("pkg"), "v1");
+
+    let input = |outdir: &str| BundlerInput {
+        node_modules_dir: Some(node_modules.clone()),
+        ..make_input(root, outdir)
+    };
+    let mut session = ShadowSession::new(tmp.path()).unwrap();
+    let mut bundle_step = |step: &str, version: &str, stale: &str| {
+        let session_out = bundle_with_session(input("dist-session"), Some(&mut session))
+            .unwrap_or_else(|e| panic!("session bundle failed at step `{step}`: {e:#}"));
+        let fresh_out = bundle(input("dist-fresh"))
+            .unwrap_or_else(|e| panic!("fresh bundle failed at step `{step}`: {e:#}"));
+        let session_bytes = fs::read_to_string(&session_out.bundle_path).unwrap();
+        let fresh_bytes = fs::read_to_string(&fresh_out.bundle_path).unwrap();
+        assert_eq!(
+            session_bytes, fresh_bytes,
+            "session vs fresh bundle diverged at step `{step}`"
+        );
+        for expected in [
+            format!("pkg-raw-{version}"),
+            format!("pkg-module-{version}"),
+        ] {
+            assert!(
+                session_bytes.contains(&expected),
+                "step `{step}`: bundle must contain {expected}"
+            );
+        }
+        if !stale.is_empty() {
+            for old in [format!("pkg-raw-{stale}"), format!("pkg-module-{stale}")] {
+                assert!(
+                    !session_bytes.contains(&old),
+                    "step `{step}`: bundle still contains {old}"
+                );
+            }
+        }
+    };
+
+    bundle_step("boot", "v1", "");
+    bundle_step("unchanged tick", "v1", "");
+
+    // A reinstall that swaps the package directory, keeping the old one.
+    fs::rename(node_modules.join("pkg"), node_modules.join(".old-pkg")).unwrap();
+    install(&node_modules.join("pkg"), "v2");
+    bundle_step("package directory replaced", "v2", "v1");
+
+    // pnpm's layout: `node_modules/pkg` is a link into the virtual store,
+    // and an upgrade points it at the new version's directory.
+    #[cfg(unix)]
+    {
+        let store =
+            |version: &str| node_modules.join(format!(".pnpm/pkg@{version}/node_modules/pkg"));
+        install(&store("3"), "v3");
+        install(&store("4"), "v4");
+        fs::remove_dir_all(node_modules.join("pkg")).unwrap();
+        std::os::unix::fs::symlink(store("3"), node_modules.join("pkg")).unwrap();
+        bundle_step("linked into the store", "v3", "v2");
+        fs::remove_file(node_modules.join("pkg")).unwrap();
+        std::os::unix::fs::symlink(store("4"), node_modules.join("pkg")).unwrap();
+        bundle_step("store link upgraded", "v4", "v3");
+    }
+}

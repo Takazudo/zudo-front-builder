@@ -1240,6 +1240,22 @@ fn watch_options_for(config: &OrchestratorConfig) -> WatchOptions {
         )
 }
 
+static TICK_EPOCH: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// A number that changes whenever any orchestrator in this process starts a
+/// tick. A result computed for one tick (the shared islands scan, #5269) is
+/// reused only while this number is unchanged, so it never reaches a later
+/// tick. Several orchestrators in one process only cause extra misses.
+pub fn tick_epoch() -> u64 {
+    TICK_EPOCH.load(std::sync::atomic::Ordering::SeqCst)
+}
+
+/// Start a new [`tick_epoch`]. Every tick does this first; a test may call
+/// it to stand for a tick.
+pub fn begin_tick_epoch() {
+    TICK_EPOCH.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+}
+
 /// The dev-loop orchestrator.
 ///
 /// `P` is the [`AssetPipeline`] implementation (typically
@@ -1814,6 +1830,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         I: IntoIterator<Item = P2>,
         P2: Into<PathBuf>,
     {
+        begin_tick_epoch();
         let mut plan = self.plan_for_changes(changes);
         // #5002 — decided from the tick's own plan, before the carry joins it.
         let carry = self.pipeline.take_failed_tick_carry();
@@ -2103,6 +2120,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
         ctx: &BuildContext,
         discover: Option<&DiscoveryHook>,
     ) -> Result<Option<BuildOutcome>> {
+        begin_tick_epoch();
         let changes = self.drop_atomic_save_temp_paths(changes);
         // Issue #1581 — a `Removed` path is no longer a known collection
         // entry, so forget it (and, for a removed directory, everything
@@ -3545,6 +3563,46 @@ mod tests {
         assert_eq!(applies.len(), 1);
         assert!(!applies[0].0.pages.is_empty());
         assert!(applies[0].1, "the prepared refresh reaches the pipeline");
+    }
+
+    /// #5269 — every tick starts a new tick epoch before it prepares, so a
+    /// result kept for one tick never reaches the next.
+    #[test]
+    fn each_tick_starts_a_new_epoch_before_it_prepares_5269() {
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let seen_by_hook = Arc::clone(&seen);
+        let preparer: crate::RendererPreparer = Arc::new(move |_plan| {
+            seen_by_hook.lock().unwrap().push(tick_epoch());
+            Some(crate::PreparedRefresh::new(|| {
+                Ok(crate::RefreshOutcome::Skipped)
+            }))
+        });
+        let orch = BuildOrchestrator::new(
+            OrchestratorConfig::new(
+                "/proj",
+                vec![PathBuf::from("pages"), PathBuf::from("content")],
+            )
+            .with_renderer_preparer(preparer),
+            make_graph(),
+            PreparedRecordingPipeline::default(),
+        );
+        let dist = tempfile::tempdir().unwrap();
+        let before = tick_epoch();
+        orch.tick(vec!["/proj/pages/a.tsx"], &noop_ctx(dist.path()))
+            .unwrap();
+        orch.tick_with_kinds(
+            vec![(
+                PathBuf::from("/proj/pages/a.tsx"),
+                zfb_watcher::ChangeKind::Modified,
+            )],
+            &noop_ctx(dist.path()),
+            None,
+        )
+        .unwrap();
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 2, "both ticks prepared");
+        assert!(seen[0] > before, "the first tick's epoch is new");
+        assert!(seen[1] > seen[0], "the second tick's epoch is newer");
     }
 
     /// #4991 — the kind-aware tick prepares too, and a tick with no

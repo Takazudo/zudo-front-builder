@@ -111,6 +111,7 @@ pub use module_worker::{
     ModulePreprocessingDiscovery, ModuleWorkerBuildContext, ModuleWorkerDependency,
     ModuleWorkerEdge, ModuleWorkerRawImportEdge, ModuleWorkerRewrite,
 };
+pub use orchestrator::{begin_tick_epoch, tick_epoch};
 pub use orchestrator::{
     relative_to_project, BuildOrchestrator, DiscoveryChanges, DiscoveryHook, DiscoveryOutcome,
     ExternalInvalidationHook, OrchestratorConfig, PreTickRefreshFuture, PreTickRefreshHook,

@@ -537,6 +537,7 @@ async fn run_inner(
                         islands_plugin_config,
                         v8_plugin_hooks,
                         registered_client_entries: setup_registries.client_entries.clone(),
+                        islands_scan: IslandsScanSlot::default(),
                     },
                     adapter_runner: &DefaultAdapterRunner,
                     plugin_alias_entries: main_bundler_alias_entries,
@@ -1336,6 +1337,12 @@ trait BuildRunner {
         false
     }
 
+    /// The islands scan this run's preflight, build token and emission share
+    /// (#5269). `None` makes each of them scan on its own.
+    fn islands_scan(&self) -> Option<&IslandsScanSlot> {
+        None
+    }
+
     /// Run the bundler. The renderer needs the resulting `bundle_path`
     /// + `sourcemap_path`. We return them through
     ///   [`zfb_build::bundler::BundlerOutput`] so production retains the
@@ -1475,11 +1482,17 @@ struct DefaultRunner {
     /// `addClientEntry` during the plugin `setup` hook (#1196). Merged
     /// into the discovered `*.client.*` set before bundling.
     registered_client_entries: zfb_build::ClientEntryList,
+    /// See [`BuildRunner::islands_scan`].
+    islands_scan: IslandsScanSlot,
 }
 #[cfg(feature = "direct-v8")]
 impl BuildRunner for DefaultRunner {
     fn timing_enabled(&self) -> bool {
         self.timing_enabled
+    }
+
+    fn islands_scan(&self) -> Option<&IslandsScanSlot> {
+        Some(&self.islands_scan)
     }
 
     fn bundle(&self, input: BundlerInput) -> Result<BundlerOutput> {
@@ -1623,6 +1636,7 @@ impl BuildRunner for DefaultRunner {
             &self.islands_plugin_config,
             IslandsGlobPolicy::HardError,
             None,
+            Some(&self.islands_scan),
         )
         .context("islands emitter (DefaultRunner) failed")?;
         let client_scripts = build_default_client_scripts_payloads_with_plugin_config(
@@ -4586,6 +4600,7 @@ pub(crate) fn build_default_islands_payload(
         plugin_config,
         islands_glob_policy,
         raw_invalidation,
+        None,
     )
 }
 
@@ -5093,11 +5108,13 @@ pub(crate) fn build_default_islands_payload_with_bundle_options(
     islands_glob_policy: IslandsGlobPolicy,
     // Dev-only live invalidation registry. Production passes None.
     raw_invalidation: Option<&zfb_build::RawImportInvalidation>,
+    // #5269: the run's shared islands scan, when there is one.
+    islands_scan: Option<&IslandsScanSlot>,
 ) -> Result<(
     Option<AssetEmitterPayload>,
     std::collections::BTreeSet<String>,
 )> {
-    let (payload, names, _) = prepare_default_islands_payload(
+    let (payload, names, _) = prepare_default_islands_payload_with_scan(
         project_root,
         user_pages_dir,
         package_route_entrypoints,
@@ -5108,6 +5125,7 @@ pub(crate) fn build_default_islands_payload_with_bundle_options(
         islands_glob_policy,
         raw_invalidation,
         false,
+        islands_scan,
     )?;
     Ok((payload, names))
 }
@@ -5122,8 +5140,9 @@ pub(crate) fn derive_default_islands_build_token(
     bundle_config: Option<&crate::config::BundleConfig>,
     bundle_mode: zfb_islands::BundleMode,
     plugin_config: &IslandsPluginConfig,
+    islands_scan: &IslandsScanSlot,
 ) -> Result<String> {
-    let (_, _, token) = prepare_default_islands_payload(
+    let (_, _, token) = prepare_default_islands_payload_with_scan(
         project_root,
         &project_root.join("pages"),
         package_route_entrypoints,
@@ -5134,6 +5153,7 @@ pub(crate) fn derive_default_islands_build_token(
         IslandsGlobPolicy::HardError,
         None,
         true,
+        Some(islands_scan),
     )?;
     // No browser graph means there is no client registry to disagree with SSR.
     Ok(token.unwrap_or_else(|| "0000000000000000".to_string()))
@@ -5217,19 +5237,18 @@ pub(crate) fn report_dev_unparsable(
     }
 }
 
-/// `zfb dev` (#5315): run an islands scan that leaves out each module it
-/// cannot parse, with its imports, and report those modules.
-pub(crate) fn dev_islands_scan<T>(
+/// `zfb dev` (#5315): report the modules an islands scan left out because
+/// they do not parse, and name the one behind a failed scan.
+pub(crate) fn dev_islands_scan_outcome<T>(
     project_root: &Path,
     bundle_config: Option<&crate::config::BundleConfig>,
-    scan: impl FnOnce() -> zfb_islands::ScanResult<T>,
+    result: zfb_islands::ScanResult<T>,
+    skipped: &[zfb_islands::UnparsableModule],
 ) -> Result<T> {
-    zfb_build::bundler::forget_changed_file_errors();
-    let (result, skipped) = zfb_islands::scan_skipping_unparsable(scan);
-    for module in &skipped {
+    for module in skipped {
         report_dev_unparsable(project_root, bundle_config, &module.path, &module.message);
     }
-    result.map_err(|error| match unparsable_cause(&error, &skipped) {
+    result.map_err(|error| match unparsable_cause(&error, skipped) {
         Some((path, message)) => anyhow!(
             "{}",
             report_dev_unparsable(project_root, bundle_config, &path, &message)
@@ -5276,6 +5295,7 @@ type IslandsPayload = (
     Option<String>,
 );
 
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_default_islands_payload(
     project_root: &Path,
@@ -5288,6 +5308,37 @@ pub(crate) fn prepare_default_islands_payload(
     islands_glob_policy: IslandsGlobPolicy,
     raw_invalidation: Option<&zfb_build::RawImportInvalidation>,
     token_only: bool,
+) -> Result<IslandsPayload> {
+    prepare_default_islands_payload_with_scan(
+        project_root,
+        user_pages_dir,
+        package_route_entrypoints,
+        outdir,
+        bundle_config,
+        bundle_mode,
+        plugin_config,
+        islands_glob_policy,
+        raw_invalidation,
+        token_only,
+        None,
+    )
+}
+
+/// Prepare the default islands payload, reusing the scan `islands_scan`
+/// holds for the same inputs (#5269).
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn prepare_default_islands_payload_with_scan(
+    project_root: &Path,
+    user_pages_dir: &Path,
+    package_route_entrypoints: &[PathBuf],
+    outdir: &Path,
+    bundle_config: Option<&crate::config::BundleConfig>,
+    bundle_mode: zfb_islands::BundleMode,
+    plugin_config: &IslandsPluginConfig,
+    islands_glob_policy: IslandsGlobPolicy,
+    raw_invalidation: Option<&zfb_build::RawImportInvalidation>,
+    token_only: bool,
+    islands_scan: Option<&IslandsScanSlot>,
 ) -> Result<IslandsPayload> {
     if bundle_mode == zfb_islands::BundleMode::Development {
         zfb_build::bundler::forget_changed_file_errors();
@@ -5303,6 +5354,7 @@ pub(crate) fn prepare_default_islands_payload(
         islands_glob_policy,
         raw_invalidation,
         token_only,
+        islands_scan,
     );
     if bundle_mode != zfb_islands::BundleMode::Development {
         return result;
@@ -5318,24 +5370,198 @@ pub(crate) fn prepare_default_islands_payload(
     })
 }
 
-#[allow(clippy::too_many_arguments)]
-fn prepare_default_islands_payload_inner(
-    project_root: &Path,
+/// Everything an islands scan reads besides the files themselves. Two
+/// readers share a scan only when every field is equal (#5269).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct IslandsScanSeed {
+    project_root: PathBuf,
+    entries: Vec<PathBuf>,
+    package_route_entrypoints: Vec<PathBuf>,
+    alias_entries: Vec<(String, String)>,
+    virtual_modules: Vec<(String, String)>,
+    bundle_config: Option<crate::config::BundleConfig>,
+    bundle_mode: zfb_islands::BundleMode,
+}
+
+impl IslandsScanSeed {
+    pub(crate) fn new(
+        project_root: &Path,
+        entries: Vec<PathBuf>,
+        package_route_entrypoints: &[PathBuf],
+        plugin_config: &IslandsPluginConfig,
+        bundle_config: Option<&crate::config::BundleConfig>,
+        bundle_mode: zfb_islands::BundleMode,
+    ) -> Self {
+        Self {
+            project_root: project_root.to_path_buf(),
+            entries,
+            package_route_entrypoints: package_route_entrypoints.to_vec(),
+            alias_entries: plugin_config.alias_entries.clone(),
+            virtual_modules: plugin_config.virtual_modules.clone(),
+            bundle_config: bundle_config.cloned(),
+            bundle_mode,
+        }
+    }
+
+    fn scan(&self) -> zfb_islands::ScanResult<ScannedIslands> {
+        let resolver = FsResolver::new()
+            .with_project_root(&self.project_root)
+            .with_injected_route_roots(&self.package_route_entrypoints)
+            .with_virtual_modules(&self.project_root, &self.virtual_modules)
+            .with_plugin_aliases(&self.alias_entries);
+        // Issue #2161: scope Guard (a)'s workspace-package edge detection to
+        // the first-party boundary — an npm-link/`file:` dependency pointing
+        // outside it is a legitimate external dependency (issue #1731).
+        let first_party_root = zfb_types::first_party_root_for(&self.project_root);
+        scan_islands_with_meta_and_first_party_root(
+            &self.entries,
+            &resolver,
+            Some(&first_party_root),
+        )
+        .map(|(islands, meta)| ScannedIslands { islands, meta })
+    }
+}
+
+/// One successful islands scan.
+#[derive(Debug)]
+pub(crate) struct ScannedIslands {
+    pub(crate) islands: zfb_islands::IslandsSet,
+    pub(crate) meta: zfb_islands::ScanMeta,
+}
+
+#[derive(Debug)]
+struct StoredIslandsScan {
+    seed: IslandsScanSeed,
+    scanned: std::sync::Arc<ScannedIslands>,
+    skipped: Vec<zfb_islands::UnparsableModule>,
+    read_since: Option<std::time::SystemTime>,
+    tick_epoch: u64,
+}
+
+/// The islands scan of one dev tick or one `zfb build` run, shared by the
+/// readers that would otherwise each scan again: the preflight, the build
+/// token and the emission (#5269). Only a successful scan is kept, and only
+/// a reader with an equal [`IslandsScanSeed`] in the same dev tick
+/// ([`zfb_build::tick_epoch`]) reuses it, so a later tick scans afresh.
+#[derive(Debug)]
+pub(crate) struct IslandsScanSlot {
+    stored: std::sync::Mutex<Option<StoredIslandsScan>>,
+    /// Reuse only within one dev tick. A `zfb build` run has no ticks and
+    /// clears its slot when it starts instead.
+    per_tick: bool,
+    #[cfg(test)]
+    scans: std::sync::atomic::AtomicUsize,
+}
+
+impl Default for IslandsScanSlot {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// `zfb dev`'s slot: the tick's SSR bundle preflight and build token store
+/// the scan, and the tick's islands rebundle (or the deferred boot build)
+/// reuses it. Keyed by seed and tick epoch, so concurrent sessions on other
+/// projects only miss.
+pub(crate) static DEV_ISLANDS_SCAN: IslandsScanSlot = IslandsScanSlot::per_tick();
+
+impl IslandsScanSlot {
+    pub(crate) const fn new() -> Self {
+        Self::with_per_tick(false)
+    }
+
+    /// A slot whose scan is reused only in the dev tick that made it.
+    pub(crate) const fn per_tick() -> Self {
+        Self::with_per_tick(true)
+    }
+
+    const fn with_per_tick(per_tick: bool) -> Self {
+        Self {
+            stored: std::sync::Mutex::new(None),
+            per_tick,
+            #[cfg(test)]
+            scans: std::sync::atomic::AtomicUsize::new(0),
+        }
+    }
+
+    /// Forget the stored scan, so the next reader scans afresh.
+    pub(crate) fn clear(&self) {
+        *self.stored.lock().unwrap_or_else(|p| p.into_inner()) = None;
+    }
+
+    #[cfg(test)]
+    pub(crate) fn scans(&self) -> usize {
+        self.scans.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+/// Result, unparsable modules left out (dev only) and the time the scan
+/// started reading (dev only).
+type IslandsScanOutcome = (
+    zfb_islands::ScanResult<std::sync::Arc<ScannedIslands>>,
+    Vec<zfb_islands::UnparsableModule>,
+    Option<std::time::SystemTime>,
+);
+
+/// Scan for `seed`, or reuse the scan `slot` holds for an equal seed. In
+/// `zfb dev` the scan leaves out modules that do not parse (#5315) and
+/// records when it started reading (#3201); a reuse returns both as the
+/// first scan recorded them, so a later edit stays newer than the read time
+/// it is compared with.
+pub(crate) fn run_islands_scan(
+    seed: &IslandsScanSeed,
+    slot: Option<&IslandsScanSlot>,
+) -> IslandsScanOutcome {
+    if let Some(slot) = slot {
+        let stored = slot.stored.lock().unwrap_or_else(|p| p.into_inner());
+        let tick_epoch = zfb_build::tick_epoch();
+        if let Some(stored) = stored.as_ref().filter(|stored| {
+            (!slot.per_tick || stored.tick_epoch == tick_epoch) && stored.seed == *seed
+        }) {
+            return (
+                Ok(stored.scanned.clone()),
+                stored.skipped.clone(),
+                stored.read_since,
+            );
+        }
+    }
+    #[cfg(test)]
+    if let Some(slot) = slot {
+        slot.scans.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+    let dev = seed.bundle_mode == zfb_islands::BundleMode::Development;
+    let tick_epoch = zfb_build::tick_epoch();
+    let read_since = dev.then(zfb_build::ssr_read_start);
+    let (result, skipped) = if dev {
+        zfb_islands::scan_skipping_unparsable(|| seed.scan())
+    } else {
+        (seed.scan(), Vec::new())
+    };
+    let result = result.map(std::sync::Arc::new);
+    if let Some(slot) = slot {
+        let mut stored = slot.stored.lock().unwrap_or_else(|p| p.into_inner());
+        *stored = result.as_ref().ok().map(|scanned| StoredIslandsScan {
+            seed: seed.clone(),
+            scanned: scanned.clone(),
+            skipped: skipped.clone(),
+            read_since,
+            tick_epoch,
+        });
+    }
+    (result, skipped, read_since)
+}
+
+/// The entries an islands scan starts from: the script pages under
+/// `user_pages_dir` (in `zfb dev`, only those that parse), then each injected
+/// route entrypoint. Every reader of a tick's scan builds its entries here,
+/// so readers given the same inputs share one scan (#5269).
+pub(crate) fn islands_scan_entries(
     user_pages_dir: &Path,
     package_route_entrypoints: &[PathBuf],
-    outdir: &Path,
     bundle_config: Option<&crate::config::BundleConfig>,
     bundle_mode: zfb_islands::BundleMode,
-    plugin_config: &IslandsPluginConfig,
-    islands_glob_policy: IslandsGlobPolicy,
-    raw_invalidation: Option<&zfb_build::RawImportInvalidation>,
-    token_only: bool,
-) -> Result<IslandsPayload> {
-    // Walk the conventional islands roots. The scanner DFS-walks
-    // imports starting from each entry path, so seeding with the
-    // pages dir is enough — anything reachable through a
-    // page → component import chain gets found.
-    let mut entries: Vec<std::path::PathBuf> = Vec::new();
+) -> Vec<PathBuf> {
+    let mut entries: Vec<PathBuf> = Vec::new();
     if user_pages_dir.is_dir() {
         // The islands scanner DFS-walks *imports*, so the seed set is
         // exactly the page sources esbuild can parse — the SCRIPT subset
@@ -5376,6 +5602,33 @@ fn prepare_default_islands_payload_inner(
             entries.push(entry.clone());
         }
     }
+    entries
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_default_islands_payload_inner(
+    project_root: &Path,
+    user_pages_dir: &Path,
+    package_route_entrypoints: &[PathBuf],
+    outdir: &Path,
+    bundle_config: Option<&crate::config::BundleConfig>,
+    bundle_mode: zfb_islands::BundleMode,
+    plugin_config: &IslandsPluginConfig,
+    islands_glob_policy: IslandsGlobPolicy,
+    raw_invalidation: Option<&zfb_build::RawImportInvalidation>,
+    token_only: bool,
+    islands_scan: Option<&IslandsScanSlot>,
+) -> Result<IslandsPayload> {
+    // Walk the conventional islands roots. The scanner DFS-walks
+    // imports starting from each entry path, so seeding with the
+    // pages dir is enough — anything reachable through a
+    // page → component import chain gets found.
+    let entries = islands_scan_entries(
+        user_pages_dir,
+        package_route_entrypoints,
+        bundle_config,
+        bundle_mode,
+    );
     if entries.is_empty() {
         if let Some(invalidation) = raw_invalidation {
             invalidation.replace_islands(Vec::new());
@@ -5390,33 +5643,28 @@ fn prepare_default_islands_payload_inner(
     // its package-chrome closure), the same single hop a real `pages/`
     // entry gets. Entrypoints outside `node_modules` are ignored by the
     // resolver, so this is a no-op on the conventional-pages path.
-    let resolver = FsResolver::new()
-        .with_project_root(project_root)
-        .with_injected_route_roots(package_route_entrypoints)
-        .with_virtual_modules(project_root, &plugin_config.virtual_modules)
-        .with_plugin_aliases(&plugin_config.alias_entries);
-    // Issue #2161: scope Guard (a)'s workspace-package edge detection (used
-    // by `materialise_islands_shadow_with_worker_context` below, via
-    // `scan_meta.workspace_package_edges_from_islands`) to the first-party
-    // boundary — an npm-link/`file:` dependency pointing outside it is a
-    // legitimate external dependency, not a workspace sibling (issue #1731),
-    // and must never be recorded as a `WorkspacePackageImportEdge`.
-    let first_party_root = zfb_types::first_party_root_for(project_root);
-    // Issue #3201 — the dev registry's islands set records when this scan
-    // started reading, so the watch-arm reconcile can find an edit made
-    // before the watcher covered a dependency. Production never publishes.
-    let islands_read_since = raw_invalidation.is_some().then(zfb_build::ssr_read_start);
-    let scan = || {
-        scan_islands_with_meta_and_first_party_root(&entries, &resolver, Some(&first_party_root))
-    };
+    let entry_count = entries.len();
+    let seed = IslandsScanSeed::new(
+        project_root,
+        entries,
+        package_route_entrypoints,
+        plugin_config,
+        bundle_config,
+        bundle_mode,
+    );
+    let (scanned, skipped, scan_read_since) = run_islands_scan(&seed, islands_scan);
+    // Issue #3201 — the dev registry's islands set records when the scan it
+    // publishes started reading, so the watch-arm reconcile can find an edit
+    // made before the watcher covered a dependency. Production never
+    // publishes.
+    let islands_read_since = raw_invalidation.and(scan_read_since);
     let scanned = if bundle_mode == zfb_islands::BundleMode::Development {
         // #5315: a module that does not parse is left out and reported once;
         // the other islands stay.
-        let (result, skipped) = zfb_islands::scan_skipping_unparsable(scan);
         for module in &skipped {
             report_dev_unparsable(project_root, bundle_config, &module.path, &module.message);
         }
-        match result {
+        match scanned {
             Err(error) if unparsable_cause(&error, &skipped).is_some() => {
                 let (path, message) = unparsable_cause(&error, &skipped).unwrap_or_default();
                 let short = report_dev_unparsable(project_root, bundle_config, &path, &message);
@@ -5428,9 +5676,9 @@ fn prepare_default_islands_payload_inner(
             other => other,
         }
     } else {
-        scan()
+        scanned
     };
-    let (islands_set, scan_meta) = match scanned {
+    let scanned_islands = match scanned {
         Ok(result) => result,
         Err(error @ zfb_islands::ScanError::Registration { .. }) => {
             // A failed registration is not a valid empty registry. Let the
@@ -5468,6 +5716,8 @@ fn prepare_default_islands_payload_inner(
             return Ok((None, std::collections::BTreeSet::new(), None));
         }
     };
+    let islands_set = &scanned_islands.islands;
+    let scan_meta = &scanned_islands.meta;
     // Issue #1404 (full #1385 pt.1 fix): when `import.meta.glob` is reachable
     // from a `"use client"` island, materialise a minimal islands shadow —
     // the island graph mirrored under a TempDir with the Vite macro expanded
@@ -5515,8 +5765,8 @@ fn prepare_default_islands_payload_inner(
     {
         match materialise_islands_shadow_with_worker_context(
             project_root,
-            &islands_set,
-            &scan_meta,
+            islands_set,
+            scan_meta,
             &worker_build_context,
             &plugin_preprocessing,
         )? {
@@ -5630,8 +5880,8 @@ fn prepare_default_islands_payload_inner(
                      Check the malformed \"use client\" directive and pass one \
                      exported function from a client module as the single child \
                      of a reachable SDK Island boundary.",
-                        entries.len(),
-                        if entries.len() == 1 { "y" } else { "ies" }
+                        entry_count,
+                        if entry_count == 1 { "y" } else { "ies" }
                     ),
                 );
             }
@@ -5645,7 +5895,7 @@ fn prepare_default_islands_payload_inner(
     let registered_marker_names: std::collections::BTreeSet<String> =
         islands_set.iter().map(|i| i.marker_name.clone()).collect();
     {
-        for island in &islands_set {
+        for island in islands_set {
             if island.marker_name.is_empty() {
                 anyhow::bail!(
                     "owned island in {} has no stable scanner component identity ({:?})",
@@ -5659,7 +5909,7 @@ fn prepare_default_islands_payload_inner(
     // The flat manifest would otherwise drop a distinct target with the
     // same marker. Reject collisions before emitting the browser registry;
     // package membership and byte similarity cannot prove shared identity.
-    let island_manifest = zfb_islands::Manifest::from_islands(&islands_set);
+    let island_manifest = zfb_islands::Manifest::from_islands(islands_set);
     if let Some(collision) = island_manifest.collisions().first() {
         anyhow::bail!(
             "ambiguous owned island marker {:?}: {} export {:?} and {} export {:?}",
@@ -5845,7 +6095,7 @@ fn prepare_default_islands_payload_inner(
     // Derive diagnostics labels from the scanner's original project paths,
     // while keying them by the paths the bundle renderer will actually see.
     let module_labels = island_module_labels(
-        &islands_set,
+        islands_set,
         &shadow_paths,
         _islands_shadow.as_ref().map(|shadow| &shadow.remap),
     );
@@ -5881,7 +6131,7 @@ fn prepare_default_islands_payload_inner(
             }
             std::borrow::Cow::Owned(remapped)
         }
-        _ => std::borrow::Cow::Borrowed(&islands_set),
+        _ => std::borrow::Cow::Borrowed(islands_set),
     };
 
     let build_token = bundler.derive_build_token(
@@ -8068,10 +8318,15 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         "vendor-extraction-and-bundler-input",
         runner.timing_enabled(),
     );
+    // One islands scan for this run (#5269): preBuild has already run, and
+    // nothing between the preflight and the emission writes project sources.
+    let run_islands_scan_slot = IslandsScanSlot::default();
+    let islands_scan_slot = runner.islands_scan().unwrap_or(&run_islands_scan_slot);
+    islands_scan_slot.clear();
     let crate::commands::bundler_input::AssembledBundlerInput {
         mut bundler_input,
         _node_modules_handle: _embedded_nm_handle,
-    } = crate::commands::bundler_input::assemble_bundler_input(
+    } = crate::commands::bundler_input::assemble_bundler_input_with_islands_scan(
         project_root,
         &scratch.bundle_outdir(),
         config,
@@ -8099,6 +8354,7 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         // overlay and is never imported, so staging its entrypoint would be
         // pure overhead.
         package_route_entrypoints.to_vec(),
+        islands_scan_slot,
     )?;
     emit_build_phase_timing("vendor-extraction-and-bundler-input", phase_started);
 
@@ -15485,6 +15741,7 @@ mod tests {
             &plugin_config,
             IslandsGlobPolicy::HardError,
             None,
+            None,
         )
         .expect("command-layer islands preprocessing shadow must bundle");
         assert_eq!(
@@ -15814,6 +16071,7 @@ mod tests {
             &plugin_config,
             IslandsGlobPolicy::HardError,
             None,
+            None,
         )
         .expect_err(
             "the require()-reached child package resolves through node_modules to LIVE, \
@@ -16054,6 +16312,7 @@ mod tests {
             zfb_islands::BundleMode::Production,
             &plugin_config,
             IslandsGlobPolicy::HardError,
+            None,
             None,
         )
         .expect_err(
@@ -19312,6 +19571,7 @@ mod tests {
             islands_plugin_config: IslandsPluginConfig::default(),
             v8_plugin_hooks: zfb_render::PluginRegistryHooks::default(),
             registered_client_entries: zfb_build::ClientEntryList::new(),
+            islands_scan: IslandsScanSlot::default(),
         };
         let (inputs, _marker_names) = runner
             .emit_prod_assets(
@@ -19341,6 +19601,78 @@ mod tests {
             !stable_on_disk.exists(),
             "build_emitter must not write the stable-name file; found {}",
             stable_on_disk.display()
+        );
+    }
+
+    /// #5269: `run_build` hands the preflight `runner.islands_scan()`, and
+    /// `DefaultRunner` returns the slot its emission reads, so `zfb build`
+    /// scans islands once.
+    #[cfg(feature = "direct-v8")]
+    #[test]
+    fn default_runner_emission_reuses_the_run_preflight_scan_5269() {
+        let tmp = tempdir().unwrap();
+        let project_root = &tmp.path().canonicalize().unwrap();
+        std::fs::create_dir_all(project_root.join("pages")).unwrap();
+        std::fs::create_dir_all(project_root.join("components")).unwrap();
+        std::fs::write(
+            project_root.join("components/counter.tsx"),
+            "\"use client\";\nexport function Counter() { return <button>count</button>; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            project_root.join("pages/index.tsx"),
+            "import { Island } from \"@takazudo/zfb\";\n\
+             import { Counter } from \"../components/counter\";\n\
+             export default function Home() { return <html><body><Island when=\"load\"><Counter /></Island></body></html>; }\n",
+        )
+        .unwrap();
+        let cfg = Config::default();
+        let runner = DefaultRunner {
+            timing_enabled: false,
+            islands_plugin_config: IslandsPluginConfig::default(),
+            v8_plugin_hooks: zfb_render::PluginRegistryHooks::default(),
+            registered_client_entries: zfb_build::ClientEntryList::new(),
+            islands_scan: IslandsScanSlot::default(),
+        };
+        let slot = runner
+            .islands_scan()
+            .expect("DefaultRunner shares its slot");
+        assert!(std::ptr::eq(slot, &runner.islands_scan));
+
+        crate::commands::bundler_input::assemble_bundler_input_with_islands_scan(
+            project_root,
+            &project_root.join(".zfb-build"),
+            &cfg,
+            BundleMode::Production,
+            crate::commands::bundler_input::CssModuleFailMode::HardFail,
+            None,
+            Vec::new(),
+            Vec::new(),
+            None,
+            None,
+            Vec::new(),
+            slot,
+        )
+        .expect("bundle input");
+        assert_eq!(runner.islands_scan.scans(), 1);
+        let (_inputs, marker_names) = runner
+            .emit_prod_assets(
+                project_root,
+                &project_root.join("pages"),
+                &[],
+                &project_root.join("dist"),
+                &cfg,
+                &default_layout(project_root).written_roots(),
+            )
+            .expect("emit_prod_assets must succeed");
+        assert_eq!(
+            marker_names,
+            std::collections::BTreeSet::from(["Counter".to_string()])
+        );
+        assert_eq!(
+            runner.islands_scan.scans(),
+            1,
+            "the emission reuses the preflight's scan"
         );
     }
 
