@@ -1196,7 +1196,11 @@ mod tests {
             )
             .expect("islands payload")
         };
+        // Each save below is its own dev tick, and the orchestrator starts a
+        // tick epoch before it prepares; without that, the dev islands scan
+        // of an earlier save would be reused (#5269).
         let assemble = |mode| {
+            zfb_build::begin_tick_epoch();
             assemble_bundler_input(
                 root,
                 &root.join(".zfb-build"),
