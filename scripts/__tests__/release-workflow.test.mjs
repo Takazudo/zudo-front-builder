@@ -130,7 +130,7 @@ describe("release.yml structure", () => {
       expect([name, runs]).not.toEqual([
         name,
         expect.stringMatching(
-          /pnpm|npm (ci|install)(?! -g npm@)|npm pack|cargo|cross build|prepublishOnly/,
+          /pnpm|npm (ci|install)(?! -g --offline --no-audit --no-fund "\$tarball")|npm pack|cargo|cross build|prepublishOnly/,
         ),
       ]);
       expect([
@@ -156,6 +156,38 @@ describe("release.yml structure", () => {
     );
     expect(pack.run).toContain('--source-commit "$ZFB_RELEASE_SOURCE_COMMIT"');
     expect(jobs.publish.needs).toEqual(expect.arrayContaining(["pack", "release-assets"]));
+  });
+
+  // #5314: npm 12.2.1 comes only from its registry tarball, checked against a
+  // pinned sha512 before anything installs it; a mismatch fails the step.
+  it.each(["publish", "finalize"])(
+    "%s installs npm 12.2.1 only from the checked tarball",
+    (job) => {
+      const step = jobs[job].steps.find((s) => s.name === "Install and assert pinned npm");
+      expect(step.env.NPM_TARBALL_URL).toBe("https://registry.npmjs.org/npm/-/npm-12.2.1.tgz");
+      expect(step.env.NPM_TARBALL_INTEGRITY).toMatch(/^sha512-[A-Za-z0-9+/]{86}==$/);
+      const run = step.run;
+      const check = run.indexOf('if [[ "$actual" != "$NPM_TARBALL_INTEGRITY" ]]; then');
+      const install = run.indexOf('npm install -g --offline --no-audit --no-fund "$tarball"');
+      expect(check).toBeGreaterThan(run.indexOf("openssl dgst -sha512"));
+      expect(install).toBeGreaterThan(run.indexOf("exit 1", check));
+      expect(run.match(/npm install/g)).toHaveLength(1);
+      expect(run).toContain('if [[ "$NPM_VERSION" != "12.2.1" ]]; then');
+    },
+  );
+
+  it("restores no dependency or Rust cache in a release job (#5314)", () => {
+    for (const { job, step } of steps) {
+      const uses = String(step.uses ?? "");
+      expect([job, uses.startsWith("Swatinem/rust-cache@")]).toEqual([job, false]);
+      if (uses.startsWith("actions/setup-node@")) {
+        expect([job, step.with?.cache, step.with?.["package-manager-cache"]]).toEqual([
+          job,
+          undefined,
+          false,
+        ]);
+      }
+    }
   });
 
   it("sets persist-credentials: false on every checkout", () => {
