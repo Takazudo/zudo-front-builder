@@ -229,15 +229,18 @@ fn offset_parse_message(message: &mut markdown::message::Message, offset: u32) {
     message.reason = out;
 }
 
-/// The `mdx_esm_parse` hook. Without a JavaScript parser every block is
-/// accepted as ESM.
-fn esm_hook(value: &str) -> markdown::MdxSignal {
+/// The `mdx_esm_parse` hook for a document whose body is `input`. Without
+/// a JavaScript parser every block is accepted as ESM.
+fn esm_hook(input: &str) -> Box<markdown::MdxEsmParse> {
     #[cfg(feature = "compiler")]
-    return crate::mdx_esm_check::hook(value);
+    {
+        let input = input.to_string();
+        Box::new(move |value: &str| crate::mdx_esm_check::hook(value, &input))
+    }
     #[cfg(not(feature = "compiler"))]
     {
-        let _ = value;
-        markdown::MdxSignal::Ok
+        let _ = input;
+        Box::new(|_: &str| markdown::MdxSignal::Ok)
     }
 }
 
@@ -315,7 +318,7 @@ fn mdx_to_jsx_module_inner(
         .unwrap_or(ResolvedGfmConstructs::CONSERVATIVE);
     let parse_options = markdown::ParseOptions {
         constructs: constructs_for_jsx_emit(resolved_gfm),
-        mdx_esm_parse: Some(Box::new(esm_hook)),
+        mdx_esm_parse: Some(esm_hook(input)),
         ..markdown::ParseOptions::default()
     };
     let parse = |text: &str| {
@@ -4852,6 +4855,52 @@ mod tests {
                 assert!(!out.contains(leaked), "{filename} leaked {leaked:?}: {out}");
             }
         }
+    }
+
+    #[test]
+    fn r7_unfinished_statement_on_the_last_line() {
+        for (src, line, kept) in [
+            ("Intro.\n\nimport duties\n", 3, "import duties"),
+            (
+                "export const meta = {\n  a: 1,\n\n  b: 2,\n}\n\nText.\n\nimport duties\n",
+                9,
+                "import duties",
+            ),
+        ] {
+            let out = mdx_to_jsx_module(src, MdxJsxOptions::default().with_filename("post.md"))
+                .unwrap_or_else(|e| panic!("{src:?}: {e}"));
+            assert!(out.contains(kept), "{src:?}: {out}");
+            assert!(!out.contains("b: 2"), "{src:?}: {out}");
+            let text = mdx_to_jsx_module(src, MdxJsxOptions::default().with_filename("post.mdx"))
+                .expect_err(src)
+                .to_string();
+            assert!(
+                text.contains(&format!("post.mdx: {line}:")),
+                "{src:?}: {text}"
+            );
+            assert!(
+                text.contains(": This block starts with `"),
+                "{src:?}: {text}"
+            );
+            assert!(text.ends_with("(zfb:mdx-esm)"), "{src:?}: {text}");
+        }
+        // `{` opens an MDX expression in `.md` text too, so the sentence is
+        // the same error it is without the keyword, not a vanished block.
+        let md = MdxJsxOptions::default().with_filename("post.md");
+        let with_keyword = mdx_to_jsx_module("Intro.\n\nexport {\n", md.clone())
+            .expect_err("unclosed brace")
+            .to_string();
+        let without = mdx_to_jsx_module("Intro.\n\nExport {\n", md)
+            .expect_err("unclosed brace")
+            .to_string();
+        assert_eq!(with_keyword, without);
+        let text = mdx_to_jsx_module("Intro.\n\nexport {\n", MdxJsxOptions::default())
+            .expect_err("unclosed export")
+            .to_string();
+        assert!(
+            text.contains(": 3:") && text.ends_with("(zfb:mdx-esm)"),
+            "{text}"
+        );
     }
 
     #[test]

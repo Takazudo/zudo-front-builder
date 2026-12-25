@@ -72,18 +72,25 @@ pub(crate) fn check(value: &str, position: Option<&Position>) -> Option<InvalidE
     })
 }
 
-/// The `mdx_esm_parse` hook. A block that stops in the middle of a
-/// statement asks markdown-rs for more lines, so a real statement with a
-/// blank line inside (`export const meta = {` … blank line … `}`) stays one
-/// block. Everything else is accepted here and judged by [`check`] once the
-/// whole document is parsed.
-pub(crate) fn hook(value: &str) -> MdxSignal {
+/// The `mdx_esm_parse` hook for a document whose body is `input`. A block
+/// that stops in the middle of a statement asks markdown-rs for more lines,
+/// so a real statement with a blank line inside (`export const meta = {` …
+/// blank line … `}`) stays one block. The last block of the document has no
+/// more lines to ask for, and markdown-rs would fail the whole parse, so it
+/// is accepted like everything else and judged by [`check`] once the whole
+/// document is parsed.
+pub(crate) fn hook(value: &str, input: &str) -> MdxSignal {
     match parse_error(value) {
-        Some((offset, reason)) if offset >= value.trim_end().len() => MdxSignal::Eof(
-            reason,
-            Box::new("zfb".to_string()),
-            Box::new("mdx-esm".to_string()),
-        ),
+        Some((offset, reason))
+            if offset >= value.trim_end().len()
+                && !input.trim_end().ends_with(value.trim_end()) =>
+        {
+            MdxSignal::Eof(
+                reason,
+                Box::new("zfb".to_string()),
+                Box::new("mdx-esm".to_string()),
+            )
+        }
         _ => MdxSignal::Ok,
     }
 }
