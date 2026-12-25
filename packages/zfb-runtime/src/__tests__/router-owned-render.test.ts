@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vite-plus/test";
+import { describe, expect, it, vi } from "vite-plus/test";
 import { createContentRuntime } from "@takazudo/zfb/content";
 import { jsx } from "@takazudo/zfb/zudo-react/jsx-runtime";
 import { createPageRouter, type PageModule } from "../router.js";
@@ -63,9 +63,17 @@ describe("structured render diagnostics", () => {
   });
 
   it("emits no structured line or call site outside the debug host", async () => {
-    expect(await renderBody(page, false)).toBe(
-      '[zfb-runtime] render threw for "/": ZR_PROP_DIALECT: input.autoComplete (use `autocomplete` instead of `autoComplete`) at root in static render',
-    );
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      expect(await renderBody(page, false)).toBe("Internal Server Error");
+      const report = String(logged.mock.calls[0]?.[0]);
+      expect(report).toContain(
+        '[zfb-runtime] render threw for "/": ZR_PROP_DIALECT: input.autoComplete (use `autocomplete` instead of `autoComplete`) at root in static render',
+      );
+      expect(report).not.toContain("[zfb-render-diagnostic]");
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("keeps the structural diagnostic when the replay does not fail identically", async () => {
@@ -139,8 +147,8 @@ describe("structured render diagnostics", () => {
             throw Object.create(null);
           },
         },
-        false,
+        true,
       ),
-    ).toBe('[zfb-runtime] render threw for "/": [object Object]');
+    ).toContain('[zfb-runtime] render threw for "/": [object Object]');
   });
 });

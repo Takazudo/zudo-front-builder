@@ -158,13 +158,16 @@ export interface CreatePageRouterOptions<Paths extends readonly unknown[] = unkn
    */
   readonly content: ContentRuntime;
   /**
-   * When `true`, the 500 body for render errors includes the full JS stack
-   * trace. When `false`, only the message + route are included. When
-   * omitted, the runtime checks `globalThis.__zfb.ssrDebug` at request time:
-   * that flag is set by the embedded V8 build/dev host (`globals_shim.js`)
-   * and is absent on the production Cloudflare Workers runtime.
+   * When `true`, the 500 body for an error thrown by a page, `paths()`,
+   * `getStaticProps()` or the content view names the route and carries the
+   * message (and, for a page or `getStaticProps()`, the stack). When
+   * `false`, the body is a generic `Internal Server Error` and that report
+   * goes to `console.error` instead. When omitted, the runtime checks
+   * `globalThis.__zfb.ssrDebug` at request time: that flag is set by the
+   * embedded V8 build/dev host (`globals_shim.js`) and is absent on the
+   * production Cloudflare Workers runtime.
    *
-   * Default is effectively OFF for production (no flag ⇒ message + route only).
+   * Default is effectively OFF for production (no flag ⇒ generic body).
    * Useful for explicit injection in unit tests without global mutation.
    */
   readonly includeErrorStack?: boolean;
@@ -455,9 +458,9 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       result = await getOrEvalPaths(pathsMemo, routeKey, view, mod.paths);
     } catch (err) {
       const msg = err instanceof Error ? err.message : safeString(err);
-      return c.body(`[zfb-runtime] /__paths__: paths() threw for "${routeKey}": ${msg}`, 500, {
-        "Content-Type": "text/plain; charset=utf-8",
-      });
+      const report = `[zfb-runtime] /__paths__: paths() threw for "${routeKey}": ${msg}`;
+      if (!includeErrorDetail(opts)) return hiddenServerError(c, report, err);
+      return c.body(report, 500, { "Content-Type": "text/plain; charset=utf-8" });
     }
 
     // R6: `undefined` and unserialisable values (BigInt, cycles) used to
@@ -555,9 +558,9 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         view = await content.view({ allowRuntime: mod.prerender === false });
       } catch (err) {
         const msg = err instanceof Error ? err.message : safeString(err);
-        return c.body(`[zfb-runtime] content view failed for "${page.route}": ${msg}`, 500, {
-          "Content-Type": "text/plain; charset=utf-8",
-        });
+        const report = `[zfb-runtime] content view failed for "${page.route}": ${msg}`;
+        if (!includeErrorDetail(opts)) return hiddenServerError(c, report, err);
+        return c.body(report, 500, { "Content-Type": "text/plain; charset=utf-8" });
       }
       const pageContext: PageContext = Object.freeze({
         content: view,
@@ -573,9 +576,9 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
           pathsResult = await getOrEvalPaths(pathsMemo, page.route, view, mod.paths);
         } catch (err) {
           const msg = err instanceof Error ? err.message : safeString(err);
-          return c.body(`[zfb-runtime] paths() threw for "${page.route}": ${msg}`, 500, {
-            "Content-Type": "text/plain; charset=utf-8",
-          });
+          const report = `[zfb-runtime] paths() threw for "${page.route}": ${msg}`;
+          if (!includeErrorDetail(opts)) return hiddenServerError(c, report, err);
+          return c.body(report, 500, { "Content-Type": "text/plain; charset=utf-8" });
         }
 
         if (!Array.isArray(pathsResult)) {
@@ -667,14 +670,11 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
           );
         } catch (err) {
           const msg = err instanceof Error ? err.message : safeString(err);
-          const detail = includeErrorDetail(opts) ? describeThrown(err) : "";
-          return c.body(
-            `[zfb-runtime] getStaticProps() threw for "${page.route}": ${msg}${detail}`,
-            500,
-            {
-              "Content-Type": "text/plain; charset=utf-8",
-            },
-          );
+          const report = `[zfb-runtime] getStaticProps() threw for "${page.route}": ${msg}`;
+          if (!includeErrorDetail(opts)) return hiddenServerError(c, report, err);
+          return c.body(`${report}${describeThrown(err)}`, 500, {
+            "Content-Type": "text/plain; charset=utf-8",
+          });
         }
         if (
           typeof staticPropsResult !== "object" ||
@@ -756,17 +756,15 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         return c.body(html, 200, { "Content-Type": contentType });
       } catch (err) {
         const msg = err instanceof Error ? err.message : safeString(err);
-        const includeStack = includeErrorDetail(opts);
-        const stack = includeStack ? describeThrown(err) : "";
-        const diagnostic = includeStack ? await locateRenderFailure(err, renderPage) : undefined;
+        const report = `[zfb-runtime] render threw for "${page.route}": ${msg}`;
+        if (!includeErrorDetail(opts)) return hiddenServerError(c, report, err);
+        const diagnostic = await locateRenderFailure(err, renderPage);
         const structured = diagnostic
           ? `\n${RENDER_DIAGNOSTIC_PREFIX}${JSON.stringify(diagnostic)}`
           : "";
-        return c.body(
-          `[zfb-runtime] render threw for "${page.route}": ${msg}${stack}${structured}`,
-          500,
-          { "Content-Type": "text/plain; charset=utf-8" },
-        );
+        return c.body(`${report}${describeThrown(err)}${structured}`, 500, {
+          "Content-Type": "text/plain; charset=utf-8",
+        });
       }
     });
   }
@@ -1105,6 +1103,17 @@ function describeValue(value: unknown): string {
   if (value === undefined) return "undefined";
   if (Array.isArray(value)) return "an array";
   return `a ${typeof value}`;
+}
+
+// #5371: a thrown message can carry paths, queries or binding values, so a
+// deployed router sends a generic body and leaves the report to the host log.
+function hiddenServerError(
+  c: { body: (data: string, status: 500, headers: Record<string, string>) => Response },
+  report: string,
+  err: unknown,
+): Response {
+  console.error(`${report}${describeThrown(err)}`);
+  return c.body("Internal Server Error", 500, { "Content-Type": "text/plain; charset=utf-8" });
 }
 
 // The stack plus one `Caused by:` line per `cause`, which the CLI turns into
