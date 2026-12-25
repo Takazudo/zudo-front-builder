@@ -1,0 +1,1083 @@
+{
+  "description": "Trees (without positions) that unpatched markdown-rs 1.0.0 from crates.io returns with math off, for every dollar-rule.json input plus a few code-text cases. The patched copy in third_party/markdown must return the same trees. Options: markdown::ParseOptions::gfm() and ::mdx().",
+  "cases": [
+    {
+      "input": "It costs $5 or $10.",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "It costs $5 or $10."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "It costs $5 or $10.",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "It costs $5 or $10."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Pay $5 and $x$ now.",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Pay $5 and $x$ now."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Pay $5 and $x$ now.",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Pay $5 and $x$ now."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Math $a^2$ and $x$.",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Math $a^2$ and $x$."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Math $a^2$ and $x$.",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Math $a^2$ and $x$."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "$x$, $y$",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "$x$, $y$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "$x$, $y$",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "$x$, $y$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Between $5 and $6",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Between $5 and $6"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Between $5 and $6",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Between $5 and $6"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "A $ b $ c",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "A $ b $ c"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "A $ b $ c",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "A $ b $ c"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Escaped \\$5 and $a$.",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Escaped $5 and $a$."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Escaped \\$5 and $a$.",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Escaped $5 and $a$."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Code `$5 or $10` here",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Code "
+              },
+              {
+                "type": "inlineCode",
+                "value": "$5 or $10"
+              },
+              {
+                "type": "text",
+                "value": " here"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Code `$5 or $10` here",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Code "
+              },
+              {
+                "type": "inlineCode",
+                "value": "$5 or $10"
+              },
+              {
+                "type": "text",
+                "value": " here"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Range $a$-$b$",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Range $a$-$b$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Range $a$-$b$",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Range $a$-$b$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Display $$x + 1$$ inline",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Display $$x + 1$$ inline"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Display $$x + 1$$ inline",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Display $$x + 1$$ inline"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Lone $ sign",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Lone $ sign"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Lone $ sign",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Lone $ sign"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Price $\n5$ here",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Price $\n5$ here"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Price $\n5$ here",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Price $\n5$ here"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Price $\r\n5$ here",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Price $\r\n5$ here"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Price $\r\n5$ here",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Price $\r\n5$ here"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Value $a\n$ end",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Value $a\n$ end"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Value $a\n$ end",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Value $a\n$ end"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Ends with $a$\nnext",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Ends with $a$\nnext"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Ends with $a$\nnext",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Ends with $a$\nnext"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Wrapped $a\nb$ math",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Wrapped $a\nb$ math"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Wrapped $a\nb$ math",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Wrapped $a\nb$ math"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Line one $5\n$x$ two",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Line one $5\n$x$ two"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Line one $5\n$x$ two",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Line one $5\n$x$ two"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "| a | b |\n|---|---|\n|$5|$x$|",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "align": [null, null],
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "a"
+                      }
+                    ],
+                    "type": "tableCell"
+                  },
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "b"
+                      }
+                    ],
+                    "type": "tableCell"
+                  }
+                ],
+                "type": "tableRow"
+              },
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "$5"
+                      }
+                    ],
+                    "type": "tableCell"
+                  },
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "$x$"
+                      }
+                    ],
+                    "type": "tableCell"
+                  }
+                ],
+                "type": "tableRow"
+              }
+            ],
+            "type": "table"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "| a | b |\n|---|---|\n|$5|$x$|",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "| a | b |\n|---|---|\n|$5|$x$|"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "|$x$|$y$|\n|-|-|\n|$5 |$10|",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "align": [null, null],
+            "children": [
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "$x$"
+                      }
+                    ],
+                    "type": "tableCell"
+                  },
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "$y$"
+                      }
+                    ],
+                    "type": "tableCell"
+                  }
+                ],
+                "type": "tableRow"
+              },
+              {
+                "children": [
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "$5"
+                      }
+                    ],
+                    "type": "tableCell"
+                  },
+                  {
+                    "children": [
+                      {
+                        "type": "text",
+                        "value": "$10"
+                      }
+                    ],
+                    "type": "tableCell"
+                  }
+                ],
+                "type": "tableRow"
+              }
+            ],
+            "type": "table"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "|$x$|$y$|\n|-|-|\n|$5 |$10|",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "|$x$|$y$|\n|-|-|\n|$5 |$10|"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "$$x$$ and $y$ and $$z$$",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "$$x$$ and $y$ and $$z$$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "$$x$$ and $y$ and $$z$$",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "$$x$$ and $y$ and $$z$$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Mix $$a$ b$ c",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Mix $$a$ b$ c"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Mix $$a$ b$ c",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Mix $$a$ b$ c"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Cost $5, $$x$$ and $y$.",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Cost $5, $$x$$ and $y$."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Cost $5, $$x$$ and $y$.",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Cost $5, $$x$$ and $y$."
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "a\u0001$x$ b $5",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "a\u0001$x$ b $5"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "a\u0001$x$ b $5",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "a\u0001$x$ b $5"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Code `$5` and ``$$x$$`` and `` ` ``",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Code "
+              },
+              {
+                "type": "inlineCode",
+                "value": "$5"
+              },
+              {
+                "type": "text",
+                "value": " and "
+              },
+              {
+                "type": "inlineCode",
+                "value": "$$x$$"
+              },
+              {
+                "type": "text",
+                "value": " and "
+              },
+              {
+                "type": "inlineCode",
+                "value": "`"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Code `$5` and ``$$x$$`` and `` ` ``",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Code "
+              },
+              {
+                "type": "inlineCode",
+                "value": "$5"
+              },
+              {
+                "type": "text",
+                "value": " and "
+              },
+              {
+                "type": "inlineCode",
+                "value": "$$x$$"
+              },
+              {
+                "type": "text",
+                "value": " and "
+              },
+              {
+                "type": "inlineCode",
+                "value": "`"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "$$\nE=mc^2\n$$\n",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "$$\nE=mc^2\n$$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "$$\nE=mc^2\n$$\n",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "$$\nE=mc^2\n$$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Tab\t$\tx$ and $x\t$",
+      "options": "gfm",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Tab\t$\tx$ and $x\t$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    },
+    {
+      "input": "Tab\t$\tx$ and $x\t$",
+      "options": "mdx",
+      "tree": {
+        "children": [
+          {
+            "children": [
+              {
+                "type": "text",
+                "value": "Tab\t$\tx$ and $x\t$"
+              }
+            ],
+            "type": "paragraph"
+          }
+        ],
+        "type": "root"
+      }
+    }
+  ]
+}

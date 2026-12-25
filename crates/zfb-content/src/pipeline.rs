@@ -630,6 +630,14 @@ impl Pipeline {
         }
     }
 
+    /// Parse `$…$` and `$$…$$` in [`Pipeline::run`] as math, written as the
+    /// same `language-math` markup the JSX emitter produces (#5195).
+    pub(crate) fn enable_math(&mut self) {
+        self.parse_options.constructs.math_flow = true;
+        self.parse_options.constructs.math_text = true;
+        self.extend_config_fingerprint("math=on".to_string());
+    }
+
     /// Replace the primary MDX parser with CommonMark while retaining the
     /// resolved GFM switches already carried by this pipeline.
     ///
@@ -639,6 +647,8 @@ impl Pipeline {
     pub(crate) fn use_commonmark_dialect(&mut self) {
         let resolved = self.gfm_constructs;
         let mut parse_options = markdown::ParseOptions::default();
+        parse_options.constructs.math_flow = self.parse_options.constructs.math_flow;
+        parse_options.constructs.math_text = self.parse_options.constructs.math_text;
         parse_options.constructs.gfm_strikethrough = resolved.strikethrough;
         parse_options.constructs.gfm_table = resolved.table;
         parse_options.constructs.gfm_autolink_literal = resolved.autolink_literal;

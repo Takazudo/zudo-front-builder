@@ -745,3 +745,52 @@ fn version_falls_back_to_cargo_pkg_version_in_dev_builds() {
     // so they verify the manifest fallback without spawning a heavy rebuild.
     assert_eq!(zfb_md_wasm::version(), env!("CARGO_PKG_VERSION"));
 }
+
+/// #5195: `pipeline.math` parses `$…$` / `$$…$$` with the site build's `$`
+/// rule (`crates/zfb-md-ast/tests/fixtures/dollar-rule.json`) and writes the
+/// site build's markup; without it the output is the 10.1.0 output.
+#[cfg(feature = "render")]
+#[test]
+fn render_html_math_option_follows_the_dollar_rule() {
+    let source = "Inline $a^2$ here.\n\n$$\nE=mc^2\n$$\n";
+    let on = parse(zfb_md_wasm::render_html(
+        source,
+        r#"{"pipeline":{"math":true}}"#,
+    ));
+    assert_eq!(
+        on["html"],
+        "<p>Inline <code class=\"language-math math-inline\">a^2</code> here.</p>\
+         <pre><code class=\"language-math math-display\">E=mc^2</code></pre>"
+    );
+    let off = parse(zfb_md_wasm::render_html(source, "{}"));
+    assert_eq!(
+        off["html"],
+        "<p>Inline $a^2$ here.</p><p>$$\nE=mc^2\n$$</p>"
+    );
+
+    let table: Value = serde_json::from_str(include_str!(
+        "../../zfb-md-ast/tests/fixtures/dollar-rule.json"
+    ))
+    .unwrap();
+    for case in table["cases"].as_array().unwrap() {
+        let input = case["input"].as_str().unwrap();
+        for filename in ["a.md", "a.mdx"] {
+            let options = format!(r#"{{"filename":"{filename}","pipeline":{{"math":true}}}}"#);
+            let html = parse(zfb_md_wasm::render_html(input, &options))["html"]
+                .as_str()
+                .unwrap()
+                .to_string();
+            let expected = case["parts"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .filter(|p| p[0] == "math")
+                .count();
+            assert_eq!(
+                html.matches("math-inline").count(),
+                expected,
+                "{filename} {input:?}: {html}"
+            );
+        }
+    }
+}

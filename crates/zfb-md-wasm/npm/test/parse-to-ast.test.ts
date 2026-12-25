@@ -34,6 +34,7 @@ import { describe, it, expect } from "vite-plus/test";
 import {
   MdastAdapterError,
   parseToAst,
+  renderHtml,
   toMdastRoot,
   type Diagnostic,
   type ParseToAstOptions,
@@ -861,6 +862,32 @@ describe("parseToAst UTF-16 position parity with remark-parse (zfb#1856)", () =>
     }
   });
 
+  // R22 of the 2026-12 plan: a tab next to non-ASCII text trapped the wasm
+  // instance, and a tab on any line shifted the later columns of that line.
+  // remark counts a tab as one column.
+  for (const source of ["項目\t値", "é\tx", "👍\tok", "a\n\tb c", "first\nsecond\tafter"]) {
+    it(`matches remark-parse positions with a tab: ${JSON.stringify(source)}`, async () => {
+      const zfbOut = await parseToAst(source, { dialect: "markdown" });
+      expect(zfbOut.diagnostics).toHaveLength(0);
+      const zfbFlat = flattenPositions(zfbOut.ast);
+      const remarkFlat = flattenPositions(unified().use(remarkParse).parse(source));
+      expect(zfbFlat.map((n) => n.type)).toEqual(remarkFlat.map((n) => n.type));
+      for (const [i, zfbNode] of zfbFlat.entries()) {
+        const remarkNode = remarkFlat[i]!;
+        expect(zfbNode.start, `${zfbNode.type}[${i}] start`).toEqual(remarkNode.start);
+        expect(zfbNode.end, `${zfbNode.type}[${i}] end`).toEqual(remarkNode.end);
+      }
+    });
+  }
+
+  it("parses a tab next to non-ASCII text more than 16 times in a row", async () => {
+    // The runtime stops re-instantiating the module after 16 traps.
+    for (let i = 0; i < 20; i += 1) {
+      const out = await parseToAst("項目\t値", { dialect: "markdown" });
+      expect(out.diagnostics).toHaveLength(0);
+    }
+  });
+
   for (const [slug, oracle] of [
     ["markdown-commonmark-dialect", "markdown"],
     ["mdx-dialect", "mdx"],
@@ -882,6 +909,77 @@ describe("parseToAst UTF-16 position parity with remark-parse (zfb#1856)", () =>
       expect(supported(flattenPositions(zfbOut.ast))).toEqual(
         supported(flattenPositions(remarkTree)),
       );
+    });
+  }
+});
+
+// #5195 / R9 of the 2026-12 plan: `pipeline.math` parses math with the site
+// build's `$` rule, read from the table every math parser is tested against.
+describe("parseToAst and renderHtml math option (#5195)", () => {
+  interface DollarCase {
+    input: string;
+    parts: [string, string][];
+  }
+  const table: { cases: DollarCase[] } = JSON.parse(
+    readFileSync(
+      join(testDir, "..", "..", "..", "zfb-md-ast", "tests", "fixtures", "dollar-rule.json"),
+      "utf8",
+    ),
+  );
+  const example = "Inline $a^2$ here.\n\n$$\nE=mc^2\n$$\n";
+  interface LeafNode {
+    type: string;
+    value?: string;
+    children?: LeafNode[];
+  }
+  // Text, inline math and inline code leaves in document order, as the table lists them.
+  const kinds: Record<string, string> = { text: "text", inlineMath: "math", inlineCode: "code" };
+  const dollarRuleLeaves = (node: LeafNode): [string, string][] =>
+    kinds[node.type]
+      ? [[kinds[node.type]!, node.value ?? ""]]
+      : (node.children ?? []).flatMap(dollarRuleLeaves);
+
+  it("returns inlineMath and math nodes only when the option is on", async () => {
+    const on = await parseToAst(example, { dialect: "markdown", pipeline: { math: true } });
+    const root = on.ast as unknown as {
+      children: { type: string; value?: string; children?: { type: string; value?: string }[] }[];
+    };
+    expect(root.children[0]!.children![1]).toMatchObject({ type: "inlineMath", value: "a^2" });
+    expect(root.children[1]).toMatchObject({ type: "math", value: "E=mc^2" });
+    const off = await parseToAst(example, { dialect: "markdown" });
+    const offRoot = off.ast as unknown as { children: { children: { value: string }[] }[] };
+    expect(offRoot.children[0]!.children[0]!.value).toBe("Inline $a^2$ here.");
+  });
+
+  it("toMdastRoot says that math nodes are not supported yet", async () => {
+    for (const source of ["Inline $a^2$ here.", "$$\nE=mc^2\n$$\n"]) {
+      const out = await parseToAst(source, { dialect: "markdown", pipeline: { math: true } });
+      expect(() => toMdastRoot(out.ast!)).toThrow(
+        /math nodes from `pipeline\.math` are not supported by toMdastRoot yet/,
+      );
+    }
+  });
+
+  it("renders the site build's math markup only when the option is on", async () => {
+    expect((await renderHtml(example, { pipeline: { math: true } })).html).toBe(
+      '<p>Inline <code class="language-math math-inline">a^2</code> here.</p>' +
+        '<pre><code class="language-math math-display">E=mc^2</code></pre>',
+    );
+    expect((await renderHtml(example, {})).html).toBe(
+      "<p>Inline $a^2$ here.</p><p>$$\nE=mc^2\n$$</p>",
+    );
+  });
+
+  for (const { input, parts } of table.cases) {
+    it(`follows the dollar rule: ${JSON.stringify(input)}`, async () => {
+      for (const dialect of ["markdown", "mdx"] as const) {
+        const out = await parseToAst(input, { dialect, pipeline: { math: true } });
+        expect(dollarRuleLeaves(out.ast as unknown as LeafNode)).toEqual(parts);
+        const html = (await renderHtml(input, { dialect, pipeline: { math: true } })).html ?? "";
+        expect(html.split("math-inline").length - 1).toBe(
+          parts.filter(([kind]) => kind === "math").length,
+        );
+      }
     });
   }
 });
