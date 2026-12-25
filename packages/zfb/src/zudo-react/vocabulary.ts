@@ -41,6 +41,10 @@ export function attributeError(name: string, value: unknown, custom: boolean): s
   if (value == null) return undefined;
   if (custom) return typeof value === "string" ? undefined : "requires a string";
   if (name === "style") return undefined; // style has its own object validator.
+  if (name === "hidden")
+    return typeof value === "boolean" || value === "until-found"
+      ? undefined
+      : 'requires true, false, or "until-found"';
   if (booleanAttrs.has(name)) return typeof value === "boolean" ? undefined : "requires a boolean";
   if (overloadedBooleanAttrs.has(name) || enumeratedBooleanAttrs.has(name))
     return typeof value === "string" || typeof value === "boolean"

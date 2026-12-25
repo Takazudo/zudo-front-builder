@@ -1,0 +1,30 @@
+body {
+  margin: 1rem;
+  font-family: sans-serif;
+}
+
+#scenario-root {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr));
+  gap: 1.5rem;
+}
+
+.card {
+  padding: 1rem;
+  border: 1px solid #667;
+}
+
+.card h2 {
+  margin: 0 0 0.5rem;
+}
+
+.panel {
+  margin-block: 0.75rem;
+  padding: 0.75rem;
+  border: 2px solid #26c;
+  background: #eef4ff;
+}
+
+.panel p {
+  margin: 0;
+}

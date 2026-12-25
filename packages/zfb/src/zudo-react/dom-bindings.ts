@@ -72,6 +72,10 @@ export function bind<T>(
   subscription.run();
   return subscription;
 }
+/** The focused element in the document or shadow root that holds the node. */
+export function focusedElement(node: Node): Element | null | undefined {
+  return (node.getRootNode() as Document | ShadowRoot).activeElement;
+}
 export function listener(name: string): { name: string; capture: boolean } | null {
   const match = /^on:([A-Za-z][A-Za-z0-9_-]*)(:capture)?$/.exec(name);
   return match ? { name: match[1]!, capture: Boolean(match[2]) } : null;

@@ -408,6 +408,7 @@ fn snapshot_bridge_hash_parity_holds_for_recovered_fixture() {
         external_links: None,
         cjk_friendly: true,
         hard_breaks: false,
+        md_as_markdown: false,
         features: None,
         build_context_roots: None,
     };

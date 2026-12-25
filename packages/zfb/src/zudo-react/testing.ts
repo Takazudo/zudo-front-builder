@@ -1,5 +1,11 @@
-import { h, type Component, type Diagnostic, type IslandIdentity } from "./index.js";
-import { hydrate as hydrateRoot, mount as mountRoot } from "./client.js";
+import {
+  h,
+  type Component,
+  type Description,
+  type Diagnostic,
+  type IslandIdentity,
+} from "./index.js";
+import { hydrate as hydrateRoot, mount as mountRoot, mountClient } from "./client.js";
 import { flush as flushUpdates } from "./scheduler.js";
 import { islandRoot, renderToString } from "./server.js";
 import { parseProps } from "./props-transport.js";
@@ -105,6 +111,34 @@ export function createIslandTest<P extends Record<string, unknown>>(
     return result;
   }
   return test;
+}
+
+export interface ClientTest {
+  /** The connected element that `renderClient()` created for this root. */
+  readonly host: Element;
+  /** `null` when the mount failed. `diagnostics` then says why. */
+  readonly root: RootHandle | null;
+  readonly diagnostics: Diagnostic[];
+  flush(): Promise<void>;
+  dispose(): void;
+}
+
+/** Mount a component with `mountClient()`, without server HTML or props transport. */
+export function renderClient(node: Description, options: { document: Document }): ClientTest {
+  const host = options.document.createElement("div");
+  options.document.body.append(host);
+  const diagnostics: Diagnostic[] = [];
+  const root = mountClient(node, host, { report: (diagnostic) => diagnostics.push(diagnostic) });
+  return {
+    host,
+    root,
+    diagnostics,
+    flush: flushUpdates,
+    dispose() {
+      root?.unmount();
+      host.remove();
+    },
+  };
 }
 
 export interface IslandTestContextOptions {

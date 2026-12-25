@@ -78,6 +78,29 @@ describe("mount() failure leaves a defined container (#5197)", () => {
     expect(reports).toEqual([]);
   });
 
+  it("empties the container when the commit fails, unless a cleanup mounted the next root", () => {
+    const failing = Object.defineProperty({}, "current", {
+      set() {
+        throw new Error("ref");
+      },
+    }) as { current: null };
+    for (const remount of [false, true]) {
+      const host = callerOwnedHost();
+      const start = (component: () => ReturnType<typeof h>) =>
+        mount(h(Object.assign(component, { displayName: "Screen" }), {}), host, {
+          identity,
+          report: () => {},
+        });
+      const root = start(() => {
+        if (remount) getScope().onCleanup(() => void start(() => h("p", null, "next")));
+        return h("p", { ref: failing });
+      });
+      expect(root).toBeNull();
+      expect(host.textContent).toBe(remount ? "next" : "");
+      expect(host.children).toHaveLength(remount ? 1 : 0);
+    }
+  });
+
   it("keeps the server HTML after a hydrate() activation failure and reports once", () => {
     failIn = "none";
     const wrapper = document.createElement("div");

@@ -375,12 +375,11 @@ You can adopt pieces of zfb without building a whole site with it.
 **zudo-react on its own.** zudo-react ships inside `@takazudo/zfb`; there is no
 separate package. Import it from `@takazudo/zfb/zudo-react` and its public
 subpaths: `/jsx-runtime` and `/jsx-dev-runtime` (for the JSX transform),
-`/server` (server rendering), `/client` (`hydrate`, `mount`, `parseProps`) and
-`/testing`. Outside a zfb build, your own host owns the JSX transformation and
+`/server` (server rendering), `/client` (`hydrate`, `mount`, `mountClient`,
+`parseProps`) and `/testing`. Outside a zfb build, your own host owns the JSX transformation and
 the mount/lifecycle boundary. Follow the existing recipes instead of
 re-creating zfb's island identity protocol by hand:
-[Mount from a host you own](../zudo-react/hydration.mdx#mount-from-a-host-you-own)
-and
+[Client-only rendering](../zudo-react/client-rendering.mdx) and
 [Rendering Islands outside a zfb build](../zudo-react/server-rendering.mdx#rendering-islands-outside-a-zfb-build).
 The [zudo-react overview](../zudo-react/overview.mdx) explains the component
 model.

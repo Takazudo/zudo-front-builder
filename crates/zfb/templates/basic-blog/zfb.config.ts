@@ -141,6 +141,9 @@ export default defineConfig({
   ],
 
   markdown: {
+    // `.md` is plain Markdown (raw HTML, `{` and `<` as text); components and
+    // `{expressions}` go in `.mdx`. Remove this line to read `.md` as MDX.
+    mdDialect: "markdown",
     // A partial object only overrides the keys it names, so strikethrough,
     // tables, and autolink literals keep their on-by-default values; task
     // lists and footnotes are the additional opt-ins.

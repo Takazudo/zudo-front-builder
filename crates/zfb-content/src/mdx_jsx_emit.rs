@@ -316,10 +316,32 @@ fn mdx_to_jsx_module_inner(
         .as_deref()
         .map(|p| p.gfm_constructs())
         .unwrap_or(ResolvedGfmConstructs::CONSERVATIVE);
-    let parse_options = markdown::ParseOptions {
-        constructs: constructs_for_jsx_emit(resolved_gfm),
-        mdx_esm_parse: Some(esm_hook(input)),
-        ..markdown::ParseOptions::default()
+    let is_markdown = [Some(Path::new(&opts.filename)), opts.source_path.as_deref()]
+        .into_iter()
+        .flatten()
+        .any(|path| {
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+        });
+    // R8: `markdown.mdDialect: "markdown"` reads `.md` as CommonMark with
+    // raw HTML, so `<br>`, `{name}` and indented code are not MDX syntax.
+    let plain_markdown = is_markdown
+        && pipeline
+            .as_deref()
+            .is_some_and(Pipeline::reads_md_as_markdown);
+    let parse_options = if plain_markdown {
+        markdown::ParseOptions {
+            constructs: zfb_md_ast::constructs_for_plain_markdown(constructs_for_jsx_emit(
+                resolved_gfm,
+            )),
+            ..markdown::ParseOptions::default()
+        }
+    } else {
+        markdown::ParseOptions {
+            constructs: constructs_for_jsx_emit(resolved_gfm),
+            mdx_esm_parse: Some(esm_hook(input)),
+            ..markdown::ParseOptions::default()
+        }
     };
     let parse = |text: &str| {
         zfb_md_ast::to_mdast_guarded(text, &parse_options).map_err(|mut m| {
@@ -341,14 +363,7 @@ fn mdx_to_jsx_module_inner(
     // again with that keyword hidden, so the block is ordinary text in its
     // real context (reference links, a list that continues below it).
     #[cfg(feature = "compiler")]
-    {
-        let is_markdown = [Some(Path::new(&opts.filename)), opts.source_path.as_deref()]
-            .into_iter()
-            .flatten()
-            .any(|path| {
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
-            });
+    if !plain_markdown {
         let mut hidden: Vec<usize> = Vec::new();
         loop {
             let (offsets, first) = crate::mdx_esm_check::invalid_blocks(&root);
@@ -441,10 +456,15 @@ fn mdx_to_jsx_module_inner(
     });
 
     if let Some(p) = pipeline_mut.as_deref_mut() {
+        p.set_plain_markdown_source(plain_markdown);
         match build_ctx.as_mut() {
             Some(ctx) => p.apply_mdast_visitors_with_context(&mut root, ctx),
             None => p.apply_mdast_visitors(&mut root),
         }
+        p.set_plain_markdown_source(false);
+    }
+    if plain_markdown {
+        merge_raw_html_runs_in_jsx_bodies(&mut root);
     }
 
     // After the visitors: directive attribute blocks such as `{id="a"}` are
@@ -617,6 +637,7 @@ fn mdx_to_jsx_module_inner(
         // below still needs mutably.
         let slug_ctx = NestedRenderCtx {
             nested_slugs: &nested_slugs,
+            plain_markdown,
             cursor: std::cell::Cell::new(0),
             code_chain: pipeline_mut
                 .as_deref()
@@ -687,6 +708,9 @@ fn mdx_to_jsx_module_inner(
                 }
                 None => p.apply_hast_visitors(&mut hast),
             }
+        }
+        if plain_markdown {
+            merge_raw_html_runs(&mut hast);
         }
         let mut bridge = HastJsxBridge::new();
         let body = bridge.emit_root(&hast);
@@ -2005,6 +2029,241 @@ fn render_hast_attrs(attrs: &[(String, String)]) -> String {
     out
 }
 
+/// `.md` read as plain Markdown (R8). markdown-rs gives each raw HTML tag
+/// its own node: `<b>`, text, `</b>` inside a paragraph, or `<details>` and
+/// `</details>` around Markdown blocks. Each would become its own raw-HTML
+/// element, which cannot enclose what lies between. In every sibling list
+/// the shortest run from a raw fragment that leaves an element open to the
+/// one that closes it becomes one raw fragment. Void elements, comments,
+/// fragments that close what they open, and fragments whose element never
+/// closes stay as they are, and so does a run that holds JSX (such as a
+/// directive's component).
+///
+/// This runs on the hast after every hast visitor, so the Markdown inside a
+/// joined run is already highlighted, has its heading ids, link attributes
+/// and footnote markers, and is only written out as HTML; `components`
+/// overrides are the one thing that does not reach it.
+fn merge_raw_html_runs(node: &mut HastNode) {
+    let children = match node {
+        HastNode::Root { children } | HastNode::Element { children, .. } => children,
+        _ => return,
+    };
+    children.iter_mut().for_each(merge_raw_html_runs);
+    let mut i = 0;
+    while i < children.len() {
+        if let Some(end) = raw_html_run_end(
+            children,
+            i,
+            |node| match node {
+                HastNode::Raw(html) => Some(html.as_str()),
+                _ => None,
+            },
+            contains_jsx_raw,
+        ) {
+            let html: String = children[i..=end]
+                .iter()
+                .map(crate::serializer::serialize)
+                .collect();
+            children.splice(i..=end, [HastNode::Raw(html)]);
+        }
+        i += 1;
+    }
+}
+
+fn contains_jsx_raw(node: &HastNode) -> bool {
+    match node {
+        HastNode::JsxRaw(_) => true,
+        HastNode::Root { children } | HastNode::Element { children, .. } => {
+            children.iter().any(contains_jsx_raw)
+        }
+        _ => false,
+    }
+}
+
+/// The JSX body of a component (a directive's body, for one) is rendered
+/// straight from the mdast, never as hast, so raw HTML runs there are joined
+/// on the mdast, with the Markdown between written as HTML before the hast
+/// visitors would have run: code in such a run is not highlighted, and its
+/// headings get no ids.
+fn merge_raw_html_runs_in_jsx_bodies(node: &mut MdastNode) {
+    if matches!(
+        node,
+        MdastNode::MdxJsxFlowElement(_) | MdastNode::MdxJsxTextElement(_)
+    ) {
+        merge_mdast_raw_html_runs(node);
+    } else if let Some(children) = node.children_mut() {
+        children
+            .iter_mut()
+            .for_each(merge_raw_html_runs_in_jsx_bodies);
+    }
+}
+
+fn merge_mdast_raw_html_runs(node: &mut MdastNode) {
+    let Some(children) = node.children_mut() else {
+        return;
+    };
+    children.iter_mut().for_each(merge_mdast_raw_html_runs);
+    let mut i = 0;
+    while i < children.len() {
+        if let Some(end) = raw_html_run_end(
+            children,
+            i,
+            |node| match node {
+                MdastNode::Html(h) => Some(h.value.as_str()),
+                _ => None,
+            },
+            contains_mdx_node,
+        ) {
+            let value: String = children[i..=end]
+                .iter()
+                .map(|node| match node {
+                    MdastNode::Html(h) => h.value.clone(),
+                    other => crate::serializer::serialize(&crate::pipeline::mdast_to_hast(other)),
+                })
+                .collect();
+            let html = MdastNode::Html(markdown::mdast::Html {
+                value,
+                position: None,
+            });
+            children.splice(i..=end, [html]);
+        }
+        i += 1;
+    }
+}
+
+/// The index of the node that closes what the raw fragment at `start`
+/// leaves open, if there is one and no JSX lies in between.
+fn raw_html_run_end<N>(
+    children: &[N],
+    start: usize,
+    raw_html: impl Fn(&N) -> Option<&str>,
+    holds_jsx: impl Fn(&N) -> bool,
+) -> Option<usize> {
+    let first = raw_html(&children[start])?;
+    let mut open = Vec::new();
+    html_tag_balance(first, &mut open);
+    if open.is_empty() {
+        return None;
+    }
+    for (offset, node) in children[start + 1..].iter().enumerate() {
+        if holds_jsx(node) {
+            return None;
+        }
+        if let Some(html) = raw_html(node) {
+            html_tag_balance(html, &mut open);
+            if open.is_empty() {
+                return Some(start + 1 + offset);
+            }
+        }
+    }
+    None
+}
+
+fn contains_mdx_node(node: &MdastNode) -> bool {
+    matches!(
+        node,
+        MdastNode::MdxJsxFlowElement(_)
+            | MdastNode::MdxJsxTextElement(_)
+            | MdastNode::MdxFlowExpression(_)
+            | MdastNode::MdxTextExpression(_)
+            | MdastNode::MdxjsEsm(_)
+    ) || node
+        .children()
+        .is_some_and(|children| children.iter().any(contains_mdx_node))
+}
+
+/// Raw HTML as a JSX element, in a `div` when it starts with a block-level
+/// tag and in a `span` otherwise, as for raw HTML outside JSX bodies.
+fn raw_html_jsx(html: &str) -> String {
+    if html.is_empty() {
+        String::new()
+    } else if starts_with_block_level_tag(html) {
+        raw_html_element("div", html)
+    } else {
+        raw_html_element("span", html)
+    }
+}
+
+/// HTML elements without an end tag.
+const VOID_ELEMENTS: &[&str] = &[
+    "area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source",
+    "track", "wbr",
+];
+
+/// Elements whose content is text up to their end tag.
+const RAW_TEXT_ELEMENTS: &[&str] = &["script", "style", "textarea", "title"];
+
+/// Update `open`, the names of elements opened and not yet closed, with
+/// the tags in one raw HTML fragment. A lexical scan of start and end tags,
+/// not an HTML parser: an end tag closes the nearest open element of its
+/// name and everything opened after it.
+fn html_tag_balance(html: &str, open: &mut Vec<String>) {
+    let lower = html.to_ascii_lowercase();
+    let mut i = 0;
+    while let Some(found) = html[i..].find('<') {
+        let lt = i + found;
+        let rest = &html[lt..];
+        if rest.starts_with("<!--") {
+            i = rest.find("-->").map_or(html.len(), |end| lt + end + 3);
+            continue;
+        }
+        if rest.starts_with("<!") || rest.starts_with("<?") {
+            i = rest.find('>').map_or(html.len(), |end| lt + end + 1);
+            continue;
+        }
+        let closing = rest.starts_with("</");
+        let name_start = lt + if closing { 2 } else { 1 };
+        let name_len = html.as_bytes()[name_start..]
+            .iter()
+            .take_while(|b| b.is_ascii_alphanumeric() || **b == b'-')
+            .count();
+        if name_len == 0 || !html.as_bytes()[name_start].is_ascii_alphabetic() {
+            i = lt + 1;
+            continue;
+        }
+        let name = &lower[name_start..name_start + name_len];
+        let Some(end) = html_tag_end(html, name_start + name_len) else {
+            return;
+        };
+        i = end;
+        if closing {
+            if let Some(at) = open.iter().rposition(|n| n == name) {
+                open.truncate(at);
+            }
+        } else if VOID_ELEMENTS.contains(&name) || html[..end - 1].ends_with('/') {
+            // Nothing stays open.
+        } else if RAW_TEXT_ELEMENTS.contains(&name) {
+            match lower[i..].find(&format!("</{name}")) {
+                Some(found) => {
+                    let close = i + found + 2 + name.len();
+                    i = html_tag_end(html, close).unwrap_or(html.len());
+                }
+                None => {
+                    open.push(name.to_string());
+                    return;
+                }
+            }
+        } else {
+            open.push(name.to_string());
+        }
+    }
+}
+
+/// The index just past the `>` that ends the tag whose attributes start at
+/// `from`, skipping `>` inside quoted attribute values.
+fn html_tag_end(html: &str, from: usize) -> Option<usize> {
+    let mut quote = None;
+    for (k, &b) in html.as_bytes()[from..].iter().enumerate() {
+        match (quote, b) {
+            (None, b'"' | b'\'') => quote = Some(b),
+            (Some(q), c) if c == q => quote = None,
+            (None, b'>') => return Some(from + k + 1),
+            _ => {}
+        }
+    }
+    None
+}
+
 fn raw_html_element(tag: &str, html: &str) -> String {
     let value = js_string_literal(html);
     format!("<{tag} rawHtml={{{value}}} />")
@@ -2261,6 +2520,10 @@ fn collect_components_tag_names(jsx: &str, out: &mut std::collections::BTreeSet<
 /// renderer.
 struct NestedRenderCtx<'a> {
     nested_slugs: &'a [String],
+    /// The document is a `.md` file read as plain Markdown (R8): raw HTML
+    /// inside a JSX body (a directive's content) is wrapped like raw HTML
+    /// anywhere else instead of being written into the JSX as is.
+    plain_markdown: bool,
     cursor: std::cell::Cell<usize>,
     code_chain: Option<std::cell::RefCell<Vec<Box<dyn HastVisitor>>>>,
     /// Diagnostics produced while rendering JSX-nested attributes — today
@@ -2460,6 +2723,7 @@ fn jsx_render_child(node: &MdastNode, ctx: &NestedRenderCtx, fc: &FootnoteRender
         // keeps a Markdown soft break even at the edge of a text node.
         MdastNode::Text(t) if t.value.starts_with(['\n', '\r']) || t.value.ends_with(['\n', '\r']) => js_string_literal_in_braces(&t.value),
         MdastNode::Text(t) => jsx_text_escape(&t.value),
+        MdastNode::Html(h) if ctx.plain_markdown => raw_html_jsx(&h.value),
         MdastNode::Html(h) => h.value.clone(),
         MdastNode::MdxFlowExpression(e) => emit_mdx_expression_braced(&e.value),
         MdastNode::MdxTextExpression(e) => emit_mdx_expression_braced(&e.value),
@@ -4297,6 +4561,18 @@ pub fn compile_mdx_to_jsx_module_cached_with_deps(
             // path-dependent, so even identical bodies in the SAME
             // directory must not share an entry. See the key-shape docs
             // above.
+            // R8: under `markdown.mdDialect: "markdown"` a `.md` body and the
+            // same body in `.mdx` compile differently, so they must not
+            // share an entry.
+            if pipeline
+                .as_deref()
+                .is_some_and(Pipeline::reads_md_as_markdown)
+                && file_path
+                    .extension()
+                    .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+            {
+                key.push_str(";md=markdown");
+            }
             if pipeline
                 .as_deref()
                 .is_some_and(|p| p.build_context_roots().is_some())

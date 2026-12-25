@@ -26,6 +26,13 @@ test("packed testing entry hydrates, mounts, cleans up, and renders full-page SD
       domPreserved: true,
     },
     mountReplacedChildren: true,
+    clientResult: {
+      picked: ["client"],
+      text: "client value",
+      diagnostics: 0,
+      disposed: true,
+      hostRemoved: true,
+    },
     fullPageIncludesIsland: true,
     fullPageIncludesPageShell: true,
     metadataRestored: true,

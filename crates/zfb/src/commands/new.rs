@@ -822,6 +822,42 @@ mod tests {
         assert!(!path.exists(), "function must not create the file");
     }
 
+    /// R8 / owner decision B7: every `zfb new` template reads `.md` as plain
+    /// Markdown. JSON configs go through the real loader; the TypeScript
+    /// config needs the V8 evaluator, so its key is checked in the source and
+    /// its loading by the basic-blog build e2e.
+    #[tokio::test]
+    async fn every_template_reads_md_as_plain_markdown() {
+        let names = available_templates();
+        assert!(names.len() >= 3, "{names:?}");
+        for name in names {
+            let dir = TEMPLATES.get_dir(name.as_str()).unwrap();
+            let json = dir.get_file(format!("{name}/zfb.config.json"));
+            let ts = dir.get_file(format!("{name}/zfb.config.ts"));
+            match (json, ts) {
+                (Some(file), None) => {
+                    let tmp = tempdir().unwrap();
+                    std::fs::write(tmp.path().join("zfb.config.json"), file.contents()).unwrap();
+                    let config = crate::config::load_from_dir(tmp.path())
+                        .await
+                        .unwrap_or_else(|e| panic!("{name}: {e:#}"));
+                    assert!(
+                        crate::config::resolve_md_as_markdown(config.markdown.as_ref()),
+                        "{name}: markdown.mdDialect is not \"markdown\""
+                    );
+                }
+                (None, Some(file)) => {
+                    let source = file.contents_utf8().unwrap();
+                    assert!(
+                        source.contains("mdDialect: \"markdown\","),
+                        "{name}: zfb.config.ts does not set mdDialect: \"markdown\""
+                    );
+                }
+                other => panic!("{name}: expected one zfb.config.json or .ts, got {other:?}"),
+            }
+        }
+    }
+
     #[test]
     fn template_registry_exposes_basic_blog() {
         let names = available_templates();

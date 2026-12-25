@@ -43,6 +43,25 @@ Import runtime values from the core entry:
 import { computed, signal } from "@takazudo/zfb/zudo-react";
 ~~~
 
+## Choose how a component reaches the page
+
+A component is written the same way in each case. What differs is where the first HTML comes from, and who owns the element around it.
+
+| Use | Entry | Props |
+| --- | --- | --- |
+| Interactive part of a zfb page | [`Island`](../api/island.mdx) | JSON |
+| UI that your own script renders | [`mountClient`](./client-rendering.mdx) | Any value |
+| Test of an Island | [`createIslandTest`](./testing.mdx#hydrate-and-mount-an-island) | JSON |
+| Test of a client-only component | [`renderClient`](./testing.mdx#test-a-client-only-component) | Any value |
+
+Props for an Island travel in the HTML, so they are JSON data. `mountClient` and `renderClient` keep props in memory, where they can also be callbacks and signals.
+
+The owner provides the element and ends the root. For an Island that is zfb, which ends it on navigation. With `mountClient` it is your code, which calls `unmount()`. In a test it is the helper, and the test calls `dispose()`.
+
+In a zfb page, a component that must not run on the server can stay an Island: pass [`ssrFallback`](../api/island.mdx#skip-server-rendering). Use `mountClient` when its props cannot be JSON, or when your code decides when it starts and ends.
+
+If your own server renders the HTML without zfb Islands, adopt it with [`hydrate`](./hydration.mdx). `mountClient` and `renderClient` are available after zfb 10.1.0.
+
 ## A component runs once
 
 Make a signal during setup and pass the signal itself to JSX. The event changes its value; the text binding updates on the next scheduled flush.
@@ -82,13 +101,13 @@ zudo-react is not a separate npm package. It ships inside **@takazudo/zfb**, so 
 | `@takazudo/zfb/zudo-react/jsx-runtime` | The automatic JSX transform target for production builds |
 | `@takazudo/zfb/zudo-react/jsx-dev-runtime` | The automatic JSX transform target for development builds |
 | `@takazudo/zfb/zudo-react/server` | `renderToString`, `islandRoot`, `serializeProps` |
-| `@takazudo/zfb/zudo-react/client` | `hydrate`, `mount`, `parseProps` |
-| `@takazudo/zfb/zudo-react/testing` | `createIslandTest` and `withIslandTestContext` |
+| `@takazudo/zfb/zudo-react/client` | `hydrate`, `mount`, `mountClient`, `parseProps` |
+| `@takazudo/zfb/zudo-react/testing` | `createIslandTest`, `renderClient`, `withIslandTestContext` |
 
 Inside a zfb site, `zfb build` and `zfb dev` transform JSX, register island boundaries, schedule hydration, and carry props from server to client. An external host does not get those steps; it owns them:
 
-- **JSX transformation.** Configure the host's own transform with the automatic runtime and `@takazudo/zfb/zudo-react` as the JSX import source. Elements created by another JSX runtime are not zudo-react descriptions.
-- **The mount boundary and its lifecycle.** The host creates and connects the wrapper element, calls `mount` or `hydrate` from `@takazudo/zfb/zudo-react/client` with an identity that matches the wrapper, handles a `null` result, and calls `dispose()` or `unmount()` when it removes the boundary. See [Mount from a host you own](./hydration.mdx#mount-from-a-host-you-own).
+- **JSX transformation.** Configure the host's own transform with the automatic runtime and `@takazudo/zfb/zudo-react` as the JSX import source. With Vite 8, the `tsconfig.json` settings in [Configure JSX](#configure-jsx) are enough. Elements created by another JSX runtime are not zudo-react descriptions.
+- **The mount boundary and its lifecycle.** The host puts an element in the document, calls `mountClient` on it, handles a `null` result, and calls `unmount()` when the UI ends. See [Client-only rendering](./client-rendering.mdx). To adopt server HTML it calls `hydrate` with an identity that matches the wrapper; see [Hydration](./hydration.mdx).
 - **Server rendering, when used.** `renderToString` from `@takazudo/zfb/zudo-react/server` renders HTML anywhere. Rendering SDK `<Island>` boundaries outside a zfb build needs extra identity setup; see [Rendering Islands outside a zfb build](./server-rendering.mdx#rendering-islands-outside-a-zfb-build).
 
 Components keep the same contract everywhere: `class` and `on:click` attributes, signals created during setup, and a setup function that runs once.

@@ -48,7 +48,7 @@ The wrapper is a div. It has exactly one component marker: data-zfb-island or da
 
 For an island rendered by zfb, the component name and build identity must match the generated zfb metadata and client RootOptions.
 
-A caller-owned client mount may choose its own nonempty, stable build string, provided it matches the wrapper and `RootOptions.identity.build`; see [Mount from a host you own](./hydration.mdx#mount-from-a-host-you-own).
+A client-only root from [`mountClient`](./client-rendering.mdx) has no identity to match. A caller-owned client **mount** may choose its own nonempty, stable build string, provided it matches the wrapper and `RootOptions.identity.build`; see [Mount from a host you own](./hydration.mdx#mount-from-a-host-you-own).
 
 For a zfb-generated server island, the scanner's marker is the defining function's name; it does not read `displayName`. At server render time, `displayName` must be absent or equal to that name. A mismatch fails with `ZR_ISLAND_IDENTITY` rather than renaming the target. Anonymous or unregistered components also cannot be used as island children. Use the existing zfb island integration for scanner registration, scheduling, and persistence; see the [island guide](../build-with-zfb/components-interactivity/islands.mdx).
 
@@ -62,11 +62,11 @@ For a caller that supplies its own wrapper attributes, **renderToString** also a
 const inner = renderToString(<Counter />, { island: identity });
 ~~~
 
-This option emits inner markers only; it does not register a component with the static scanner or define the client mount boundary. For server-rendered islands, use the supported zfb boundary described in the [island API guide](../api/island.mdx). A client-only host may own its wrapper and call **mount** as described in [Hydration](./hydration.mdx#mount-from-a-host-you-own).
+This option emits inner markers only; it does not register a component with the static scanner or define the client mount boundary. For server-rendered islands, use the supported zfb boundary described in the [island API guide](../api/island.mdx). A client-only host calls **mountClient**; see [Client-only rendering](./client-rendering.mdx).
 
 ## Props use JSON transport
 
-These serialization rules apply to the server-rendered `islandRoot` path and its data-props attribute. A host that calls client **mount** directly passes props in memory, including callbacks and child descriptions; see [Mount from a host you own](./hydration.mdx#mount-from-a-host-you-own).
+These serialization rules apply to the server-rendered `islandRoot` path and its data-props attribute. A host that calls **mountClient** or **mount** passes props in memory, including callbacks and child descriptions; see [Client-only rendering](./client-rendering.mdx).
 
 **serializeProps** returns JSON text; the renderer applies HTML attribute escaping once when it emits the text as data-props. The transport accepts only plain data records, dense arrays, strings, booleans, null, and finite numbers. It omits own enumerable string data properties on records whose value is `undefined`, at every nesting level, while preserving explicit `null`:
 

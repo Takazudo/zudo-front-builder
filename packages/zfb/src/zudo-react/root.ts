@@ -1,10 +1,12 @@
 import type { Diagnostic, IslandIdentity, Reporter } from "./index.js";
 import type { RuntimeScope } from "./scope.js";
 
-export interface RootOptions {
-  identity: IslandIdentity;
+export interface MountClientOptions {
   signal?: AbortSignal | undefined;
   report?: Reporter | undefined;
+}
+export interface RootOptions extends MountClientOptions {
+  identity: IslandIdentity;
 }
 export interface RootHandle {
   readonly protocol: "zudo-react/1";

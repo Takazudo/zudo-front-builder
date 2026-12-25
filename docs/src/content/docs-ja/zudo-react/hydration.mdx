@@ -56,7 +56,7 @@ zfb の Island の境界には、登録済みの同期的な関数コンポー�
 
 どのモデルにも書き込む前に、フォームコントロールを読み取ります。変更済みの値、checked 状態、選択範囲、フォーカスはハイドレーションの不一致になりません。有効化時にブラウザの現在値が優先される仕組みはフォームガイドで説明します。
 
-ZR_HYDRATION_MISMATCH、ZR_IDENTITY、ZR_PROPS、ZR_UNSUPPORTED_POSITION、ZR_DUPLICATE_ROOT、ZR_CANCELLED などの失敗では診断を報告して null を返します。事前検証の失敗時、サーバー DOM とユーザーの状態は変わりません。ハイドレーションが黙って mount に切り替わることはありません。該当する Island は不活性のままで、分離されたほかのルートは続行できます。
+ZR_HYDRATION_MISMATCH、ZR_IDENTITY、ZR_PROPS、ZR_PARSER_CONTEXT、ZR_UNSUPPORTED_POSITION、ZR_DUPLICATE_ROOT、ZR_CANCELLED などの失敗では診断を報告して null を返します。事前検証の失敗時、サーバー DOM とユーザーの状態は変わりません。ハイドレーションが黙って mount に切り替わることはありません。該当する Island は不活性のままで、分離されたほかのルートは続行できます。
 
 診断にはコンポーネント、DOM パス、段階、期待値と実際の値の要約、プロトコル、ビルドを含みます。デフォルトでは props 全体、raw HTML、入力値、秘密情報は含みません。
 
@@ -85,11 +85,11 @@ title の内容は静的なスカラーテキストです。textarea の内容�
 
 ## mount はクライアントレンダリング
 
-**mount** は同じ子の記述と識別子の検査を使いますが、サーバーの子を引き継がず新しい DOM を作ります。呼び出し元が境界を所有する場合は、以下のようにルートコンポーネントを直接 mount します。zfb が生成した skip-SSR の Island では、zfb が load、idle、visible、media のスケジュールとキャンセル規則を適用します。その後ランタイムは DOM の外で新しいサブツリーを構築・検証し、有効化前に fallback を一度に置き換えます。セットアップや検証に失敗したら fallback は残ります。スケジュール用 API が使えない場合は即時の fallback を使います。
+**mount** は同じ子の記述と識別子の検査を使いますが、サーバーの子を引き継がず新しい DOM を作ります。サーバーの出力がまったくない UI では、ラッパーの属性も識別子も要らない [`mountClient`](./client-rendering.mdx) を使います。zfb が生成した skip-SSR の Island では、zfb が load、idle、visible、media のスケジュールとキャンセル規則を適用します。その後ランタイムは DOM の外で新しいサブツリーを構築・検証し、有効化前に fallback を一度に置き換えます。セットアップや検証に失敗したら fallback は残ります。スケジュール用 API が使えない場合は即時の fallback を使います。
 
 ## 自分で所有するホストから mount する
 
-アプリケーション自身がクライアント専用の境界を所有し、**mount** を直接呼ぶ場合はこの手順を使います。ホスト側でラッパーを作り、接続してから mount します。この直接呼び出しはコンポーネントを zfb の静的な Island スキャナーに登録しません。スキャナーで検出するサーバー側の Island は、引き続き zfb の連携と JSON/1 の props 転送を使います。
+クライアント専用の境界には、以下の属性が要らない [`mountClient`](./client-rendering.mdx) を優先してください（zfb 10.1.0 より後で利用できます）。10.1.0 以前にも対応する場合や、どのコンポーネントとビルドのものかをラッパー自体に記録する必要がある場合は、この手順でアプリケーションから **mount** を呼びます。ホスト側でラッパーを作り、接続してから mount します。この直接呼び出しはコンポーネントを zfb の静的な Island スキャナーに登録しません。スキャナーで検出するサーバー側の Island は、引き続き zfb の連携と JSON/1 の props 転送を使います。
 
 クライアント専用の mount では、ラッパーに次の4属性を設定します。ホスト側で空でない安定したビルド文字列を選んでください。zudo-react はこの値を `RootOptions.identity.build` と等値比較するだけで、スキャナーレジストリから検索しません。
 
@@ -169,6 +169,7 @@ resume();
 
 ## 関連ページ
 
+- [クライアント専用レンダリング](./client-rendering.mdx)
 - [サーバーレンダリング](./server-rendering.mdx)
 - [テスト](./testing.mdx)
 - [スコープとライフサイクル](./scopes-and-lifecycle.mdx)

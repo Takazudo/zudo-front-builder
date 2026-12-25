@@ -1,3 +1,4 @@
+import { computed, signal } from "@takazudo/zfb/zudo-react";
 import type { JSX } from "@takazudo/zfb/zudo-react/jsx-runtime";
 
 const metadata: JSX.IntrinsicElements["meta"] = { property: "og:title", itemprop: "name" };
@@ -128,3 +129,56 @@ const badAutocorrect = <input autocorrect={false} />;
 // @ts-expect-error shadow-root attributes stay outside the vocabulary.
 const shadowRoot: JSX.IntrinsicElements["template"] = { shadowrootmode: "open" };
 void [standardNames, badAutocorrect, shadowRoot, clicks];
+
+// #5298: hidden is a boolean or the exact literal "until-found".
+const found = signal<boolean | "until-found" | null>("until-found");
+const collapsed = signal(true);
+const widened = signal("until-found");
+const hiddenValues = [
+  <div hidden />,
+  <div hidden={false} />,
+  <div hidden={null} />,
+  <div hidden={undefined} />,
+  <div hidden="until-found" />,
+  <input hidden="until-found" />,
+  <textarea hidden="until-found" />,
+  <select hidden="until-found" />,
+  <iframe hidden="until-found" />,
+  <div hidden={collapsed} />,
+  <div hidden={found} />,
+  <div hidden={computed<false | "until-found">(() => (collapsed.value ? "until-found" : false))} />,
+  <div
+    hidden={found}
+    on:beforematch={(event) => {
+      const target: HTMLDivElement = event.currentTarget;
+      found.value = false;
+      void target;
+    }}
+  />,
+  <svg hidden>
+    <g hidden={collapsed} />
+    <foreignObject>
+      <div hidden="until-found" />
+    </foreignObject>
+  </svg>,
+  <x-panel hidden="until-found" />,
+];
+const badHidden = [
+  // @ts-expect-error hidden rejects the empty string.
+  <div hidden="" />,
+  // @ts-expect-error hidden rejects other strings.
+  <div hidden="hidden" />,
+  // @ts-expect-error until-found is case-sensitive here.
+  <div hidden="UNTIL-FOUND" />,
+  // @ts-expect-error hidden rejects numbers.
+  <div hidden={1} />,
+  // @ts-expect-error a string signal is wider than the literal.
+  <div hidden={widened} />,
+  // @ts-expect-error until-found is not defined for SVG elements.
+  <svg hidden="until-found" />,
+  // @ts-expect-error until-found is not defined for SVG elements.
+  <g hidden={found} />,
+  // @ts-expect-error the other boolean attributes reject the literal.
+  <div inert="until-found" />,
+];
+void [hiddenValues, badHidden];

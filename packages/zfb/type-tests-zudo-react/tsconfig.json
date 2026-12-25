@@ -1,0 +1,4 @@
+{
+  "extends": "../tsconfig.zudo-react-fixture.json",
+  "include": ["**/*.tsx"]
+}

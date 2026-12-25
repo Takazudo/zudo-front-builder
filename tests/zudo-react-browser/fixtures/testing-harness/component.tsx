@@ -2,7 +2,11 @@ import { Island } from "@takazudo/zfb";
 import { h, signal } from "@takazudo/zfb/zudo-react";
 import { hydrate } from "@takazudo/zfb/zudo-react/client";
 import { renderToString } from "@takazudo/zfb/zudo-react/server";
-import { createIslandTest, withIslandTestContext } from "@takazudo/zfb/zudo-react/testing";
+import {
+  createIslandTest,
+  renderClient,
+  withIslandTestContext,
+} from "@takazudo/zfb/zudo-react/testing";
 
 export default function HarnessFixture() {
   return <p>Testing harness fixture</p>;
@@ -69,6 +73,29 @@ export async function run() {
     mountedRoot !== null && mounted.host.querySelector("p") !== serverParagraph;
   mounted.dispose();
 
+  const picked: string[] = [];
+  function ClientProbe(props: { onPick(name: string): void }) {
+    return (
+      <button type="button" on:click={() => props.onPick("client")}>
+        {value}
+      </button>
+    );
+  }
+  const client = renderClient(<ClientProbe onPick={(name) => picked.push(name)} />, { document });
+  const clientButton = client.host.querySelector("button")!;
+  clientButton.click();
+  value.value = "client value";
+  await client.flush();
+  const clientText = clientButton.textContent;
+  client.dispose();
+  const clientResult = {
+    picked,
+    text: clientText,
+    diagnostics: client.diagnostics.length,
+    disposed: client.root?.disposed,
+    hostRemoved: !client.host.isConnected,
+  };
+
   function FullPageCard() {
     return <strong>Full-page SDK Island</strong>;
   }
@@ -115,6 +142,7 @@ export async function run() {
     cleanup,
     failureResult,
     mountReplacedChildren,
+    clientResult,
     fullPageIncludesIsland:
       fullPage.includes('data-zfb-island="FullPageCard"') &&
       fullPage.includes('data-zfb-build="packed-browser"'),
