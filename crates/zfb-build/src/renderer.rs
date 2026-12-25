@@ -1180,6 +1180,7 @@ fn build_http_client(timeout: Duration) -> Result<reqwest::blocking::Client, Ren
 /// (`project_root.join(source_path)`), YAML frontmatter is stripped, and
 /// the remaining body is written verbatim. Head injection and source-map
 /// re-projection do not apply to these routes.
+#[allow(clippy::too_many_arguments)]
 fn render_one_inner(
     handle: &mut BackendHandle,
     entry: &RouteUniverseEntry,
