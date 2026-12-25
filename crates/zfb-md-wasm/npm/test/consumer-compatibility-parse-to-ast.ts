@@ -46,6 +46,18 @@ async function consumeParseToAstApi(): Promise<void> {
     canonicalFirst.data ??= {};
     canonicalFirst.data.hName = `h${depth}`;
   }
+  // #5306: math nodes are part of the canonical union (mdast-util-math).
+  if (canonicalFirst?.type === "math") {
+    const meta: string | null | undefined = canonicalFirst.meta;
+    void meta;
+  }
+  if (canonicalFirst?.type === "paragraph") {
+    const inline = canonicalFirst.children[0];
+    if (inline?.type === "inlineMath") {
+      const tex: string = inline.value;
+      void tex;
+    }
+  }
 
   await init();
   const packageVersion: string = await version();

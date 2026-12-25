@@ -103,6 +103,7 @@
   "dependencies": {
     "@types/mdast": "^4.0.0",
     "mdast-util-directive": "^3.2.1",
+    "mdast-util-math": "^3.0.0",
     "mdast-util-mdx": "^3.0.0"
   },
   "devDependencies": {
@@ -112,6 +113,7 @@
     "miniflare": "5.20261217.1",
     "remark-directive": "^4.0.0",
     "remark-gfm": "^4.0.1",
+    "remark-math": "^6.0.0",
     "remark-mdx": "^3.1.1",
     "remark-parse": "^11.0.0",
     "rolldown": "1.2.13",
