@@ -1,8 +1,8 @@
 import type { FormRecovery, FormHost } from "./forms.js";
 import type { RuntimeScope } from "./scope.js";
-function within(scope: RuntimeScope, parents: readonly RuntimeScope[]): boolean {
+function within(scope: RuntimeScope, parents: ReadonlySet<RuntimeScope>): boolean {
   for (let current: RuntimeScope | undefined = scope; current; current = current.parent)
-    if (parents.includes(current)) return true;
+    if (parents.has(current)) return true;
   return false;
 }
 
@@ -11,9 +11,13 @@ export function createFormRecovery(container: Element, host: FormHost): FormReco
   const { controlOwners, error, batch } = host;
   return {
     prepare(plans, map, mode, replacing, parent) {
-      const installed = [...(controlOwners.get(container.ownerDocument) ?? [])].filter(
-        (entry) =>
-          entry.root === container && entry.scope.active && !within(entry.scope, replacing),
+      const bindsModel = plans.some(
+        ({ props }) => props.modelValue !== undefined || props.modelChecked !== undefined,
+      );
+      const owners = bindsModel ? controlOwners.get(container.ownerDocument) : undefined;
+      const replaced = new Set(bindsModel ? replacing : []);
+      const installed = [...(owners ?? [])].filter(
+        (entry) => entry.root === container && entry.scope.active && !within(entry.scope, replaced),
       );
       // Fresh boundary controls still sit in the provisional tree during preflight.
       // Resolve their ancestor form through the hydration map for group identity.

@@ -25,7 +25,15 @@ import type { ReadonlySignal } from "./reactive-types.js";
 import { subscribe, untracked } from "./reactive.js";
 import { batch, enqueue } from "./scheduler.js";
 import { rawHtmlReserved } from "./raw-html.js";
-import { Show, For, showProps, forProps, keyed, keyPayload, view } from "./structure.js";
+import {
+  isShowType,
+  isForType,
+  showProps,
+  forProps,
+  keyed,
+  keyPayload,
+  view,
+} from "./structure.js";
 import type { Key } from "./description.js";
 import {
   attributeError,
@@ -353,6 +361,11 @@ function scalar(value: unknown, path: string): string {
     return String(value);
   fail("ZR_CHILD", "setup", "scalar", typeof value, path);
 }
+function childKind(value: ReadonlySignal<unknown> | Description): string {
+  if (!isDescription(value)) return "signal";
+  if (typeof value.type === "string") return value.type;
+  return value.type === Fragment ? "fragment" : "component";
+}
 function validateRawHtml(value: unknown, tag: string, path: string): asserts value is string {
   if (typeof value !== "string") fail("ZR_RAW_HTML", "setup", "valid rawHtml", typeof value, path);
   if (
@@ -643,7 +656,7 @@ function element(
       if (Array.isArray(value))
         return value.map((item, index) => text(item, `${at}[${index}]`)).join("");
       if (isReactive(value) || isDescription(value))
-        fail("ZR_UNSUPPORTED_POSITION", "preflight", "static text", tag, at);
+        fail("ZR_PARSER_CONTEXT", "preflight", `${tag} requires static text`, childKind(value), at);
       return scalar(value, at);
     };
     const value = text(props.children, `${path}/${tag}`);
@@ -752,7 +765,7 @@ function render(
     );
     return;
   }
-  if (value.type === Show) {
+  if (isShowType(value.type)) {
     if (restricted.has(parentTag))
       fail("ZR_UNSUPPORTED_POSITION", "preflight", "flow region", parentTag, path);
     const props = showProps(value);
@@ -864,7 +877,7 @@ function render(
     });
     return;
   }
-  if (value.type === For) {
+  if (isForType(value.type)) {
     if (restricted.has(parentTag))
       fail("ZR_UNSUPPORTED_POSITION", "preflight", "flow region", parentTag, path);
     const props = forProps<unknown>(value);
@@ -957,7 +970,7 @@ function render(
             return;
           }
           const old = new Map(current.map((entry) => [entry.key, entry]));
-          const created: Item[] = [];
+          const created = new Set<Item>();
           // Committed items whose activation threw: already disposed, dropped from the
           // DOM and from `current`, so a later update recreates them (#5134).
           const failed = new Set<Item>();
@@ -966,7 +979,10 @@ function render(
           try {
             const ordered = nextKeys.map((key, index) => {
               const retained = old.get(key);
-              if (retained) return retained;
+              if (retained) {
+                old.delete(key);
+                return retained;
+              }
               const itemView = view(next[index]);
               const indexView = view(index);
               const instance = owned(
@@ -989,10 +1005,12 @@ function render(
                 item: itemView,
                 index: indexView,
               };
-              created.push(entry);
+              created.add(entry);
               return entry;
             });
             rendering = false;
+            // Keys are unique, so `old` now holds only the removed rows, in their original order.
+            const replacing = Array.from(old.values(), (entry) => entry.owned.scope);
             for (const entry of created)
               if (entry.owned.forms.length)
                 prepareForms(
@@ -1000,23 +1018,22 @@ function render(
                   selfMap(entry.owned.fragment),
                   "mount",
                   context.container,
-                  current
-                    .filter((item) => !nextKeys.includes(item.key))
-                    .map((item) => item.owned.scope),
+                  replacing,
                   end.parentNode,
                 );
-            for (const entry of current)
-              if (!nextKeys.includes(entry.key)) {
-                entry.owned.scope.dispose();
-                removeRange(entry.start, entry.end);
-              }
+            for (const entry of old.values()) {
+              entry.owned.scope.dispose();
+              removeRange(entry.start, entry.end);
+            }
             const focused = end.ownerDocument?.activeElement;
             const anchored =
-              focused && current.find((entry) => containsRange(entry.start, entry.end, focused));
+              focused && end.parentNode?.contains(focused)
+                ? current.find((entry) => containsRange(entry.start, entry.end, focused))
+                : undefined;
             const anchorIndex = anchored ? ordered.indexOf(anchored) : -1;
             const place = (index: number, before: Node): Node => {
               const entry = ordered[index]!;
-              if (created.includes(entry)) {
+              if (created.has(entry)) {
                 const itemMap = selfMap(entry.owned.fragment);
                 before.parentNode!.insertBefore(entry.owned.fragment, before);
                 installOwned(entry.owned, itemMap, context, "mount");

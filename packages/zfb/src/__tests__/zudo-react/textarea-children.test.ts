@@ -45,8 +45,8 @@ describe("textarea children in an island", () => {
         report: (item) => diagnostics.push(item),
       }),
     ).toBeNull();
-    expect(diagnostics.at(-1)?.code).toBe("ZR_UNSUPPORTED_POSITION");
-    expect(diagnostics.at(-1)?.expected).toBe("static text");
+    expect(diagnostics.at(-1)?.code).toBe("ZR_PARSER_CONTEXT");
+    expect(diagnostics.at(-1)?.expected).toBe("textarea requires static text");
   });
 
   it("renders static text children without region markers and hydrates them", () => {
