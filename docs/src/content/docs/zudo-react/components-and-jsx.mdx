@@ -115,8 +115,12 @@ A CSS string is an escape hatch for valid CSS syntax that does not fit the check
 Function listeners use a native, case-sensitive event name after on:, with an optional final :capture suffix:
 
 ~~~tsx
-<button on:click={save} on:keydown:capture={handleKey}>Save</button>
+<button on:click={save} {...{ "on:keydown:capture": handleKey }}>
+  Save
+</button>
 ~~~
+
+A JSX attribute name may contain only one colon, so `on:keydown:capture={handleKey}` does not parse. Pass a capture listener through a spread object, as above, or in a props object; it is type-checked the same way as `on:keydown`.
 
 For a known `on:<name>` prop, the handler receives that name's native event type: `on:submit` receives `SubmitEvent`, and `on:keydown` receives `KeyboardEvent`. Its `currentTarget` is typed as the element carrying the prop; `target` is not refined. Unknown or custom event names accept any single-event handler. `currentTarget` is available only while the event is being dispatched, so capture the element before an `await` if the handler needs it afterward. There is no synthetic event system or event delegation. The runtime removes listeners with their owning scope. A rejected promise returned by a listener is reported, including if the scope is later disposed.
 
