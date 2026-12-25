@@ -430,14 +430,18 @@ export type ZfbSetupContext = {
    * `AliasConflict` and aborts the build.
    *
    * A `to` that resolves to a single existing file is also applied
-   * to importers inside `node_modules`, via esbuild `--alias`. A
-   * directory-shaped or missing `to` is applied through tsconfig
-   * `paths` only, which esbuild does not honor for `node_modules`
-   * importers — packages that need an alias to work from inside
-   * `node_modules` should register one alias per file, or use
-   * `addVirtualModule`. A `from` that is a slash-prefix of another
-   * alias, of a virtual module specifier, or of a reserved name
-   * such as `zfb` gets no `--alias` flag.
+   * to importers inside `node_modules`, through the native bundler's
+   * resolver aliases, and wins over a copy of the same package that
+   * such an importer has installed beside it. A directory-shaped or
+   * missing `to` is applied through tsconfig `paths` only, which does
+   * not apply to `node_modules` importers — packages that need an
+   * alias to work from inside `node_modules` should register one
+   * alias per file, or use `addVirtualModule`. A user tsconfig
+   * mapping takes priority. A `from` that overlaps another alias, a
+   * virtual module specifier, or a reserved name such as `zfb` at a
+   * slash boundary stays tsconfig-only. For the page/SSR bundle, the
+   * file target must also be inside the staged build tree; a target
+   * outside it stays tsconfig-only.
    */
   addAlias(from: string, to: string): void;
 
