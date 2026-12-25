@@ -25,7 +25,15 @@ import type { ReadonlySignal } from "./reactive-types.js";
 import { subscribe, untracked } from "./reactive.js";
 import { batch, enqueue } from "./scheduler.js";
 import { rawHtmlReserved } from "./raw-html.js";
-import { Show, For, showProps, forProps, keyed, keyPayload, view } from "./structure.js";
+import {
+  isShowType,
+  isForType,
+  showProps,
+  forProps,
+  keyed,
+  keyPayload,
+  view,
+} from "./structure.js";
 import type { Key } from "./description.js";
 import {
   attributeError,
@@ -752,7 +760,7 @@ function render(
     );
     return;
   }
-  if (value.type === Show) {
+  if (isShowType(value.type)) {
     if (restricted.has(parentTag))
       fail("ZR_UNSUPPORTED_POSITION", "preflight", "flow region", parentTag, path);
     const props = showProps(value);
@@ -864,7 +872,7 @@ function render(
     });
     return;
   }
-  if (value.type === For) {
+  if (isForType(value.type)) {
     if (restricted.has(parentTag))
       fail("ZR_UNSUPPORTED_POSITION", "preflight", "flow region", parentTag, path);
     const props = forProps<unknown>(value);
