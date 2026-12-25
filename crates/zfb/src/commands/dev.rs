@@ -10937,10 +10937,17 @@ fn build_dev_route_tables_inner(
     // dev session (watch-time `paths()` invalidation) is OUT of scope and is
     // a documented follow-up — a content edit today requires a `zfb dev`
     // restart to pick up new/removed dynamic URLs.
+    // #5327: a dynamic page that does not compile stands in for an error
+    // module without `paths()`; its error was printed when it was bundled.
+    // Expanding it would fail and reject every route, so it gets no URLs
+    // until it is fixed.
     let ssg_deferred: Vec<crate::render_pipeline::PendingDynamicRoute> = plan
         .deferred_dynamic
         .iter()
         .filter(|d| !crate::render_pipeline::is_ssr_route(prerender_map, &d.template))
+        .filter(|d| {
+            zfb_build::bundler::broken_page_error(&project_root.join(&d.source_path)).is_none()
+        })
         .cloned()
         .collect();
     // PathsCache hit/miss DELTAS for this call — issue #991

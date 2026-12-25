@@ -10465,8 +10465,9 @@ struct MaterialiseCtx<'a, 's> {
     emit_render_artifacts: bool,
     /// `zfb dev` (development bundles): a page under `pages/` whose
     /// Markdown or MDX does not compile, or whose script does not parse
-    /// (#5327), becomes a module that throws that error when rendered, so the other pages still bundle and serve.
-    /// `zfb build` stops on the error instead.
+    /// (#5327), becomes a module that throws that error when rendered, so
+    /// the other pages still bundle and serve. `zfb build` stops on the
+    /// error instead.
     isolate_page_errors: bool,
     /// The SSR pass's loaders, which the dev page syntax check parses a
     /// page with (#5327). Empty outside `zfb dev`.
@@ -15513,6 +15514,24 @@ fn route_path_under_pages(source_path: &Path) -> String {
 /// that stays broken across dev ticks is reported once per change.
 static REPORTED_PAGE_ERRORS: std::sync::Mutex<BTreeMap<PathBuf, String>> =
     std::sync::Mutex::new(BTreeMap::new());
+
+/// `zfb dev` (#5327): the error a page is standing in for an error module
+/// with, until it compiles again. A broken dynamic page has no `paths()`,
+/// so the dev route expansion leaves it out instead of failing every route.
+pub fn broken_page_error(page: &Path) -> Option<String> {
+    let errors = REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(error) = errors.get(page) {
+        return Some(error.clone());
+    }
+    // The route table may spell the project root differently (a link).
+    let real = fs::canonicalize(page).ok()?;
+    errors
+        .iter()
+        .find(|(broken, _)| fs::canonicalize(broken).is_ok_and(|b| b == real))
+        .map(|(_, error)| error.clone())
+}
 
 fn clear_page_error(page: &Path) {
     REPORTED_PAGE_ERRORS
@@ -28108,9 +28127,11 @@ mod tests {
             .contains("<p>;"));
         // Unchanged and still broken: the same module, no new report.
         assert_eq!(tick(&mut session), error_module);
+        assert!(broken_page_error(&page).is_some_and(|e| e.contains("broken.tsx:3:1")));
 
         fs::write(&page, good).unwrap();
         assert!(tick(&mut session).contains("GOOD"));
+        assert_eq!(broken_page_error(&page), None);
         #[cfg(unix)]
         assert!(fs::symlink_metadata(&shadow_page)
             .unwrap()

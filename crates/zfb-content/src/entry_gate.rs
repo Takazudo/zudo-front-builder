@@ -8,19 +8,40 @@
 //! dropping a post from its list while it is being edited.
 use std::{
     collections::{BTreeMap, BTreeSet},
-    path::{Path, PathBuf},
+    path::{Component, Path, PathBuf},
     sync::{Mutex, MutexGuard, PoisonError},
 };
 use zfb_types::build_diagnostics::{codes, BuildDiagnostic, DiagnosticSeverity};
 
+/// Entries are keyed by their real path, so the three walkers (and two
+/// collection spellings of one folder: a link, `..`) share one record.
 #[derive(Default)]
 pub struct EntryGate {
     read: Mutex<BTreeSet<PathBuf>>,
-    reported: Mutex<BTreeMap<PathBuf, String>>,
+    /// Real path -> (the path as walked, for the report; the message).
+    reported: Mutex<BTreeMap<PathBuf, (PathBuf, String)>>,
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+fn key(path: &Path) -> PathBuf {
+    std::fs::canonicalize(path).unwrap_or_else(|_| lexical(path))
+}
+
+fn lexical(path: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for part in path.components() {
+        match part {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            other => out.push(other),
+        }
+    }
+    out
 }
 
 impl EntryGate {
@@ -32,34 +53,48 @@ impl EntryGate {
         }
     }
 
+    /// The walk of `dir` found exactly `files`: forget the entries under it
+    /// that are gone, so a deleted entry written again from scratch counts
+    /// as new, and is not listed as left out.
+    pub(crate) fn sync_collection(&self, dir: &Path, files: &[PathBuf]) {
+        let root = key(dir);
+        let present: BTreeSet<PathBuf> = files.iter().map(|file| key(file)).collect();
+        let gone = |entry: &PathBuf| entry.starts_with(&root) && !present.contains(entry);
+        lock(&self.read).retain(|entry| !gone(entry));
+        lock(&self.reported).retain(|entry, _| !gone(entry));
+    }
+
     /// `path` was read correctly.
     pub(crate) fn record_read(&self, path: &Path) {
-        if !lock(&self.read).contains(path) {
-            lock(&self.read).insert(path.to_path_buf());
-        }
-        lock(&self.reported).remove(path);
+        let key = key(path);
+        lock(&self.reported).remove(&key);
+        lock(&self.read).insert(key);
     }
 
     /// The frontmatter of `path` failed with `message`. True when the walk
     /// should leave the entry out: it has never been read correctly. The
     /// first time, and whenever the message changes, it is reported.
     pub(crate) fn leave_out(&self, path: &Path, message: &str) -> bool {
-        if lock(&self.read).contains(path) {
+        let key = key(path);
+        if lock(&self.read).contains(&key) {
             return false;
         }
         let changed = lock(&self.reported)
-            .insert(path.to_path_buf(), message.to_string())
-            .is_none_or(|previous| previous != message);
+            .insert(key, (path.to_path_buf(), message.to_string()))
+            .is_none_or(|(_, previous)| previous != message);
         if changed {
             zfb_types::build_diagnostic_sink::emit(left_out_diagnostic(path, message));
         }
         true
     }
 
-    /// Entries left out by the last walks that are still broken.
+    /// Entries the last walks left out, as they were walked.
     #[must_use]
     pub fn left_out(&self) -> Vec<PathBuf> {
-        lock(&self.reported).keys().cloned().collect()
+        lock(&self.reported)
+            .values()
+            .map(|(path, _)| path.clone())
+            .collect()
     }
 }
 
@@ -145,6 +180,48 @@ mod tests {
         let mut lines: Vec<_> = sink.snapshot_sorted().into_iter().map(|d| d.line).collect();
         lines.sort();
         assert_eq!(lines, [Some(1), Some(2)]);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn two_spellings_of_one_entry_share_its_record() {
+        let tmp = tempfile::tempdir().unwrap();
+        let real = tmp.path().join("content/posts");
+        std::fs::create_dir_all(&real).unwrap();
+        std::fs::write(real.join("half.md"), "---\n").unwrap();
+        std::fs::write(real.join("a.md"), "---\n---\n").unwrap();
+        let linked = tmp.path().join("linked");
+        std::os::unix::fs::symlink(&real, &linked).unwrap();
+        let dotted = tmp.path().join("content/../content/posts");
+        let gate = EntryGate::new();
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            assert!(gate.leave_out(&real.join("half.md"), "frontmatter unterminated"));
+            assert!(gate.leave_out(&linked.join("half.md"), "frontmatter unterminated"));
+            assert!(gate.leave_out(&dotted.join("half.md"), "frontmatter unterminated"));
+        });
+        assert_eq!(sink.snapshot_sorted().len(), 1);
+        gate.record_read(&linked.join("a.md"));
+        assert!(!gate.leave_out(&dotted.join("a.md"), "frontmatter unterminated"));
+    }
+
+    #[test]
+    fn a_deleted_entry_is_forgotten() {
+        let tmp = tempfile::tempdir().unwrap();
+        let dir = tmp.path();
+        let (a, half) = (dir.join("a.md"), dir.join("half.md"));
+        std::fs::write(&a, "x").unwrap();
+        std::fs::write(&half, "x").unwrap();
+        let gate = EntryGate::new();
+        gate.record_read(&a);
+        assert!(gate.leave_out(&half, "frontmatter unterminated"));
+        std::fs::remove_file(&a).unwrap();
+        std::fs::remove_file(&half).unwrap();
+        gate.sync_collection(dir, &[]);
+        assert!(gate.left_out().is_empty());
+        // Written again from scratch, half-done: a new entry, left out.
+        std::fs::write(&a, "x").unwrap();
+        assert!(gate.leave_out(&a, "frontmatter unterminated"));
     }
 
     #[test]

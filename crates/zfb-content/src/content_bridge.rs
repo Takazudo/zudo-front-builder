@@ -1320,8 +1320,6 @@ mod tests {
         );
     }
 
-    /// Flag on: every markdown entry carries `{ headings, source_digest }`,
-    /// resolvable by region id in both specifier spellings.
     /// #5327: zfb 10.1.0 failed the whole snapshot on one half-written
     /// entry. With the dev gate, an entry that never parsed is left out and
     /// the others are served; one that parsed before still fails it.
@@ -1350,6 +1348,32 @@ mod tests {
         assert!(build_snapshot_with_options(&cfg, &PipelineSpec::default(), options).is_err());
     }
 
+    /// #5327: the snapshot and the content index walk the same files; one
+    /// left-out entry is reported once between them.
+    #[test]
+    fn the_snapshot_and_the_index_report_a_left_out_entry_once() {
+        let tmp = TmpDir::new("entry-gate-once");
+        tmp.write("posts/a.md", &md("A"));
+        tmp.write("posts/half.md", "---\ntitle: Half\n\nno closing\n");
+        let cfg = [CollectionConfig::new("posts", tmp.path.join("posts"))];
+        let gate: &'static crate::entry_gate::EntryGate =
+            Box::leak(Box::new(crate::entry_gate::EntryGate::new()));
+        let options = SnapshotOptions {
+            entry_gate: Some(gate),
+            ..Default::default()
+        };
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        zfb_types::build_diagnostic_sink::with_sink(&sink, || {
+            for _ in 0..2 {
+                build_snapshot_with_options(&cfg, &PipelineSpec::default(), options).unwrap();
+                crate::content_index::build_content_index_with_gate(&cfg, Some(gate)).unwrap();
+            }
+        });
+        assert_eq!(sink.snapshot_sorted().len(), 1);
+    }
+
+    /// Flag on: every markdown entry carries `{ headings, source_digest }`,
+    /// resolvable by region id in both specifier spellings.
     #[test]
     #[cfg(feature = "compiler")]
     fn flag_on_attaches_headings_and_raw_source_digest_per_markdown_entry() {

@@ -280,6 +280,65 @@ fn a_broken_page_and_a_half_written_entry_at_boot_leave_the_rest_served() {
     assert!(body.contains("TITLE:Half"), "{body}");
 }
 
+const DOC_PAGE: &str = "export function paths() {\n  return [{ params: { slug: \"one\" } }];\n}\n\nexport default function Doc() {\n  return <html><body>DOC_PAGE</body></html>;\n}\n";
+const LIVE_PAGE: &str = "export const prerender = false;\n\nexport default function Live() {\n  return <html><body>LIVE_PAGE</body></html>;\n}\n";
+
+/// Breaks `page` by leaving its first JSX element unclosed.
+fn broken(page: &str, marker: &str) -> String {
+    page.replace(&format!("<html><body>{marker}</body></html>"), "<main>")
+}
+
+/// A broken dynamic page has no `paths()` once it stands in for its error,
+/// and a broken `prerender = false` page cannot say it is server-rendered.
+/// Neither may fail the other routes.
+#[test]
+fn a_broken_dynamic_or_server_rendered_page_at_boot_leaves_the_rest_served() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    fs::create_dir_all(root.join("pages/docs")).unwrap();
+    fs::write(
+        root.join("pages/docs/[slug].tsx"),
+        broken(DOC_PAGE, "DOC_PAGE"),
+    )
+    .unwrap();
+    fs::write(root.join("pages/live.tsx"), broken(LIVE_PAGE, "LIVE_PAGE")).unwrap();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+
+    let (status, body) = poll(port, "/", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("POST:Alpha"), "{body}");
+    let (status, body) = get(port, "/about", "text/html");
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    let (status, body) = get(port, "/docs/one", "text/html");
+    assert_eq!(status, 404, "{body}\n{}", server.logs());
+    let (status, body) = get(port, "/live", "text/html");
+    assert!(status >= 500, "{status} {body}\n{}", server.logs());
+    let stderr = server.stderr();
+    for report in [
+        "syntax error in pages/docs/[slug].tsx:",
+        "syntax error in pages/live.tsx:",
+    ] {
+        assert_eq!(
+            stderr.matches(report).count(),
+            1,
+            "{report}\n{}",
+            server.logs()
+        );
+    }
+
+    fs::write(root.join("pages/docs/[slug].tsx"), DOC_PAGE).unwrap();
+    let (status, body) = poll(port, "/docs/one", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("DOC_PAGE"), "{body}");
+    fs::write(root.join("pages/live.tsx"), LIVE_PAGE).unwrap();
+    let (status, body) = poll(port, "/live", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("LIVE_PAGE"), "{body}");
+}
+
 #[test]
 fn breaking_an_entry_that_was_read_keeps_its_last_content() {
     let _lock = CrossBinaryE2eLock::acquire();

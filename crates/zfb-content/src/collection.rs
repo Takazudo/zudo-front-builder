@@ -549,6 +549,9 @@ where
     }
 
     retain_filter_matches(dir, &mut files, filter);
+    if let Some(gate) = options.entry_gate {
+        gate.sync_collection(dir, &files);
+    }
 
     let mut entries: Vec<Entry<T>> = Vec::new();
     let mut errors: Vec<CollectionError> = Vec::new();

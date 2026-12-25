@@ -193,6 +193,9 @@ pub fn index_collection_with_gate(
         }
     })?;
     files.sort();
+    if let Some(gate) = gate {
+        gate.sync_collection(&config.root, &files);
+    }
     let mut entries: Vec<IndexEntry> = Vec::new();
     let mut sources = BTreeMap::new();
     for path in files {
