@@ -1482,11 +1482,17 @@ struct DefaultRunner {
     /// `addClientEntry` during the plugin `setup` hook (#1196). Merged
     /// into the discovered `*.client.*` set before bundling.
     registered_client_entries: zfb_build::ClientEntryList,
+    /// See [`BuildRunner::islands_scan`].
+    islands_scan: IslandsScanSlot,
 }
 #[cfg(feature = "direct-v8")]
 impl BuildRunner for DefaultRunner {
     fn timing_enabled(&self) -> bool {
         self.timing_enabled
+    }
+
+    fn islands_scan(&self) -> Option<&IslandsScanSlot> {
+        Some(&self.islands_scan)
     }
 
     fn bundle(&self, input: BundlerInput) -> Result<BundlerOutput> {
@@ -19581,6 +19587,78 @@ mod tests {
             !stable_on_disk.exists(),
             "build_emitter must not write the stable-name file; found {}",
             stable_on_disk.display()
+        );
+    }
+
+    /// #5269: `run_build` hands the preflight `runner.islands_scan()`, and
+    /// `DefaultRunner` returns the slot its emission reads, so `zfb build`
+    /// scans islands once.
+    #[cfg(feature = "direct-v8")]
+    #[test]
+    fn default_runner_emission_reuses_the_run_preflight_scan_5269() {
+        let tmp = tempdir().unwrap();
+        let project_root = &tmp.path().canonicalize().unwrap();
+        std::fs::create_dir_all(project_root.join("pages")).unwrap();
+        std::fs::create_dir_all(project_root.join("components")).unwrap();
+        std::fs::write(
+            project_root.join("components/counter.tsx"),
+            "\"use client\";\nexport function Counter() { return <button>count</button>; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            project_root.join("pages/index.tsx"),
+            "import { Island } from \"@takazudo/zfb\";\n\
+             import { Counter } from \"../components/counter\";\n\
+             export default function Home() { return <html><body><Island when=\"load\"><Counter /></Island></body></html>; }\n",
+        )
+        .unwrap();
+        let cfg = Config::default();
+        let runner = DefaultRunner {
+            timing_enabled: false,
+            islands_plugin_config: IslandsPluginConfig::default(),
+            v8_plugin_hooks: zfb_render::PluginRegistryHooks::default(),
+            registered_client_entries: zfb_build::ClientEntryList::new(),
+            islands_scan: IslandsScanSlot::default(),
+        };
+        let slot = runner
+            .islands_scan()
+            .expect("DefaultRunner shares its slot");
+        assert!(std::ptr::eq(slot, &runner.islands_scan));
+
+        crate::commands::bundler_input::assemble_bundler_input_with_islands_scan(
+            project_root,
+            &project_root.join(".zfb-build"),
+            &cfg,
+            BundleMode::Production,
+            crate::commands::bundler_input::CssModuleFailMode::HardFail,
+            None,
+            Vec::new(),
+            Vec::new(),
+            None,
+            None,
+            Vec::new(),
+            slot,
+        )
+        .expect("bundle input");
+        assert_eq!(runner.islands_scan.scans(), 1);
+        let (_inputs, marker_names) = runner
+            .emit_prod_assets(
+                project_root,
+                &project_root.join("pages"),
+                &[],
+                &project_root.join("dist"),
+                &cfg,
+                &default_layout(project_root).written_roots(),
+            )
+            .expect("emit_prod_assets must succeed");
+        assert_eq!(
+            marker_names,
+            std::collections::BTreeSet::from(["Counter".to_string()])
+        );
+        assert_eq!(
+            runner.islands_scan.scans(),
+            1,
+            "the emission reuses the preflight's scan"
         );
     }
 
