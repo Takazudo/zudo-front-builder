@@ -28,7 +28,7 @@ export default function MDXContent({ components }: { components?: Record<string,
 
 MDX が `<p>some text</p>`（Markdown の段落がコンパイルされた結果）に出会うと、`components` マップから `p` を探します。自前のコンポーネントを渡していればそれがレンダリングされ、渡していなければ素の HTML 要素がレンダリングされます。同じルックアップはカスタム JSX にも適用されます。投稿本文中の `<Note>...</Note>` は、評価時に `components.Note` に対して解決されます。ソース TSX コンポーネントはルートの `mdx-components.tsx` または呼び出しごとのマップに登録してください。現在のエミッターは元の MDX ESM（`import`／`export`）文を削除するため、`.mdx` 内で TSX コンポーネントを import しても利用可能な binding は作られません。
 
-`import ` または `export ` で始まるブロックは、正しい JavaScript の文でなければなりません。`export your data as CSV.` のような文章は文ではないため、`.mdx` ではその行を示すエラーでビルドが止まり、`.md` では普通の段落として表示されます。`.mdx` でこうした文を残すには、先頭を大文字にするか、最初の文字を文字参照（`&#101;xport`、`&#105;mport`）で書きます。zfb 10.1.0 以前は、このブロックと直下のリストを警告なしで削除していました。本物の文の中には空行があってもかまいません。10.1.0 以前は最初の空行で文を終わらせ、残りを文章として表示していました。
+`import ` または `export ` で始まるブロックは、正しい JavaScript の文でなければなりません。`export your data as CSV.` のような文章は文ではないため、`.mdx` ではその行を示すエラーでビルドが止まり、`.md` では普通の段落として表示されます（`markdown.mdDialect: "markdown"` のときは、`.md` の `import` と `export` の行は常に文章です）。`.mdx` でこうした文を残すには、先頭を大文字にするか、最初の文字を文字参照（`&#101;xport`、`&#105;mport`）で書きます。zfb 10.1.0 以前は、このブロックと直下のリストを警告なしで削除していました。本物の文の中には空行があってもかまいません。10.1.0 以前は最初の空行で文を終わらせ、残りを文章として表示していました。
 
 ## `ctx.content.prepare()` が返すもの
 
@@ -48,7 +48,7 @@ export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
 }
 ```
 
-準備済みエントリには `meta`（`data` と `id` を持つ同じ `EntryMeta`）、`Content`（レンダリング可能な本文）、`headings`、`representation` が含まれます。`.md` と `.mdx` で形は同じです。zfb はどちらも MDX のパイプラインでコンパイルします。CommonMark は MDX の厳密なサブセットではないので、`.md` ファイルにも MDX の規則が当てはまります。`{name}` は JavaScript の式として評価され（波括弧を文字として書くには `\{name}`）、タグを始める `<` は正しい JSX でなければなりません。プレーンな Markdown エントリにはオーバーライドすべき JSX ノードがそもそもありませんが、それでも `components` prop はそれらが出力する HTML 要素に適用されます。
+準備済みエントリには `meta`（`data` と `id` を持つ同じ `EntryMeta`）、`Content`（レンダリング可能な本文）、`headings`、`representation` が含まれます。`.md` と `.mdx` で形は同じです。既定では、zfb はどちらも MDX のパイプラインでコンパイルします。CommonMark は MDX の厳密なサブセットではないので、そのとき `.md` ファイルにも MDX の規則が当てはまります。`{name}` は JavaScript の式として評価され（波括弧を文字として書くには `\{name}`）、タグを始める `<` は正しい JSX でなければなりません。[`markdown.mdDialect`](../../api/define-config.mdx) を `"markdown"` にすると、`.md` を普通の Markdown として読みます。`<br>` や `<!-- -->` などの生の HTML はそのまま出力され、`{name}` や `I <3 this` は文章のまま残り、インデントしたコードはコードブロックになります。コンポーネントと式は `.mdx` でだけ使えるようになります。`zfb new` のひな形はこの設定を有効にしています。zfb 10.1.0 にはこの設定はありませんでした。どちらの読み方でも、`components` prop は Markdown のエントリが出力する HTML 要素に適用されます。
 
 準備は成功するか、コード `prepare-failed`（原因を添付）の `ContentError` を投げるかのどちらかで、暗黙のフォールバックレンダリングはありません。プロダクションビルドでエントリのコンパイル済み `.md` / `.mdx` モジュールをパースできない場合、バンドラは警告を出し、そのエントリを準備済みの表現なしのまま残すため、準備は失敗します。代わりに該当エントリがある場合にビルドを失敗させるには、[`strictContentBridge`](../../api/define-config.mdx) を `true` にするか `--strict-content-bridge` を渡してください。このゲートは build 専用です。API 全体は[コンテンツビュー](../../api/get-collection.mdx)を参照してください。
 
