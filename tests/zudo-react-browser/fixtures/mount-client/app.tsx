@@ -1,6 +1,13 @@
 // Bundled and minified by mount-client.chromium.spec.mjs, then loaded into a page that
 // zudo-react did not render on the client.
-import { flush, For, getScope, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import {
+  ErrorBoundary,
+  flush,
+  For,
+  getScope,
+  signal,
+  type ReadonlySignal,
+} from "@takazudo/zfb/zudo-react";
 import { mountClient } from "@takazudo/zfb/zudo-react/client";
 
 const counts = { setup: 0, activate: 0, cleanup: 0, save: 0 };
@@ -46,6 +53,19 @@ function Fields() {
   );
 }
 
+const size = signal("s");
+const attempt = signal(0);
+function Sizes() {
+  return (
+    <form>
+      <input type="radio" name="size" value="s" modelValue={size} />
+      <ErrorBoundary resetKey={attempt} fallback={() => <p>failed</p>}>
+        {() => <input type="radio" name="size" value="m" modelValue={size} />}
+      </ErrorBoundary>
+    </form>
+  );
+}
+
 const hosts = [document.createElement("div"), document.createElement("div")];
 const roots: Array<ReturnType<typeof mountClient>> = [null, null];
 
@@ -66,7 +86,12 @@ const app = {
   mountFields(host: Element) {
     return mountClient(<Fields />, host) !== null;
   },
+  mountSizes(host: Element) {
+    return mountClient(<Sizes />, host) !== null;
+  },
   order,
+  size,
+  attempt,
   setBroken(value: boolean) {
     broken = value;
   },

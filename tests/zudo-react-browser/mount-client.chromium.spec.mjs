@@ -134,6 +134,26 @@ for (const place of ["a shadow root", "an iframe"])
     expectNoBrowserErrors(errors);
   });
 
+test("rebuilds a part of a radio group in an iframe", async ({ page }) => {
+  const errors = await open(page);
+  const result = await page.evaluate(async () => {
+    const { clientApp } = window;
+    const frame = document.querySelector("#left").appendChild(document.createElement("iframe"));
+    const { body } = frame.contentDocument;
+    body.append(frame.contentDocument.createElement("div"));
+    const mounted = clientApp.mountSizes(body.firstChild);
+    const before = body.querySelector("[value=m]");
+    clientApp.attempt.value++;
+    await clientApp.flush();
+    const after = body.querySelector("[value=m]");
+    after.click();
+    await clientApp.flush();
+    return { mounted, rebuilt: after !== before, size: clientApp.size.value };
+  });
+  expect(result).toEqual({ mounted: true, rebuilt: true, size: "m" });
+  expectNoBrowserErrors(errors);
+});
+
 test("reports the stable display name after minification, then mounts on retry", async ({
   page,
 }) => {
