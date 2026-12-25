@@ -348,3 +348,65 @@ fn cache_keeps_md_and_mdx_apart() {
     assert!(md.contains(r#"{"A {1} b."}"#), "{md}");
     assert!(!mdx.contains(r#"{"A {1} b."}"#), "{mdx}");
 }
+
+/// Markdown inside a joined raw HTML run has been through every later step
+/// before it is written out as HTML: code is highlighted, the heading has
+/// its id and is in `headings`, external links get the configured `rel`, a
+/// reference link resolves, math gets its classes and the footnote keeps its
+/// number and its entry in the list, all as they are outside `<details>`.
+#[test]
+fn markdown_inside_raw_html_runs_gets_every_later_step() {
+    let body = "## Inside heading\n\n```js\nconst a = 1;\n```\n\nSee [ext](https://example.com), [ref][r] and $x$ and a note[^1].\n\n[r]: https://example.org\n\n[^1]: The note.\n";
+    let compile = |src: &str| {
+        let mut pipeline = PipelineSpec {
+            md_as_markdown: true,
+            code_highlight_theme: Some("base16-ocean.dark".to_string()),
+            gfm_constructs: zfb_md_ast::ResolvedGfmConstructs::ALL_ON,
+            external_links: Some((Default::default(), None)),
+            ..PipelineSpec::default()
+        }
+        .build_pipeline()
+        .unwrap();
+        let module =
+            compile_mdx_to_jsx_module_cached(src, Path::new("a.md"), None, Some(&mut pipeline))
+                .unwrap()
+                .jsx_source;
+        assert_valid_module(&module, src);
+        module
+    };
+    let outside = compile(body);
+    let inside = compile(&format!(
+        "<details>\n<summary>More</summary>\n\n{body}\n</details>\n"
+    ));
+    let highlighted =
+        r#"<span style=\"color:#b48ead;\">const </span><span style=\"color:#bf616a;\">a </span>"#;
+    let footnote_list = r##"<_components.li id="user-content-fn-1"><_components.p>{"The note."}</_components.p><_components.a href="#user-content-fnref-1""##;
+    for module in [&outside, &inside] {
+        for want in [
+            r#"{ depth: 2, slug: "inside-heading", text: "Inside heading" }"#,
+            highlighted,
+            footnote_list,
+        ] {
+            assert!(module.contains(want), "missing {want}\n{module}");
+        }
+    }
+    assert!(
+        outside.contains(r#"<_components.h2 id="inside-heading">"#),
+        "{outside}"
+    );
+    let details = inside
+        .lines()
+        .find(|line| line.contains(r#"rawHtml={"<details>"#))
+        .unwrap_or_else(|| panic!("no joined <details>\n{inside}"));
+    for want in [
+        r##"<h2 id=\"inside-heading\">Inside heading<a href=\"#inside-heading\""##,
+        highlighted,
+        r#"<a href=\"https://example.com\" target=\"_blank\" rel=\"noopener noreferrer\">ext</a>"#,
+        r#"<a href=\"https://example.org\" target=\"_blank\" rel=\"noopener noreferrer\">ref</a>"#,
+        r#"<code class=\"language-math math-inline\">x</code>"#,
+        r##"<sup><a href=\"#user-content-fn-1\" id=\"user-content-fnref-1\" data-footnote-ref=\"\" aria-describedby=\"footnote-label\">1</a></sup>"##,
+        "</details>",
+    ] {
+        assert!(details.contains(want), "missing {want}\n{details}");
+    }
+}

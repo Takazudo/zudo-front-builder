@@ -464,7 +464,7 @@ fn mdx_to_jsx_module_inner(
         p.set_plain_markdown_source(false);
     }
     if plain_markdown {
-        merge_raw_html_runs(&mut root);
+        merge_raw_html_runs_in_jsx_bodies(&mut root);
     }
 
     // After the visitors: directive attribute blocks such as `{id="a"}` are
@@ -708,6 +708,9 @@ fn mdx_to_jsx_module_inner(
                 }
                 None => p.apply_hast_visitors(&mut hast),
             }
+        }
+        if plain_markdown {
+            merge_raw_html_runs(&mut hast);
         }
         let mut bridge = HastJsxBridge::new();
         let body = bridge.emit_root(&hast);
@@ -2030,21 +2033,87 @@ fn render_hast_attrs(attrs: &[(String, String)]) -> String {
 /// its own node: `<b>`, text, `</b>` inside a paragraph, or `<details>` and
 /// `</details>` around Markdown blocks. Each would become its own raw-HTML
 /// element, which cannot enclose what lies between. In every sibling list
-/// the shortest run from an `Html` node that leaves an element open to the
-/// one that closes it becomes one `Html` node, with the Markdown between
-/// written as HTML. Void elements, comments, fragments that close what they
-/// open, and fragments whose element never closes stay as they are, and so
-/// does a run that holds MDX nodes (such as a directive's component).
-/// Markdown inside a joined run is plain HTML, so `components` overrides,
-/// heading ids and the `headings` export do not reach it.
-fn merge_raw_html_runs(node: &mut MdastNode) {
-    let Some(children) = node.children_mut() else {
-        return;
+/// the shortest run from a raw fragment that leaves an element open to the
+/// one that closes it becomes one raw fragment. Void elements, comments,
+/// fragments that close what they open, and fragments whose element never
+/// closes stay as they are, and so does a run that holds JSX (such as a
+/// directive's component).
+///
+/// This runs on the hast after every hast visitor, so the Markdown inside a
+/// joined run is already highlighted, has its heading ids, link attributes
+/// and footnote markers, and is only written out as HTML; `components`
+/// overrides are the one thing that does not reach it.
+fn merge_raw_html_runs(node: &mut HastNode) {
+    let children = match node {
+        HastNode::Root { children } | HastNode::Element { children, .. } => children,
+        _ => return,
     };
     children.iter_mut().for_each(merge_raw_html_runs);
     let mut i = 0;
     while i < children.len() {
-        if let Some(end) = raw_html_run_end(children, i) {
+        if let Some(end) = raw_html_run_end(
+            children,
+            i,
+            |node| match node {
+                HastNode::Raw(html) => Some(html.as_str()),
+                _ => None,
+            },
+            contains_jsx_raw,
+        ) {
+            let html: String = children[i..=end]
+                .iter()
+                .map(crate::serializer::serialize)
+                .collect();
+            children.splice(i..=end, [HastNode::Raw(html)]);
+        }
+        i += 1;
+    }
+}
+
+fn contains_jsx_raw(node: &HastNode) -> bool {
+    match node {
+        HastNode::JsxRaw(_) => true,
+        HastNode::Root { children } | HastNode::Element { children, .. } => {
+            children.iter().any(contains_jsx_raw)
+        }
+        _ => false,
+    }
+}
+
+/// The JSX body of a component (a directive's body, for one) is rendered
+/// straight from the mdast, never as hast, so raw HTML runs there are joined
+/// on the mdast, with the Markdown between written as HTML before the hast
+/// visitors would have run: code in such a run is not highlighted, and its
+/// headings get no ids.
+fn merge_raw_html_runs_in_jsx_bodies(node: &mut MdastNode) {
+    if matches!(
+        node,
+        MdastNode::MdxJsxFlowElement(_) | MdastNode::MdxJsxTextElement(_)
+    ) {
+        merge_mdast_raw_html_runs(node);
+    } else if let Some(children) = node.children_mut() {
+        children
+            .iter_mut()
+            .for_each(merge_raw_html_runs_in_jsx_bodies);
+    }
+}
+
+fn merge_mdast_raw_html_runs(node: &mut MdastNode) {
+    let Some(children) = node.children_mut() else {
+        return;
+    };
+    children.iter_mut().for_each(merge_mdast_raw_html_runs);
+    let mut i = 0;
+    while i < children.len() {
+        if let Some(end) = raw_html_run_end(
+            children,
+            i,
+            |node| match node {
+                MdastNode::Html(h) => Some(h.value.as_str()),
+                _ => None,
+            },
+            contains_mdx_node,
+        ) {
             let value: String = children[i..=end]
                 .iter()
                 .map(|node| match node {
@@ -2062,23 +2131,26 @@ fn merge_raw_html_runs(node: &mut MdastNode) {
     }
 }
 
-/// The index of the node that closes what the `Html` node at `start`
-/// leaves open, if there is one and no MDX node lies in between.
-fn raw_html_run_end(children: &[MdastNode], start: usize) -> Option<usize> {
-    let MdastNode::Html(first) = &children[start] else {
-        return None;
-    };
+/// The index of the node that closes what the raw fragment at `start`
+/// leaves open, if there is one and no JSX lies in between.
+fn raw_html_run_end<N>(
+    children: &[N],
+    start: usize,
+    raw_html: impl Fn(&N) -> Option<&str>,
+    holds_jsx: impl Fn(&N) -> bool,
+) -> Option<usize> {
+    let first = raw_html(&children[start])?;
     let mut open = Vec::new();
-    html_tag_balance(&first.value, &mut open);
+    html_tag_balance(first, &mut open);
     if open.is_empty() {
         return None;
     }
     for (offset, node) in children[start + 1..].iter().enumerate() {
-        if contains_mdx_node(node) {
+        if holds_jsx(node) {
             return None;
         }
-        if let MdastNode::Html(h) = node {
-            html_tag_balance(&h.value, &mut open);
+        if let Some(html) = raw_html(node) {
+            html_tag_balance(html, &mut open);
             if open.is_empty() {
                 return Some(start + 1 + offset);
             }
