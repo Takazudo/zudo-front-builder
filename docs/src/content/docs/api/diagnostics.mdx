@@ -1,0 +1,356 @@
+---
+title: Diagnostic codes
+description: Every code zfb prints or reports — ZB build diagnostics, ZW zudo-wind diagnostics and ZR_ zudo-react runtime errors — with what each means and how to fix it.
+sidebar_position: 11
+---
+
+zfb tags its diagnostics with a stable code. Search this page for the code you see. Codes are never reused, so a code keeps its meaning across versions.
+
+| Prefix | Comes from | Where you see it |
+| --- | --- | --- |
+| `ZB` | The build and the dev server | Terminal lines such as `zfb warn: ZB001 …`, and the `--warnings-json` report |
+| `ZW` | The zudo-wind CSS engine | Build and `zfb css` errors and warnings, `zfb wind audit` |
+| `ZR_` | The zudo-react runtime | Errors thrown while a page renders, and runtime diagnostics in the browser |
+
+## Reading a ZB line
+
+```
+zfb warn: ZB001 docs/intro.md:12: broken markdown link: ./setup.md could not be resolved to a known doc URL
+  see https://zfb.zudolab.dev/docs/api/diagnostics/#zb001
+```
+
+The line gives the severity (`info`, `warn` or `error`), the code, the file with its line and column when known, and the message. The `see` line links the code's section on this page. It is printed once per code: fifty broken links print fifty lines and one link. It does not count as a warning, and the `--warnings-json` report does not change. zfb 10.1.0 and earlier print no `see` line.
+
+A warning never changes the exit code unless the setting that controls it says so (for example strict link checking). An `error` stops the build. See [Build warning JSON](./cli.mdx#zfb-build-build-warning-json) for the report format.
+
+## ZB001
+
+A Markdown link points to a page or anchor that does not exist in the build. With link checking set to warn, the page is still written with the link as it is; with strict checking the build fails.
+
+Fix the link target, or the heading it points to. See [Link validation](../markdown-features/link-validation.mdx).
+
+## ZB002
+
+zfb could not read the size of an image referenced from Markdown, so the `<img>` has no `width` and `height`. The image still appears.
+
+Check that the file exists and is a supported image. See [Image dimensions](../markdown-features/image-dimensions.mdx).
+
+## ZB003
+
+A JavaScript or TypeScript file imports a plain `.css` file. Plain CSS imported from code is not included in the emitted CSS.
+
+Move global CSS into `styles/global.css` (or a file it `@import`s), or use a CSS Module (`import styles from "./x.module.css"`).
+
+## ZB004
+
+A symbolic link in the project points to a file that does not exist. zfb skips it.
+
+Fix or remove the link.
+
+## ZB005
+
+A `.tsx` or `.jsx` file carries a per-file `@jsxImportSource` pragma for another JSX runtime (for example `preact`). It overrides the project's runtime for that file, so the component does not use zudo-react.
+
+Remove the pragma. `zfb check` reports the same finding without failing.
+
+## ZB006
+
+A plugin, or a child process it started, wrote to the plugin host's standard output or standard error instead of using the plugin logger. zfb shows the text so it is not lost; the build continues.
+
+In the plugin, log with the logger it receives instead of `console.log` or `process.stdout.write`. See [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx).
+
+## ZB007
+
+A content collection folder contains a file type that collections do not read. The file is skipped.
+
+Move the file out of the collection folder, or convert it to a supported format. See [Content collections](../build-with-zfb/content-data/content-collections.mdx).
+
+## ZB008
+
+zfb copies sibling files of your sources into its build folder. Preparing one of those files failed, so zfb kept or skipped the raw copy. This is safe only when nothing imports the file; if something does, its `import.meta.glob`, `?raw` or module-worker imports are not expanded.
+
+Read the error in the message and fix the file, or move it out of the folders that pages import from.
+
+## ZB009
+
+A Markdown warning without a more specific code, for example from a Markdown extension. The message says what is wrong.
+
+Fix the Markdown at the given location.
+
+## ZB010
+
+A message a plugin logged with its logger. `info` is progress; `warn` and `error` are the plugin's own warnings and errors. A plugin may also send its own code instead of ZB010.
+
+Read the plugin's message; the plugin's documentation explains it.
+
+## ZB011
+
+A [transclusion](../markdown-features/transclude.mdx) include could not be resolved: the included file is missing, outside the allowed folders, or includes itself.
+
+Fix the include path.
+
+## ZB012
+
+A [directive](../markdown-features/directives.mdx) is unknown or has invalid attributes. Directive attributes must be string literals.
+
+Fix the directive name or its attributes.
+
+## ZB013
+
+An MDX JSX spread attribute (`{...props}`) could not be parsed, so it was dropped from the output.
+
+Fix the expression inside the braces.
+
+## ZB014
+
+A component in MDX carries an Astro `client:*` attribute. In zfb it does nothing: the component is not hydrated.
+
+Remove the attribute and wrap the component in an explicit [Island](./island.mdx).
+
+## ZB015
+
+The islands scanner could not parse a page or component, so islands from that file are missing. The parse error is printed above this line.
+
+Fix the syntax error in the named file.
+
+## ZB016
+
+Pages were scanned but no Island boundary was found, so no islands script is emitted. This usually means a malformed `"use client"` directive or an Island without a component child.
+
+Check the directive and pass one component to each Island. A site without islands can ignore it.
+
+## ZB017
+
+zfb could not unpack the `@takazudo` packages it carries inside the binary, so it looked for them in the project's `node_modules` instead.
+
+If the build then fails, install the project's dependencies, or check that the temporary folder is writable.
+
+## ZB018
+
+zfb could not read a page's `prerender` export as a literal value, so it used the default.
+
+Write `export const prerender = false` (or `true`) as a plain literal.
+
+## ZB019
+
+A server-rendered route (`prerender = false`) looks as if it uses request data in a way that does not work at request time. `zfb build` warns; `zfb check` fails on strong findings.
+
+Follow the message. See [SSR and Cloudflare bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
+
+## ZB020
+
+The build found no routes to render, so the output folder will be empty.
+
+Add pages under `pages/`, or check that every dynamic route's `paths()` returns entries.
+
+## ZB021
+
+The deploy adapter wrote to standard error during the build. zfb shows each line; the build continues.
+
+Read the adapter's message.
+
+## ZB022
+
+An asset step produced an output path that is not valid, so the asset was skipped.
+
+Rename the source file so its path has no unusual characters, or report the case if the path looks correct.
+
+## ZB023
+
+A dynamic route was deferred to request time because its `paths()` failed. No longer emitted after zfb 10.1.0: a failed `paths()` stops the build.
+
+Fix the error in `paths()`.
+
+## ZB024
+
+A content collection entry could not be read, usually because of broken frontmatter. During `zfb dev`, the entry is left out (and the last good content keeps being served) until you fix it; `zfb build` fails.
+
+Fix the frontmatter or the file at the given location. See [Frontmatter](../build-with-zfb/content-data/frontmatter.mdx).
+
+## ZB025
+
+zfb could not produce a page's render artifact (the Markdown-derived data next to the page), so that route has none.
+
+Fix the file named in the message.
+
+## ZB026
+
+The debug snapshot probe that `ZFB_DEBUG_SNAPSHOT` turns on failed. It only runs when you set that variable.
+
+Unset `ZFB_DEBUG_SNAPSHOT`, or read the error in the message.
+
+## ZB027
+
+A file in `public/` was not copied: it could not be read, or a rendered page has the same output path and takes precedence.
+
+Rename or remove the file, or the page that collides with it.
+
+## ZB028
+
+During `zfb dev`, rebundling islands failed. The dev server stays up with the previous islands.
+
+Fix the files named above the line and save again.
+
+## ZB029
+
+During `zfb dev`, zfb could not clean up old client-script files in its output folder.
+
+Check the folder's permissions. Restarting `zfb dev` clears it.
+
+## ZB030
+
+Two client scripts claim the same name, so only one of them is bundled.
+
+Rename one of them. See [Client scripts](../build-with-zfb/components-interactivity/client-scripts.mdx).
+
+## ZB031
+
+A Markdown page's frontmatter could not be parsed and was ignored. No longer emitted after zfb 10.1.0: a broken frontmatter in a `.md` page fails the build.
+
+Fix the frontmatter.
+
+## ZB032
+
+A file under `pages/` is not a page and is skipped, for example a file with an unrecognised extension or a dynamic `.md` or `.html` route, which zfb does not support. Not in zfb 10.1.0.
+
+Move the file out of `pages/`, or rename it with a page extension (`.tsx`, `.ts`, `.jsx`, `.js`, `.mdx`, `.md`, `.html`). See [Markdown and HTML pages](../build-with-zfb/pages-routes/md-html-pages.mdx).
+
+## ZB033
+
+The error that stopped a failed build, as the last record of a `failed` `--warnings-json` report. It appears only in the report; the terminal shows the error itself, with its location and fix. Not in zfb 10.1.0.
+
+Fix the error the terminal shows.
+
+## ZB034
+
+A plugin has a function whose name is close to a hook name, such as `prebuild` for `preBuild`. zfb never calls it. Not in zfb 10.1.0.
+
+Rename the function to the hook name in the message. See [Plugins](../build-with-zfb/extensions-troubleshooting/plugins.mdx).
+
+## ZB035
+
+The config file has a key zfb does not know, such as a misspelled `outDirr`. It is ignored; the message names the closest known key. Not in zfb 10.1.0, which ignores unknown keys without a word.
+
+Fix the key. See [defineConfig](./define-config.mdx).
+
+## ZB036
+
+A content collection's folder does not exist, so the collection is empty. Not in zfb 10.1.0.
+
+Create the folder, or fix the collection's `path`.
+
+## ZB037
+
+A `tsconfig.json` or `jsconfig.json`, or a file it extends, is not valid JSON with comments. Its `paths` aliases are not applied. Not in zfb 10.1.0.
+
+Fix the JSON in the named file.
+
+## ZB038
+
+A symbolic link in `pages/`, a collection folder or `public/` points outside the project or nowhere, so it is skipped. Not in zfb 10.1.0.
+
+`zfb check` reports ZB038 too. Its [ZB005](#zb005) scan follows a link that stays inside the project, and skips with ZB038 a link that leaves the project or points nowhere. A link that loops is skipped without a warning, and links into the output or working folders are skipped too. zfb 10.1.0 skips every link in this scan.
+
+Point the link at a file inside the project, or copy the file in.
+
+## ZB039
+
+A Markdown image refers to a file next to the page. zfb does not copy such files to the output, so the page would show a broken image. Not in zfb 10.1.0.
+
+Put the image in `public/` and link it with its public path. See [Static assets](../build-with-zfb/styles-assets/static-assets.mdx).
+
+## ZW codes
+
+zudo-wind reports problems with utility classes, tokens and stylesheets. The full rules, with severities and examples, are in [Wind diagnostics](../zudo-wind/diagnostics-and-tools.mdx#diagnostic-codes).
+
+| Code | Meaning |
+| --- | --- |
+| ZW001 | A class name is not valid utility syntax. |
+| ZW002 | Unknown or unconfigured variant. |
+| ZW003 | Duplicate or noncanonical variant chain. |
+| ZW004 | A language feature Wind deliberately does not support. |
+| ZW005 | Invalid value, modifier or negative. |
+| ZW006 | Missing token, spacing unit or default. |
+| ZW007 | Invalid `wind` config or token value. |
+| ZW008 | Unknown utility in a safelist or manifest. |
+| ZW009 | Leftover stylesheet directive or legacy value function. |
+| ZW010 | A required source or manifest is missing, unreadable or invalid. |
+| ZW011 | A scanned source is not UTF-8 and is skipped. |
+| ZW012 | A class name is built dynamically; no utility is generated for it. |
+| ZW013 | Two utilities in one class list set the same property. |
+| ZW014 | A Tailwind utility Wind does not support, such as `float-left`. |
+| ZW015 | A host token replaces a preset value (audit only). |
+| ZW016 | A Tailwind default-theme variable is used but never declared (audit only). |
+| ZW017 | A class has more than one valid interpretation, and Wind emits all of them. |
+| ZW018 | More than one token fits, and Wind uses one. |
+
+## ZR codes
+
+zudo-react throws these while a page renders on the server, and reports them through the runtime's reporter in the browser. The message after the code names the component, the element path and what was expected. See [Hydration](../zudo-react/hydration.mdx) for how a failed island behaves.
+
+| Code | Meaning | Fix |
+| --- | --- | --- |
+| ZR_ACTIVATION_ERROR | An island's activation code threw. | Fix the error in the island's setup or activation. |
+| ZR_ASYNC_CLEANUP | An effect or its cleanup returned a promise. | Make effects synchronous; start async work inside and track it yourself. |
+| ZR_ASYNC_COMPONENT | A component returned a promise. | Components render synchronously; load data in `getStaticProps()` or in an effect. |
+| ZR_ATTRIBUTE | An attribute is not supported on the element, or has an unsupported value. | Use a supported attribute with a string or finite number value. |
+| ZR_CANCELLED | Hydration of a root was aborted or the root left the document. | Keep the island in the page until it has hydrated. |
+| ZR_CHILD | An `ErrorBoundary` is missing its children or fallback factory, or has an invalid `resetKey`. | Pass `children` and `fallback` functions, and a readable signal as `resetKey`. |
+| ZR_CLEANUP_ERROR | A cleanup function threw. | Fix the cleanup code. |
+| ZR_CLIENT_HOST | The element an island hydrates into is not what the server rendered. Not in zfb 10.1.0. | Do not change the island's host element before hydration. |
+| ZR_COMMIT_ERROR | Applying a hydrated island to the page failed. Not in zfb 10.1.0. | Read the attached error. |
+| ZR_COMPUTED_CYCLE | Computed values depend on each other in a cycle. | Break the cycle shown in the message. |
+| ZR_COMPUTED_WRITE | A computed value wrote to a signal while it was evaluated. | Move the write into an effect or an event handler. |
+| ZR_DUPLICATE_KEY | Two items of a `For` list have the same key. | Give each item a unique key. |
+| ZR_DUPLICATE_ROOT | An element is hydrated as a root twice. | Hydrate each island root once. |
+| ZR_EFFECT_CLEANUP | An effect's cleanup threw. | Fix the cleanup code. |
+| ZR_EFFECT_ERROR | An effect threw. | Fix the effect. |
+| ZR_EVENT_ERROR | An event handler threw. | Fix the handler. |
+| ZR_FLUSH_LIMIT | Updates kept triggering more updates and hit the limit. | Stop the effect from writing to a signal it reads. |
+| ZR_HYDRATION_MISMATCH | The DOM does not match what the island would render. | Render the same output on the server and the client; avoid time- or random-dependent markup. |
+| ZR_IDENTITY | An island's transport identity is missing or invalid. | Rebuild the site so pages and scripts come from the same build. |
+| ZR_ISLAND_CHILD | An `Island` does not have exactly one function component child. | Pass one component to each Island. |
+| ZR_ISLAND_IDENTITY | An island component is anonymous, its name conflicts with its `displayName`, or the scanner did not register it. | Use a named function component and keep `displayName` equal to it. |
+| ZR_ISLAND_PERSIST | `persistProps` is not a boolean. | Pass `true` or `false`. |
+| ZR_ISLAND_PROPS | An island's props could not be sent to the browser. | See the `ZR_PROPS_*` code in the message. |
+| ZR_ISLAND_TEST | The island test helper did not find exactly one island host, or the document has no body. | Render one island into a document with a body. |
+| ZR_ISLAND_WHEN | An Island's `when` is not a supported value. | Use one of the values listed in [Island](./island.mdx). |
+| ZR_KEY_TYPE | A `For` key is not a string or number. | Return a string or number key. |
+| ZR_LISTENER | An event listener prop is not a function, or uses an unsupported form. | Pass a function to `on…`. |
+| ZR_LISTENER_CONFLICT | An element has both a listener prop and the inline `on…` attribute for the same event. | Keep one of them. |
+| ZR_MODEL_CONFLICT | Form controls that share a name use different models, or a radio and a non-radio share one. | Bind each radio group to one model. |
+| ZR_MODEL_READONLY | A form model is bound to a read-only signal. | Bind a writable signal. |
+| ZR_MODEL_UNSUPPORTED | A model or default value is used on a control that does not support it. | Use it on an input, select or textarea of a supported type. |
+| ZR_MODEL_VALUE | A model holds the wrong type, such as a non-boolean for a checkbox, or a radio model matches no option. | Store a boolean for checkboxes and a string for other controls. |
+| ZR_NESTED_ISLAND | An island contains another island. | Move the inner island out, or make it a normal component. |
+| ZR_NO_SCOPE | `getScope()` was called outside synchronous setup. | Call it at the top of the component, not in a callback. |
+| ZR_PARSER_CONTEXT | An element that holds only text, such as `<textarea>` or `<title>`, got other children. | Pass static text. |
+| ZR_PROP_DIALECT | A prop uses another framework's spelling, such as `on:event`. | Use the zudo-react form, such as `onClick`. |
+| ZR_PROPS | An island's props could not be read in the browser. | See the `ZR_PROPS_*` code in the message. |
+| ZR_PROPS_BIGINT | An island prop is a BigInt. | Send it as a string or number. |
+| ZR_PROPS_CHILDREN | An island got children through props. | Island props are data only; render children inside the island. |
+| ZR_PROPS_CYCLE | An island prop refers to itself. | Send a tree, not a cyclic object. |
+| ZR_PROPS_FUNCTION | An island prop is a function. | Define the function inside the island. |
+| ZR_PROPS_JSON | Serialized island props are not valid JSON. | Rebuild; if it persists, report it. |
+| ZR_PROPS_KEY | An island prop uses a forbidden key (`__proto__`, `prototype`, `constructor`). | Rename the key. |
+| ZR_PROPS_NUMBER | An island prop is `NaN` or infinite. | Send a finite number. |
+| ZR_PROPS_OBJECT_KIND | An island prop is an object that is not a plain object or array, such as a `Date` or `Map`. | Convert it to plain data. |
+| ZR_PROPS_PROPERTY | An island prop has a symbol key, a getter, a non-enumerable property or a sparse array index. | Use plain properties. |
+| ZR_PROPS_RUNTIME_VALUE | An island prop is a signal or another runtime value. | Send its current value instead. |
+| ZR_PROPS_SYMBOL | An island prop is a symbol. | Send a string. |
+| ZR_PROPS_UNDEFINED | An island prop is `undefined`, or an array has a hole. | Leave the key out or use `null`. |
+| ZR_PROPS_VALUE | An island prop has a type that cannot be sent. | Send strings, numbers, booleans, `null`, arrays and plain objects. |
+| ZR_RAW_HTML | A raw HTML value is not a valid string. | Pass a string. See [Components and JSX](../zudo-react/components-and-jsx.mdx). |
+| ZR_REF | A `ref` is not an object ref. | Pass an object ref. |
+| ZR_REGION_RANGE | The server markers that bound a dynamic region are missing or out of order. | Do not edit the island's server markup before hydration. |
+| ZR_ROOT_HANDLE | An island module returned no root handle. | Rebuild; if it persists, report it. |
+| ZR_RUNTIME_DEFINITION | A reactive primitive was defined in a way the runtime does not allow. | Read the message and the [reactivity](../zudo-react/reactivity.mdx) rules. |
+| ZR_SCOPE_DISPOSED | Code used a scope after it was disposed. | Stop timers and listeners in cleanup. |
+| ZR_SCOPE_SETUP | A registration ran outside active setup. | Register effects and cleanups during setup. |
+| ZR_SETUP_ERROR | An island's setup threw during hydration. Not in zfb 10.1.0. | Fix the error in the component. |
+| ZR_STYLE | `style` is not a string or plain object, or has an invalid value. | Pass a string or an object of CSS properties. |
+| ZR_SUBSCRIBER_ERROR | A signal subscriber threw. | Fix the subscriber. |
+| ZR_TAG | The element name is not supported. | Use a supported HTML or SVG element. |
+| ZR_UNKNOWN | A runtime error carried no valid `ZR_` code. | Read the attached error. |
+| ZR_UNSUPPORTED_POSITION | An element is in a place the HTML parser would move it, such as a `<div>` inside a `<p>`, so it cannot be hydrated. | Use valid nesting. |
+| ZR_VOID_CHILDREN | A void element such as `<img>` or `<input>` has children. | Remove the children. |

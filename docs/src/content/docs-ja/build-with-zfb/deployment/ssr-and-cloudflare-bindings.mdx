@@ -22,7 +22,7 @@ zfb + Cloudflare のプロジェクトでは、どちらも「Worker」と呼ば
 
 </Info>
 
-生成された Worker が実際にどう動くかの概念的なメンタルモデルについては、[Worker 上の SSR（アダプターモード）](../../architecture/ssr-on-a-worker.mdx) を参照してください。リクエスト時のレンダリングが、ビルド時のレンダリング、Island、ブラウザとどう並ぶかは [フロントエンド開発者のための zfb 全体像](../../architecture/architecture-overview.mdx) を参照してください。
+リクエストがページに届くまでは[後半](#リクエストがページに届くまで)で説明します。リクエスト時のレンダリングが、ビルド時のレンダリング、Island、ブラウザとどう並ぶかは [フロントエンド開発者のための zfb 全体像](../../architecture/architecture-overview.mdx) を参照してください。
 
 ## zfb における SSG と SSR
 
@@ -317,7 +317,7 @@ export default function Home() {
 
 ## `prerender = false` の dev と本番の同等性
 
-`zfb dev` は `prerender = false` のルートを、Cloudflare が本番で実行するのと**同じレンダリングコード**（あなたのページモジュールとそれらが import するコード）を通して動かします。ただし実行するのは workerd ではなく zfb の組み込み V8 ホストです。開発サーバーは埋め込みの V8 アイソレート（ビルド時 SSG を駆動するのと同じもの）をホストし、開発ルーターは `prerender = false` の URL をリクエスト時にそのアイソレートへディスパッチします。ビルド時でも静的スナップショットからでもありません。
+`zfb dev` は `prerender = false` のルートを、Cloudflare が本番で実行するのと**同じレンダリングコード**（あなたのページモジュールとそれらが import するコード）で、リクエストのたびに動かします。ただし実行するのは workerd ではなく zfb の組み込み V8 ホストです。
 
 同等性の保証は**バイト単位ではなく意味的**です。ステータスコード、レスポンスボディ、`Content-Type` は dev とデプロイされた Cloudflare アダプターの間で一致します。実行ごとに正当に変わる値（レスポンスに刻まれるタイムスタンプ、ランダムに生成されるリクエスト ID など）は異なってもよいとされます。
 
@@ -353,6 +353,40 @@ export const prerender = computeFlag();
 同じ制約は `frontmatter` エクスポートにも適用されます。リテラルのみのコントラクトについては [フロントマター](../content-data/frontmatter.mdx) を参照してください。
 
 </Warning>
+
+## リクエストがページに届くまで
+
+`prerender = false` のページは、リクエストごとに `default(props, ctx)` として呼ばれます。返す値でレスポンスが決まります。
+
+- **JSX** は HTML に描画され、ステータス 200 と `text/html`（モジュールに `contentType` のエクスポートがあればその値）で送られます。
+- **文字列** は同じステータスと content type で送られます。フィードなど HTML 以外のルートに向きます。`<html` で始まる HTML の文字列にだけ `<!doctype html>` が前に付き、ほかは変わりません。
+- **`Response`** は変更されずに返ります。フォームの `POST` の後のリダイレクトなど、ステータス・ヘッダー・本文をページが決められます。
+- **投げられたエラー** は 500 のテキストのレスポンスになり、本文にルート名とエラーのメッセージが入ります。本番でも同じです。秘密を含み得るエラーは、ページの中で捕まえて自分の `Response` を返してください。
+
+`getCloudflareContext()` は、Worker のリクエストの間、呼び出しのどこからでも `{ env, ctx, request }` を返します。レイアウトやヘルパーは `env` を受け渡さずにバインディングを読めます。仕組みに `node:async_hooks` を使うため、Worker には `nodejs_compat` フラグが要ります。
+
+`zfb build` は `dist/` に Worker のモジュールを 2 つ書きます。`cloudflare.config.ts` が指す入口の `_worker.js` と、`prerender = false` のルートとその import をまとめた `_zfb_inner.mjs` です。Wasm の import ごとに、コンパイルした `.wasm` ファイルが隣に置かれます。`.assetsignore` はこれらを公開アセットから外しますが、これはパッケージ化であってアクセス制御ではありません。秘密の値は Worker のバインディングに置き、ページのモジュールには書きません。
+
+Cloudflare は Worker より先に静的ファイルを配信します。`runWorkerFirst: false`（既定）では、プリレンダリングしたファイルに一致するリクエストはアセット層が返し、Worker は起動しません。アセット層は、プリレンダリングしたルートを末尾スラッシュ付きの形へリダイレクト（307）もします。一致するファイルが無いリクエストだけが Worker に届きます。Worker が動くときは、`GET` と `HEAD` はまず `env.ASSETS` に問い合わせ、404 のときだけルートに届きます。`POST`、`PUT`、`PATCH`、`DELETE` はそのままルートに届きます。
+
+### SSR のルートでできないこと
+
+- `ctx.content.list()` は `unknown-collection` で失敗します。SSR のバンドルはスナップショットのコレクションを持ちません。`lifetime: "runtime"` のコレクションがあると、Cloudflare アダプターのビルドは `unsupported-source` で失敗します。コンテンツはプリレンダリングするページでビルド時に読むか、D1 や KV などのバインディングに入れます。
+- `zfb dev` では一部の Web API がありません。[組み込みホストの Web API](../../architecture/js-runtime.mdx#組み込みホストの-web-api) を参照してください。
+
+<Info title="Next.js や Remix を知っている方へ">
+
+| 概念 | Next.js App Router | Remix | zfb |
+|---|---|---|---|
+| ファイルベースのルーティング | `app/account/page.tsx` | `routes/account.tsx` | `pages/account.tsx` |
+| サーバーでのデータ取得 | `async function Page()` | `loader` | `async function AccountPage()` |
+| 更新 | Server Actions | `action` | 素の `<form method="post">` |
+| レイアウト | `layout.tsx` | ネストしたルートのレイアウト | `layouts/*.tsx`（import する） |
+| 静的と動的 | `dynamic = 'force-static'` / `'force-dynamic'` | （常に動的） | `export const prerender = true` / `false` |
+
+RSC のストリーミングも Server Actions の層もありません。バンドル 1 つと Web の `fetch` ハンドラーです。本文をストリームにした `Response` は、そのままストリームで届きます。
+
+</Info>
 
 ## Cloudflare アダプターの設定
 

@@ -99,35 +99,8 @@ the module before the router knew what to do with it.
 
 ## The unified JSON shape
 
-After extraction, both branches produce the same shape on the Rust
-side:
-
-```rust
-pub struct UnifiedFrontmatter {
-    pub value: serde_json::Value,         // the parsed frontmatter
-    pub body: Option<String>,             // markdown body (None for .tsx)
-    pub body_offset: Option<usize>,       // byte offset (None for .tsx)
-    pub extension: Option<String>,        // TSX-only sibling export
-    pub content_type: Option<String>,     // TSX-only sibling export
-}
-```
-
-For the YAML example above, `value` deserializes to:
-
-```json
-{
-  "title": "Hello zfb",
-  "description": "A short post.",
-  "date": "2026-04-27",
-  "tags": ["intro", "hello"],
-  "draft": false
-}
-```
-
-For the TSX example, the resulting `value` is the same shape — your
-literal, converted to `serde_json::Value`, with `extension` and
-`content_type` populated only if you also declared the sibling
-exports.
+Both forms produce the same JSON object. For the YAML example above, that is
+`{ "title": "Hello zfb", "description": "A short post.", "date": "2026-04-27", "tags": ["intro", "hello"], "draft": false }`.
 
 ## Output extension (script pages)
 
@@ -153,15 +126,3 @@ export default function Sitemap() {
 See [Non-HTML Pages](../pages-routes/non-html-pages.mdx) for the full
 filename-convention treatment, including what changes when the
 extension changes between builds.
-
-## Where the contract lives
-
-- `crates/zfb-content/src/frontmatter.rs` — unified extractor entry
-  point.
-- `crates/zfb-content/src/tsx_frontmatter.rs` — the TSX-side static
-  walker (errors point at file + line:column).
-- `crates/zfb-router/src/route.rs` — the filename convention that picks
-  a script page's output extension.
-- `crates/zfb-server/src/routes.rs` —
-  `content_type_for_extension` defines the extension-to-`Content-Type`
-  table used by the server.

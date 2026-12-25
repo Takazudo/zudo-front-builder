@@ -26,7 +26,7 @@ Why this matters: AI agents and human readers often try to import shared layout 
 
 </Info>
 
-For the conceptual mental model of how the emitted worker actually runs, see [SSR on a Worker (adapter mode)](../../architecture/ssr-on-a-worker.mdx). For where request-time rendering fits next to build-time rendering, islands and the browser, see [How zfb works](../../architecture/architecture-overview.mdx).
+For how a request reaches your page, see [below](#how-a-request-reaches-your-page). For where request-time rendering fits next to build-time rendering, islands and the browser, see [How zfb works](../../architecture/architecture-overview.mdx).
 
 ## SSG vs SSR in zfb
 
@@ -419,12 +419,8 @@ before sending HTML, so it is not a byte-for-byte or streaming passthrough.
 ## dev-prod parity for `prerender = false`
 
 `zfb dev` runs `prerender = false` routes through the **same render
-code** Cloudflare runs in production — your page modules and the code
-they import — although in zfb's embedded V8 host rather than workerd.
-The dev server hosts an embedded V8 isolate (the same one that drives
-build-time SSG), and the dev router dispatches a `prerender = false`
-URL into that isolate at request time — not at build time, not from a
-static snapshot.
+code** Cloudflare runs in production (your page modules and the code
+they import) at request time, in zfb's embedded V8 host rather than workerd.
 
 The parity guarantee is **semantic, not byte-for-byte**: status code,
 response body, and `Content-Type` match between dev and the deployed
@@ -475,6 +471,40 @@ export const prerender = computeFlag();
 The same restriction applies to the `frontmatter` export — see [Frontmatter](../content-data/frontmatter.mdx) for the literal-only contract.
 
 </Warning>
+
+## How a request reaches your page
+
+A `prerender = false` page is called as `default(props, ctx)` on every request. The value it returns decides the response:
+
+- **JSX** is rendered to HTML and sent with status 200 and `text/html`, or the module's `contentType` export.
+- **A string** is sent with the same status and content type, which suits feeds and other non-HTML routes. Only an HTML string that starts with `<html` gets `<!doctype html>` in front; nothing else is changed.
+- **A `Response`** is returned unchanged, so the page owns its status, headers and body, for example a redirect after a form `POST`.
+- **A thrown error** becomes a 500 plain-text response whose body names the route and includes the error message, in production too. If an error can carry a secret, catch it in the page and return your own `Response`.
+
+`getCloudflareContext()` returns `{ env, ctx, request }` anywhere in the call tree during a Worker request, so layouts and helpers can read bindings without passing `env` down. It relies on `node:async_hooks`, which is why the Worker needs the `nodejs_compat` flag.
+
+`zfb build` writes two Worker modules to `dist/`: `_worker.js`, the entry that `cloudflare.config.ts` names, and `_zfb_inner.mjs`, the bundle of your `prerender = false` routes and what they import. A compiled `.wasm` file sits beside them for each Wasm import. `.assetsignore` keeps these files out of the public assets, but that is packaging, not access control: keep secrets in Worker bindings, never in page modules.
+
+Cloudflare serves static files before your Worker runs. With `runWorkerFirst: false` (the default), a request that matches a prerendered file is served by the asset layer and the Worker never starts. The asset layer also redirects a prerendered route to its trailing-slash form (307). Only requests with no matching file reach the Worker. When the Worker does run, `GET` and `HEAD` ask `env.ASSETS` first and reach your route only on a 404; `POST`, `PUT`, `PATCH` and `DELETE` go straight to your route.
+
+### What an SSR route cannot do
+
+- `ctx.content.list()` fails with `unknown-collection`: the SSR bundle carries no snapshot collections. A collection with `lifetime: "runtime"` makes a Cloudflare adapter build fail with `unsupported-source`. Read content at build time in a prerendered page, or store the data in a binding such as D1 or KV.
+- Under `zfb dev`, some Web APIs are missing; see [Web APIs in the embedded host](../../architecture/js-runtime.mdx#web-apis-in-the-embedded-host).
+
+<Info title="If you know Next.js or Remix">
+
+| Concept | Next.js App Router | Remix | zfb |
+|---|---|---|---|
+| File-based routing | `app/account/page.tsx` | `routes/account.tsx` | `pages/account.tsx` |
+| Server data fetch | `async function Page()` | `loader` | `async function AccountPage()` |
+| Mutation | Server Actions | `action` | A plain `<form method="post">` |
+| Layouts | `layout.tsx` | Nested route layouts | `layouts/*.tsx` (imported) |
+| Static vs dynamic | `dynamic = 'force-static'` / `'force-dynamic'` | (always dynamic) | `export const prerender = true` / `false` |
+
+There is no RSC streaming and no Server Actions layer: one bundle and a Web `fetch` handler. A `Response` with a streamed body still streams.
+
+</Info>
 
 ## Configuring the Cloudflare adapter
 

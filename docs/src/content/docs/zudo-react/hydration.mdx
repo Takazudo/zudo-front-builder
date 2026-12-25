@@ -36,10 +36,6 @@ In an integrated zfb application, the island boundary reads and checks this meta
 
 Hydration validates the connected wrapper, identity, transport, cancellation state, and duplicate-root state before component setup. It creates one provisional scope tree and calls each component once. The runtime then checks existing nodes without changing the DOM, assigning refs, or attaching listeners.
 
-After preflight succeeds, the runtime checks cancellation and connection again, attaches bindings to the existing nodes, assigns refs, reconciles live form values, and starts activation. It does not re-run components to reconcile updates.
-
-The protocol uses balanced local comment regions for dynamic text, component ranges, fragments, conditions, lists, and opaque raw HTML. These markers exist only within an island subtree. In a zfb-generated island, zfb owns the wrapper element and its data-zfb-island attributes; a caller-owned mount keeps its wrapper under the host's ownership. Authors should preserve the markers produced by server rendering.
-
 ## Identity checks and server-rendered props
 
 The component name, build identity, transport version, and runtime protocol are checked before setup. The RootOptions identity supplied to hydrate or mount must match the wrapper. A stale bundle or mismatched wrapper fails closed before activating the island or mounted root.
@@ -73,12 +69,6 @@ before hydration are not retained. Elements and state outside the region follow 
 | Fallback | Fails | Client fallback |
 | Fallback | Succeeds | Fresh healthy client subtree |
 | Healthy subtree | Succeeds | Fresh healthy client subtree |
-
-The boundary's balanced markers have a local numbering namespace. The number of descendants in a
-failed or successful attempt cannot shift following sibling markers. Hydration validates marker
-grammar, nesting, namespace ownership, and duplicate identities before discarding server content.
-Malformed markers and nested islands remain root failures. Replacement waits until the whole
-root has passed preflight; a later sibling mismatch or cancellation leaves the server DOM intact.
 
 Fresh boundary form controls initialize from their client models. Retained sibling controls keep
 ordinary hydration semantics, including dirty values. When a model is shared between fresh and

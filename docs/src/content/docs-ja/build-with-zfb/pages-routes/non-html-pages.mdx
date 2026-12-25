@@ -75,7 +75,7 @@ pages/llms.txt.jsx      → /llms.txt
 
 `pages/raw.tsx` は `dist/raw/index.html` を生成し、`/raw` で配信されます。ファイル名を `pages/raw.txt.tsx` に変えると、出力は `dist/raw.txt`、URL は `/raw.txt` に変わります。
 
-`zfb build` は毎回 `preBuild` より前に `outDir` を空にして、現在のサイトを作り直します。このクリーンビルドにより、古い拡張子の出力やリネーム前のルートが取り除かれます。ソース単位で古いファイルを新しいものにアトミックに交換する別のクリーンアップフェーズはありません。失敗したビルドは不完全なツリーを残すことがあります。[ビルドパイプライン](../../architecture/build-pipeline.mdx)を参照してください。
+`zfb build` は毎回 `preBuild` より前に `outDir` を空にして、現在のサイトを作り直します。このクリーンビルドにより、古い拡張子の出力やリネーム前のルートが取り除かれます。ソース単位で古いファイルを新しいものにアトミックに交換する別のクリーンアップフェーズはありません。失敗したビルドは不完全なツリーを残すことがあります。
 
 ## 例: コンテンツコレクションから XML サイトマップを生成する
 
@@ -146,5 +146,4 @@ export default function LlmsTxt({ posts }: { posts: EntryMeta<{ title: string }>
 
 - [フロントマター](../content-data/frontmatter.mdx) — ページのエクスポートのリテラル限定の契約。
 - [ルーティング](./routing.mdx) — 静的ルートの側面。ファイル名規約のテーブルを含みます。
-- [ビルドパイプライン](../../architecture/build-pipeline.mdx) — ビルドシーケンスのどこで古い出力のクリーンアップが実行されるか。
 - [エンジンとフレームワーク](../../architecture/engine-vs-framework.mdx) — なぜ HTML 以外の出力がエンジンプリミティブ（フレームワークのアドオンではなく）なのか。

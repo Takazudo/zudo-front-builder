@@ -87,7 +87,7 @@ declare module "zfb/zudo-react/testing" {
 
 ## Config shape
 
-All keys are camelCase. The shape is enforced by the Rust serde deserializer (`crates/zfb/src/config.rs`) — the TypeScript type in `packages/zfb/src/config.ts` mirrors it for editor IntelliSense.
+All keys are camelCase. zfb validates the shape when it loads the config; the `defineConfig` type gives your editor the same shape.
 
 - `outDir?: string` — output directory used by build and preview; dev treats it as a read-only prebuilt seed rather than a live-output directory. Default: `"dist"`. An explicit `--outdir` overrides it for build and preview. A directory other than `dist` that holds files zfb did not write is not emptied without `zfb build --empty-outdir`; see [`zfb build`](./cli.mdx#zfb-build).
 - `publicDir?: string` — static assets directory, copied verbatim. Default: `"public"`.
@@ -428,7 +428,7 @@ Do not enable it pre-emptively — polling costs CPU that native notifications d
 
 The dev server tells you when that has happened. At boot it runs a watcher-liveness self-check: it makes its own filesystem change and waits to observe it. If nothing arrives within the deadline, `zfb dev` prints a loud `hot-reload looks dead on this machine` warning, lists the common causes (a stalled `fseventsd`, a Dropbox/OneDrive/iCloud-synced project directory intercepting events, antivirus/EDR software hooking filesystem calls), and names `watchPollFallback: true` as the remedy to try. That warning is the clearest signal to set this flag.
 
-Its absence is weaker evidence. The self-check writes its markers into a scratch directory deliberately kept clear of the roots the dev server really watches — an overlap would make the probe's own writes look like project changes and trigger a rebuild storm on every check. So it measures whether the backend delivers events for that one location, not for every watched path. A failure confined to a single watched path, such as an `extraWatchPaths` entry on a network mount that stopped delivering, can leave hot-reload broken while the self-check still passes. If edits to a particular directory never trigger a rebuild and no warning appeared, the poll backend is still worth trying.
+The self-check tests one location only, not every watched path. If edits to one particular folder never trigger a rebuild and no warning appeared, for example an `extraWatchPaths` entry on a network mount, try `watchPollFallback: true` anyway.
 
 If the poll backend is already enabled and the same warning still appears, it says so and suggests a different remedy instead — raise `watchPollIntervalMs`, or check whether the watched directories have become unreachable from the process (a network mount that dropped, for instance). Enabling a fallback that is already on would not help.
 
@@ -504,13 +504,15 @@ The loader enforces the following rules and reports errors with the file path pl
   gets warning ZB037, because its `paths` aliases are not applied. zfb 10.1.0
   kept the mark, which disabled the first CSS rule or redirect and failed the
   JSON, and ignored a broken `tsconfig.json` without a message.
-- A symbolic link under `pages/` or a collection folder, and under `public/`
-  in `zfb build`, is followed when its target is inside the project. A link
+- A symbolic link under `pages/`, a collection folder or `public/` is
+  followed when its target is inside the project. A link
   that points outside the project, to nothing, or back to a folder that
   contains it, or that points into the output or work folder (or a folder
   holding one), is skipped with warning ZB038. zfb 10.1.0 skipped every
   symbolic link without a message, so files it left out of the output now
-  appear there. `zfb dev` also watches the target of a followed link, so
+  appear there. `zfb dev` serves a linked `public/` file by the same rule;
+  zfb 10.1.0 served it only when the target was also inside `public/`, and
+  answered 404 without a message otherwise. `zfb dev` also watches the target of a followed link, so
   saving the target file updates the page, and a target edited while dev is
   stopped is read again at the next start. The same rule applies to Wind
   class extraction, `*.client.*` script discovery, `import.meta.glob`, the

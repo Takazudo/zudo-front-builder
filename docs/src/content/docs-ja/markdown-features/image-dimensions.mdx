@@ -75,11 +75,3 @@ imageDimensions: { skipRemote: false },
 ## キャッシュ
 
 プラグインは `(path, mtime) → (width, height)` をメモリにキャッシュします。同一ビルド内で同じファイルへの 2 回目の `<img>` 参照は、ファイルを再読み込みせずにキャッシュにヒットします。
-
-## 順序
-
-`ImageDimensionsPlugin` は hast フェーズで `SyntectPlugin` の前に実行されます。ドキュメント内で見つかった `<img>` 要素に `width` と `height` を注入します。
-
-## 要件
-
-この機能は wave-6 の `BuildContext` シームを利用します。サイズを注入するには、パイプラインを `Pipeline::run_with_context`（または `Pipeline::apply_hast_visitors_with_context`）経由で起動する必要があります。機能が組み込まれていても、（コンテキストなしの）`run` が呼び出された場合、プラグインは何もしません。

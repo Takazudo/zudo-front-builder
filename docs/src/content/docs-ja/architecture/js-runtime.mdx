@@ -30,7 +30,7 @@ zfb 10.1.0 以前は、この 3 つを標準に従わない手書きの実装で
 
 ## ホスト間の `fetch` 契約
 
-プリレンダリングでは zfb が合成リクエストを送り、dev の SSR では実際のリクエストを渡します。Cloudflare へのデプロイでは、別のバンドルをアダプターでラップして同じ形のエントリを workerd で実行します。バインディングはデプロイ先のランタイムが供給します。アダプターの `node:async_hooks` には `nodejs_compat` が必要です。出力ファイルとホストの制約は [Worker での SSR](./ssr-on-a-worker.mdx) を参照してください。
+プリレンダリングでは zfb が合成リクエストを送り、dev の SSR では実際のリクエストを渡します。Cloudflare へのデプロイでは、別のバンドルをアダプターでラップして同じ形のエントリを workerd で実行します。バインディングはデプロイ先のランタイムが供給します。アダプターの `node:async_hooks` には `nodejs_compat` が必要です。出力ファイルと制約は [リクエストがページに届くまで](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#リクエストがページに届くまで) を参照してください。
 
 ## Cargo フィーチャー
 

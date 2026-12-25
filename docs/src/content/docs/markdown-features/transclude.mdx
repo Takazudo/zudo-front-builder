@@ -105,20 +105,10 @@ identically whether the markup is written inline or lives in an included file.
 With `markdown.gfm.table` on, this renders as a table when transcluded, exactly
 as it would if the same three lines were pasted into the page.
 
-Before zfb #2390 included files were always parsed with **every** GFM construct
-off, regardless of configuration, so the snippet above rendered as literal text
-while the identical markup in the page rendered as a table. If you have content
-that relied on that, turn the relevant `markdown.gfm.*` flag off.
-
-Math (`$$…$$` and `$…$`) follows the same rule as of zfb #2397: an included
+Math (`$$…$$` and `$…$`) follows the same rule: an included
 file is parsed with whatever the page around it is being compiled for. On the
 MDX/JSX path math parses, so a formula in an included file renders exactly as
 it would inline. On the HTML path math stays off — there, as at the top level,
 `$$…$$` is literal text.
-
-Before #2397 math was off on both paths. On the MDX/JSX path that was not
-cosmetic: the LaTeX leaked out as bare `{…}` expression containers, which the
-bundler rejects, falling the whole page back to its raw-content placeholder.
-Math in included files is now safe to use.
 
 See [GFM](./gfm.mdx) for the full construct list and its defaults.

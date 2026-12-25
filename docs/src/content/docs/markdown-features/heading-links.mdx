@@ -39,15 +39,7 @@ outside that fixed ASCII set (CJK, kana, hangul, full-width punctuation,
 emoji) pass through unchanged, lowercased where casing applies — this
 has tripped up full-width-paren headings in Japanese content before.
 
-The heading-ID algorithm above and the `slugify()` function exported
-publicly from the lightweight `@takazudo/zfb-slugify` package and the supported
-`@takazudo/zfb/slugify` compatibility route (re-export: `packages/zfb/src/slugify.ts`)
-are the same algorithm — not two unrelated slugifiers, as the naming might
-suggest — but they are two separate implementations: heading IDs come from
-the Rust `slugify()` in `crates/zfb-content/src/plugins/heading_links.rs`,
-and the helper package owns the TypeScript port. A shared fixture
-(`crates/zfb-content/tests/fixtures/slugify-parity.json`) tests that both
-produce matching output.
+Heading ids use the same algorithm as `slugify()` from `@takazudo/zfb-slugify` (also available as `@takazudo/zfb/slugify`), so you can compute a heading's id in your own code.
 
 </Note>
 
@@ -120,14 +112,6 @@ Switching strategies is **anchor-breaking**: existing deep links to
 nested headings (`#moo`) stop resolving once IDs become `#foo-moo`.
 
 </Warning>
-
-## Ordering note
-
-`HeadingLinksPlugin` runs **first** in the hast phase. Plugins that depend
-on stable heading `id` values — such as `TocPlugin` (opt-in
-[heading-marker-toc](./heading-marker-toc.mdx)) and
-`TocExportPlugin` (opt-in [toc-export](./toc-export.mdx)) —
-must run after it.
 
 ## See also
 

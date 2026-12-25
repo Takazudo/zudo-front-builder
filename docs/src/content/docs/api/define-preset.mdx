@@ -30,23 +30,11 @@ export function docsPreset(): Partial<ZfbConfig> {
 
 The problem is that zfb evaluates `zfb.config.ts` in the **consumer project**, not inside the preset package, and by the time the config value reaches the Rust engine it is an anonymous JSON object with no trace of where it came from. Both plugin specifiers above are therefore resolved against the **consumer project root** — which is correct for `@scope/zfb-plugin-toc` only if that package is hoisted into the consumer's `node_modules`, but is wrong for `./plugins/search.mjs`, which is a relative path inside the preset package.
 
-`definePreset` fixes this by stamping each plugin entry with `source_package: "@scope/zfb-preset-docs"`. The Rust resolver reads that field, resolves the package name to the preset's installed directory in the consumer's `node_modules`, and then resolves each plugin specifier **against the preset directory first, falling back to the consumer project root** if the preset-relative resolution fails.
+`definePreset` fixes this by marking each plugin entry with the preset's package name, so zfb resolves it from the preset's directory.
 
 ## The `source_package` marker
 
-`source_package` is a snake_case field that `definePreset` adds to each object in `config.plugins`. Its value is the preset's own npm package name — the string you would write in `package.json`'s `"name"` field (e.g. `"@scope/zfb-preset-docs"`). Because it is a plain string literal it survives config bundling intact, flows through the Value-layer preset merge, and reaches the Rust loader as structured data.
-
-The Rust field name is `source_package` (verbatim snake_case). Do **not** use `sourcePackage` — zfb's `PluginConfig` struct has no `#[serde(rename_all)]` attribute, so the JSON key must match the field name exactly.
-
-## Resolution order
-
-When the Rust resolver sees a plugin entry with `source_package`:
-
-1. Resolve the package name to the preset's installed directory (e.g. `node_modules/@scope/zfb-preset-docs/`).
-2. Try to resolve the plugin specifier relative to that directory.
-3. If step 2 fails (e.g. the specifier is an npm bare specifier that is hoisted into the consumer tree), fall back to resolving against the consumer project root.
-
-For a relative-path plugin like `./plugins/search.mjs`, step 2 produces the absolute path to the preset package's own plugin file. For a bare specifier like `@scope/zfb-plugin-toc` that is hoisted into the consumer's `node_modules`, step 3 resolves it correctly even without provenance data — but having provenance does not hurt.
+`definePreset` adds `source_package` (snake_case, not `sourcePackage`) to each entry in `config.plugins`. Its value is the preset's npm package name. zfb resolves each marked plugin from the preset's installed directory first, then from the consumer project root. So a relative plugin such as `./plugins/search.mjs` is found inside the preset, and a hoisted bare specifier still resolves from the project.
 
 ## Hoisting caveat
 

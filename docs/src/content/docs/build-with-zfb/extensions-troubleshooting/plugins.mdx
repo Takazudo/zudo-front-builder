@@ -129,9 +129,9 @@ A **compilation failure** — the entry's own source is invalid, or one of its i
 
 ### Where the staged bundle lives
 
-A `.ts`/`.tsx`/`.mts`/`.cts` plugin entry is bundled into a temp file named `.zfb-plugin-bundle-<random>.mjs`, staged in the **entry's own directory** — never a shared system tempdir. This placement is load-bearing, not incidental: packages stay external, so every bare import (`from "some-npm-package"`) is left unresolved at bundle time and instead resolved by Node's own `import()` at load time, walking up ancestor `node_modules` directories from the **staged file's own location** (`import.meta.url`) — exactly the walk the original, un-bundled entry would have done. Aliases, tsconfig `paths`/`baseUrl` mappings and `package.json` `#` imports resolve first, so a mapping that targets a local file is still bundled. Staging next to the entry keeps that resolution identical for both a project-local plugin (dependencies hoisted into the project's `node_modules`) and a package plugin (its own nested `node_modules`).
+A `.ts`/`.tsx`/`.mts`/`.cts` plugin entry is bundled into `.zfb-plugin-bundle-<random>.mjs` next to the entry, so its bare imports resolve from the same `node_modules` folders as the original file.
 
-The staged file is deleted automatically when the plugin host that created it shuts down. If a `zfb` process is killed before it gets the chance (`SIGKILL`, an interrupted debugger session), it can leave a stray `.zfb-plugin-bundle-*.mjs` file behind; the next time a `.ts`/`.tsx`/`.mts`/`.cts` plugin bundle is staged in that same directory, zfb sweeps stranded files from previous runs automatically. A candidate is only ever removed once it is **both** older than 10 minutes **and** not still held by a live process's advisory lock — a bundle genuinely in progress, even one older than 10 minutes because its host is paused, is never touched.
+zfb deletes the staged file when it finishes. A killed `zfb` process can leave one behind; the next run in that folder removes stray files older than 10 minutes that no running process holds.
 
 <Note title="Existing projects: add the gitignore entry">
 
@@ -441,7 +441,7 @@ The plugin runs after `dist/` is fully written; any file it creates alongside th
 
 ## `devMiddleware(ctx)`
 
-Unchanged from v1. Register one or more HTTP handlers via `ctx.register(path, handler)`; handlers return `{ status, headers, body }` (or `undefined` to fall through to zfb's built-in dev routes).
+Register one or more HTTP handlers via `ctx.register(path, handler)`; handlers return `{ status, headers, body }` (or `undefined` to fall through to zfb's built-in dev routes).
 
 See [`ZfbDevMiddlewareContext`](https://github.com/Takazudo/zudo-front-builder/blob/main/packages/zfb/src/plugins.ts) for the shape.
 
@@ -527,7 +527,6 @@ Use a standalone script after `pnpm build` for work that only needs finished fil
 ## See also
 
 - [`defineConfig`](../../api/define-config.mdx) — wiring `plugins: [{ name: "...", options: {...} }]`.
-- [Build Pipeline](../../architecture/build-pipeline.mdx) — where each hook lands in the overall sequence.
 - [CLI Reference — Scratch dirs](../../api/cli.mdx#scratch-dirs) — running concurrent commands with separate scratch dirs, and where `ctx.scratchDir` points under one.
 - [CLI Reference — `zfb preview`](../../api/cli.mdx#zfb-preview) — how `previewMiddleware` and `_redirects` fit into static preview's request pipeline.
 - [Static Assets — `_redirects`](../styles-assets/static-assets.mdx#_redirects-—-redirect-rewrite-rules) — the redirect/rewrite rules `previewMiddleware` takes priority over.

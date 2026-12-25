@@ -113,8 +113,7 @@ it to `pages/raw.txt.tsx` changes the output to `dist/raw.txt`, served at
 Each `zfb build` clears `outDir` before `preBuild` and generates the current
 site afresh. That clean-output build removes old extension outputs and renamed
 routes; there is no separate atomic per-source cleanup phase that swaps an
-old file for the new one. A failed build can leave an incomplete tree. See
-[Build Pipeline](../../architecture/build-pipeline.mdx).
+old file for the new one. A failed build can leave an incomplete tree.
 
 ## Example: an XML sitemap from a content collection
 
@@ -197,8 +196,6 @@ Filename convention picks `txt`. Output:
   for page exports.
 - [Routing](./routing.mdx) — the static-route side, including
   the filename convention table.
-- [Build Pipeline](../../architecture/build-pipeline.mdx) — where stale-output
-  cleanup runs in the build sequence.
 - [Engine vs Framework](../../architecture/engine-vs-framework.mdx) — why
   non-HTML emission is an engine primitive (not a framework
   add-on).

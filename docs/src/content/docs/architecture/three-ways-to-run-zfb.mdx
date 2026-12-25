@@ -15,7 +15,7 @@ content server inside another program. This page helps you choose among them.
 For whether zfb fits your project at all, read [Choosing zfb](./choosing-zfb.mdx).
 For the overall model — what runs on the build machine, in a Worker and in the
 browser — read [How zfb works](./architecture-overview.mdx). For what production
-SSR actually looks like, read [SSR on a Worker](./ssr-on-a-worker.mdx).
+SSR actually looks like, read [How a request reaches your page](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#how-a-request-reaches-your-page).
 
 </Info>
 
@@ -110,7 +110,7 @@ The limits are worth stating plainly:
   prerendered at build time or handled per request; there is nothing in
   between.
 
-For the mental model, read [SSR on a Worker](./ssr-on-a-worker.mdx). For
+For the request flow, read [How a request reaches your page](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#how-a-request-reaches-your-page). For
 hands-on setup — `cloudflare.config.ts`, `worker.compatibilityFlags`, D1 queries — read
 [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
 
@@ -168,7 +168,5 @@ thing instead of three separate products that happen to share a name.
   project.
 - [How zfb works](./architecture-overview.mdx) — the parts of zfb and the
   three execution locations: build machine, Worker and browser.
-- [SSR on a Worker](./ssr-on-a-worker.mdx) — the two-layer worker output and
-  request dispatch in production.
 - [Engine vs Framework](./engine-vs-framework.mdx) — the documented surfaces zfb
   commits to, and what lives outside the engine.

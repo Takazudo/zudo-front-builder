@@ -121,9 +121,3 @@ export default function Page() {
   );
 }
 ```
-
-## Visitor ordering
-
-`TocExportPlugin` runs **after** `HeadingLinksPlugin` in the hast phase so that the `id` attributes placed on each `<h2>`–`<h6>` are the final, deduplicated slugs. The `id` values in the exported `toc` array exactly match those in the rendered HTML — there is no drift.
-
-The export node (`JsxRaw`) is inserted at the **front** of the document root, matching the ESM convention that `export` statements appear at module top level.

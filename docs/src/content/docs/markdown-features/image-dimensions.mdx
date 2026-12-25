@@ -76,11 +76,3 @@ An `<img>` with explicit dimensions is left unchanged:
 ## Caching
 
 The plugin caches `(path, mtime) → (width, height)` in memory. A second `<img>` reference to the same file within the same build hits the cache rather than re-reading the file.
-
-## Ordering
-
-`ImageDimensionsPlugin` runs in the hast phase, before `SyntectPlugin`. It injects `width` and `height` on `<img>` elements found in the document.
-
-## Requirements
-
-This feature uses the wave-6 `BuildContext` seam. The pipeline must be invoked via `Pipeline::run_with_context` (or `Pipeline::apply_hast_visitors_with_context`) for dimensions to be injected. When the feature is wired but `run` (without context) is called, the plugin is a no-op.

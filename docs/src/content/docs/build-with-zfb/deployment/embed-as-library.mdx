@@ -286,14 +286,6 @@ Seeding the cache covers serving dynamic *bytes*, but it does not run zfb's MDX 
 
 </Note>
 
-## Method budget
-
-The whole embed surface is intentionally small. The `Server` and `ServerBuilder` types combined expose ten methods that count toward the budget: `Server::builder`, `Server::serve`, `Server::serve_in_thread`, plus seven builder methods (`config_path`, `mode`, `bind`, `with_request_extension`, `with_ssr_handler`, `compiler_worker`, `build`). `ServerHandle::addr`, `ServerHandle::shutdown`, and `ServerHandle::join` are deliberately on a separate type and are excluded from the budget.
-
-`with_page_cache` (above) is the live-content escape hatch and is likewise excluded from the count by design — it is the builder-level parallel to dropping to `ServeOpts`, not part of the core static-dist surface.
-
-If a future feature needs to exceed the budget, the right move is a follow-up issue that re-shapes the seam — not another method tacked on.
-
 ## Example crate
 
 A minimal end-to-end example lives at `crates/zfb-server/examples/embed/`. Build it from the workspace root:

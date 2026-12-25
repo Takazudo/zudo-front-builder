@@ -4,7 +4,7 @@ description: ":::name / ::name / :name のディレクティブ構文を独自�
 tier: Opt-in
 ---
 
-`directives` 機能は、`zfb.config.ts` からコアの [ディレクティブレジストリ](./directives-registry.mdx) に登録を行います。CommonMark Directives 構文 — コンテナ（`:::name`）、リーフ（`::name`）、テキスト（`:name`） — を、コンパイル済み MDX の JSX コンポーネント呼び出しにマッピングします。
+`directives` 機能は、`zfb.config.ts` からディレクティブ名を登録します。レジストリは空から始まり、zfb はディレクティブ名を同梱しません。CommonMark Directives 構文 — コンテナ（`:::name`）、リーフ（`::name`）、テキスト（`:name`） — を、コンパイル済み MDX の JSX コンポーネント呼び出しにマッピングします。
 
 **デフォルトでは、ディレクティブ名は一つも登録されていません。** 語彙はあなたが選び、zfb が JSX を出力します。
 
@@ -111,6 +111,20 @@ export default defineConfig({
 - **リーフ** — `::name[label]{attrs}` は、子要素を持たない自己終結型のコンポーネントを生成します。埋め込み（動画、コードプレイグラウンドなど）に使われます。
 - **テキスト** — `:name[label]{attrs}` は、本文中に混在させるインラインコンポーネントです。
 
+`titleFromLabel: false` にすると、リーフとテキストのディレクティブの `[label]` は、`title` 属性ではなくコンポーネントの子の文字になります。テキストのディレクティブも既定は `true` なので、変えなければラベルは `title` になるだけで、ページに文字は見えません。バッジなら `badge: { component: "Badge", kind: "text", titleFromLabel: false }` と登録します。すると
+
+```md
+The new feature is :badge[new]{tone="green"} now in beta.
+```
+
+は次のようになります。
+
+```tsx
+<p>
+  The new feature is <Badge tone="green">new</Badge> now in beta.
+</p>
+```
+
 ## フェンスの間隔
 
 コンテナフェンスの前後に空行を書けますが、必須ではありません。zfb は、opener、body、closer が 1 つの段落に入ったときに `markdown-rs` が生成する collapsed form も扱います。
@@ -151,7 +165,7 @@ Inner body.
 :::::
 ```
 
-これは [`hardBreaks`](./hard-breaks.mdx) や [`cjkFriendly`](./cjk-friendly.mdx) を有効にしている場合でも、[`:::include`](./transclude.mdx) 経由で取り込んだ collapsed directive でも成り立ちます。これらのオプションはディレクティブレジストリが見る前に段落を再トークン化しますが、認識側がその形に寛容になっています（#2413）。ネストを正しく解決するのにコロン数のルールが必要な `:::::` の外側フェンスも同様です。これは空行で区切った形でも成り立ちます。
+これは [`hardBreaks`](./hard-breaks.mdx) や [`cjkFriendly`](./cjk-friendly.mdx) を有効にしている場合でも、[`:::include`](./transclude.mdx) 経由で取り込んだ collapsed directive でも成り立ちます。これらのオプションはディレクティブレジストリが見る前に段落を再トークン化しますが、認識側がその形に寛容になっています。ネストを正しく解決するのにコロン数のルールが必要な `:::::` の外側フェンスも同様です。これは空行で区切った形でも成り立ちます。
 
 ## ディレクティブの登録はコンポーネントを提供しない
 
@@ -161,6 +175,12 @@ Inner body.
 2. それをプロジェクトの [MDX コンポーネントマップ](../build-with-zfb/components-interactivity/mdx-components.mdx) に追加する。
 3. 自前の CSS でスタイリングする。
 
+## 属性は文字列
+
+属性はすべて文字列としてコンポーネントへ渡ります。`{tone="green"}` は `tone="green"` になります。`{count={5}}` のような式の属性には対応していません。コンポーネントに数などのほかの型が要るときは、文字列で受け取って変換するか、frontmatter の項目のような別の方法でデータを渡します。値の中の引用符とマークアップの文字はエスケープされます。
+
+`directives` を設定しているとき（`{}` でも）、登録していないディレクティブの名前は書いたまま残り、[ZB012](../api/diagnostics.mdx#zb012) の警告になります。`directives` が無ければ、ディレクティブはコンポーネントにならず、ZB012 も報告されません。
+
 ## 大文字小文字とそのままの出力
 
 あなたが指定するコンポーネント識別子（`"Note"`、`"Kbd"`、`"Youtube"`）はそのまま出力されます。自動の PascalCase 化も検証も行われません。`note: "Note"` は `<Note>` を出力し、`note: "my-note"` は `<my-note>`（DOM 要素であり、おそらく意図したものではない）を出力します。
@@ -169,6 +189,4 @@ Inner body.
 
 ## 関連項目
 
-- [ディレクティブレジストリ](./directives-registry.mdx) — `markdown.features.directives` が指定されたときに配線される、下層の Core プリミティブ。
 - [レシピ: Admonitions](/ja/docs/recipes/admonitions/) — `note`、`tip`、`info`、`warning`、`danger`、`caution`、`details` を最小限のコンポーネントスタブと CSS とともに登録する実例。
-- [カスタムディレクティブ](../build-with-zfb/extensions-troubleshooting/custom-directives.mdx) — Rust パイプライン API 経由でディレクティブを登録する。
