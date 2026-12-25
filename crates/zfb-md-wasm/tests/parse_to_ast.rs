@@ -1713,3 +1713,53 @@ fn tab_columns_count_one_code_unit_from_the_source_line_start() {
         }
     }
 }
+
+/// #5195: `pipeline.math` returns remark-math-shaped `inlineMath` / `math`
+/// nodes with the site build's `$` rule; without it, plain text as in 10.1.0.
+#[test]
+fn math_option_returns_math_nodes_with_the_dollar_rule() {
+    let source = "Inline $a^2$ here.\n\n$$\nE=mc^2\n$$\n";
+    let on = parse(zfb_md_wasm::parse_to_ast(
+        source,
+        r#"{"dialect":"markdown","pipeline":{"math":true}}"#,
+    ));
+    let ast = &on["ast"];
+    assert_eq!(ast["children"][0]["children"][1]["type"], "inlineMath");
+    assert_eq!(ast["children"][0]["children"][1]["value"], "a^2");
+    assert_eq!(ast["children"][1]["type"], "math");
+    assert_eq!(ast["children"][1]["value"], "E=mc^2");
+    let off = parse(zfb_md_wasm::parse_to_ast(
+        source,
+        r#"{"dialect":"markdown"}"#,
+    ));
+    assert_eq!(
+        off["ast"]["children"][0]["children"][0]["value"],
+        "Inline $a^2$ here."
+    );
+
+    let table: Value = serde_json::from_str(include_str!(
+        "../../zfb-md-ast/tests/fixtures/dollar-rule.json"
+    ))
+    .unwrap();
+    for case in table["cases"].as_array().unwrap() {
+        let input = case["input"].as_str().unwrap();
+        for dialect in ["markdown", "mdx"] {
+            let options = format!(r#"{{"dialect":"{dialect}","pipeline":{{"math":true}}}}"#);
+            let out = parse(zfb_md_wasm::parse_to_ast(input, &options));
+            let parts: Vec<Value> = out["ast"]["children"][0]["children"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|n| {
+                    let kind = match n["type"].as_str().unwrap() {
+                        "inlineMath" => "math",
+                        "inlineCode" => "code",
+                        other => other,
+                    };
+                    serde_json::json!([kind, n["value"]])
+                })
+                .collect();
+            assert_eq!(&Value::from(parts), &case["parts"], "{dialect} {input:?}");
+        }
+    }
+}

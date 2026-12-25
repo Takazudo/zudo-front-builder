@@ -1333,6 +1333,7 @@ mod tests {
             dialect,
             gfm: GfmOptions::default(),
             frontmatter: false,
+            math: false,
         }
     }
 

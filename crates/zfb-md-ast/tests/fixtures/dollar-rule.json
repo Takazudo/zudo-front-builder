@@ -1,0 +1,80 @@
+{
+  "description": "The $ rule for inline math (R9 of the 2026-12 plan, #5195). Every parser that reads math checks itself against this table.",
+  "cases": [
+    {
+      "input": "It costs $5 or $10.",
+      "parts": [["text", "It costs $5 or $10."]]
+    },
+    {
+      "input": "Pay $5 and $x$ now.",
+      "parts": [
+        ["text", "Pay $5 and "],
+        ["math", "x"],
+        ["text", " now."]
+      ]
+    },
+    {
+      "input": "Math $a^2$ and $x$.",
+      "parts": [
+        ["text", "Math "],
+        ["math", "a^2"],
+        ["text", " and "],
+        ["math", "x"],
+        ["text", "."]
+      ]
+    },
+    {
+      "input": "$x$, $y$",
+      "parts": [
+        ["math", "x"],
+        ["text", ", "],
+        ["math", "y"]
+      ]
+    },
+    {
+      "input": "Between $5 and $6",
+      "parts": [["text", "Between $5 and $6"]]
+    },
+    {
+      "input": "A $ b $ c",
+      "parts": [["text", "A $ b $ c"]]
+    },
+    {
+      "input": "Escaped \\$5 and $a$.",
+      "parts": [
+        ["text", "Escaped $5 and "],
+        ["math", "a"],
+        ["text", "."]
+      ]
+    },
+    {
+      "input": "Code `$5 or $10` here",
+      "parts": [
+        ["text", "Code "],
+        ["code", "$5 or $10"],
+        ["text", " here"]
+      ]
+    },
+    {
+      "input": "Range $a$-$b$",
+      "parts": [
+        ["text", "Range "],
+        ["math", "a"],
+        ["text", "-"],
+        ["math", "b"]
+      ]
+    },
+    {
+      "input": "Display $$x + 1$$ inline",
+      "parts": [
+        ["text", "Display "],
+        ["math", "x + 1"],
+        ["text", " inline"]
+      ]
+    },
+    {
+      "input": "Lone $ sign",
+      "parts": [["text", "Lone $ sign"]]
+    }
+  ]
+}

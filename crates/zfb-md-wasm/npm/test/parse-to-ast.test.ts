@@ -34,6 +34,7 @@ import { describe, it, expect } from "vite-plus/test";
 import {
   MdastAdapterError,
   parseToAst,
+  renderHtml,
   toMdastRoot,
   type Diagnostic,
   type ParseToAstOptions,
@@ -908,6 +909,61 @@ describe("parseToAst UTF-16 position parity with remark-parse (zfb#1856)", () =>
       expect(supported(flattenPositions(zfbOut.ast))).toEqual(
         supported(flattenPositions(remarkTree)),
       );
+    });
+  }
+});
+
+// #5195 / R9 of the 2026-12 plan: `pipeline.math` parses math with the site
+// build's `$` rule, read from the table every math parser is tested against.
+describe("parseToAst and renderHtml math option (#5195)", () => {
+  interface DollarCase {
+    input: string;
+    parts: [string, string][];
+  }
+  const table: { cases: DollarCase[] } = JSON.parse(
+    readFileSync(
+      join(testDir, "..", "..", "..", "zfb-md-ast", "tests", "fixtures", "dollar-rule.json"),
+      "utf8",
+    ),
+  );
+  const example = "Inline $a^2$ here.\n\n$$\nE=mc^2\n$$\n";
+
+  it("returns inlineMath and math nodes only when the option is on", async () => {
+    const on = await parseToAst(example, { dialect: "markdown", pipeline: { math: true } });
+    const root = on.ast as unknown as {
+      children: { type: string; value?: string; children?: { type: string; value?: string }[] }[];
+    };
+    expect(root.children[0]!.children![1]).toMatchObject({ type: "inlineMath", value: "a^2" });
+    expect(root.children[1]).toMatchObject({ type: "math", value: "E=mc^2" });
+    const off = await parseToAst(example, { dialect: "markdown" });
+    const offRoot = off.ast as unknown as { children: { children: { value: string }[] }[] };
+    expect(offRoot.children[0]!.children[0]!.value).toBe("Inline $a^2$ here.");
+  });
+
+  it("renders the site build's math markup only when the option is on", async () => {
+    expect((await renderHtml(example, { pipeline: { math: true } })).html).toBe(
+      '<p>Inline <code class="language-math math-inline">a^2</code> here.</p>' +
+        '<pre><code class="language-math math-display">E=mc^2</code></pre>',
+    );
+    expect((await renderHtml(example, {})).html).toBe(
+      "<p>Inline $a^2$ here.</p><p>$$\nE=mc^2\n$$</p>",
+    );
+  });
+
+  for (const { input, parts } of table.cases) {
+    it(`follows the dollar rule: ${JSON.stringify(input)}`, async () => {
+      for (const dialect of ["markdown", "mdx"] as const) {
+        const out = await parseToAst(input, { dialect, pipeline: { math: true } });
+        const paragraph = (
+          out.ast as unknown as { children: { children: { type: string; value: string }[] }[] }
+        ).children[0]!;
+        const kinds: Record<string, string> = { inlineMath: "math", inlineCode: "code" };
+        expect(paragraph.children.map((n) => [kinds[n.type] ?? n.type, n.value])).toEqual(parts);
+        const html = (await renderHtml(input, { dialect, pipeline: { math: true } })).html ?? "";
+        expect(html.split("math-inline").length - 1).toBe(
+          parts.filter(([kind]) => kind === "math").length,
+        );
+      }
     });
   }
 });

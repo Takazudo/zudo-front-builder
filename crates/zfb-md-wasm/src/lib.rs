@@ -61,7 +61,8 @@
 //! Unknown fields are rejected at both levels (`deny_unknown_fields`).
 //! [`parse_to_ast`] instead accepts a distinct closed document containing
 //! `filename`, `dialect` (`"markdown"` or `"mdx"`), `directives`,
-//! `frontmatter` (`"extract"`, `"node"`, or `"none"`), and `pipeline.gfm`.
+//! `frontmatter` (`"extract"`, `"node"`, or `"none"`), `pipeline.gfm`, and
+//! `pipeline.math`.
 //! Its absent filename defaults to `<anonymous>.mdx`; absent dialect is
 //! inferred as Markdown for `.md` and MDX for `.mdx`, while an explicit
 //! dialect overrides either valid extension.
@@ -151,6 +152,7 @@ struct WasmOptions {
 #[serde(rename_all = "camelCase", deny_unknown_fields, default)]
 struct ParsePipelineOptions {
     gfm: GfmOptions,
+    math: bool,
 }
 
 /// The distinct, closed options document consumed only by [`parse_to_ast`].
@@ -1204,6 +1206,7 @@ fn parse_to_ast_impl(source: &str, options_json: &str) -> ParseToAstResult {
             dialect,
             gfm: opts.pipeline.gfm,
             frontmatter: markdown_frontmatter,
+            math: opts.pipeline.math,
         },
         &input,
         opts.directives,
@@ -1359,7 +1362,7 @@ pub fn render_html(source: &str, options_json: &str) -> String {
 /// markdown-rs's `serde` feature, with every `position` shifted back into
 /// original-source coordinates (see [`shift_interop_positions`]). Its
 /// distinct closed options document accepts only `filename`, `dialect`,
-/// `directives`, and `pipeline.gfm`; compile/visitor/serializer knobs are
+/// `directives`, `frontmatter`, `pipeline.gfm` and `pipeline.math`; compile/visitor/serializer knobs are
 /// rejected rather than silently ignored. A missing filename defaults to
 /// `<anonymous>.mdx`.
 /// Otherwise `.md` infers Markdown and `.mdx` infers MDX; an explicit dialect

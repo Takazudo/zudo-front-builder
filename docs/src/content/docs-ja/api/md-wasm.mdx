@@ -74,7 +74,7 @@ Markdown/MDX → mdast → ビジター → hast → HTML 文字列。SWC を完
 function parseToAst(source: string, options?: ParseToAstOptions): Promise<ParseToAstResult>
 ```
 
-Markdown/MDX → 生の mdast ツリー。`ZfbMdWasmOptions` では **なく**、独立した閉じた `ParseToAstOptions` ドキュメントを受け取ります — その `pipeline` サブオブジェクトは `gfm` のみを受け付けます（[バリデーションと位置の契約](#バリデーションと位置の契約) を参照）。`options` のデフォルトは `{}` です。
+Markdown/MDX → 生の mdast ツリー。`ZfbMdWasmOptions` では **なく**、独立した閉じた `ParseToAstOptions` ドキュメントを受け取ります — その `pipeline` サブオブジェクトは `gfm` と `math` のみを受け付けます（[バリデーションと位置の契約](#バリデーションと位置の契約) を参照）。`options` のデフォルトは `{}` です。
 
 ## `highlightCode(code, options)`
 
@@ -131,6 +131,7 @@ function toMdastRoot(ast: MdastRoot | null): Root // ecosystem "mdast" Root (@ty
 | `hardBreaks?` | `boolean` | — |
 | `codeHighlight?` | `CodeHighlightOptions \| null` | フェンス付きコードのハイライトの出力モードと、クラスモードのつまみ。未指定、`null`、または `{ mode: "inline" }` は、既存のインライン着色の挙動をバイト単位で再現します。 |
 | `features?` | `MarkdownFeaturesConfig` | `Record<string, unknown>` — TypeScript 側では開いたままにされています。wasm の境界はこれを **そのまま** Rust 自身の `deny_unknown_fields` デシリアライザへ渡し、そのデシリアライザがキーの権威あるバリデータになります。 |
+| `math?` | `boolean` | `renderHtml` のみ。`$…$` と `$$` のブロックを、サイトのビルドと同じ[ドル記号の決まり](../markdown-features/math.mdx)で数式として読み取り、サイトのビルドと同じ `language-math` のマークアップを出力します。デフォルトは `false` で、10.1.0 と同じくドル記号は文章のままです。`compile` はサイトのビルドと同じく常に数式を読み取ります。 |
 
 ### `GfmOptions`
 
@@ -182,7 +183,7 @@ function toMdastRoot(ast: MdastRoot | null): Root // ecosystem "mdast" Root (@ty
 | `dialect?` | `"markdown" \| "mdx"` | どちらの有効な拡張子も上書きしますが、拡張子のゲートは免除しません。 |
 | `directives?` | `boolean` | 汎用の remark-directive 構文をパースします。デフォルトは `false`。 |
 | `frontmatter?` | `"extract" \| "node" \| "none"` | YAML の処理ポリシー。デフォルトは `"extract"`。`"extract"` は除去された本文をパースし、YAML を JSON として返します（YAML ノードなし）。`"node"` は論理ソース全体をパースし、JSON に加えて正規の YAML ノードを返します。`"none"` は論理ソースの全バイトを Markdown/MDX としてパースし、常に `null` を返します。不正な、または閉じられていない YAML は `"extract"` / `"node"` を 1 つの `frontmatter` 診断とともに失敗させます。`"none"` は診断を生成しません。 |
-| `pipeline?` | `ParsePipelineOptions` | `{ gfm?: GfmOptions }` — `parseToAst` が受け付ける **唯一の** パイプラインのつまみです。`theme`、`cjkFriendly`、`hardBreaks`、`codeHighlight`、`features` はこの閉じたドキュメントには含まれません。 |
+| `pipeline?` | `ParsePipelineOptions` | `{ gfm?: GfmOptions; math?: boolean }` — `parseToAst` が受け付ける **唯一の** パイプラインのつまみです。`theme`、`cjkFriendly`、`hardBreaks`、`codeHighlight`、`features` はこの閉じたドキュメントには含まれません。`math: true` は、サイトのビルドと同じ[ドル記号の決まり](../markdown-features/math.mdx)で、remark-math と同じ形の `inlineMath` と `math` ノードを返します。`toMdastRoot` はまだこれらのノードを受け付けません。デフォルトは `false`。10.1.0 には `math` オプションがありません。 |
 
 ### `ParseToAstResult`
 
@@ -250,7 +251,7 @@ function toMdastRoot(ast: MdastRoot | null): Root // ecosystem "mdast" Root (@ty
 
 ## バリデーションと位置の契約
 
-- **未知のフィールドは拒否されます**。Rust 側で `deny_unknown_fields` 方式により、`ZfbMdWasmOptions` の **両方の** ネストレベル（トップレベルと `pipeline`）で行われます。`ParseToAstOptions` は **別の、より厳格な** 閉じたドキュメントです: その `pipeline` サブオブジェクトは `gfm` のみを受け付けます — `theme`、`cjkFriendly`、`hardBreaks`、`codeHighlight`、`features` をそこに渡すと、たとえそれらが `compile` / `renderHtml` にとって有効な `PipelineOptions` フィールドであっても拒否されます。
+- **未知のフィールドは拒否されます**。Rust 側で `deny_unknown_fields` 方式により、`ZfbMdWasmOptions` の **両方の** ネストレベル（トップレベルと `pipeline`）で行われます。`ParseToAstOptions` は **別の、より厳格な** 閉じたドキュメントです: その `pipeline` サブオブジェクトは `gfm` と `math` のみを受け付けます — `theme`、`cjkFriendly`、`hardBreaks`、`codeHighlight`、`features` をそこに渡すと、たとえそれらが `compile` / `renderHtml` にとって有効な `PipelineOptions` フィールドであっても拒否されます。
 - **`Diagnostic.line` / `.column`**（`compile` / `renderHtml` 由来）と **`AstPoint.column` / `.offset`**（`parseToAst` 由来）は、上で説明した同じ JavaScript の **UTF-16 コードユニット** 規約を共有します。純粋な ASCII のソースはバイトオフセットが UTF-16 オフセットと等しいため、これが問題になるのはソースに非 ASCII のコンテンツが含まれる場合だけです。
 
 ## パッケージのエントリポイント

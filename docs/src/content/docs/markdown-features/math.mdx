@@ -1,0 +1,45 @@
+---
+title: Math
+description: Write inline and display math with dollar signs, and keep prices as text.
+tier: Core
+---
+
+zfb reads math in `.md` and `.mdx` content and writes it as code elements
+that a math renderer such as KaTeX can pick up. zfb does not typeset math
+itself. There is no config key: math is always read in the site build.
+
+## Syntax
+
+| Source | Output |
+| --- | --- |
+| `` Inline $a^2$ math `` | `<code class="language-math math-inline">a^2</code>` |
+| A block of `$$` lines around `E=mc^2` | `<pre><code class="language-math math-display">E=mc^2</code></pre>` |
+
+## When a dollar sign starts math
+
+A pair of single dollar signs is math only when:
+
+- the opening `$` is not followed by a space, and
+- the closing `$` is not preceded by a space and not followed by a digit.
+
+Otherwise the first `$` stays text, and the next one can still start or end
+another pair.
+
+| Source | Result |
+| --- | --- |
+| `It costs $5 or $10.` | text |
+| `Pay $5 and $x$ now.` | text, then math `x` |
+| `A $ b $ c` | text |
+| `Range $a$-$b$` | math `a`, text `-`, math `b` |
+| `Escaped \$5` | text `Escaped $5` |
+| `` `$5` `` | inline code |
+
+Write `\$` for a dollar sign that must never start math. In zfb 10.1.0 and
+earlier any two dollar signs on a line became math, so `It costs $5 or $10.`
+rendered `5 or ` as math.
+
+## In the browser
+
+`@takazudo/zfb-md-wasm` reads math only when you ask for it: pass
+`pipeline: { math: true }` to `parseToAst` or `renderHtml`. See
+[`@takazudo/zfb-md-wasm`](../api/md-wasm.mdx).
