@@ -460,9 +460,12 @@ fn stylesheet_edits_rebuild_what_reads_them() {
     let stderr_before = session.server.stderr().len();
     fs::write(
         session.root.join("components/counter.tsx"),
-        format!(
-            "{}export const broken = ;\n",
-            COUNTER.replace("counter-v1", "counter-v3")
+        // An import that does not resolve fails the tick; a syntax error
+        // would only stub the module (#5350).
+        COUNTER.replace("counter-v1", "counter-v3").replacen(
+            "\"use client\";\n",
+            "\"use client\";\nimport \"./does-not-exist-5350\";\n",
+            1,
         ),
     )
     .unwrap();

@@ -16014,8 +16014,10 @@ fn error_thrower(
 /// or renders as a component is a function proxy; one read as a value is an
 /// object proxy, so rendering it as a child throws too. The names come from
 /// a scan of the broken source, since it cannot be parsed; a name the scan
-/// misses fails the bundle as before. The error is printed only when a page
-/// that uses the module fails, so a broken file nothing imports stays quiet.
+/// misses fails the bundle as before. A module with no exports found throws
+/// where it loads, as the bundle failed before. The error is printed only
+/// when a page that uses the module fails, so a broken file nothing imports
+/// stays quiet.
 fn write_module_error_stub(
     to: &Path,
     module: &Path,
@@ -16043,6 +16045,11 @@ fn write_module_error_stub(
     }
     for specifier in &names.star_from {
         stub.push_str(&format!("export * from {specifier};\n"));
+    }
+    if names == ExportNames::default() {
+        // Imported only for its side effects, which the stub cannot run:
+        // fail where it loads rather than drop them silently.
+        stub.push_str("ZfbPageError();\n");
     }
     ctx.writer
         .write_if_changed(to, stub.as_bytes())
@@ -28788,6 +28795,11 @@ mod tests {
             ]
         );
         assert_eq!(names.star_from, ["\"./all\""]);
+        // A side-effect module: its stub throws where it loads.
+        assert_eq!(
+            broken_module_export_names("import './polyfill';\nsetup(;\n"),
+            ExportNames::default()
+        );
     }
 
     /// #5327: zfb 10.1.0 bundled a `pages/*.tsx` with a JSX syntax error
