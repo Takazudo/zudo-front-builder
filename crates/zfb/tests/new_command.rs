@@ -250,6 +250,34 @@ fn a_package_manager_script_without_a_shebang_still_runs() {
     assert!(out.contains("Next: cd site && pnpm dev"), "{out}");
 }
 
+/// #5303: a source build reports 0.0.0, and an exact `=0.0.0` pin never
+/// installs. Its projects depend on `latest` and say so; a release pins itself.
+#[test]
+fn the_zfb_packages_are_pinned_to_an_installable_version() {
+    let version = Command::new(zfb_binary!()).arg("-V").output().unwrap();
+    let version = String::from_utf8_lossy(&version.stdout);
+    let version = version.trim().trim_start_matches("zfb ").to_string();
+    let sb = Sandbox::new(&[]);
+    let out = assert_ok(&sb.zfb_new(&["site", "--no-install"], None, 0));
+    let pkg: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(sb.work.join("site/package.json")).unwrap())
+            .unwrap();
+    let expected = if version == "0.0.0" {
+        assert!(out.contains("built from source (version 0.0.0)"), "{out}");
+        "latest".to_string()
+    } else {
+        assert!(!out.contains("built from source"), "{out}");
+        format!("={version}")
+    };
+    for name in ["@takazudo/zfb", "@takazudo/zfb-runtime"] {
+        assert_eq!(
+            pkg["dependencies"][name],
+            expected.as_str(),
+            "{name}: {pkg}"
+        );
+    }
+}
+
 #[test]
 fn help_mentions_no_install() {
     let out = Command::new(zfb_binary!())

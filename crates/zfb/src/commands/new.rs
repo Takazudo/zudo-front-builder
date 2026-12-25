@@ -61,7 +61,7 @@ const NO_INSTALL_TEMPLATES: &[&str] = &["node-free"];
 
 /// Replacement value applied to any `workspace:*` dependency found in a
 /// scaffolded `package.json`: an exact pin (`=<version>`) of the version of
-/// the zfb binary doing the scaffolding.
+/// the zfb binary doing the scaffolding, or `latest` from a source build.
 ///
 /// **Self-syncing — nothing to hand-maintain.** The version is read at compile
 /// time from `ZFB_RELEASE_VERSION` (the release build injects it — see
@@ -80,8 +80,23 @@ const NO_INSTALL_TEMPLATES: &[&str] = &["node-free"];
 /// See: <https://github.com/Takazudo/zudo-front-builder/issues/503> (self-sync)
 /// and <https://github.com/Takazudo/zudo-front-builder/issues/343> (exact pin).
 fn workspace_dep_placeholder() -> String {
-    let version = option_env!("ZFB_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
-    format!("={version}")
+    dep_spec_for(binary_version())
+}
+
+fn binary_version() -> &'static str {
+    option_env!("ZFB_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"))
+}
+
+/// Version a source build reports (the `crates/zfb/Cargo.toml` placeholder).
+/// npm has no such release, so an exact pin of it could never install (#5303).
+const SOURCE_BUILD_VERSION: &str = "0.0.0";
+
+fn dep_spec_for(version: &str) -> String {
+    if version == SOURCE_BUILD_VERSION {
+        "latest".to_string()
+    } else {
+        format!("={version}")
+    }
 }
 
 /// Dependency-section keys we walk inside `package.json` when rewriting
@@ -165,6 +180,12 @@ pub async fn run(args: &NewArgs) -> anyhow::Result<()> {
         if let Err(e) = patch_package_json(&dest.join("package.json"), &args.name) {
             cleanup(dest);
             return Err(e);
+        }
+        if binary_version() == SOURCE_BUILD_VERSION {
+            output::warn(
+                "this zfb was built from source (version 0.0.0), so the project depends on the \
+                 latest published @takazudo/zfb packages, not on this build.",
+            );
         }
     }
 
@@ -889,21 +910,13 @@ mod tests {
 
     #[test]
     fn workspace_dep_placeholder_is_an_exact_pin_of_the_binary_version() {
-        // Self-syncing pin (#503): the placeholder must be an exact pin of the
-        // version this binary reports, derived the same way `zfb --version` is
-        // (ZFB_RELEASE_VERSION when injected, else CARGO_PKG_VERSION). In a test
-        // build ZFB_RELEASE_VERSION is normally unset, so it falls back to
-        // CARGO_PKG_VERSION. If the release env var IS set in the build
-        // environment, the placeholder tracks it — assert against the same
-        // source rather than a hardcoded literal so this never drifts.
-        let expected_version =
-            option_env!("ZFB_RELEASE_VERSION").unwrap_or(env!("CARGO_PKG_VERSION"));
-        let ph = workspace_dep_placeholder();
-        assert!(
-            ph.starts_with('='),
-            "placeholder must be an exact pin: {ph}"
-        );
-        assert_eq!(ph, format!("={expected_version}"));
+        // Self-syncing pin (#503): a released binary pins exactly the version
+        // it reports, derived the same way `zfb --version` is.
+        assert_eq!(dep_spec_for("10.1.0"), "=10.1.0");
+        assert_eq!(dep_spec_for("11.0.0-next.1"), "=11.0.0-next.1");
+        // A source build reports 0.0.0, which npm does not have (#5303).
+        assert_eq!(dep_spec_for("0.0.0"), "latest");
+        assert_eq!(workspace_dep_placeholder(), dep_spec_for(binary_version()));
     }
 
     #[test]
