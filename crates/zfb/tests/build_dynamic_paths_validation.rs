@@ -149,7 +149,8 @@ fn assert_runtime_paths_failure(paths_body: &str, cause: &str) {
             dump(&out)
         );
     }
-    assert!(!stderr.contains("ZB023"), "{}", dump(&out));
+    // The note names 10.1.0's ZB023; the warning itself must be gone.
+    assert!(!stderr.contains("zfb warn: ZB023"), "{}", dump(&out));
 }
 
 #[test]
