@@ -32,11 +32,12 @@ fn preview_grandchild_helper() {
     }
     let port: u16 = std::env::var("PREVIEW_PORT").unwrap().parse().unwrap();
     let listener = TcpListener::bind(("127.0.0.1", port)).unwrap();
-    fs::write(
-        std::env::var("PREVIEW_PID_FILE").unwrap(),
-        std::process::id().to_string(),
-    )
-    .unwrap();
+    // #5262: write then rename, so a reader never sees the file created but
+    // still empty (the listener above is already accepting at that point).
+    let pid_file = PathBuf::from(std::env::var("PREVIEW_PID_FILE").unwrap());
+    let partial = pid_file.with_extension("pid.partial");
+    fs::write(&partial, std::process::id().to_string()).unwrap();
+    fs::rename(&partial, &pid_file).unwrap();
     loop {
         let _ = listener.accept();
     }
@@ -76,6 +77,11 @@ fn connected(port: u16) -> bool {
         Duration::from_millis(50),
     )
     .is_ok()
+}
+
+/// The pid in `path` once the file holds one.
+fn read_pid(path: &std::path::Path) -> Option<i32> {
+    fs::read_to_string(path).ok()?.trim().parse().ok()
 }
 
 fn pid_alive(pid: i32) -> bool {
@@ -126,7 +132,8 @@ impl Preview {
             r#"#!/bin/sh
 case "$1" in */zfb-adapter-cloudflare/bin/cli.mjs) script=yes ;; *) script=no ;; esac
 if [ "$script" = yes ] && [ "$2" = preview ]; then
-  echo $$ > "$PREVIEW_LAUNCHER_PID_FILE"
+  echo $$ > "$PREVIEW_LAUNCHER_PID_FILE.partial"
+  mv "$PREVIEW_LAUNCHER_PID_FILE.partial" "$PREVIEW_LAUNCHER_PID_FILE"
   case "$PREVIEW_MODE" in
     exit0) exit 0 ;;
     exit7) exit 7 ;;
@@ -177,7 +184,7 @@ exit 86
             let mut preview = Self::start("listen");
             let deadline = Instant::now() + DEADLINE;
             loop {
-                if preview.pid_file.exists() && connected(preview.port) {
+                if read_pid(&preview.pid_file).is_some() && connected(preview.port) {
                     return preview;
                 }
                 if preview.child.try_wait().unwrap().is_some() {
@@ -206,11 +213,11 @@ exit 86
                     "zfb exited before listener ready: {}",
                     fs::read_to_string(&self.stderr).unwrap()
                 );
-                self.pid_file.exists() && connected(self.port)
+                read_pid(&self.pid_file).is_some() && connected(self.port)
             },
             "grandchild listener",
         );
-        fs::read_to_string(&self.pid_file).unwrap().parse().unwrap()
+        read_pid(&self.pid_file).expect("the wait above saw a pid")
     }
 
     fn signal(&self, signal: i32) {
@@ -233,12 +240,10 @@ exit 86
 
 impl Drop for Preview {
     fn drop(&mut self) {
-        if let Ok(pid) = fs::read_to_string(&self.launcher_pid_file) {
-            if let Ok(pid) = pid.trim().parse::<i32>() {
-                // SAFETY: the supervisor created this separate adapter process group.
-                if pid > 1 && pid != unsafe { libc::getpgrp() } {
-                    unsafe { libc::kill(-pid, libc::SIGKILL) };
-                }
+        if let Some(pid) = read_pid(&self.launcher_pid_file) {
+            // SAFETY: the supervisor created this separate adapter process group.
+            if pid > 1 && pid != unsafe { libc::getpgrp() } {
+                unsafe { libc::kill(-pid, libc::SIGKILL) };
             }
         }
         // SAFETY: this group was made exclusively for the zfb process we spawned.
