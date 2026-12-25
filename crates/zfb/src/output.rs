@@ -369,6 +369,7 @@ fn is_internal_stack_frame(line: &str) -> bool {
 /// [`format_error`] as plain text for the dev server's error page: no ANSI
 /// colour, and the project root removed so the browser never sees a local
 /// absolute path.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) fn format_error_for_page(err: &anyhow::Error, project_root: &std::path::Path) -> String {
     let mut text = strip_ansi(&format_error(err));
     let mut roots = vec![project_root.to_path_buf()];

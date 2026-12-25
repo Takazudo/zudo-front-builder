@@ -385,9 +385,15 @@ fn source_glob_matches_file(pattern: &Path) -> Result<bool> {
             return Ok(true);
         }
         if pattern.is_dir() {
+            let link_roots = source_link_roots(pattern);
             return Ok(walkdir::WalkDir::new(pattern)
-                .follow_links(false)
+                .follow_links(true)
                 .into_iter()
+                .filter_entry(|entry| {
+                    entry.depth() == 0
+                        || !entry.path_is_symlink()
+                        || follows_source_link(entry.path(), &link_roots)
+                })
                 .filter_map(Result::ok)
                 .any(|entry| entry.file_type().is_file()));
         }
@@ -420,15 +426,38 @@ fn source_glob_matches_file(pattern: &Path) -> Result<bool> {
     let overrides = overrides
         .build()
         .with_context(|| format!("invalid source glob {suffix:?}"))?;
+    let link_roots = source_link_roots(&root);
     let mut walker = ignore::WalkBuilder::new(&root);
     walker
-        .follow_links(false)
+        .follow_links(true)
         .standard_filters(false)
-        .overrides(overrides);
+        .overrides(overrides)
+        .filter_entry(move |entry| {
+            entry.depth() == 0
+                || !entry.path_is_symlink()
+                || follows_source_link(entry.path(), &link_roots)
+        });
     Ok(walker
         .build()
         .filter_map(Result::ok)
         .any(|entry| entry.file_type().is_some_and(|kind| kind.is_file())))
+}
+
+/// #5319: the `--source` existence check follows the same links
+/// as the Wind class walk and the page walk (R11): a target inside the
+/// source root or the project. It said "matched zero files" for a folder
+/// whose files were all reached through links.
+fn source_link_roots(root: &Path) -> Vec<PathBuf> {
+    std::iter::once(root.to_path_buf())
+        .chain(zfb_types::links::project_root_above(root))
+        .collect()
+}
+
+fn follows_source_link(link: &Path, roots: &[PathBuf]) -> bool {
+    let roots: Vec<&Path> = roots.iter().map(PathBuf::as_path).collect();
+    let verdict = zfb_types::links::link_verdict(link, &roots);
+    zfb_types::links::warn_skipped_link(link, &verdict);
+    verdict == zfb_types::links::LinkVerdict::Follow
 }
 
 fn paths_resolve_same(input: &Path, output: &Path) -> bool {
@@ -655,6 +684,33 @@ mod tests {
         std::fs::write(dir.path().join("nested/only.tsx"), "").unwrap();
         assert!(!source_glob_matches_file(&dir.path().join("*.tsx")).unwrap());
         assert!(source_glob_matches_file(&dir.path().join("**/*.tsx")).unwrap());
+    }
+
+    /// #5319: a `--source` folder whose files are all reached through a
+    /// link inside the project matched "zero files". Links follow the page
+    /// walk's rule: inside the project only, no loops.
+    #[cfg(unix)]
+    #[test]
+    fn source_validation_follows_links_inside_the_project() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::tempdir().unwrap();
+        let base = dir.path().canonicalize().unwrap();
+        let project = base.join("proj");
+        std::fs::create_dir_all(project.join("src")).unwrap();
+        std::fs::create_dir_all(project.join("shared")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        std::fs::write(project.join("zfb.config.json"), "{}").unwrap();
+        std::fs::write(project.join("shared/card.tsx"), "").unwrap();
+        std::fs::write(base.join("outside/far.tsx"), "").unwrap();
+        symlink(project.join("shared"), project.join("src/linked")).unwrap();
+        assert!(source_glob_matches_file(&project.join("src")).unwrap());
+        assert!(source_glob_matches_file(&project.join("src/**/*.tsx")).unwrap());
+
+        std::fs::remove_file(project.join("src/linked")).unwrap();
+        symlink(base.join("outside"), project.join("src/outside")).unwrap();
+        symlink(project.join("src"), project.join("src/loop")).unwrap();
+        assert!(!source_glob_matches_file(&project.join("src")).unwrap());
+        assert!(!source_glob_matches_file(&project.join("src/**/*.tsx")).unwrap());
     }
 
     #[tokio::test]

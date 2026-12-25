@@ -9,6 +9,10 @@
 //! - R17: `base: "/../../"` copied public files above the output folder and
 //!   `"/a?b#c/"` became a folder name.
 //!
+//! - #5266: a plugin's `ctx.config` carried `null` for every optional field
+//!   the user did not set (`base`, `site`, `bundle.exclude`, ...), where the
+//!   published `ZfbConfig` type says the field is absent.
+//!
 //! Each case runs the real `zfb build` and checks the exit code, the
 //! message and, for `base`, that nothing was written outside the project.
 
@@ -398,5 +402,130 @@ fn a_page_that_returns_nothing_fails_and_an_empty_string_is_written() {
             dump(&out)
         );
         fs::remove_file(&page).unwrap();
+    }
+}
+
+const PRINT_CONFIG_PLUGIN: &str = "export default {\n  name: \"print-config\",\n  setup(ctx) {\n    console.log(\"CONFIG \" + JSON.stringify(ctx.config));\n  },\n};\n";
+
+/// `ctx.config` as the `print-config` plugin saw it in a real `zfb build`;
+/// `None` when the binary has no plugin host.
+fn plugin_config(config: &str) -> Option<serde_json::Value> {
+    let tmp = tempfile::tempdir().unwrap();
+    let root = tmp.path().join("proj");
+    project(&root, "zfb.config.ts", config);
+    fs::create_dir_all(root.join("plugins")).unwrap();
+    fs::write(root.join("plugins/print-config.mjs"), PRINT_CONFIG_PLUGIN).unwrap();
+    fs::create_dir_all(root.join("content/docs")).unwrap();
+    let out = build(&root);
+    let stderr = format!(
+        "{}{}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    if !out.status.success()
+        && zfb_test_utils::skip_if_v8_off("build_config_robustness_e2e", &stderr)
+    {
+        return None;
+    }
+    assert!(out.status.success(), "{}", dump(&out));
+    let json = stderr
+        .lines()
+        .find_map(|line| {
+            line.split_once("plugin:print-config: CONFIG ")
+                .map(|(_, j)| j)
+        })
+        .unwrap_or_else(|| panic!("no CONFIG line\n{}", dump(&out)));
+    Some(serde_json::from_str(json).unwrap())
+}
+
+/// JSON paths of every `null` in `value`.
+fn null_paths(value: &serde_json::Value, path: &str, out: &mut Vec<String>) {
+    match value {
+        serde_json::Value::Null => out.push(path.to_string()),
+        serde_json::Value::Array(items) => {
+            for (i, item) in items.iter().enumerate() {
+                null_paths(item, &format!("{path}[{i}]"), out);
+            }
+        }
+        serde_json::Value::Object(map) => {
+            for (key, item) in map {
+                null_paths(item, &format!("{path}.{key}"), out);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn assert_no_nulls(config: &serde_json::Value) {
+    let mut nulls = Vec::new();
+    null_paths(config, "config", &mut nulls);
+    assert!(nulls.is_empty(), "null fields {nulls:?} in {config}");
+}
+
+#[test]
+fn a_plugin_sees_unset_top_level_fields_as_absent() {
+    let Some(config) = plugin_config(
+        "export default {\n  plugins: [{ name: \"./plugins/print-config.mjs\" }],\n};\n",
+    ) else {
+        return;
+    };
+    // The fields #5266 found as `null` with zfb 10.1.0.
+    for key in [
+        "host",
+        "port",
+        "prefetch",
+        "bundle",
+        "adapter",
+        "codeHighlight",
+        "resolveMarkdownLinks",
+        "base",
+        "markdown",
+        "emitRoutesManifest",
+        "site",
+        "pluginHookTimeoutSecs",
+        "watchPollIntervalMs",
+    ] {
+        assert!(
+            config.get(key).is_none(),
+            "{key} must be absent in {config}"
+        );
+    }
+    assert_no_nulls(&config);
+    assert_eq!(config["outDir"], "dist", "{config}");
+}
+
+#[test]
+fn a_plugin_sees_unset_nested_fields_as_absent_and_set_fields_as_written() {
+    let Some(config) = plugin_config(
+        r#"export default {
+  plugins: [{ name: "./plugins/print-config.mjs" }],
+  base: "/docs/",
+  site: "https://example.com",
+  collections: [{ name: "docs", path: "content/docs" }],
+  prefetch: {},
+  bundle: {},
+  codeHighlight: {},
+  resolveMarkdownLinks: {},
+  markdown: { externalLinks: {}, gfm: {} },
+};
+"#,
+    ) else {
+        return;
+    };
+    assert_no_nulls(&config);
+    assert_eq!(config["base"], "/docs/", "{config}");
+    assert_eq!(config["site"], "https://example.com", "{config}");
+    assert_eq!(config["collections"][0]["name"], "docs", "{config}");
+    for (parent, key) in [
+        ("prefetch", "disabled"),
+        ("bundle", "exclude"),
+        ("bundle", "define"),
+        ("codeHighlight", "theme"),
+        ("markdown", "toc"),
+    ] {
+        assert!(
+            config[parent].is_object() && config[parent].get(key).is_none(),
+            "{parent}.{key} must be absent in {config}"
+        );
     }
 }

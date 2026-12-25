@@ -6,8 +6,8 @@
 // while new projects should prefer the TS form for editor types and
 // `defineConfig` autocomplete.
 //
-// At parse time, zfb bundles the user's `zfb.config.ts` with esbuild and
-// aliases this `zfb/config` import to an internal stub that re-exports
+// At parse time, zfb bundles the user's `zfb.config.ts` with its native
+// compiler and aliases this `zfb/config` import to an internal stub that re-exports
 // `defineConfig` as the identity function — so a user project does not
 // need the `zfb` npm package installed locally just to be parsed.
 //
@@ -175,16 +175,15 @@ export type PrefetchConfig = {
 export type BundleConfig = {
   /**
    * Project-relative glob patterns (gitignore-style) for source files
-   * the bundler must NOT pull into the esbuild graph.
+   * the bundler must NOT pull into the bundle graph.
    *
    * Why this exists: an eager `import.meta.glob('components/**\/*.stories.tsx',
    * { eager: true })` expands to a static import of every matched file. If a
    * matched file imports a CJS-only package whose `package.json` resolves only
    * via `main`/`module` or a `require`-only `exports` condition (e.g.
-   * `msw` → `path-to-regexp@6`), esbuild — invoked with `--platform=neutral`
-   * for the worker bundle — rejects it with "Could not resolve … Main fields
-   * must be configured explicitly when using the neutral platform." Listing the
-   * offending file here keeps the migration build green.
+   * `msw` → `path-to-regexp@6`), the page/SSR pass — which bundles for a
+   * platform-neutral target with no implicit main fields — cannot resolve it.
+   * Listing the offending file here keeps the migration build green.
    *
    * Each pattern is matched against the file's path RELATIVE TO THE PROJECT
    * ROOT, in POSIX form (e.g. `components/Foo.stories.tsx` or
@@ -202,22 +201,20 @@ export type BundleConfig = {
   exclude?: string[];
 
   /**
-   * Explicit esbuild `main-fields` list for the `--platform=neutral` page/SSR
-   * pass. Under `neutral` esbuild's main-fields list is EMPTY by default, so a
-   * dep resolved purely via `package.json` `main`/`module` (no `exports` map)
-   * is rejected ("The "main" field here was ignored. Main fields must be
-   * configured explicitly when using the neutral platform."). Set e.g.
-   * `["main", "module"]` to let such CJS-main-only deps resolve (#676 —
-   * `msw` → `path-to-regexp@6`). When unset or empty, no
-   * `--main-fields` argument is emitted.
+   * Explicit package main-fields list for the platform-neutral page/SSR
+   * pass. That pass consults no main fields by default, so a dep resolved
+   * purely via `package.json` `main`/`module` (no `exports` map) does not
+   * resolve. Set e.g. `["main", "module"]` to let such CJS-main-only deps
+   * resolve (#676 — `msw` → `path-to-regexp@6`). An `exports` map always
+   * takes precedence. When unset or empty, no main fields are consulted.
    *
    * Mirrors `BundleConfig::main_fields` in `crates/zfb/src/config.rs`.
    */
   mainFields?: string[];
 
   /**
-   * Bare specifiers to mark external in the `--platform=neutral` page/SSR
-   * pass, so esbuild leaves them unbundled instead of resolving them (the
+   * Bare specifiers to mark external in the platform-neutral page/SSR
+   * pass, so the bundler leaves them unbundled instead of resolving them (the
    * other #676 escape hatch — externalize a CJS-only dep rather than
    * resolving it). Appended to the bundler's required imports. Unset/empty
    * → no extra externals.
@@ -227,7 +224,7 @@ export type BundleConfig = {
   external?: string[];
 
   /**
-   * Additional esbuild loaders keyed by file extension (for example
+   * Additional bundler loaders keyed by file extension (for example
    * `{ ".txt": "text" }`). Only inline loaders are supported: `file` and
    * `copy` are intentionally excluded because they emit sibling assets the
    * client bundlers do not publish. `.css`, `.module.css`, `.mdx`, and `.md`
@@ -236,8 +233,9 @@ export type BundleConfig = {
   loaders?: Record<string, "text" | "json" | "base64" | "dataurl" | "binary" | "empty">;
 
   /**
-   * Operator-authored esbuild define substitutions. Values are raw esbuild
-   * expressions; string values must be pre-quoted JSON (for example
+   * Operator-authored define substitutions, applied by every bundle pass.
+   * Values are raw JavaScript expressions; string values must be pre-quoted
+   * JSON (for example
    * `{ __APP_NAME__: '"my-app"' }`). The mode-owned keys
    * `import.meta.env.PROD`, `import.meta.env.DEV`, and
    * `process.env.NODE_ENV` are reserved and rejected at config-load time.
@@ -369,7 +367,7 @@ export type ZfbConfig = {
    */
   strictContentBridge?: boolean;
   /**
-   * Fail `zfb build` after warning when esbuild resolves a plain `.css`
+   * Fail `zfb build` after warning when the bundler resolves a plain `.css`
    * import from a JavaScript/TypeScript module, because those bytes are not
    * included in emitted CSS. Default: `false`.
    *
@@ -409,7 +407,7 @@ export type ZfbConfig = {
   emitRenderArtifacts?: boolean;
   /**
    * Bundler options. `bundle.exclude` lists project-relative globs of
-   * source files to keep out of the esbuild graph (e.g.
+   * source files to keep out of the bundle graph (e.g.
    * `["components/*.stories.tsx"]`) — see {@link BundleConfig.exclude} for
    * why this is needed. Unset → byte-identical to a build without the knob.
    * Mirrors `Config::bundle` in `crates/zfb/src/config.rs`.

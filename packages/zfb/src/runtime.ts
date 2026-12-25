@@ -7,8 +7,8 @@
 // `fire` callback.
 //
 // The branching matches the `When` union exactly:
-//   "visible" → IntersectionObserver, threshold 0.0, hydrate on first
-//                intersection, then disconnect.
+//   "visible" → IntersectionObserver, threshold 0.0 with a 1 px root
+//                margin, hydrate on first intersection, then disconnect.
 //   "idle"    → requestIdleCallback if available, otherwise setTimeout(0).
 //   "media"   → matchMedia(target's data-media), hydrate when the query
 //                first matches (now or on a later change event), then
@@ -137,6 +137,8 @@ function scheduleIdle(fire: () => void): () => void {
   };
 }
 
+const VISIBLE_ROOT_MARGIN = "1px";
+
 function scheduleVisible(
   target: Element,
   fire: () => void,
@@ -161,7 +163,11 @@ function scheduleVisible(
         }
       }
     },
-    { threshold: 0 },
+    // The 1 px margin reaches an empty (zero-height) island at the very end of
+    // the page: with a fractional page height below 0.5 px, the fully scrolled
+    // viewport stops a fraction of a pixel above it and threshold 0 alone
+    // never reports an intersection (#5267).
+    { threshold: 0, rootMargin: VISIBLE_ROOT_MARGIN },
   );
 
   observer.observe(target);

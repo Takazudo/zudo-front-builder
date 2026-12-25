@@ -535,6 +535,152 @@ describe("For update: model-bound controls", () => {
     await flush();
     expect(old.map((radio) => radio.checked)).toEqual([false, true]);
   });
+
+  // #5328: created rows are checked against each other before any row is removed.
+  it("rejects created rows that conflict only with each other before the DOM changes", async () => {
+    const each = signal(["a"]);
+    const models: Record<string, Signal<string | null>> = {
+      a: signal<string | null>(null),
+      b: signal<string | null>(null),
+      c: signal<string | null>(null),
+    };
+    const cleanups: string[] = [];
+    const { root } = start(() =>
+      h(
+        "form",
+        null,
+        ErrorBoundary({ children: () => h("p", null, "ok"), fallback: () => "failed" }),
+        For({
+          each,
+          by: (key) => key,
+          children: (item) => {
+            const id = item.value;
+            getScope().onCleanup(() => cleanups.push(id));
+            return h(
+              "label",
+              null,
+              id,
+              h("input", {
+                type: "radio",
+                name: id === "a" ? "a" : "same",
+                value: "x",
+                modelValue: models[id]!,
+              }),
+            );
+          },
+        }),
+      ),
+    );
+    const labels = () => [...root.querySelectorAll("label")].map((label) => label.textContent);
+    const kept = root.querySelector("input")!;
+    each.value = ["b", "c"];
+    await flush();
+    expect(diagnostics.map((item) => item.actual)).toEqual([
+      expect.stringContaining("ZR_MODEL_CONFLICT"),
+    ]);
+    expect(labels()).toEqual(["a"]);
+    expect(root.querySelector("input")).toBe(kept);
+    expect(cleanups.sort()).toEqual(["b", "c"]);
+    diagnostics = [];
+    each.value = ["a"];
+    await flush();
+    expect(diagnostics).toEqual([]);
+    expect(labels()).toEqual(["a"]);
+    each.value = ["a", "d"];
+    models.d = signal<string | null>(null);
+    await flush();
+    expect(diagnostics).toEqual([]);
+    expect(labels()).toEqual(["a", "d"]);
+    kept.checked = true;
+    kept.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(models.a!.value).toBe("x");
+  });
+
+  type RadioRow = { key: string; value: string };
+  function splitGroup(initial: RadioRow[]) {
+    const each = signal(initial);
+    const model = signal<string | null>(null);
+    const { root, handle } = start(() =>
+      h(
+        "form",
+        null,
+        ErrorBoundary({ children: () => h("i", null, "x"), fallback: () => "fallback" }),
+        For({
+          each,
+          by: (item) => item.key,
+          children: (item) =>
+            h("input", {
+              type: "radio",
+              name: "group",
+              value: item.value.value,
+              modelValue: model,
+            }),
+        }),
+      ),
+    );
+    const radios = () => [...root.querySelectorAll("input")];
+    return { each, model, handle, radios };
+  }
+
+  it("accepts one radio group split over several created rows", async () => {
+    const { each, model, handle, radios } = splitGroup([{ key: "one", value: "w" }]);
+    each.value = [
+      { key: "two", value: "x" },
+      { key: "three", value: "y" },
+    ];
+    await flush();
+    expect(diagnostics).toEqual([]);
+    expect(radios().map((radio) => radio.value)).toEqual(["x", "y"]);
+    model.value = "y";
+    await flush();
+    expect(radios().map((radio) => radio.checked)).toEqual([false, true]);
+    radios()[0]!.checked = true;
+    radios()[0]!.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(model.value).toBe("x");
+    handle.unmount();
+    expect(subscriberCount(model)).toBe(0);
+  });
+
+  it("rejects a duplicate radio value split over created rows before the DOM changes", async () => {
+    const { each, radios } = splitGroup([{ key: "one", value: "w" }]);
+    const old = radios();
+    each.value = [
+      { key: "two", value: "x" },
+      { key: "three", value: "x" },
+    ];
+    await flush();
+    expect(diagnostics.map((item) => item.actual)).toEqual([
+      expect.stringContaining("ZR_MODEL_CONFLICT"),
+    ]);
+    expect(radios()).toEqual(old);
+    diagnostics = [];
+    each.value = [{ key: "one", value: "w" }];
+    await flush();
+    expect(diagnostics).toEqual([]);
+    expect(radios()).toEqual(old);
+  });
+
+  it("accepts a radio group shared between a kept row and created rows", async () => {
+    const { each, model, radios } = splitGroup([{ key: "one", value: "w" }]);
+    const [kept] = radios();
+    each.value = [
+      { key: "one", value: "w" },
+      { key: "two", value: "x" },
+      { key: "three", value: "y" },
+    ];
+    await flush();
+    expect(diagnostics).toEqual([]);
+    expect(radios()[0]).toBe(kept);
+    model.value = "y";
+    await flush();
+    expect(radios().map((radio) => radio.checked)).toEqual([false, false, true]);
+    kept!.checked = true;
+    kept!.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(model.value).toBe("w");
+  });
 });
 
 describe("For update: list scans per update", () => {

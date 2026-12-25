@@ -251,10 +251,12 @@ fn check_ownership(dir: &Path) -> Result<()> {
 /// (exit 0 for both). The second build now waits for the first. `zfb dev`
 /// does not take this lock, so a build next to a dev server still runs. An
 /// explicit scratch dir already has its own lock, so this returns `None`.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) fn wait_for_default_build_lock(layout: &ScratchLayout) -> Result<Option<File>> {
     wait_for_default_build_lock_with(layout, std::env::var(BUILD_LOCK_HELD_ENV).ok().as_deref())
 }
 
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 fn wait_for_default_build_lock_with(
     layout: &ScratchLayout,
     held_by_parent: Option<&str>,
@@ -305,6 +307,7 @@ fn wait_for_default_build_lock_with(
 }
 
 /// Set for plugin hosts of a build that holds its project's build lock.
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 const BUILD_LOCK_HELD_ENV: &str = "ZFB_BUILD_LOCK_HELD";
 
 fn take_lock(dir: &Path) -> Result<File> {

@@ -107,10 +107,19 @@ describe("Markdown and MDX belong to the local mdx-formatter 1.3.4", () => {
     const ts = hookCommand("format-ts");
     const mdx = hookCommand("format-mdx");
     expect(ts.glob).toBe("*.{js,mjs,cjs,ts,tsx,json,yml,yaml}");
-    expect(ts.run).toBe("pnpm exec vp fmt --write --no-error-on-unmatched-pattern {staged_files}");
+    expect(ts.run).toBe(
+      "node_modules/.bin/vp fmt --write --no-error-on-unmatched-pattern {staged_files}",
+    );
     expect(mdx.glob).toBe("*.{md,mdx}");
-    expect(mdx.run).toBe("pnpm exec mdx-formatter --write {staged_files}");
+    expect(mdx.run).toBe("node_modules/.bin/mdx-formatter --write {staged_files}");
     expect(lefthook.match(/stage_fixed: true/g)).toHaveLength(2);
+  });
+
+  // `pnpm exec` would sync node_modules first and could rewrite pnpm-lock.yaml mid-commit (#5288).
+  it("runs the hook binaries directly and skips them when they are not installed", () => {
+    expect(lefthook).not.toMatch(/^\s*run: "pnpm /m);
+    expect(lefthook).toContain("- run: test ! -x node_modules/.bin/vp\n");
+    expect(lefthook).toContain("- run: test ! -x node_modules/.bin/mdx-formatter\n");
   });
 
   it("keeps the block components and the HtmlPreview multiline exclusion", () => {

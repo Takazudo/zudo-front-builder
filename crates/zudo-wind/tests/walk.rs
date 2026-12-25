@@ -338,7 +338,7 @@ fn relative_id_normalizes_and_rejects_escape() {
 
 #[cfg(unix)]
 #[test]
-fn symlink_directory_is_not_followed_but_explicit_symlink_root_is() {
+fn symlink_directory_yields_its_files_once_and_explicit_symlink_root_is_walked() {
     use std::os::unix::fs::symlink;
     let tmp = tempfile::tempdir().unwrap();
     let base = tmp.path();
@@ -385,4 +385,85 @@ fn explicit_file_is_indexed_through_shared_extractor() {
         .iter()
         .any(|candidate| candidate.text == "p-1"));
     assert!(index.live_set().contains("p-1"));
+}
+
+/// #5319: Wind class extraction skipped every symbolic link, so classes
+/// used only in a file reached through `src/linked -> ../shared` were
+/// missing. It now follows links like the page and content walks: inside
+/// the project only, never into skipped or generated folders, no loops.
+#[cfg(unix)]
+#[test]
+fn links_inside_the_project_are_followed_like_the_page_walk() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let base = tmp.path().canonicalize().unwrap();
+    let project = base.join("proj");
+    put(&project, "zfb.config.json", "{}");
+    put(&project, "src/page.tsx", "");
+    put(&project, "shared/card.tsx", "");
+    put(&project, "dist/built.tsx", "");
+    put(&project, "node_modules/pkg/index.tsx", "");
+    put(&base, "outside/far.tsx", "");
+    symlink(project.join("shared"), project.join("src/linked")).unwrap();
+    symlink(
+        project.join("shared/card.tsx"),
+        project.join("src/card-link.tsx"),
+    )
+    .unwrap();
+    symlink(project.join("dist"), project.join("src/to-dist")).unwrap();
+    symlink(project.join("node_modules/pkg"), project.join("src/to-pkg")).unwrap();
+    symlink(base.join("outside"), project.join("src/to-outside")).unwrap();
+    symlink(project.join("src"), project.join("src/loop")).unwrap();
+    symlink(project.join("missing"), project.join("src/broken.tsx")).unwrap();
+
+    let mut plan = SourcePlan::default();
+    plan.roots.push(root(&project, "src", "src", true));
+    let result = expand_file_set(&plan);
+    assert!(result.diagnostics.is_empty(), "{:?}", result.diagnostics);
+    let found: Vec<_> = result
+        .files
+        .iter()
+        .map(|file| (file.id.render(), file.path.clone()))
+        .collect();
+    // The two links to one file yield it once, under the sorted first link.
+    assert_eq!(
+        found,
+        vec![
+            ("src:card-link.tsx".into(), project.join("shared/card.tsx")),
+            ("src:page.tsx".into(), project.join("src/page.tsx")),
+        ]
+    );
+
+    // A file reached both directly and through a link keeps its direct id.
+    plan.roots = vec![root(&project, "proj", ".", true)];
+    let result = expand_file_set(&plan);
+    let card: Vec<_> = result
+        .files
+        .iter()
+        .filter(|file| file.path.ends_with("shared/card.tsx"))
+        .map(|file| file.id.render())
+        .collect();
+    assert_eq!(card, ["proj:shared/card.tsx"]);
+    assert!(!result
+        .files
+        .iter()
+        .any(|file| file.path.starts_with(base.join("outside"))));
+}
+
+/// The changed-path walk applies the same link rule as the full walk.
+#[cfg(unix)]
+#[test]
+fn a_changed_linked_folder_is_expanded_through_its_link() {
+    use std::os::unix::fs::symlink;
+    let tmp = tempfile::tempdir().unwrap();
+    let project = tmp.path().canonicalize().unwrap();
+    put(&project, "zfb.config.json", "{}");
+    put(&project, "shared/card.tsx", "");
+    fs::create_dir_all(project.join("src")).unwrap();
+    symlink(project.join("shared"), project.join("src/linked")).unwrap();
+    let mut plan = SourcePlan::default();
+    plan.roots.push(root(&project, "src", "src", true));
+    let result = expand_changed_path(&plan, &project.join("src/linked"));
+    let ids: Vec<_> = result.files.iter().map(|file| file.id.render()).collect();
+    assert_eq!(ids, ["src:linked/card.tsx"]);
 }

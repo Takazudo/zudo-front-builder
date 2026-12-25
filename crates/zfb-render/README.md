@@ -1,14 +1,11 @@
 # zfb-render
 
-TSX → JS compile pipeline (SWC), JS runtime host, and page render orchestrator for zfb.
+TSX → JS compile pipeline (SWC) and JS runtime host for zfb.
 
-`zfb-render` stitches together three moving parts:
+`zfb-render` holds two parts:
 
 1. [`swc_pipeline`](src/swc_pipeline.rs) — SWC parse + transform (TypeScript strip + JSX automatic-runtime transform) into ES module JavaScript.
-2. [`loader`](src/loader.rs) — module resolver that compiles on demand, caches results, and funnels `.mdx` / `mdx://` specifiers through `zfb-content`'s MDX→JSX emitter before the SWC pass.
-3. The embedded V8 host — the direct-V8 host from [`zfb-js-host`](../zfb-js-host), re-exported here, that loads and evaluates the compiled bundle, drives `dispatch_fetch`, and surfaces V8 stack traces for source-map re-projection.
-
-The orchestrator ([`render`](src/render.rs)) is intentionally thin: it owns a `ModuleLoader` and a `RenderHost` and stitches them together. Smart bits (path resolution and `paths()` evaluation) live in their own modules.
+2. The embedded V8 host — the direct-V8 host from [`zfb-js-host`](../zfb-js-host), re-exported here, that loads and evaluates the compiled bundle, drives `dispatch_fetch`, and surfaces V8 stack traces for source-map re-projection.
 
 ## Public API
 
@@ -16,8 +13,6 @@ The orchestrator ([`render`](src/render.rs)) is intentionally thin: it owns a `M
 
 - **Core** — `RenderError`, `Result`
 - **SWC pipeline** — `SwcPipeline`, `CompileOptions`, `CompiledModule`
-- **Loader** — `read_to_string`, `ResolverError`
-- **Render orchestrator** — `Renderer<H>`, `RenderRequest`
 - **Runtime host trait** — `RenderHost`, `ModuleHandle`
 - **Embedded V8 host** (`direct-v8` feature, default-on, re-exports the direct host from `zfb-js-host` under these names) — `EmbeddedV8RenderHost`, `BundleModuleLoader`, `AliasHook`, `VirtualModuleHook`, `PluginRegistryHooks`, `HttpRequestLike`, `HttpResponseLike`
 - **Config evaluator** (`direct-v8` feature) — `ThreadedConfigEvaluator`, `ConfigEvalError`
@@ -41,15 +36,6 @@ routes page requests through its server renderer.
 4. `hygiene` + `fixer` — hygiene and parenthesisation cleanup.
 
 `CompileOptions` carries `filename` (used in source maps and error messages) and `development` (off by default for SSR).
-
-### Module loader (`loader`)
-
-`ModuleLoader` wraps `SwcPipeline` with a compile cache (keyed by specifier string), extension probing (`.tsx → .ts → .jsx → .js → index.<ext>`), and MDX routing:
-
-- Specifiers ending in `.mdx` or starting with `mdx://` are run through `zfb_content::mdx_jsx_emit::mdx_to_jsx_module_with_pipeline` first (mdast-phase + hast-phase plugins fire) and the resulting JSX is then fed to SWC.
-- The owned zudo-react entry points are supplied by the zfb runtime package; the loader does not resolve an external framework runtime from disk.
-
-`Renderer` exposes a family of constructors (`new`, `with_strip_md_ext`, `with_strip_md_ext_and_gfm`, …) that thread markdown configuration knobs through to the loader, keeping dev rendering and the bundler in agreement.
 
 ### `RenderHost` trait (`render_host`)
 
@@ -83,7 +69,7 @@ What `fetch` and Web Crypto are allowed to do inside this host — and how build
 | Feature | Default | Effect |
 | --- | --- | --- |
 | `direct-v8` | yes | Uses the direct V8 host from `zfb-js-host` (`v8` 147.4.0). Embeds the vendored ICU data from `zfb-js-host/icu/`. Enables `EmbeddedV8RenderHost` and `ThreadedConfigEvaluator`. |
-| *(no feature)* | — | Keeps only the SWC pipeline + loader + trait. Useful for CI images that only need the compile step. |
+| *(no feature)* | — | Keeps only the SWC pipeline and the `RenderHost` trait. Useful for CI images that only need the compile step. |
 
 `v8` is pinned to `=147.4.0` in `zfb-js-host`, together with the vendored ICU 77 data. Bumping is a coordinated change. The deno_core host and its `embed_v8` feature were removed in #4395.
 
@@ -98,8 +84,6 @@ cargo test -p zfb-render
 ```
 
 - `src/swc_pipeline.rs` — unit tests for TS stripping and the owned JSX transform.
-- `src/loader.rs` — unit tests for bare-specifier detection, MDX specifier detection, compile cache, `stripMdExt` href rewriting.
-- `tests/render_smoke.rs` — round-trip smoke test: compile a TSX page, render it, assert the HTML.
 - `tests/direct_v8_smoke.rs` — V8 host lifecycle: module load, `call_default`, `get_export`, isolate drop on panic.
 - `tests/direct_v8_browser_event.rs` — `Event` / `CustomEvent` / `EventTarget` globals are present.
 - `tests/direct_v8_console_logs.rs` — `drainConsoleLogs` captures worker console output.
@@ -108,6 +92,5 @@ cargo test -p zfb-render
 - `tests/direct_v8_plugin_resolver.rs` — `PluginRegistryHooks` / `VirtualModuleHook`.
 - `tests/direct_v8_dispatch_mode.rs`, `tests/direct_v8_fetch_adaptation.rs`, `tests/direct_v8_web_crypto.rs`, `tests/direct_v8_bundle_wasm_assets.rs` — request-time mode, `fetch`, Web Crypto and Wasm asset loading on the host.
 - `tests/config_eval.rs` — `ThreadedConfigEvaluator` (`zfb.config.ts` evaluation in a blocking thread).
-- `tests/mdx_loader.rs` — MDX→JSX path through the loader.
 - `tests/integration_routing_rendering.rs` — routing fixtures scanned via `zfb-router`, rendered end-to-end.
 - `tests/error_messages.rs` — resolve / compile error message shapes.

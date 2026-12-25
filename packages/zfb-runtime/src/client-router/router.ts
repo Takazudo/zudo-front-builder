@@ -59,6 +59,7 @@ import {
   doPreparation,
   doSwap,
   onPageLoad,
+  setScrollSaveSuspended,
   triggerEvent,
   updateScrollPosition,
   type TransitionBeforePreparationEvent,
@@ -455,7 +456,10 @@ const writeLocationEntry = (
     }
   }
   if (result.outcome === "rejected") return { status: "rejected", replace, error: result.error };
-  if (result.outcome === "committed") strandedEarlyEntry = false;
+  if (result.outcome === "committed") {
+    strandedEarlyEntry = false;
+    setScrollSaveSuspended(false);
+  }
   return { status: result.outcome, ownsEntry: !replace || inheritsStranded };
 };
 
@@ -470,6 +474,7 @@ const settleLocation = (to: URL, from: URL, historyState?: TraversedState) => {
   // (with history navigation page change happens before popstate is fired)
   originalLocation = to;
   currentEntryUnrendered = false;
+  setScrollSaveSuspended(false);
 
   // freshly loaded pages start from the top
   if (!intraPage) {
@@ -919,6 +924,9 @@ async function transition(
     }
   }
 
+  // The traversed entry is current, but its page is not rendered until the swap.
+  if (navigationType === "traverse") setScrollSaveSuspended(true);
+
   // Set when the default loader already sent a formData request and cannot use
   // its response: a fallback load would be a second request (#4622).
   let submittedRequestUnusable = false;
@@ -1259,8 +1267,10 @@ export async function navigate(href: string, options?: Options) {
 // a navigation. `void` detaches it on purpose: a rejection still reaches the
 // page as an unhandledrejection.
 function onPopState(ev: PopStateEvent) {
-  // The browser moved to another entry; a stranded early entry is no longer current.
+  // The browser moved to another entry; a stranded early entry is no longer
+  // current, and neither is the entry of a traversal still loading.
   strandedEarlyEntry = false;
+  setScrollSaveSuspended(false);
   if (!transitionEnabledOnThisPage() && ev.state) {
     // The current page doesn't have View Transitions enabled
     // but the page we navigate to does (because it set the state).
@@ -1278,7 +1288,15 @@ function onPopState(ev: PopStateEvent) {
       // handled it, and this URL is now where the router is. (A raw `?q=`
       // entry is not re-pointed: Back to the router's own entry of this
       // document must stay a same-page traverse.)
-      if (documentKey(to) === documentKey(renderedLocation)) originalLocation = to;
+      if (documentKey(to) === documentKey(renderedLocation)) {
+        originalLocation = to;
+        // The browser made this entry (an address-bar fragment edit, a hash
+        // link the router left alone) and it inherited "manual" from the
+        // router's entry before it. Without a state the router has no
+        // position to restore, so leave a reload or Back to the browser.
+        // The setting belongs to this entry only (#5290).
+        history.scrollRestoration = "auto";
+      }
       // Detach before dispatch: an abort listener can synchronously navigate,
       // and that newer owner must survive this traversal's cleanup.
       const supersededNavigation = mostRecentNavigation;
@@ -1391,6 +1409,7 @@ const onPageShow = (ev: PageTransitionEvent) => {
   // document, while the URL may be a syncHistoryEntry() alias of it.
   currentEntryUnrendered = false;
   strandedEarlyEntry = false;
+  setScrollSaveSuspended(false);
   onUnindexedEntry = false;
   const index = history.state?.index;
   if (Number.isFinite(index)) {
@@ -1953,6 +1972,7 @@ export function init(_options?: InitOptions): void {
   originalLocation = new URL(location.href);
   currentEntryUnrendered = false;
   strandedEarlyEntry = false;
+  setScrollSaveSuspended(false);
   onUnindexedEntry = false;
 
   registerNavigationListeners();
