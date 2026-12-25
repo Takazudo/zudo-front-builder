@@ -39,15 +39,7 @@ sidebar_position: 51
 通過します — これが日本語コンテンツの全角括弧を含む見出しでアンカーの
 不具合を招いたことがあります。
 
-上記の見出し ID アルゴリズムと、軽量な `@takazudo/zfb-slugify` パッケージと互換ルート
-`@takazudo/zfb/slugify` から公開されている `slugify()` 関数は、名前から連想され
-がちな「まったく無関係な 2 つのスラッグ生成器」ではなく同一のアルゴリズムで
-すが、実装は別々です: 見出し ID は
-`crates/zfb-content/src/plugins/heading_links.rs` の Rust 版 `slugify()`
-から生成され、TypeScript 移植版は `@takazudo/zfb-slugify` にあります。共有フィクスチャ
-（`crates/zfb-content/tests/fixtures/slugify-parity.json`）は両者が現時点で
-同じ出力を生成することをテストしているだけで、単一の実装であることを意味
-しません。
+見出し ID は `@takazudo/zfb-slugify`（`@takazudo/zfb/slugify` からも使えます）の `slugify()` と同じアルゴリズムで作られます。自分のコードで見出しの id を計算できます。
 
 </Note>
 
@@ -120,14 +112,6 @@ github-slugger 風のスラッグです（上記の注記を参照）。`heading
 ディープリンク（`#moo`）は、ID が `#foo-moo` になると解決されなくなります。
 
 </Warning>
-
-## 順序に関する注意
-
-`HeadingLinksPlugin` は、hast フェーズで **最初に** 実行されます。安定した
-見出しの `id` 値に依存するプラグイン — `TocPlugin`（オプトインの
-[見出しマーカー TOC](./heading-marker-toc.mdx)）や
-`TocExportPlugin`（オプトインの [TOC エクスポート](./toc-export.mdx)）など — は、
-その後に実行される必要があります。
 
 ## 関連項目
 

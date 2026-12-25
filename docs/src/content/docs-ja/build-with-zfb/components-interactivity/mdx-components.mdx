@@ -190,59 +190,9 @@ wrapper は server 側に置き、対話的な固定 client component を
 `<Island>` に入れます。その境界を越えられるのは JSON に
 シリアライズできる props だけです。
 
-パッケージ alias を使わない新しい consumer では、公開 entrypoint を使います。
-
-~~~json
-{
-  "compilerOptions": {
-    "jsx": "react-jsx",
-    "jsxImportSource": "@takazudo/zfb/zudo-react"
-  }
-}
-~~~
-
-この設定では JSX 構文が、production では
-`@takazudo/zfb/zudo-react/jsx-runtime`、development では
-`@takazudo/zfb/zudo-react/jsx-dev-runtime` を通ります。runtime helper は
-`@takazudo/zfb/zudo-react` から、`Island` は `@takazudo/zfb`
-から import します。以下の検証済み map recipe は同じパッケージを指す既存の
-bare alias `zfb` を使います。この alias を使う場合は
-`jsxImportSource` を `zfb/zudo-react` に設定します。後続の移行例は
-公開 specifier を使います。
-
-bare alias を使う場合は、[TypeScript の宣言ファイル](../../api/define-config.mdx)（標準の `components/zfb-shim.d.ts`）を `tsconfig.json` の対象に含めてください。ビルド時の alias は TypeScript に自動では反映されません。
-
 ```tsx
-// components/counter.tsx
-"use client";
-import { signal } from "zfb/zudo-react";
-
-export default function Counter() {
-  const count = signal(0);
-  return (
-    <button on:click={() => { count.value += 1; }}>
-      Count: {count}
-    </button>
-  );
-}
-
-export function NamedCounter() {
-  const count = signal(0);
-  return (
-    <button on:click={() => { count.value += 1; }}>
-      Named counter: {count}
-    </button>
-  );
-}
-```
-
-利用できる map の形は、名前付き server wrapper、固定ターゲット、
-Island を囲む Fragment です。Fragment は DOM 要素を追加せず、
-具体的な境界をスキャナーから見える状態にします。
-
-```tsx
-// mdx-components.tsx（プロジェクトルート）
-import { Island } from "zfb";
+// mdx-components.tsx (project root)
+import { Island } from "@takazudo/zfb";
 import Counter from "./components/counter";
 
 function WrappedCounter() {
@@ -258,80 +208,7 @@ function WrappedCounter() {
 export default { Counter: WrappedCounter };
 ```
 
-ページ単位の map も同じ形にします。各ターゲットを固定します。
-
-```tsx
-// pages/_mdx-components.tsx
-import { Island } from "zfb";
-import { NamedCounter } from "../components/counter";
-
-function WrappedNamedCounter() {
-  return (
-    <>
-      <Island when="load">
-        <NamedCounter />
-      </Island>
-    </>
-  );
-}
-
-export const components = { NamedCounter: WrappedNamedCounter };
-```
-
-スキャナーから固定ターゲットへ到達できるよう、map を到達可能な
-ページから import して entry renderer に渡します。
-
-ルートの `mdx-components.tsx` の自動登録はサーバーでの描画に適用されます。Island の検出にはページからの静的な import 経路も必要です。Island の `div` が段落内に入らないようにする例は[画像の拡大](../../recipes/enlargeable-images.mdx)を参照してください。 以下はページの抜粋です。
-
-```tsx
-// pages/blog/[slug].tsx — getStaticProps で prepared = await ctx.content.prepare(post.ref)
-import rootComponents from "../../mdx-components";
-import { components as pageComponents } from "../_mdx-components";
-
-<prepared.Content components={{ ...rootComponents, ...pageComponents }} />
-```
-
-map の値は server-only です。map 自体はシリアライズせず、JSON 対応の
-Island props だけを client に渡します。子の関数、server component、
-描画済み server child は Island JSON prop ではありません。
-
-bare return の固定 wrapper や汎用転送 boundary wrapper を opaque map
-に格納しないでください。どちらも scanner の探索対象から escape します。
-
-~~~tsx
-import { Island } from "@takazudo/zfb";
-import Counter from "./components/counter";
-
-function BareCounterIsland() {
-  return <Island when="load"><Counter /></Island>;
-}
-const rejectedBareMap = { Counter: BareCounterIsland };
-// Build reason: boundary wrapper escapes into an opaque container.
-
-function ForwardBoundary({ component: Target }) {
-  return <Island when="load"><Target /></Island>;
-}
-const rejectedForwardMap = { Island: ForwardBoundary };
-// Build reason: boundary wrapper escapes into an opaque container.
-const rejectedShorthand = { ForwardBoundary };
-// Build reason: boundary wrapper escapes into an opaque object.
-~~~
-
-上記の Fragment で囲んだ固定ターゲット map を使います。
-`function IslandWrapper({ children }) { return children ?? null; }` のような
-wrapper は通常の SSR passthrough です。map key が `Island` でも、
-その関数が SDK Island boundary になるわけではありません。
-
-`<Island>` の内側でコンポーネントを条件選択する形は、条件が
-プレーンな object 内にあっても引き続き未対応です。安全な object 構文でも、
-選択される component が静的になるわけではありません。zudo-doc の
-downstream 修正は公開 composition seam migration です。package の設定を
-ネストした server factory に残しながら、呼び出し側が host/default の
-boundary 選択を所有します。この migration は consumer で検証する必要が
-あり、このドキュメントは downstream browser parity を主張しません。
-[ファクトリから渡すターゲット](./islands.mdx#境界ターゲットの検出と移行-ファクトリから渡すターゲット)、
-[カスタマイズ可能なパッケージ Island の合成境界](./islands.mdx#境界ターゲットの検出と移行-カスタマイズ可能なパッケージ-island-の合成境界)、
-[issue #3824](https://github.com/Takazudo/zudo-front-builder/issues/3824) を参照してください。
+マップの値は、固定のターゲットを持つ名前付きのサーバー側ラッパーです。Fragment がその境界をスキャナーに見えるようにします。ページ単位の `_mdx-components.tsx` も同じ形です。スキャナーが見つける境界の決まりは [境界ターゲットの検出と移行](./islands.mdx#境界ターゲットの検出と移行) にあります。
 
 ## ドキュメント全体のラップ
 
@@ -427,6 +304,5 @@ export function Note({ children }: { children: Child }) {
 
 - [Content Collections](../content-data/content-collections.mdx) — エントリがどのように発見され、`ctx.content` を通じて公開されるか。
 - [コンテンツビュー](../../api/get-collection.mdx) — `list`、`get`、`prepare`、`readSource`。
-- [Build Pipeline](../../architecture/build-pipeline.mdx) — MDX から JSX へのコンパイルがエンドツーエンドのフローのどこに位置するか。
-- [Custom Directives](../extensions-troubleshooting/custom-directives.mdx) — 自前の JSX コンポーネントにマッピングされる新しい MDX ディレクティブ構文（例: `:::callout`）を追加する。
+- [ディレクティブ](../../markdown-features/directives.mdx) — 自前の JSX コンポーネントにマッピングされる新しい MDX ディレクティブ構文（例: `:::callout`）を追加する。
 - [Islands](./islands.mdx) — コンテンツエントリ内でインタラクティブなコンポーネントを動かす方法。

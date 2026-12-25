@@ -498,7 +498,7 @@ struct HostInner {
 
 impl HostInner {
     fn emit_diagnostic(&self, diagnostic: zfb_types::build_diagnostics::BuildDiagnostic) {
-        eprintln!("{}", diagnostic.render());
+        zfb_types::build_diagnostic_sink::print(&diagnostic);
         if diagnostic.severity == zfb_types::build_diagnostics::DiagnosticSeverity::Warning {
             zfb_types::build_diagnostic_sink::count_printed_warning();
         }

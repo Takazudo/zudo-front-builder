@@ -63,6 +63,18 @@ pub mod codes {
     pub const UNCOPIED_IMAGE: &str = "ZB039";
 }
 
+/// Diagnostics reference on the docs site. Printed by released binaries.
+pub const DIAGNOSTICS_DOCS_URL: &str = "https://zfb.zudolab.dev/docs/api/diagnostics/";
+
+/// [`BuildDiagnostic::docs_url`] for a bare code.
+pub fn docs_url(code: &str) -> Option<String> {
+    let digits = code.strip_prefix("ZB")?;
+    if digits.is_empty() || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    Some(format!("{DIAGNOSTICS_DOCS_URL}#zb{digits}"))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum DiagnosticSeverity {
@@ -116,6 +128,13 @@ impl BuildDiagnostic {
             line: None,
             byte_column: None,
         }
+    }
+
+    /// The reference page that explains this code, for `ZB` codes. Published
+    /// zfb versions keep printing this URL, so the page path and the
+    /// one-heading-per-code ids (`#zb001`) must never change.
+    pub fn docs_url(&self) -> Option<String> {
+        docs_url(&self.code)
     }
 
     /// Shared plain-text representation, including the historical warning prefix.

@@ -81,17 +81,20 @@ jobs:
       # - zfb-islands' graph_identity::tests lib tests and its graph_identity
       #   integration binary (#4635 removed its esbuild staging; the two
       #   symlink tests are cfg(unix), so Windows selects the remaining 6)
+      # - zfb-watcher's folder_events integration binary (#5299: a Windows
+      #   folder contents-changed event reached dev as a modified page)
       # One test thread, matching the native run that produced #4371's list.
       # The default nextest profile has no retries; --no-fail-fast keeps every
       # test running after a failure, as the former separate steps did.
       - name: Windows lib tests
         run: >-
           cargo nextest run --locked --no-tests=fail --no-fail-fast --test-threads=1
-          -p zfb-content -p zfb-build -p zfb-types -p zfb-test-utils -p zfb-islands -p zfb-bundler
-          --features zfb-bundler/native --lib --test graph_identity
+          -p zfb-content -p zfb-build -p zfb-types -p zfb-test-utils -p zfb-islands -p zfb-bundler -p zfb-watcher
+          --features zfb-bundler/native --lib --test graph_identity --test folder_events
           -E 'kind(lib) & (package(zfb-content) | package(zfb-build) | package(zfb-types) | package(zfb-test-utils) | package(zfb-bundler))
           | package(zfb-islands) & kind(lib) & test(graph_identity::tests)
-          | package(zfb-islands) & binary(graph_identity)'
+          | package(zfb-islands) & binary(graph_identity)
+          | package(zfb-watcher) & binary(folder_events)'
 
   # #4366 rows e/f: native Windows process-tree kill + graceful-interrupt guard
   # (crates/zfb/tests/support/process_guard.rs, tested by the

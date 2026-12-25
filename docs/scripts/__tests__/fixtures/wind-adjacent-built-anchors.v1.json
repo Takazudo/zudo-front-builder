@@ -17,28 +17,14 @@
       "page-loading-overlay"
     ]
   },
-  "docs/architecture/build-pipeline/index.html": {
-    "ids": [
-      "language-toggle-header",
-      "language-menu-header",
-      "desktop-sidebar",
-      "the-crates-in-order",
-      "production-zfb-build",
-      "development-zfb-dev",
-      "preview-zfb-preview",
-      "why-the-split",
-      "page-loading-overlay"
-    ]
-  },
   "docs/architecture/dev-mode-lifecycle/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
       "desktop-sidebar",
-      "you-save-a-tsx-file-then-what",
-      "why-filenames-stay-stable-in-dev",
-      "what-this-means-in-practice",
-      "boot-is-bind-first",
+      "you-save-a-file-then-what",
+      "what-the-browser-receives",
+      "startup",
       "related",
       "page-loading-overlay"
     ]
@@ -207,7 +193,6 @@
       "signature",
       "why-preset-authors-need-definepreset",
       "the-source_package-marker",
-      "resolution-order",
       "hoisting-caveat",
       "zudo-wind-manifests-in-presets",
       "graceful-degradation",
@@ -403,28 +388,14 @@
       "page-loading-overlay"
     ]
   },
-  "ja/docs/architecture/build-pipeline/index.html": {
-    "ids": [
-      "language-toggle-header",
-      "language-menu-header",
-      "desktop-sidebar",
-      "クレート、順番に",
-      "本番-zfb-build",
-      "開発-zfb-dev",
-      "プレビュー-zfb-preview",
-      "なぜ分割するのか",
-      "page-loading-overlay"
-    ]
-  },
   "ja/docs/architecture/dev-mode-lifecycle/index.html": {
     "ids": [
       "language-toggle-header",
       "language-menu-header",
       "desktop-sidebar",
-      "tsx-ファイルを保存する。それから？",
-      "なぜ-dev-ではファイル名が安定したままなのか",
-      "実際にはどういう意味になるのか",
-      "ブートは-bind-ファースト",
+      "ファイルを保存すると何が起きるか",
+      "ブラウザーに届くもの",
+      "起動",
       "関連",
       "page-loading-overlay"
     ]
@@ -593,7 +564,6 @@
       "シグネチャ",
       "プリセット作者が-definepreset-を必要とする理由",
       "source_package-マーカー",
-      "解決順序",
       "ホイスティングに関する注意",
       "プリセットの-zudo-wind-マニフェスト",
       "グレースフルデグラデーション",

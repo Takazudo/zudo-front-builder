@@ -10,7 +10,7 @@ category: Concepts
 Whether zfb is the right tool for your project — including an honest
 look at what it is not good at. Cross-linked to
 [Three ways to run zfb](./three-ways-to-run-zfb.mdx), the
-[architecture overview](../architecture/build-engine.mdx), and the
+[architecture overview](./architecture-overview.mdx), and the
 [getting-started guide](../getting-started/index.mdx).
 
 </Info>
@@ -75,8 +75,7 @@ and Cloudflare bindings reach any page component through
 
 The bundle contract does not change between the two shapes: the worker bundle
 the build drives in an embedded V8 isolate is the same shape that deploys to
-Workers for the dynamic routes. [SSR on a Worker](./ssr-on-a-worker.mdx) is the
-mental model; the [SSR and Cloudflare bindings guide](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
+Workers for the dynamic routes. The [SSR and Cloudflare bindings guide](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx)
 is the hands-on setup. This model is verified on Workers Static Assets;
 Cloudflare Pages advanced mode has not been verified for the adapter.
 
@@ -108,8 +107,9 @@ The project has a **shared islands entry**, plus possible lazy chunks, rather
 than an independent bundle per page. In a production build containing islands,
 zfb injects the shared script into **every prerendered HTML page**, including
 pages with no island roots. A build with no islands emits no islands script;
-independent client scripts can still ship JavaScript. This build-time injection
-rule does not promise script injection into arbitrary request-time SSR responses.
+independent client scripts can still ship JavaScript. An SSR route that returns JSX
+rendered as HTML gets the same script; a route that returns its own `Response`
+or a string does not.
 
 ## Where zfb sits
 
@@ -206,7 +206,5 @@ the edge of the sweet spot.
 - [Three ways to run zfb](./three-ways-to-run-zfb.mdx) — the static build, the Worker, and the local content server, side by side.
 - [Getting started](../getting-started/index.mdx) — scaffold your first site.
 - [Design philosophy](./design-philosophy.mdx) — the "narrow on purpose" stance and the recipes-over-plugins framing that explain why this set of trade-offs.
-- [Architecture: Build engine](../architecture/build-engine.mdx) — how the
-  Rust crates, the JS host, and the snapshot fit together.
 - [Engine vs Framework](./engine-vs-framework.mdx) — the documented
   surfaces zfb provides, and what lives outside the engine.

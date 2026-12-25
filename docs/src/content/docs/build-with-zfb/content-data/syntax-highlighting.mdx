@@ -12,7 +12,7 @@ with the configured theme, and replaces the `<pre><code>` element with a
 `<pre class="syntect-…"><code>…</code></pre>` HTML fragment baked into the
 output. No JavaScript is shipped to the browser for highlighting.
 
-Configuration keys, their defaults, and the visitor order are specified in [Syntax highlighting](../../markdown-features/syntax-highlighting.mdx). This page is the procedure: change the theme, load a `.tmTheme`, switch to class mode, or add a client-side pass.
+Highlighting is always on. There are three output modes: single-theme inline (the default, one `theme`), [dual-theme inline](#dual-light-dark-themes) (`themeLight` + `themeDark`) and [class mode](#class-mode-recommended) (`mode: "class"`). `mode: "class"` cannot be combined with `theme`, `themeLight`, `themeDark` or `themesDir`.
 
 ## Built-in behaviour
 
@@ -544,20 +544,18 @@ for the walkthrough.
 <Tip>
 
 Only ever calling `highlightCode`? Import from the
-`@takazudo/zfb-md-wasm/highlight` subpath instead of the package root — its
-public API and resources are backward-compatible, its shipped graph is proven
-SWC-free by #2450's exact parity and no-`swc_core` gates, and it is about half
-the download of the root entry: 822,467 B gzip-9 versus 1,535,686 B in 6.1.4.
+`@takazudo/zfb-md-wasm/highlight` subpath instead of the package root. It exports the
+same `highlightCode` and is about half the download.
 
 </Tip>
 
 See [zfb-md-wasm](../../api/md-wasm.mdx) for the full API reference.
 
+## Ordering note
+
+Visitors that need the original `<pre><code>`, such as `CodeTitlePlugin` and `MermaidPlugin`, run before `SyntectPlugin`. When `codeEnrichment` is on, it runs after Syntect and adds diff markers, line numbers and highlights to the per-line structure. Syntect is not the last visitor.
+
 ## See also
 
-- [Extending the Markdown Pipeline](../../architecture/extending-the-markdown-pipeline.mdx) —
-  how `SyntectPlugin` fits into the hast-phase pipeline and how to swap or
-  extend it.
-- [Custom Directives](../extensions-troubleshooting/custom-directives.mdx) — `mermaid` blocks use this
-  path instead of syntect.
-- `crates/zfb-content/src/plugins/syntect_plugin.rs` — plugin source.
+- [Mermaid](../../markdown-features/mermaid.mdx): `mermaid` blocks skip syntect.
+- `crates/zfb-content/src/plugins/syntect_plugin.rs`: plugin source.

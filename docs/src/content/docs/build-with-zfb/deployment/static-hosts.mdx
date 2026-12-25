@@ -1,0 +1,119 @@
+---
+title: Static hosts
+description: Publish a zfb site on GitHub Pages, Netlify or your own web server — build command, output folder, 404 page, sub-paths and file names.
+sidebar_position: 2
+---
+
+A site with no request-time routes is a folder of files. Any static host can serve it. This page lists what each host needs. For Cloudflare Workers, see [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx).
+
+## What every host needs
+
+| Setting | Value |
+| --- | --- |
+| Build command | `npm run build` (or `pnpm build`, `yarn build`, `bun run build`) when `package.json` runs `zfb build`; `zfb build` with the standalone binary |
+| Output folder | `dist` (or the `outDir` in your config) |
+| Node.js | 24 or later, only when the project installs npm packages |
+| 404 page | `pages/404.tsx` writes `dist/404.html` |
+
+- **Upload only after a successful build.** A build that exits with a non-zero code can leave a partial output folder.
+- **Pages are folders.** `pages/about.tsx` writes `dist/about/index.html`, served at `/about/`. Most hosts answer `/about` with a redirect to `/about/`; a plain server needs a rule (below).
+- **File names are decoded.** `pages/café.tsx` writes `dist/café/index.html`, and links use the encoded URL `/caf%C3%A9/`. Hosts and servers that decode the request path find the file. See [Route paths with non-ASCII text, spaces or punctuation](./index.mdx#publish-a-static-site-route-paths-with-non-ascii-text-spaces-or-punctuation).
+- **Sub-path sites.** When the site lives under a prefix such as `/my-repo/`, set `base` and `copyPublicWithBase: false`, so the whole output folder is one tree to serve at that prefix. See [Publish under a subpath](./index.mdx#publish-under-a-subpath).
+- **`public/_redirects`** is copied to the output as it is. Netlify and Cloudflare read it; GitHub Pages and plain servers ignore it. See [Static assets](../styles-assets/static-assets.mdx#_redirects-—-redirect-rewrite-rules).
+
+Run `zfb preview` before uploading: it serves the output folder the way a static host does.
+
+## GitHub Pages
+
+For a project site (`https://<user>.github.io/<repo>/`), set the sub-path in the config:
+
+```ts title="zfb.config.ts"
+import { defineConfig } from "zfb/config";
+
+export default defineConfig({
+  base: "/my-repo/",
+  copyPublicWithBase: false,
+});
+```
+
+A user or organization site (`https://<user>.github.io/`) or a custom domain needs neither setting.
+
+Build and publish with GitHub Actions. In the repository settings, set **Pages → Source** to **GitHub Actions**, then add a workflow:
+
+```yaml title=".github/workflows/pages.yml"
+name: Pages
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+Change `npm ci` and `npm run build` for your package manager. GitHub Pages serves `404.html` from the root of the artifact for unknown URLs, so `pages/404.tsx` works without settings; on a project site its asset links must carry the `base` prefix, which zfb adds.
+
+## Netlify
+
+Add a `netlify.toml` at the project root:
+
+```toml title="netlify.toml"
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+```
+
+Netlify serves `dist/404.html` for unknown URLs and reads `dist/_redirects`. Its `_redirects` format is close to the one `zfb preview` understands, but not the same; check rules against Netlify's documentation.
+
+## Your own web server
+
+Copy the contents of the output folder to the server's document root. Configure the server to:
+
+- answer `/about` with `/about/index.html` (or a redirect to `/about/`);
+- answer unknown paths with `/404.html` and status 404.
+
+For nginx:
+
+```nginx
+location / {
+    try_files $uri $uri/index.html =404;
+}
+error_page 404 /404.html;
+```
+
+For Caddy:
+
+```text title="Caddyfile"
+example.com {
+    root * /srv/site
+    try_files {path} {path}/index.html
+    file_server
+    handle_errors {
+        rewrite * /404.html
+        file_server
+    }
+}
+```
+
+To publish under a sub-path, serve the output folder at that path with the `base` and `copyPublicWithBase: false` settings above.

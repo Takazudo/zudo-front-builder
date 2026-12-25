@@ -245,7 +245,7 @@ export default defineConfig({
 });
 ```
 
-See [Customizing Markdown](../build-with-zfb/content-data/customizing-markdown.mdx) for full details.
+See [Markdown features](../markdown-features/index.mdx) for every option.
 
 **Custom theme files for syntax highlighting (`codeHighlight.themesDir`)**
 
@@ -391,6 +391,6 @@ binary.
 For most sites this is not a migration blocker: the common built-in remark
 plugins (TOC, external links, CJK fixing) are already available as first-class
 options in `zfb.config.ts`. If you relied on a custom plugin for something
-more specific, see
-[Extending the Markdown Pipeline](../architecture/extending-the-markdown-pipeline.mdx) for
-the in-tree Rust visitor path.
+more specific, rebuild it as a [directive](../markdown-features/directives.mdx)
+with your own component, or as a post-build step: zfb has no userland
+Markdown plugin hook.

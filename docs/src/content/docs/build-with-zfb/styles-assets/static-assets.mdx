@@ -92,12 +92,6 @@ error: cannot emit `url()` asset from an imported package stylesheet
 
 To fix it: reinstall the package (the referenced file may be missing from an incomplete install), or vendor the file into `public/` and reference it by absolute URL instead of relying on the package's relative reference.
 
-<Note title="Attribution comes from the CSS compiler's source map">
-
-Which package a `url()` reference is attributed to is determined by the CSS compiler's own source map. zfb trusts that mapping and fails the build on any inconsistency it can detect. A source-map bug on the compiler side could in principle misattribute a reference — in practice this surfaces as a loud build error, since the file isn't found at the misattributed location. The one case that stays silent is a coincidence: a wrong source directory that happens to contain a file at the same relative path. That's a known, accepted residual limitation — not a gap zfb is unaware of.
-
-</Note>
-
 <Note title="`zfb dev` does not watch the referenced asset files">
 
 The watcher observes your project's source roots, not the package asset files a `url()` points at. The stylesheet itself is watched: `node_modules` sits outside the watch roots, but zfb resolves the CSS entry's `@import` graph at boot and registers each resolved real path as an extra watch target, so editing a package stylesheet reached through `@import` does fire a CSS rerun. The files it references with `url()` get no such registration. Replacing one in place while the dev server is running — dropping a different `.woff2` over the one inside `node_modules`, say — produces no watcher event, so CSS is never recompiled and the served content-hashed companion keeps handing out the old bytes until something else triggers a CSS rebuild. Restart `zfb dev`, or touch the stylesheet that `@import`s the package — that one _is_ watched, so saving it recompiles the CSS — to pick the new file up. In practice this rarely bites: a package asset is not a file you hand-edit, and the normal way it changes — `pnpm install` — is something you would follow with a restart anyway. Keeping arbitrary `node_modules` asset files out of the watched set is a deliberate scope decision — widening the `@import`-graph channel to cover every file a `url()` points at carries real watcher-narrowing risk.
@@ -122,23 +116,10 @@ If you genuinely need to inline an SVG as JSX (so CSS can style strokes, fills, 
 
 The dev server and the production build agree on URL shape. This is a guarantee, not a coincidence:
 
-- **`zfb dev`** — files in `public/` are served **live from disk on each request**. The page handler falls back to reading from `<public_root>/<path>` after a page-cache miss and a `<project>/.zfb-build/dev-pages/` miss. The `public/` directory has no URL prefix and no top-level `nest_service` mount; files appear at the site root directly. The reserved `/assets/` URL space is the one exception — it has its own mount, described in "`public/assets/` in dev" below. Per-route HTML is written to `.zfb-build/dev-pages/`, not `dist/`.
-- **`zfb build`** — `copy_public_dir` (in `crates/zfb/src/commands/build.rs`) copies every file under `public/` into `dist/<rel>`, recursively. The static `dist/` tree your edge CDN serves is the same shape your browser saw in dev.
+- **`zfb dev`** serves files in `public/` live from disk on each request, at the site root. It does not copy them into `dist/`, so tooling that looks for a `public/` file in `dist/` during development will not find it. The reserved `/assets/` space has its own rules; see [`public/assets/` in dev](#dev-prod-parity-public-assets-in-dev).
+- **`zfb build`** copies every file under `public/` into `dist/`, keeping its path.
 
 That means `<img src="/logo.svg">` written once in your page works in both modes without conditional logic, environment checks, or a `withBase`-style helper.
-
-<Info title="Dev serves from `public/`, not from `dist/`">
-
-Only `zfb build` materializes `public/` into `dist/`. **`zfb dev` does not copy
-`public/` into `dist/`** — it reads each requested static file straight from
-`public/` on the fly. A consequence worth internalizing: in dev there is no
-`dist/<static-file>` to read. If you have tooling that, during development,
-reaches into `dist/` for a file you dropped in `public/`, it will not find it —
-point that tooling at `public/` instead, or run `zfb build` first. This is the
-same serve-direct model zfb has always used in dev; it is spelled out here
-because it is easy to assume otherwise.
-
-</Info>
 
 ### `public/assets/` in dev
 
@@ -165,19 +146,7 @@ Two dev-server behaviours follow directly from the serve-direct model, and both 
 
 **`public/` is not a watch root, so static-asset edits do not live-reload.** The dev watcher follows `pages/`, `content/`, `components/`, `layouts/`, `styles/`, `data/`, your config files, and any out-of-tree collection paths — but not `public/`. Editing, adding, or removing a file under `public/` therefore fires no watcher event and triggers no livereload. You do not need one: because the file is served live from disk, the new bytes are already what the next request returns. Reload the page (or re-request the asset) and you see the change.
 
-<Caution title="No automatic reload on static-asset changes">
-
-If you change `public/logo.svg` while the dev server is running, the browser tab will not auto-refresh. The change is live on disk immediately, but picking it up requires a manual reload (or a fresh request to the asset URL). This has never been a livereload-triggering edit in zfb, so no project that worked before will break — but if you expected the page to refresh on a `public/` save, it does not, and never reliably did.
-
-</Caution>
-
-**Boot does not scale with the size of `public/`.** `zfb dev` binds its listener before walking the project, and `public/` is excluded from the walked/watched tree. A large static-asset directory — thousands of images, or a big symlinked tree — no longer delays the moment the server starts accepting connections. This is independence from **static-asset / watched-tree size**, not from project size in general: the first render, CSS bundling, and the islands bundle still scale with how many pages, islands, and source files you have. For the full boot ordering see [Dev mode lifecycle — Boot is bind-first](../../architecture/dev-mode-lifecycle.mdx#boot-is-bind-first).
-
-<Note title="Migration: no action required for most projects">
-
-The serve-direct model is not new — `zfb dev` has always served `public/` from disk and has never materialized it into `dist/` during development. There is no dev-to-`dist/` copy step to migrate away from. The only consumer-visible facts to be aware of are the two above: `public/` is not a watch root (so static-asset changes do not livereload — they were already no-op events, so nothing that worked before breaks), and dev boot no longer scales with `public/` size. The single thing to double-check is tooling that reads a static file out of `dist/` during development — in dev that file lives in `public/`, not `dist/`. For everything else, no action is required.
-
-</Note>
+**Boot does not scale with the size of `public/`.** `zfb dev` binds its listener before walking the project, and `public/` is excluded from the walked/watched tree. A large static-asset directory — thousands of images, or a big symlinked tree — no longer delays the moment the server starts accepting connections. This is independence from **static-asset / watched-tree size**, not from project size in general: the first render, CSS bundling, and the islands bundle still scale with how many pages, islands, and source files you have. For the boot order see [Dev mode lifecycle: Startup](../../architecture/dev-mode-lifecycle.mdx#startup).
 
 ## Precedence: pages win over public files
 

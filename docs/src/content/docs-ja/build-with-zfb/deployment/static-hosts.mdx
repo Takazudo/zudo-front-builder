@@ -1,0 +1,119 @@
+---
+title: 静的ホスト
+description: GitHub Pages、Netlify、自分の Web サーバーで zfb のサイトを公開する — ビルドコマンド、出力先のフォルダ、404 ページ、サブパス、ファイル名。
+sidebar_position: 2
+---
+
+リクエスト時のルートが無いサイトは、ファイルの入ったフォルダです。どの静的ホストでも配信できます。このページには、ホストごとに必要なものをまとめます。Cloudflare Workers は [SSR と Cloudflare バインディング](./ssr-and-cloudflare-bindings.mdx) を見てください。
+
+## どのホストでも必要なもの
+
+| 設定 | 値 |
+| --- | --- |
+| ビルドコマンド | `package.json` で `zfb build` を実行しているなら `npm run build`（または `pnpm build`、`yarn build`、`bun run build`）。単体のバイナリなら `zfb build` |
+| 出力先のフォルダ | `dist`（または設定の `outDir`） |
+| Node.js | 24 以降。プロジェクトが npm のパッケージを入れるときだけ |
+| 404 ページ | `pages/404.tsx` が `dist/404.html` を書き出す |
+
+- **ビルドが成功してからアップロードします。** 0 以外の終了コードで終わったビルドは、出力先のフォルダを書きかけのまま残すことがあります。
+- **ページはフォルダです。** `pages/about.tsx` は `dist/about/index.html` を書き出し、`/about/` で配信されます。多くのホストは `/about` を `/about/` へリダイレクトします。素の Web サーバーには設定が要ります（下を見てください）。
+- **ファイル名はデコードされています。** `pages/café.tsx` は `dist/café/index.html` を書き出し、リンクはエンコードした URL `/caf%C3%A9/` を使います。リクエストのパスをデコードするホストやサーバーなら、ファイルを見つけられます。[非 ASCII 文字・空白・記号を含むルートのパス](./index.mdx#静的サイトを公開する-非-ascii-文字・空白・記号を含むルートのパス) を見てください。
+- **サブパスのサイト。** `/my-repo/` のような接頭辞の下に置くときは、`base` と `copyPublicWithBase: false` を設定します。出力先のフォルダ全体が、その接頭辞で配信する 1 つの木になります。[サブパスで公開する](./index.mdx#サブパスで公開する) を見てください。
+- **`public/_redirects`** はそのまま出力へ写されます。Netlify と Cloudflare は読み、GitHub Pages と素のサーバーは無視します。[静的アセット](../styles-assets/static-assets.mdx#_redirects-—-リダイレクト／リライトルール) を見てください。
+
+アップロードの前に `zfb preview` を実行します。静的ホストと同じように出力先のフォルダを配信します。
+
+## GitHub Pages
+
+プロジェクトのサイト（`https://<user>.github.io/<repo>/`）では、設定にサブパスを書きます。
+
+```ts title="zfb.config.ts"
+import { defineConfig } from "zfb/config";
+
+export default defineConfig({
+  base: "/my-repo/",
+  copyPublicWithBase: false,
+});
+```
+
+ユーザーや組織のサイト（`https://<user>.github.io/`）と、独自ドメインでは、どちらの設定も要りません。
+
+ビルドと公開は GitHub Actions で行います。リポジトリの設定で **Pages → Source** を **GitHub Actions** にして、ワークフローを足します。
+
+```yaml title=".github/workflows/pages.yml"
+name: Pages
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+      - run: npm ci
+      - run: npm run build
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
+```
+
+`npm ci` と `npm run build` は、使うパッケージマネージャーに合わせて変えます。GitHub Pages は、知らない URL に成果物の直下の `404.html` を返すので、`pages/404.tsx` は設定なしで働きます。プロジェクトのサイトでは、そのアセットのリンクに `base` の接頭辞が要りますが、zfb が付けます。
+
+## Netlify
+
+プロジェクトの直下に `netlify.toml` を置きます。
+
+```toml title="netlify.toml"
+[build]
+  command = "npm run build"
+  publish = "dist"
+
+[build.environment]
+  NODE_VERSION = "24"
+```
+
+Netlify は、知らない URL に `dist/404.html` を返し、`dist/_redirects` を読みます。その `_redirects` の形式は `zfb preview` が読むものに近いものの、同じではありません。ルールは Netlify の文書で確かめてください。
+
+## 自分の Web サーバー
+
+出力先のフォルダの中身を、サーバーのドキュメントルートへコピーします。サーバーは次のように設定します。
+
+- `/about` に `/about/index.html` を返す（または `/about/` へリダイレクトする）。
+- 知らないパスには `/404.html` を状態 404 で返す。
+
+nginx の場合:
+
+```nginx
+location / {
+    try_files $uri $uri/index.html =404;
+}
+error_page 404 /404.html;
+```
+
+Caddy の場合:
+
+```text title="Caddyfile"
+example.com {
+    root * /srv/site
+    try_files {path} {path}/index.html
+    file_server
+    handle_errors {
+        rewrite * /404.html
+        file_server
+    }
+}
+```
+
+サブパスで公開するときは、上の `base` と `copyPublicWithBase: false` の設定で、出力先のフォルダをそのパスで配信します。

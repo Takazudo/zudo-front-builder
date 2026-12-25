@@ -272,9 +272,10 @@ describe("integrated changelog contract", () => {
     const relativeLinks = [...page.text.matchAll(/\]\((\.\.\/[^)]+)\)/g)].map(
       ([, target]) => target,
     );
-    expect(relativeLinks).toHaveLength(19);
+    // 19 repaired links, less the two whose pages udoc-5 (#5362) deleted.
+    expect(relativeLinks).toHaveLength(17);
     expect(relativeLinks.every((target) => target.startsWith("../../"))).toBe(true);
-    expect((page.text.match(/\.\.\/\.\.\//g) ?? []).length).toBe(19);
+    expect((page.text.match(/\.\.\/\.\.\//g) ?? []).length).toBe(17);
   });
 
   it("computes the next position for every current lane", () => {
