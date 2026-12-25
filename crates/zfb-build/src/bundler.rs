@@ -15525,6 +15525,19 @@ fn write_page_error_module(
     for prefix in [format!("{root}/"), format!("{root}\\")] {
         message = message.replace(&prefix, "");
     }
+    // Diagnostics name project files with `/` on every platform
+    // (`zfb_diagnostics::project_relative`).
+    if let Ok(rel) = page.strip_prefix(ctx.project_root) {
+        let native = rel.display().to_string();
+        let slashed = rel
+            .components()
+            .map(|part| part.as_os_str().to_string_lossy())
+            .collect::<Vec<_>>()
+            .join("/");
+        if native != slashed {
+            message = message.replace(&native, &slashed);
+        }
+    }
     let first = REPORTED_PAGE_ERRORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
