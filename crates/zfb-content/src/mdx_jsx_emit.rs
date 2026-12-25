@@ -4606,6 +4606,21 @@ pub fn compile_mdx_to_jsx_module_cached_with_deps(
     input: &str,
     file_path: &Path,
     cache: Option<&MdxModuleCache>,
+    pipeline: Option<&mut Pipeline>,
+) -> Result<(CompiledMdx, Vec<PathBuf>), PipelineError> {
+    if !crate::perf_probe::enabled() {
+        return compile_mdx_cached_with_deps_inner(input, file_path, cache, pipeline);
+    }
+    let start = std::time::Instant::now();
+    let out = compile_mdx_cached_with_deps_inner(input, file_path, cache, pipeline);
+    crate::perf_probe::record_mdx(start.elapsed());
+    out
+}
+
+fn compile_mdx_cached_with_deps_inner(
+    input: &str,
+    file_path: &Path,
+    cache: Option<&MdxModuleCache>,
     mut pipeline: Option<&mut Pipeline>,
 ) -> Result<(CompiledMdx, Vec<PathBuf>), PipelineError> {
     let (collection, slug) = collection_and_slug(file_path);
@@ -4619,6 +4634,11 @@ pub fn compile_mdx_to_jsx_module_cached_with_deps(
         (Some(_), Some(p)) => p.config_fingerprint(),
     };
     let cache_for_lookup = if fingerprint.is_some() { cache } else { None };
+    crate::perf_probe::set_mdx_outcome(match (cache, cache_for_lookup) {
+        (None, _) => crate::perf_probe::MdxOutcome::NoCache,
+        (Some(_), None) => crate::perf_probe::MdxOutcome::Bypass,
+        (Some(_), Some(_)) => crate::perf_probe::MdxOutcome::Miss,
+    });
 
     // `sha256(input)` (full hex) + fingerprint (+ per-call context) is
     // the key. The full input digest, not the 8-char prefix, so distinct
@@ -4742,6 +4762,7 @@ pub fn compile_mdx_to_jsx_module_cached_with_deps(
                 // above already re-probed every dep, so these paths are
                 // a sound dep set for the bundler's mtime/size re-check.
                 let recorded_deps = hit.dependencies.recorded_paths();
+                crate::perf_probe::set_mdx_outcome(crate::perf_probe::MdxOutcome::Hit);
                 return Ok((
                     CompiledMdx {
                         jsx_source: hit.compiled.jsx_source,

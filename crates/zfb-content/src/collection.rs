@@ -526,11 +526,14 @@ where
 {
     let mut files: Vec<PathBuf> = Vec::new();
     let mut skipped_data_files: Vec<PathBuf> = Vec::new();
-    collect_collection_files(dir, &mut files, &mut skipped_data_files).map_err(|e| {
-        CollectionError::Io {
-            path: dir.to_path_buf(),
-            source: e,
-        }
+    let list_started = std::time::Instant::now();
+    let listed = collect_collection_files(dir, &mut files, &mut skipped_data_files);
+    if crate::perf_probe::enabled() {
+        crate::perf_probe::WALK_LIST.add(list_started.elapsed());
+    }
+    listed.map_err(|e| CollectionError::Io {
+        path: dir.to_path_buf(),
+        source: e,
     })?;
     files.sort();
     skipped_data_files.sort();
@@ -583,7 +586,10 @@ where
             // snapshot's content_hash from the bundler's.
             p.set_resolve_links_source_file(path.clone());
         }
-        match parse_entry::<T>(dir, &path, cache, pipeline.as_deref_mut(), filter, options) {
+        let parsed = crate::perf_probe::timed(&crate::perf_probe::WALK_ENTRY, || {
+            parse_entry::<T>(dir, &path, cache, pipeline.as_deref_mut(), filter, options)
+        });
+        match parsed {
             Ok(entry) => {
                 if let Some(gate) = options.entry_gate {
                     gate.record_read(&path);

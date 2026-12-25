@@ -414,8 +414,10 @@ pub fn build_snapshot_with_options_and_cache(
     cache: &crate::mdx_jsx_emit::MdxModuleCache,
 ) -> Result<ContentSnapshot, BridgeError> {
     let mut out: BTreeMap<String, Vec<EntrySnapshot>> = BTreeMap::new();
+    let snapshot_started = std::time::Instant::now();
 
     for cfg in collections {
+        let collection_probe = crate::perf_probe::mark();
         let mut pipeline = pipeline_config
             .build_pipeline()
             .map_err(|e| BridgeError::PipelineConfig(e.to_string()))?;
@@ -512,7 +514,23 @@ pub fn build_snapshot_with_options_and_cache(
             });
         }
 
+        crate::perf_probe::report(
+            &format!(
+                "snapshot collection={} entries={}",
+                cfg.name,
+                snapshots.len()
+            ),
+            &collection_probe,
+        );
         out.insert(cfg.name.clone(), snapshots);
+    }
+    if crate::perf_probe::enabled() {
+        eprintln!(
+            "[zfb-probe] snapshot total collections={} wall={}ms thread={}",
+            collections.len(),
+            snapshot_started.elapsed().as_millis(),
+            crate::perf_probe::thread_label()
+        );
     }
 
     let snapshot = ContentSnapshot { collections: out };
