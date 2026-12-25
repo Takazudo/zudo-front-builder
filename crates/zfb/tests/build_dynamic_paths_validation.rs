@@ -617,7 +617,7 @@ export default function Post({ params }: { params: { slug: string } }) {
 "#,
         &[("ZFB_RENDER_TIMEOUT_SECS", "2")],
         &[
-            "pages/[slug].tsx",
+            "rendering /a (route ",
             "stopped after 2 s",
             "ZFB_RENDER_TIMEOUT_SECS",
         ],

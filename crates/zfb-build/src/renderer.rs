@@ -1214,7 +1214,17 @@ fn render_one_inner(
         return Ok(dest);
     }
 
-    let resp = handle.dispatch(&entry.url_path)?;
+    // R2 (#5276): a host error such as a stopped endless loop names the
+    // page it was rendering.
+    let resp = handle
+        .dispatch(&entry.url_path)
+        .map_err(|error| match error {
+            RendererError::EmbeddedV8(message) => RendererError::EmbeddedV8(format!(
+                "rendering {} (route {}): {message}",
+                entry.url_path, entry.route_key
+            )),
+            other => other,
+        })?;
     let status = resp.status;
     // Whether this response is HTML — read the media type before the
     // `;`-delimited parameters (e.g. `text/html; charset=utf-8`). The

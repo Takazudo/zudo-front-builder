@@ -4043,7 +4043,8 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     let ctrl_c = async move {
         shutdown_signal.await;
         // R2: a page stuck in an endless loop holds the renderer, and
-        // shutdown waits for it; stop it now instead of after the budget.
+        // shutdown waits for it; limit every render to the short shutdown
+        // grace instead of the budget (renders that progress still finish).
         #[cfg(feature = "direct-v8")]
         zfb_render::stop_all_dispatches();
         startup_for_shutdown.interrupt();

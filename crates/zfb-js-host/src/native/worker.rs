@@ -145,7 +145,7 @@ impl NativeHost {
         self.watch_end(result)
     }
 
-    /// Arm the watchdog. Fails at once when `zfb` is already shutting down.
+    /// Arm the watchdog; fails when it fired before anything ran.
     fn watch_start(&mut self) -> Result<(), NativeError> {
         self.watchdog.arm();
         if self.watchdog.fired() {

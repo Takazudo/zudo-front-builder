@@ -957,9 +957,10 @@ async fn graceful_sigint_exits_zero_and_persists_the_graph() {
 /// Ctrl-C: shutdown waited for the render, which never ended. The page below
 /// first calls a local listener, so the test knows the render is running
 /// without sleeping, then loops forever. The render timeout is off, so only
-/// the shutdown path can stop it. A second request waits behind the first:
-/// it must not start another endless render once the stop has begun, so the
-/// listener answers every call.
+/// the shutdown path can stop it. A second request waits behind the first
+/// and starts its own endless render once the first is stopped (the
+/// listener answers every call); after the stop it gets only the short
+/// shutdown grace, so the process still exits within the deadline.
 #[tokio::test(flavor = "multi_thread")]
 async fn sigint_stops_a_page_stuck_in_an_endless_loop() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();

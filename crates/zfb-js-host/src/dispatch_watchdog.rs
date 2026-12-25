@@ -76,6 +76,7 @@ struct Shared {
     state: Mutex<State>,
     wake: Condvar,
     terminate: Terminate,
+    registry: &'static Registry,
 }
 
 impl Shared {
@@ -87,6 +88,7 @@ impl Shared {
     fn fire(&self, state: &mut State) {
         state.deadline = None;
         state.fired = true;
+        state.by_shutdown |= self.registry.stopped.load(Ordering::SeqCst);
         (self.terminate)();
         if let Some(waker) = state.waker.take() {
             waker.wake();
@@ -96,27 +98,37 @@ impl Shared {
 
 struct Registry {
     live: Mutex<Vec<Weak<Shared>>>,
-    /// Set once by [`stop_all_dispatches`]: every later dispatch fails at
-    /// once, so a queued request cannot start another endless render while
-    /// the process shuts down.
+    /// Set once by [`stop_all_dispatches`]. Dispatches still run, so a
+    /// graceful shutdown can finish work such as a boot render, but each
+    /// gets at most `grace` without progress: an endless page, or one
+    /// queued behind it, cannot hold the shutdown for the full budget, or
+    /// for ever when the budget is off.
     stopped: AtomicBool,
+    grace: Duration,
 }
 
 impl Registry {
-    const fn new() -> Self {
+    const fn new(grace: Duration) -> Self {
         Self {
             live: Mutex::new(Vec::new()),
             stopped: AtomicBool::new(false),
+            grace,
         }
     }
 }
 
-/// Live watchdogs, so a shutting-down `zfb dev` can stop every dispatch at
-/// once instead of waiting for the budget.
-static LIVE: Registry = Registry::new();
+/// How long a dispatch may go without progress once shutdown has begun.
+const SHUTDOWN_GRACE: Duration = Duration::from_secs(3);
 
-/// Stop every armed dispatch in this process now, and fail every dispatch
-/// armed after this call. Returns how many running dispatches were stopped.
+/// Live watchdogs, so a shutting-down `zfb dev` can limit every dispatch to
+/// the shutdown grace instead of the budget.
+static LIVE: Registry = Registry::new(SHUTDOWN_GRACE);
+
+/// Shutdown has begun: every running dispatch, and every dispatch armed
+/// later, is stopped once it goes the short shutdown grace without
+/// progress, whatever the budget. Work that progresses, such as a boot
+/// render during a graceful drain, still finishes. Returns how many running
+/// dispatches were limited.
 pub fn stop_all_dispatches() -> usize {
     stop_all_in(&LIVE)
 }
@@ -125,16 +137,18 @@ fn stop_all_in(registry: &Registry) -> usize {
     registry.stopped.store(true, Ordering::SeqCst);
     let mut live = registry.live.lock().unwrap_or_else(PoisonError::into_inner);
     live.retain(|weak| weak.strong_count() > 0);
-    let mut stopped = 0;
+    let mut limited = 0;
+    let grace_end = Instant::now() + registry.grace;
     for shared in live.iter().filter_map(Weak::upgrade) {
         let mut state = shared.lock();
         if state.armed && !state.fired {
-            state.by_shutdown = true;
-            shared.fire(&mut state);
-            stopped += 1;
+            state.deadline = Some(state.deadline.map_or(grace_end, |at| at.min(grace_end)));
+            drop(state);
+            shared.wake.notify_all();
+            limited += 1;
         }
     }
-    stopped
+    limited
 }
 
 pub struct Watchdog {
@@ -158,6 +172,7 @@ impl Watchdog {
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
             terminate,
+            registry,
         });
         registry
             .live
@@ -181,23 +196,26 @@ impl Watchdog {
         self.budget = budget;
     }
 
-    /// Start counting for one dispatch. After [`stop_all_dispatches`] the
-    /// watchdog is fired at once: check [`fired`](Self::fired) before
-    /// running anything.
+    /// The budget in force now: after [`stop_all_dispatches`], at most the
+    /// shutdown grace, even when the budget is off.
+    fn effective_budget(&self) -> Option<Duration> {
+        if !self.registry.stopped.load(Ordering::SeqCst) {
+            return self.budget;
+        }
+        let grace = self.registry.grace;
+        Some(self.budget.map_or(grace, |budget| budget.min(grace)))
+    }
+
+    /// Start counting for one dispatch.
     pub fn arm(&mut self) {
         {
             let mut state = self.shared.lock();
             state.armed = true;
-            // Checked under the state lock: a concurrent stop either is seen
-            // here or finds this watchdog armed.
-            let stopped = self.registry.stopped.load(Ordering::SeqCst);
-            state.fired = stopped;
-            state.by_shutdown = stopped;
-            if stopped {
-                return;
-            }
+            state.fired = false;
+            state.by_shutdown = false;
         }
-        let Some(budget) = self.budget else { return };
+        // The thread runs even without a budget: a shutdown can still give
+        // this dispatch a deadline.
         if self.thread.is_none() {
             let shared = self.shared.clone();
             self.thread = std::thread::Builder::new()
@@ -205,6 +223,9 @@ impl Watchdog {
                 .spawn(move || run(&shared))
                 .ok();
         }
+        let Some(budget) = self.effective_budget() else {
+            return;
+        };
         let mut state = self.shared.lock();
         state.deadline = Some(Instant::now() + budget);
         drop(state);
@@ -213,7 +234,9 @@ impl Watchdog {
 
     /// Progress was made: restart the budget.
     pub fn kick(&self) {
-        let Some(budget) = self.budget else { return };
+        let Some(budget) = self.effective_budget() else {
+            return;
+        };
         let mut state = self.shared.lock();
         if state.deadline.is_some() {
             state.deadline = Some(Instant::now() + budget);
@@ -393,7 +416,7 @@ mod tests {
     }
 
     #[test]
-    fn without_a_budget_no_timer_runs() {
+    fn without_a_budget_nothing_fires() {
         let count = Arc::new(AtomicUsize::new(0));
         let seen = count.clone();
         let mut dog = Watchdog::new(
@@ -403,7 +426,8 @@ mod tests {
             }),
         );
         dog.arm();
-        assert!(dog.thread.is_none());
+        std::thread::sleep(Duration::from_millis(100));
+        assert_eq!(count.load(Ordering::SeqCst), 0);
         assert!(!dog.disarm());
     }
 
@@ -425,15 +449,15 @@ mod tests {
     }
 
     #[test]
-    fn stop_all_fires_only_armed_watchdogs() {
-        // A private registry: the process-wide one would also stop the
+    fn stop_all_limits_running_dispatches_to_the_grace() {
+        // A private registry: the process-wide one would also limit the
         // watchdogs of tests running in parallel.
-        static REGISTRY: Registry = Registry::new();
-        let make = || {
+        static REGISTRY: Registry = Registry::new(Duration::from_millis(50));
+        let make = |budget| {
             let count = Arc::new(AtomicUsize::new(0));
             let seen = count.clone();
             let dog = Watchdog::in_registry(
-                Some(Duration::from_secs(3600)),
+                budget,
                 Box::new(move || {
                     seen.fetch_add(1, Ordering::SeqCst);
                 }),
@@ -441,67 +465,70 @@ mod tests {
             );
             (dog, count)
         };
-        let (mut armed, armed_count) = make();
-        let (_idle, idle_count) = make();
-        armed.arm();
-        assert_eq!(stop_all_in(&REGISTRY), 1);
-        assert_eq!(armed_count.load(Ordering::SeqCst), 1);
+        let (mut long, long_count) = make(Some(Duration::from_secs(3600)));
+        let (mut off, off_count) = make(None);
+        let (_idle, idle_count) = make(Some(Duration::from_secs(3600)));
+        long.arm();
+        off.arm();
+        assert_eq!(stop_all_in(&REGISTRY), 2, "only armed dispatches count");
+        wait_until(|| long.fired() && off.fired());
+        assert!(long.stopped_by_shutdown() && off.stopped_by_shutdown());
+        assert_eq!(long_count.load(Ordering::SeqCst), 1);
+        assert_eq!(off_count.load(Ordering::SeqCst), 1);
         assert_eq!(idle_count.load(Ordering::SeqCst), 0);
-        assert!(armed.disarm());
-        assert_eq!(
-            stop_all_in(&REGISTRY),
-            0,
-            "a fired dispatch is not stopped twice"
-        );
+        assert!(long.disarm() && off.disarm());
     }
 
     #[test]
-    fn stop_all_stops_a_dispatch_without_a_budget() {
-        static REGISTRY: Registry = Registry::new();
-        let count = Arc::new(AtomicUsize::new(0));
-        let seen = count.clone();
-        let mut dog = Watchdog::in_registry(
-            None,
-            Box::new(move || {
-                seen.fetch_add(1, Ordering::SeqCst);
-            }),
-            &REGISTRY,
-        );
-        dog.arm();
-        assert_eq!(stop_all_in(&REGISTRY), 1);
-        assert_eq!(count.load(Ordering::SeqCst), 1);
-        assert!(dog.fired());
-        assert!(dog.stopped_by_shutdown());
-        assert!(dog.disarm());
-    }
-
-    #[test]
-    fn a_dispatch_armed_after_stop_all_fails_at_once() {
-        static REGISTRY: Registry = Registry::new();
-        let count = Arc::new(AtomicUsize::new(0));
-        let seen = count.clone();
-        let mut dog = Watchdog::in_registry(
-            Some(Duration::from_secs(3600)),
-            Box::new(move || {
-                seen.fetch_add(1, Ordering::SeqCst);
-            }),
-            &REGISTRY,
-        );
-        assert_eq!(stop_all_in(&REGISTRY), 0, "nothing was running");
-        for _ in 0..2 {
-            dog.arm();
-            assert!(
-                dog.fired(),
-                "a queued dispatch must not start after the stop"
+    fn progress_after_stop_all_keeps_a_dispatch_alive() {
+        static REGISTRY: Registry = Registry::new(Duration::from_millis(300));
+        let (mut dog, count) = {
+            let count = Arc::new(AtomicUsize::new(0));
+            let seen = count.clone();
+            let dog = Watchdog::in_registry(
+                None,
+                Box::new(move || {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                }),
+                &REGISTRY,
             );
-            assert!(dog.stopped_by_shutdown());
-            assert!(dog.disarm());
+            (dog, count)
+        };
+        dog.arm();
+        stop_all_in(&REGISTRY);
+        for _ in 0..6 {
+            std::thread::sleep(Duration::from_millis(30));
+            dog.kick();
         }
         assert_eq!(
             count.load(Ordering::SeqCst),
             0,
-            "nothing ran, so nothing was terminated"
+            "a progressing render finishes"
         );
+        assert!(!dog.disarm());
+    }
+
+    #[test]
+    fn after_stop_all_a_dispatch_gets_only_the_shutdown_grace() {
+        static REGISTRY: Registry = Registry::new(Duration::from_millis(50));
+        for budget in [Some(Duration::from_secs(3600)), None] {
+            let count = Arc::new(AtomicUsize::new(0));
+            let seen = count.clone();
+            let mut dog = Watchdog::in_registry(
+                budget,
+                Box::new(move || {
+                    seen.fetch_add(1, Ordering::SeqCst);
+                }),
+                &REGISTRY,
+            );
+            stop_all_in(&REGISTRY);
+            dog.arm();
+            assert!(!dog.fired(), "work after the stop may still run");
+            wait_until(|| dog.fired());
+            assert!(dog.stopped_by_shutdown());
+            assert_eq!(count.load(Ordering::SeqCst), 1);
+            assert!(dog.disarm());
+        }
     }
 }
 
