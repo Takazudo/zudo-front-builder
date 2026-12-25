@@ -97,6 +97,9 @@
   }
 
   function showErrors(messages) {
+    // The dev 500 page already shows its error, and there is no last good
+    // build below it (#5350); it reloads once a rebuild fixes it.
+    if (document.body && document.body.hasAttribute("data-zfb-dev-render-error")) return;
     var key = JSON.stringify(messages);
     if (key === dismissed || (overlay && overlay.key === key)) return;
     removeOverlay();

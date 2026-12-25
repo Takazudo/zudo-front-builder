@@ -67,9 +67,11 @@
 //!   attempt concludes, success or failure) is the deterministic signal
 //!   that the publish has already happened.
 //! - **Cold-bootstrap recovery**: a module imported by the fixture's valid
-//!   page starts with a genuine syntax error, so the boot's deferred bundle fails for real (proven
-//!   by waiting for the exact `deferred_bundle_failure_message` Cold wording
-//!   in stderr — not merely assumed). The SSE stream is subscribed AFTER
+//!   page starts with an import that does not resolve, so the boot's
+//!   deferred bundle fails for real; a syntax error no longer does (#5350).
+//!   The failure is proven by waiting for the exact
+//!   `deferred_bundle_failure_message` Cold wording in stderr, not merely
+//!   assumed. The SSE stream is subscribed AFTER
 //!   that failure (simulating a tab that has been sitting on the dev 404
 //!   since boot), then the source is fixed; the "cold-lazy bootstrap
 //!   recovered" info line (`recover_cold_bootstrap_after_publish`'s only
@@ -527,12 +529,17 @@ async fn ssr_only_cold_bootstrap_recovery_reloads_open_tab() {
         .path()
         .canonicalize()
         .expect("canonicalize fixture root");
-    // The page is valid from the start; its imported module is genuinely
-    // syntax-broken so the deferred boot bundle still fails for real.
+    // The page is valid from the start; its imported module re-exports
+    // from a module that does not exist, so the deferred boot bundle still
+    // fails for real (a syntax error there becomes a stub, #5350).
     write_ssr_only_fixture(&root, &recovery_fixed_page_source());
     let trigger_path = root.join("src/recovery-trigger.ts");
     fs::create_dir_all(trigger_path.parent().expect("trigger parent")).expect("create src/");
-    fs::write(&trigger_path, "export const trigger = ;\n").expect("write recovery trigger module");
+    fs::write(
+        &trigger_path,
+        "export { trigger } from \"./does-not-exist-5350\";\n",
+    )
+    .expect("write recovery trigger module");
 
     let mut session = spawn_dev(&root, &[("ZFB_DEV_BOOT_LAZY", "cold")]);
     let Some(port) = wait_for_binding_port(&mut session).await else {

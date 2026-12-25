@@ -2423,7 +2423,7 @@ async fn cold_lazy_deferred_publish_broadcasts_sse_and_serves_fresh_200() {
 /// ## Deterministic corruption — broken BEFORE the process even starts
 ///
 /// `components/shared-note.tsx`, which `pages/index.tsx` imports, is
-/// overwritten with deliberately invalid syntax in the
+/// overwritten with a re-export from a module that does not exist in the
 /// PREPARED ROOT, before `zfb dev` is ever spawned (`prepare_dev_root` +
 /// `spawn_dev_in_root`, rather than the single `spawn_dev` helper other
 /// tests use). This is deliberately NOT a held-window-then-corrupt design
@@ -2439,8 +2439,10 @@ async fn cold_lazy_deferred_publish_broadcasts_sse_and_serves_fresh_200() {
 /// ## Sequence
 ///
 /// A syntax error in a page itself no longer fails the bundle (#5327): the
-/// page becomes an error module, see the next test. A module the page
-/// imports still fails the whole bundle, which is the path tested here.
+/// page becomes an error module, see the next test. Nor does a syntax error
+/// in a module the page imports (#5350): it becomes a stub that throws when
+/// used. An import that does not resolve still fails the whole bundle,
+/// which is the path tested here.
 ///
 /// 1. Prepare the root, corrupt `components/shared-note.tsx`, THEN spawn Cold.
 /// 2. Assert the FIRST deferred bundle fails: the error-level cold-lazy
@@ -2482,8 +2484,11 @@ async fn cold_lazy_broken_bundle_recovers_after_module_fix() {
     let index_path = root.join("components").join("shared-note.tsx");
     let original_index = fs::read_to_string(&index_path)
         .expect("read original components/shared-note.tsx before breaking it");
-    fs::write(&index_path, "export function SharedNote( {\n")
-        .expect("write deliberately-broken components/shared-note.tsx");
+    fs::write(
+        &index_path,
+        "export { SharedNote } from \"./does-not-exist-5350\";\n",
+    )
+    .expect("write deliberately-broken components/shared-note.tsx");
 
     let mut session = spawn_dev_in_root(&root, &[("ZFB_DEV_BOOT_LAZY", "cold")]);
 

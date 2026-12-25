@@ -877,12 +877,13 @@ async fn dev_serves_every_surface_and_recovers_from_a_syntax_error() {
 
     // 2. Failure in a module the page imports: the whole bundle fails, the
     //    watcher stays alive, names the original file:line and keeps serving
-    //    the last good page.
+    //    the last good page. An import that does not resolve fails the
+    //    bundle; a syntax error there would only stub the module (#5350).
     let stderr_offset = session.stderr().len();
     write(
         &project.root,
         "lib/broken-dep.ts",
-        "export const broken = ;\n",
+        "import \"./does-not-exist-5350\";\n",
     );
     let importing = format!(
         "import \"../lib/broken-dep\";\n{}",

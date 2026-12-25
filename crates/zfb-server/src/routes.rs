@@ -1574,7 +1574,7 @@ async fn project_404_page(state: &AppState, lr_prefix: &str) -> Option<Response>
 pub fn dev_render_error_page(message: &str) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
-         <title>zfb dev — render error</title></head><body>\
+         <title>zfb dev — render error</title></head><body data-zfb-dev-render-error>\
          <h1>500 — this page failed to render</h1>\
          <pre>{}</pre><p>Fix the error and save; this page reloads.</p></body></html>",
         escape_html(message)
