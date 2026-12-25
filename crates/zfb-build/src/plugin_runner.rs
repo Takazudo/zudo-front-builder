@@ -1988,8 +1988,7 @@ mod tests {
     /// flag; other tests in this binary only ever gain measurements from it.
     #[tokio::test]
     async fn hook_timings_add_up_modules_that_declare_the_same_name() {
-        if !host_node_available() {
-            eprintln!("skipping: node not on PATH");
+        if !zfb_test_utils::require_node("plugin_runner") {
             return;
         }
         let tmp = tempfile::tempdir().unwrap();
