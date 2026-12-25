@@ -14,8 +14,7 @@ export function CountrySelect(props: {
     <Keyed of={props.countries} by={(countries) => JSON.stringify(countries)}>
       {(countries) => (
         <select aria-label="Country" modelValue={props.value}>
-          <option value="">Choose a country</option>
-          {countries.value.map(({ code, name }) => (
+          {[{ code: "", name: "Choose a country" }, ...countries.value].map(({ code, name }) => (
             <option value={code}>{name}</option>
           ))}
         </select>

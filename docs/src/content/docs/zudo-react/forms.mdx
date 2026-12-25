@@ -80,7 +80,7 @@ const label = computed(() => name.value.toUpperCase());
 
 Use computed and readonly signals for text or other readable bindings. They remain valid inputs when a child only reads a signal. A readonly type annotation does not erase the writable brand at runtime, but the TypeScript type itself cannot be supplied as a model. Runtime validation rejects models without that writable brand before any model write.
 
-Multiple selection is unsupported in v1. Multiple selects are rejected in island mode and cannot use model or defaultValue. File and contenteditable models, and models for every input type outside the table above (including color, number, range, date, and time), are unsupported. Select, optgroup, and option structure must be static; option labels and option lists are not reactive. A programmatic model or default with no matching option reports ZR_MODEL_VALUE without a partial update.
+Multiple selection is unsupported in v1. Multiple selects are rejected in island mode and cannot use model or defaultValue. File and contenteditable models, and models for every input type outside the table above (including color, number, range, date, and time), are unsupported. Select, optgroup, and option structure must be static; option labels and option lists are not reactive. To change the list, rebuild the select; see [Dynamic select options](./conditionals-and-lists.mdx#dynamic-select-options). A programmatic model or default with no matching option reports ZR_MODEL_VALUE without a partial update.
 
 ## Display-only controls
 

@@ -65,9 +65,9 @@ item が普通のオブジェクトではなく signal なのは、このため�
 | データが変わったとき | 書き方 |
 | --- | --- |
 | 項目の 1 つのフィールドだけをその場で更新したい | フィールドを読む `computed` を JSX に渡す |
-| 項目を新しい状態でやり直したい | 一緒に変わる値をキーにする |
-| 対象が変わったら 1 つの領域全体をやり直したい | 1 項目のリストである [`Keyed`](./application-patterns.mdx#対象が変わったらやり直す) を使う |
-| 今だけ隠したい | signal を `hidden` に渡す |
+| 項目を新しい状態で作り直したい | 一緒に変わる値をキーにする |
+| 対象が変わったら 1 つの領域全体を作り直したい | 1 項目のリストである [`Keyed`](./application-patterns.mdx#対象が変わったら作り直す) を使う |
+| 一時的に隠したい | signal を `hidden` に渡す |
 
 キーは文字列か有限数です。負のゼロはゼロに正規化されますが、数値の 1 と文字列の "1" は別のキーです。For は DOM やスコープの状態を変える前に次のキー全体を検証します。重複キーは ZR_DUPLICATE_KEY、未対応のキーは ZR_KEY_TYPE を報告し、元のリストはそのままです。初期キーの重複はサーバーレンダリングを失敗させ、ハイドレーション中の不正なキーはその Island を失敗させます。
 
@@ -75,7 +75,7 @@ item が普通のオブジェクトではなく signal なのは、このため�
 
 ## 長いリスト
 
-リストに追加するときのコストは、新しい項目の分だけです。すでにある項目の分はかかりません。それでも最初の項目を作る時間は必要なので、大きなリストでは最初の表示が遅れることがあります。最初の一部をすぐに表示し、残りは続くフレームで追加してください。
+リストに追加するときに作るのは、新しい項目だけです。すでにある項目については、キーを読むだけです。それでも最初の項目を作る時間は必要なので、大きなリストでは最初の表示が遅れることがあります。最初の一部をすぐに表示し、残りは続くフレームで追加してください。
 
 ~~~tsx
 import { computed, For, getScope, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
@@ -177,8 +177,7 @@ export function CountrySelect(props: {
     <Keyed of={props.countries} by={(countries) => JSON.stringify(countries)}>
       {(countries) => (
         <select aria-label="Country" modelValue={props.value}>
-          <option value="">Choose a country</option>
-          {countries.value.map(({ code, name }) => (
+          {[{ code: "", name: "Choose a country" }, ...countries.value].map(({ code, name }) => (
             <option value={code}>{name}</option>
           ))}
         </select>
@@ -188,7 +187,9 @@ export function CountrySelect(props: {
 }
 ~~~
 
-`Keyed` は[対象が変わったらやり直す](./application-patterns.mdx#対象が変わったらやり直す)で紹介している小さなヘルパーです。リストの内容をキーにしているので、選択肢が実際に変わったときだけ `select` を作り直します。選んだ値は領域の外にある `value` signal が持っているため、新しい `select` にも反映されます。古い `select` にあったフォーカスは失われます。
+`Keyed` は[対象が変わったら作り直す](./application-patterns.mdx#対象が変わったら作り直す)で紹介している小さなヘルパーです。リストの内容をキーにしているので、選択肢が実際に変わったときだけ `select` を作り直します。選んだ値は領域の外にある `value` signal が持っているため、新しい `select` にも反映されます。古い `select` にあったフォーカスは失われます。
+
+値は、選択肢のどれかと一致している必要があります。新しいリストに今の値が含まれない可能性がある場合は、リストを更新する同じハンドラーの中で `value` を `""` にしてください。そうしないと、更新時に `ZR_MODEL_VALUE` が報告され、古い `select` が残ります。最初の描画で一致しない場合は、ルート全体がマウントされません。`value` はリストを読み込んでから設定してください。
 
 ## パーサー上の位置と変換中の入力
 

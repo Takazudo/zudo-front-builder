@@ -441,7 +441,7 @@ export interface MountClientOptions {
 }
 ~~~
 
-MountClientOptions は、挿入前のマウントを取り消す signal と診断レポーターを渡します。どちらも省略できます。zfb 10.1.0 より後で利用できます。[クライアントだけで描画する](./client-rendering.mdx)を参照してください。
+MountClientOptions は、挿入前のマウントを取り消す `AbortSignal` と診断レポーターを渡します。どちらも省略できます。zfb 10.1.0 より後で利用できます。[クライアント専用レンダリング](./client-rendering.mdx)を参照してください。
 
 ### RootOptions
 
@@ -493,7 +493,7 @@ export function mountClient(
 ): RootHandle | null;
 ~~~
 
-mountClient は、呼び出し元が所有する空の要素に 1 つのコンポーネントを描画します。識別子の属性もシリアライズした props も使いません。想定される失敗では null を返します。ハンドルの `identity` には、診断用のコンポーネント名と、ビルドを表す固定値 `"client"` が入ります。zfb 10.1.0 より後で利用できます。[クライアントだけで描画する](./client-rendering.mdx)を参照してください。
+mountClient は、呼び出し元が所有する空の要素に 1 つのコンポーネントを描画します。識別子の属性もシリアライズした props も使いません。想定される失敗では null を返します。ハンドルの `identity` には、診断用のコンポーネント名と、ビルドを表す固定値 `"client"` が入ります。zfb 10.1.0 より後で利用できます。[クライアント専用レンダリング](./client-rendering.mdx)を参照してください。
 
 ### parseProps
 
@@ -552,5 +552,5 @@ withIslandTestContext は同期コールバックの間だけ、SDK の `Island`
 - [リアクティビティ](./reactivity.mdx)
 - [サーバーレンダリング](./server-rendering.mdx)
 - [ハイドレーション](./hydration.mdx)
-- [クライアントだけで描画する](./client-rendering.mdx)
+- [クライアント専用レンダリング](./client-rendering.mdx)
 - [テスト](./testing.mdx)

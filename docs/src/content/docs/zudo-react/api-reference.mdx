@@ -449,7 +449,7 @@ export interface MountClientOptions {
 }
 ~~~
 
-MountClientOptions supplies an optional signal that cancels a mount before it is inserted, and a diagnostic reporter. Available after zfb 10.1.0; see [Client-only rendering](./client-rendering.mdx).
+MountClientOptions supplies an optional `AbortSignal` that cancels a mount before it is inserted, and an optional diagnostic reporter. Available after zfb 10.1.0; see [Client-only rendering](./client-rendering.mdx).
 
 ### RootOptions
 

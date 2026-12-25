@@ -6,10 +6,11 @@ export function createPanel(node: Description) {
   const host = document.createElement("div");
   let root: RootHandle | null = null;
   return {
-    /** Mounts on the first call and only moves the element later. */
+    /** Mounts once the container is in the document, and only moves the element later. */
     showIn(container: Element): boolean {
-      container.append(host);
-      root ??= mountClient(node, host);
+      // Appending it again would drop focus and reload iframes.
+      if (host.parentNode !== container) container.append(host);
+      if (host.isConnected) root ??= mountClient(node, host);
       return root !== null;
     },
     /** Leaves the page but keeps the DOM, the state and the subscriptions. */

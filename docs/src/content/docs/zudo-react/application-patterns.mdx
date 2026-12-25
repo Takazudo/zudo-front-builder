@@ -265,7 +265,7 @@ export function CustomerPage({ selected }: { selected: ReadonlySignal<Customer |
 }
 ~~~
 
-The editor shows both kinds of value. `name` is a `computed`, so it follows a newer object for the same customer. `draft` is read once during setup, so it starts from the saved name and is not overwritten while someone types. Another customer starts a new draft.
+The editor uses one live value and one value that is read during setup. `name` is a `computed`, so it follows a newer object for the same customer. `draft` is read once during setup, so it starts from the saved name and is not overwritten while someone types. Another customer starts a new draft.
 
 `Keyed` renders nothing for an empty value. The message comes from a separate `Show`, which keeps the two cases readable.
 

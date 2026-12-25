@@ -12,7 +12,7 @@ sidebar_position: 6.5
 
 ## Mount an application
 
-`mountClient` renders one component into an empty element. Use it when the browser builds the UI and there is no server HTML for it.
+`mountClient` renders one component into an empty element. Use it when your own script builds a part of the page and there is no server HTML for it. The mounted component with its DOM is called a root.
 
 ~~~tsx
 import { computed, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
@@ -41,24 +41,37 @@ export function startApp(host: Element) {
 
 Call `startApp(element)` with an element that is in the document. The component runs once, its DOM is built and checked off the page, inserted in one step, and activated. A click assigns `count`, and only the label text changes.
 
-Props stay in memory, so callbacks, signals and child elements are ordinary props. Nothing is serialized, and nothing is written to the attributes of the element. In a project that zfb does not build, configure the [JSX import source](./overview.mdx#use-zudo-react-outside-a-zfb-site) first.
+Props stay in memory, so callbacks, signals and child elements are ordinary props. Nothing is serialized, and nothing is written to the attributes of the element.
+
+In a zfb site, load this code from a [client script](../build-with-zfb/components-interactivity/client-scripts.mdx#full-example). In a project that zfb does not build, configure the [JSX import source](./overview.mdx#use-zudo-react-outside-a-zfb-site) first.
 
 ## Check the element and the result
 
-The result is a `RootHandle`, or `null` when nothing was mounted. A `null` comes with one diagnostic, which goes to the console or to the `report` option.
+The result is a `RootHandle`, or `null` when nothing was mounted. A `null` always comes with a diagnostic, which goes to the console or to the `report` option.
 
 | Element | Result |
 | --- | --- |
 | In the document and empty. Whitespace is allowed. | Mounted |
-| Has any other content, or carries an island attribute | `ZR_CLIENT_HOST` |
+| Has any other content, even an HTML comment | `ZR_CLIENT_HOST` |
+| Has `data-zfb-island` or `data-zfb-island-skip-ssr` | `ZR_CLIENT_HOST` |
 | Has a live root | `ZR_DUPLICATE_ROOT` |
 | Is not in the document | `ZR_CANCELLED` |
 
 The checks run before the component does, and they never change the element. The first argument must be a component element, such as `<App />`; anything else reports `ZR_CHILD`.
 
-If setup or validation fails, the element also stays as it was. If a later step fails, such as an `onActivate` callback, the element is emptied. In both cases you can mount in the same element again. Show an error message next to the element instead of inside it, because an element with content is rejected on the next try.
+If setup or validation fails, the element also stays as it was. If a later step fails, such as an `onActivate` callback, the element is emptied. In both cases you can mount in the same element again. Do it after `mountClient` has returned, not inside `report`. Show an error message next to the element instead of inside it, because an element with content is rejected on the next try.
 
-The `signal` option cancels a mount that has not been inserted yet: it is checked before setup and once more after it. Aborting it later does not end the root.
+An error that the component throws during setup is reported as `ZR_SETUP_ERROR`, with the message in `actual`. After the mount, `report` also receives errors from event handlers, effects, updates and cleanup. The root stays mounted after those. To replace a part that fails to render with a fallback, use [ErrorBoundary](./scopes-and-lifecycle.mdx#local-subtree-recovery).
+
+~~~tsx
+mountClient(<App />, element, {
+  report(diagnostic) {
+    sendToMonitoring({ version: "1.4.0", ...diagnostic });
+  },
+});
+~~~
+
+The `signal` option takes an `AbortSignal` and cancels a mount that has not been inserted yet. It is checked before setup and once more after it. Aborting it later does not end the root.
 
 Diagnostics name the component by its `displayName`, or by its function name. A minifier shortens function names, so set `App.displayName = "App"` if you collect reports from production. The name is never compared with anything, so a short name cannot stop a mount.
 
@@ -73,7 +86,7 @@ Diagnostics name the component by its `displayName`, or by its function name. A 
 
 Removing the element does not end the root. A removed element looks the same as one that is on its way to another place, so the runtime does not watch the document and guess. The code that created the root decides when it ends, and calls `unmount()`.
 
-Both calls are safe to repeat, and an old handle never touches a newer root in the same element. After `dispose()`, call `unmount()` before you mount there again.
+`dispose()` and `unmount()` are safe to call again, and an old handle never touches a newer root in the same element. After `dispose()`, call `unmount()` before you mount there again.
 
 Moving an element keeps its DOM nodes, typed text and listeners, and does not run setup again. The browser itself drops focus, resets scroll positions and reloads iframes when an element leaves the document, even for a moment. Restore those in your application if they matter.
 
@@ -90,10 +103,11 @@ export function createPanel(node: Description) {
   const host = document.createElement("div");
   let root: RootHandle | null = null;
   return {
-    /** Mounts on the first call and only moves the element later. */
+    /** Mounts once the container is in the document, and only moves the element later. */
     showIn(container: Element): boolean {
-      container.append(host);
-      root ??= mountClient(node, host);
+      // Appending it again would drop focus and reload iframes.
+      if (host.parentNode !== container) container.append(host);
+      if (host.isConnected) root ??= mountClient(node, host);
       return root !== null;
     },
     /** Leaves the page but keeps the DOM, the state and the subscriptions. */
@@ -151,7 +165,7 @@ Three lifetimes stay separate here:
 - **The root.** Each panel owns one element and one root. If the library drops the container, the panel keeps running, and the next `showIn` puts it into the new one.
 - **The application.** `createWorkspace` owns the `selected` signal and both panels. Closing one panel leaves the other one working, and `close()` ends everything.
 
-A library may create its container before it adds it to the document. `showIn` then returns `false`, and you call it again when the library reports that the container is attached.
+A library may create its container before it adds it to the document. `showIn` then returns `false`, and you call it again when the library reports that the container is attached. It also returns `false` when the component failed, and then the console has a diagnostic.
 
 Inside a component, mount another root in `onActivate` on an element you hold with a ref, and return `() => root?.unmount()` as the cleanup.
 

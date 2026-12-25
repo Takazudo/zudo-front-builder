@@ -75,7 +75,7 @@ New items are built provisionally before old ranges are replaced. If setup fails
 
 ## Long lists
 
-Adding to a list costs work for the new items, not for the ones that are already there. Creating the first items still takes time, and a large list can hold up the first paint. Show the first part at once and add the rest over the next frames:
+Adding to a list builds only the new items. For the others, the update only reads their keys. Creating the first items still takes time, and a large list can hold up the first paint. Show the first part at once and add the rest over the next frames:
 
 ~~~tsx
 import { computed, For, getScope, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
@@ -177,8 +177,7 @@ export function CountrySelect(props: {
     <Keyed of={props.countries} by={(countries) => JSON.stringify(countries)}>
       {(countries) => (
         <select aria-label="Country" modelValue={props.value}>
-          <option value="">Choose a country</option>
-          {countries.value.map(({ code, name }) => (
+          {[{ code: "", name: "Choose a country" }, ...countries.value].map(({ code, name }) => (
             <option value={code}>{name}</option>
           ))}
         </select>
@@ -189,6 +188,8 @@ export function CountrySelect(props: {
 ~~~
 
 `Keyed` is the small helper from [Start over when the subject changes](./application-patterns.mdx#start-over-when-the-subject-changes). Its key is the content of the list, so the `select` is rebuilt only when an option really changes. The chosen value lives in the `value` signal outside the region, so the new `select` shows it again. Focus inside the old one is lost.
+
+The value must be one of the options. If a new list may not contain it, set `value` to `""` in the same handler that sets the list. Otherwise the update reports `ZR_MODEL_VALUE` and the old `select` stays. On the first render, such a value stops the whole root from mounting, so set `value` only once the list is loaded.
 
 ## Parser positions and composition
 

@@ -223,21 +223,23 @@ instead.
 
 ```tsx
 // pages/search-widget.client.tsx
-import { mount } from "@takazudo/zfb/zudo-react/client";
+import { mountClient } from "@takazudo/zfb/zudo-react/client";
 import SearchWidget from "../components/search-widget";
 
-const root = document.getElementById("search-root");
-if (root instanceof Element) {
-  mount(<SearchWidget />, root, {
-    identity: { component: "SearchWidget", build: "search-widget-entry-v1" },
-  });
-}
+const element = document.getElementById("search-root");
+if (element) mountClient(<SearchWidget />, element);
 ```
 
-This standalone client entry creates a fresh subtree inside its existing
-container. The explicit identity is local to this client-script mount; islands
-integrated with zfb receive their component and build identity from the
-generated manifest.
+`mountClient` renders the widget into the empty element. It is available after
+zfb 10.1.0. With earlier versions, use `mount` and set the wrapper attributes
+yourself; see
+[Mount from a host you own](../../zudo-react/hydration.mdx#mount-from-a-host-you-own).
+
+zfb ends the roots of its Islands on navigation, but not a root that your script
+created. If the site uses [client-side routing](./client-side-routing.mdx), keep
+the handle that `mountClient` returns and call `unmount()` on it in a
+`zfb:before-swap` listener. [Client-only rendering](../../zudo-react/client-rendering.mdx)
+explains the result, failures and cleanup.
 
 **`pages/search.tsx`** — the SSR page that loads the widget:
 
