@@ -2761,7 +2761,10 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         .with_tick_failure({
             let overlay = Arc::clone(&error_overlay);
             Arc::new(move |error: &anyhow::Error| {
-                overlay.tick_failed(error);
+                match browser_detail(error) {
+                    Some(detail) => overlay.tick_failed(&anyhow::anyhow!(detail)),
+                    None => overlay.tick_failed(error),
+                }
                 reported_rejection_summary(error)
             })
         });
@@ -10234,9 +10237,12 @@ fn commit_content_baseline(
 /// snapshot failed to build or serialize (issue #4781), or a dynamic SSG
 /// route's `paths()` failed (issue #4782). Carried through `anyhow` so the
 /// boot path can tell it apart from other renderer boot failures.
+///
+/// The second field is the error for the browser overlay when the message
+/// itself only points at lines printed above (the `paths()` failures).
 #[cfg(feature = "direct-v8")]
 #[derive(Debug)]
-pub(crate) struct DevCandidateRejected(pub(crate) String);
+pub(crate) struct DevCandidateRejected(pub(crate) String, pub(crate) Option<String>);
 
 #[cfg(feature = "direct-v8")]
 impl std::fmt::Display for DevCandidateRejected {
@@ -10262,6 +10268,17 @@ fn reported_rejection_summary(error: &anyhow::Error) -> Option<String> {
     }
     let head = message.split(" (").next().unwrap_or(message);
     Some(format!("{head} (reported above)"))
+}
+
+/// The error the browser shows for a rejection whose message only points
+/// at the terminal lines above.
+#[cfg(feature = "direct-v8")]
+fn browser_detail(error: &anyhow::Error) -> Option<String> {
+    error
+        .chain()
+        .find_map(|cause| cause.downcast_ref::<DevCandidateRejected>())?
+        .1
+        .clone()
 }
 
 /// The content error of the last rejected candidate, cleared once a
@@ -10309,7 +10326,7 @@ mod content_rejection_report_tests {
 
     #[test]
     fn a_rejection_is_found_under_the_tick_context() {
-        let rejected = anyhow::Error::new(DevCandidateRejected("snapshot".into()))
+        let rejected = anyhow::Error::new(DevCandidateRejected("snapshot".into(), None))
             .context("dev refresh: re-bundle failed")
             .context("edit-tick bundle refresh failed");
         assert_eq!(
@@ -10318,6 +10335,7 @@ mod content_rejection_report_tests {
         );
         let detailed = anyhow::Error::new(DevCandidateRejected(
             "content snapshot build failed (collection `posts` failed to walk)".into(),
+            None,
         ))
         .context("edit-tick bundle refresh failed");
         assert_eq!(
@@ -10326,11 +10344,18 @@ mod content_rejection_report_tests {
         );
         let paths = anyhow::Error::new(DevCandidateRejected(
             "paths() failed for 2 route(s), reported above".into(),
+            Some("dynamic SSG route paths() failed: pages/[slug].tsx: boom".into()),
         ));
         assert_eq!(
             reported_rejection_summary(&paths).as_deref(),
             Some("paths() failed for 2 route(s), reported above")
         );
+        assert_eq!(
+            browser_detail(&paths).as_deref(),
+            Some("dynamic SSG route paths() failed: pages/[slug].tsx: boom"),
+            "the browser gets the route's own error"
+        );
+        assert_eq!(browser_detail(&detailed), None);
         assert_eq!(
             reported_rejection_summary(&anyhow::anyhow!("bundler: could not bundle")),
             None
@@ -10449,7 +10474,7 @@ fn assemble_and_bundle_dev(
         }
         crate::commands::build::DevContentSnapshot::Failed(message) => {
             report_content_rejection(&message);
-            return Err(anyhow::Error::new(DevCandidateRejected(message)));
+            return Err(anyhow::Error::new(DevCandidateRejected(message, None)));
         }
     };
     // #4900 — the metadata-only index the entry embeds. A failure rejects
@@ -10463,7 +10488,7 @@ fn assemble_and_bundle_dev(
         Err(e) => {
             let message = format!("content index build failed ({e})");
             report_content_rejection(&message);
-            return Err(anyhow::Error::new(DevCandidateRejected(message)));
+            return Err(anyhow::Error::new(DevCandidateRejected(message, None)));
         }
     };
     clear_content_rejection();
@@ -11209,10 +11234,18 @@ fn build_dev_route_tables_inner(
                      generation, if any, until the source is fixed"
                 ));
             }
-            return Err(anyhow::Error::new(DevCandidateRejected(format!(
-                "paths() failed for {} route(s), reported above",
-                failures.len()
-            ))));
+            let for_browser = failures
+                .iter()
+                .map(|failure| format!("dynamic SSG route paths() failed: {failure}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            return Err(anyhow::Error::new(DevCandidateRejected(
+                format!(
+                    "paths() failed for {} route(s), reported above",
+                    failures.len()
+                ),
+                Some(for_browser),
+            )));
         }
 
         // File every resolved concrete-URL entry under its dynamic source's
