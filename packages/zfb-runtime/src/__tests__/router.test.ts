@@ -1151,7 +1151,7 @@ describe("createPageRouter — content contexts (#4900)", () => {
     // getStaticProps' props win over the matched props; the rest survive.
     expect(defaultProps?.["title"]).toBe("static B");
     expect(defaultProps?.["params"]).toEqual({ slug: "b" });
-    expect((defaultProps?.["post"] as EntryMeta<PostData>).id).toBe("b");
+    expect((defaultProps!["post"] as EntryMeta<PostData>).id).toBe("b");
 
     // default() receives the same request context and view.
     expect(defaultCtx?.content).toBe(ctx.content);

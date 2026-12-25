@@ -259,6 +259,7 @@ export function compilerSourceDigest(root) {
 }
 
 export function assertDiagnostics(example, result) {
+  // oxlint-disable-next-line no-control-regex -- strips ANSI color codes
   const output = `${result.stdout ?? ""}\n${result.stderr ?? ""}`.replace(/\u001b\[[0-9;]*m/g, "");
   if (result.error || result.signal || result.status === null)
     fail(`Compiler process failed: ${result.error ?? result.signal}`);

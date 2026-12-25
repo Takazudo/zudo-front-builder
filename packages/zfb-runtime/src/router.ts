@@ -584,7 +584,7 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
         // needed, but individual prop keys from `props` win on collision.
         componentInput = {
           params: match.params,
-          ...(match.props ?? {}),
+          ...match.props,
         };
       } else if (isDynamicRoute) {
         // Dynamic route with no `paths()` export: the natural shape for a

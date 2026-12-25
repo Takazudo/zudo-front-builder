@@ -260,7 +260,7 @@ export async function detectTailwindRelease({
       if (
         meta?.version !== version ||
         !/^sha512-[A-Za-z0-9+/]+={0,2}$/.test(meta.dist?.integrity ?? "") ||
-        !/^https:\/\//.test(meta.dist?.tarball ?? "")
+        !String(meta.dist?.tarball ?? "").startsWith("https://")
       )
         throw Error(`Missing or invalid artifact metadata for ${version}`);
       parseable.push(version);

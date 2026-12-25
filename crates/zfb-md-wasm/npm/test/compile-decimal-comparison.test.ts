@@ -11,6 +11,7 @@ async function execute(source: string, components: Record<string, unknown>): Pro
   expect(out.code).toBeTypeOf("string");
   const module = { exports: {} as { default: (props: unknown) => Description } };
   const code = await bundleToCommonJs(out.code!);
+  // oxlint-disable-next-line typescript/no-implied-eval -- runs the compiled module text
   new Function("require", "module", "exports", code)(
     (specifier: string) => {
       expect(specifier).toBe("@takazudo/zfb/zudo-react/jsx-runtime");

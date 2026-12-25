@@ -331,14 +331,13 @@ const preview = loadPreviewContext(root, records);
 const options = { editorial, preview };
 
 describe("reader-first wind pages", () => {
-  it("preserves all family/entry membership, old root and nested anchors, and nonpilot bytes in both locales", () => {
+  it("preserves all family/entry membership, and old root and nested anchors in both locales", () => {
     expect(WIND_REFERENCE_FAMILIES).toHaveLength(60);
     expect(WIND_REFERENCE_FAMILIES.flatMap((family) => family.entries)).toHaveLength(470);
     for (const [locale, localized] of [
       ["en", en],
       ["ja", ja],
     ]) {
-      const before = renderReferencePages(realCatalog, localized, WIND_REFERENCE_FAMILIES);
       const after = renderReferencePages(realCatalog, localized, WIND_REFERENCE_FAMILIES, {
         ...options,
         locale,

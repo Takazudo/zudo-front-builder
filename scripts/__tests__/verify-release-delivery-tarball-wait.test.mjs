@@ -29,6 +29,7 @@ const cleaned = (text) =>
   text
     .replace(/^﻿/, "")
     .split(/\r?\n/)
+    // oxlint-disable-next-line no-control-regex -- strips ANSI color codes
     .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").replace(/\x1b\[[0-9;]*m/g, ""));
 
 /** Attestation bundle (real 6.0.1 capture) re-pointed at `bytes`; names its own commit. */
