@@ -15,6 +15,8 @@ pub mod footnotes;
 pub mod frontmatter;
 pub mod heading_registry;
 pub mod hi_roles;
+#[cfg(feature = "compiler")]
+mod mdx_expression_check;
 mod mdx_expression_source;
 pub mod mdx_jsx_emit;
 pub(crate) mod path_norm;

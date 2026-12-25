@@ -253,8 +253,9 @@ pub(crate) enum LazyRenderOutcome {
     /// stale; the next request re-renders). The claim is NOT cleared.
     WriteSuperseded,
     /// The render failed; logged, file untouched, claim kept (next
-    /// request retries).
-    RenderFailed,
+    /// request retries). `message` is the plain, project-relative error
+    /// text the dev server shows on its 500 page.
+    RenderFailed { message: String },
     /// The render succeeded but the request-time write failed; logged,
     /// claim kept.
     WriteFailed,
@@ -526,11 +527,12 @@ impl LazyRenderAdapter {
                 // verbosely, keep the stale file in place, keep the
                 // claim — the next request retries.
                 output::error(format!(
-                    "lazy render failed for {} ({}): {err:#}",
-                    url_path,
-                    entry.output_path.display()
+                    "lazy render failed for {url_path}\n{}",
+                    output::format_error(&err).trim_end()
                 ));
-                return LazyRenderOutcome::RenderFailed;
+                return LazyRenderOutcome::RenderFailed {
+                    message: output::format_error_for_page(&err, self.session.project_root()),
+                };
             }
         };
 
@@ -799,14 +801,14 @@ impl RenderOnRequestHook for LazyRenderAdapter {
             .unwrap_or(false)
     }
 
-    async fn render_if_stale(&self, url_path: &str) {
+    async fn render_if_stale(&self, url_path: &str) -> Option<zfb_server::RenderFailure> {
         // Switch-off invariant (#1025): with the lazy switch off (the
         // ZFB_DEV_EAGER=1 escape hatch) this is the ONLY work the hook
         // does — no spawn, no locks, no lookup. The dev boot wiring
         // doesn't even install the hook in that case; this guard is
         // defense in depth.
         if !self.session.lazy_render_enabled() {
-            return;
+            return None;
         }
         let this = self.clone();
         let url = url_path.to_string();
@@ -816,13 +818,19 @@ impl RenderOnRequestHook for LazyRenderAdapter {
         // BLOCK until render + write are done — the pinned semantics:
         // after this returns, serve_page's html_root leg reads fresh
         // bytes.
-        let joined = tokio::task::spawn_blocking(move || this.render_stale_route(&url)).await;
-        if let Err(join_err) = joined {
-            // A panic inside the render path. The server falls through
-            // to its disk legs regardless; surface the panic loudly.
-            output::error(format!(
-                "lazy render task panicked for {url_path}: {join_err}"
-            ));
+        match tokio::task::spawn_blocking(move || this.render_stale_route(&url)).await {
+            Ok(LazyRenderOutcome::RenderFailed { message }) => {
+                Some(zfb_server::RenderFailure { message })
+            }
+            Ok(_) => None,
+            Err(join_err) => {
+                // A panic inside the render path. The server falls through
+                // to its disk legs regardless; surface the panic loudly.
+                output::error(format!(
+                    "lazy render task panicked for {url_path}: {join_err}"
+                ));
+                None
+            }
         }
     }
 }
@@ -1174,10 +1182,10 @@ mod tests {
         h.session
             .mark_routes_stale([PathBuf::from("posts/a/index.html")]);
 
-        assert_eq!(
+        assert!(matches!(
             h.adapter.render_stale_route("/posts/a"),
-            LazyRenderOutcome::RenderFailed
-        );
+            LazyRenderOutcome::RenderFailed { .. }
+        ));
 
         assert_eq!(h.hits.load(Ordering::SeqCst), 1, "the render was attempted");
         assert_eq!(
@@ -1191,6 +1199,15 @@ mod tests {
                 .is_some(),
             "claim kept — the next request retries"
         );
+
+        // The hook hands the failure to the server for its 500 page
+        // (path scrubbing is covered by `output`'s unit tests).
+        let failure = h
+            .adapter
+            .render_if_stale("/posts/a")
+            .await
+            .expect("a failed render reaches the server");
+        assert!(failure.message.contains("boom"), "{}", failure.message);
     }
 
     /// Switch-off invariant (#1025): with the lazy switch off (the

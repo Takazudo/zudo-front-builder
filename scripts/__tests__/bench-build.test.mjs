@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { childCpuMsFromStat, median, parseArgs, summarize } from "../bench-build.mjs";
+import {
+  childCpuMsFromStat,
+  median,
+  parseArgs,
+  parseTimingTable,
+  summarize,
+} from "../bench-build.mjs";
 
 describe("bench-build", () => {
   it("takes the middle value, or the mean of the two middle values", () => {
@@ -53,5 +59,38 @@ describe("bench-build", () => {
       { wallMs: 20, cpuMs: 20 },
     ]);
     expect(summary).toMatchObject({ medianWallMs: 20, medianCpuMs: 20 });
+  });
+
+  it("reads the zfb build --timing table and reports medians per phase and hook", () => {
+    const table = (render, hook) =>
+      [
+        "✓ 1 pages built in 0.77s",
+        "build timing:",
+        "  phase                    time   share",
+        "  config-load            0.001s    0.1%",
+        "  production-assets      0.010s    1.3%",
+        `    css                  ${render}    1.0%`,
+        "  total                  0.766s  100.0%",
+        "",
+        "plugin hooks:",
+        "  plugin  hook                           calls       time",
+        `  demo    virtual module "virtual:data"      1     ${hook}`,
+        "",
+      ].join("\n");
+    expect(parseTimingTable(table("0.008s", "0.002s"))).toEqual({
+      phases: { "config-load": 1, "production-assets": 10, css: 8, total: 766 },
+      hooks: { 'demo virtual module "virtual:data"': 2 },
+    });
+    expect(parseTimingTable("✓ 1 pages built in 0.77s\n")).toBeNull();
+
+    const runs = ["0.004s", "0.008s", "0.020s"].map((css, i) => ({
+      wallMs: 10,
+      cpuMs: 10,
+      timing: parseTimingTable(table(css, `0.00${i + 1}s`)),
+    }));
+    const summary = summarize(runs);
+    expect(summary.medianPhaseMs.css).toBe(8);
+    expect(summary.medianPluginHookMs['demo virtual module "virtual:data"']).toBe(2);
+    expect(summary.runs[0]).toEqual({ wallMs: 10, cpuMs: 10 });
   });
 });

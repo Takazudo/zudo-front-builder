@@ -73,7 +73,7 @@ pub async fn maybe_spawn_host_with_diagnostic_sink(
         diagnostic_sink,
     )
     .await
-    .context("plugin lifecycle: failed to spawn the plugin host")?;
+    .context("plugin lifecycle: starting the plugin host")?;
     Ok(Some(host))
 }
 
@@ -254,8 +254,15 @@ impl DevMiddlewareDispatcher for HostDispatcher {
             let plugin = pe
                 .map(|p| p.plugin.clone())
                 .unwrap_or_else(|| "(host)".to_string());
+            // Keep the plugin's own frames under the message: the host no
+            // longer sends the stack as part of it (#5196).
             let message = pe
-                .map(|p| p.message.clone())
+                .map(|p| {
+                    std::iter::once(p.message.as_str())
+                        .chain(p.stack.iter().map(|frame| frame.as_str()))
+                        .collect::<Vec<_>>()
+                        .join("\n    ")
+                })
                 .unwrap_or_else(|| format!("{err:#}"));
             PluginDispatchError { plugin, message }
         })?;

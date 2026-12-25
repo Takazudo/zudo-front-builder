@@ -36,10 +36,13 @@ it("plugin logger accepts legacy calls and forwards additive metadata", async ()
     });
     const lines = createInterface({ input: child.stdout })[Symbol.asyncIterator]();
     const send = (value) => child.stdin.write(JSON.stringify(value) + "\n");
+    // Every envelope starts with a newline (#5196); skip the blank lines.
     const read = async () => {
-      const { value, done } = await lines.next();
-      assert.equal(done, false, stderr);
-      return JSON.parse(value);
+      for (;;) {
+        const { value, done } = await lines.next();
+        assert.equal(done, false, stderr);
+        if (value.trim() !== "") return JSON.parse(value);
+      }
     };
     send({
       id: 1,

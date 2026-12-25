@@ -55,7 +55,7 @@ interface ZfbPlugin {
 
 各コンテキストには `projectRoot`、`scratchDir`、`config`、`options`、`logger` があります。`options` は当該プラグインの設定です。build フックは `outDir` を受け取り、ミドルウェアには `register` があります。`setup` は `command` と、`addAlias`、`addVirtualModule`、`injectRoute`、`addClientEntry` を受け取ります。
 
-`ZfbBuildHookContext`、`ZfbDevMiddlewareContext`、`ZfbPreviewMiddlewareContext`、`ZfbSetupContext`、`ZfbPluginLogger`、`ZfbRouteEntry`、`ZfbRouteManifest`、`ZfbVirtualModuleLoader`、`ZfbVirtualModuleOptions`、`ZfbWatchDirectory` は `@takazudo/zfb/plugins` からインポートできます。登録、スクラッチ領域、監視、リクエストの詳細は [プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx) を参照してください。
+`ZfbBuildHookContext`、`ZfbDevMiddlewareContext`、`ZfbPreviewMiddlewareContext`、`ZfbSetupContext`、`ZfbPluginLogger`、`ZfbRouteEntry`、`ZfbRouteManifest`、`ZfbVirtualModuleLoader`、`ZfbVirtualModuleOptions`、`ZfbWatchDirectory` は `@takazudo/zfb/plugins` からインポートできます。同じモジュールは、zfb がスタックなしで表示する想定内のエラー用に `PluginUserError`（`PluginUserErrorOptions` と `PLUGIN_USER_ERROR_BRAND` も）を export します。[プラグインからのエラーの報告](../build-with-zfb/extensions-troubleshooting/plugins.mdx#プラグインからのエラーの報告) を参照してください。登録、スクラッチ領域、監視、リクエストの詳細は [プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx) を参照してください。
 
 ## 関連ページ
 

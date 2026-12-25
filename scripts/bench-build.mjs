@@ -8,6 +8,9 @@
 // CPU time is user + system time of the build process and its children;
 // wall time is the elapsed time of the run. Medians are reported, because a
 // shared machine adds outliers in one direction only.
+//
+// With `-- --timing`, the median of each phase and plugin hook in the table
+// `zfb build --timing` prints is reported too.
 import { spawnSync } from "node:child_process";
 import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -79,6 +82,44 @@ export function childCpuMsFromStat(stat, ticksPerSecond) {
   return ((cutime + cstime) * 1000) / ticksPerSecond;
 }
 
+// The `zfb build --timing` table on stderr as milliseconds per phase and per
+// "plugin hook" row. Nested phase names lose their indentation.
+export function parseTimingTable(stderr) {
+  const lines = stderr.split("\n");
+  const start = lines.findIndex((line) => line === "build timing:");
+  if (start === -1) return null;
+  const phases = {};
+  const hooks = {};
+  let section = "phases";
+  for (const line of lines.slice(start + 2)) {
+    if (line === "") continue;
+    if (line === "plugin hooks:") {
+      section = "header";
+      continue;
+    }
+    if (section === "header") {
+      section = "hooks";
+      continue;
+    }
+    const cells = line.trim().split(/\s+/);
+    if (section === "phases") {
+      const match = /^(\S+)\s+([\d.]+)s\s/.exec(line.trim());
+      if (!match) break;
+      phases[match[1]] = Number(match[2]) * 1000;
+    } else {
+      const seconds = /^([\d.]+)s$/.exec(cells.at(-1) ?? "");
+      if (!seconds || cells.length < 4) break;
+      hooks[cells.slice(0, -2).join(" ")] = Number(seconds[1]) * 1000;
+    }
+  }
+  return { phases, hooks };
+}
+
+function medianByKey(tables) {
+  const keys = [...new Set(tables.flatMap((table) => Object.keys(table)))];
+  return Object.fromEntries(keys.map((key) => [key, median(tables.map((t) => t[key] ?? 0))]));
+}
+
 function clockTicks() {
   const out = spawnSync("getconf", ["CLK_TCK"], { encoding: "utf8" });
   const n = Number(out.stdout?.trim());
@@ -105,15 +146,21 @@ function runOnce(options, ticks) {
       `zfb build failed (status ${result.status}, signal ${result.signal})\n${result.stdout}\n${result.stderr}`,
     );
   }
-  return { wallMs, cpuMs };
+  return { wallMs, cpuMs, timing: parseTimingTable(result.stderr) };
 }
 
 export function summarize(runs) {
-  return {
-    runs,
+  const summary = {
+    runs: runs.map(({ wallMs, cpuMs }) => ({ wallMs, cpuMs })),
     medianWallMs: median(runs.map((r) => r.wallMs)),
     medianCpuMs: median(runs.map((r) => r.cpuMs)),
   };
+  const timings = runs.map((r) => r.timing).filter(Boolean);
+  if (timings.length > 0) {
+    summary.medianPhaseMs = medianByKey(timings.map((t) => t.phases));
+    summary.medianPluginHookMs = medianByKey(timings.map((t) => t.hooks));
+  }
+  return summary;
 }
 
 function main() {
@@ -135,6 +182,14 @@ function main() {
   console.log(
     `median of ${runs.length}: wall ${summary.medianWallMs.toFixed(0)} ms, cpu ${summary.medianCpuMs.toFixed(0)} ms`,
   );
+  for (const [label, table] of [
+    ["phase", summary.medianPhaseMs],
+    ["plugin hook", summary.medianPluginHookMs],
+  ]) {
+    for (const [name, ms] of Object.entries(table ?? {})) {
+      console.log(`  ${label} ${name}: ${ms.toFixed(0)} ms`);
+    }
+  }
   if (options.json) {
     writeFileSync(
       options.json,

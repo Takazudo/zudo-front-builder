@@ -26,7 +26,7 @@
 //! Accepted page extensions: `.tsx`, `.ts`, `.jsx`, `.js`, `.mdx`, `.md`,
 //! `.html` (see [`zfb_types::ROUTABLE_PAGE_EXTENSIONS`], the single source of
 //! truth shared with the bundler). Files with any other extension are
-//! skipped with a `tracing::warn!` so authors notice accidental
+//! skipped with a ZB032 build warning so authors notice accidental
 //! mis-placements.
 //!
 //! ## `.md` page contract (v1)
@@ -115,6 +115,36 @@ pub fn user_page_shape_keys(pages_dir: &Path) -> Result<HashSet<String>, RouterE
     Ok(keys)
 }
 
+/// Warn (ZB032) that a file under `pages/` is not a route. Printed once per
+/// file and reason for the process: a dev session rescans on every page add.
+fn warn_skipped_page(pages_dir: &Path, rel: &Path, reason: &str) {
+    use std::path::PathBuf;
+    use std::sync::{Mutex, OnceLock};
+    use zfb_types::build_diagnostics::{codes, BuildDiagnostic, DiagnosticSeverity};
+
+    static WARNED: OnceLock<Mutex<HashSet<(PathBuf, String)>>> = OnceLock::new();
+    let full = pages_dir.join(rel);
+    let first = WARNED
+        .get_or_init(Default::default)
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert((full.clone(), reason.to_string()));
+    if !first {
+        return;
+    }
+    let shown = std::env::current_dir()
+        .ok()
+        .and_then(|cwd| full.strip_prefix(cwd).ok().map(Path::to_path_buf))
+        .unwrap_or(full);
+    let mut diagnostic = BuildDiagnostic::new(
+        codes::SKIPPED_PAGE_FILE,
+        DiagnosticSeverity::Warning,
+        reason,
+    );
+    diagnostic.file = Some(shown.to_string_lossy().replace('\\', "/"));
+    zfb_types::build_diagnostic_sink::emit(diagnostic);
+}
+
 /// Shared directory walk for [`scan_pages`] and [`user_page_shape_keys`].
 ///
 /// Returns `(routes, skipped_dynamic_md_html_shape_keys)`: the buildable routes,
@@ -193,10 +223,11 @@ fn scan_pages_inner(pages_dir: &Path) -> Result<(Vec<Route>, Vec<String>), Route
         // here would announce a route the bundle cannot serve (#4933).
         if zfb_types::path_has_unroutable_hidden_dir_component(rel) {
             if ext.is_some_and(|e| ACCEPTED_PAGE_EXTENSIONS.contains(&e)) {
-                tracing::warn!(
-                    path = %rel.display(),
-                    "pages/ file is inside a hidden directory and will be skipped; \
-                     only a top-level `.well-known/` directory may hold routes"
+                warn_skipped_page(
+                    pages_dir,
+                    rel,
+                    "file is inside a hidden directory and will be skipped; \
+                     only a top-level `.well-known/` directory may hold routes",
                 );
             }
             continue;
@@ -251,10 +282,11 @@ fn scan_pages_inner(pages_dir: &Path) -> Result<(Vec<Route>, Vec<String>), Route
         match ext {
             Some(e) if ACCEPTED_PAGE_EXTENSIONS.contains(&e) => {}
             _ => {
-                tracing::warn!(
-                    path = %rel.display(),
-                    "pages/ file has an unrecognised extension and will be skipped; \
-                     accepted extensions are: tsx, ts, jsx, js, mdx, md, html"
+                warn_skipped_page(
+                    pages_dir,
+                    rel,
+                    "file has an unrecognised extension and will be skipped; \
+                     accepted extensions are: tsx, ts, jsx, js, mdx, md, html",
                 );
                 continue;
             }
@@ -269,11 +301,11 @@ fn scan_pages_inner(pages_dir: &Path) -> Result<(Vec<Route>, Vec<String>), Route
         // warning so authors notice rather than shipping a green build
         // that silently produces no pages.
         if matches!(ext, Some("md") | Some("html")) && !matches!(route.kind, RouteKind::Static) {
-            tracing::warn!(
-                path = %rel.display(),
-                kind = ?route.kind,
-                "dynamic .md / .html page routes are not supported in v1 (no paths() story); \
-                 this file will be skipped — author it as .tsx if dynamic paths are needed"
+            warn_skipped_page(
+                pages_dir,
+                rel,
+                "dynamic .md / .html page routes are not supported (no paths() story); \
+                 this file will be skipped — author it as .tsx if dynamic paths are needed",
             );
             // The file is skipped as a buildable route, but the user DID author a
             // page at this route shape — record its shape key so the user-wins
@@ -1026,6 +1058,19 @@ mod tests {
         scan_pages(tmp.path())
     }
 
+    /// Run `f` with a build diagnostic sink and return the warning messages
+    /// it reported.
+    fn warnings_of<T>(f: impl FnOnce() -> T) -> (T, Vec<String>) {
+        let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
+        let out = zfb_types::build_diagnostic_sink::with_sink(&sink, f);
+        let messages = sink
+            .snapshot_sorted()
+            .into_iter()
+            .map(|d| format!("{} {}: {}", d.code, d.file.unwrap_or_default(), d.message))
+            .collect();
+        (out, messages)
+    }
+
     /// Like [`scan_tree`] but returns the [`user_page_shape_keys`] census.
     fn census_tree(files: &[&str]) -> Result<HashSet<String>, RouterError> {
         use std::fs;
@@ -1105,6 +1150,17 @@ mod tests {
             let census = census_tree(&[path]).unwrap();
             assert!(census.is_empty(), "{path}: {census:?}");
         }
+    }
+
+    #[test]
+    fn page_in_a_hidden_directory_is_warned() {
+        let (routes, warnings) = warnings_of(|| scan_tree(&[".cache/x.tsx"]).unwrap());
+        assert!(routes.is_empty());
+        assert!(
+            warnings.iter().any(|w| w.starts_with("ZB032 ")
+                && w.contains(".cache/x.tsx: file is inside a hidden directory")),
+            "{warnings:?}"
+        );
     }
 
     #[test]
@@ -1851,7 +1907,6 @@ mod tests {
     // ---- unknown-extension warning (Sub 406) --------------------------------
 
     #[test]
-    #[tracing_test::traced_test]
     fn unknown_extension_emits_warning() {
         use std::fs;
         use tempfile::TempDir;
@@ -1859,14 +1914,16 @@ mod tests {
         let tmp = TempDir::new().unwrap();
         let pages = tmp.path();
         fs::write(pages.join("notes.txt"), "hello").unwrap();
-        let routes = scan_pages(pages).expect("scan");
+        let (routes, warnings) = warnings_of(|| scan_pages(pages).expect("scan"));
         assert!(
             routes.is_empty(),
             "unknown extension file should be skipped"
         );
         assert!(
-            logs_contain("unrecognised extension"),
-            "expected a warning about the unrecognised extension"
+            warnings
+                .iter()
+                .any(|w| w.starts_with("ZB032 ") && w.ends_with("notes.txt: file has an unrecognised extension and will be skipped; accepted extensions are: tsx, ts, jsx, js, mdx, md, html")),
+            "expected a ZB032 warning naming the file: {warnings:?}"
         );
     }
 
@@ -1938,21 +1995,21 @@ mod tests {
     }
 
     #[test]
-    #[tracing_test::traced_test]
     fn txt_page_is_skipped_and_warned_negative_control() {
         // Negative control (table row `pages/g.txt`): an extension with no
         // stake in this epic must remain skipped + warned both before and
         // after the widening — this must NEVER flip green.
-        let routes = scan_tree(&["g.txt"]).expect("scan");
+        let (routes, warnings) = warnings_of(|| scan_tree(&["g.txt"]).expect("scan"));
         assert!(routes.is_empty(), ".txt page must be skipped: {routes:?}");
         assert!(
-            logs_contain("unrecognised extension"),
+            warnings
+                .iter()
+                .any(|w| w.contains("unrecognised extension")),
             "expected a warning about the unrecognised .txt extension"
         );
     }
 
     #[test]
-    #[tracing_test::traced_test]
     fn dynamic_md_route_stays_skipped_and_warned_across_the_epic() {
         // Pins the existing dynamic/catchall carve-out (see the
         // `matches!(ext, Some("md") | Some("html")) && !matches!(route.kind, ...)`
@@ -1961,27 +2018,30 @@ mod tests {
         // gate is keyed on `ext` + `route.kind`, not on the accepted-
         // extensions allowlist, so it must survive Wave 2's widening
         // untouched.
-        let routes = scan_tree(&["docs/[slug].md"]).expect("scan");
+        let (routes, warnings) = warnings_of(|| scan_tree(&["docs/[slug].md"]).expect("scan"));
         assert!(
             routes.is_empty(),
             "dynamic .md page must stay skipped: {routes:?}"
         );
         assert!(
-            logs_contain("dynamic .md / .html page routes are not supported"),
+            warnings
+                .iter()
+                .any(|w| w.contains("dynamic .md / .html page routes are not supported")),
             "expected the dynamic .md/.html v1 warning"
         );
     }
 
     #[test]
-    #[tracing_test::traced_test]
     fn dynamic_html_route_stays_skipped_and_warned_across_the_epic() {
-        let routes = scan_tree(&["docs/[slug].html"]).expect("scan");
+        let (routes, warnings) = warnings_of(|| scan_tree(&["docs/[slug].html"]).expect("scan"));
         assert!(
             routes.is_empty(),
             "dynamic .html page must stay skipped: {routes:?}"
         );
         assert!(
-            logs_contain("dynamic .md / .html page routes are not supported"),
+            warnings
+                .iter()
+                .any(|w| w.contains("dynamic .md / .html page routes are not supported")),
             "expected the dynamic .md/.html v1 warning"
         );
     }
@@ -2089,11 +2149,18 @@ mod tests {
         // Emitting the "unrecognised extension" warning would be actively
         // misleading, and the epic's own e2e asserts that warning never
         // fires for a valid fixture.
-        let routes = scan_tree(&["index.tsx", "index.test.ts", "env.d.ts"]).expect("scan");
+        let (routes, warnings) =
+            warnings_of(|| scan_tree(&["index.tsx", "index.test.ts", "env.d.ts"]).expect("scan"));
         assert_eq!(routes.len(), 1);
         assert!(
-            !logs_contain("unrecognised extension"),
+            !warnings
+                .iter()
+                .any(|w| w.contains("unrecognised extension")),
             "sidecar skips must be silent, not warn about an unrecognised extension"
+        );
+        assert!(
+            logs_contain("skipping conventional non-page sidecar"),
+            "the skip stays visible at debug level"
         );
     }
 }

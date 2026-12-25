@@ -79,12 +79,13 @@ impl RecordingHook {
 
 #[async_trait]
 impl RenderOnRequestHook for RecordingHook {
-    async fn render_if_stale(&self, url_path: &str) {
+    async fn render_if_stale(&self, url_path: &str) -> Option<zfb_server::RenderFailure> {
         self.invocations.fetch_add(1, Ordering::SeqCst);
         *self.last_path.lock().await = Some(url_path.to_string());
         if let Some(f) = &self.side_effect {
             f(url_path);
         }
+        None
     }
 }
 
@@ -93,7 +94,7 @@ struct PanickingHook;
 
 #[async_trait]
 impl RenderOnRequestHook for PanickingHook {
-    async fn render_if_stale(&self, _url_path: &str) {
+    async fn render_if_stale(&self, _url_path: &str) -> Option<zfb_server::RenderFailure> {
         panic!("hook panic (expected in test)");
     }
 }
@@ -598,4 +599,77 @@ async fn hook_receives_prefix_stripped_url() {
         path, "/blog/hello",
         "hook must receive the base-stripped path; got: {path}"
     );
+}
+
+// ---------------------------------------------------------------------------
+// Render failure → 500 page (R19)
+// ---------------------------------------------------------------------------
+
+/// Fails `/blog/post` while `failing` is set; every other path renders fine.
+struct FailingHook {
+    failing: std::sync::atomic::AtomicBool,
+}
+
+#[async_trait]
+impl RenderOnRequestHook for FailingHook {
+    async fn render_if_stale(&self, url_path: &str) -> Option<zfb_server::RenderFailure> {
+        (url_path == "/blog/post" && self.failing.load(Ordering::SeqCst)).then(|| {
+            zfb_server::RenderFailure {
+                message: "pages/blog/post.tsx:3:9: <script>alert(1)</script> & broke".into(),
+            }
+        })
+    }
+}
+
+#[tokio::test]
+async fn render_failure_serves_500_until_fixed_and_missing_page_stays_404() {
+    let hook = Arc::new(FailingHook {
+        failing: std::sync::atomic::AtomicBool::new(true),
+    });
+    let (addr, pages, _server, _tmp) = boot(BootOpts {
+        hook: Some(hook.clone()),
+        ..Default::default()
+    })
+    .await;
+    pages
+        .insert("/blog/post", "<html><body>stale copy</body></html>")
+        .await;
+    let client = reqwest::Client::new();
+
+    let resp = client
+        .get(format!("http://{addr}/blog/post"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(resp.status(), 500);
+    let body = resp.text().await.unwrap();
+    assert!(
+        body.contains("pages/blog/post.tsx:3:9: &lt;script&gt;alert(1)&lt;/script&gt; &amp; broke"),
+        "error text is escaped: {body}"
+    );
+    assert!(!body.contains("<script>alert(1)"), "{body}");
+    assert!(
+        !body.contains("stale copy"),
+        "the stale page is not served: {body}"
+    );
+    assert!(
+        body.contains("/__zfb/livereload.js"),
+        "the error page reloads after a fix: {body}"
+    );
+
+    let missing = client
+        .get(format!("http://{addr}/no/such/page"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(missing.status(), 404, "a nonexistent page stays 404");
+
+    hook.failing.store(false, Ordering::SeqCst);
+    let fixed = client
+        .get(format!("http://{addr}/blog/post"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(fixed.status(), 200, "the page returns to 200 after the fix");
+    assert!(fixed.text().await.unwrap().contains("stale copy"));
 }
