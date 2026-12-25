@@ -36,12 +36,19 @@ Only two frontmatter keys are read for `.md` pages (v1 contract):
 
 | Key | Type | Default | Effect |
 | --- | ---- | ------- | ------ |
-| `title` | string | URL slug | Sets the `<title>` element in the HTML shell. |
+| `title` | string, number or boolean | URL slug | Sets the `<title>` element in the HTML shell. |
 | `lang` | string | `"en"` | Sets `<html lang="…">`. |
 
 All other keys are **silently ignored**. There is no schema validation
 and no error for unknown keys — they are simply not surfaced in the
 rendered output.
+
+A frontmatter block that is not valid YAML, or that has no closing `---`,
+fails the build with the file and line, the same way as a collection entry.
+A page that starts with a horizontal rule must write it as `***`, because a
+leading `---` opens frontmatter. zfb 10.1.0 only warned (ZB031), built the
+page with the slug title and rendered an unclosed block as body text, and it
+ignored a number or boolean `title`.
 
 ```md
 ---

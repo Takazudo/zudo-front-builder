@@ -10828,28 +10828,15 @@ fn materialise_shadow(
             // Extract frontmatter for title / lang, then compile the body.
             let (frontmatter_value, md_body) = match zfb_frontmatter::extract(from, &raw) {
                 Ok(uf) => (uf.value, uf.body.unwrap_or_default()),
+                // #5280: a broken frontmatter fails the page like a broken
+                // collection entry. zfb 10.1.0 warned (ZB031) and built it
+                // with the slug title, an unterminated block as body text.
                 Err(err) => {
-                    // Frontmatter parse failure: strip the malformed
-                    // delimited block and feed only the body to the MDX
-                    // pipeline, recording no frontmatter values. Warn so
-                    // the user notices — silently falling back to slug /
-                    // default lang would otherwise hide a typo in their
-                    // YAML.
-                    tracing::warn!(
-                        path = %from.display(),
-                        error = %err,
-                        "md page frontmatter failed to parse; \
-                         falling back to slug title and default lang"
-                    );
-                    emit_build_warning(
-                        zfb_types::build_diagnostics::codes::MARKDOWN_FRONTMATTER_FALLBACK,
-                        format!("md page frontmatter failed to parse ({err}); falling back to slug title and default lang"),
-                        Some(from),
-                    );
-                    (
-                        serde_json::Value::Null,
-                        strip_yaml_frontmatter(&raw).to_string(),
-                    )
+                    return Err(MdPageFrontmatterError {
+                        path: from.to_path_buf(),
+                        message: err.to_string(),
+                    }
+                    .into());
                 }
             };
             // Same process-global compile cache as the `.mdx` branch
@@ -15452,6 +15439,15 @@ fn route_path_under_pages(source_path: &Path) -> String {
         .unwrap_or_default()
 }
 
+/// The frontmatter of a `pages/*.md` file does not parse (#5280). The CLI
+/// frames it from the file on disk, like a collection entry's.
+#[derive(Debug, thiserror::Error)]
+#[error("invalid frontmatter in {}: {message}", path.display())]
+pub struct MdPageFrontmatterError {
+    pub path: PathBuf,
+    pub message: String,
+}
+
 /// Render the TSX shell module for a `.md` page.
 ///
 /// Returns a complete TSX module that:
@@ -15460,7 +15456,7 @@ fn route_path_under_pages(source_path: &Path) -> String {
 ///    with `<head>` (charset + title) and `<body>` containing the MDX body.
 ///
 /// Recognised frontmatter keys (both optional):
-/// - `title` (string) — used as `<title>`. Falls back to `slug_fallback`
+/// - `title` (string, number or boolean) — used as `<title>`. Falls back to `slug_fallback`
 ///   (last URL segment, or `"index"` for `/`).
 /// - `lang` (string) — used as `<html lang="…">`. Defaults to `"en"`.
 ///
@@ -15492,11 +15488,16 @@ pub(crate) fn render_md_page_shell(
     body_import: &str,
     render_region_id: Option<&str>,
 ) -> String {
-    // Extract title: string from frontmatter, else slug fallback.
-    let title = frontmatter
-        .get("title")
-        .and_then(|v| v.as_str())
-        .unwrap_or(slug_fallback);
+    // Extract title: string from frontmatter, else slug fallback. A number
+    // or boolean (`title: 2024`) is its text; zfb 10.1.0 dropped it (#5280).
+    let title_text = match frontmatter.get("title") {
+        Some(serde_json::Value::String(text)) => Some(text.clone()),
+        Some(value @ (serde_json::Value::Number(_) | serde_json::Value::Bool(_))) => {
+            Some(value.to_string())
+        }
+        _ => None,
+    };
+    let title = title_text.as_deref().unwrap_or(slug_fallback);
     // Extract lang: string from frontmatter, else "en".
     let lang = frontmatter
         .get("lang")
@@ -27298,13 +27299,20 @@ mod tests {
     }
 
     #[test]
-    fn render_md_page_shell_ignores_non_string_title() {
-        // Non-string title falls back to slug, not to garbage.
+    fn render_md_page_shell_uses_a_number_title_and_ignores_a_list() {
+        // #5280: a number or boolean title is its text (10.1.0 dropped it);
+        // a list or object still falls back to the slug, not to garbage.
         let fm = serde_json::json!({"title": 42});
         let shell = render_md_page_shell(&fm, "slug-fallback", "./_zfb_md_body_x.jsx", None);
         assert!(
+            shell.contains("const __title = \"42\";"),
+            "a number title is its text; got:\n{shell}"
+        );
+        let fm = serde_json::json!({"title": ["a"]});
+        let shell = render_md_page_shell(&fm, "slug-fallback", "./_zfb_md_body_x.jsx", None);
+        assert!(
             shell.contains("const __title = \"slug-fallback\";"),
-            "non-string title must fall back to slug; got:\n{shell}"
+            "a list title falls back to the slug; got:\n{shell}"
         );
     }
 
@@ -27516,6 +27524,59 @@ mod tests {
             shell.contains("const __title = \"index\";"),
             "slug fallback should be 'index'; got:\n{shell}"
         );
+    }
+
+    fn materialise_md_page(name: &str, source: &str) -> (tempfile::TempDir, anyhow::Result<()>) {
+        let tmp = tempfile::tempdir().unwrap();
+        let src = tmp.path().join("pages");
+        fs::create_dir_all(&src).unwrap();
+        fs::write(src.join(name), source).unwrap();
+        let dest = tmp.path().join("shadow").join("pages");
+        let exclude = no_bundle_exclude();
+        let ctx = default_mat_ctx(tmp.path(), &exclude);
+        let result = materialise_shadow(
+            &src,
+            &dest,
+            &mut Vec::new(),
+            &ctx,
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+            &mut Vec::new(),
+        );
+        (tmp, result)
+    }
+
+    /// #5280: zfb 10.1.0 warned (ZB031) and built these with the slug title;
+    /// the unterminated block came out as body text.
+    #[test]
+    fn a_md_page_with_broken_frontmatter_fails() {
+        for (name, source) in [
+            ("bad-yaml.md", "---\ntitle: [unclosed\n---\n\n# Bad\n"),
+            ("unterminated.md", "---\ntitle: Open\n\n# never closed\n"),
+        ] {
+            let (_tmp, result) = materialise_md_page(name, source);
+            let error = result.expect_err(name);
+            let page_error = error
+                .chain()
+                .find_map(|cause| cause.downcast_ref::<MdPageFrontmatterError>())
+                .unwrap_or_else(|| panic!("{name}: {error:#}"));
+            assert!(page_error.path.ends_with(name), "{page_error}");
+        }
+    }
+
+    #[test]
+    fn a_numeric_or_boolean_md_page_title_is_used() {
+        for (title, expected) in [("2024", "2024"), ("true", "true"), ("1.5", "1.5")] {
+            let (tmp, result) =
+                materialise_md_page("numeric.md", &format!("---\ntitle: {title}\n---\n\nbody\n"));
+            result.unwrap();
+            let shell = fs::read_to_string(tmp.path().join("shadow/pages/numeric.md")).unwrap();
+            assert!(
+                shell.contains(&format!("const __title = \"{expected}\";")),
+                "{title}: {shell}"
+            );
+        }
     }
 
     #[test]

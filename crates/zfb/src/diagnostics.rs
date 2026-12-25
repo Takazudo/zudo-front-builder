@@ -397,6 +397,16 @@ pub fn diagnostic_for(err: &anyhow::Error) -> Option<Diagnostic> {
                 return Some(diag);
             }
         }
+        if let Some(md_page) = cause.downcast_ref::<zfb_build::bundler::MdPageFrontmatterError>() {
+            if let Some(mut diag) = frontmatter_diagnostic_from_disk(&md_page.path) {
+                diag.help = Some(
+                    "fix the YAML between the `---` lines; if the page starts with a horizontal \
+                     rule, write it as `***` instead of `---`"
+                        .to_string(),
+                );
+                return Some(diag);
+            }
+        }
         if let Some(zfb_content::content_index::IndexError::Frontmatter { path, .. }) =
             cause.downcast_ref::<zfb_content::content_index::IndexError>()
         {
@@ -1012,6 +1022,27 @@ mod tests {
         let out = strip_ansi(&render_framed(&diag));
         assert!(out.contains("frontmatter unterminated"), "got:\n{out}");
         assert!(out.contains(" --> posts/oops.md:1:1\n"), "got:\n{out}");
+    }
+
+    /// #5280: a broken `pages/*.md` frontmatter is framed like a broken
+    /// collection entry, and says how to keep a leading horizontal rule.
+    #[test]
+    fn a_md_page_frontmatter_error_is_framed_with_the_rule_hint() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().join("bad.md");
+        std::fs::write(&path, "---\ntitle: [unclosed\n---\n\n# Bad\n").unwrap();
+        let err = anyhow::Error::new(zfb_build::bundler::MdPageFrontmatterError {
+            path: path.clone(),
+            message: "boom".into(),
+        })
+        .context("bundler step failed");
+        let diag = diagnostic_for(&err).expect("framed");
+        let _color_lock = crate::output::color_override_lock::lock();
+        owo_colors::set_override(false);
+        let out = strip_ansi(&render_framed(&diag));
+        assert!(out.contains("bad.md:"), "got:\n{out}");
+        assert!(out.contains("title: [unclosed"), "got:\n{out}");
+        assert!(out.contains("write it as `***`"), "got:\n{out}");
     }
 
     #[test]
