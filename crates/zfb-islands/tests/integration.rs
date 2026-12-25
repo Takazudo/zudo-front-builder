@@ -875,6 +875,103 @@ fn production_asset_drops_chunks_of_dead_dynamic_import() {
     );
 }
 
+/// Regression (#5297): a `.wasm` resource that only the dead panel of #5193
+/// imports is dropped with the panel's chunks, while a resource that a live
+/// chunk also imports stays. With the flag on, both ship and are referenced.
+#[test]
+fn production_asset_drops_resources_of_dead_dynamic_import() {
+    fn build(enabled: bool) -> zfb_islands::ProductionIslandsAsset {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = tmp.path();
+        stage_minimal_node_modules(root);
+        std::fs::write(
+            root.join("flags.js"),
+            format!("export const ENABLED = {enabled};\n"),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("panel-only.wasm"),
+            [0_u8, 97, 115, 109, 1, 0, 0, 0],
+        )
+        .unwrap();
+        std::fs::write(root.join("shared.wasm"), [0_u8, 97, 115, 109, 1, 0, 0, 1]).unwrap();
+        std::fs::write(
+            root.join("panel.js"),
+            "import panelWasm from \"./panel-only.wasm?url\";\n\
+             import sharedWasm from \"./shared.wasm?url\";\n\
+             export function mount() {\n  return [panelWasm, sharedWasm, \"zfb_panel_marker\"];\n}\n",
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("live.js"),
+            "import sharedWasm from \"./shared.wasm?url\";\n\
+             export const LIVE = () => sharedWasm + \"zfb_live_marker\";\n",
+        )
+        .unwrap();
+        let island_src = root.join("island.tsx");
+        std::fs::write(
+            &island_src,
+            "import { ENABLED } from \"./flags.js\";\n\
+             export default function Island() {\n  \
+               if (ENABLED) {\n    import(\"./panel.js\").then((m) => m.mount());\n  }\n  \
+               return import(\"./live.js\").then((m) => m.LIVE());\n}\n",
+        )
+        .unwrap();
+        let bundler = IslandsBundler::new(IslandsBundlerConfig::default().with_working_dir(root));
+        let cfg = BundleConfig::production()
+            .with_zudo_react_build(Some(TEST_BUILD_TOKEN.to_string()))
+            .with_outdir(root.join("dist"));
+        zfb_islands::build_production_islands_asset(
+            &bundler,
+            &[Island::new("Island", island_src)],
+            &cfg,
+        )
+        .expect("real splitting bundle")
+        .expect("islands asset")
+    }
+
+    fn referenced(asset: &zfb_islands::ProductionIslandsAsset, filename: &str) -> bool {
+        std::iter::once(&asset.bytes)
+            .chain(asset.chunks.iter().map(|c| &c.bytes))
+            .any(|code| String::from_utf8_lossy(code).contains(filename))
+    }
+
+    fn resource_with(asset: &zfb_islands::ProductionIslandsAsset, last: u8) -> Option<String> {
+        asset
+            .resources
+            .iter()
+            .find(|r| r.filename.ends_with(".wasm") && r.bytes.last() == Some(&last))
+            .map(|r| r.filename.clone())
+    }
+
+    let off = build(false);
+    let on = build(true);
+
+    for asset in [&off, &on] {
+        for resource in &asset.resources {
+            assert!(
+                referenced(asset, &resource.filename),
+                "{} is shipped but no emitted code references it",
+                resource.filename
+            );
+        }
+    }
+    assert_eq!(
+        resource_with(&off, 0),
+        None,
+        "the wasm only the dead panel imports must not ship"
+    );
+    assert!(
+        resource_with(&off, 1).is_some(),
+        "the wasm a live chunk also imports must ship"
+    );
+    assert!(resource_with(&on, 0).is_some(), "flag on: panel wasm ships");
+    assert!(
+        resource_with(&on, 1).is_some(),
+        "flag on: shared wasm ships"
+    );
+}
+
 /// Regression (#4367): a chunk holding a plugin virtual module keeps its
 /// content-hashed name across identical rebuilds of one project. esbuild
 /// hashes input paths into chunk names, and the virtual module used to be
