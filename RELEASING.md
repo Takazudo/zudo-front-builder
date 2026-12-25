@@ -377,6 +377,15 @@ must also be reachable from `origin/main`. A fix on `main` is a new source commi
 changelog pages first (A6, then A8).
 No draft Release before exit 0.
 
+The full Wind comparison is not a required context: it runs in `wind-full.yml` on every push to
+`main`. Continue only when that workflow's `wind-full` job concluded `success` on exactly
+`SOURCE_SHA`; pending, cancelled, skipped, failed and missing stop the release like exit 1:
+
+```sh
+gh api "repos/Takazudo/zudo-front-builder/actions/workflows/wind-full.yml/runs?head_sha=$SOURCE_SHA&event=push" \
+  --jq '.workflow_runs[] | [.id, .status, .conclusion] | @tsv'
+```
+
 ### A10. Partial state and the draft Release
 
 Re-run [Step 0](#step-0-where-am-i-start-and-after-every-interruption). For the target version:

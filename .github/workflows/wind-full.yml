@@ -1,0 +1,171 @@
+# pin-update: every `uses: <action>@<sha>` line is pinned to an immutable 40-char
+# commit SHA, as in health.yml.
+
+# The full three-engine Wind comparison and production shipping evidence for
+# every main commit (#5259 K11). It used to run inside health's Rust job on
+# main; here it no longer holds up the required `health` check. Pull requests
+# keep the Chromium Wind lane inside health (health-rust), unchanged.
+#
+# Not a required check: RELEASING.md A9 requires this workflow's `wind-full`
+# job to be green on the release source SHA. GitHub's own failed-run
+# notification covers it like any other main workflow; no workflow watches
+# health's result.
+name: wind-full
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      wind_full:
+        description: Run full Wind compatibility and shipping evidence
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# One group per commit and never cancelled: a later main push must not cancel
+# the evidence a release of this commit needs. health.yml's workflow-level
+# group (cancel-in-progress) would cancel a job that lived there.
+concurrency:
+  group: wind-full-${{ github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  wind-full:
+    name: wind-full
+    # Profile 1.5 admits the exact Ubuntu 24.04 x64 browser matrix.
+    runs-on: ubuntu-24.04
+    # health-rust's ceiling, which held this lane before (#5259).
+    timeout-minutes: 90
+    env:
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Free disk space for full Wind lane (issue #4376)
+        run: |
+          set -euo pipefail
+          report() {
+            echo "::group::Disk usage ($1)"
+            df -h / "$RUNNER_TEMP" 2>/dev/null || df -h /
+            sudo du -sh target "$RUNNER_TEMP" "$HOME/.cargo" "$HOME/.cache" 2>/dev/null || true
+            echo "::endgroup::"
+          }
+          report "before full Wind cleanup"
+          sudo rm -rf /usr/local/lib/android || true
+          sudo rm -rf /usr/share/dotnet || true
+          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
+          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
+          sudo docker image prune --all --force || true
+          sudo apt-get clean || true
+          report "after full Wind cleanup"
+
+      - uses: ./.github/actions/setup-node-pnpm
+
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
+        with:
+          toolchain: stable
+          components: clippy, rustfmt
+
+      - name: Compute Rust cache identity
+        id: rust-cache-identity
+        run: |
+          set -euo pipefail
+          if [[ ! "${ImageOS:-}" =~ ^[a-z]+[0-9]+$ ]]; then
+            echo "::error::ImageOS='${ImageOS:-}' does not name a runner image family" >&2
+            exit 1
+          fi
+          root_manifest="$(python3 - <<'PY'
+          import hashlib, json, tomllib
+          with open("Cargo.toml", "rb") as manifest:
+              parsed = tomllib.load(manifest)
+          canonical = json.dumps(parsed, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+          print(hashlib.sha256(canonical.encode("utf-8")).hexdigest()[:16])
+          PY
+          )"
+          if [[ ! "$root_manifest" =~ ^[0-9a-f]{16}$ ]]; then
+            echo "::error::root Cargo.toml identity is '$root_manifest'" >&2
+            exit 1
+          fi
+          {
+            echo "image-family=$ImageOS"
+            echo "root-manifest=$root_manifest"
+          } >> "$GITHUB_OUTPUT"
+          echo "Rust cache identity: image family $ImageOS, root Cargo.toml $root_manifest"
+
+      # Restores the target tree health-rust saves on main (same key), so the
+      # Wind builds below are incremental. health-rust owns saving it.
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          prefix-key: "v3-zfb-${{ steps.rust-cache-identity.outputs.image-family }}"
+          shared-key: "workspace-all-targets-${{ steps.rust-cache-identity.outputs.root-manifest }}"
+          save-if: false
+
+      - name: Re-run the v8 build script when its archive is absent
+        run: |
+          shopt -s nullglob
+          for profile in target/*/; do
+            profile="${profile%/}"
+            if [[ -d "$profile/.fingerprint" && ! -f "$profile/gn_out/obj/librusty_v8.a" ]]; then
+              for unit in "$profile"/.fingerprint/v8-*/; do
+                echo "rebuild v8: $unit"
+                rm -rf "$unit"
+              done
+            fi
+            if [[ -d "$profile/build/v8" && ! -f "$profile/build/gn_out/obj/librusty_v8.a" ]]; then
+              echo "rebuild v8: $profile/build/v8/"
+              rm -rf "$profile/build/v8"
+            fi
+          done
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Route Wind compatibility evidence
+        id: wind_route
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE_SHA: ${{ github.event.before }}
+          WIND_FULL: ${{ inputs.wind_full }}
+        run: |
+          test -z "$(git status --porcelain)" || { echo 'Dirty source before Wind routing' >&2; exit 1; }
+          node scripts/wind-compatibility/ci-route.mjs --github-output "$GITHUB_OUTPUT"
+          grep -qx 'mode=full' "$GITHUB_OUTPUT" || { echo '::error::wind-full routed to a mode other than full' >&2; exit 1; }
+
+      # Healthy full-mode runs took 26 s-2m31s; 48m39s was observed when the
+      # same mirror served 87 MB at 30 kB/s (run 42214732419).
+      - name: Install profile browser engines
+        run: node scripts/install-playwright-linux.mjs --label health-wind-full --engines chromium,firefox,webkit --acquire-timeout 300 --install-timeout 240 --browser-timeout 300 --total-timeout 1200
+
+      - name: Required Wind comparison and shipping evidence
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/wind-compatibility/ci-run.sh full
+
+      - name: Report disk headroom after full Wind lane (issue #4376)
+        if: always()
+        run: df -h /
+
+      - name: Retain Wind evidence and exact runner inputs
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: wind-required-health-evidence
+          path: |
+            ${{ runner.temp }}/wind-gate/
+            ${{ runner.temp }}/wind-reference-cache/
+            test-results/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload Playwright provisioning receipts
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: playwright-provisioning-wind-full
+          path: ${{ runner.temp }}/playwright-provisioning/
+          if-no-files-found: warn
+          retention-days: 7

@@ -13,10 +13,6 @@ on:
     branches: [main, "base/**"]
   workflow_dispatch:
     inputs:
-      wind_full:
-        description: Run full Wind compatibility and shipping evidence
-        type: boolean
-        default: true
       default_layout_checkpoint:
         description: Run the exact default-layout build-to-dev checkpoint with passing timelines
         type: boolean
@@ -802,56 +798,27 @@ jobs:
       # This is part of health-rust, which the required `health` gate needs. It shares the
       # already-built native Cargo target and cannot be silently skipped by a
       # path-filtered optional workflow or by a failed upstream job.
+      # Pull requests only: main and manual runs get the full three-engine
+      # lane from wind-full.yml, outside the required check (#5259 K11).
       - name: Route required Wind compatibility evidence
         id: wind_route
+        if: ${{ github.event_name == 'pull_request' }}
         env:
           EVENT_NAME: ${{ github.event_name }}
           BEFORE_SHA: ${{ github.event.before }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          WIND_FULL: ${{ inputs.wind_full }}
         run: |
           test -z "$(git status --porcelain)" || { echo 'Dirty source before Wind routing' >&2; exit 1; }
           node scripts/wind-compatibility/ci-route.mjs --github-output "$GITHUB_OUTPUT"
 
-      # The start-of-job cleanup above is skipped on a healthy runner, but
-      # the full lane still filled the disk after the V8 build from 92 GB
-      # free at job start (issue #4376). Full mode installs three browser
-      # engines and writes three-engine evidence, so it always reclaims the
-      # preinstalled toolchains this job never uses. Chromium-only PR routes
-      # keep the cheaper path.
-      - name: Free disk space for full Wind lane (issue #4376)
-        if: ${{ steps.wind_route.outputs.mode == 'full' }}
-        run: |
-          set -euo pipefail
-          report() {
-            echo "::group::Disk usage ($1)"
-            df -h / "$RUNNER_TEMP" 2>/dev/null || df -h /
-            sudo du -sh target "$RUNNER_TEMP" "$HOME/.cargo" "$HOME/.cache" 2>/dev/null || true
-            echo "::endgroup::"
-          }
-          report "before full Wind cleanup"
-          sudo rm -rf /usr/local/lib/android || true
-          sudo rm -rf /usr/share/dotnet || true
-          sudo rm -rf /opt/ghc /usr/local/.ghcup || true
-          sudo rm -rf /opt/hostedtoolcache/CodeQL || true
-          sudo docker image prune --all --force || true
-          sudo apt-get clean || true
-          report "after full Wind cleanup"
-
-      # Independent of the Chromium step above: a Firefox/WebKit failure here
-      # never changes `steps.chromium.outcome`. Healthy full-mode main runs took
-      # 26 s-2m31s; 48m39s was observed when the same mirror served 87 MB at
-      # 30 kB/s (run 42214732419). The 10 + 20 minute totals plus the ~31-36
-      # minutes healthy runs spend elsewhere stay inside the 90-minute job.
+      # Independent of the Chromium step above. Pull requests route only to
+      # the Chromium lane; the full three-engine lane is wind-full.yml's (#5259).
       - name: Install profile browser engines
         if: ${{ steps.wind_route.outputs.relevant == 'true' }}
         env:
           WIND_MODE: ${{ steps.wind_route.outputs.mode }}
         run: |
           case "$WIND_MODE" in
-            full)
-              node scripts/install-playwright-linux.mjs --label health-wind-full --engines chromium,firefox,webkit --acquire-timeout 300 --install-timeout 240 --browser-timeout 300 --total-timeout 1200
-              ;;
             chromium)
               node scripts/install-playwright-linux.mjs --label health-wind-chromium --engines chromium --acquire-timeout 180 --install-timeout 180 --browser-timeout 180 --total-timeout 600
               ;;
@@ -866,10 +833,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: bash scripts/wind-compatibility/ci-run.sh '${{ steps.wind_route.outputs.mode }}'
-
-      - name: Report disk headroom after full Wind lane (issue #4376)
-        if: ${{ always() && steps.wind_route.outputs.mode == 'full' }}
-        run: df -h /
 
       - name: Assert explicit irrelevant Wind no-op
         if: ${{ steps.wind_route.outputs.relevant == 'false' }}
