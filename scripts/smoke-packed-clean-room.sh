@@ -266,7 +266,7 @@ pass "create-zfb + @takazudo/$PLATFORM_PKG installed from local tarballs (binary
 SITE_NAME="packed-e2e-site"
 SITE_DIR="$CLEAN_ROOM_DIR/$SITE_NAME"
 
-(cd "$CLEAN_ROOM_DIR" && node "$CLEAN_ROOM_DIR/node_modules/create-zfb/bin/create-zfb.mjs" "$SITE_NAME")
+(cd "$CLEAN_ROOM_DIR" && node "$CLEAN_ROOM_DIR/node_modules/create-zfb/bin/create-zfb.mjs" "$SITE_NAME" --no-install)
 
 if [[ ! -f "$SITE_DIR/package.json" ]]; then
   fail "scaffold did not produce $SITE_DIR/package.json"
@@ -284,13 +284,9 @@ tar -C "$SITE_DIR" --exclude=./node_modules --exclude=./pnpm-lock.yaml -cf - . |
   tar -C "$LINKED_SITE_DIR" -xf -
 
 # ── Stage 5: install + build the scaffolded project ──────────────────────────
-# `zfb new` already attempted its own best-effort `pnpm install` against the
-# scaffolded package.json's version (which the registry has no reason to
-# satisfy for a local/dev binary build) — that failure is non-fatal
-# (crates/zfb/src/commands/new.rs only warns), but may have left a partial
-# node_modules/lockfile. Clear it before
-# our own override-driven install so Stage 5 starts from a known-clean state.
-rm -rf "$SITE_DIR/node_modules" "$SITE_DIR/pnpm-lock.yaml"
+# Stage 4 scaffolded with `--no-install`, so nothing was installed from the
+# registry; the install below takes every @takazudo/* package from the
+# packed tarballs.
 
 # Same override set as Stage 3, re-applied to the SCAFFOLDED project's own
 # install root (no pnpm-workspace.yaml links it back to the clean-room dir,
@@ -510,7 +506,7 @@ pass "a site without islands ships no JavaScript"
 # No other PR check builds this template. It reads `.md` pages as plain
 # Markdown (`markdown.mdDialect: "markdown"`, #5282), so `{x}` in a `.md` page
 # stays text instead of failing as an MDX expression. Scaffolded with
-# `--no-install` so no registry install of the exact pin is attempted; the
+# `--no-install` so nothing is installed from the registry; the
 # template's own pnpm-workspace.yaml (allowBuilds) is kept and extended.
 CF_ROOM_DIR="$(mktemp -d)"
 CF_SITE_DIR="$CF_ROOM_DIR/cf-site"
