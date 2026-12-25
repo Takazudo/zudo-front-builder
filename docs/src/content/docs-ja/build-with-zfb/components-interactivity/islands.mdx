@@ -58,37 +58,11 @@ export default function Home() {
 ### ビルドからブラウザまでの流れ
 
 1. **レンダリング。** zfb はページを HTML にレンダリングします（静的ページならビルド時、SSR ルートならリクエストごと）。カウンターの初期出力（`Count: 0`）もここで描画され、その出力は Island の識別子と props を持つ `<div data-zfb-island="Counter" …>` 要素で包まれます。
-2. **バンドル。** 登録されたすべての Island target は 1 つの共有ブラウザバンドル `islands-<hash>.js` にまとめられ、Island のあるビルドでは、それを読み込む module `<script>` が、Island のルート要素を持たないページも含むすべてのプリレンダリング済み HTML の `<head>` に 1 つ追加されます。Island を含まないビルドは islands スクリプトを出力しません。このビルド時の注入は、任意のリクエスト時 SSR レスポンスにスクリプトが含まれることを保証しません。[N 個の Island に対してバンドラーが生成するもの](#n-個の-island-に対してバンドラーが生成するもの)を参照してください。
+2. **バンドル。** 登録されたすべての Island target は 1 つの共有ブラウザバンドル `islands-<hash>.js` にまとめられ、Island のあるビルドでは、それを読み込む module `<script>` が、Island のルート要素を持たないページも含むすべてのプリレンダリング済み HTML の `<head>` に 1 つ追加されます。Island を含まないビルドは islands スクリプトを出力しません。このビルド時の注入は、任意のリクエスト時 SSR レスポンスにスクリプトが含まれることを保証しません。[N 個の Island に対してバンドラーが生成するもの](#共有バンドルモデルの帰結)を参照してください。
 3. **ロード。** ブラウザではバンドルが `mountIslands()` を呼び出します。ランタイムはラッパーごとに `data-when` のタイミング（デフォルトは `load`）を待ち、識別子と JSON の props を検証してから、既存の子 DOM をハイドレートします。ボタンは描画し直されることなく `on:click` リスナーを受け取ります。[Island がどうロードされるか](#island-がどうロードされるか)を参照してください。
 4. **マウント完了。** クライアントルートのマウント後、ラッパーに `data-zfb-island-mounted` が付きます。[マウント状態を監視する](#island-がどうロードされるか-マウント状態を監視する)を参照してください。
 
 ハイドレーションに [`<ClientRouter />`](./client-side-routing.mdx) は必要ありません。ClientRouter がなければ、すべてのリンクは通常のページ全体の読み込みになり、各ページが自分の Island をマウントします。ClientRouter があれば、ルーターはボディを差し替える前に古いページの Island をアンマウントし、差し替えた後に新しいページの Island をマウントします。[ClientRouter がある場合とない場合の Island](./client-side-routing.mdx#clientrouter-がある場合とない場合の-island)を参照してください。
-
-## N 個の Island に対してバンドラーが生成するもの
-
-3 つの Island（`Counter`・`ThemeToggle`・`SearchBox`）を持つプロジェクトの場合、islands のビルドステップは **1 つの共有バンドル** を出力します。
-
-```
-dist/assets/islands.js
-```
-
-すべての Island は単一のバンドラー（現在のバンドラーのバックエンドは [JS ランタイム](../../architecture/js-runtime.mdx)で説明しています）のエントリポイントへ静的にインポートされるため、共有バンドルにはすべての Island コンポーネントが含まれます。その後、ビルドの本番アセット処理が、最終出力を書き出す前にコンテンツハッシュ付きのファイル名へとリネームします。
-
-```
-dist/assets/islands-<hash>.js
-```
-
-いずれかの Island が内部で動的な `import()` を使っている場合、バンドラーはそれと並べてコード分割チャンクも出力することがあります。
-
-```
-dist/assets/islands-chunk-<hash>.js
-```
-
-チャンクは、出力されたコードがまだ import しているものだけが書き出されます。ほかのモジュールから読み込んだ `ENABLED = false` を使う `if (ENABLED) import("./panel")` のように、モジュールの唯一の `import()` が圧縮で消えたときは、そのチャンクと、そこからしか読まれないチャンクは `dist/` に出ません。zfb 10.1.0 までは、どこからも参照されないまま書き出されていました。
-
-バンドルは各 Island を静的なマーカー名で登録し、モジュールの末尾で `mountIslands()` を呼び出して、ページ上の各ラッパーの識別子を検証し、対応するクライアントエントリが子 DOM を引き受けるようスケジュールします。
-
-**ハッシュ化を担うのはビルドの 1 つの処理だけです。** バンドラーはまず安定した `islands.js` を書き出し、続いて本番アセット処理がハッシュ付きへのリネームを行い、出力された HTML 内の注入されたスクリプト URL を書き換えます。下流の処理がファイル名を推測する必要はありません。
 
 ## Island がどうロードされるか
 
@@ -121,26 +95,7 @@ export default function Header() {
 }
 ```
 
-`"visible"`・`"idle"`・`"media"` 戦略はそれぞれ `data-when` 属性を出力します。`"media"` はさらに CSS クエリ文字列を持つ `data-media` 属性も出力します。
-
-```html
-<!-- visible timing -->
-<div data-zfb-island="SearchBox" data-when="visible" data-zfb-transport="json/1" data-zfb-protocol="zudo-react/1" data-zfb-build="build-identity" data-props="{}">…</div>
-
-<!-- idle timing -->
-<div data-zfb-island="Counter" data-when="idle" data-zfb-transport="json/1" data-zfb-protocol="zudo-react/1" data-zfb-build="build-identity" data-props="{}">…</div>
-
-<!-- media timing — hydrates when (max-width: 768px) first matches -->
-<div data-zfb-island="MobileMenu" data-when="media" data-media="(max-width: 768px)" data-zfb-transport="json/1" data-zfb-protocol="zudo-react/1" data-zfb-build="build-identity" data-props="{}">…</div>
-```
-
-少なくとも 1 つの Island を含むビルドには、**1 つの `<script>` タグ** がプロジェクト全体で `<head>` に注入されます。
-
-```html
-<script type="module" src="/assets/islands-<hash>.js"></script>
-```
-
-共有 islands バンドル（`islands-<hash>.js`）には、登録された Island target と、それらが必要とするバンドルの依存関係が含まれます。スキャナーが発見した静的なマーカー名（`data-zfb-island` 属性の値）で各ターゲットを登録し、その後 `mountIslands()` を呼び出します。`mountIslands()` はラッパーのメタデータを検証し、JSON の `data-props` を読み取り、予定されたエントリの実行時に既存の子 DOM を引き受けます。
+Island を含むビルドでは、`/assets/islands-<hash>.js` を読み込む module の `<script>` が 1 つ `<head>` に追加されます。各ラッパーは `data-when` の条件を満たした時点でハイドレートされます。
 
 ### マウント状態を監視する
 
@@ -154,7 +109,7 @@ export default function Header() {
 
 このマーカーは **「クライアントルートのマウントに成功した」** ことを示します。観測用の属性であり、重複マウントを防ぐのは生きたルートハンドルです。マーカーが付いていても、その後の非同期アプリケーション処理が完了したとは限りません。
 
-Island がアンマウントされると、マーカーは削除されます。実際のクライアントルーターのボディスワップでは、変更のない永続化された Island は、受信側の `<body>` に同じ `data-zfb-transition-persist` ID があれば、マーカーとマウント済みインスタンスを維持します。破棄される Island はマーカーを失い、受信したマークアップから再びマウントされます。永続化された Island のコンポーネント識別子または props が変わった場合、ランタイムは古いルートを破棄してマーカーを削除し、`hydrate` ではなく `render` モードで新しいルートを作ります。マウント成功後にマーカーを再度追加します。また、新しいランタイムモジュールは、自身がまだマウントしていない要素に残った古いマーカーを取り除き、自身のマウント後に新しいマーカーを書き込みます。
+Island がアンマウントされると、マーカーは削除されます。[ClientRouter](./client-side-routing.mdx) の入れ替えで残る永続化した Island は、マーカーを保ちます。
 
 ## 共有バンドルモデルの帰結
 
@@ -164,13 +119,9 @@ Island がアンマウントされると、マーカーは削除されます。�
 - **Island を含むビルドでは、Island を含まないページもバンドルを読み込みます。** islands の `<script>` は、Island マーカーを含まないページも含め、プリレンダリングされるすべてのページの `<head>` に注入されます。そのページではバンドルがマウントするラッパーを見つけないだけです。Island がまったくないビルドでは、islands バンドルもタグも出力されません。これは `zfb build` が書き出す HTML についての説明であり、リクエスト時の SSR レスポンスについては [SSR ページで共通の CSS・islands・クライアントスクリプトを使う](../deployment/ssr-and-cloudflare-bindings.mdx#ssr-ページで共通の-css・islands・クライアントスクリプトを使う) を参照してください。使われている場合、他の client-script 仕組みは引き続き JavaScript を追加できます。
 - **キャッシュの更新は出力バイト列に従います。** エントリのバイト列が変わると、すべてのページが共有する `islands-<hash>.js` の URL が変わります。追加チャンクは独自のコンテンツハッシュとキャッシュエントリを持ち、出力が常に単一ファイルになるわけではありません。
 
+動的な `import()` の先のチャンクは、出力したコードがまだ import しているときだけ出力されます。zfb 10.1.0 以前は、どこからも読み込まれないチャンクも書き出していました。
+
 zfb は islands バンドルのサイズに上限を設けていません。Island がまったくないビルドで JavaScript のファイルも `<script>` タグも出力されないことは、テストで確かめています。
-
-## 単一のランタイム
-
-すべての Island は `@takazudo/zfb` に同梱される zudo-react を使います。コンポーネントはセットアップ中に signal を作り、クライアントはラッパーの識別子と厳格な JSON props を検証してから、既存の子 DOM を引き受けます。プロジェクトごとのフレームワーク設定や互換エイリアスはありません。JSX 方言とコンポーネントモデルは [zudo-react の概要](../../zudo-react/overview.mdx)を参照してください。
-
-サーバーとクライアントの境界については [zudo-react のハイドレーション](../../zudo-react/hydration.mdx)を参照してください。
 
 ## 境界ターゲットの検出と移行
 
@@ -238,173 +189,9 @@ export default function Page() {
 }
 ~~~
 
-#### 静的なローカル依存スプレッド
-
-ファクトリ呼び出しに渡すオブジェクトは、各 spread operand が識別子（既存の TypeScript 専用ラッパーと括弧は取り除いて判定）であり、同じモジュールの `const` オブジェクトリテラルに束縛 ID で解決できる場合、1 段だけスプレッドを使えます。関数内ローカルの定数も使えます。ソース初期化子自身にはスプレッドを含められません。これは範囲を限定した構文証明であり、再帰的なオブジェクト評価ではありません。`createBoundary({ ...defaults })` は受け付けられる形ですが、`createBoundary(deps)` は `deps` がローカル定数でも拒否されます。
-
-引数と各 spread source には、静的で計算されていないキーを持つ省略記法または通常のキー／値データプロパティだけを含められます。数値キーと bigint キーは既存の扱いを維持します。無関係な設定プロパティのネストしたオブジェクト値はデータであり、再帰展開しません。getter、setter、method、計算キー、ネストした source spread、未対応の spread があれば、後続のプロパティで隠れても引数全体が拒否されます。引数またはいずれかの source にあるトップレベルの `__proto__` キーも拒否されます。引用符付きと省略記法の両方が対象です。
-
-トップレベルの `__proto__` は `__proto__: value` が prototype を設定するため除外されます。省略記法も、実行時には own data property になり得ますが、継承 property の推論、getter の呼び出し、prototype 構築のモデル化をしない限定的な証明のため除外します。既存の initializer reason 8 を維持します。
-
-spread source は、その束縛に代入、更新、削除、メンバー変更、alias、分割代入での読み取り、メンバー読み取り、引数への引き渡し、返却、export、JSX spread、配列／位置引数 spread、コンテナ格納、その他の値 escape がない場合にだけ安全です。その値参照はオブジェクトリテラルの spread operand だけにできます。ネストしたクロージャー内も検査されます。呼び出しより後に見える書き込みでも source は拒否されます。これは制御フローや呼び出し順の証明ではありません。安全な source は繰り返し spread できます。source にはファクトリーパラメーター用の静的メンバー読み取り例外を適用しません。
-
-外側の引数を左から右へ調べます。spread 同士、または spread と明示プロパティとの衝突は受け付けられ、最後の出現が有効なターゲットです。空または無関係な spread はそれ以前のターゲットを消しません。同じ source の繰り返しも使えます。`Counter` と `Other` は別々の client function とします。各行は個別の成功例であり、異なるターゲットを選ぶ呼び出しを 1 つのファクトリにまとめる例ではありません。
-
-~~~tsx
-const defaults = { Counter };
-const override = { Counter: Other };
-createBoundary({ Counter });                           // 既存の literal control は引き続き有効
-createBoundary({ ...defaults });                       // Counter
-createBoundary({ ...defaults, Counter: Other });       // Other
-createBoundary({ Counter: Other, ...defaults });       // Counter
-createBoundary({ ...defaults, ...override });          // Other
-createBoundary({ ...override, ...defaults });          // Counter
-createBoundary({ ...defaults, ...defaults });          // Counter
-~~~
-
-1 つのオブジェクトリテラル内に選択対象のキーを明示的に複数回書くと、値が同じでも、後続の spread が上書きしても拒否されます。これは引数の明示プロパティと各 source literal に個別に適用されます。選択しないデータキーの重複は引き続き許可されますが、別の境界がそのキーを選ぶ場合は証明に失敗します。
-
-選択対象の最終値を解決する前に、引数とすべての source の構文全体を検証します。条件式かどうかを検査するのも最終値だけです。先行する条件値が証明済みの具体値で上書きされれば受け付けられますが、勝者が `host.Counter ?? Counter`、三項演算子、`Counter || Other` なら拒否されます。上書きで未対応構文を隠すことはできず、上書きされた関数はこの証明で登録されません。
-
-同じファクトリの各呼び出しは、マーカー名だけでなく同じ関数定義を選ぶ必要があります。alias と re-export は既存の resolver で解決されます。同じマーカー名を持つ別定義は従来の marker collision 診断に進みます。
-
-ファクトリ診断の接頭辞 `target Target has unsupported initializer:` は変わりません。該当する拒否理由は次のとおりです。
-
-| 拒否される形 | 診断理由 |
-| --- | --- |
-| `createBoundary(deps)`、未知の spread source、`let` source、import／parameter／alias の source、ネストした source spread、直接の object-expression spread (`...{ Counter }`)、関数呼び出し結果、member または条件式 operand | <code>call site at &lt;loc&gt; passes a non-literal argument</code> |
-| 禁止された source 参照／書き込み／export、計算キー、method、accessor、`__proto__` キー、引数または source における選択対象の重複 | <code>call site at &lt;loc&gt; passes a non-literal argument</code> |
-| `Counter` を含まない安全な展開 | <code>property Counter missing at call site &lt;loc&gt;</code> |
-| 勝者が `host.Counter ?? Counter`、三項演算子、<code>Counter &#124;&#124; Other</code> | <code>call site at &lt;loc&gt; selects Counter conditionally (??, ternary, &#124;&#124;)</code> |
-| namespace import ではない runtime／opaque object receiver からの `host.Counter` | <code>property Counter at &lt;loc&gt; is not a function binding</code>（既存の resolver 理由が後ろに付く場合があります） |
-| 有効な呼び出し間で異なる定義を選択 | <code>call sites disagree: &lt;loc&gt; passes Counter, &lt;loc&gt; passes Other</code> |
-| factory parameter を `inner({ ...deps })` または `inner(deps)` に渡す | そのパラメーターの証明が必要な場合、既存の <code>parameter deps is written or escapes at &lt;loc&gt;</code> が優先されます。spread は関数間転送を追加しません。 |
-| 直接 return する固定 wrapper を `{ Panel: BarePanelIsland }` に格納、または汎用転送 boundary を `{ Island: ForwardBoundary }` に格納 | `boundary wrapper escapes into an opaque container` |
-| 汎用 wrapper を省略記法 `{ ForwardBoundary }` で格納 | `boundary wrapper escapes into an opaque object` |
-| 関数を Island JSON prop として渡す（両関数が有効な client export で、`PropsReceiver` が固定ターゲットの場合） | SSR error: `ZR_ISLAND_PROPS PropsReceiver: ZR_PROPS_FUNCTION at props.component` |
-
-最初に該当するファクトリ理由が報告され、ソース位置と既存の汎用 rewrite suffix が続きます。[トラブルシューティング](../extensions-troubleshooting/troubleshooting.mdx)に症状と修正方法をまとめています。
-
 ### カスタマイズ可能なパッケージ Island の合成境界
 
 ホストによる差し替えが必要なパッケージは、公開 composition seam を用意します。デフォルトターゲットは固定した server boundary wrapper に置き、ホストは別の固定ターゲット wrapper を用意し、パッケージの server slot は描画済みの子をそのまま渡します。どの境界記述を描画するかは呼び出し側が選びます。コンポーネント関数や描画済み server child を Island の JSON prop として渡してはいけません。
-
-#### ネストしたファクトリ、設定ゲート、ホスト override
-
-2 段の通常の server factory に機能設定と描画ゲートを残せます。ホスト／デフォルトの選択は composition site が担当します。
-
-~~~tsx
-// components/default-panel.tsx
-"use client";
-import { signal } from "@takazudo/zfb/zudo-react";
-
-export function DefaultPanel() {
-  const count = signal(0);
-  return <button on:click={() => { count.value += 1; }}>Default panel: {count}</button>;
-}
-
-// components/host-panel.tsx
-"use client";
-import { signal } from "@takazudo/zfb/zudo-react";
-
-export function HostPanel() {
-  const count = signal(0);
-  return <button on:click={() => { count.value += 1; }}>Host panel: {count}</button>;
-}
-
-// package-islands.tsx (通常の server slot とネストした設定 factory)
-export function PanelSlot({ children }) {
-  return <>{children}</>;
-}
-export function createBodyEnd(settings) {
-  return function BodyEnd({ children }) {
-    if (!settings.enabled) return null;
-    return <PanelSlot>{children}</PanelSlot>;
-  };
-}
-export function createChrome(settings) {
-  const BodyEnd = createBodyEnd(settings);
-  return function Chrome({ children }) {
-    return <BodyEnd>{children}</BodyEnd>;
-  };
-}
-
-// pages/page.tsx (server composition site)
-import { Island } from "@takazudo/zfb";
-import { DefaultPanel } from "../components/default-panel";
-import { HostPanel } from "../components/host-panel";
-import { createChrome } from "../package-islands";
-
-function DefaultPanelIsland() {
-  return <><Island when="load"><DefaultPanel /></Island></>;
-}
-function HostPanelIsland() {
-  return <><Island when="load"><HostPanel /></Island></>;
-}
-
-const settings = { enabled: true };
-const Chrome = createChrome(settings);
-const hasHost = true; // ここで具体的な host 実装が提供されています。
-const suppressDefault = false;
-
-export default function Page() {
-  return (
-    <Chrome>
-      {hasHost
-        ? <HostPanelIsland />
-        : suppressDefault ? null : <DefaultPanelIsland />}
-    </Chrome>
-  );
-}
-~~~
-
-有効で host がなければ `DefaultPanelIsland` を描画します。host が用意されていれば host が優先され、`HostPanelIsland` を描画します。機能設定が無効なら、host があってもネストした factory が `null` を返します。そのページには marker、mounted 属性、ボタン、activation、機能用の pre-hydration shim が現れません。有効でデフォルトを抑制し、host がなければ境界は描画されません。host がある場合は、明示的な host override がデフォルト抑制より優先されます。
-
-zudo-doc に必要な変更は、downstream の公開 composition seam migration です。設定はネストした factory に残し、host／default 選択を呼び出し側が所有する server composition site に移します。これは consumer の source/API migration であり、その consumer で検証が必要です。このドキュメントは downstream browser parity を主張しません。
-
-#### 固定ターゲットを使うコンポーネントマップ
-
-マップを使う移行では、bare return の固定 wrapper と汎用転送 boundary entry の両方を書き換えます。`function BarePanelIsland() { return <Island><DefaultPanel /></Island>; }` を `{ Panel: BarePanelIsland }` に格納すると `boundary wrapper escapes into an opaque container` で拒否されます。`ForwardBoundary` を `{ Island: ForwardBoundary }` に格納しても同じ理由です。省略記法 `{ ForwardBoundary }` では `boundary wrapper escapes into an opaque object` と診断されます。
-
-各ターゲットを固定し、Fragment で囲んだ形を使います。
-
-~~~tsx
-// components/panel-components.tsx
-import { Island } from "@takazudo/zfb";
-import { DefaultPanel } from "./default-panel";
-import { HostPanel } from "./host-panel";
-
-function DefaultPanelIsland() {
-  return <><Island when="load"><DefaultPanel /></Island></>;
-}
-function HostPanelIsland() {
-  return <><Island when="load"><HostPanel /></Island></>;
-}
-
-export const panelComponents = {
-  DefaultPanel: DefaultPanelIsland,
-  HostPanel: HostPanelIsland,
-};
-~~~
-
-この server-only map をページから import し、MDX entry に渡します。
-
-~~~tsx
-// pages/blog/[slug].tsx — getStaticProps で prepared = await ctx.content.prepare(post.ref)
-import { panelComponents } from "../../components/panel-components";
-
-<prepared.Content components={panelComponents} />
-~~~
-
-map module はページから到達可能である必要があります。Fragment は DOM 要素を追加せず、具体的な Island をスキャナーから見える形にします。`function IslandWrapper({ children }) { return children ?? null; }` のような plain SSR passthrough は通常の server rendering です。map key が `Island` だからといって SDK Island boundary にはなりません。map と wrapper は server 側に留まり、island prop としてシリアライズされません。
-
-描画を無効にしたターゲットでも、静的に発見されていればビルドのレジストリに残る場合があります。ページにマーカーが出なければ、そのページでターゲットの Island は起動しません。
-
-衝突診断で別々のターゲット関数が示されたら、どちらかの定義元の関数名を変更するか、意図しない定義を解決している import またはパッケージ export を修正します。import と re-export の alias でもマーカーは変わりません。スキャナーは `displayName` ではなく、定義元の関数名を使います。サーバーレンダリング時、`displayName` は未設定か関数名と一致している必要があります。一致しない値でターゲット名を変更することはできず、zfb は `ZR_ISLAND_IDENTITY` で失敗します。default target に安定した名前が必要なら `export default function Counter() { ... }` の形にします。
-
-パッケージ内の二つの定義や、パッケージとそのソースを複製したステージング済みファイルは別々のターゲットです。同じマーカー名を使うと衝突します。各境界が同じ定義をインポートするか、ステージ側でパッケージの定義を再エクスポートしてください。別のコンポーネントであれば定義名を変えてください。
-
-同梱の `basic-blog` テンプレートの `components/theme-toggle.tsx` は、SSR とクライアントで決定論的な初期値を使い、DOM の確定後に `onActivate` で `localStorage` と `matchMedia` を読みます。
 
 ## サードパーティウィジェットの埋め込み
 

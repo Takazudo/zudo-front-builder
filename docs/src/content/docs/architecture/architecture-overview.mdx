@@ -68,36 +68,23 @@ never uploaded to a Worker and never shipped to a browser.
 
 ### What is publicly served and what is not
 
-After `zfb build`, `dist/` holds two kinds of files:
+After `zfb build`, `dist/` holds the public static files (prerendered `.html`,
+CSS and browser JavaScript under `assets/`, and your `public/` files) and, with
+the Cloudflare adapter, the Worker modules. The adapter lists the Worker modules
+in `dist/.assetsignore` and packages them apart from the public files.
 
-- **Public static files**, served as-is to anyone who requests them: the
-  prerendered `.html` pages, the CSS under `assets/` (for example
-  `assets/styles-<hash>.css`), browser JavaScript under `assets/`, and your
-  `public/` files.
-- **Worker modules**, written only when the Cloudflare adapter is configured:
-  `_worker.js`, `_zfb_inner.mjs` and any compiled `.wasm` files they import.
-  The adapter lists them in `dist/.assetsignore`. During packaging it separates
-  private Worker modules in `.cloudflare/output/v1/workers/default/bundle/` from public files
-  in `.cloudflare/output/v1/workers/default/assets/`.
+Browser JavaScript comes from two independent mechanisms, and a project can use
+either, both or neither:
 
-The browser JavaScript comes from two independent mechanisms, and a project can
-use either, both, or neither:
+- **Islands**: components inside an `<Island>` boundary whose target is
+  exported from a `"use client"` module. They share one bundle that hydrates
+  each island. See [Islands](../build-with-zfb/components-interactivity/islands.mdx).
+- **Client scripts**: `<name>.client.ts` (or `.tsx`, `.js`, `.jsx`) files, each
+  bundled on its own and referenced with `clientScript("name")`. They do not
+  hydrate components. See [Client Scripts](../build-with-zfb/components-interactivity/client-scripts.mdx).
 
-- **Islands** — components rendered inside an `<Island>` boundary whose target
-  is exported from a `"use client"` module. All of them share one bundle,
-  `assets/islands-<hash>.js`. On builds that contain islands, zfb adds a single
-  `<script type="module">` tag for it to the generated pages, and the bundle
-  calls `mountIslands()` to hydrate each `[data-zfb-island]` element. See
-  [Islands](../build-with-zfb/components-interactivity/islands.mdx).
-- **Client scripts** — any `<name>.client.ts` (or `.tsx`, `.js`, `.jsx`) file
-  under `pages/`, `components/` or `src/`. Each is bundled on its own and
-  served from `/assets/client/<name>-<hash>.js` in production; a page
-  references it with `clientScript("name")`. A client script is a plain ES
-  module: it does not hydrate a component or take part in the island protocol.
-  See [Client Scripts](../build-with-zfb/components-interactivity/client-scripts.mdx).
-
-Only these browser bundles reach the visitor's browser. The page-rendering
-bundle that zfb runs on the build machine never does.
+The page-rendering bundle that zfb runs on the build machine never reaches the
+browser.
 
 ## Independent choices, not modes
 
@@ -198,25 +185,16 @@ export default defineConfig({
 
 What changes:
 
-- `zfb build` no longer writes `dist/index.html`. Instead it bundles this
-  route, and everything it imports, into `_zfb_inner.mjs`, and the adapter adds
-  the `_worker.js` entry around it.
-- On every request that reaches the Worker for `/`, the Worker calls the
-  compiled `HomePage` function, which runs the layout and any helpers it
-  imports, awaits the KV read, and renders the returned JSX to HTML. Nothing
-  about the page was turned into a template string at build time.
-- The page is still called as `default(props, ctx)`: page props first, then
-  a page context whose `request` is the incoming `Request` under `zfb dev` and
-  in the Worker alike. The Worker-only `env` bindings and execution context
-  come from `getCloudflareContext()`, which works only inside a Worker
-  request; it throws during build-time rendering and under `zfb dev`. The
-  guestbook example wraps the call in `try`/`catch` and answers `503` when
-  no Worker context is available. See
+- `zfb build` no longer writes `dist/index.html`. It bundles this route and
+  what it imports into the Worker, and the Worker calls `HomePage` on every
+  request that reaches it.
+- The page is still called as `default(props, ctx)`, and `ctx.request` is the
+  incoming `Request` under `zfb dev` and in the Worker alike. The Worker-only
+  `env` bindings come from `getCloudflareContext()`, which throws during
+  build-time rendering and under `zfb dev`. See
   [Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
-- The automatic `<link>`/`<script>` insertion from step 1 is a build-time
-  post-process on generated HTML files, so it does not touch request-time
-  responses. The [Webshop recipe](../recipes/webshop.mdx) shows how a layout
-  references the stylesheet in that case.
+- The stylesheet `<link>` and the islands `<script>` are added to this response
+  too; see [Shared CSS, islands and client scripts in SSR pages](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#shared-css-islands-and-client-scripts-in-ssr-pages).
 
 ### Step 3: add an interactive island
 
@@ -258,16 +236,11 @@ export default function HomePage() {
 }
 ```
 
-`Counter` runs twice, in two places. On the build machine it renders the
-button's initial HTML into the page. In the browser, the islands bundle runs
-it again to attach the click handler to that existing button; it does not
-replace the markup. The signal is created once at setup, and the text updates
-when its value changes — the component function is not called again.
-
-The json-api example uses this shape on purpose: the island lives on a
-prerendered page and calls `prerender = false` API routes with `fetch` when it
-needs live data. Islands, hydration timing and the full boundary rules are in
-[Islands](../build-with-zfb/components-interactivity/islands.mdx).
+`Counter` runs twice. On the build machine it renders the button's initial
+HTML. In the browser, the islands bundle runs it again to attach the click
+handler to that button without replacing the markup. The component function is
+not called again when the signal changes; only the text updates. The full
+rules are in [Islands](../build-with-zfb/components-interactivity/islands.mdx).
 
 ## Routing and hydration
 
@@ -302,159 +275,56 @@ function StatusBadge(props: { active: boolean }) {
 }
 
 function BrokenBadge(props: { color: string }) {
-  // Not found: the scanner sees only the fragment "bg-", which is never
-  // expanded. No CSS is generated for whatever `color` turns out to be.
+  // Not found: the scanner sees only the fragment "bg-".
   return <span class={`bg-${props.color}`}>Status</span>;
 }
 ```
 
-To fix a constructed class, write every possible value out completely — in a
-conditional like `StatusBadge`, or in a map such as
+Write every possible value out completely, in a conditional or a map such as
 `{ accent: "bg-accent", muted: "bg-muted" }[props.color]`. Use `wind.safelist`
-only when the values genuinely cannot appear in any scanned file. See
-[Complete alternatives, not constructed fragments](../zudo-wind/sources-and-candidates.mdx#complete-alternatives-not-constructed-fragments).
+only when a class never appears in any scanned file, for example one that
+arrives from an API.
 
-Finding a candidate is only the first step. A candidate becomes CSS only when
-it resolves against the utilities and tokens your configuration defines.
-zudo-wind is not Tailwind: it does not read Tailwind's configuration, and it
-supplies no default color palette or spacing scale — every token comes from
-your `wind` configuration. The two classes above work with a minimal
-setup that defines both colors:
-
-```ts
-// zfb.config.ts
-import { defineConfig } from "zfb/config";
-
-export default defineConfig({
-  wind: {
-    spec: 1, // the zudo-wind language version; 1 is the only (and default) value
-    reset: "minimal-v1", // a small built-in CSS reset; the default is "none"
-    tokens: {
-      colors: { accent: "var(--app-accent)", muted: "var(--app-muted)" },
-    },
-    // Complete candidates that appear in no scanned file (for example, a class
-    // name that only arrives from an API), keyed by an owner ID.
-    safelist: { app: ["text-accent"] },
-  },
-});
-```
-
-```css
-/* Your authored CSS defines the custom properties the tokens reference. */
-:root {
-  --app-accent: #2563eb;
-  --app-muted: #5f6f65;
-}
-```
-
-Three inputs that look alike do different jobs:
-
-- **`wind.safelist`** adds complete candidates that source discovery cannot
-  find — for example, a class that only arrives from an API. Each owner ID maps
-  to a list of full candidates; there are no patterns or wildcards.
-- **Package manifests** (`wind.manifests`) let a package publish the candidates
-  its own components use, so your build does not have to scan its source.
-- **`authoredClasses`** reserves exact class names for rules you write in CSS
-  yourself. You need it when one of your own class names overlaps a utility
-  spelling — say your stylesheet defines `.bg-hero` (a hand-written background
-  image) and you do not want zudo-wind to treat it as a utility. It *suppresses* utility generation for
-  those names; it never generates CSS.
-
-One more boundary: zudo-wind also recognizes `className` attributes when it
-scans source, because packages and HTML from elsewhere use that spelling. That
-does not make `className` valid zudo-react JSX. Read
-[Sources and candidates](../zudo-wind/sources-and-candidates.mdx),
-[Configuration](../zudo-wind/configuration.mdx) and
-[Tokens](../zudo-wind/tokens.mdx) for the complete rules; every `wind` field is
-listed in [Configuration — Fields](../zudo-wind/configuration.mdx#fields).
+A candidate becomes CSS only when it resolves against the tokens your `wind`
+configuration defines. zudo-wind is not Tailwind: it reads no Tailwind
+configuration and ships no default palette or spacing scale. Read
+[Sources and candidates](../zudo-wind/sources-and-candidates.mdx) and
+[Configuration](../zudo-wind/configuration.mdx) for the full rules.
 
 ## Using parts without a zfb site
 
 You can adopt pieces of zfb without building a whole site with it.
 
-**zudo-react on its own.** zudo-react ships inside `@takazudo/zfb`; there is no
-separate package. Import it from `@takazudo/zfb/zudo-react` and its public
-subpaths: `/jsx-runtime` and `/jsx-dev-runtime` (for the JSX transform),
-`/server` (server rendering), `/client` (`hydrate`, `mount`, `mountClient`,
-`parseProps`) and `/testing`. Outside a zfb build, your own host owns the JSX transformation and
-the mount/lifecycle boundary. Follow the existing recipes instead of
-re-creating zfb's island identity protocol by hand:
-[Client-only rendering](../zudo-react/client-rendering.mdx) and
-[Rendering Islands outside a zfb build](../zudo-react/server-rendering.mdx#rendering-islands-outside-a-zfb-build).
-The [zudo-react overview](../zudo-react/overview.mdx) explains the component
-model.
-
-**CSS only.** The input is an ordinary CSS file: your authored CSS and
-`@import`s, with no Tailwind directives — zudo-wind adds the generated
-utilities. From the command line, `zfb css` compiles it:
-
-```sh
-zfb css --input styles/main.css --output dist/main.css
-```
-
-See [`zfb css`](../api/cli.mdx#zfb-css) for all flags. From Node.js code, use
-`compileCss` from `@takazudo/zfb/css`:
-
-```ts
-import { compileCss } from "@takazudo/zfb/css";
-
-const { css, diagnostics, warnings } = await compileCss({
-  input: "styles/preview.css",
-  projectRoot: "./preview",
-  config: { wind: { reset: "none" } },
-  sources: ["components/**/*.tsx"],
-  noAutoSource: true,
-});
-```
-
-`compileCss` is asynchronous and Node-only. The `@takazudo/zfb` npm package,
-including `@takazudo/zfb/css`, targets Node.js 24 or newer; the standalone
-`zfb` binary needs no Node at all. Installing `@takazudo/zfb` with optional
-dependencies enabled brings in the matching carrier package for your
-platform, and `compileCss` runs that native compiler in-process. (zudo-react
-itself is plain TypeScript/JavaScript and does not need the native carrier.) `input` is a
-path to a CSS file, not a string of CSS, and `config` is configuration you have
-already evaluated — `compileCss` does not load `zfb.config.ts`. It is not a
-browser or Worker entry point. See [`compileCss`](../api/compile-css.mdx).
+- **zudo-react on its own.** Import it from `@takazudo/zfb/zudo-react`; there is
+  no separate package. Your own host owns the JSX transform and the mount
+  boundary. Start from [Client-only rendering](../zudo-react/client-rendering.mdx)
+  or [Rendering Islands outside a zfb build](../zudo-react/server-rendering.mdx#rendering-islands-outside-a-zfb-build).
+- **CSS only.** `zfb css --input styles/main.css --output dist/main.css`
+  compiles an ordinary CSS file and adds the utilities. From Node.js 24 or
+  newer, call [`compileCss`](../api/compile-css.mdx) from `@takazudo/zfb/css`.
+  It takes a CSS file path and configuration you have already evaluated; it
+  does not load `zfb.config.ts`.
 
 ## One handler shape on every host
 
-The generated page-rendering bundle is shaped like a Cloudflare Workers module:
-
-```ts
-export default {
-  fetch(request, env, ctx) { /* ... */ }
-};
-```
-
-Its `fetch` is the server page router. On the build machine, zfb's embedded V8
-engine sends it one synthetic request per prerendered URL and writes each HTML
-response to a file. In production, workerd sends it real requests. Because both
-hosts speak the same `fetch` contract, the page code does not need to know
-which one is driving it.
-
-The shape is shared, but the bytes are not: when the adapter is configured, zfb
-runs a **second bundle pass** limited to `prerender = false` routes and what
-they import, and only that smaller bundle is deployed as `_zfb_inner.mjs`.
-[How a request reaches your page](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#how-a-request-reaches-your-page) covers the Worker output and request
-dispatch.
+The generated page-rendering bundle is shaped like a Workers module with a
+`fetch(request, env, ctx)` handler. On the build machine, zfb sends it one
+synthetic request per prerendered URL and writes each response to a file. On a
+Worker, real requests arrive. Page code does not need to know which host is
+driving it.
 
 ## Transformation and execution are separate
 
-"zfb runs my TSX" bundles four separate responsibilities:
+| Responsibility | In zfb |
+| --- | --- |
+| **Transformation**: TSX, JSX and MDX to JavaScript | The bundler inside the `zfb` CLI, with zudo-react's JSX runtime. |
+| **JavaScript engine** | V8: embedded in the CLI, inside workerd on a Worker, and the browser's own engine. |
+| **Host APIs**: `fetch`, `Request`, the DOM, `node:*` | Each host decides. The embedded host has the Web request and response APIs; its `node:fs`-style modules throw. |
+| **UI rendering** | zudo-react: `renderToString` on the server, hydration or mounting in the browser. |
 
-| Responsibility | Question it answers | In zfb |
-| --- | --- | --- |
-| **Transformation** | How do TSX, JSX and MDX become JavaScript modules? | The bundler inside the `zfb` CLI, using zudo-react's automatic JSX runtime. |
-| **JavaScript engine** | What executes that JavaScript? | V8 — embedded in the CLI on the build machine, inside workerd on a Worker, and the browser's own engine in the browser. |
-| **Host APIs** | Which globals and modules exist (`fetch`, `Request`, the DOM, `node:*`)? | Each host decides. The embedded host provides the Web request/response APIs pages need, and its `node:fs`-style modules throw. Workers provide Cloudflare's APIs; browsers provide the DOM. |
-| **UI rendering** | How do components become HTML and live DOM? | zudo-react: `renderToString` on the server, hydration or mounting in the browser. |
-
-So zfb's owned V8 host is not a different JavaScript engine — it is zfb's own
-layer around V8. Full JavaScript language support does not mean Node.js APIs
-are available, and neither means React or Preact components work: zudo-react
-is its own component model. Backend details and their history live in
-[JS runtime](./js-runtime.mdx).
+Full JavaScript support does not mean Node.js APIs are available, and zudo-react
+is its own component model, not React. [JS runtime](./js-runtime.mdx) lists what
+page code can use.
 
 ## Where to go next
 
