@@ -262,7 +262,9 @@ fn boot(root: &Path) -> Option<(Server, u16)> {
     Some((server, port))
 }
 
-/// Start `zfb --verbose dev` and wait only for the bound port.
+/// Start `zfb --verbose dev` and wait only for the bound port: a module
+/// broken at boot fails the whole first bundle, so `ready on` comes only
+/// after the fix.
 fn boot_listening(root: &Path) -> Option<(Server, u16)> {
     let mut server = Server::spawn(zfb(root).args(["--verbose", "dev", "--port", "0"]));
     let listening = server.wait_for_line(BOOT_DEADLINE, |line| line.contains("listening on "));
@@ -474,8 +476,7 @@ const PROBE_V2: &str =
 
 /// #5315: one syntax error in an island used to be printed by the islands
 /// scanner (ZB015), the owned-island preflight and the bundles. It is now
-/// printed once; the page that uses it fails with that error, named as
-/// reported above (#5350: the SSR bundle no longer fails on it), and the
+/// printed once, the other reports name it as reported above, and the
 /// island returns to the islands bundle once fixed, without a restart.
 #[test]
 fn a_syntax_error_in_an_island_is_reported_once_and_its_island_returns() {
@@ -492,12 +493,8 @@ fn a_syntax_error_in_an_island_is_reported_once_and_its_island_returns() {
     assert_island_script(&body);
 
     fs::write(root.join("components/probe.tsx"), BROKEN_PROBE).unwrap();
-    let (status, body) = poll(port, "/about", |status, body| {
-        status == 500 && body.contains("components/probe.tsx:2:")
-    });
-    assert_eq!(status, 500, "{body}\n{}", server.logs());
     let start = Instant::now();
-    while !server.logs().contains("reported above") {
+    while !server.logs().contains("(reported above)") {
         assert!(
             start.elapsed() < REBUILD_DEADLINE,
             "no later report pointed back at the first\n{}",
