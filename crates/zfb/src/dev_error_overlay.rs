@@ -6,7 +6,7 @@
 //! carried: an unrelated tick can succeed while a stylesheet is still
 //! broken, so a CSS failure stays until the CSS pass itself builds again.
 //!
-//! A module that does not parse stands in for a stub in the dev bundle
+//! A stub stands in for a module that does not parse in the dev bundle
 //! (#5350), so its tick succeeds; its error stays shown, one entry per
 //! module, while the bundle imports the stub.
 

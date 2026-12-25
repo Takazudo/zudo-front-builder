@@ -16043,8 +16043,8 @@ fn error_thrower(
     ))
 }
 
-/// `zfb dev` only (#5350): stand a module that does not parse (a component,
-/// a layout, a `_` file) in for a stub with the same export names. Each is
+/// `zfb dev` only (#5350): a stub with the same export names stands in for
+/// a module that does not parse (a component, a layout, a `_` file). Each is
 /// a proxy that throws the module's error on any use: a call, `new`, a
 /// property read, `in`, a key listing, a coercion to text. Writing a
 /// property (`Card.displayName = …`) and evaluating the stub throw nothing,
