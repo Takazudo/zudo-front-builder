@@ -101,7 +101,7 @@ def main():
                     return result
                 time.sleep(0.05)
             raise AssertionError(f"deadline waiting for {label}")
-        match = wait_for(lambda: re.search(r"listening on \S+:(\d+)", logs()), "dev listener", 90)
+        match = wait_for(lambda: re.search(r"ready on https?://\S+:(\d+)", logs()), "dev ready line", 90)
         url = "http://127.0.0.1:" + match[1] + "/"
         def contains(marker):
             try:
