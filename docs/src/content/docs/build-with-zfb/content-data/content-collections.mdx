@@ -162,6 +162,6 @@ Keep these in mind before enabling the flag:
 
 ## How parsing works
 
-zfb indexes frontmatter metadata in the configured collection roots. The build snapshot carries serialized static documents and lazily loaded executable modules. Dev keeps a live content generation and prepares static bodies on demand. Pages call `ctx.content.prepare(ref)` before rendering a body. See [Content view](../../api/get-collection.mdx) for preparation and revision semantics.
+zfb reads the frontmatter of every entry up front. A body is prepared only when a page calls `ctx.content.prepare(ref)` before rendering it. See [Content view](../../api/get-collection.mdx).
 
 See [MDX Components](../components-interactivity/mdx-components.mdx) for the rendering side.

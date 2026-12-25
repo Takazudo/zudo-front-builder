@@ -58,7 +58,7 @@ A few rules worth knowing up front:
 
 See [Markdown and HTML Pages](./md-html-pages.mdx) for the full contract and v1 limitations of `.md` and `.html` page entries.
 
-The scan is performed by `Router::scan` in the `zfb-router` crate. Results are sorted so that **static routes win over dynamic, and dynamic wins over catchall** — more specific routes are matched first.
+Routes are sorted so that **static routes win over dynamic, and dynamic wins over catchall** — more specific routes are matched first.
 
 ## Helper modules under `pages/`
 

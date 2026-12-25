@@ -61,13 +61,6 @@ Content reached through a secondary parse site — transcluded files
 (`:::include`) and directive bodies re-parsed by the directive registry —
 now follows this setting too (#2398).
 
-## Ordering note
-
-`HardBreaksPlugin` runs in the mdast phase after
-[CJK-friendly emphasis](./cjk-friendly.mdx). This lets CJK emphasis
-re-tokenisation inspect intact text nodes before soft line breaks are split
-into explicit break nodes.
-
 ## See also
 
 - [CJK-friendly emphasis](./cjk-friendly.mdx) — the mdast pass that runs

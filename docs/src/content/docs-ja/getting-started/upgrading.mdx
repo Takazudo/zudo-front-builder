@@ -1,0 +1,140 @@
+---
+title: アップグレード
+description: zfb の更新のしかたと、zfb 3 から zfb 10 までのメジャー版ごとにプロジェクトで変えること。
+sidebar_position: 5
+---
+
+## zfb を更新する
+
+すべての `@takazudo/zfb*` パッケージと `create-zfb` は同じ版を共有します。まとめて更新してください。
+
+- **npm、pnpm、yarn、bun:** `package.json` のすべての `@takazudo/zfb*` の依存を同じ版に上げて、インストールします。例: `pnpm add @takazudo/zfb@latest @takazudo/zfb-runtime@latest`。プロジェクトにあれば `@takazudo/zfb-adapter-cloudflare@latest` も足します。
+- **単体のバイナリ:** 最初に使ったインストールコマンドをもう一度実行するか、`brew upgrade zfb` を実行します。[インストール](./installation.mdx) を見てください。
+
+結果は `zfb --version` で確かめます。マイナー版とパッチ版では、プロジェクトを変える必要はありません。メジャー版の前には、下のその版の節を読んでください。各リリースの全部の内容は [changelog](/docs/changelog/zfb/) にあります。
+
+いくつものメジャー版をまたぐときは、古い方から順に各節を当てはめます。
+
+## zfb 10
+
+`zfb build` は、デコードしたファイル名でページを書き出します。`pages/café.tsx` は `dist/caf%C3%A9/index.html` ではなく `dist/café/index.html` になります。URL と生成されるリンクは、パーセントエンコードの形のままです。
+
+- ビルドし直します。
+- 公開中のサイトから、古いパーセントエンコードのフォルダを消すか、ビルドに無いファイルを消す同期でアップロードします。
+- エンコードしたフォルダ名へリクエストを書き換えるホストのルールを消します。
+- ビルドが衝突として報告するルート（例: `About` と `about`）の名前を変えます。
+
+詳しくは [非 ASCII 文字・空白・記号を含むルートのパス](../build-with-zfb/deployment/index.mdx#静的サイトを公開する-非-ascii-文字・空白・記号を含むルートのパス) を見てください。
+
+## zfb 9
+
+Cloudflare のアダプターを使う `zfb preview` は、`wrangler dev` を起動しなくなりました。パッケージにした Cloudflare の出力を Workerd で配信し、プロジェクトには `wrangler.toml` ではなく `cloudflare.config.ts` が必要です。
+
+Wrangler のファイルを一度変換します。
+
+```bash
+pnpm exec cf migrate
+```
+
+その後、ビルド、パッケージ、プレビューを行います。
+
+```bash
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview
+```
+
+`ZFB_SKIP_WRANGLER_VERSION_CHECK` はもう読まれないので、スクリプトから消します。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を見てください。
+
+## zfb 8
+
+全体から使えたコンテンツの関数が無くなりました。ページは `ctx.content` からコレクションを読み、項目は `slug` ではなく `id` で区別し、本文は `getStaticProps()` で明示的に準備します。`getStaticProps()` は `{ props }` を返さなければなりません。
+
+前:
+
+```tsx
+import { getCollection } from "@takazudo/zfb/content";
+
+export function paths() {
+  return getCollection("posts").map((post) => ({
+    params: { slug: post.slug },
+    props: { post },
+  }));
+}
+
+export default function Page({ post }) {
+  return <post.Content />;
+}
+```
+
+後:
+
+```tsx
+import type { PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("posts");
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  return { props: { prepared: await content.prepare(props.post.ref) } };
+}
+
+export default function Page({ prepared }) {
+  return <prepared.Content />;
+}
+```
+
+`getEntry(name, slug)` は、メタデータには `content.get(name, id)`、本文には `content.prepare(entry.ref)` を使います。`setContentSnapshot`、`getContentSnapshot`、`Snapshot` の型、`CollectionEntry`、`@takazudo/zfb-runtime/snapshot` には代わりがありません。[コンテンツビュー](../api/get-collection.mdx) を見てください。
+
+## zfb 7
+
+zfb 7.0.0 は Linux arm64 の npm パッケージを止め、7.1.0 で再び公開しました。プロジェクトの変更は要りません。7.1.0 以降へ直接上げてください。
+
+## zfb 6
+
+zfb は esbuild を含まず、使わなくなりました。すべてのバンドルを、組み込みの Rolldown で作ります。
+
+- `ZFB_BUNDLER` と `ZFB_ROLLDOWN_PROTOTYPE` を外します。どちらかが設定されていると、すべてのコマンドがその変数名を示して止まります。
+- `ZFB_ESBUILD_BIN` は無視されるので消します。
+- `zfb --version` の 2 行目を読むスクリプトは、`embedded esbuild: …` ではなく `embedded bundler: …` を読みます。
+- zfb を組み込む Rust のホスト: 名前の変わった crate と API は 6.0.0 の changelog にあります。`.ts` の設定やプラグインには、コンパイラーワーカーの起動方法が必要です。[ライブラリとして組み込む](../build-with-zfb/deployment/embed-as-library.mdx) を見てください。
+
+## zfb 5
+
+Node.js 24 以降が必要です（以前は 22）。インストールの前に Node を上げてください。
+
+## zfb 4
+
+- zudo-react のフォームの既定値は、部品の種類ごとに型が付きます。`defaultValue` を使う前に、広い `type: string` を `"text" | "search" | "email" | "url" | "tel" | "password"` に、`defaultChecked` を使う前に `"checkbox" | "radio"` に絞ります。
+- 中身が script を途中で終わらせてしまう `<script>` の `rawHtml` は拒否されます。中身に `</script` が入らないように書き直します。
+
+## zfb 3
+
+zudo-wind が Tailwind を、zudo-react が React と Preact のランタイムを置き換えました。
+
+前:
+
+```json title="zfb.config.json"
+{
+  "framework": "preact",
+  "tailwind": { "enabled": true }
+}
+```
+
+後:
+
+```json title="zfb.config.json"
+{}
+```
+
+- `framework` のキーを消します。JSX の import source に `@takazudo/zfb/zudo-react` を使い、コンポーネント、イベント、状態を zudo-react へ移します。[コンポーネントと JSX](../zudo-react/components-and-jsx.mdx) を見てください。
+- `tailwind` のキーを消します。ユーティリティは組み込みの zudo-wind エンジンが作ります。止めるときは `wind: false` にします。Tailwind の import とディレクティブを消し、ユーティリティが使うトークンを宣言します。[Tailwind からの移行](../zudo-wind/coming-from-tailwind.mdx) を見てください。
+- `Island` は子を zfb のビルドの識別子と照らし合わせます。ほかのバンドラーや素の Node で `Island` を描画すると `ZR_ISLAND_IDENTITY` で失敗します。[zfb ビルドの外で Island をレンダリングする](../zudo-react/server-rendering.mdx#zfb-ビルドの外で-island-をレンダリングする) を見てください。
+
+`framework` か `tailwind` が残っている設定は、何をすればよいかを示すメッセージで読み込みに失敗します。
+
+## zfb 3 より前
+
+2.0.0 以前は [changelog](/docs/changelog/zfb/) を見てください。

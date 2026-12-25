@@ -396,7 +396,7 @@ v1 は有限の集合としてカタログを受け入れます。群には表�
 
 任意のプロパティ宣言、`transform-gpu`、独自の container query バリアントは手書きの CSS で指定します。名前付きの効果は[トークン](./tokens.mdx)で定義します。
 
-### リビジョン 15 の組み合わせ例
+### 組み合わせ例
 
 次の例では `wind.breakpoints` の `md.minWidthPx` を 768 に設定します。`colors.brand`、`colors.accent`、`spacing.card`、各効果の名前は[トークン](./tokens.mdx)で定義してください。属性内のクラスの順序はカスケードに影響しません。
 
@@ -417,23 +417,15 @@ v1 は有限の集合としてカタログを受け入れます。群には表�
 | 端をぼかす | `mask-x-from-20% mask-y-to-90% md:mask-none` | 2 つの mask の共通部分を表示し、768px 以上で解除します。円形には `mask-circle mask-radial-at-center mask-radial-from-50%` を使います。`mask-linear-*` と `mask-conic-*` には角度か括弧値を指定します。`mask-linear`、`mask-conic`、`mask-radial` は単独では使えません。 |
 | セクションの幅 | `container @container/card` | 幅を 100% にし、設定済みの各ブレークポイントで最大幅を指定し、名前付きの inline-size コンテナを作ります。両軸には `@container-size`、解除には `@container-normal` を使います。中央寄せと余白は別に指定します。 |
 
-仕様リビジョン 4 では、`wrap-anywhere`、`decoration-<color>`、`leading-none`、`cursor-col-resize` などのリサイズ用カーソル、`visible` と `invisible`、`underline-offset-<n>` の 6 つの小さなグループを追加しました。`leading-none` は、プロジェクトが `lineHeights.none` トークンを設定していない場合にだけ定数 `1` を出力します。トークンを設定している場合はトークンが優先されます。`underline-offset-<n>` は整数のピクセル値か、0 以上の任意の長さを受け付けます。これらのユーティリティはいずれも負の値の形を受け付けません。ring と animation のユーティリティは引き続き未対応です。
+`leading-none` は、プロジェクトが `lineHeights.none` トークンを設定していない場合にだけ定数 `1` を出力します。トークンを設定している場合はトークンが優先されます。`underline-offset-<n>` は整数のピクセル値か、0 以上の任意の長さを受け付け、負の値の形はありません。接尾辞のない `outline` は幅 1px と実線の style を出力します。数値の `outline-2` は 2px のままで、`focus-visible:outline focus-visible:outline-2` は決定的な順序によって 2px になります。
 
-仕様リビジョン 5 は接尾辞のない `outline` を追加し、幅 1px と実線の style を出力します。数値の `outline-2` は 2px のままで、`focus-visible:outline focus-visible:outline-2` は決定的な順序によって計算上の幅が 2px になります。
+`decoration-<整数>` は `text-decoration-thickness: <n>px` を、`decoration-[<length>]` は 0 以上の長さを指定し、`decoration-solid`／`double`／`dotted`／`dashed`／`wavy` は text-decoration-style を指定します。色の `/N` 不透明度も使えます。`decoration-auto` と `decoration-from-font` は未対応のキーワードで、thickness/style の負数とスラッシュ形式は拒否します。`colors.wavy` があれば `decoration-wavy` は style と色の両方を指定します（ZW017）。`decoration-[var(--x)]` は曖昧で ZW005、`color:`／`length:` ヒントは未対応です。
 
-リビジョン 6 は自身、group、peer の状態に `checked` を追加し、group の順位を 1～10、peer を 11～20 に変更しました。
+cursor はキーワード専用で、トークン、負数、スラッシュ、任意値は使えません。`translate-x-px` と `translate-y-px` はそれぞれの軸変数に 1px を出力します（負数形は -1px）。`px` はテーマトークンではなく言語定数です。固定の display クラス（contents、flow-root、list-item、table 系など）と appearance-auto、appearance-none は、接尾辞、任意値、トークン、負数、スラッシュ形式を受け付けません。
 
-リビジョン 7 は `selection` と `pointer-coarse`／`pointer-fine` を追加しました。pointer は正規順で関係バリアントより前です。
+order-first／last／none、ASCII 整数 0～2147483647 と -order-2 のような負の数値形式を使えます。任意値の order は未対応です。basis は auto／full／px／0／min／max／fit／content と、分子・分母がそれぞれ 1～1,000,000 の正の整数分数だけを受け付けます。スケール、トークン、任意値、負数の basis は未対応です。SVG の塗りは fill-current／none と stroke-current／none だけで、任意色、トークン色、数値の stroke 幅、負数、不透明度の接尾辞は使えません。固定形 not-sr-only は sr-only の切り取り用宣言を戻し、その後に出力されますが、以前の手書きスタイルすべてを復元するものではありません。これらは決定的なカタログ順序を使い、class 属性内の順序では決まりません。order の数値の大小はカスケードの勝敗を決めず、同順位なら候補の UTF-8 バイト列で決まります。
 
-リビジョン 8 は `decoration-<整数>` → `text-decoration-thickness: <n>px`、0 以上の長さの `decoration-[<length>]`、`decoration-solid`／`double`／`dotted`／`dashed`／`wavy` → text-decoration-style を追加しました。既存の色と `/N` 不透明度は残ります。`decoration-auto` と `decoration-from-font` は未対応のキーワードで、thickness/style の負数とスラッシュ形式は拒否します。`colors.wavy` があれば `decoration-wavy` は style と色の両方を指定します（ZW017）。`decoration-[var(--x)]` は曖昧で ZW005、`color:`／`length:` ヒントは未対応です。
-
-リビジョン 9 は `help`、`none`、`progress`、`crosshair`、`cell`、`copy`、`alias`、`no-drop`、`context-menu`、`vertical-text`、`all-scroll`、`zoom-in`、`zoom-out` の13のカーソルキーワードを追加しました。cursor は引き続きキーワード専用で、トークン、負数、スラッシュ、任意値は使えません。
-
-リビジョン 10 は7つの inset 基部に分数を追加し、リビジョン 11 は固定キーワードの `justify-self`、`justify-items`、`place-self`、`place-content` を追加しました。リビジョン 12 は定数 `translate-x-px` と `translate-y-px` を追加し、それぞれの軸変数に 1px を出力します（負数形は -1px）。`px` はテーマトークンではなく言語定数です。現在の言語は spec 1、revision 15 です。言語のバージョン／リビジョン、シリアライズされたスキーマのバージョン、移行語彙のリビジョン、npm パッケージのバージョンは別の識別子です。リビジョン 13 は固定 display クラスを 13 個（contents、flow-root、list-item、table、inline-table、および table-caption／cell／column／column-group／footer-group／header-group／row／row-group）追加し、display は計 21 個になりました。appearance-auto と appearance-none も追加しました。これらの固定形は接尾辞、任意値、トークン、負数、スラッシュ形式を受け付けません。
-
-リビジョン 14 は order-first／last／none、ASCII 整数 0～2147483647 と -order-2 のような負の数値形式を追加しました。任意値の order は未対応です。basis は auto／full／px／0／min／max／fit／content と、分子・分母がそれぞれ 1～1,000,000 の正の整数分数だけを受け付けます。スケール、トークン、任意値、負数の basis は未対応です。SVG の塗りは fill-current／none と stroke-current／none だけで、任意色、トークン色、数値の stroke 幅、負数、不透明度の接尾辞は追加していません。固定形 not-sr-only は sr-only の切り取り用宣言を戻し、その後に出力されますが、以前の手書きスタイルすべてを復元するものではありません。これらは既存のバリアントと決定的なカタログ順序を使い、class 属性内の順序では決まりません。order の数値の大小はカスケードの勝敗を決めず、同順位なら候補の UTF-8 バイト列で決まります。
-
-`space-x/y` は後続の表示対象の直接の子に margin-left または margin-top を設定し、`divide-x/y` は実線の左または上のボーダーを設定します。セレクタは `C > :not([hidden]) ~ :not([hidden])` で、`C` は完全なユーティリティの対象セレクタです。両側の兄弟要素を `hidden` 属性で絞ります。その属性を持たず `display: none` になっている要素は調べません。逆方向フラグはなく、表示上の順序も推測しません。疑似要素バリアントはこれらの子ユーティリティと組み合わせられません。たとえば `before:divide-y` は子セレクタが誤った対象を指すため、R23/ZW005 で拒否されます。
+`space-x/y` は後続の表示対象の直接の子に margin-left または margin-top を設定し、`divide-x/y` は実線の左または上のボーダーを設定します。セレクタは `C > :not([hidden]) ~ :not([hidden])` で、`C` は完全なユーティリティの対象セレクタです。両側の兄弟要素を `hidden` 属性で絞ります。その属性を持たず `display: none` になっている要素は調べません。逆方向フラグはなく、表示上の順序も推測しません。疑似要素バリアントはこれらの子ユーティリティと組み合わせられません。たとえば `before:divide-y` は子セレクタが誤った対象を指すため、ZW005 で拒否されます。
 
 トランジション系ユーティリティは 150ms の時間を設定し、`wind.defaultTransitionTimingFunction` を使います。デフォルトは `ease` です。`transition-none` が設定するのは `transition-property: none` だけです。設定値は CSS のタイミング関数です。同じバリアント区画では、後に並ぶ duration と easing のユーティリティがトランジションの宣言を上書きするため、明示した `ease-*` が優先されます。移動のユーティリティは個別の `translate` プロパティと、登録された `--zw-translate-x` / `--zw-translate-y` カスタムプロパティで合成されます。登録は `<length-percentage>` 構文を使い、継承せず、初期値は `0px` です。各軸のユーティリティは対応する変数と合成された移動値を設定します。回転には独立した `rotate` プロパティを使います。
 

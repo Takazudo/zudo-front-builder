@@ -4,7 +4,7 @@ description: Register :::name / ::name / :name directive syntax that maps to you
 tier: Opt-in
 ---
 
-The `directives` feature populates the Core [Directives registry](./directives-registry.mdx) from your `zfb.config.ts`. It maps CommonMark Directives syntax — container (`:::name`), leaf (`::name`), and text (`:name`) — to JSX component calls in compiled MDX.
+The `directives` feature registers directive names from your `zfb.config.ts`. The registry starts empty: zfb ships no directive names. It maps CommonMark Directives syntax — container (`:::name`), leaf (`::name`), and text (`:name`) — to JSX component calls in compiled MDX.
 
 **Zero directive names are registered by default.** You choose the vocabulary; zfb emits the JSX.
 
@@ -111,6 +111,20 @@ export default defineConfig({
 - **Leaf** — `::name[label]{attrs}` produces a self-closing component with no children. Used for embeds (video, code playgrounds, etc.).
 - **Text** — `:name[label]{attrs}` is an inline component, mixed into prose.
 
+With `titleFromLabel: false`, the `[label]` of a leaf or text directive becomes the component's child text instead of a `title` attribute. A text directive keeps the default `true` unless you change it, so its label only becomes `title` and no text shows on the page. For a badge, register `badge: { component: "Badge", kind: "text", titleFromLabel: false }`; then
+
+```md
+The new feature is :badge[new]{tone="green"} now in beta.
+```
+
+compiles to
+
+```tsx
+<p>
+  The new feature is <Badge tone="green">new</Badge> now in beta.
+</p>
+```
+
 ## Fence spacing
 
 Blank lines around container fences are supported but not required. zfb also
@@ -162,7 +176,7 @@ This holds with [`hardBreaks`](./hard-breaks.mdx) or
 [`cjkFriendly`](./cjk-friendly.mdx) enabled, and for a collapsed directive
 reached through [`:::include`](./transclude.mdx). Those options re-tokenise
 the paragraph before the directive registry sees it, and recognition is
-tolerant of that shape (#2413) — up to and including a `:::::` outer fence,
+tolerant of that shape — up to and including a `:::::` outer fence,
 which needs the colon-count rule to nest correctly. This holds for the
 blank-line-separated form as well.
 
@@ -174,6 +188,12 @@ blank-line-separated form as well.
 2. Add it to your project's [MDX components map](../build-with-zfb/components-interactivity/mdx-components.mdx).
 3. Style it with your own CSS.
 
+## Attributes are strings
+
+Every attribute is passed to the component as a string: `{tone="green"}` becomes `tone="green"`. Expression attributes such as `{count={5}}` are not supported. If a component needs a number or another type, accept the string and convert it, or pass the data another way, such as a frontmatter field. Quotes and markup characters in values are escaped.
+
+When `directives` is set, even to `{}`, an unregistered directive name is left as written and reported as a [ZB012](../api/diagnostics.mdx#zb012) warning. Without `directives`, no directive is turned into a component and no ZB012 is reported.
+
 ## Casing and verbatim emit
 
 The component identifier you supply (`"Note"`, `"Kbd"`, `"Youtube"`) is emitted verbatim — there is no auto-PascalCasing and no validation. `note: "Note"` emits `<Note>`; `note: "my-note"` emits `<my-note>` (a DOM element, likely not what you want).
@@ -182,6 +202,4 @@ The directive-name key follows the directive grammar `[A-Za-z_][A-Za-z0-9_-]*`. 
 
 ## See also
 
-- [Directives registry](./directives-registry.mdx) — the underlying Core primitive wired when `markdown.features.directives` is supplied.
 - [Recipe: Admonitions](../recipes/admonitions.mdx) — a worked example registering `note`, `tip`, `info`, `warning`, `danger`, `caution`, and `details` with minimal component stubs and CSS.
-- [Custom Directives](../build-with-zfb/extensions-troubleshooting/custom-directives.mdx) — register directives via the Rust pipeline API.

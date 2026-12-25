@@ -189,58 +189,9 @@ function values cannot cross the hydration boundary as JSON. Keep the map and
 its wrappers on the server; put an interactive, fixed client component inside
 `<Island>`, and pass only JSON-serializable props across that boundary.
 
-For a fresh consumer without a package alias, use the public package entrypoints:
-
-~~~json
-{
-  "compilerOptions": {
-    "jsx": "react-jsx",
-    "jsxImportSource": "@takazudo/zfb/zudo-react"
-  }
-}
-~~~
-
-That setting resolves JSX syntax through
-`@takazudo/zfb/zudo-react/jsx-runtime` in production and
-`@takazudo/zfb/zudo-react/jsx-dev-runtime` in development. Import runtime
-helpers from `@takazudo/zfb/zudo-react` and `Island` from
-`@takazudo/zfb`. The checked map recipe below uses the existing bare `zfb`
-alias for the same package. With that alias, set `jsxImportSource` to
-`zfb/zudo-react`; the later migration example uses the public specifiers.
-
-For bare imports, include the [TypeScript declarations](../../api/define-config.mdx#typing-bare-zfb-imports) from the starter’s `components/zfb-shim.d.ts` in your `tsconfig.json`. Build aliases do not configure TypeScript.
-
-```tsx
-// components/counter.tsx
-"use client";
-import { signal } from "zfb/zudo-react";
-
-export default function Counter() {
-  const count = signal(0);
-  return (
-    <button on:click={() => { count.value += 1; }}>
-      Count: {count}
-    </button>
-  );
-}
-
-export function NamedCounter() {
-  const count = signal(0);
-  return (
-    <button on:click={() => { count.value += 1; }}>
-      Named counter: {count}
-    </button>
-  );
-}
-```
-
-The supported map recipe uses a named server wrapper, a fixed target, and a
-Fragment around the Island. That Fragment adds no DOM element and keeps the
-concrete boundary visible to the scanner:
-
 ```tsx
 // mdx-components.tsx (project root)
-import { Island } from "zfb";
+import { Island } from "@takazudo/zfb";
 import Counter from "./components/counter";
 
 function WrappedCounter() {
@@ -256,80 +207,7 @@ function WrappedCounter() {
 export default { Counter: WrappedCounter };
 ```
 
-A page-scoped map uses the same shape. Every target remains fixed:
-
-```tsx
-// pages/_mdx-components.tsx
-import { Island } from "zfb";
-import { NamedCounter } from "../components/counter";
-
-function WrappedNamedCounter() {
-  return (
-    <>
-      <Island when="load">
-        <NamedCounter />
-      </Island>
-    </>
-  );
-}
-
-export const components = { NamedCounter: WrappedNamedCounter };
-```
-
-Import the map into a reachable page and pass it to the entry renderer. The
-map module must be reachable from a page for the scanner to find its fixed
-target:
-
-Automatic registration of the root `mdx-components.tsx` map handles server rendering. Island discovery also needs a static import path from a page. See [Enlargeable Images](../../recipes/enlargeable-images.mdx) for a way to keep the Island host `div` outside Markdown paragraphs. The following is a page excerpt.
-
-```tsx
-// pages/blog/[slug].tsx — prepared = await ctx.content.prepare(post.ref) in getStaticProps
-import rootComponents from "../../mdx-components";
-import { components as pageComponents } from "../_mdx-components";
-
-<prepared.Content components={{ ...rootComponents, ...pageComponents }} />
-```
-
-These map values are server-only. The component map is not serialized; only
-JSON-compatible Island props cross to the client. A child function, server
-component, or rendered server child is not an Island JSON prop.
-
-Do not store bare-return fixed wrappers or generic forwarding boundary
-wrappers in an opaque map. Both forms escape scanner discovery:
-
-~~~tsx
-import { Island } from "@takazudo/zfb";
-import Counter from "./components/counter";
-
-function BareCounterIsland() {
-  return <Island when="load"><Counter /></Island>;
-}
-const rejectedBareMap = { Counter: BareCounterIsland };
-// Build reason: boundary wrapper escapes into an opaque container.
-
-function ForwardBoundary({ component: Target }) {
-  return <Island when="load"><Target /></Island>;
-}
-const rejectedForwardMap = { Island: ForwardBoundary };
-// Build reason: boundary wrapper escapes into an opaque container.
-const rejectedShorthand = { ForwardBoundary };
-// Build reason: boundary wrapper escapes into an opaque object.
-~~~
-
-Use the Fragment-wrapped fixed-target map above. A wrapper such as
-`function IslandWrapper({ children }) { return children ?? null; }` is a
-plain SSR passthrough. A map key named `Island` does not make that
-function an SDK Island boundary.
-
-A component value selected conditionally inside `<Island>` remains
-unsupported, including when the condition is written in a plain object. Safe
-object syntax does not make the selected component static. The downstream
-zudo-doc fix is a public composition-seam migration: its caller must own the
-host/default boundary choice while package settings remain in nested server
-factories. This migration needs verification in that consumer; these docs do
-not claim downstream browser parity. See [Factory-provided targets](./islands.mdx#boundary-discovery-and-migration-factory-provided-targets),
-[Composition seam for customisable package islands](./islands.mdx#boundary-discovery-and-migration-composition-seam-for-customisable-package-islands),
-and [issue #3824](https://github.com/Takazudo/zudo-front-builder/issues/3824).
+The map value is a named server wrapper with a fixed target, and the Fragment keeps that boundary visible to the scanner. A page-scoped `_mdx-components.tsx` uses the same shape. The rules for which boundaries the scanner finds are in [Boundary discovery and migration](./islands.mdx#boundary-discovery-and-migration).
 
 ## Whole-document wrapping
 
@@ -425,6 +303,5 @@ The five component names are fixed by the feature, not chosen by you — see [Gi
 
 - [Content Collections](../content-data/content-collections.mdx) — how entries are discovered and exposed through `ctx.content`.
 - [Content view](../../api/get-collection.mdx) — `list`, `get`, `prepare` and `readSource`.
-- [Build Pipeline](../../architecture/build-pipeline.mdx) — where MDX-to-JSX compilation sits in the end-to-end flow.
-- [Custom Directives](../extensions-troubleshooting/custom-directives.mdx) — adding new MDX directive syntax (e.g. `:::callout`) that maps to your JSX components.
+- [Directives](../../markdown-features/directives.mdx) — adding new MDX directive syntax (e.g. `:::callout`) that maps to your JSX components.
 - [Islands](./islands.mdx) — how to make interactive components work inside a content entry.

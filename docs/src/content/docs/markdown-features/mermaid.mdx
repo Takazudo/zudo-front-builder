@@ -47,7 +47,3 @@ block with:
 
 The `data-mermaid` attribute and `mermaid` class signal a client-side Mermaid
 renderer to process the block. The source is preserved as a HAST text node. HTML serialization escapes `&`, `<`, and `>` as `&amp;`, `&lt;`, and `&gt;`. Parsing that HTML restores the original DOM text, so the Mermaid renderer receives the unmodified DSL; this is not raw, unescaped HTML insertion.
-
-## Visitor ordering
-
-`MermaidPlugin` runs **before** `SyntectPlugin` in the hast phase. This ensures syntect does not attempt to syntax-highlight mermaid blocks; once the `<pre>` is replaced by a `<div class="mermaid">`, syntect's `<pre><code>` selector no longer matches it.
