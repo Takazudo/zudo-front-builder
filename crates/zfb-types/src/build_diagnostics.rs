@@ -47,6 +47,12 @@ pub mod codes {
     /// A plugin function whose name is close to a hook name (`prebuild`)
     /// and is therefore never called. Sent by the plugin host.
     pub const UNKNOWN_PLUGIN_HOOK: &str = "ZB034";
+    /// A config key zfb does not know, such as a misspelled `outDirr`. It is
+    /// ignored; the warning names the closest known key.
+    pub const UNKNOWN_CONFIG_KEY: &str = "ZB035";
+    /// A snapshot collection whose folder does not exist. The collection
+    /// is empty, so its pages have no entries.
+    pub const MISSING_COLLECTION_DIR: &str = "ZB036";
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

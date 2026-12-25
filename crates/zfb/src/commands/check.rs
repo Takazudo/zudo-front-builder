@@ -168,15 +168,7 @@ fn render_success(collections: usize, tsc_skipped: bool) -> String {
 fn validate_collection(project_root: &Path, collection: &CollectionDef) -> Result<Vec<String>> {
     let dir = project_root.join(&collection.path);
     if !dir.exists() {
-        // A non-existent directory is a soft warning, not an error —
-        // matches `walk_collection`'s behaviour and keeps freshly-
-        // scaffolded projects (where the dir hasn't been created yet)
-        // from exploding.
-        output::warn(format!(
-            "collection {:?}: directory {} does not exist; skipping",
-            collection.name,
-            dir.display()
-        ));
+        // Loading the config already warned (ZB036); nothing to validate.
         return Ok(Vec::new());
     }
 

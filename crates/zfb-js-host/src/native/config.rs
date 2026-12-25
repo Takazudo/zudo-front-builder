@@ -34,8 +34,13 @@ impl NativeHost {
             .ok_or(NativeError::NotAPlainObject)?;
         // Preserve the baseline's raw guard: arrays, Dates and boxed primitives
         // are objects. The outer loader validates its own typed schema later.
-        if !default.is_object() || default.is_function() {
+        if !default.is_object() || default.is_function() || default.is_array() {
             return Err(NativeError::NotAPlainObject);
+        }
+        // R12 (#5277): a Promise serialises as `{}`, so the config silently
+        // fell back to every default.
+        if default.is_promise() {
+            return Err(NativeError::Evaluation(PROMISE_DEFAULT.into()));
         }
         let global = context.global(tc);
         let key = v8::String::new(tc, "JSON")
@@ -75,3 +80,7 @@ impl NativeHost {
         })
     }
 }
+
+pub(crate) const PROMISE_DEFAULT: &str =
+    "the default export is a Promise; export the config object itself \
+     (use top-level `await` before `export default` if it needs async work)";

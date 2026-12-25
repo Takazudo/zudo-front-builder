@@ -119,7 +119,7 @@ declare module "zfb/zudo-react/testing" {
 - `adapter?: string` — デプロイ先アダプタのパッケージ名。純粋な静的ビルドの場合は省略します。`"@takazudo/zfb-adapter-cloudflare"` のようなパッケージは SSR バンドルをデプロイ可能なエントリ（例: Cloudflare Workers Static Assets 向け、Pages 互換の `dist/_worker.js`）にラップします。
 - `output?: "static" | "hybrid" | "auto"` — プロジェクトの出力モード。`"static"` は、いずれかのルートが `prerender = false` をエクスポートしているとビルド開始時にエラーになります。`"hybrid"` は、現在 SSR ルートが存在しなくても常に V8 / SSR を有効にします。`"auto"`（デフォルト）はルートセットから検出します。
 - `site?: string` — 正規のオリジン URL（例: `"https://example.com"`）。設定すると `globalThis.__zfb.site` が公開され、レイアウトで正規の `<link>` タグ、OpenGraph メタ、サイトマップの絶対 href、hreflang の代替言語指定を構築できます。絶対 HTTP/HTTPS URL である必要があります。サーバーサイドでの正規 URL 構築が不要なビルドでは省略してください。`base` とは別物です（後述）。
-- `base?: string` — アセット URL 向けの公開 URL プレフィックス。サイトがサブパス配下にデプロイされる場合（例: `"/pj/my-site/"`）に使います。`site` とは別物です。`base` はアセット URL の前に付与され、`site` はメタデータで使う完全な正規オリジンです。
+- `base?: string` — アセット URL 向けの公開 URL プレフィックス。サイトがサブパス配下にデプロイされる場合（例: `"/pj/my-site/"`）に使います。`site` とは別物です。`base` はアセット URL の前に付与され、`site` はメタデータで使う完全な正規オリジンです。パスはふつうのセグメントだけにしてください（[バリデーション](#バリデーション) を参照）。
 - `copyPublicWithBase?: boolean` — `public/` のアセットを `base` サブパス配下へコピーするか（デフォルトの `true`）、`dist/` ルートへフラットにコピーするか（`false`）。ページと `assets/` はいつも `dist/` の直下に書き出されるので、`dist/` ツリー全体を base パスで配信する場合は `false` にします。GitHub Pages のプロジェクトサイトや、`cp -a dist/. deploy-root/pj/site/` のようなデプロイ手順がこれにあたります。既定のままだと、public のファイルは `<base><base>...` の位置になり 404 になります。[サブパスで公開する](../build-with-zfb/deployment/index.mdx#サブパスで公開する)と[静的アセット — デプロイ時に再配置するパイプライン向けのフラットコピー](../build-with-zfb/styles-assets/static-assets.mdx)を参照してください。
 - `stripMdExt?: boolean` — MDX コンパイル時に内部リンクの href から `.md` / `.mdx` 拡張子を取り除き、末尾に `/` を付与します。デフォルト: `false`。
 - `trailingSlash?: boolean` — base パスの書き換え時に、拡張子なしの絶対 href に末尾の `/` を付与します。デフォルト: `false`。`true` のとき、`zfb dev` は `prerender = false` のページを末尾スラッシュ付きの URL でも配信します（`/live/first/` は `/live/first` と同じルートとパラメータに解決され、リダイレクトはしません）。ルート、拡張子付き、連続スラッシュの URL は対象外で、`zfb build` の出力は厳密なルート照合のままです。
@@ -422,6 +422,10 @@ export default defineConfig({
 
 ローダーは以下のルールを強制し、JSON のパース失敗についてはファイルパスと `line:column` を添えてエラーを報告します。
 
+- default export（または JSON ファイル）はオブジェクトである必要があります。Promise、配列、そのほかの値は読み込みを止めます。非同期の処理は top-level `await` で済ませてから、その結果を export してください。zfb 10.1.0 はそうした値を無視し、すべて既定値でビルドしていました。
+- zfb が知らないトップレベルや `markdown.*` のキー（つづりを誤った `outDirr` など）は無視され、いちばん近い既知のキーを示す警告 ZB035 が出ます。zfb 10.1.0 は何も言わずに無視していました。
+- `base` には `.` や `..` のセグメント、`?`、`#`、`\` を含められません。zfb 10.1.0 はこれらを受け付け、`"/../../"` では public のファイルを出力フォルダの外にコピーしていました。
+- フォルダが存在しないコレクションは空になり、どのコマンドでも警告 ZB036 が出ます。zfb 10.1.0 は `zfb check` でしか警告しませんでした。
 - コレクション名は一意である必要があります。
 - `path` は絶対パスにできません。
 - `path` はプロジェクトルートから抜け出す `..` セグメントを含めることができません — ただし、そのコレクションが `allowOutsideRoot: true` を設定している場合はこのチェックだけが緩和されます（絶対パスは引き続き拒否されます）。

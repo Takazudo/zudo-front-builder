@@ -55,7 +55,7 @@ export default defineConfig({
 });
 ```
 
-Boolean shorthand は**普遍ではありません**。値の形に `boolean` を含む行でだけ使えます。`codeEnrichment`、`tocExport`、`imageDimensions`、`linkValidation`、`transclude`、`headingIds` のような object-only の行には object が必要です。未知のキーは config load 時に拒否されます。
+Boolean shorthand は**普遍ではありません**。値の形に `boolean` を含む行でだけ使えます。`codeEnrichment`、`tocExport`、`imageDimensions`、`linkValidation`、`transclude`、`headingIds` のような object-only の行には object が必要です。`features` の下の未知のキーは config load 時に拒否されます。それ以外のトップレベルや `markdown` の下の未知のキーは無視され、いちばん近い既知のキーを示す警告 ZB035 が出ます（zfb 10.1.0 は何も言わずに無視していました）。
 
 ## 機能マップ
 

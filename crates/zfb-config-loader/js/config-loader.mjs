@@ -94,6 +94,12 @@ try {
     fail("config module must `export default { ... }` (no default export found)", 3);
   }
   const cfg = mod.default;
+  if (cfg instanceof Promise) {
+    fail(
+      "the default export is a Promise; export the config object itself (use top-level `await` before `export default` if it needs async work)",
+      3,
+    );
+  }
   if (cfg === null || typeof cfg !== "object" || Array.isArray(cfg)) {
     fail(
       `default export must be a plain object (got ${cfg === null ? "null" : Array.isArray(cfg) ? "array" : typeof cfg})`,

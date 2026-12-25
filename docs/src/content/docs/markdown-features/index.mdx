@@ -63,8 +63,10 @@ export default defineConfig({
 Boolean shorthand is **not universal**. It works only for rows whose value
 shape includes `boolean`. Object-only rows, such as `codeEnrichment`,
 `tocExport`, `imageDimensions`, `linkValidation`, `transclude`, and
-`headingIds`, require an object. Unknown keys are rejected at config load
-time.
+`headingIds`, require an object. Unknown keys under `features` are rejected
+at config load time. An unknown key elsewhere at the top level or under
+`markdown` is ignored with warning ZB035, which names the closest known key
+(zfb 10.1.0 ignored it without a message).
 
 ## Feature map
 
