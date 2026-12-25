@@ -955,38 +955,26 @@ async fn graceful_sigint_exits_zero_and_persists_the_graph() {
 
 /// In zfb 10.1.0 a page stuck in an endless loop kept `zfb dev` alive after
 /// Ctrl-C: shutdown waited for the render, which never ended. The page below
-/// first calls a local listener, so the test knows the render is running
-/// without sleeping, then loops forever. The render timeout is off, so only
-/// the shutdown path can stop it. A second request waits behind the first
-/// and starts its own endless render once the first is stopped (the
-/// listener answers every call); after the stop it gets only the short
-/// shutdown grace, so the process still exits within the deadline.
+/// first logs a marker (the embedded host prints console output to stderr
+/// as it happens, and a build-time render may not `fetch`), so the test
+/// knows the render is running without sleeping, then loops forever. The
+/// render timeout is off, so only the shutdown path can stop it. A second
+/// request waits behind the first and starts its own endless render once
+/// the first is stopped; after the stop it gets only the short shutdown
+/// grace, so the process still exits within the deadline.
 #[tokio::test(flavor = "multi_thread")]
 async fn sigint_stops_a_page_stuck_in_an_endless_loop() {
     let _e2e_lock = CrossBinaryE2eLock::acquire();
     let _serial = SERIAL.lock().await;
 
-    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind render probe");
-    let probe_port = listener.local_addr().expect("probe address").port();
-    let (started_tx, started_rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        use std::io::{Read, Write};
-        for mut stream in listener.incoming().flatten() {
-            let mut request = [0u8; 1024];
-            let _ = stream.read(&mut request);
-            let _ = stream
-                .write_all(b"HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok");
-            let _ = started_tx.send(());
-        }
-    });
-
+    const STARTED: &str = "ZFB_E2E_ENDLESS_PAGE_STARTED";
     let tmp = tempfile::tempdir().expect("create tempdir");
     let mut session = spawn_dev_with(&tmp, &[("ZFB_RENDER_TIMEOUT_SECS", "0")], |root| {
         fs::write(
             root.join("pages/endless.tsx"),
             format!(
-                r#"export default async function Endless() {{
-  await fetch("http://127.0.0.1:{probe_port}/started");
+                r#"export default function Endless() {{
+  console.log("{STARTED}");
   for (;;) {{}}
 }}
 "#
@@ -1006,16 +994,15 @@ async fn sigint_stops_a_page_stuck_in_an_endless_loop() {
             tokio::spawn(async move { client.get(url).send().await.map(|resp| resp.status()) })
         })
         .collect();
-    let started = tokio::task::spawn_blocking(move || {
-        started_rx.recv_timeout(Duration::from_secs(60)).is_ok()
-    })
-    .await
-    .expect("join render probe");
-    assert!(
-        started,
-        "the endless page never reached its loop (no request to the probe).\n{}",
-        session.logs(),
-    );
+    let started_by = Instant::now() + Duration::from_secs(60);
+    while !session.logs().contains(STARTED) {
+        assert!(
+            Instant::now() < started_by,
+            "the endless page never reached its loop (no `{STARTED}` on stderr).\n{}",
+            session.logs(),
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
 
     unsafe {
         libc::kill(-session.guard.pgid, libc::SIGINT);
