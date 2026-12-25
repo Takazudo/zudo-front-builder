@@ -4,11 +4,3 @@ rules:
   # pinned actionlint and the workflow tests read `./.github/actions/...`.
   self-repository:
     disable: true
-  # release.yml is changed only in its own release work; its findings are
-  # tracked in the parent issue (#5203) instead of being fixed here.
-  adhoc-packages:
-    ignore:
-      - release.yml
-  cache-poisoning:
-    ignore:
-      - release.yml

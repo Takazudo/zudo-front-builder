@@ -9,7 +9,8 @@
 // The branching matches the `When` union exactly:
 //   "visible" → IntersectionObserver, threshold 0.0 with a 1 px root
 //                margin, hydrate on first intersection, then disconnect.
-//   "idle"    → requestIdleCallback if available, otherwise setTimeout(0).
+//   "idle"    → requestIdleCallback with a 2 s timeout if available,
+//                otherwise setTimeout(0).
 //   "media"   → matchMedia(target's data-media), hydrate when the query
 //                first matches (now or on a later change event), then
 //                remove the listener.
@@ -117,11 +118,15 @@ function oneShot(fn: () => void): {
   };
 }
 
+// Upper bound for `when="idle"`: a page whose frames are always busy never
+// gets an idle period, so the island would otherwise never start (#5349).
+const IDLE_TIMEOUT_MS = 2000;
+
 function scheduleIdle(fire: () => void): () => void {
   const gate = oneShot(fire);
 
   if (typeof g.requestIdleCallback === "function") {
-    const handle = g.requestIdleCallback(gate.run);
+    const handle = g.requestIdleCallback(gate.run, { timeout: IDLE_TIMEOUT_MS });
     return () => {
       const alreadyFired = gate.cancel();
       if (alreadyFired) return;

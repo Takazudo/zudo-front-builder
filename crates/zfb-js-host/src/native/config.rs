@@ -18,7 +18,11 @@ impl NativeHost {
                 "config host already evaluated its main module; create a fresh host".into(),
             ));
         }
-        let module = self.evaluate_module(source).await?;
+        // #5316: the same no-progress watchdog as a page render, so an endless
+        // loop in the config stops instead of hanging every command.
+        self.watch_start().map_err(config_wording)?;
+        let module = self.evaluate_module(source).await;
+        let module = self.watch_end(module).map_err(config_wording)?;
         v8::scope!(let scope, &mut self.isolate);
         let context = v8::Local::new(scope, &self.context);
         let scope = &mut v8::ContextScope::new(scope, context);
@@ -80,6 +84,26 @@ impl NativeHost {
         })
     }
 }
+
+/// The render watchdog's errors name a page; here the config is running.
+fn config_wording(error: NativeError) -> NativeError {
+    match error {
+        NativeError::TimedOut(budget) => NativeError::Evaluation(format!(
+            "stopped after {} s without progress: the config runs an endless loop or waits \
+             on something that never finishes; set {} to a larger number of seconds, or 0 to \
+             turn the limit off",
+            budget.as_secs_f64(),
+            crate::dispatch_watchdog::BUDGET_ENV
+        )),
+        NativeError::Evaluation(message) if message == super::driver::NEVER_SETTLES => {
+            NativeError::Evaluation(CONFIG_NEVER_SETTLES.into())
+        }
+        other => other,
+    }
+}
+
+const CONFIG_NEVER_SETTLES: &str =
+    "a promise the config awaits never settles: nothing is left that could resolve it";
 
 pub(crate) const PROMISE_DEFAULT: &str =
     "the default export is a Promise; export the config object itself \
