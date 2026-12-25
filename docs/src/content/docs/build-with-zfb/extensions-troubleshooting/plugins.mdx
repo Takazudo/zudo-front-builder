@@ -9,7 +9,7 @@ zfb plugins are plain ES modules whose default export is a `ZfbPlugin` object. T
 
 This page documents the contract for plugin authors. The companion API reference is on [`defineConfig.plugins`](../../api/define-config.mdx).
 
-The plugin host boots for every command that can actually run plugin code — `zfb build`, `zfb dev`, and static `zfb preview`. `zfb check` never boots it: it is a pure lint command (`tsc --noEmit` plus content-collection schema validation), so a plugin's `setup`/`preBuild`/etc. never runs during `zfb check`.
+The plugin host boots for every command that can actually run plugin code — `zfb build`, `zfb dev`, and static `zfb preview`. `zfb check` never boots it: it only checks the project (see [`zfb check`](../../api/cli.mdx#zfb-check)), so a plugin's `setup`/`preBuild`/etc. never runs during `zfb check`.
 
 ## When you actually need a plugin
 
@@ -243,7 +243,7 @@ addVirtualModule(
 
 Registers an ESM page module under a URL pattern routed through the same page-rendering pipeline as `pages/<...>.tsx`. An entrypoint may be source TSX/TS or a compiled ESM `.js` module. A package can inject its published `dist/` route directly; the consuming project does not need a copied original route source. The pattern follows the `pages/` filename grammar (`/blog/[slug]`, `/api/dev/x`, `/docs/[...rest]`); relative `entrypoint` values resolve from the project root.
 
-A pattern whose first segment is `__paths__` and which has at least one further segment is reserved for zfb's internal `paths()` endpoint. The route scan rejects it with `RouterError::ReservedRoutePrefix`, and the error identifies the plugin that registered the pattern. Exactly `/__paths__` and patterns with `__paths__` in a later segment remain valid.
+A pattern whose first segment is `__paths__` and which has at least one further segment is reserved for zfb's internal `paths()` endpoint. The route scan rejects it with a ``reserved route "…" in …: the `/__paths__/` prefix is reserved`` error, and the error identifies the plugin that registered the pattern. Exactly `/__paths__` and patterns with `__paths__` in a later segment remain valid.
 
 ```ts
 injectRoute("/preset-page", "./preset/page.tsx");

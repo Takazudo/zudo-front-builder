@@ -1,323 +1,87 @@
 ---
 title: "Example: JSON API"
-description: A standalone example repo serving two GET JSON endpoints from prerender = false routes on a Cloudflare Worker, with a lazily built MiniSearch index that survives across warm-isolate requests
+description: Two GET JSON endpoints from prerender = false routes on a Cloudflare Worker, with a lazily built MiniSearch index that survives across warm-isolate requests
 sidebar_position: 13
 category: Recipes
 ---
 
-<Info title="What this page covers">
+A compact starter for JSON endpoints on a Cloudflare Worker. Two `prerender = false` routes serve
+data, a static page with one island calls them, and nothing needs provisioning: the only binding is
+the static assets binding that the adapter uses.
 
-`zfb-example-json-api` is the smallest complete SSR starter in the example family: a static
-home page, one zudo-react island, and two `prerender = false` API routes that return JSON from
-the emitted Worker. It exercises zfb's SSR contract — the literal `prerender` export, reading
-the incoming `Request` through `getCloudflareContext()`, and module-scope state that lives as
-long as the isolate does — with **no Cloudflare bindings to provision**.
+- **Live demo:** [zfb-example-json-api.zudolab.dev](https://zfb-example-json-api.zudolab.dev/)
+- **Repository:** [Takazudo/zfb-example-json-api](https://github.com/Takazudo/zfb-example-json-api)
 
-</Info>
+This page was checked against commit
+[`bd3a0ac`](https://github.com/Takazudo/zfb-example-json-api/tree/bd3a0ac32b71b9aa138b02f936ec238642d3352f)
+(2026-12-24), which uses zfb 10.1.0 and `@takazudo/zfb-adapter-cloudflare`. The repository README
+lists the current tool versions.
 
-- **Live demo** — [zfb-example-json-api.zudolab.dev](https://zfb-example-json-api.zudolab.dev/)
-- **Repository** — [github.com/Takazudo/zfb-example-json-api](https://github.com/Takazudo/zfb-example-json-api)
+## What it shows
 
-**[Manifest checked on 2026-11-11](https://github.com/Takazudo/zfb-example-json-api/blob/68d23bdfdf649a30c2aef45349fc75693861ca18/package.json)** (`68d23bdfdf649a30c2aef45349fc75693861ca18`)
+- `GET /api/items` filters demo data with `q` and paginates with `page` and `per`.
+- `GET /api/search` searches the same data with a [MiniSearch](https://github.com/lucaong/minisearch) index.
+- Both routes answer `OPTIONS` with CORS headers and any other method with `405`.
+- `/` is a static page with one zudo-react [island](../build-with-zfb/components-interactivity/islands.mdx) that fetches both endpoints, aborts a
+  superseded request and ignores late responses.
 
-| Prerequisite / tool | Declared value |
-| --- | --- |
-| Node.js | `>=24.0.0` |
-| Package manager | `pnpm@10.34.1` |
-| Wrangler (devDependency) | `4.127.0` |
-| TypeScript (devDependency) | `^5.9.0` |
+## Design notes
 
-## What it demonstrates
+### The prerender export must be literal
 
-- **Two SSR routes on a mostly static site.** `pages/index.tsx` and `pages/404.tsx` prerender
-  to HTML; `pages/api/items.tsx` and `pages/api/search.tsx` opt out with
-  `export const prerender = false` and run in the Worker on every request.
-- **The literal-export contract.** zfb decides SSG-vs-SSR by inspecting the AST at build time,
-  so the export has to be written out literally — a value computed anywhere else silently
-  prerenders instead.
-- **Reading the `Request` without a `Request` parameter.** Both handlers take no arguments and
-  pull `{ request }` out of `getCloudflareContext<Env>()`.
-- **Module-scope state as isolate-lifetime cache.** `/api/search` builds a MiniSearch index on
-  first use and reports `indexBuiltAt` + `indexBuildCount`, so you can watch a warm isolate
-  reuse it.
-- **Query-driven filtering and pagination.** `/api/items` takes `q`, `page`, and `per`; `page`
-  and `per` are clamped to bounded ranges before they reach the data layer, and the requested
-  page is capped at the last page that actually exists.
-- **CORS and method handling by hand.** A shared `lib/cors.ts` answers `OPTIONS` preflights
-  with `204`, rejects non-`GET` with a JSON `405`, and stamps
-  `content-type: application/json` on every body.
-- **A zudo-react island that consumes its own API.** A `"use client"` component uses signals,
-  `<Show>`, and `<For>` while it fetches both endpoints in parallel and renders the results plus
-  index metrics.
+zfb decides at build time which routes run in the Worker by reading the source, not by running
+it. It recognizes only the exact declaration `export const prerender = false;`. Route the value
+through an object, a helper or a computed expression and the route is rendered once at build time
+instead, with no error.
 
-## Tech used
-
-| Area | What the repo uses |
-| --- | --- |
-| Framework | zfb with its built-in zudo-react JSX runtime |
-| zfb version | `@takazudo/zfb` **6.0.1**, `@takazudo/zfb-runtime` **6.0.1** |
-| Adapter | `@takazudo/zfb-adapter-cloudflare` **6.0.1** — present and required for Worker routes |
-| Styling | zudo-wind with `reset: "owned-v1"`; authored semantic classes in `styles/global.css`, with `authoredClasses` entries for `item-card__meta` and `text-link` |
-| Rendering | Mixed. `/` and `/404` prerender; `/api/items` and `/api/search` are `prerender = false` |
-| Cloudflare surface | Workers Static Assets. `main = "./dist/_worker.js"`, `[assets]` with `binding = "ASSETS"`, `not_found_handling = "404-page"`, `run_worker_first = false` |
-| Bindings | **None.** No D1, KV, R2, queues, or secrets — `ASSETS` is the only binding in `wrangler.toml` |
-| Compatibility | `compatibility_date = "2026-05-01"`, `compatibility_flags = ["nodejs_compat"]` (the adapter's `AsyncLocalStorage` needs it) |
-| Notable deps | `minisearch` ^7.2.0; `wrangler` 4.127.0 and `typescript` as devDependencies |
-| Data | 30 hand-written fictional records in `lib/data.ts`. No database, no fixtures to load |
-
-## Requirements and configuration
-
-**Works locally with no Cloudflare account.** There is nothing to provision before running it:
-no D1 database, no KV namespace, no R2 bucket, no queue, no Worker secrets, and no migrations
-or seed data. The dataset is a plain array in `lib/data.ts`, and the only binding the
-`wrangler.toml` declares is the static-assets binding the adapter wrapper uses. `pnpm build`
-followed by `pnpm preview` gives you the real Worker on localhost.
-
-**Needs Cloudflare only to deploy.** Deployment adds two GitHub Actions secrets —
-`CLOUDFLARE_ACCOUNT_ID` and a `CLOUDFLARE_API_TOKEN` carrying Workers Scripts · Edit, Account
-Settings · Read, and **Zone** · Workers Routes · Edit. The zone permission is not optional
-here: `wrangler.toml` declares a `custom_domain` route, and without it the Worker uploads and
-then the deploy fails on the route step. The repo's `docs/cloudflare-setup.md` is the ordered
-walkthrough.
-
-**The live demo is read-only and unauthenticated.** Both endpoints are `GET`-only with
-`Access-Control-Allow-Origin: *`; nothing writes, so there is no auth to get past and nothing
-you can leave behind.
-
-## How it works
-
-### The prerender export has to be literal
-
-Every SSR route in this repo opens the same way:
-
-```tsx title="pages/api/items.tsx"
-import { getCloudflareContext } from "@takazudo/zfb-adapter-cloudflare";
-
-import { filterItems } from "../../lib/data";
-import { jsonResponse, methodNotAllowed, preflightResponse } from "../../lib/cors";
-
-export const prerender = false;
-
-interface Env {}
-
-function readBoundedInteger(value: string | null, fallback: number, min: number, max: number) {
-  const parsed = Number.parseInt(value ?? "", 10);
-  if (!Number.isFinite(parsed)) {
-    return fallback;
-  }
-  return Math.min(max, Math.max(min, parsed));
-}
-
-export default async function ItemsApi() {
-  const { request } = getCloudflareContext<Env>();
-  const preflight = preflightResponse(request);
-  if (preflight) {
-    return preflight;
-  }
-  if (request.method !== "GET") {
-    return methodNotAllowed(request.method);
-  }
-  // ...
-}
-```
-
-Two things in that head matter more than they look.
-
-`export const prerender = false;` is written out longhand because zfb reads it with **static
-AST inspection at build time**, never by evaluating the module. It is looking for that exact
-declaration shape. Route the same value through an object, a helper, or a computed expression
-and the detection misses — the route quietly falls back to SSG, gets rendered once at build
-time, and ships as a static file whose body never changes. There is no error, because from the
-build's point of view nothing went wrong. The full support matrix is in
-[SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx); the same literal-only
-rule applies to the `frontmatter` export.
-
-The handler also takes **no parameters**. That is deliberate, and it is the second half of the
-contract: the first argument of a page's default export is the page's props object, not the
-incoming `Request` — so a handler that declares `request: Request` there compiles cleanly and
-then reads `undefined` off it at runtime. The demo reads the request from
-`getCloudflareContext<Env>()`, which returns `{ env, request, ctx }` from the
-`AsyncLocalStorage` scope the emitted `_worker.js` opened for this request. On zfb 8 and later,
-a route that only needs the request can instead take it from the page context, the default
-export's second argument, which also works under `zfb dev`; see
-[Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
-
-`interface Env {}` being empty is worth a beat too. This demo has no bindings, so there is
-nothing to declare — but the generic is still passed, so the day a KV namespace or a D1
-database shows up, the type lands in one place and every `env.` read is checked against it.
+The handlers take no parameters and read `{ request, env, ctx }` from `getCloudflareContext()`.
+The first argument of a page's default export is its props, never the `Request`. A route that only
+needs the request can also take it from the page context, the second argument, which works under
+`zfb dev` too. See [Reading the incoming request](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#reading-the-incoming-request).
 
 ### Module scope is isolate scope
 
-`/api/search` is where the demo stops being a data-formatting exercise. The MiniSearch index is
-built at most once per isolate, not once per request:
+The search index lives in module-level variables and is built on the first request. A Worker
+isolate stays warm between requests, so later requests reuse the index. The response includes
+`indexBuiltAt` and `indexBuildCount`, so you can watch the reuse: request the endpoint twice and
+the build time stays the same. A new isolate builds its own copy, so module scope is a cache, never
+shared state.
 
-```tsx title="pages/api/search.tsx"
-let searchIndex: MiniSearch<SearchDocument> | null = null;
-let indexBuiltAt: string | null = null;
-let indexBuildCount = 0;
+### Every error body says it is JSON
 
-function getSearchIndex() {
-  if (!searchIndex) {
-    searchIndex = new MiniSearch<SearchDocument>({
-      fields: ["name", "category", "owner", "summary", "tagsText"],
-      storeFields: ["id"],
-      searchOptions: {
-        boost: {
-          name: 3,
-          tagsText: 2,
-          category: 1.5,
-        },
-        fuzzy: 0.2,
-        prefix: true,
-      },
-    });
-    searchIndex.addAll(
-      ITEMS.map((item) => ({
-        ...item,
-        tagsText: item.tags.join(" "),
-      })),
-    );
-    indexBuiltAt = new Date().toISOString();
-    indexBuildCount += 1;
-  }
+The Worker sets `notFoundHandling: "404-page"`, so a mistyped URL gets the styled `404.html`. The
+adapter's generated Worker uses the response's content type to tell a deliberate API 404 from "no
+route matched". A plain-text 404 yields to the styled HTML page, and a client that expects JSON
+receives a document. The example sends every response through one `jsonResponse()` helper that
+sets `content-type: application/json` and, unless the route says otherwise, `cache-control: no-store`.
+See [Styled 404 vs a route's own 404](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#configuring-the-cloudflare-adapter-styled-404-vs-a-route-s-own-404).
 
-  return {
-    index: searchIndex,
-    builtAt: indexBuiltAt,
-    buildCount: indexBuildCount,
-  };
-}
-```
-
-Those three `let`s live at module scope inside `dist/_zfb_inner.mjs`, which workerd evaluates
-once when the isolate boots and then keeps in memory for as long as that isolate is reused.
-So the first request into a cold isolate pays for the index; every later request into the
-**same** isolate gets it for free.
-
-The interesting part is that the endpoint makes this observable instead of asking you to take
-it on faith. Every response carries `indexBuiltAt` and `indexBuildCount`, and the two answer
-different questions:
-
-- **`indexBuildCount`** proves the lazy guard held. Within one isolate it goes `0 → 1` on the
-  first request and then stays at `1` forever. If you ever see it climb, the `if (!searchIndex)`
-  guard is not doing its job.
-- **`indexBuiltAt`** identifies the isolate generation. Hit `/api/search` twice against the same
-  warm process and the timestamp is byte-identical — that is the reuse. A *changed* timestamp
-  on a later request does not mean the index was rebuilt in place; it means Cloudflare handed
-  you a different, cold isolate, which built its own copy from zero and also reports
-  `indexBuildCount: 1`.
-
-The home page's island surfaces both as live counters, so you can watch the numbers while
-clicking around. This is also the honest caveat about module-scope caching in general: it is a
-per-isolate optimisation with no coordination and no eviction policy. It is exactly right for a
-30-record index derived from code you shipped, and exactly wrong for anything that has to stay
-consistent between two concurrent visitors.
-
-### Keeping a deliberate JSON error out of the styled 404
-
-`wrangler.toml` sets `not_found_handling = "404-page"`, which means an unmatched path gets the
-styled `dist/404.html` built from `pages/404.tsx`. That is what you want for a mistyped URL —
-and a hazard for an API, because the emitted `_worker.js` decides between the asset layer's
-styled page and the inner Worker's own response using the response's `content-type`. A 404 that
-carries only the framework's generic `text/plain` body is indistinguishable from "no route
-matched", so it yields to the styled HTML page — and a client expecting JSON gets a document
-instead.
-
-The repo's answer is that no error body ever leaves without a JSON content type, because they
-all go through one helper:
-
-```ts title="lib/cors.ts"
-export function jsonResponse(data: unknown, init: ResponseInit = {}): Response {
-  const headers = corsHeaders(init.headers);
-  if (!headers.has("content-type")) {
-    headers.set("content-type", "application/json; charset=utf-8");
-  }
-  if (!headers.has("cache-control")) {
-    headers.set("cache-control", "no-store");
-  }
-  return new Response(JSON.stringify(data, null, 2), {
-    ...init,
-    headers,
-  });
-}
-```
-
-`methodNotAllowed()` builds its `405` on top of it, so does every success path, and any 404 an
-endpoint chooses to return would too. The `cache-control: no-store` default is the same kind of
-call: an API response with request-dependent contents should not be cached by anything on the
-way out unless the route asks for it explicitly.
-
-The routing side of this is `run_worker_first = false`, the zfb default. The asset router runs
-first, and `/api/items` and `/api/search` never exist as files under `dist/` — they are
-`prerender = false` — so every request to them misses the asset layer and falls through to the
-Worker. Static assets never pay the SSR cost, and the Worker only ever sees the dynamic tail.
-The full picture is in
-[SSR on a Worker](../architecture/ssr-on-a-worker.mdx#the-dispatch-flow).
+Static files are still served first (`runWorkerFirst: false`). The API paths never exist as files in
+`dist/`, so those requests fall through to the Worker, and static assets never pay the SSR cost.
 
 ## Run it locally
 
+No Cloudflare account is needed. Use the Node.js and pnpm versions pinned in the repository's
+`mise.toml`.
+
 ```sh
 pnpm install
-pnpm dev       # static shell + island iteration
 pnpm build
-pnpm preview   # Worker-shaped API behavior
+pnpm preview    # packages the Worker and serves it on port 4321
 ```
-
-<Note title="zfb 9.0.0 changed what pnpm preview runs">
-
-This example pins a zfb release older than 9.0.0, so its `pnpm preview` (`zfb preview` in
-adapter mode) hands off to `wrangler dev`. From zfb 9.0.0, `zfb preview` serves the packaged
-Cloudflare Build Output in `.cloudflare/output/v1/` through Workerd instead. That needs a
-`cloudflare.config.ts` (convert `wrangler.toml` with `pnpm exec cf migrate`) and a
-`pnpm exec zfb-adapter-cloudflare package --mode preview` step after `zfb build`, and the
-Wrangler minimum-version check and `ZFB_SKIP_WRANGLER_VERSION_CHECK` no longer exist. Commands
-on this page that call Wrangler directly are unaffected. See
-[Local development](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#local-development).
-
-</Note>
-
-`pnpm typecheck` runs `zfb check`, and `pnpm smoke` runs `scripts/smoke.mjs` against the
-deployed domain (pass another base URL as an argument to point it elsewhere). `predev` clears
-`build dist .zfb output worker` before every `pnpm dev`, so the dev server never serves a stale
-artifact from an earlier build.
-
-<Warning title="pnpm dev cannot serve these endpoints">
-
-The repo states the limit directly: `zfb dev` routes `prerender = false` code through the SSR
-path, but it does not provision Worker bindings — so **endpoint checks belong in `pnpm build`
-plus `pnpm preview` or `pnpm exec wrangler dev`**.
-
-Worth understanding *why*, because "this demo has no bindings" makes it sound like it should be
-exempt. It is not: `getCloudflareContext()` needs a Worker request scope to exist at all, and
-under `zfb dev` there is none, so the call throws before the absence of bindings ever becomes
-relevant. These handlers read `request` from that context, which is enough to require the
-Worker loop. Use `pnpm dev` for the static shell and island iteration; use `pnpm preview` for
-anything that has to answer with JSON. See
-[dev-prod parity for `prerender = false`](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx#dev-prod-parity-for-prerender-false).
-A handler that reads `request` from its page context instead does not depend on that scope and
-answers under `zfb dev` as well.
-
-</Warning>
-
-Once a local Worker is up, the repo's own endpoint checks are:
 
 ```sh
-curl 'http://localhost:8787/api/items?q=review&page=1&per=5'
-curl 'http://localhost:8787/api/search?q=onboarding'
-curl -i -X OPTIONS 'http://localhost:8787/api/items'
-curl -i -X POST 'http://localhost:8787/api/items'
+curl 'http://localhost:4321/api/items?q=review&page=1&per=5'
+curl 'http://localhost:4321/api/search?q=onboarding'
+curl -i -X POST 'http://localhost:4321/api/items'   # 405
 ```
 
-The last two are the CORS and method paths — a `204` preflight and a JSON `405`. Run the
-search request twice against the same process to watch `indexBuiltAt` hold steady.
+`pnpm dev` is for the static page and the island. These handlers read the request from the
+Cloudflare adapter context, which `zfb dev` does not provide, so check the endpoints with
+`pnpm preview`.
 
-## Related
+## Related docs
 
-- [SSR on a Worker](../architecture/ssr-on-a-worker.mdx) — the two-layer worker output, the dispatch
-  order, and how `getCloudflareContext()` gets `{ env, request, ctx }` to your handler.
-- [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — the literal-export
-  rule, the `default(props, ctx)` contract and reading the request, `wrangler.toml` setup, and the styled-404 precedence
-  rules this repo is configured around.
-- [Islands](../build-with-zfb/components-interactivity/islands.mdx) — how the `"use client"` item browser becomes a
-  browser-shipped bundle that lives outside the Worker.
-- [Examples](./examples.mdx) — the rest of the standalone example repositories.
+- [SSR and Cloudflare Bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) — `prerender = false`, `getCloudflareContext()` and local preview
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx)
+- [Examples](./examples.mdx)

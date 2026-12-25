@@ -46,7 +46,7 @@ export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
 }
 ```
 
-準備済みエントリには `meta`（`data` と `id` を持つ同じ `EntryMeta`）、`Content`（レンダリング可能な本文）、`headings`、`representation` が含まれます。`.md` と `.mdx` で形は同じです。CommonMark は MDX の厳密なサブセットなので、同じパイプラインが両方を扱います。プレーンな Markdown エントリにはオーバーライドすべき JSX ノードがそもそもありませんが、それでも `components` prop はそれらが出力する HTML 要素に適用されます。
+準備済みエントリには `meta`（`data` と `id` を持つ同じ `EntryMeta`）、`Content`（レンダリング可能な本文）、`headings`、`representation` が含まれます。`.md` と `.mdx` で形は同じです。zfb はどちらも MDX のパイプラインでコンパイルします。CommonMark は MDX の厳密なサブセットではないので、`.md` ファイルにも MDX の規則が当てはまります。`{name}` は JavaScript の式として評価され（波括弧を文字として書くには `\{name}`）、タグを始める `<` は正しい JSX でなければなりません。プレーンな Markdown エントリにはオーバーライドすべき JSX ノードがそもそもありませんが、それでも `components` prop はそれらが出力する HTML 要素に適用されます。
 
 準備は成功するか、コード `prepare-failed`（原因を添付）の `ContentError` を投げるかのどちらかで、暗黙のフォールバックレンダリングはありません。プロダクションビルドでエントリのコンパイル済み `.md` / `.mdx` モジュールをパースできない場合、バンドラは警告を出し、そのエントリを準備済みの表現なしのまま残すため、準備は失敗します。代わりに該当エントリがある場合にビルドを失敗させるには、[`strictContentBridge`](../../api/define-config.mdx) を `true` にするか `--strict-content-bridge` を渡してください。このゲートは build 専用です。API 全体は[コンテンツビュー](../../api/get-collection.mdx)を参照してください。
 
@@ -330,9 +330,6 @@ boundary 選択を所有します。この migration は consumer で検証す�
 [ファクトリから渡すターゲット](./islands.mdx#境界ターゲットの検出と移行-ファクトリから渡すターゲット)、
 [カスタマイズ可能なパッケージ Island の合成境界](./islands.mdx#境界ターゲットの検出と移行-カスタマイズ可能なパッケージ-island-の合成境界)、
 [issue #3824](https://github.com/Takazudo/zudo-front-builder/issues/3824) を参照してください。
-locked `factory-map-default`、`factory-map-host-override`、
-`factory-map-settings-disabled` の行を含む全 matrix は
-[Islands](./islands.mdx#境界ターゲットの検出と移行-カスタマイズ可能なパッケージ-island-の合成境界)にあります。
 
 ## ドキュメント全体のラップ
 

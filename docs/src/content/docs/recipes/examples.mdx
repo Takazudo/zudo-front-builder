@@ -5,7 +5,7 @@ sidebar_position: 5
 category: Recipes
 ---
 
-Choose from thirteen standalone repositories in [Recipes & examples](./index.mdx). Twelve have live demos. Agent Conversations runs locally only. Each write-up links to the source revision and lists its package versions and tools.
+Choose from thirteen standalone repositories in [Recipes & examples](./index.mdx). Twelve have live demos. Agent Conversations runs locally only. Each write-up links to the source revision it was checked against.
 
 Ten projects in the two tables below use **Cloudflare Workers** on `zudolab.dev`. Seven run server code. Three serve static builds, with three separate sites in the page transition collection.
 
@@ -29,10 +29,10 @@ static build.
 
 | Example | Rendering | Bindings and secrets | Styling | Links |
 | --- | --- | --- | --- | --- |
-| [AI Summarizer](./ai-summarizer.mdx) | SSG plus one `prerender = false` API route (adapter) | Workers AI `AI`, declared only in the named `ai` environment | Authored CSS; zudo-wind reset only | [repo](https://github.com/Takazudo/zfb-example-ai-summarizer) · [demo](https://zfb-example-ai-summarizer.zudolab.dev/) |
+| [AI Summarizer](./ai-summarizer.mdx) | SSG plus one `prerender = false` API route (adapter) | Workers AI `AI`, bound only in production mode | Authored CSS; zudo-wind reset only | [repo](https://github.com/Takazudo/zfb-example-ai-summarizer) · [demo](https://zfb-example-ai-summarizer.zudolab.dev/) |
 | [JSON API](./json-api.mdx) | SSG plus two `prerender = false` API routes (adapter) | none | Authored CSS; zudo-wind reset only | [repo](https://github.com/Takazudo/zfb-example-json-api) · [demo](https://zfb-example-json-api.zudolab.dev/) |
 | [KV Guestbook](./kv-guestbook.mdx) | SSR for every route except `/404` (adapter) | Workers KV `GUESTBOOK`, `ADMIN_TOKEN` secret | Inline CSS; zudo-wind reset for `/404` only | [repo](https://github.com/Takazudo/zfb-example-kv-guestbook) · [demo](https://zfb-example-kv-guestbook.zudolab.dev/) |
-| [Password Gate](./password-gate.mdx) | Pure SSG behind a hand-written Worker, `run_worker_first = true`, no adapter | `SITE_PASSWORD` secret | Authored CSS; zudo-wind reset only | [repo](https://github.com/Takazudo/zfb-example-password-gate) · [demo](https://zfb-example-password-gate.zudolab.dev/) |
+| [Password Gate](./password-gate.mdx) | Pure SSG behind a hand-written Worker, `runWorkerFirst: true`, no adapter | `SITE_PASSWORD` secret | Authored CSS; zudo-wind reset only | [repo](https://github.com/Takazudo/zfb-example-password-gate) · [demo](https://zfb-example-password-gate.zudolab.dev/) |
 | [Reverse Proxy](./reverse-proxy.mdx) | SSG plus one catch-all `prerender = false` route (adapter) | none, one public `PROXY_ORIGIN` var | Authored CSS; zudo-wind reset only | [repo](https://github.com/Takazudo/zfb-example-reverse-proxy) · [demo](https://zfb-example-reverse-proxy.zudolab.dev/) |
 | [Webshop](./webshop.mdx) | SSR on every route, no HTML emitted (adapter) | D1 `DB` | zudo-wind utility classes and explicit tokens | [repo](https://github.com/Takazudo/zfb-example-webshop) · [demo](https://zfb-example-webshop.zudolab.dev/) |
 | [Workers Cache](./workers-cache.mdx) | SSR on every route, no HTML emitted (adapter) | `PURGE_TOKEN` secret | Inline authored CSS; zudo-wind disabled | [repo](https://github.com/Takazudo/zfb-example-workers-cache) · [demo](https://zfb-example-workers-cache.zudolab.dev/) |

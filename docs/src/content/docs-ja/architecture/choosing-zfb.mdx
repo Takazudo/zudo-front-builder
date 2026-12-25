@@ -10,9 +10,7 @@ category: Concepts
 zfb があなたのプロジェクトに適したツールかどうか — zfb が得意でないことについての
 率直な見解も含みます。[zfb を動かす 3 つの方法](./three-ways-to-run-zfb.mdx)、
 [アーキテクチャ概要](../architecture/build-engine.mdx)、
-[getting-started ガイド](../getting-started/index.mdx)、そして
-[README](https://github.com/Takazudo/zudo-front-builder#limits) のスケールに関する
-注記と相互リンクしています。
+[getting-started ガイド](../getting-started/index.mdx) と相互リンクしています。
 
 </Info>
 
@@ -179,7 +177,7 @@ React Server Components も、ミドルウェア層も、Node・Vercel・Deno �
 ZFB_DEBUG_SNAPSHOT=1 pnpm exec zfb build
 ```
 
-これは stderr に 1 行だけ出力します。
+これは次のような行を stderr に出力します。スナップショットを読み込む処理ごとに 1 行出るので、ビルドでは通常 2 回表示されます。
 
 ```
 content snapshot: 187 entries / 412 KB
@@ -187,8 +185,7 @@ content snapshot: 187 entries / 412 KB
 
 ここでの `KB` は決定的な JSON シリアライズのバイトサイズであり、V8 ヒープコストの信頼できる
 代理指標です。コンテンツが増えるにつれてこの数値を見守ってください。数百メガバイトを超えて
-登っていくなら、スイートスポットの端に近づいています。メモリモデルの完全な説明は
-[README scaling note](https://github.com/Takazudo/zudo-front-builder#limits) にあります。
+登っていくなら、スイートスポットの端に近づいています。
 
 ## 次に行く先
 

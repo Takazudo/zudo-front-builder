@@ -28,7 +28,7 @@ zfb preview
 
 `zfb preview` も同じ出力ディレクトリの優先順位で、そのディレクトリを HTTP で配信します。preview の `--port` は設定の `port` より優先されます。どちらも無ければ `4321` です。どちらのコマンドでも、明示した `--outdir` が設定値より優先されます。
 
-そのディレクトリを、ホストのツールでアップロードして公開します。zfb は出力をホストへコピーしません。
+そのディレクトリを、ホストのツールでアップロードして公開します。zfb は出力をホストへコピーしません。アップロードは `zfb build` が終了コード 0 で終わったときだけにします。失敗したビルドは、途中までのディレクトリを残すことがあります（[`zfb build`](../../api/cli.mdx#zfb-build) を参照）。
 
 ### 非 ASCII 文字・空白・記号を含むルートのパス
 
@@ -66,7 +66,23 @@ zfb 9.x は、これらのディレクトリをエンコードした名前（`di
 
 その後、生成された HTML を開き、ページのリンクとアセット URL にプレフィックスが含まれることを確認します。`/assets/...` のままの URL は、サイトが `/pj/my-site/` に載っていると 404 になります。
 
-`copyPublicWithBase` の既定は `true` で、`public/` は出力ディレクトリ内の `base` セグメントの下へコピーされます。デプロイ手順が出力ツリー全体をプレフィックスの位置へ移す場合だけ `false` にします（`cp -a dist/. deploy-root/pj/site/`）。それ以外ではパスが二重になります。[静的アセット](../styles-assets/static-assets.mdx)を参照してください。
+ページと `assets/` は、いつも出力ディレクトリの直下に書き出されます。`public/` のファイルの置き場所は `copyPublicWithBase` で決まります。
+
+- `copyPublicWithBase: false` にすると、`public/` も出力ディレクトリの直下にコピーされます。出力ディレクトリ全体が 1 つのツリーになり、それをそのままプレフィックスの位置へアップロードまたはマウントできます。GitHub Pages のプロジェクトサイト（`https://<user>.github.io/<repo>/`）のように、フォルダをサブパスで配信するホストや、`cp -a dist/. deploy-root/pj/my-site/` を実行するデプロイ手順では、こちらを使います。
+- `copyPublicWithBase: true`（既定）では、`public/` は `base` の下にコピーされます（例: `dist/pj/my-site/logo.svg`）。この場合、出力ディレクトリをどこにマウントしてもサイト全体は配信できません。プレフィックスの位置にマウントするとページは表示されても public のファイルが 404 になり、ドメインのルートにマウントすると public のファイルしか見つかりません。既定の設定は、出力のルートを配信しつつ、ページへのプレフィックスを別に対応付けるホスト向けです。
+
+GitHub Pages のプロジェクトサイトでは、次のように設定します。
+
+```ts title="zfb.config.ts"
+import { defineConfig } from "zfb/config";
+
+export default defineConfig({
+  base: "/my-repo/",
+  copyPublicWithBase: false,
+});
+```
+
+`dist/` の中身を Pages の成果物としてアップロードします。[静的アセット](../styles-assets/static-assets.mdx#設定-デプロイ再配置パイプライン向けのフラットコピー)も参照してください。
 
 静的な `zfb preview` は、書かれたとおりの出力ディレクトリを配信し、`base` を取り除きません。プレフィックス付きのリンクは、生成されたファイルで確認します。[`zfb preview` の注意](../../api/cli.mdx#zfb-preview)は、カスタム `base` で `_redirects` がどう一致するかを説明しています。
 

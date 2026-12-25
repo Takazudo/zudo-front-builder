@@ -75,12 +75,16 @@ export function renderGuidePreviews(source, locale, context) {
       "",
       "</Details>",
       "",
-      `<Details title={${JSON.stringify(labels.scaffold)}}>`,
-      "",
-      fence(example.scaffoldCss, "css"),
-      "",
-      "</Details>",
-      "",
+      ...(example.scaffoldCss.trim()
+        ? [
+            `<Details title={${JSON.stringify(labels.scaffold)}}>`,
+            "",
+            fence(example.scaffoldCss, "css"),
+            "",
+            "</Details>",
+            "",
+          ]
+        : []),
       "{/* wind-preview:end */}",
     ].join("\n");
   });
