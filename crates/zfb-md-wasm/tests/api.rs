@@ -276,6 +276,37 @@ fn render_html_mdx_leaves_esm_out_and_keeps_prose() {
         "<h1>Hi</h1>",
         "a blank line inside an open statement keeps it one block"
     );
+    // A statement that never closes ends at the first blank line and is
+    // read as text, where its `{` is an unclosed MDX expression: the same
+    // error as before #5353, never a silent drop of the rest.
+    let unclosed = parse(zfb_md_wasm::render_html(
+        "export const x = {\n\n# Hi\n\nMore text.\n",
+        mdx,
+    ));
+    assert_eq!(unclosed["html"], Value::Null);
+    assert_eq!(unclosed["diagnostics"][0]["severity"], "error");
+    assert_eq!(unclosed["diagnostics"][0]["line"], 1);
+    let unclosed_paren = html("export const x = (\n\n# Hi\n\nMore text.\n", mdx);
+    assert_eq!(
+        unclosed_paren, "<p>export const x = (</p><h1>Hi</h1><p>More text.</p>",
+        "a statement that never closes is printed and keeps the rest"
+    );
+    assert_eq!(
+        html(
+            "export const A = () => { return <p>it's</p> }\n\n# Hi\n\nexport const re = /[(]/\n\nMore text.\n",
+            mdx
+        ),
+        "<h1>Hi</h1><p>More text.</p>"
+    );
+    for prose in [
+        "export default values to a CSV file.",
+        "import apples, oranges and pears.",
+        "export const values to JSON.",
+        "export function calls are logged.",
+        "export class names as strings.",
+    ] {
+        assert_eq!(html(&format!("{prose}\n"), mdx), format!("<p>{prose}</p>"));
+    }
     let control = html("Plain **prose**.\n\n- a\n", mdx);
     assert!(
         control.starts_with("<p>Plain <strong>prose</strong>.</p>"),
