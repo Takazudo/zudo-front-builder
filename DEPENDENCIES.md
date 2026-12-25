@@ -22,6 +22,12 @@ Write here only what the code and the manifests cannot show: why a dependency st
 
 Stay on 5.3. Look again when crates.io has 6.0.0-alpha or later, when upstream tags `v6*`, or when upstream pull requests 700 and 701 are both merged. Do not pin a git revision before that. Moving means a new packed syntax dump (at least 262 KB more in the highlight build) and new snapshots, because the JavaScript grammar jumps from 2017 to 2026.
 
+## markdown (markdown-rs): a patched copy
+
+- `third_party/markdown` is markdown-rs 1.0.0 from crates.io with zfb's rule for when a single `$` opens inline math (#5195). The root `Cargo.toml` puts it in `[patch.crates-io]` and in `[workspace] exclude`, so fmt, clippy and the workspace tests leave it alone. What changed and why is in `third_party/markdown/ZFB-PATCH.md`.
+- Upgrading: download the new `.crate` from crates.io and record its SHA-256. In one commit, replace `src/`, `license` and the published `Cargo.toml` with the new files unchanged. In the next commits, reapply each change that `git log -p -- third_party/markdown` shows after the last unchanged copy, then update `ZFB-PATCH.md`. Run `cargo test -p zfb-md-ast --test dollar_rule`: `math_off_matches_upstream_markdown_rs` needs its fixture regenerated from the new unpatched crate, and every `dollar-rule.json` case must still pass in zfb-content, zfb-md-wasm and its npm tests.
+- Drop the copy when markdown-rs offers an option or hook for the same rule. Then remove the folder and the two root `Cargo.toml` entries, set the option, and keep `dollar-rule.json` and its tests unchanged.
+
 ## Kept on purpose
 
 | Dependency | Why it stays |

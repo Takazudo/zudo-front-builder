@@ -927,6 +927,17 @@ describe("parseToAst and renderHtml math option (#5195)", () => {
     ),
   );
   const example = "Inline $a^2$ here.\n\n$$\nE=mc^2\n$$\n";
+  interface LeafNode {
+    type: string;
+    value?: string;
+    children?: LeafNode[];
+  }
+  // Text, inline math and inline code leaves in document order, as the table lists them.
+  const kinds: Record<string, string> = { text: "text", inlineMath: "math", inlineCode: "code" };
+  const dollarRuleLeaves = (node: LeafNode): [string, string][] =>
+    kinds[node.type]
+      ? [[kinds[node.type]!, node.value ?? ""]]
+      : (node.children ?? []).flatMap(dollarRuleLeaves);
 
   it("returns inlineMath and math nodes only when the option is on", async () => {
     const on = await parseToAst(example, { dialect: "markdown", pipeline: { math: true } });
@@ -963,11 +974,7 @@ describe("parseToAst and renderHtml math option (#5195)", () => {
     it(`follows the dollar rule: ${JSON.stringify(input)}`, async () => {
       for (const dialect of ["markdown", "mdx"] as const) {
         const out = await parseToAst(input, { dialect, pipeline: { math: true } });
-        const paragraph = (
-          out.ast as unknown as { children: { children: { type: string; value: string }[] }[] }
-        ).children[0]!;
-        const kinds: Record<string, string> = { inlineMath: "math", inlineCode: "code" };
-        expect(paragraph.children.map((n) => [kinds[n.type] ?? n.type, n.value])).toEqual(parts);
+        expect(dollarRuleLeaves(out.ast as unknown as LeafNode)).toEqual(parts);
         const html = (await renderHtml(input, { dialect, pipeline: { math: true } })).html ?? "";
         expect(html.split("math-inline").length - 1).toBe(
           parts.filter(([kind]) => kind === "math").length,

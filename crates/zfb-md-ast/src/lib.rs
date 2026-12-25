@@ -29,7 +29,6 @@ pub mod guarded_parse;
 pub mod hard_breaks;
 pub mod hast_text;
 pub mod heading_registry;
-mod math_dollar;
 pub mod mdx_jsx;
 pub mod nested_link;
 pub mod read_recorder;

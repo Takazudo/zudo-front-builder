@@ -1746,20 +1746,26 @@ fn math_option_returns_math_nodes_with_the_dollar_rule() {
         for dialect in ["markdown", "mdx"] {
             let options = format!(r#"{{"dialect":"{dialect}","pipeline":{{"math":true}}}}"#);
             let out = parse(zfb_md_wasm::parse_to_ast(input, &options));
-            let parts: Vec<Value> = out["ast"]["children"][0]["children"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|n| {
-                    let kind = match n["type"].as_str().unwrap() {
-                        "inlineMath" => "math",
-                        "inlineCode" => "code",
-                        other => other,
-                    };
-                    serde_json::json!([kind, n["value"]])
-                })
-                .collect();
+            let mut parts = Vec::new();
+            dollar_rule_leaves(&out["ast"], &mut parts);
             assert_eq!(&Value::from(parts), &case["parts"], "{dialect} {input:?}");
         }
     }
+}
+
+/// Text, inline math and inline code leaves in document order, as
+/// `dollar-rule.json` lists them.
+fn dollar_rule_leaves(node: &Value, out: &mut Vec<Value>) {
+    let kind = match node["type"].as_str() {
+        Some("text") => "text",
+        Some("inlineMath") => "math",
+        Some("inlineCode") => "code",
+        _ => {
+            for child in node["children"].as_array().into_iter().flatten() {
+                dollar_rule_leaves(child, out);
+            }
+            return;
+        }
+    };
+    out.push(serde_json::json!([kind, node["value"]]));
 }

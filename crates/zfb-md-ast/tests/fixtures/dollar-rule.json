@@ -1,5 +1,5 @@
 {
-  "description": "The $ rule for inline math (R9 of the 2026-12 plan, #5195). Every parser that reads math checks itself against this table.",
+  "description": "The $ rule for inline math (R9 of the 2026-12 plan, #5195). Every parser that reads math checks itself against this table. `parts` lists the document's text, inline math and inline code leaves in document order, across paragraphs and table cells, with GFM on.",
   "cases": [
     {
       "input": "It costs $5 or $10.",
@@ -75,6 +75,92 @@
     {
       "input": "Lone $ sign",
       "parts": [["text", "Lone $ sign"]]
+    },
+    {
+      "input": "Price $\n5$ here",
+      "parts": [["text", "Price $\n5$ here"]]
+    },
+    {
+      "input": "Price $\r\n5$ here",
+      "parts": [["text", "Price $\r\n5$ here"]]
+    },
+    {
+      "input": "Value $a\n$ end",
+      "parts": [["text", "Value $a\n$ end"]]
+    },
+    {
+      "input": "Ends with $a$\nnext",
+      "parts": [
+        ["text", "Ends with "],
+        ["math", "a"],
+        ["text", "\nnext"]
+      ]
+    },
+    {
+      "input": "Wrapped $a\nb$ math",
+      "parts": [
+        ["text", "Wrapped "],
+        ["math", "a\nb"],
+        ["text", " math"]
+      ]
+    },
+    {
+      "input": "Line one $5\n$x$ two",
+      "parts": [
+        ["text", "Line one $5\n"],
+        ["math", "x"],
+        ["text", " two"]
+      ]
+    },
+    {
+      "input": "| a | b |\n|---|---|\n|$5|$x$|",
+      "parts": [
+        ["text", "a"],
+        ["text", "b"],
+        ["text", "$5"],
+        ["math", "x"]
+      ]
+    },
+    {
+      "input": "|$x$|$y$|\n|-|-|\n|$5 |$10|",
+      "parts": [
+        ["math", "x"],
+        ["math", "y"],
+        ["text", "$5"],
+        ["text", "$10"]
+      ]
+    },
+    {
+      "input": "$$x$$ and $y$ and $$z$$",
+      "parts": [
+        ["math", "x"],
+        ["text", " and "],
+        ["math", "y"],
+        ["text", " and "],
+        ["math", "z"]
+      ]
+    },
+    {
+      "input": "Mix $$a$ b$ c",
+      "parts": [["text", "Mix $$a$ b$ c"]]
+    },
+    {
+      "input": "Cost $5, $$x$$ and $y$.",
+      "parts": [
+        ["text", "Cost $5, "],
+        ["math", "x"],
+        ["text", " and "],
+        ["math", "y"],
+        ["text", "."]
+      ]
+    },
+    {
+      "input": "a\u0001$x$ b $5",
+      "parts": [
+        ["text", "a\u0001"],
+        ["math", "x"],
+        ["text", " b $5"]
+      ]
     }
   ]
 }

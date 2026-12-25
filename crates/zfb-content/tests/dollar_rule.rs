@@ -108,20 +108,24 @@ fn parse_mdast_with_math_follows_the_dollar_rule() {
                 ..ParseMdastOptions::default()
             };
             let root = parse_mdast(options, &case.input).unwrap();
-            let Some(Node::Paragraph(p)) = root.children().and_then(|c| c.first()) else {
-                panic!("{:?}: {root:?}", case.input);
-            };
-            let parts: Vec<(String, String)> = p
-                .children
-                .iter()
-                .map(|n| match n {
-                    Node::Text(t) => ("text".into(), t.value.clone()),
-                    Node::InlineMath(m) => ("math".into(), m.value.clone()),
-                    Node::InlineCode(c) => ("code".into(), c.value.clone()),
-                    other => ("other".into(), format!("{other:?}")),
-                })
-                .collect();
+            let mut parts = Vec::new();
+            leaves(&root, &mut parts);
             assert_eq!(parts, case.parts, "{dialect:?} {:?}", case.input);
+        }
+    }
+}
+
+/// Text, inline math and inline code leaves in document order, as the table
+/// lists them.
+fn leaves(node: &Node, out: &mut Vec<(String, String)>) {
+    match node {
+        Node::Text(t) => out.push(("text".into(), t.value.clone())),
+        Node::InlineMath(m) => out.push(("math".into(), m.value.clone())),
+        Node::InlineCode(c) => out.push(("code".into(), c.value.clone())),
+        _ => {
+            for child in node.children().into_iter().flatten() {
+                leaves(child, out);
+            }
         }
     }
 }

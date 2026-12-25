@@ -61,17 +61,8 @@ fn install_hook() {
 ///
 /// # Errors
 /// Every error `markdown::to_mdast` returns, plus the converted panic.
-///
-/// When `options` parse single-dollar inline math, the `$` rule in
-/// `math_dollar` decides which pairs are math.
 pub fn to_mdast_guarded(input: &str, options: &ParseOptions) -> Result<Node, Message> {
-    let root = guard(input, || markdown::to_mdast(input, options))?;
-    if !crate::math_dollar::applies(input, options) {
-        return Ok(root);
-    }
-    crate::math_dollar::parse_with_rule(input, root, |text| {
-        guard(text, || markdown::to_mdast(text, options))
-    })
+    guard(input, || markdown::to_mdast(input, options))
 }
 
 fn guard(input: &str, parse: impl FnOnce() -> Result<Node, Message>) -> Result<Node, Message> {
