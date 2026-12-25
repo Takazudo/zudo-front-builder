@@ -362,6 +362,9 @@ jobs:
       - name: Cache workspace compiler
         uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # Only main pushes save (#5259). This workflow runs on PRs only, whose
+          # ~1 GB saves were evicted from the 10 GB budget before any reuse.
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           shared-key: wind-preview-no-v8
       - name: Build workspace compiler without V8
         run: cargo build -p zfb --no-default-features

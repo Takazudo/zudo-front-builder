@@ -344,6 +344,9 @@ jobs:
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         if: ${{ env.BUILD_BINARY == 'true' }}
         with:
+          # Only main saves (#5259): PR-scoped saves of ~1-1.7 GB each evicted
+          # main's caches from the 10 GB budget; PRs restore main's cache.
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           prefix-key: "v3-zfb-smoke-${{ matrix.platform.target }}"
 
       # Install cross-rs for both legs (same as release.yml). cross wraps cargo

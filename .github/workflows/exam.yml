@@ -201,6 +201,9 @@ jobs:
       # `health-rust` job's rust-cache step must use the exact same value.
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
+          # The same save-if as health-rust's step, so the inputs stay identical
+          # (#5259): this weekly run restores main's cache and saves none.
+          save-if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
           # v3 (#4924): v2.9.1's cleanup dropped Cargo 1.100's bare build/<pkg>
           # dirs (proc-macro2, unicode-ident, cfg-if, ...), so v2 trees lack them;
           # a new namespace keeps restore fallback from inheriting those trees.
