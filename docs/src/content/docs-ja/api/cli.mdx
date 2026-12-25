@@ -117,6 +117,8 @@ zfb dev --host 192.168.1.10 --port 4321
 
 プロジェクトをプロダクション向けにビルドします。静的 HTML（およびアダプタが設定されている場合はサーバーエントリ）を出力ディレクトリに出力します。
 
+ビルドは書き込む前に出力ディレクトリを空にします。そのため、0 以外の終了コードで終わったビルドは、出力ディレクトリを途中の状態で残すことがあります。失敗の前に書かれたページは残り、残りのページはありません。0 以外で終わったときはデプロイしないでください。設定のエラーでは、何かを消す前にビルドが止まります。
+
 ```sh
 zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
           [--strict-broken | --no-strict-broken]
@@ -220,7 +222,7 @@ zfb build --scratch-dir .zfb-build/ci --define __ORIGIN__='"https://www.example.
 | ZB030 | Dev client script name collision |
 | ZB031 | Markdown frontmatter fallback |
 
-ZW001–ZW014 は既存の Wind 診断コードです。Wind の `sourceId` は不透明です。監査専用の ZW015 と ZW016 はビルド警告 JSON に入りません。
+ZW001–ZW014 は既存の Wind 診断コードです。Wind の `sourceId` は不透明です。監査専用の ZW015 と ZW016 はビルド警告 JSON に入りません。ZW017（1 つのクラスに有効な解釈が複数あり、Wind がそのすべてを出力した）と ZW018（複数のトークンが当てはまり、Wind がその 1 つを使った）は入ります。これらのレコードには、クラスを示す `candidate` と、適用された解釈と無視された解釈、名前の変更案を示す `collision` も付きます。[Wind の診断](../zudo-wind/diagnostics-and-tools.mdx)を参照してください。
 
 ## `zfb css`
 
@@ -585,18 +587,17 @@ dev サーバーで直近の `zfb build` と異なる `--define` を使うとき
 
 ## 環境変数
 
-以下の環境変数は `zfb` 全体に影響します（特定のサブコマンドに固有のものではありません）。
+以下の環境変数は、特定のサブコマンドに固有のものではありません。開発サーバー用の変数（`ZFB_DEV_EAGER`、`ZFB_LAZY_DEV_RENDER`、`ZFB_DEV_BOOT_LAZY`、`ZFB_DEV_DEFER_BUNDLE`、`ZFB_DEV_TIMING` など）は [`zfb dev`](#zfb-dev-環境変数) の下にあります。
 
 | 変数 | デフォルト | 説明 |
 |---|---|---|
-| `ZFB_DEV_EAGER` | 未設定 | `1` を設定すると `zfb dev` の遅延 dev レンダリングを無効化します。各ファイル変更時に影響を受けるすべてのルートを即座に再レンダリングします。 |
-| `ZFB_LAZY_DEV_RENDER` | 未設定 | `0` または `1` を設定して、遅延 dev レンダリングスイッチを厳密に制御します。両方が設定されている場合は `ZFB_DEV_EAGER` より優先されます。 |
-| `ZFB_DEV_BOOT_LAZY` | `cold` | デフォルトはシード不要の遅延起動で、各ルートをリクエスト時にレンダリングします。未表示ページの即時レンダリングが `ready` 後の編集を妨げません。`0`/`false` で即時起動、`1` で従来のシード付きモードになります。 |
-| `ZFB_DEV_DEFER_BUNDLE` | 未設定 | `0` を設定すると boot-lazy のバンドル遅延をオプトアウトします（どちらのバリアントでも。最初のリクエスト後ではなく bind 前にレンダラーをビルドします）。boot-lazy が有効なときはデフォルトで有効です。 |
-| `ZFB_DEV_TIMING` | 未設定 | `1` または `true` を設定すると、ファイル変更 tick ごとの dev モードのフェーズタイミングを出力します。 |
 | `ZFB_PLUGIN_HOOK_TIMEOUT` | `120`（秒） | 単一のプラグインフックの応答を待つ最大時間（秒）。これを超えるとプラグインホストが強制終了され、ビルドが失敗します。優先順位: 設定の `pluginHookTimeoutSecs` > この環境変数 > 組み込みのデフォルト 120 秒。 |
 | `ZFB_BUNDLER`、`ZFB_ROLLDOWN_PROTOTYPE` | 未設定 | 削除済み。zfb は常に Rolldown でネイティブにバンドルし、esbuild はもう同梱も実行もしません。どちらかの変数を（値にかかわらず）設定すると、サブコマンドの実行前に失敗します。変数を外してください。`--help` と `--version` は引き続き出力されます。`ZFB_ESBUILD_BIN` はもう存在せず、無視されます。 |
 | `ZFB_DEBUG_SNAPSHOT` | 未設定 | `1` または `true` を設定すると、`zfb build` 実行時にコンテンツスナップショットのエントリ数とシリアライズ後のバイト数を stderr に出力します。大規模サイトでの V8 メモリ負荷の監視に使えます。[インクリメンタルリビルド](../architecture/incremental-rebuild.mdx) を参照してください。 |
+| `ZFB_BUILD_TIMING` | 未設定 | `1` または `true` を設定すると、`zfb build` の各フェーズにかかった時間を stderr に出力します。 |
+| `ZFB_SSR_FETCH_TIMEOUT_MS` | `30000` | ページのコードが描画中に行う `fetch()` 1 回ごとの制限時間（ミリ秒）。`zfb build` と、`zfb dev` のリクエスト時のルートで使われます。正の整数でない値は警告を出して無視されます。 |
+| `ZFB_EMBEDDED_NODE_MODULES_CACHE` | 未設定 | `1` または `true` を設定すると、`node_modules` に zfb のパッケージがないプロジェクト（node-free のプロジェクトなど）のためにバイナリが展開するパッケージを共有のキャッシュに残し、実行のたびに展開し直さないようにします。 |
+| `ZFB_DEBUG_CONFIG` | 未設定 | 空でない値を設定すると、設定のフィールドの読み込みに失敗したとき、評価後の設定全体を出力します。既定では失敗したフィールドの値だけが表示されます。 |
 | `ZFB_SCRATCH_DIR` | 未設定 | `--scratch-dir` を渡さなかったときに `zfb dev`、`zfb build`、`zfb check`、`zfb preview` が使うスクラッチディレクトリ。空文字列や空白だけの値は未設定として扱われます。[スクラッチディレクトリ](#スクラッチディレクトリ) を参照してください。 |
 
 <Note>

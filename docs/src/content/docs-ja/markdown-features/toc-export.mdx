@@ -10,7 +10,13 @@ tier: Opt-in
 export const toc: TocEntry[];
 ```
 
-フレームワークは `entry.toc` を消費して、描画済みの HTML をスクレイピングすることなくサイドバーやフローティング TOC コンポーネントを描画します — [Fumadocs](https://fumadocs.vercel.app/) や同様のドキュメントフレームワークが使うのと同じパターンです。
+`.mdx` ファイルから `toc` を import すると、描画済みの HTML をスクレイピングすることなくサイドバーやフローティング TOC コンポーネントを描画できます — [Fumadocs](https://fumadocs.vercel.app/) や同様のドキュメントフレームワークが使うのと同じパターンです。[TSX ページで `toc` を消費する](#tsx-ページで-toc-を消費する)を参照してください。
+
+<Note title="コンテンツコレクションからは使えません">
+
+このエクスポートがあるのは、直接 import したモジュールだけです。コンテンツコレクションのエントリには `toc` がありません。`ctx.content.prepare()` が返すのは `meta`、`Content`、`headings`、`representation` です。入れ子の目次が必要なら、平らな [`headings`](../api/get-collection.mdx) の一覧から組み立てます。
+
+</Note>
 
 ## 有効化
 

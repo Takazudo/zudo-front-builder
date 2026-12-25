@@ -42,7 +42,7 @@ export default defineConfig({
 
 ## TSX ページでの利用
 
-コンパイル済み MDX モジュールから名前付きエクスポートを直接インポートします:
+コンパイル済み MDX モジュールから名前付きエクスポートを直接インポートします。これがあるのは直接 import した `.mdx` モジュールだけで、`ctx.content.prepare()` で準備したコンテンツコレクションのエントリには読了時間がありません。
 
 ```tsx
 // src/pages/blog/[...slug].tsx

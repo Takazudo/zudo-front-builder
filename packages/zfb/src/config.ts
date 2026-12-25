@@ -389,7 +389,7 @@ export type ZfbConfig = {
    * pass and artifact writer are Rust-side
    * (`crate::commands::render_artifact::export_render_artifacts`),
    * running between the link-base rewrite and HTML minification. See the
-   * [Render Artifacts docs](https://github.com/Takazudo/zudo-front-builder/blob/main/docs/src/content/docs/concepts/render-artifacts.mdx)
+   * [Render Artifacts docs](https://zfb.zudolab.dev/docs/architecture/render-artifacts/)
    * for the full JSON contract.
    *
    * This is the effective boolean the CLI's `--emit-render-artifacts` /

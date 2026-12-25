@@ -76,7 +76,7 @@ zfb new my-site --template basic-blog
 
 ベアの `zfb` 系指定子（`zfb`、`zfb/content`、`zfb/paginate`、`zfb/zudo-react` などの対応サブパス）は、SSR、Island のスキャナー、クライアントバンドル、JSX pragma の判定、zudo-wind のクラス抽出で、それぞれ対応する `@takazudo/zfb` の公開エントリへ解決されます。パッケージを参照するエントリでは、どちらの書き方も同じパッケージを指します。このドキュメントでは短い `zfb` 形式を使います。設定ローダーは `zfb/config` を別扱いし、内部のランタイム専用スタブへエイリアスします。
 
-このビルド時のエイリアスは TypeScript の設定には反映されません。`zfb check` の動作も変わらず、プロジェクトの設定で TypeScript を実行し、`compilerOptions.paths` を注入しません。TypeScript とエディタは `components/zfb-shim.d.ts` の ambient 宣言を使ってベア指定子を解決します。シム全体と既存のシムを拡張する方法は[ベアの `zfb` インポートの型付け](../api/define-config.mdx#typing-bare-zfb-imports)を参照してください。
+このビルド時のエイリアスは TypeScript の設定には反映されません。`zfb check` の動作も変わらず、プロジェクトの設定で TypeScript を実行し、`compilerOptions.paths` を注入しません。TypeScript とエディタは `components/zfb-shim.d.ts` の ambient 宣言を使ってベア指定子を解決します。シム全体と既存のシムを拡張する方法は[ベアの `zfb` インポートの型付け](../api/define-config.mdx#ベアの-zfb-インポートの型付け)を参照してください。
 
 </Note>
 
@@ -126,7 +126,7 @@ pnpm typecheck
 npx zfb check
 ```
 
-`zfb check` は 1 回の実行で 2 つのことを行います。TypeScript でプロジェクトを型チェックすることと、各コレクションエントリのフロントマターを、`zfb.config.ts` でそのコレクションに宣言された JSON Schema に対して検証することです。ビルド自体はフロントマターを検証しないため、`title` や `date` の欠けた記事はここで捕まります。[CLI リファレンス](../api/cli.mdx) を参照してください。
+`zfb check` は、TypeScript でプロジェクトを型チェックし、各コレクションエントリのフロントマターを `zfb.config.ts` でそのコレクションに宣言された JSON Schema に対して検証します。リクエスト時のルートの検査と、JSX についての `ZB005` の助言も行います。ビルド自体はフロントマターを検証しないため、`title` や `date` の欠けた記事はここで捕まります。検査の一覧は [`zfb check`](../api/cli.mdx#zfb-check) を参照してください。
 
 ## 動作するサンプル
 

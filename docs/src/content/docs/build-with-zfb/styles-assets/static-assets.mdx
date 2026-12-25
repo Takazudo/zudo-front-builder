@@ -207,6 +207,8 @@ public/assets/x.png  →  /pj/site/assets/x.png   (dev and prod)
 
 Both the dev server's `serve_page` fallback and the build-time `copy_public_dir` honour the prefix. Write root-absolute URLs (`/logo.svg`) and zfb's link rewriter adds the prefix in both `zfb build` and `zfb dev`. It rewrites `href` on `<a>`, `<area>` and `<link>` (icons, canonical and alternate links), `action` on `<form>`, `src` on any element (`<img>`, `<script>`, `<source>`, `<video>`, `<iframe>`, Markdown images), every URL in `srcset`, `poster` on `<video>` and `data` on `<object>`. External, protocol-relative, relative and already-prefixed URLs are left alone, and an element with a `data-no-base` attribute opts out. URLs inside CSS, inline scripts or other attributes are not rewritten.
 
+In the build output, only the `public/` files move: pages and `assets/` stay at the `dist/` root, while `public/logo.svg` lands at `dist/pj/site/logo.svg`. If your host serves the whole `dist/` folder at the prefix, as GitHub Pages does for a project site, set `copyPublicWithBase: false`; see [Publish under a subpath](../deployment/index.mdx#publish-under-a-subpath).
+
 ## `_redirects` — redirect/rewrite rules
 
 Drop a `public/_redirects` file to declare redirect and rewrite rules, following the [Cloudflare Workers Static Assets `_redirects` format](https://developers.cloudflare.com/workers/static-assets/redirects/) (a documented subset of it — see below for exactly what's supported). One rule per line:
@@ -251,7 +253,7 @@ Default: `"public"`. The path is resolved relative to the project root. A missin
 
 ### Flat copy for deploy-relocation pipelines
 
-When a deploy pipeline relocates the entire `dist/` tree into the base sub-path — for example, a workflow that runs `cp -a dist/. deploy-root/pj/site/` — placing public assets under `dist/<base>/...` would produce a double-nested path (`deploy-root/pj/site/pj/site/img/logo.svg`). Set `copyPublicWithBase: false` to copy public assets flat to `dist/` root instead:
+Pages and `assets/` are always written at the `dist/` root. When the whole `dist/` tree is served at the base sub-path — a GitHub Pages project site, or a workflow that runs `cp -a dist/. deploy-root/pj/site/` — the default places public assets under `dist/<base>/...`, which produces a double-nested path (`deploy-root/pj/site/pj/site/img/logo.svg`) and 404s. Set `copyPublicWithBase: false` to copy public assets flat to `dist/` root instead, so the output is one tree:
 
 ```ts
 import { defineConfig } from "zfb/config";

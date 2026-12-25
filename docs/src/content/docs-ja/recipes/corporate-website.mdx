@@ -1,184 +1,68 @@
 ---
 title: "サンプル: Corporate Website"
-description: CSS Modules と手書きのグローバル CSS でスタイリングした静的生成の zudo-react サイト。zudo-wind を無効にした例
+description: CSS Modules と手書きのグローバル CSS でスタイルを付け、zudo-wind をオフにした、zudo-react の静的なコーポレートサイト
 sidebar_position: 12
 category: Recipes
 ---
 
-<Info title="このページで扱うこと">
+zfb で CSS Modules を使う例として作った、1 ページのコーポレートサイトです。コンポーネントごとにスコープ付きの `*.module.css` を持ち、デザイントークンとリセットはグローバルなシート 1 つにまとめ、`wind: false` で zudo-wind をオフにしています。Island が無いので、JavaScript は 1 行も配信しません。
 
-ヒーロー・サービス・会社紹介・問い合わせのセクションを持つコーポレートサイトを、zudo-react で純粋な SSG として構築したサンプルです。CSS Modules のデモでもあり、`zfb.config.ts` で `wind: false` を指定し、各コンポーネントが自分専用の `*.module.css` を隣に持ちます。[スタイリング](/ja/docs/build-with-zfb/styles-assets/styling) の実例版として読んでください。
+- **ライブデモ:** [zfb-example-corporate-website.zudolab.dev](https://zfb-example-corporate-website.zudolab.dev/)
+- **リポジトリ:** [Takazudo/zfb-example-corporate-website](https://github.com/Takazudo/zfb-example-corporate-website)
 
-</Info>
-
-**ライブデモ:** [zfb-example-corporate-website.zudolab.dev](https://zfb-example-corporate-website.zudolab.dev/)
-
-**リポジトリ:** [Takazudo/zfb-example-corporate-website](https://github.com/Takazudo/zfb-example-corporate-website)
-
-**[2026-11-11 に確認したマニフェスト](https://github.com/Takazudo/zfb-example-corporate-website/blob/5e708d61a7bc29c01cb3408ff61cfa76a443deb1/package.json)** (`5e708d61a7bc29c01cb3408ff61cfa76a443deb1`)
-
-| 前提条件・ツール | 宣言値 |
-| --- | --- |
-| Node.js | `>=24.0.0` |
-| パッケージマネージャー | `pnpm@10.30.0` |
-| Wrangler (devDependency) | `4.85.0` |
-| TypeScript (devDependency) | `^5.9.3` |
+このページは、2026-12-24 時点のコミット
+[`72a4566`](https://github.com/Takazudo/zfb-example-corporate-website/tree/72a456619241ae506f7c80aa693cadc0e1e6e3a7)
+（zfb 10.1.0）で確認しました。ツールの現在の版は、リポジトリの README にあります。
 
 ## 何を示すか
 
-- **CSS Modules だけで完結させる** — 6 つのコンポーネント、6 つの `*.module.css` があり、ソースにユーティリティクラスはありません。
-- **zudo-wind を無効にする** — `wind: false` により、出力されるスタイルシートにはこのプロジェクトが書いた CSS だけが残ります。生成ユーティリティも生成リセットも追加されません。
-- **衝突しないスコープ付きクラス名** — `.card` は `hero.module.css` と `services.module.css` の両方で宣言されていますが、両者が干渉することはありません。
-- **グローバル CSS とスコープ付き CSS の同居** — 1 枚のプレーンな `global.css` がデザイントークンと軽いリセット、そして手書きの `.skip-link` を 1 つだけ担い、各コンポーネントのスタイルはすべて `*.module.css` が持ちます。
-- **JavaScript が 1 バイトも出ないページ** — Island を使っていないため、ビルド結果は HTML 1 枚とスタイルシート 1 枚だけで、`<script>` タグはどこにもありません。
-- **アセット専用の Cloudflare Worker** — `wrangler.toml` には `[assets]` テーブルがあり、`main` キーは意図的に置いていません。
+- ヒーロー、サービス、会社紹介、問い合わせの各セクションとヘッダー、フッター。どれもサーバーコンポーネントで、それぞれ CSS Module を持ちます。
+- `zfb.config.ts` の `wind: false`。出力されるスタイルシートは手書きの CSS だけで、生成されたユーティリティも追加のリセットも入りません。
+- アセットのみの Cloudflare Worker。Cloudflare が `dist/` を直接配信し、Worker のコードは動きません。
 
-## 使用技術
+`zfb build` が書き出すのは `dist/index.html` と、ハッシュ付きのスタイルシート `dist/assets/styles-<hash>.css` 1 つです。
 
-| 項目 | このデモでの内容 |
-| --- | --- |
-| フレームワーク | zfb 組み込みの zudo-react JSX ランタイム |
-| zfb バージョン | `@takazudo/zfb` と `@takazudo/zfb-runtime` をどちらも **6.0.1** に固定 |
-| スタイリング | **CSS Modules と手書きのグローバル CSS** — `zfb.config.ts` で `wind: false` |
-| レンダリング | 純粋な SSG — Island、サーバールート、クライアント JavaScript なし |
-| Cloudflare 側 | Workers Static Assets の **アセット専用**構成（`main` キーなし） |
-| バインディング | なし — AI・KV・D1・R2・Durable Objects いずれも未使用 |
-| アダプター | `@takazudo/zfb-adapter-cloudflare` は依存に **含まれていない** |
-| その他の依存 | devDependencies に `@types/node`・`typescript`・`wrangler` |
+## 設計のポイント
 
-<Note title="Cloudflare Pages ではない">
+### zudo-wind をオフにしても CSS の処理は残る
 
-このリポジトリは Pages から移行済みで、旧 `*.pages.dev` のホストはすでに死んでいます。正規の URL は上記のカスタムドメインで、`custom_domain = true` を持つ `[[routes]]` エントリによって割り当てられています。
+`wind: false` で止まるのは、ユーティリティの生成と検査、そしてリセットです。CSS Modules のコンパイル、スコープ付きのクラス名、スタイルシートの出力は zudo-wind ではなく zfb の CSS 処理に属するので、そのまま動きます。プロジェクトのクラスをすべて手で書くときに選ぶ設定です。
 
-</Note>
+### スコープ付きの名前は再現できる
 
-## 必要な準備と設定
+モジュールは default import で読み込み、プロパティを静的に参照します。
 
-**Cloudflare アカウントなしでもローカルでは動きます。** クローンして `pnpm install`、`pnpm build`、`pnpm preview` だけです。用意すべきものは何もありません。バインディングも Worker シークレットもマイグレーションもシードデータも不要です。ライブデモは読み取り専用のブローシャーサイトで、問い合わせフォームは `action="#"` に post するだけで何も保存しません。
-
-**Cloudflare が要るのはデプロイのときだけです。** リポジトリシークレットは `CLOUDFLARE_ACCOUNT_ID` と `CLOUDFLARE_API_TOKEN` の 2 つ、API トークンには 3 つの権限が必要です。アカウント · **Workers Scripts**（Edit）、アカウント · **Account Settings**（Read）、ゾーン · **Workers Routes**（Edit）。カスタムドメインを取り付けるのは最後のゾーン権限で、これが欠けるとアップロード自体は成功するのにルート設定の段階で失敗し、サイトは `*.workers.dev` からしか見えなくなります。Cloudflare に触れる CI ジョブはトークン未設定なら自動的にスキップされるので、フォークやクローン直後でも赤くなりません。
-
-Cloudflare 側の設定はこれだけです。
-
-```toml title="wrangler.toml"
-name = "zfb-example-corporate-website"
-compatibility_date = "2024-12-01"
-
-[assets]
-directory = "./dist"
-not_found_handling = "404-page"
-```
-
-`main` がないので Worker のコードは一切動きません。Cloudflare がエッジから `dist/` をそのまま配信します。セットアップ手順の全体はリポジトリの `docs/cloudflare-setup.md` にあります。
-
-## 仕組み
-
-### zudo-wind を無効にするのは設定 1 行
-
-```ts title="zfb.config.ts"
-import { defineConfig } from "zfb/config";
-
-export default defineConfig({
-  base: "/",
-  wind: false,
-});
-```
-
-この例は zfb の bare `zfb/config` import を使います。[defineConfig](../api/define-config.mdx) では `zfb check` に必要な型シムを説明しています。
-
-`wind: false` では zudo-wind による生成、ユーティリティの検証、候補クラスのスキャンが無効になります。生成ユーティリティも生成リセットも追加されず、このサイトのトークンとリセットは `styles/global.css` が担います。一方で **CSS Modules のコンパイル、スコープ付きクラス名、アセットの出力はそのまま動き続けます**。zudo-wind を無効にしても、zfb の CSS パイプラインは停止しません。
-
-### コンポーネントが自分のスタイルシートを読み込む
-
-6 つのコンポーネントすべてが同じ形です。デフォルトインポートして、静的なメンバーアクセスで参照します。
-
-```tsx title="components/hero/hero.tsx"
+```tsx
 import styles from "./hero.module.css";
 
-const STATS = [
-  { value: "120+", label: "Products shipped" },
-  { value: "9 yrs", label: "Average team tenure" },
-  { value: "4.9/5", label: "Client satisfaction" },
-];
-
 export default function Hero() {
-  return (
-    <section class={styles.hero}>
-      <div class={styles.inner}>
-        <div class={styles.copy}>
-          <p class={styles.eyebrow}>Product engineering partner</p>
-          <h1 class={styles.title}>
-            We build digital products that <em class={styles.accent}>earn their keep</em>.
-          </h1>
-          {/* … */}
-        </div>
-      </div>
-    </section>
-  );
+  return <section class={styles.hero}>…</section>;
 }
 ```
 
-書き換えはビルド時に行われるため、`styles.hero` はビルド中に解決され、その仕組み自体はブラウザーに届きません。`dist/` にモジュールごとの `.css` が出ることもなく、すべてのモジュールのルールが 1 枚のハッシュ付き `dist/assets/styles-<hash>.css` にまとめられます。
+`styles.hero` は、HTML でもスタイルシートでも `QAAyqq_hero` のようなスコープ付きの名前になります。接頭辞は、モジュールの中身でもマシン上の絶対パスでもなく、プロジェクトからの相対パスのハッシュです。2 つのコンポーネントがそれぞれ `.card` を宣言してもぶつからず、同じソースなら手元でも CI でも同じクラス名になります。中身の変わらないデプロイでは、アセットのファイル名も変わりません。
 
-### 衝突がなくなり名前も再現する
+スコープが付くのは `.module.css` で終わるファイルだけです。`styles/global.css` はグローバルのままで、各モジュールが読む `:root` のトークンと、レイアウトが文字列のまま書く `.skip-link` クラスを持っています。`*.module.css` の import を TypeScript に認めさせるには型宣言が 1 つ要り、リポジトリでは `styles/css-modules.d.ts` に置いています。
 
-`hero.module.css` と `services.module.css` はどちらもただの `.card` を宣言しています。ビルド後のスタイルシートでは、これは無関係な 2 つのセレクターになります。
+### このサイトには 404 ページが無い
 
-```css
-.QAAyqq_card {}
-.y8_AgG_card {}
-```
-
-接頭辞はファイルの内容でもマシン上の絶対パスでもなく、**プロジェクトからの相対パス**のハッシュです。ここから 2 つの帰結が生まれ、どちらも重要です。
-
-- 書き手はグローバルに一意な名前を考える必要がありません。このサイトには 6 つのモジュールにまたがって `.inner` の宣言が 6 つありますが、それぞれ別のスコープ付きクラスに解決されます。
-- ソースがバイト単位で同じなら、どのマシンでビルドしてもクラス名までバイト単位で一致します。CI でのリビルドはノート PC でのリビルドと同じ HTML と同じスタイルシートを生むため、ハッシュ付きのファイル名も安定し、変更のないデプロイで CDN キャッシュが無駄に捨てられることもありません。
-
-### グローバル CSS はグローバルのまま
-
-スコープ化されるかどうかを決めるのは `.module.css` という接尾辞だけです。レイアウトはコンポーネントの import と並べて、プレーンなグローバルシートを読み込んでいます。
-
-```tsx title="layouts/default.tsx"
-import type { Child } from "@takazudo/zfb/zudo-react";
-
-import "../styles/global.css";
-import SiteHeader from "../components/header/site-header";
-import SiteFooter from "../components/footer/site-footer";
-```
-
-`styles/global.css` には、各モジュールが参照する `:root` のデザイントークン（`--color-brand`、`--space-5`、`--text-3xl` など）と軽いリセット、そして手書きのユーティリティが 1 つだけ入っています。`.skip-link` です。このクラスはハッシュ化されないままブラウザーへ届き、レイアウト側も `styles.*` の参照ではなく `class="skip-link"` という文字列リテラルで書いています。2 つの仕組みが同じファイルに同居していて、互いに干渉しません。
-
-なお、TypeScript にモジュールの import を受け入れさせるには、アンビエント宣言が 1 つ必要です。このリポジトリでは `styles/css-modules.d.ts` に置いています。
-
-```ts title="styles/css-modules.d.ts"
-declare module "*.module.css" {
-  const classes: Readonly<Record<string, string>>;
-  export default classes;
-}
-```
-
-### 出力は HTML 1 枚とスタイルシート 1 枚
-
-`layouts/default.tsx` は `<html>` から `<head>`、`<title>` までドキュメント全体を、ただのサーバーコンポーネントとしてレンダリングします。[Islands](/ja/docs/build-with-zfb/components-interactivity/islands) を使っていないので、`zfb build` が出力するのは `dist/index.html` と `dist/assets/styles-<hash>.css` だけで、JavaScript はまったく出ません。ビルド後のページに `<script>` タグは 1 つもありません。
-
-1 ページ構成であることの影響が 1 つだけ見えています。zfb はこのサイトに対して `404.html` を出力しないため、未知のパスは現状そっけない 404 を返します。それでも `not_found_handling = "404-page"` は設定してあります。404 ページが用意された瞬間から実際のページを返すようになりますし、もう一方の選択肢である `"single-page-application"` は未知のパスすべてに `index.html` を HTTP 200 で返してしまうため、いずれにせよこちらが正しい設定です。
+`404.html` を出力しないので、Worker に `notFoundHandling: "404-page"` を設定していても、存在しないパスには Cloudflare 標準の 404 が返ります。このパターンを使うときは `pages/404.tsx` を足してください。
 
 ## ローカルで動かす
 
+Cloudflare のアカウントは要りません。Node.js と pnpm は、リポジトリの `mise.toml` で固定した版を使います。
+
 ```sh
 pnpm install
-pnpm build      # zfb build   -> dist/
-pnpm preview    # zfb preview -> serves dist/
+pnpm dev        # 開発サーバー
+pnpm build      # dist/
+pnpm preview    # dist/ を配信
 pnpm typecheck  # zfb check
 ```
 
-`pnpm dev`（`zfb dev`）も使えます。しかもこのサンプルに限っては、バインディングを使う他のサンプルと違って機能上の注意点が**ありません**。このサイトには Worker のリクエストスコープを必要とする部分がなく、リポジトリ自身も保証を明記しています。`zfb dev` と `zfb build` はどちらも、スコープ付きの CSS Modules クラス名を HTML に出力し、対応するスコープ付きのルールを配信される CSS に出力します。開発時に見えているページが、そのまま本番のページです。
-
-ローカル固有の細かい点として、`predev` が `zfb dev` の前に `rm -rf dist .zfb .zfb-build` を実行します。古いビルド成果物が開発中のセッションを覆い隠すことはありません。
-
 ## 関連ドキュメント
 
-- [スタイリング](/ja/docs/build-with-zfb/styles-assets/styling) — zudo-wind、手書きのグローバル CSS、このデモが使っている CSS Modules のルール（`:export` や `composes` の非対応、ベア指定子の制限を含む）のリファレンスです。
-- [静的アセット](/ja/docs/build-with-zfb/styles-assets/static-assets) — 出力される `dist/assets/` がどう作られ、どう配信されるか。
-- [Islands](/ja/docs/build-with-zfb/components-interactivity/islands) — このサイトが意図的に使っていない機能です。
-- [サンプル集](/ja/docs/recipes/examples) — 他の zfb サンプルサイト。
+- [スタイリング](../build-with-zfb/styles-assets/styling.mdx) — CSS Modules とグローバル CSS
+- [`defineConfig`](../api/define-config.mdx) — `wind` オプション
+- [静的アセット](../build-with-zfb/styles-assets/static-assets.mdx)
+- [サンプル](./examples.mdx)

@@ -90,3 +90,13 @@ test("operational diagnostic blocks show the actual CSS and bounded source plan"
   assert.match(sourceLesson, /ZW010 \(warning\)/);
   assert.ok(!sourceLesson.includes("<HtmlPreview"));
 });
+test("an example without demonstration CSS gets no empty disclosure", () => {
+  const plain = { ...example, scaffoldCss: "  \n" };
+  const ctx = { ...context, examples: new Map([["guide-test", { examples: [plain] }]]) };
+  const en = renderGuidePreviews(source, "en", ctx);
+  assert.ok(!en.includes("Authored demonstration CSS"));
+  assert.ok(en.includes("Configuration for this example"));
+  assert.ok(!renderGuidePreviews(source, "ja", ctx).includes("表示用の補助 CSS"));
+  assert.equal(renderGuidePreviews(en, "en", ctx), en);
+  assert.ok(renderGuidePreviews(source, "en", context).includes("Authored demonstration CSS"));
+});

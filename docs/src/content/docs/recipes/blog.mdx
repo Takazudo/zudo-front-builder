@@ -1,129 +1,72 @@
 ---
 title: "Example: Blog"
-description: A pure-SSG Markdown/MDX blog with three dynamic-route shapes, a zudo-react theme-toggle island, and a fully authored CSS theme, deployed as an assets-only Cloudflare Worker
+description: A pure-SSG Markdown/MDX blog with three dynamic-route shapes, a zudo-react theme-toggle island and an authored CSS theme, deployed as an assets-only Cloudflare Worker
 sidebar_position: 11
 category: Recipes
 ---
 
-<Info title="What this page covers">
+The smallest realistic content site: a `blog` collection of Markdown and MDX posts, three kinds
+of dynamic route, one island and a theme in authored CSS. It is a **pure static build**. There is
+no SSR, no Cloudflare binding and no adapter, so what `zfb dev` serves is what production serves.
 
-A complete, deployed zfb blog: a `blog` content collection of Markdown and MDX posts, three
-different dynamic-route shapes, one zudo-react `"use client"` island, and a theme written in
-authored CSS.
-It is a **pure static build** — no SSR, no Cloudflare bindings, no adapter — which makes it the
-smallest realistic shape of a content-driven zfb site.
+- **Live demo:** [zfb-example-blog.zudolab.dev](https://zfb-example-blog.zudolab.dev/)
+- **Repository:** [Takazudo/zfb-example-blog](https://github.com/Takazudo/zfb-example-blog)
 
-</Info>
+This page was checked against commit
+[`643d61a`](https://github.com/Takazudo/zfb-example-blog/tree/643d61a3274c2ee80845ee1fdfcd2887c5d137d5)
+(2026-12-24), which uses zfb 10.1.0. The repository README lists the current tool versions.
 
-**Live demo:** [zfb-example-blog.zudolab.dev](https://zfb-example-blog.zudolab.dev/)
+## What it shows
 
-**Repository:** [Takazudo/zfb-example-blog](https://github.com/Takazudo/zfb-example-blog)
+- A [content collection](../build-with-zfb/content-data/content-collections.mdx) that mixes `.md` and `.mdx` posts in one directory.
+- Three [dynamic-route](../build-with-zfb/pages-routes/dynamic-routes.mdx) shapes, each with its own `paths()`: a page per post
+  (`pages/blog/[slug].tsx`), a paginated index (`pages/blog/page/[page].tsx`, built with
+  [`paginate()`](../api/paginate.mdx)) and a page per tag (`pages/tags/[tag].tsx`).
+- A custom `<Note>` component that reaches MDX posts through the `components` prop. See
+  [MDX components](../build-with-zfb/components-interactivity/mdx-components.mdx).
+- One `"use client"` [island](../build-with-zfb/components-interactivity/islands.mdx), `ThemeToggle`, mounted with `<Island when="idle">`.
+- A light and dark theme authored in `styles/global.css`. zudo-wind supplies only the `owned-v1`
+  reset; the site uses no utility classes.
 
-**[Manifest checked on 2026-11-11](https://github.com/Takazudo/zfb-example-blog/blob/77beb0cfd7f3ca05000a02e374e0ec238f370cfd/package.json)** (`77beb0cfd7f3ca05000a02e374e0ec238f370cfd`)
+`zfb build` writes 15 HTML pages: the home page, 5 posts, 2 index pages (3 posts per page), 6 tag
+pages and `404.html`.
 
-| Prerequisite / tool | Declared value |
-| --- | --- |
-| Node.js | `>=24.0.0` |
-| Package manager | `pnpm@10.30.0` |
-| Wrangler (devDependency) | `4.85.0` |
-| TypeScript (devDependency) | `^5.9.3` |
+## Design notes
 
-## What it demonstrates
+### The theme is applied before first paint
 
-- A [content collection](../build-with-zfb/content-data/content-collections.mdx) named `blog`, mixing `.md` and `.mdx`
-  posts in one directory.
-- Three [dynamic-route](../build-with-zfb/pages-routes/dynamic-routes.mdx) shapes from three route files — per-post
-  (`pages/blog/[slug].tsx`), paginated index (`pages/blog/page/[page].tsx`), and per-tag
-  (`pages/tags/[tag].tsx`) — each built by its own `paths()` export.
-- [`paginate()`](../api/paginate.mdx) turning a sorted array into the `paths()` return value directly.
-- A custom MDX component (`<Note>`) reaching the page through the `components` prop on
-  `prepared.Content` (the entry prepared with `ctx.content.prepare()`) — see [MDX components](../build-with-zfb/components-interactivity/mdx-components.mdx).
-- One zudo-react [island](../build-with-zfb/components-interactivity/islands.mdx) (`ThemeToggle`) whose first render is SSR-safe, paired with
-  an inline pre-hydration script so the page never paints in the wrong theme.
-- A theme authored entirely in `styles/global.css`, with light and dark CSS custom properties
-  selected by `data-theme` rather than `prefers-color-scheme`.
+The toggle stores the reader's choice, but an island hydrates only after the page has painted. A
+small inline script in the layout sets `data-theme` on the root element from the stored choice, or
+from the OS preference, before anything is drawn. The island's first render is SSR-safe and does
+its browser-only work in `onActivate`, so it never disagrees with the server HTML. Without the
+inline script, a reader who chose dark mode would see a flash of the light theme on every page.
 
-## Tech used
+### A static site still needs a 404 page
 
-| Aspect | zfb-example-blog |
-| --- | --- |
-| Framework | zfb **6.0.1** with zudo-react; the theme toggle uses the zudo-react island runtime |
-| Runtime | `@takazudo/zfb-runtime` **6.0.1** |
-| Styling | Authored CSS in `styles/global.css`; `wind.reset: "owned-v1"` plus an authored preflight-parity `@layer base` block |
-| Rendering | **Pure SSG.** No route sets `export const prerender = false` |
-| Content | one collection — `blog` → `content/blog` (4 `.md` + 1 `.mdx`) |
-| Interactivity | one `"use client"` island, mounted with `<Island when="idle">` |
-| Cloudflare surface | Workers Static Assets, **assets-only** — `wrangler.toml` has no `main` key |
-| Bindings | none |
-| Adapter | `@takazudo/zfb-adapter-cloudflare` is **not** a dependency |
-| Other deps | `wrangler` 4.85.0 as a devDependency; no other runtime dependencies |
-
-`zfb build` emits **14 HTML pages**: 1 homepage, 5 posts, 2 paginated index pages, and 6 tag pages.
-"How it works" below traces where each of those numbers comes from.
-
-## Requirements and configuration
-
-**Works locally with no Cloudflare account.** `pnpm install && pnpm build` produces the entire site;
-`pnpm preview` serves it. There is nothing to provision — no bindings, no environment variables, no
-Worker secrets, no migrations or seed data. The posts in `content/blog/` are the whole database.
-
-**Needs Cloudflare only to deploy.** The repo's GitHub Actions workflow runs `wrangler deploy`, which
-uploads `dist/` as the Worker's static assets and attaches the custom domain declared in
-`wrangler.toml`. That requires two repo secrets — `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` —
-and the credentialed jobs self-skip when the token is absent, so forks stay green.
-
-<Warning title="The custom domain needs a zone-scoped permission">
-
-`wrangler.toml` declares `custom_domain = true`, so the API token must carry
-**Zone · Workers Routes · Edit** on the target zone in addition to the account-scoped
-**Workers Scripts · Edit**. Without it, `wrangler deploy` uploads the Worker successfully and *then*
-fails at the route step — the deploy looks half-done and the domain never resolves. The repo's
-`docs/cloudflare-setup.md` documents the full token recipe.
-
-</Warning>
-
-The live demo is a **public, read-only static site**: no authentication, nothing writable, no state
-to corrupt. One rough edge is documented in `wrangler.toml`: `not_found_handling = "404-page"` is set,
-but this project does not emit a `dist/404.html`, so unmatched paths currently fall back to a bare
-Cloudflare 404. The setting is correct in advance of a 404 page being added.
-
-## How it works
-
-### Fourteen pages from four route files
-
-Dynamic routes enumerate post and tag URLs through `paths()`. With current zfb, use `ctx.content.list()` metadata for index and tag listings, and prepare the single post body in the page’s `getStaticProps`. See [Content view](../api/get-collection.mdx) for current code.
-
-### Avoiding the flash of the wrong theme
-
-The layout applies the saved theme or the OS preference to the root element before first paint. See [Styling](../build-with-zfb/styles-assets/styling.mdx) for zfb’s CSS and theme tools.
-
-### A custom component inside MDX
-
-See [MDX components](../build-with-zfb/components-interactivity/mdx-components.mdx) for composing Markdown and JSX components.
+The Worker is assets-only: Cloudflare serves `dist/` with no Worker script. Its
+`notFoundHandling: "404-page"` setting answers an unknown path with `dist/404.html`, which
+`pages/404.tsx` emits. Without that file, an unknown path gets Cloudflare's bare 404 instead of the
+site's own page.
 
 ## Run it locally
 
-Requires Node.js >= 24.0.0 and pnpm 10.30.0. A plain `pnpm install` brings the `zfb` CLI with it — no
-Rust toolchain and no upstream checkout.
+No Cloudflare account is needed. Use the Node.js and pnpm versions pinned in the repository's
+`mise.toml`.
 
 ```sh
 pnpm install
-pnpm dev        # zfb dev server with live reload
-pnpm build      # static build into dist/ (14 pages)
-pnpm preview    # serve the built dist/ locally
-pnpm typecheck  # zfb check — collection validation + tsc --noEmit
+pnpm dev        # dev server with live reload
+pnpm build      # static build into dist/
+pnpm preview    # serve the built dist/
+pnpm typecheck  # zfb check: collection validation and tsc --noEmit
 ```
 
-Because the site is pure SSG, there is no Worker-scope caveat here: everything `zfb dev` serves is
-what production serves. Two small things to know — `predev` runs `rm -rf dist .zfb .zfb-build`, so
-every `pnpm dev` starts from a cold build, and `pnpm typecheck` is `zfb check`, which validates the
-collection in addition to running `tsc`.
+The `predev` script deletes `dist/` and the build caches, so every `pnpm dev` starts cold.
 
-## See also
+## Related docs
 
-- [Content collections](../build-with-zfb/content-data/content-collections.mdx) — the `blog` collection this site is built on.
-- [Dynamic routes](../build-with-zfb/pages-routes/dynamic-routes.mdx) and [Routing](../build-with-zfb/pages-routes/routing.mdx) — the `paths()` contract behind all three route shapes.
-- [`paginate()`](../api/paginate.mdx) — the pagination helper used verbatim above.
-- [Islands](../build-with-zfb/components-interactivity/islands.mdx) and [`<Island>`](../api/island.mdx) — the hydration boundary and its scheduling strategies.
-- [Coming from Tailwind](../zudo-wind/coming-from-tailwind.mdx) — the measured preflight comparison and authored CSS guidance.
-- [Static assets](../build-with-zfb/styles-assets/static-assets.mdx) — what ends up in `dist/` next to the HTML.
+- [Content collections](../build-with-zfb/content-data/content-collections.mdx) and [Content view](../api/get-collection.mdx)
+- [Dynamic routes](../build-with-zfb/pages-routes/dynamic-routes.mdx) and [`paginate()`](../api/paginate.mdx)
+- [Islands](../build-with-zfb/components-interactivity/islands.mdx) and [`<Island>`](../api/island.mdx)
+- [Styling](../build-with-zfb/styles-assets/styling.mdx)
+- [Examples](./examples.mdx)

@@ -46,7 +46,7 @@ export default function PostPage({ prepared }: { prepared: PreparedEntry }) {
 }
 ```
 
-The prepared entry carries `meta` (the same `EntryMeta`, with `data` and `id`), `Content` (the renderable body), `headings` and `representation`. Same shape for `.md` and `.mdx` — CommonMark is a strict MDX subset, so the same pipeline handles both. Plain markdown entries simply have no JSX nodes to override, but the `components` prop still applies to the HTML elements they emit.
+The prepared entry carries `meta` (the same `EntryMeta`, with `data` and `id`), `Content` (the renderable body), `headings` and `representation`. Same shape for `.md` and `.mdx`: zfb compiles both with the MDX pipeline. CommonMark is not a strict subset of MDX, so a `.md` file follows MDX rules too: `{name}` is evaluated as a JavaScript expression (write `\{name}` for literal braces), and a `<` that starts a tag must form valid JSX. Plain markdown entries simply have no JSX nodes to override, but the `components` prop still applies to the HTML elements they emit.
 
 Preparation either succeeds or throws a `ContentError` with code `prepare-failed` (cause attached); there is no silent fallback rendering. When a production build cannot parse an entry's compiled `.md`/`.mdx` module, the bundler warns and leaves that entry without a prepared representation, so preparing it fails. Set [`strictContentBridge`](../../api/define-config.mdx) to `true` or pass `--strict-content-bridge` to fail the build on affected entries instead; the gate is build-only. See [Content view](../../api/get-collection.mdx) for the full API.
 
@@ -328,9 +328,6 @@ factories. This migration needs verification in that consumer; these docs do
 not claim downstream browser parity. See [Factory-provided targets](./islands.mdx#boundary-discovery-and-migration-factory-provided-targets),
 [Composition seam for customisable package islands](./islands.mdx#boundary-discovery-and-migration-composition-seam-for-customisable-package-islands),
 and [issue #3824](https://github.com/Takazudo/zudo-front-builder/issues/3824).
-The locked `factory-map-default`, `factory-map-host-override`, and
-`factory-map-settings-disabled` rows are listed with the full matrix in
-[Islands](./islands.mdx#boundary-discovery-and-migration-composition-seam-for-customisable-package-islands).
 
 ## Whole-document wrapping
 

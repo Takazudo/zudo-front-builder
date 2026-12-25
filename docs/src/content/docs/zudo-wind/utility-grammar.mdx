@@ -45,14 +45,6 @@ Expected diagnostics: `ZW005 (error)`
 
 </Details>
 
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 Data-type hints, arbitrary CSS properties, and utilities outside the catalog have different remedies: use a named token for an ambiguous variable, and write unsupported declarations in authored CSS. Text-only examples below stay textual so the syntax rule is visible without a decorative preview.
@@ -94,14 +86,6 @@ Expected diagnostics: `ZW002 (error)`
 
 </Details>
 
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 A type hint is only valid on roots that support it. The `text-*` root rejects the following hint.
@@ -135,14 +119,6 @@ Expected diagnostics: `ZW005 (error)`
     }
   }
 }
-```
-
-</Details>
-
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
 ```
 
 </Details>
@@ -184,14 +160,6 @@ Expected diagnostics: `ZW004 (error)`
 
 </Details>
 
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 The catalog recognizes some familiar roots as deliberately unsupported. `transform-gpu` is one example.
@@ -225,14 +193,6 @@ Expected diagnostics: `ZW004 (error)`
     }
   }
 }
-```
-
-</Details>
-
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
 ```
 
 </Details>
@@ -274,14 +234,6 @@ Expected diagnostics: `ZW005 (error)`
 
 </Details>
 
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 An empty segment is a syntax error.
@@ -319,14 +271,6 @@ Expected diagnostics: `ZW001 (error)`
 
 </Details>
 
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 A foreign utility warns at a source class position in non-strict mode and becomes an error in strict mode.
@@ -360,14 +304,6 @@ Expected diagnostics: `ZW014 (warning)`
 
 </Details>
 
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
-```
-
-</Details>
-
 {/* wind-preview:end */}
 
 {/* wind-preview: guide-utility-grammar/foreign-utility-strict-error "Strict source position error" */}
@@ -395,14 +331,6 @@ Expected diagnostics: `ZW014 (error)`
     "safelist": {}
   }
 }
-```
-
-</Details>
-
-<Details title={"Authored demonstration CSS"}>
-
-```css
-
 ```
 
 </Details>
