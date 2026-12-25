@@ -43,12 +43,7 @@ function normalize(value: unknown, path: string, ancestors: Map<object, string>)
       if (array && (!/^(0|[1-9]\d*)$/.test(key) || Number(key) >= length))
         fail("ZR_PROPS_PROPERTY", next);
       if (!array && descriptor.value === undefined) continue;
-      Object.defineProperty(copy, key, {
-        value: normalize(descriptor.value, next, ancestors),
-        enumerable: true,
-        writable: true,
-        configurable: true,
-      });
+      (copy as Record<string, unknown>)[key] = normalize(descriptor.value, next, ancestors);
     }
     if (array) {
       for (let index = 0; index < length; index++) {
