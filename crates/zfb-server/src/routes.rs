@@ -1454,8 +1454,9 @@ fn is_missing_page_navigation(response: &Response, headers: &HeaderMap) -> bool 
 }
 
 /// Render and serve the project's `/404` page with status 404, or `None`
-/// when the project has none or it does not render. Served as a rewrite
-/// target, so a miss there never comes back here.
+/// when the project has none. It renders on demand like any lazy page, and
+/// a render failure is answered like any page's (HTTP 500 with the error).
+/// Served as a rewrite target, so a miss there never comes back here.
 async fn project_404_page(state: &AppState, lr_prefix: &str) -> Option<Response> {
     const NOT_FOUND_URL: &str = "/404";
     if let Some(handle) = state.render_on_request_hook.as_ref() {
@@ -1465,26 +1466,36 @@ async fn project_404_page(state: &AppState, lr_prefix: &str) -> Option<Response>
             let result = std::panic::AssertUnwindSafe(hook.render_if_stale(NOT_FOUND_URL))
                 .catch_unwind()
                 .await;
-            if !matches!(result, Ok(None)) {
-                return None;
+            match result {
+                Ok(None) => {}
+                Ok(Some(failure)) => {
+                    return Some(dev_render_error_response(
+                        state,
+                        &failure.message,
+                        lr_prefix,
+                    ));
+                }
+                Err(_) => return None,
             }
         }
     }
-    let mut page = serve_from_waterfall(
-        state,
-        NOT_FOUND_URL.trim_start_matches('/'),
-        lr_prefix,
-        WaterfallEntry::RewriteTarget,
-    )
-    .await;
-    let is_html = page
-        .headers()
-        .get(header::CONTENT_TYPE)
-        .and_then(|value| value.to_str().ok())
-        .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/html"));
-    if page.status() != StatusCode::OK || !is_html {
-        return None;
+    // The renderer writes `pages/404.*` to `404.html`, not `404/index.html`
+    // (the error-page convention `zfb preview` serves), so look there too.
+    let mut found = None;
+    for target in ["404", "404.html"] {
+        let page =
+            serve_from_waterfall(state, target, lr_prefix, WaterfallEntry::RewriteTarget).await;
+        let is_html = page
+            .headers()
+            .get(header::CONTENT_TYPE)
+            .and_then(|value| value.to_str().ok())
+            .is_some_and(|value| value.to_ascii_lowercase().starts_with("text/html"));
+        if page.status() == StatusCode::OK && is_html {
+            found = Some(page);
+            break;
+        }
     }
+    let mut page = found?;
     *page.status_mut() = StatusCode::NOT_FOUND;
     page.headers_mut().insert(
         crate::dev_404_diagnostics::DEV_404_REASON_HEADER,
@@ -7369,17 +7380,79 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn a_failing_404_page_falls_back_once_without_looping() {
+        async fn a_failing_404_page_shows_its_error_once_without_looping() {
             let hook = Arc::new(Project404Hook {
                 fail_404: true,
                 calls: Mutex::new(Vec::new()),
             });
             let router = project_with_404(Some(hook.clone())).await;
             let resp = navigate(&router, "/nope", BROWSER_ACCEPT).await;
+            assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+            let body = body_string(resp).await;
+            assert!(body.contains("pages/404.tsx: boom"), "{body}");
+            assert!(!body.contains("PROJECT_NOT_FOUND"), "{body}");
+            assert_eq!(*hook.calls.lock().unwrap(), vec!["/nope", "/404"]);
+        }
+
+        /// Renders `/404` the way the dev renderer does: on demand, into
+        /// `404.html` under the html root, with the current source.
+        struct DiskRender404Hook {
+            html_root: PathBuf,
+            source: Mutex<&'static str>,
+            calls: Mutex<Vec<String>>,
+        }
+
+        #[async_trait::async_trait]
+        impl crate::render_hook::RenderOnRequestHook for DiskRender404Hook {
+            async fn render_if_stale(
+                &self,
+                url_path: &str,
+            ) -> Option<crate::render_hook::RenderFailure> {
+                self.calls.lock().unwrap().push(url_path.to_string());
+                if url_path == "/404" {
+                    let source = *self.source.lock().unwrap();
+                    std::fs::write(self.html_root.join("404.html"), source).unwrap();
+                }
+                None
+            }
+        }
+
+        /// The dev renderer writes `pages/404.tsx` to `404.html`, and a lazy
+        /// start has not rendered it before the first missing page: the
+        /// missing page renders it then, and an edit shows on the next one.
+        #[tokio::test]
+        async fn an_unrendered_404_page_renders_on_demand_from_404_html() {
+            let html = tempfile::tempdir().unwrap();
+            let hook = Arc::new(DiskRender404Hook {
+                html_root: html.path().to_path_buf(),
+                source: Mutex::new("<html><body>NOT_FOUND_V1</body></html>"),
+                calls: Mutex::new(Vec::new()),
+            });
+            let fake = FakeRoutes::with(&["/404"]);
+            let mut state = test_state();
+            state.html_root = html.path().to_path_buf();
+            state.dist_root = html.path().to_path_buf();
+            let dyn_hook: Arc<dyn crate::render_hook::RenderOnRequestHook> = hook.clone();
+            state.render_on_request_hook = Some(Arc::new(RwLock::new(Some(dyn_hook))));
+            let router = router_with(state, &fake);
+            assert!(!html.path().join("404.html").exists());
+
+            let resp = navigate(&router, "/nope", BROWSER_ACCEPT).await;
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+            assert_eq!(reason(&resp).as_deref(), Some("not-in-route-table"));
+            let body = body_string(resp).await;
+            assert!(body.contains("NOT_FOUND_V1"), "{body}");
+            assert!(!body.contains("page not in cache"), "{body}");
+
+            *hook.source.lock().unwrap() = "<html><body>NOT_FOUND_V2</body></html>";
+            let resp = navigate(&router, "/other", BROWSER_ACCEPT).await;
             assert_eq!(resp.status(), StatusCode::NOT_FOUND);
             let body = body_string(resp).await;
-            assert!(body.contains("page not in cache"), "{body}");
-            assert_eq!(*hook.calls.lock().unwrap(), vec!["/nope", "/404"]);
+            assert!(body.contains("NOT_FOUND_V2"), "{body}");
+            assert_eq!(
+                *hook.calls.lock().unwrap(),
+                vec!["/nope", "/404", "/other", "/404"]
+            );
         }
 
         #[tokio::test]
