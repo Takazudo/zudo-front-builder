@@ -472,7 +472,7 @@ pub(crate) fn export_render_artifacts(
             // Strip first and unconditionally: a page whose regions are
             // unusable must still ship marker-free HTML.
             if scan.sentinels > 0 {
-                zfb_build::atomic_write(page, &scan.stripped).with_context(|| {
+                zfb_build::atomic_write_rebuildable(page, &scan.stripped).with_context(|| {
                     format!(
                         "render artifacts: failed to write sentinel-stripped {}",
                         page.display()
@@ -548,7 +548,7 @@ pub(crate) fn export_render_artifacts(
             };
 
             let json = serialize_artifact(route, fragment, meta)?;
-            zfb_build::atomic_write_string(&dest, &json)
+            zfb_build::atomic_write_rebuildable(&dest, json.as_bytes())
                 .with_context(|| format!("failed to write {}", dest.display()))?;
             Ok(PageExport::Written)
         },

@@ -875,6 +875,7 @@ pub fn render_all(input: RendererInput) -> Result<RendererOutput, RendererError>
             &sourcemap,
             &expected_inner_bundle_basename,
             prod_head_assets.as_ref(),
+            false,
         ) {
             Ok(path) => {
                 if entry.static_html {
@@ -1080,6 +1081,8 @@ pub fn render_one(
         // Dev mode never injects prod head assets — see the
         // `prod_head_assets` field doc on `RendererInput`.
         None,
+        // The dev server's writes keep their fsync.
+        true,
     );
     // Drain the console-capture buffer after every dev-mode render so a
     // long-lived session does not pin stale logs at the buffer cap
@@ -1185,7 +1188,13 @@ fn render_one_inner(
     sourcemap: &LazySourceMap,
     expected_inner_bundle_basename: &str,
     prod_head_assets: Option<&crate::head_inject::ProdHeadAssets>,
+    sync_writes: bool,
 ) -> Result<PathBuf, RendererError> {
+    let write = if sync_writes {
+        crate::atomic::atomic_write
+    } else {
+        crate::atomic::atomic_write_rebuildable
+    };
     // Validate `output_path` before joining: the value comes from the
     // route universe (router + page modules), but a malformed entry
     // could carry an absolute or `..`-escaping relative path. Reject
@@ -1224,7 +1233,7 @@ fn render_one_inner(
         // a user-authored `.html` page that omits one did so deliberately.
         // Issue #524 concerns the framework-rendered pages below, not this
         // bypass.
-        crate::atomic::atomic_write(&dest, body.as_bytes()).map_err(|e| RendererError::Io {
+        write(&dest, body.as_bytes()).map_err(|e| RendererError::Io {
             path: dest.clone(),
             source: std::io::Error::other(format!("{e:#}")),
         })?;
@@ -1338,7 +1347,7 @@ fn render_one_inner(
     // process is killed mid-write. atomic_write also creates the parent
     // directory internally, so we don't need a separate
     // `create_dir_all` call.
-    crate::atomic::atomic_write(&dest, &written_bytes).map_err(|e| RendererError::Io {
+    write(&dest, &written_bytes).map_err(|e| RendererError::Io {
         path: dest.clone(),
         source: std::io::Error::other(format!("{e:#}")),
     })?;
@@ -2547,7 +2556,10 @@ mod tests {
         let projected = reproject_first_frame(body, lazy.get().unwrap(), "good.mjs", Path::new(""))
             .authored
             .expect("reprojection through the deferred map");
-        assert!(projected.starts_with("pages/error.tsx:5:"), "got {projected}");
+        assert!(
+            projected.starts_with("pages/error.tsx:5:"),
+            "got {projected}"
+        );
 
         for path in [corrupt, missing] {
             assert!(load_sourcemap(&path).is_none());

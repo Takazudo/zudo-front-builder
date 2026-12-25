@@ -82,7 +82,9 @@ pub use adapter::{
     resolve_package_bin, run_adapter_bundle, run_adapter_bundle_with, AdapterBundleInput,
     AdapterBundleOutput, AdapterChoice, AdapterRunner, DefaultAdapterRunner, SsrRouteRef,
 };
-pub use atomic::{atomic_write, atomic_write_string, validate_output_path};
+pub use atomic::{
+    atomic_write, atomic_write_rebuildable, atomic_write_string, validate_output_path,
+};
 pub use bundler::{
     bundle, bundle_with_session, BundleManifest, BundleMode, BundlerInput, BundlerOutput,
     ContentCollectionSpec, NodeModulesStagingStats, OnBrokenLinks, ResolveMarkdownLinksRoute,

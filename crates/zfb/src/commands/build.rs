@@ -1500,15 +1500,16 @@ impl BuildRunner for DefaultRunner {
         // Start the embedded V8 host against the bundle to evaluate runtime
         // paths(). The host is dispatched in-process via
         // WorkerDispatch::EmbeddedV8 — no HTTP server, no base_url.
-        let mut state = zfb_build::renderer::start_for_build(zfb_build::renderer::RendererStartInput {
-            bundle_path: bundle_out.bundle_path.clone(),
-            sourcemap_path: bundle_out.sourcemap_path.clone(),
-            backend: Backend::EmbeddedV8 {
-                host_factory: factory.clone(),
-            },
-            request_timeout: None,
-        })
-        .context("could not start embedded V8 host for runtime paths() evaluation")?;
+        let mut state =
+            zfb_build::renderer::start_for_build(zfb_build::renderer::RendererStartInput {
+                bundle_path: bundle_out.bundle_path.clone(),
+                sourcemap_path: bundle_out.sourcemap_path.clone(),
+                backend: Backend::EmbeddedV8 {
+                    host_factory: factory.clone(),
+                },
+                request_timeout: None,
+            })
+            .context("could not start embedded V8 host for runtime paths() evaluation")?;
         let expansion = {
             // Borrow the live host from the RendererState and dispatch via
             // WorkerDispatch::EmbeddedV8 — no TCP hop, no HTTP base_url.
@@ -8673,12 +8674,13 @@ fn minify_rendered_html_files(outdir: &Path, paths: &[std::path::PathBuf]) -> Re
                     shown.display()
                 )
             });
-            let written = zfb_build::atomic_write(path, &minified.bytes).with_context(|| {
-                format!(
-                    "failed to write minified HTML atomically: {}",
-                    path.display()
-                )
-            });
+            let written =
+                zfb_build::atomic_write_rebuildable(path, &minified.bytes).with_context(|| {
+                    format!(
+                        "failed to write minified HTML atomically: {}",
+                        path.display()
+                    )
+                });
             Ok((warning, written))
         },
     );

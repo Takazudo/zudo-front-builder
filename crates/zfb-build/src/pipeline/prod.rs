@@ -64,7 +64,7 @@ use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 use zfb_graph::PageId;
 
-use crate::atomic::{atomic_write, validate_output_path};
+use crate::atomic::{atomic_write_rebuildable, validate_output_path};
 use crate::pipeline::{AssetPipeline, BuildContext, BuildOutcome};
 use crate::plan::{PageSelection, RebuildPlan};
 
@@ -478,7 +478,7 @@ impl AssetPipeline for ProductionAssetPipeline {
                         body = std::borrow::Cow::Owned(boundary_replace(&body, from, to));
                     }
                 }
-                atomic_write(&dest, body.as_bytes())?;
+                atomic_write_rebuildable(&dest, body.as_bytes())?;
                 Ok(r.page.clone())
             },
         );
@@ -647,14 +647,14 @@ fn ship_asset(
     // classes (chunks, workers, and file-loader resources), so write every
     // companion first and make the hashed entry the final publish step.
     for (companion, companion_dest) in companion_dests {
-        atomic_write(&companion_dest, &companion.bytes).with_context(|| {
+        atomic_write_rebuildable(&companion_dest, &companion.bytes).with_context(|| {
             format!(
                 "production: failed to write companion file {}",
                 companion_dest.display()
             )
         })?;
     }
-    atomic_write(&dest, &asset.bytes).with_context(|| {
+    atomic_write_rebuildable(&dest, &asset.bytes).with_context(|| {
         format!(
             "production: failed to write hashed asset {}",
             dest.display()
