@@ -54,9 +54,9 @@ history.
 
 12. **Prepare bundles outside `WriteShared.exclusion` and adopt them inside it.** The host swap,
     route tables, known-content registration, skip key and latch move only at adoption; a
-    candidate never adopted is dropped. Three paths still rebundle under the lock on purpose: a
-    body-only edit whose file changes between probe and admit, a removal outside the discovery
-    roots, and the `renderer-memory-observe` build. (#4985, #4991, #4992)
+    candidate never adopted is dropped. Two paths still rebundle under the lock on purpose: a
+    body-only edit whose file changes between probe and admit, and a removal outside the
+    discovery roots. (#4985, #4991, #4992)
 13. **A failed tick carries its page selection and entry work forward.** Test it by breaking
     something only the browser bundle reads (a client script); breaking the SSR bundle arms the
     rejected-generation latch and hides a missing carry. With a runner carried, a tick prepares
