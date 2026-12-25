@@ -614,7 +614,7 @@ jobs:
           ZFB_DEFAULT_LAYOUT_EVIDENCE_DIR: ${{ runner.temp }}/default-layout-workspace
         run: |
           mkdir -p target/nextest-logs
-          cargo nextest run --workspace --profile ci 2>&1 | tee target/nextest-logs/workspace.log
+          cargo nextest run --workspace --profile ci --no-fail-fast 2>&1 | tee target/nextest-logs/workspace.log
 
       # nextest writes JUnit to a fixed per-profile path
       # (target/nextest/ci/junit.xml). Stash the workspace report before the
