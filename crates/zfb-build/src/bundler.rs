@@ -15515,15 +15515,162 @@ fn route_path_under_pages(source_path: &Path) -> String {
 static REPORTED_PAGE_ERRORS: std::sync::Mutex<BTreeMap<PathBuf, String>> =
     std::sync::Mutex::new(BTreeMap::new());
 
-/// `zfb dev` (#5327): the syntax error the SSR bundle would hit in a script
-/// page, with the bundle's loaders (`extra_loader_args`, as in
+/// `zfb dev` (#5327, #5315): the syntax error the SSR bundle would hit in a
+/// script module, with the bundle's loaders (`extra_loader_args`, as in
 /// [`BundlerInput::extra_loader_args`]). Steps that read every page before
 /// the bundle (the islands scanner) leave such a page out instead of
 /// failing; the bundle stands it in for an error module and reports it.
-pub fn dev_page_syntax_error(page: &Path, extra_loader_args: &[String]) -> Option<String> {
+pub fn dev_syntax_error(path: &Path, extra_loader_args: &[String]) -> Option<String> {
     let loaders = ssr_loaders_with(extra_loader_args).ok()?;
-    let source = fs::read_to_string(page).ok()?;
-    zfb_bundler::script_syntax_error(page, &source, &loaders)
+    let source = fs::read_to_string(path).ok()?;
+    zfb_bundler::script_syntax_error(path, &source, &loaders)
+}
+
+/// A problem the terminal has shown for a file, with a digest of the file's
+/// content at that time.
+struct ReportedFileError {
+    digest: [u8; 32],
+    line: String,
+    syntax: bool,
+}
+
+/// `zfb dev` (#5315): what the terminal has shown per file, shared by every
+/// step that reads a broken file (the page check, the islands scans, the SSR
+/// bundle), so one syntax error is printed once per change of the file.
+static REPORTED_FILE_ERRORS: std::sync::Mutex<BTreeMap<PathBuf, ReportedFileError>> =
+    std::sync::Mutex::new(BTreeMap::new());
+
+fn reported_file_key(path: &Path) -> PathBuf {
+    fs::canonicalize(path).unwrap_or_else(|_| normalize_path_lexical(path))
+}
+
+fn file_digest(path: &Path) -> Option<[u8; 32]> {
+    fs::read(path)
+        .ok()
+        .map(|bytes| Sha256::digest(&bytes).into())
+}
+
+/// `zfb dev` (#5315): record that the terminal shows `line` for `path` now;
+/// `false` when it already showed it for the file's current content, so the
+/// caller does not print it again.
+pub fn note_file_error(path: &Path, line: &str, syntax: bool) -> bool {
+    let Some(digest) = file_digest(path) else {
+        return true;
+    };
+    let mut reported = REPORTED_FILE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let entry = ReportedFileError {
+        digest,
+        line: line.to_string(),
+        syntax,
+    };
+    match reported.insert(reported_file_key(path), entry) {
+        Some(previous) => previous.digest != digest || previous.line != line,
+        None => true,
+    }
+}
+
+/// `zfb dev` (#5315): print `line` for `path` unless the terminal already
+/// showed it for the file's current content. `syntax` marks a syntax error
+/// the SSR bundle would also hit, so a bundle failure there can point back
+/// at it. Returns whether the line was printed.
+pub fn report_file_error_once(path: &Path, line: &str, syntax: bool) -> bool {
+    let first = note_file_error(path, line, syntax);
+    if first {
+        eprintln!("{line}");
+    }
+    first
+}
+
+/// `zfb dev` (#5315): whether the terminal has shown a syntax error for
+/// `path` as the file is now.
+pub fn syntax_error_reported(path: &Path) -> bool {
+    let Some(digest) = file_digest(path) else {
+        return false;
+    };
+    REPORTED_FILE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(&reported_file_key(path))
+        .is_some_and(|reported| reported.syntax && reported.digest == digest)
+}
+
+/// `zfb dev` (#5315): a failure (the SSR or islands bundle) whose every
+/// located file has a syntax error the terminal already showed is shortened
+/// to name them; the files with a syntax error in this failure are recorded
+/// as shown, since the caller prints the failure. `None` keeps the full
+/// failure. `extra_loader_args` are the bundle's, as in
+/// [`BundlerInput::extra_loader_args`].
+pub fn dev_failure_reported_above(
+    friendly: &str,
+    project_root: &Path,
+    extra_loader_args: &[String],
+) -> Option<String> {
+    let loaders = ssr_loaders_with(extra_loader_args).ok()?;
+    let cwd = std::env::current_dir().ok();
+    let located: BTreeSet<PathBuf> = friendly
+        .lines()
+        .filter_map(|line| diagnostic_location_path(line).or_else(|| rolldown_frame_path(line)))
+        .filter_map(|path| {
+            [Some(project_root), cwd.as_deref()]
+                .into_iter()
+                .flatten()
+                .filter_map(|base| fs::canonicalize(base.join(path)).ok())
+                .find(|path| path.is_file())
+        })
+        .collect();
+    if located.is_empty() {
+        return None;
+    }
+    let mut all_reported = true;
+    for path in &located {
+        if syntax_error_reported(path) {
+            continue;
+        }
+        all_reported = false;
+        let source = fs::read_to_string(path).unwrap_or_default();
+        if let Some(message) = zfb_bundler::script_syntax_error(path, &source, &loaders) {
+            let rel = zfb_diagnostics_relative(path, project_root);
+            note_file_error(
+                path,
+                &format!("zfb error: syntax error in {rel}:{message}"),
+                true,
+            );
+        }
+    }
+    all_reported.then(|| {
+        let names: Vec<String> = located
+            .iter()
+            .map(|path| zfb_diagnostics_relative(path, project_root))
+            .collect();
+        format!("syntax error in {} (reported above)", names.join(", "))
+    })
+}
+
+/// The file of a Rolldown diagnostic frame line, `╭─[ path:line:col ]`.
+fn rolldown_frame_path(line: &str) -> Option<&str> {
+    let (_, rest) = line.split_once("─[")?;
+    let location = rest.trim().strip_suffix(']')?.trim_end();
+    let mut parts = location.rsplitn(3, ':');
+    let col = parts.next()?;
+    let row = parts.next()?;
+    let path = parts.next()?;
+    (!path.is_empty() && col.parse::<u32>().is_ok() && row.parse::<u32>().is_ok())
+        .then_some(path.trim())
+}
+
+/// A project file as diagnostics name it: relative, with `/`.
+fn zfb_diagnostics_relative(path: &Path, project_root: &Path) -> String {
+    let real_root = fs::canonicalize(project_root).ok();
+    path.strip_prefix(project_root)
+        .ok()
+        .or_else(|| path.strip_prefix(real_root.as_deref()?).ok())
+        .unwrap_or(path)
+        .components()
+        .map(|part| part.as_os_str().to_string_lossy())
+        .collect::<Vec<_>>()
+        .join("/")
 }
 
 /// `zfb dev` (#5327): the error a page is standing in for an error module
@@ -15625,14 +15772,11 @@ fn write_page_error_module(
             message = message.replace(&native, &slashed);
         }
     }
-    let first = REPORTED_PAGE_ERRORS
+    REPORTED_PAGE_ERRORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
-        .insert(page.to_path_buf(), message.clone())
-        .is_none_or(|previous| previous != message);
-    if first {
-        eprintln!("zfb error: {message}");
-    }
+        .insert(page.to_path_buf(), message.clone());
+    report_file_error_once(page, &format!("zfb error: {message}"), true);
     // A cached compile of the page's last good version must not outlive
     // this module: restoring that version with the same mtime and size
     // (moving the file away and back) would otherwise skip the recompile
@@ -16639,6 +16783,13 @@ fn run_native_bundle(
             first_party_root,
             work_root,
         );
+        if !input.mode.is_prod() {
+            if let Some(short) =
+                dev_failure_reported_above(&friendly, &input.project_root, &input.extra_loader_args)
+            {
+                return anyhow!("bundler: could not bundle: {short}");
+            }
+        }
         anyhow!("bundler: could not bundle: {friendly}")
     })
 }
@@ -19432,6 +19583,16 @@ mod tests {
             Some("../../outside/shared.ts")
         );
         assert_eq!(could_not_resolve_specifier("some unrelated line"), None);
+    }
+
+    #[test]
+    fn rolldown_frame_path_extracts_the_file_of_a_frame_line() {
+        assert_eq!(
+            rolldown_frame_path("   ╭─[ ../proj/components/helper.ts:1:22 ]"),
+            Some("../proj/components/helper.ts")
+        );
+        assert_eq!(rolldown_frame_path(" 1 │ export const label = ;"), None);
+        assert_eq!(rolldown_frame_path("   ╭─[ no-location ]"), None);
     }
 
     #[test]

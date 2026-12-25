@@ -609,11 +609,20 @@ pub(crate) fn assemble_bundler_input(
             .with_virtual_modules(project_root, &bundler_input.plugin_virtual_modules)
             .with_plugin_aliases(&bundler_input.plugin_alias_entries);
         let first_party_root = zfb_types::first_party_root_for(project_root);
-        let (islands, _) = scan_islands_with_meta_and_first_party_root(
-            &entries,
-            &resolver,
-            Some(&first_party_root),
-        )
+        let scan = || {
+            scan_islands_with_meta_and_first_party_root(
+                &entries,
+                &resolver,
+                Some(&first_party_root),
+            )
+        };
+        let (islands, _) = if matches!(bundle_mode, BundleMode::Development) {
+            // #5315: a module that does not parse is reported once; the
+            // bundle names it again only as reported above.
+            crate::commands::build::dev_islands_scan(project_root, config.bundle.as_ref(), scan)
+        } else {
+            scan().map_err(anyhow::Error::new)
+        }
         .context("owned island scanner preflight failed")?;
         bundler_input.zudo_react_island_names = Some(validated_island_names(&islands)?);
     }
@@ -1105,6 +1114,346 @@ mod tests {
         assert!(
             build.is_none(),
             "zfb build: ZB015 and no islands, as before"
+        );
+    }
+
+    /// #5315: one syntax error in a module a page imports was printed by the
+    /// islands scanner (ZB015, dropping every island) and again by the dev
+    /// bundle. Through the real dev entries (no V8): the islands payload
+    /// keeps the other islands and reports the module once; the dev bundle
+    /// then names it only as reported above. `zfb build` keeps the full
+    /// failure.
+    #[test]
+    fn a_dev_syntax_error_in_an_imported_module_is_reported_once() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = &tmp.path().canonicalize().unwrap();
+        let pages = root.join("pages");
+        let components = root.join("components");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::create_dir_all(&components).unwrap();
+        std::fs::write(
+            components.join("probe.tsx"),
+            "\"use client\";\nexport function Probe() { return <button>probe</button>; }\n",
+        )
+        .unwrap();
+        std::fs::write(components.join("helper.ts"), "export const label = ;\n").unwrap();
+        std::fs::write(
+            pages.join("index.tsx"),
+            "import { Island } from \"@takazudo/zfb\";\n\
+             import { Probe } from \"../components/probe\";\n\
+             export default function Home() { return <html><body><Island when=\"load\"><Probe /></Island></body></html>; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            pages.join("uses.tsx"),
+            "import { label } from \"../components/helper\";\n\
+             export default function Uses() { return <html><body>{label}</body></html>; }\n",
+        )
+        .unwrap();
+        let helper = components.join("helper.ts");
+        let islands = |mode, policy| {
+            crate::commands::build::prepare_default_islands_payload(
+                root,
+                &pages,
+                &[],
+                &root.join(".zfb-build/dev-assets"),
+                None,
+                mode,
+                &crate::commands::build::IslandsPluginConfig::default(),
+                policy,
+                None,
+                false,
+            )
+            .expect("islands payload")
+        };
+        let assemble = |mode| {
+            assemble_bundler_input(
+                root,
+                &root.join(".zfb-build"),
+                &Config::default(),
+                mode,
+                CssModuleFailMode::WarnAndEmpty,
+                None,
+                Vec::new(),
+                Vec::new(),
+                None,
+                None,
+                Vec::new(),
+            )
+            .and_then(|assembled| zfb_build::bundler::bundle(assembled.bundler_input))
+        };
+
+        let build = islands(
+            zfb_islands::BundleMode::Production,
+            crate::commands::build::IslandsGlobPolicy::HardError,
+        );
+        assert!(
+            build.0.is_none(),
+            "zfb build: ZB015 and no islands, as before"
+        );
+        assert!(!zfb_build::bundler::syntax_error_reported(&helper));
+        let error = assemble(BundleMode::Production).expect_err("zfb build fails as before");
+        let error = format!("{error:#}");
+        assert!(error.contains("helper.ts"), "{error}");
+        assert!(!error.contains("reported above"), "{error}");
+        assert!(!zfb_build::bundler::syntax_error_reported(&helper));
+
+        let (payload, names, _) = islands(
+            zfb_islands::BundleMode::Development,
+            crate::commands::build::IslandsGlobPolicy::WarnAndSkip,
+        );
+        assert!(payload.is_some(), "dev keeps the other islands");
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert!(
+            zfb_build::bundler::syntax_error_reported(&helper),
+            "the islands scan reported the helper"
+        );
+        let error = assemble(BundleMode::Development).expect_err("the page cannot bundle");
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("syntax error in components/helper.ts (reported above)"),
+            "{error}"
+        );
+
+        // A new change to the file is reported again.
+        std::fs::write(&helper, "export const label = ;;\n").unwrap();
+        assert!(!zfb_build::bundler::syntax_error_reported(&helper));
+        let error = assemble(BundleMode::Development).expect_err("still broken");
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("syntax error in components/helper.ts"),
+            "{error}"
+        );
+        assert!(
+            zfb_build::bundler::syntax_error_reported(&helper),
+            "the preflight reported the changed helper"
+        );
+    }
+
+    /// #5315: a `.ts` module with an angle-bracket type assertion parses for
+    /// the SSR bundle but not for the islands scanner (which reads TSX). In
+    /// `zfb dev` that module alone is left out with ZB015: the other islands
+    /// stay, the bundle succeeds, and it is not taken for a syntax error.
+    #[test]
+    fn a_module_only_the_islands_scanner_cannot_parse_is_left_out_alone() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = &tmp.path().canonicalize().unwrap();
+        let pages = root.join("pages");
+        let components = root.join("components");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::create_dir_all(&components).unwrap();
+        std::fs::write(
+            components.join("probe.tsx"),
+            "\"use client\";\nexport function Probe() { return <button>probe</button>; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            components.join("cast.ts"),
+            "const raw: unknown = 'cast';\nexport const label = <string>raw;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            pages.join("index.tsx"),
+            "import { Island } from \"@takazudo/zfb\";\n\
+             import { Probe } from \"../components/probe\";\n\
+             import { label } from \"../components/cast\";\n\
+             export default function Home() { return <html><body>{label}<Island when=\"load\"><Probe /></Island></body></html>; }\n",
+        )
+        .unwrap();
+        let cast = components.join("cast.ts");
+
+        let (payload, names, _) = crate::commands::build::prepare_default_islands_payload(
+            root,
+            &pages,
+            &[],
+            &root.join(".zfb-build/dev-assets"),
+            None,
+            zfb_islands::BundleMode::Development,
+            &crate::commands::build::IslandsPluginConfig::default(),
+            crate::commands::build::IslandsGlobPolicy::WarnAndSkip,
+            None,
+            false,
+        )
+        .expect("islands payload");
+        assert!(payload.is_some(), "the other islands stay");
+        assert_eq!(names.len(), 1, "{names:?}");
+        assert!(!zfb_build::bundler::syntax_error_reported(&cast));
+
+        let assembled = assemble_bundler_input(
+            root,
+            &root.join(".zfb-build"),
+            &Config::default(),
+            BundleMode::Development,
+            CssModuleFailMode::WarnAndEmpty,
+            None,
+            Vec::new(),
+            Vec::new(),
+            None,
+            None,
+            Vec::new(),
+        )
+        .expect("dev bundle input");
+        assert_eq!(
+            assembled
+                .bundler_input
+                .zudo_react_island_names
+                .as_ref()
+                .map(|n| n.len()),
+            Some(1)
+        );
+        zfb_build::bundler::bundle(assembled.bundler_input).expect("the SSR bundle parses it");
+    }
+
+    /// #5315: a syntax error only the SSR bundle's parser rejects (SWC
+    /// recovers from an unclosed block at the end of the file) failed both
+    /// the dev islands bundle and the SSR bundle, each printing the whole
+    /// diagnostic. In `zfb dev` whichever runs second names it only as
+    /// reported above; `zfb build` keeps the full failure.
+    #[test]
+    fn a_dev_syntax_error_in_an_island_is_printed_by_one_bundle() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = &tmp.path().canonicalize().unwrap();
+        let pages = root.join("pages");
+        let components = root.join("components");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::create_dir_all(&components).unwrap();
+        let probe = components.join("probe.tsx");
+        std::fs::write(
+            &probe,
+            "\"use client\";\nexport function Probe() { return <button>probe</button>;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            pages.join("index.tsx"),
+            "import { Island } from \"@takazudo/zfb\";\n\
+             import { Probe } from \"../components/probe\";\n\
+             export default function Home() { return <html><body><Island when=\"load\"><Probe /></Island></body></html>; }\n",
+        )
+        .unwrap();
+        let islands = |mode, policy| {
+            crate::commands::build::prepare_default_islands_payload(
+                root,
+                &pages,
+                &[],
+                &root.join(".zfb-build/dev-assets"),
+                None,
+                mode,
+                &crate::commands::build::IslandsPluginConfig::default(),
+                policy,
+                None,
+                false,
+            )
+            .map(|_| ())
+            .map_err(|error| format!("{error:#}"))
+        };
+        let bundle = |mode| {
+            assemble_bundler_input(
+                root,
+                &root.join(".zfb-build"),
+                &Config::default(),
+                mode,
+                CssModuleFailMode::WarnAndEmpty,
+                None,
+                Vec::new(),
+                Vec::new(),
+                None,
+                None,
+                Vec::new(),
+            )
+            .and_then(|assembled| zfb_build::bundler::bundle(assembled.bundler_input))
+            .map(|_| ())
+            .map_err(|error| format!("{error:#}"))
+        };
+
+        for error in [
+            islands(
+                zfb_islands::BundleMode::Production,
+                crate::commands::build::IslandsGlobPolicy::HardError,
+            )
+            .expect_err("zfb build fails"),
+            bundle(BundleMode::Production).expect_err("zfb build fails"),
+        ] {
+            assert!(error.contains("PARSE_ERROR"), "{error}");
+        }
+        assert!(!zfb_build::bundler::syntax_error_reported(&probe));
+
+        let first = islands(
+            zfb_islands::BundleMode::Development,
+            crate::commands::build::IslandsGlobPolicy::WarnAndSkip,
+        )
+        .expect_err("the island cannot bundle");
+        assert!(
+            first.contains("PARSE_ERROR"),
+            "the first failure is whole: {first}"
+        );
+        let second = bundle(BundleMode::Development).expect_err("the page cannot bundle");
+        assert!(
+            second.contains("syntax error in components/probe.tsx (reported above)")
+                && !second.contains("PARSE_ERROR"),
+            "{second}"
+        );
+    }
+
+    /// #5315: an island with a syntax error both parsers reject is reported
+    /// once by the dev islands scan; the scans and the bundle then name it
+    /// only as reported above, never as an unexported binding.
+    #[test]
+    fn a_dev_island_with_a_syntax_error_is_reported_once() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = &tmp.path().canonicalize().unwrap();
+        let pages = root.join("pages");
+        let components = root.join("components");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::create_dir_all(&components).unwrap();
+        let probe = components.join("probe.tsx");
+        std::fs::write(
+            &probe,
+            "\"use client\";\nexport function Probe() { return <button>probe; }\n",
+        )
+        .unwrap();
+        std::fs::write(
+            pages.join("index.tsx"),
+            "import { Island } from \"@takazudo/zfb\";\n\
+             import { Probe } from \"../components/probe\";\n\
+             export default function Home() { return <html><body><Island when=\"load\"><Probe /></Island></body></html>; }\n",
+        )
+        .unwrap();
+        let islands = crate::commands::build::prepare_default_islands_payload(
+            root,
+            &pages,
+            &[],
+            &root.join(".zfb-build/dev-assets"),
+            None,
+            zfb_islands::BundleMode::Development,
+            &crate::commands::build::IslandsPluginConfig::default(),
+            crate::commands::build::IslandsGlobPolicy::WarnAndSkip,
+            None,
+            false,
+        )
+        .expect("the dev islands payload reports it and goes on");
+        assert!(islands.0.is_none(), "no islands while the island is broken");
+        assert!(zfb_build::bundler::syntax_error_reported(&probe));
+        let error = assemble_bundler_input(
+            root,
+            &root.join(".zfb-build"),
+            &Config::default(),
+            BundleMode::Development,
+            CssModuleFailMode::WarnAndEmpty,
+            None,
+            Vec::new(),
+            Vec::new(),
+            None,
+            None,
+            Vec::new(),
+        )
+        .and_then(|assembled| zfb_build::bundler::bundle(assembled.bundler_input))
+        .map(|_| ())
+        .expect_err("the page cannot bundle");
+        let error = format!("{error:#}");
+        assert!(
+            error.contains("syntax error in components/probe.tsx (reported above)")
+                && !error.contains("not exported"),
+            "{error}"
         );
     }
 

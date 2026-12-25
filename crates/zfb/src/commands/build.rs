@@ -5155,15 +5155,106 @@ pub(crate) fn dev_parsable_pages(
     pages: Vec<PathBuf>,
     bundle_config: Option<&crate::config::BundleConfig>,
 ) -> Vec<PathBuf> {
-    let loader_args: Vec<String> = crate::config::resolve_bundle_loaders(bundle_config)
-        .into_iter()
-        .map(|(extension, loader)| format!("--loader:{extension}={loader}"))
-        .collect();
+    let loader_args = dev_loader_args(bundle_config);
     pages
         .into_iter()
-        .filter(|page| zfb_build::bundler::dev_page_syntax_error(page, &loader_args).is_none())
+        .filter(|page| zfb_build::bundler::dev_syntax_error(page, &loader_args).is_none())
         .collect()
 }
+
+/// `zfb dev` (#5315): report, once per change of the file, a module an
+/// islands scan could not parse, and return the short form an error chain
+/// names it with. A syntax error the SSR bundle would also hit is printed as
+/// the bundle prints it; a module only the islands scanner cannot parse
+/// keeps ZB015.
+pub(crate) fn report_dev_unparsable(
+    project_root: &Path,
+    bundle_config: Option<&crate::config::BundleConfig>,
+    path: &Path,
+    scanner_message: &str,
+) -> String {
+    let rel = zfb_diagnostics::project_relative(path, Some(project_root));
+    if zfb_build::bundler::syntax_error_reported(path) {
+        return format!("syntax error in {rel} (reported above)");
+    }
+    match zfb_build::bundler::dev_syntax_error(path, &dev_loader_args(bundle_config)) {
+        Some(message) => {
+            zfb_build::bundler::report_file_error_once(
+                path,
+                &format!("zfb error: syntax error in {rel}:{message}"),
+                true,
+            );
+            format!("syntax error in {rel} (reported above)")
+        }
+        None => {
+            let message = format!(
+                "islands scanner could not parse {rel} ({scanner_message}); its islands are left out"
+            );
+            if zfb_build::bundler::note_file_error(path, &message, false) {
+                warn_build(codes::ISLAND_SCAN, &message);
+            }
+            format!("islands scanner could not parse {rel} (reported above)")
+        }
+    }
+}
+
+/// `zfb dev` (#5315): run an islands scan that leaves out each module it
+/// cannot parse, with its imports, and report those modules.
+pub(crate) fn dev_islands_scan<T>(
+    project_root: &Path,
+    bundle_config: Option<&crate::config::BundleConfig>,
+    scan: impl FnOnce() -> zfb_islands::ScanResult<T>,
+) -> Result<T> {
+    let (result, skipped) = zfb_islands::scan_skipping_unparsable(scan);
+    for module in &skipped {
+        report_dev_unparsable(project_root, bundle_config, &module.path, &module.message);
+    }
+    result.map_err(|error| match unparsable_cause(&error, &skipped) {
+        Some((path, message)) => anyhow!(
+            "{}",
+            report_dev_unparsable(project_root, bundle_config, &path, &message)
+        ),
+        None => anyhow::Error::new(error),
+    })
+}
+
+/// `zfb dev` (#5315): the module that does not parse behind a failed islands
+/// scan: the module itself, or one left out whose binding an island
+/// boundary demands (its registration then reads "is not exported").
+fn unparsable_cause(
+    error: &zfb_islands::ScanError,
+    skipped: &[zfb_islands::UnparsableModule],
+) -> Option<(PathBuf, String)> {
+    match error {
+        zfb_islands::ScanError::Parse { path, message } => Some((path.clone(), message.clone())),
+        zfb_islands::ScanError::Registration { path, message, .. } => {
+            let (_, rest) = message.split_once(" from \"")?;
+            let (specifier, _) = rest.split_once('"')?;
+            let demanded = zfb_types::normalize_path_lexical(&path.parent()?.join(specifier));
+            skipped
+                .iter()
+                .find(|module| {
+                    let module_path = zfb_types::normalize_path_lexical(&module.path);
+                    module_path == demanded || module_path.with_extension("") == demanded
+                })
+                .map(|module| (module.path.clone(), module.message.clone()))
+        }
+        _ => None,
+    }
+}
+
+fn dev_loader_args(bundle_config: Option<&crate::config::BundleConfig>) -> Vec<String> {
+    crate::config::resolve_bundle_loaders(bundle_config)
+        .into_iter()
+        .map(|(extension, loader)| format!("--loader:{extension}={loader}"))
+        .collect()
+}
+
+type IslandsPayload = (
+    Option<AssetEmitterPayload>,
+    std::collections::BTreeSet<String>,
+    Option<String>,
+);
 
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_default_islands_payload(
@@ -5177,11 +5268,46 @@ pub(crate) fn prepare_default_islands_payload(
     islands_glob_policy: IslandsGlobPolicy,
     raw_invalidation: Option<&zfb_build::RawImportInvalidation>,
     token_only: bool,
-) -> Result<(
-    Option<AssetEmitterPayload>,
-    std::collections::BTreeSet<String>,
-    Option<String>,
-)> {
+) -> Result<IslandsPayload> {
+    let result = prepare_default_islands_payload_inner(
+        project_root,
+        user_pages_dir,
+        package_route_entrypoints,
+        outdir,
+        bundle_config,
+        bundle_mode,
+        plugin_config,
+        islands_glob_policy,
+        raw_invalidation,
+        token_only,
+    );
+    if bundle_mode != zfb_islands::BundleMode::Development {
+        return result;
+    }
+    // #5315: a syntax error the SSR bundle also fails on is printed once.
+    result.map_err(|error| {
+        zfb_build::bundler::dev_failure_reported_above(
+            &format!("{error:#}"),
+            project_root,
+            &dev_loader_args(bundle_config),
+        )
+        .map_or(error, |short| anyhow!("zfb islands: {short}"))
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
+fn prepare_default_islands_payload_inner(
+    project_root: &Path,
+    user_pages_dir: &Path,
+    package_route_entrypoints: &[PathBuf],
+    outdir: &Path,
+    bundle_config: Option<&crate::config::BundleConfig>,
+    bundle_mode: zfb_islands::BundleMode,
+    plugin_config: &IslandsPluginConfig,
+    islands_glob_policy: IslandsGlobPolicy,
+    raw_invalidation: Option<&zfb_build::RawImportInvalidation>,
+    token_only: bool,
+) -> Result<IslandsPayload> {
     // Walk the conventional islands roots. The scanner DFS-walks
     // imports starting from each entry path, so seeding with the
     // pages dir is enough — anything reachable through a
@@ -5257,11 +5383,31 @@ pub(crate) fn prepare_default_islands_payload(
     // started reading, so the watch-arm reconcile can find an edit made
     // before the watcher covered a dependency. Production never publishes.
     let islands_read_since = raw_invalidation.is_some().then(zfb_build::ssr_read_start);
-    let (islands_set, scan_meta) = match scan_islands_with_meta_and_first_party_root(
-        &entries,
-        &resolver,
-        Some(&first_party_root),
-    ) {
+    let scan = || {
+        scan_islands_with_meta_and_first_party_root(&entries, &resolver, Some(&first_party_root))
+    };
+    let scanned = if bundle_mode == zfb_islands::BundleMode::Development {
+        // #5315: a module that does not parse is left out and reported once;
+        // the other islands stay.
+        let (result, skipped) = zfb_islands::scan_skipping_unparsable(scan);
+        for module in &skipped {
+            report_dev_unparsable(project_root, bundle_config, &module.path, &module.message);
+        }
+        match result {
+            Err(error) if unparsable_cause(&error, &skipped).is_some() => {
+                let (path, message) = unparsable_cause(&error, &skipped).unwrap_or_default();
+                let short = report_dev_unparsable(project_root, bundle_config, &path, &message);
+                if token_only {
+                    return Err(anyhow!("islands identity scan failed: {short}"));
+                }
+                return Ok((None, std::collections::BTreeSet::new(), None));
+            }
+            other => other,
+        }
+    } else {
+        scan()
+    };
+    let (islands_set, scan_meta) = match scanned {
         Ok(result) => result,
         Err(error @ zfb_islands::ScanError::Registration { .. }) => {
             // A failed registration is not a valid empty registry. Let the
