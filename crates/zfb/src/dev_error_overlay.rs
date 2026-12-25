@@ -9,13 +9,15 @@
 use std::path::PathBuf;
 use std::sync::Mutex;
 
-use zfb_server::livereload::{ReloadEvent, ReloadTx};
+use zfb_server::livereload::{DevErrorState, ReloadEvent, ReloadTx};
 
 /// The longest message sent to the browser; longer ones are cut.
 const MESSAGE_LIMIT: usize = 16 * 1024;
 
 pub(crate) struct DevErrorOverlay {
     tx: ReloadTx,
+    /// What a live-reload client that connects later is sent first.
+    shared: DevErrorState,
     project_root: PathBuf,
     state: Mutex<State>,
 }
@@ -34,9 +36,15 @@ impl DevErrorOverlay {
     pub(crate) fn new(tx: ReloadTx, project_root: PathBuf) -> Self {
         Self {
             tx,
+            shared: DevErrorState::default(),
             project_root,
             state: Mutex::new(State::default()),
         }
+    }
+
+    /// The state the dev server replays to a client that connects.
+    pub(crate) fn shared(&self) -> DevErrorState {
+        self.shared.clone()
     }
 
     /// The CSS pass ran (`built`) or was asked and skipped, with its result.
@@ -107,7 +115,8 @@ impl DevErrorOverlay {
         } else {
             ReloadEvent::DevErrors { messages }
         };
-        // No receiver means no open tab; the state replays on connect.
+        self.shared.set(&event);
+        // No receiver means no open tab; `shared` replays on connect.
         let _ = self.tx.send(event);
     }
 }
@@ -190,6 +199,20 @@ mod tests {
         let last = drain(&mut rx).pop().unwrap();
         assert_eq!(messages(&last).len(), 1, "{last:?}");
         assert!(messages(&last)[0].contains("css broken"));
+    }
+
+    #[test]
+    fn the_shared_state_follows_what_was_sent() {
+        let (overlay, _rx, _) = overlay();
+        let shared = overlay.shared();
+        assert_eq!(shared.current(), None);
+        overlay.tick_failed(&anyhow!("broken"));
+        assert!(matches!(
+            shared.current(),
+            Some(ReloadEvent::DevErrors { .. })
+        ));
+        overlay.tick_succeeded();
+        assert_eq!(shared.current(), None);
     }
 
     #[test]

@@ -3504,6 +3504,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         addr,
         pages,
         broadcast: tx,
+        dev_errors: error_overlay.shared(),
         plugins: plugin_set,
         injected_routes: injected_route_set,
         ssr_routes: ssr_route_set,

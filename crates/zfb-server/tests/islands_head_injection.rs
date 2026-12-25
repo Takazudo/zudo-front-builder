@@ -65,6 +65,7 @@ impl Harness {
             addr,
             pages: pages.clone(),
             broadcast: tx,
+            dev_errors: Default::default(),
             plugins: None,
             injected_routes: None,
             ssr_routes: None,

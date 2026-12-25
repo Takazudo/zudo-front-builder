@@ -1070,7 +1070,7 @@ pub async fn sse_handler(State(state): State<AppState>, headers: HeaderMap) -> R
     if let Some(forbidden) = reload_origin_gate(&state, &headers) {
         return forbidden;
     }
-    sse_response(&state.broadcast, state.dev_errors.current()).into_response()
+    sse_response(&state.broadcast, &state.dev_errors).into_response()
 }
 
 /// The live-reload channels carry rebuild errors with source excerpts and
@@ -1098,11 +1098,19 @@ fn reload_origin_gate(state: &AppState, headers: &HeaderMap) -> Option<Response>
 pub async fn websocket_handler(
     State(state): State<AppState>,
     headers: HeaderMap,
-    ws: axum::extract::ws::WebSocketUpgrade,
+    ws: Result<
+        axum::extract::ws::WebSocketUpgrade,
+        axum::extract::ws::rejection::WebSocketUpgradeRejection,
+    >,
 ) -> Response {
+    // The Origin check comes before the upgrade is even looked at.
     if let Some(forbidden) = reload_origin_gate(&state, &headers) {
         return forbidden;
     }
+    let ws = match ws {
+        Ok(ws) => ws,
+        Err(rejection) => return rejection.into_response(),
+    };
     let rx = state.broadcast.subscribe();
     let first = state.dev_errors.current();
     ws.max_message_size(4096)
@@ -4479,6 +4487,174 @@ mod tests {
             server.abort();
             let _ = server.await;
         }
+    }
+
+    /// cli-4: the reload channels carry rebuild errors with source
+    /// excerpts. A page on another site must not read them: a WebSocket is
+    /// not subject to CORS, so a foreign `Origin` is refused before the
+    /// upgrade, and the SSE stream grants no CORS access.
+    #[tokio::test]
+    async fn reload_channels_refuse_a_foreign_origin() {
+        fn enforcing_state() -> AppState {
+            let mut state = test_state();
+            state.host_validation = crate::host_validation::HostValidation::for_bind(
+                std::net::IpAddr::from([127, 0, 0, 1]),
+                None,
+                &[],
+                crate::ServerMode::Dev,
+            );
+            state.dev_errors.set(&ReloadEvent::DevErrors {
+                messages: vec!["pages/secret.tsx:1:1 token=abc".into()],
+            });
+            state
+        }
+        fn ws_request(origin: Option<&str>) -> Request<Body> {
+            let mut builder = Request::builder()
+                .uri("/__zfb/reload/ws")
+                .header("host", "localhost:3000")
+                .header("connection", "upgrade")
+                .header("upgrade", "websocket")
+                .header("sec-websocket-version", "13")
+                .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+            if let Some(origin) = origin {
+                builder = builder.header("origin", origin);
+            }
+            builder.body(Body::empty()).unwrap()
+        }
+        fn sse_request(origin: Option<&str>) -> Request<Body> {
+            let mut builder = Request::builder()
+                .uri("/__zfb/reload")
+                .header("host", "localhost:3000");
+            if let Some(origin) = origin {
+                builder = builder.header("origin", origin);
+            }
+            builder.body(Body::empty()).unwrap()
+        }
+        for origin in [
+            "https://evil.example",
+            "http://attacker.localhost.evil.example",
+            "null",
+        ] {
+            let response = test_router(enforcing_state())
+                .oneshot(ws_request(Some(origin)))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "ws {origin}");
+            let response = test_router(enforcing_state())
+                .oneshot(sse_request(Some(origin)))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "sse {origin}");
+            let body = body_string(response).await;
+            assert!(!body.contains("secret"), "{body}");
+        }
+        // A rebinding Host is refused by the Host layer first.
+        let response = test_router(enforcing_state())
+            .oneshot(
+                Request::builder()
+                    .uri("/__zfb/reload")
+                    .header("host", "evil.example:3000")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        // Same-origin SSE (no Origin, or the dev origin) opens, without any
+        // CORS grant.
+        for origin in [None, Some("http://localhost:3000")] {
+            let response = test_router(enforcing_state())
+                .oneshot(sse_request(origin))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{origin:?}");
+            assert!(
+                response
+                    .headers()
+                    .get(header::ACCESS_CONTROL_ALLOW_ORIGIN)
+                    .is_none(),
+                "{origin:?}"
+            );
+        }
+        // The dev origin passes the Origin check and reaches the upgrade
+        // (which a oneshot request cannot complete).
+        let response = test_router(enforcing_state())
+            .oneshot(ws_request(Some("http://localhost:3000")))
+            .await
+            .unwrap();
+        assert_ne!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    /// cli-4: a tab that connects while a rebuild failure is open (a reload,
+    /// a new tab) is sent it first, over both channels; once cleared it is
+    /// not.
+    #[tokio::test]
+    async fn reload_channels_send_the_open_failures_first() {
+        use futures_util::StreamExt;
+        use std::time::Duration;
+        use tokio_tungstenite::{connect_async, tungstenite::Message};
+
+        let state = test_state();
+        let errors = state.dev_errors.clone();
+        let open = ReloadEvent::DevErrors {
+            messages: vec!["styles/global.css:1:1: <missing> & \"x\"".into()],
+        };
+        errors.set(&open);
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = test_router(state);
+        let server = tokio::spawn(async move {
+            axum::serve(listener, router).await.unwrap();
+        });
+
+        let (mut client, _) = connect_async(format!("ws://{addr}/__zfb/reload/ws"))
+            .await
+            .unwrap();
+        let text = tokio::time::timeout(Duration::from_secs(3), async {
+            loop {
+                if let Message::Text(text) = client.next().await.unwrap().unwrap() {
+                    break text;
+                }
+            }
+        })
+        .await
+        .unwrap();
+        let payload: serde_json::Value = serde_json::from_str(&text).unwrap();
+        assert_eq!(payload["event"], "error");
+        assert_eq!(payload["data"], open.data());
+
+        let sse = reqwest::Client::new()
+            .get(format!("http://{addr}/__zfb/reload"))
+            .send()
+            .await
+            .unwrap();
+        let mut stream = sse.bytes_stream();
+        let first = tokio::time::timeout(Duration::from_secs(3), stream.next())
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap();
+        let first = String::from_utf8_lossy(&first).into_owned();
+        assert!(first.starts_with("event: error\n"), "{first:?}");
+
+        errors.set(&ReloadEvent::DevErrorsCleared);
+        let (mut client, _) = connect_async(format!("ws://{addr}/__zfb/reload/ws"))
+            .await
+            .unwrap();
+        let nothing = tokio::time::timeout(Duration::from_millis(300), async {
+            loop {
+                if let Message::Text(text) = client.next().await.unwrap().unwrap() {
+                    break text;
+                }
+            }
+        })
+        .await;
+        assert!(
+            nothing.is_err(),
+            "a cleared failure must not be replayed: {nothing:?}"
+        );
+        server.abort();
+        let _ = server.await;
     }
 
     #[tokio::test]

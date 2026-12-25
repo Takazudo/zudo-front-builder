@@ -966,25 +966,6 @@ impl RendererState {
         }
     }
 
-    /// Borrow the embedded V8 host mutably so callers can dispatch
-    /// fetch requests directly (e.g. from `eval_deferred_paths`).
-    ///
-    /// Returns `None` when the backend is not `EmbeddedV8` (i.e. when
-    /// it is `Http` or `Stub`), or when the host has already been
-    /// terminated via [`shutdown`].
-    ///
-    /// Gated behind `direct-v8` (issue #371, sub-task 4.1a). When the
-    /// feature is off the embedded V8 backend is unavailable and this
-    /// accessor does not exist.
-    ///
-    /// Console-capture note (issue #700): dispatches made directly
-    /// through this accessor (the dev SSR seam, `paths()` evaluation)
-    /// accumulate worker console output in the host's capped buffer
-    /// until the next drain — [`render_one`] drains after every
-    /// dev-mode page render. Callers that dispatch heavily outside
-    /// `render_one` can call
-    /// [`EmbeddedV8Host::drain_console_logs`] themselves.
-    #[cfg(feature = "direct-v8")]
     /// cli-4: a request-time response that zfb-runtime produced for a page
     /// that failed (a plain-text 5xx whose body starts with its
     /// `[zfb-runtime] ` prefix), as the error a failed prerender gives. `None`
@@ -1014,6 +995,25 @@ impl RendererState {
         ))
     }
 
+    /// Borrow the embedded V8 host mutably so callers can dispatch
+    /// fetch requests directly (e.g. from `eval_deferred_paths`).
+    ///
+    /// Returns `None` when the backend is not `EmbeddedV8` (i.e. when
+    /// it is `Http` or `Stub`), or when the host has already been
+    /// terminated via [`shutdown`].
+    ///
+    /// Gated behind `direct-v8` (issue #371, sub-task 4.1a). When the
+    /// feature is off the embedded V8 backend is unavailable and this
+    /// accessor does not exist.
+    ///
+    /// Console-capture note (issue #700): dispatches made directly
+    /// through this accessor (the dev SSR seam, `paths()` evaluation)
+    /// accumulate worker console output in the host's capped buffer
+    /// until the next drain — [`render_one`] drains after every
+    /// dev-mode page render. Callers that dispatch heavily outside
+    /// `render_one` can call
+    /// [`EmbeddedV8Host::drain_console_logs`] themselves.
+    #[cfg(feature = "direct-v8")]
     pub fn embedded_v8_host_mut(&mut self) -> Option<&mut dyn EmbeddedV8Host> {
         match &mut self.handle {
             BackendHandle::EmbeddedV8 { guard } => guard

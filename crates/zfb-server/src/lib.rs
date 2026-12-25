@@ -501,6 +501,9 @@ pub struct ServeOpts {
     /// crate sends [`ReloadEvent`]s into this from
     /// [`zfb_build::BuildOrchestrator::run`]'s `on_outcome` callback.
     pub broadcast: ReloadTx,
+    /// The rebuild failures `zfb dev` holds open (cli-4); a live-reload
+    /// client that connects is sent them first. Default: none.
+    pub dev_errors: livereload::DevErrorState,
 
     /// Dev-middleware registrations from user plugins (Sub 3 / #108).
     /// `None` = no plugins declared a `devMiddleware` hook; the dev
@@ -731,7 +734,7 @@ where
         opts.mode,
     );
     let dev_errors = if opts.mode == ServerMode::Dev {
-        crate::livereload::DevErrorState::following(&opts.broadcast)
+        opts.dev_errors
     } else {
         crate::livereload::DevErrorState::default()
     };

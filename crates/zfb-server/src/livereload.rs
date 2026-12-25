@@ -271,35 +271,17 @@ pub type ReloadTx = broadcast::Sender<ReloadEvent>;
 
 /// The rebuild failures `zfb dev` last broadcast (cli-4), so a tab that
 /// connects later (a reload, a new tab, a reconnect) is told too. Empty in
-/// every mode but Dev, and in a new process.
+/// every mode but Dev, and in a new process. Shared by the sender (which
+/// calls [`DevErrorState::set`]) and the server.
 #[derive(Clone, Debug, Default)]
 pub struct DevErrorState(std::sync::Arc<std::sync::Mutex<Option<ReloadEvent>>>);
 
 impl DevErrorState {
-    /// Follow `tx`: remember the last [`ReloadEvent::DevErrors`] until a
-    /// [`ReloadEvent::DevErrorsCleared`]. Needs a Tokio runtime.
-    pub fn following(tx: &ReloadTx) -> Self {
-        let state = Self::default();
-        let mut rx = tx.subscribe();
-        let slot = state.clone();
-        tokio::spawn(async move {
-            loop {
-                match rx.recv().await {
-                    Ok(event) => slot.observe(&event),
-                    Err(broadcast::error::RecvError::Lagged(_)) => continue,
-                    Err(broadcast::error::RecvError::Closed) => break,
-                }
-            }
-        });
-        state
-    }
-
-    fn observe(&self, event: &ReloadEvent) {
-        let next = match event {
-            ReloadEvent::DevErrors { .. } => Some(event.clone()),
-            ReloadEvent::DevErrorsCleared => None,
-            _ => return,
-        };
+    /// Record the open failures before broadcasting them: a client that
+    /// connects in between either reads them here or receives the event.
+    /// Anything but [`ReloadEvent::DevErrors`] clears them.
+    pub fn set(&self, event: &ReloadEvent) {
+        let next = matches!(event, ReloadEvent::DevErrors { .. }).then(|| event.clone());
         *self.0.lock().unwrap_or_else(|p| p.into_inner()) = next;
     }
 
@@ -317,9 +299,11 @@ impl DevErrorState {
 /// re-trigger a reload, which converges on the up-to-date state).
 pub fn sse_response(
     tx: &ReloadTx,
-    first: Option<ReloadEvent>,
+    dev_errors: &DevErrorState,
 ) -> Sse<impl Stream<Item = Result<Event, Infallible>> + Send + 'static> {
+    // Subscribe before reading the open failures, so none falls in between.
     let rx = tx.subscribe();
+    let first = dev_errors.current();
     let first = futures_util::stream::iter(
         first.map(|ev| Ok(Event::default().event(ev.name()).data(ev.data()))),
     );
@@ -928,12 +912,45 @@ mod tests {
             .name(),
             "islands"
         );
-        for name in ["page", "css", "islands"] {
+        for name in ["page", "css", "islands", "error", "clear"] {
             assert!(
                 script.contains(&format!("{name}: function (")),
                 "livereload.js must handle the `{name}` event"
             );
         }
+    }
+
+    /// cli-4: the rebuild-failure events carry the messages as JSON; the
+    /// overlay puts them in as text only, in an alert region, in a shadow
+    /// root, styled through the CSSOM (which a page CSP does not block).
+    #[test]
+    fn dev_error_events_and_overlay_contract() {
+        let open = ReloadEvent::DevErrors {
+            messages: vec!["a.md:2:1 <b>x</b>".into()],
+        };
+        assert_eq!(open.name(), "error");
+        let data: serde_json::Value = serde_json::from_str(&open.data()).unwrap();
+        assert_eq!(data["messages"][0], "a.md:2:1 <b>x</b>");
+        assert_eq!(ReloadEvent::DevErrorsCleared.name(), "clear");
+        assert_eq!(ReloadEvent::DevErrorsCleared.data(), "{}");
+
+        let state = DevErrorState::default();
+        assert_eq!(state.current(), None);
+        state.set(&open);
+        assert_eq!(state.current(), Some(open));
+        state.set(&ReloadEvent::DevErrorsCleared);
+        assert_eq!(state.current(), None);
+
+        let script = include_str!("livereload.js");
+        assert!(!script.contains("innerHTML"), "messages go in as text only");
+        assert!(!script.contains("insertAdjacentHTML"));
+        assert!(script.contains("pre.textContent = String(messages[i])"));
+        assert!(script.contains(r#"setAttribute("role", "alert")"#));
+        assert!(script.contains("attachShadow"));
+        assert!(script.contains("style.setProperty"));
+        assert!(!script.contains(r#"setAttribute("style""#));
+        assert!(script.contains(r#"ev.key === "Escape""#));
+        assert!(script.contains(r#"overflow: "auto""#));
     }
 
     /// Issue #1027 — the browser script must derive the SSE stream URL
@@ -1001,7 +1018,9 @@ mod tests {
             // `sse_response` subscribes synchronously before returning,
             // so sending right after is race-free — no subscriber-wait
             // helper needed.
-            let mut body = sse_response(tx, None).into_response().into_body();
+            let mut body = sse_response(tx, &DevErrorState::default())
+                .into_response()
+                .into_body();
             tx.send(ev).ok();
             let frame = body
                 .frame()
