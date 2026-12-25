@@ -497,6 +497,7 @@ describe("documentation navigation contracts", () => {
     const deployment = BUILD_GROUPS.find((group) => group.id === "deployment");
     expect(deployment.members[0]).toBe("architecture/three-ways-to-run-zfb");
     expect(deployment.members.slice(1)).toEqual([
+      "build-with-zfb/deployment/static-hosts",
       "build-with-zfb/deployment/ssr-and-cloudflare-bindings",
       "build-with-zfb/deployment/desktop-deployment",
       "build-with-zfb/deployment/embed-as-library",

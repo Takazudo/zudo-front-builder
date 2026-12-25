@@ -79,6 +79,7 @@ export const BUILD_GROUPS = [
     titleJa: "デプロイと組み込み",
     members: [
       "architecture/three-ways-to-run-zfb",
+      "build-with-zfb/deployment/static-hosts",
       "build-with-zfb/deployment/ssr-and-cloudflare-bindings",
       "build-with-zfb/deployment/desktop-deployment",
       "build-with-zfb/deployment/embed-as-library",

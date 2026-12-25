@@ -110,8 +110,34 @@ pub fn with_sink<T>(sink: &BuildDiagnosticSink, f: impl FnOnce() -> T) -> T {
     f()
 }
 
+/// Codes whose reference URL this process has already printed.
+static DOCS_HINTS_SHOWN: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+/// The `  see <url>` line to print under `diagnostic`: only for warnings and
+/// errors with a `ZB` code, and only the first time this process prints that
+/// code, so fifty broken links add one line. Not a warning of its own.
+pub fn docs_hint_once(diagnostic: &BuildDiagnostic) -> Option<String> {
+    if diagnostic.severity == DiagnosticSeverity::Info {
+        return None;
+    }
+    let url = diagnostic.docs_url()?;
+    let first = DOCS_HINTS_SHOWN
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
+        .insert(diagnostic.code.clone());
+    first.then(|| format!("  see {url}"))
+}
+
+/// Print `diagnostic` to stderr, followed by its [`docs_hint_once`] line.
+pub fn print(diagnostic: &BuildDiagnostic) {
+    match docs_hint_once(diagnostic) {
+        Some(hint) => eprintln!("{}\n{hint}", diagnostic.render()),
+        None => eprintln!("{}", diagnostic.render()),
+    }
+}
+
 pub fn emit(diagnostic: BuildDiagnostic) {
-    eprintln!("{}", diagnostic.render());
+    print(&diagnostic);
     if diagnostic.severity == DiagnosticSeverity::Warning {
         count_printed_warning();
     }
@@ -149,6 +175,22 @@ mod tests {
 
     fn warning(message: &str) -> BuildDiagnostic {
         BuildDiagnostic::new("ZB031", DiagnosticSeverity::Warning, message)
+    }
+
+    #[test]
+    fn docs_hint_is_printed_once_per_code_and_never_for_info() {
+        let first = BuildDiagnostic::new("ZB901", DiagnosticSeverity::Warning, "a");
+        assert_eq!(
+            docs_hint_once(&first).as_deref(),
+            Some("  see https://zfb.zudolab.dev/docs/api/diagnostics/#zb901")
+        );
+        assert_eq!(docs_hint_once(&first), None);
+        let error = BuildDiagnostic::new("ZB902", DiagnosticSeverity::Error, "b");
+        assert!(docs_hint_once(&error).is_some());
+        let info = BuildDiagnostic::new("ZB903", DiagnosticSeverity::Info, "c");
+        assert_eq!(docs_hint_once(&info), None);
+        let wind = BuildDiagnostic::new("ZW006", DiagnosticSeverity::Error, "d");
+        assert_eq!(docs_hint_once(&wind), None);
     }
 
     #[test]

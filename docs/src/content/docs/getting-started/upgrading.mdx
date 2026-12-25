@@ -1,0 +1,140 @@
+---
+title: Upgrading
+description: How to update zfb, and what to change in a project at each major version from zfb 3 to zfb 10.
+sidebar_position: 5
+---
+
+## Update zfb
+
+All `@takazudo/zfb*` packages and `create-zfb` share one version. Update them together.
+
+- **npm, pnpm, yarn, bun:** raise every `@takazudo/zfb*` dependency in `package.json` to the same version, then install. For example, `pnpm add @takazudo/zfb@latest @takazudo/zfb-runtime@latest`, plus `@takazudo/zfb-adapter-cloudflare@latest` if the project has it.
+- **Standalone binary:** run the install command you used the first time, or `brew upgrade zfb`. See [Installation](./installation.mdx).
+
+Check the result with `zfb --version`. A minor or patch release does not need changes in your project. Before a major release, read its section below. Each release's full notes are in the [changelog](/docs/changelog/zfb/).
+
+Going across several majors, apply the sections in order, oldest first.
+
+## zfb 10
+
+`zfb build` writes pages under decoded file names. `pages/café.tsx` writes `dist/café/index.html` instead of `dist/caf%C3%A9/index.html`. URLs and generated links keep the percent-encoded form.
+
+- Rebuild.
+- Remove the old percent-encoded folders from the deployed site, or upload with a sync that deletes files that are no longer in the build.
+- Remove host rules that rewrote requests to the encoded folder names.
+- Rename routes that the build now reports as a collision, such as `About` and `about`.
+
+Details: [Route paths with non-ASCII text, spaces or punctuation](../build-with-zfb/deployment/index.mdx#publish-a-static-site-route-paths-with-non-ascii-text-spaces-or-punctuation).
+
+## zfb 9
+
+`zfb preview` with the Cloudflare adapter no longer starts `wrangler dev`. It serves the packaged Cloudflare output through Workerd, and the project needs `cloudflare.config.ts` instead of `wrangler.toml`.
+
+Convert the Wrangler file once:
+
+```bash
+pnpm exec cf migrate
+```
+
+Then build, package and preview:
+
+```bash
+zfb build
+pnpm exec zfb-adapter-cloudflare package --mode preview
+zfb preview
+```
+
+Remove `ZFB_SKIP_WRANGLER_VERSION_CHECK` from scripts; it is no longer read. See [SSR and Cloudflare bindings](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx).
+
+## zfb 8
+
+The global content helpers are gone. Pages read collections from `ctx.content`, entries are identified by `id` instead of `slug`, and bodies are prepared explicitly in `getStaticProps()`, which must return `{ props }`.
+
+Before:
+
+```tsx
+import { getCollection } from "@takazudo/zfb/content";
+
+export function paths() {
+  return getCollection("posts").map((post) => ({
+    params: { slug: post.slug },
+    props: { post },
+  }));
+}
+
+export default function Page({ post }) {
+  return <post.Content />;
+}
+```
+
+After:
+
+```tsx
+import type { PathsContext, StaticPropsContext } from "@takazudo/zfb/content";
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list("posts");
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export async function getStaticProps({ content, props }: StaticPropsContext) {
+  return { props: { prepared: await content.prepare(props.post.ref) } };
+}
+
+export default function Page({ prepared }) {
+  return <prepared.Content />;
+}
+```
+
+`getEntry(name, slug)` becomes `content.get(name, id)` for the metadata and `content.prepare(entry.ref)` for the body. `setContentSnapshot`, `getContentSnapshot`, the `Snapshot` types, `CollectionEntry` and the `@takazudo/zfb-runtime/snapshot` subpath have no replacement. See [Content view](../api/get-collection.mdx).
+
+## zfb 7
+
+zfb 7.0.0 suspended the Linux arm64 npm package; 7.1.0 published it again. No project change is needed: upgrade straight to 7.1.0 or later.
+
+## zfb 6
+
+zfb no longer contains or runs esbuild; every bundle is built with the embedded Rolldown bundler.
+
+- Unset `ZFB_BUNDLER` and `ZFB_ROLLDOWN_PROTOTYPE`. With either set, every command stops with a message naming the variable.
+- Remove `ZFB_ESBUILD_BIN`; it is ignored.
+- Scripts that parse the second line of `zfb --version` now read `embedded bundler: …` instead of `embedded esbuild: …`.
+- Rust hosts that embed zfb: the 6.0.0 changelog lists the renamed crates and APIs, and a `.ts` config or plugin needs a compiler worker launcher. See [Embed as library](../build-with-zfb/deployment/embed-as-library.mdx).
+
+## zfb 5
+
+Node.js 24 or later is required (it was 22). Upgrade Node before you install.
+
+## zfb 4
+
+- Form defaults in zudo-react are typed by control kind. Narrow a broad `type: string` to `"text" | "search" | "email" | "url" | "tel" | "password"` before using `defaultValue`, or to `"checkbox" | "radio"` before using `defaultChecked`.
+- A `<script>` with `rawHtml` whose content would end the script early is rejected. Rework the content so it contains no `</script`.
+
+## zfb 3
+
+zudo-wind replaces Tailwind, and zudo-react replaces the React and Preact runtimes.
+
+Before:
+
+```json title="zfb.config.json"
+{
+  "framework": "preact",
+  "tailwind": { "enabled": true }
+}
+```
+
+After:
+
+```json title="zfb.config.json"
+{}
+```
+
+- Delete the `framework` key. Use `@takazudo/zfb/zudo-react` as the JSX import source and move components, events and state to zudo-react. See [Components and JSX](../zudo-react/components-and-jsx.mdx).
+- Delete the `tailwind` key. Utilities are compiled by the built-in zudo-wind engine; set `wind: false` to turn it off. Remove Tailwind imports and directives, and declare the tokens your utilities use. See [Coming from Tailwind](../zudo-wind/coming-from-tailwind.mdx).
+- `Island` checks its child against zfb's build identity. Rendering an `Island` with another bundler or plain Node fails with `ZR_ISLAND_IDENTITY`. See [Rendering Islands outside a zfb build](../zudo-react/server-rendering.mdx#rendering-islands-outside-a-zfb-build).
+
+A config that still has `framework` or `tailwind` fails to load with a message saying what to do.
+
+## Before zfb 3
+
+See the [changelog](/docs/changelog/zfb/) for 2.0.0 and earlier.

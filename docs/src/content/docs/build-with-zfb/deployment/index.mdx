@@ -6,7 +6,7 @@ sidebar_position: 7
 
 ## Choose a destination
 
-- **Static hosting** — upload the output of `zfb build` (default `dist/`) to a static host. Inspect the built output with `zfb preview`. For a subpath, configure `base`, rebuild, and verify links and assets at that prefix. The steps are on this page.
+- **Static hosting** — upload the output of `zfb build` (default `dist/`) to a static host. Inspect the built output with `zfb preview`. For a subpath, configure `base`, rebuild, and verify links and assets at that prefix. The steps are on this page; [Static hosts](./static-hosts.mdx) has the settings for GitHub Pages, Netlify and your own web server.
 - **Cloudflare Workers** — use the Cloudflare adapter and `prerender = false` for request-time routes. Build the Cloudflare package and preview it locally with Workerd. Deploy the validated output with `cf`. See [SSR and Cloudflare bindings](./ssr-and-cloudflare-bindings.mdx).
 - **Local server** — see [Desktop deployment](./desktop-deployment.mdx) for an application that spawns the CLI.
 - **Library embedding** — see [Embed as library](./embed-as-library.mdx) for the host-controlled integration boundary and its limits.
@@ -101,4 +101,4 @@ Set `adapter` to `"@takazudo/zfb-adapter-cloudflare"` and export `prerender = fa
 
 [Embed as library](./embed-as-library.mdx) is the host-controlled Rust boundary outside that desktop list. The host owns the listener. Host handlers take precedence over runtime SSR. The method budget and the live-content limits on that page still apply.
 
-<CategoryNav categories={["architecture/three-ways-to-run-zfb","build-with-zfb/deployment/ssr-and-cloudflare-bindings","build-with-zfb/deployment/desktop-deployment","build-with-zfb/deployment/embed-as-library"]} />
+<CategoryNav categories={["architecture/three-ways-to-run-zfb","build-with-zfb/deployment/static-hosts","build-with-zfb/deployment/ssr-and-cloudflare-bindings","build-with-zfb/deployment/desktop-deployment","build-with-zfb/deployment/embed-as-library"]} />

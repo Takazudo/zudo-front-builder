@@ -299,47 +299,7 @@ A `failed` report holds the diagnostics observed before the failure, followed by
 
 Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, and `byteColumn` are optional. `byteColumn` is a one-based UTF-8 byte column; `sourceId` is opaque and is not necessarily a path. Use codes rather than message text in automation, and allow unknown future codes.
 
-| Code  | Class                                                                                              |
-| ----- | -------------------------------------------------------------------------------------------------- |
-| ZB001 | Broken Markdown link                                                                               |
-| ZB002 | Image dimension probe                                                                              |
-| ZB003 | Plain CSS input omitted                                                                            |
-| ZB004 | Dangling symlink skipped                                                                           |
-| ZB005 | Foreign JSX import-source pragma                                                                   |
-| ZB006 | Raw plugin-host output                                                                             |
-| ZB007 | Unsupported collection file                                                                        |
-| ZB008 | Mirror preprocessing fallback                                                                      |
-| ZB009 | Generic Markdown diagnostic                                                                        |
-| ZB010 | Plugin logger message                                                                              |
-| ZB011 | Transclusion diagnostic                                                                            |
-| ZB012 | Directive diagnostic                                                                               |
-| ZB013 | Invalid MDX spread attribute                                                                       |
-| ZB014 | Astro client attribute has no island activation effect                                             |
-| ZB015 | Island scanner failure                                                                             |
-| ZB016 | No Island target found                                                                             |
-| ZB017 | Embedded tool fallback                                                                             |
-| ZB018 | Prerender data extraction fallback                                                                 |
-| ZB019 | SSR route contract finding                                                                         |
-| ZB020 | Empty route set                                                                                    |
-| ZB021 | Raw adapter stderr                                                                                 |
-| ZB022 | Invalid asset output path                                                                          |
-| ZB023 | Deferred dynamic route (no longer emitted after zfb 10.1.0: a failed `paths()` stops the build)    |
-| ZB024 | Content snapshot fallback                                                                          |
-| ZB025 | Render artifact failure                                                                            |
-| ZB026 | Opt-in snapshot probe failure                                                                      |
-| ZB027 | Public file copy warning                                                                           |
-| ZB028 | Dev Island rebundle warning                                                                        |
-| ZB029 | Dev client script cleanup                                                                          |
-| ZB030 | Dev client script name collision                                                                   |
-| ZB031 | Markdown frontmatter fallback (no longer emitted: a broken `.md` page frontmatter fails the build) |
-| ZB032 | File under `pages/` skipped                                                                        |
-| ZB033 | Build failure                                                                                      |
-| ZB034 | Misspelled plugin hook name                                                                        |
-| ZB035 | Unknown config key                                                                                 |
-| ZB036 | Missing collection folder                                                                          |
-| ZB037 | Unreadable `tsconfig.json`                                                                         |
-| ZB038 | Symbolic link skipped                                                                              |
-| ZB039 | Markdown image next to the page is not copied                                                      |
+Each code, with its cause and fix, is listed in [Diagnostic codes](./diagnostics.mdx).
 
 ZW001–ZW014 retain their existing Wind meanings. Wind `sourceId` values are opaque. Audit-only ZW015 and ZW016 do not appear in build warning JSON. ZW017 (a class has more than one valid interpretation, and Wind emits all of them) and ZW018 (more than one token fits, and Wind uses one) do appear; their records also carry `candidate`, the class, and `collision`, which describes the applied and ignored interpretations and a suggested rename. See [Wind diagnostics](../zudo-wind/diagnostics-and-tools.mdx).
 

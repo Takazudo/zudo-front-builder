@@ -1,0 +1,354 @@
+---
+title: 診断コード
+description: zfb が表示・報告するすべてのコード（ビルドの ZB、zudo-wind の ZW、zudo-react のランタイムエラー ZR_）の意味と直し方。
+sidebar_position: 11
+---
+
+zfb の診断には、変わらないコードが付きます。表示されたコードでこのページを検索してください。コードは使い回さないので、版が変わっても意味は同じです。
+
+| 接頭辞 | 出どころ | 表示される場所 |
+| --- | --- | --- |
+| `ZB` | ビルドと開発サーバー | 端末の `zfb warn: ZB001 …` のような行と、`--warnings-json` の報告 |
+| `ZW` | zudo-wind の CSS エンジン | ビルドと `zfb css` のエラーと警告、`zfb wind audit` |
+| `ZR_` | zudo-react のランタイム | ページの描画中に投げられるエラーと、ブラウザでのランタイムの診断 |
+
+## ZB の行の読み方
+
+```
+zfb warn: ZB001 docs/intro.md:12: broken markdown link: ./setup.md could not be resolved to a known doc URL
+  see https://zfb.zudolab.dev/docs/api/diagnostics/#zb001
+```
+
+行には、重さ（`info`、`warn`、`error`）、コード、分かる場合はファイルと行・列、メッセージが並びます。`see` の行は、このページのそのコードの節へのリンクです。1 つのコードにつき 1 回だけ表示されるので、壊れたリンクが 50 件あれば、行は 50 行でリンクは 1 つです。警告の数には入らず、`--warnings-json` の報告も変わりません。zfb 10.1.0 以前は `see` の行を表示しません。
+
+警告は、それを制御する設定（例: リンク検査の strict）が無い限り、終了コードを変えません。`error` はビルドを止めます。報告の形式は [ビルド警告 JSON](./cli.mdx#zfb-build-ビルド警告-json) を見てください。
+
+## ZB001
+
+Markdown のリンクが、ビルドに無いページかアンカーを指しています。リンク検査が警告のときは、リンクをそのままにしてページを書き出します。strict のときはビルドが失敗します。
+
+リンク先か、リンクが指す見出しを直します。[リンクの検査](../markdown-features/link-validation.mdx) を見てください。
+
+## ZB002
+
+Markdown から参照した画像のサイズを読めなかったため、`<img>` に `width` と `height` が付きません。画像は表示されます。
+
+ファイルがあり、対応している画像形式かを確かめます。[画像のサイズ](../markdown-features/image-dimensions.mdx) を見てください。
+
+## ZB003
+
+JavaScript か TypeScript のファイルが、普通の `.css` を import しています。コードから import した普通の CSS は、出力する CSS に入りません。
+
+全体の CSS は `styles/global.css`（またはそこから `@import` するファイル）へ移すか、CSS Modules（`import styles from "./x.module.css"`）を使います。
+
+## ZB004
+
+プロジェクトの中のシンボリックリンクが、存在しないファイルを指しています。zfb はそれを飛ばします。
+
+リンクを直すか消します。
+
+## ZB005
+
+`.tsx` か `.jsx` のファイルに、別の JSX ランタイム（例: `preact`）を指定するファイル単位の `@jsxImportSource` プラグマがあります。そのファイルではプロジェクトのランタイムが上書きされ、コンポーネントは zudo-react を使いません。
+
+プラグマを消します。`zfb check` も同じ指摘を出しますが、失敗にはしません。
+
+## ZB006
+
+プラグイン、またはプラグインが起動した子プロセスが、プラグインのロガーではなく、プラグインホストの標準出力か標準エラーに書きました。失われないように zfb がその文を表示し、ビルドは続きます。
+
+プラグインでは `console.log` や `process.stdout.write` ではなく、渡されるロガーを使います。[プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx) を見てください。
+
+## ZB007
+
+Content Collections のフォルダに、コレクションが読まない種類のファイルがあります。そのファイルは飛ばされます。
+
+ファイルをコレクションのフォルダから出すか、対応する形式に変えます。[Content Collections](../build-with-zfb/content-data/content-collections.mdx) を見てください。
+
+## ZB008
+
+zfb はソースの隣にあるファイルもビルド用のフォルダへ写します。その 1 つの準備に失敗したので、zfb は元のままの写しを残したか、飛ばしました。そのファイルを何も import していなければ問題ありません。import しているものがあると、その `import.meta.glob`、`?raw`、module worker の import が展開されません。
+
+メッセージのエラーを読んでファイルを直すか、ページが import するフォルダの外へ移します。
+
+## ZB009
+
+もっと細かいコードの無い Markdown の警告です（例: Markdown の拡張から）。何が悪いかはメッセージにあります。
+
+示された場所の Markdown を直します。
+
+## ZB010
+
+プラグインがロガーで出したメッセージです。`info` は進み具合、`warn` と `error` はプラグイン自身の警告とエラーです。プラグインは ZB010 の代わりに自分のコードを付けることもあります。
+
+プラグインのメッセージを読みます。意味はプラグインの文書にあります。
+
+## ZB011
+
+[トランスクルージョン](../markdown-features/transclude.mdx) の取り込みを解決できませんでした。取り込むファイルが無い、許可されたフォルダの外にある、または自分自身を取り込んでいます。
+
+取り込みのパスを直します。
+
+## ZB012
+
+[ディレクティブ](../markdown-features/directives.mdx) が知らない名前か、属性が正しくありません。ディレクティブの属性は文字列のリテラルでなければなりません。
+
+ディレクティブの名前か属性を直します。
+
+## ZB013
+
+MDX の JSX のスプレッド属性（`{...props}`）を解析できなかったため、出力から外しました。
+
+波かっこの中の式を直します。
+
+## ZB014
+
+MDX の中のコンポーネントに、Astro の `client:*` 属性があります。zfb では何もせず、コンポーネントは hydration されません。
+
+属性を消し、コンポーネントを明示的な [Island](./island.mdx) で囲みます。
+
+## ZB015
+
+Island のスキャナーがページかコンポーネントを解析できなかったため、そのファイルの Island がありません。解析エラーはこの行の上に表示されています。
+
+示されたファイルの構文エラーを直します。
+
+## ZB016
+
+ページを調べましたが Island の境界が見つからなかったため、Island のスクリプトを出力しません。多くは、`"use client"` ディレクティブの書き間違いか、コンポーネントの子が無い Island です。
+
+ディレクティブを確かめ、各 Island にコンポーネントを 1 つ渡します。Island を使わないサイトでは気にしなくてかまいません。
+
+## ZB017
+
+バイナリに入っている `@takazudo` のパッケージを取り出せなかったため、代わりにプロジェクトの `node_modules` から探しました。
+
+その後ビルドが失敗するなら、プロジェクトの依存を入れるか、一時フォルダに書き込めるかを確かめます。
+
+## ZB018
+
+ページの `prerender` の export をリテラルの値として読めなかったため、既定の値を使いました。
+
+`export const prerender = false`（または `true`）のように、そのままのリテラルで書きます。
+
+## ZB019
+
+サーバーで描画するルート（`prerender = false`）が、リクエストの時点では動かない形でリクエストのデータを使っているようです。`zfb build` は警告し、`zfb check` は強い指摘で失敗します。
+
+メッセージに従います。[SSR と Cloudflare バインディング](../build-with-zfb/deployment/ssr-and-cloudflare-bindings.mdx) を見てください。
+
+## ZB020
+
+描画するルートが 1 つも無いため、出力先のフォルダは空になります。
+
+`pages/` にページを足すか、各動的ルートの `paths()` が項目を返しているかを確かめます。
+
+## ZB021
+
+デプロイのアダプターが、ビルド中に標準エラーへ書きました。zfb は各行を表示し、ビルドは続きます。
+
+アダプターのメッセージを読みます。
+
+## ZB022
+
+アセットの処理が正しくない出力パスを作ったため、そのアセットを飛ばしました。
+
+パスに変わった文字が無いようにソースのファイル名を変えます。パスが正しく見えるなら、報告してください。
+
+## ZB023
+
+`paths()` が失敗したため、動的ルートをリクエストの時点まで後回しにしました。zfb 10.1.0 より後は出ません。`paths()` が失敗するとビルドが止まります。
+
+`paths()` のエラーを直します。
+
+## ZB024
+
+Content Collections の項目を読めませんでした。多くは frontmatter が壊れています。`zfb dev` では、直すまでその項目を外し、最後に正しく読めた内容を出し続けます。`zfb build` は失敗します。
+
+示された場所の frontmatter かファイルを直します。[Frontmatter](../build-with-zfb/content-data/frontmatter.mdx) を見てください。
+
+## ZB025
+
+ページの描画用の成果物（ページの隣に置く、Markdown から作るデータ）を作れなかったため、そのルートにはありません。
+
+メッセージに示されたファイルを直します。
+
+## ZB026
+
+`ZFB_DEBUG_SNAPSHOT` で有効になるデバッグ用のスナップショットの検査が失敗しました。この変数を設定したときだけ動きます。
+
+`ZFB_DEBUG_SNAPSHOT` を外すか、メッセージのエラーを読みます。
+
+## ZB027
+
+`public/` のファイルを写しませんでした。読めなかったか、同じ出力パスを持つページがあり、ページが優先されました。
+
+ファイルか、ぶつかるページの名前を変えるか消します。
+
+## ZB028
+
+`zfb dev` で、Island のバンドルを作り直せませんでした。開発サーバーは前の Island のまま動き続けます。
+
+この行の上に示されたファイルを直して、もう一度保存します。
+
+## ZB029
+
+`zfb dev` で、出力先のフォルダにある古いクライアントスクリプトのファイルを片付けられませんでした。
+
+フォルダの権限を確かめます。`zfb dev` を起動し直すと片付きます。
+
+## ZB030
+
+2 つのクライアントスクリプトが同じ名前を使っているため、片方だけがバンドルされます。
+
+どちらかの名前を変えます。[クライアントスクリプト](../build-with-zfb/components-interactivity/client-scripts.mdx) を見てください。
+
+## ZB031
+
+Markdown のページの frontmatter を解析できず、無視しました。zfb 10.1.0 より後は出ません。`.md` のページの frontmatter が壊れていると、ビルドが失敗します。
+
+frontmatter を直します。
+
+## ZB032
+
+`pages/` の中のファイルがページではないので、飛ばしました。例えば、知らない拡張子のファイルや、zfb が対応していない動的な `.md` や `.html` のルートです。zfb 10.1.0 にはありません。
+
+ファイルを `pages/` の外へ移すか、ページの拡張子（`.tsx`、`.ts`、`.jsx`、`.js`、`.mdx`、`.md`、`.html`）にします。[Markdown と HTML のページ](../build-with-zfb/pages-routes/md-html-pages.mdx) を見てください。
+
+## ZB033
+
+失敗したビルドを止めたエラーです。`failed` の `--warnings-json` の報告の最後の記録になります。報告にだけ現れ、端末にはエラーそのものが、場所と直し方つきで表示されます。zfb 10.1.0 にはありません。
+
+端末に表示されたエラーを直します。
+
+## ZB034
+
+プラグインに、フックの名前に近い名前の関数があります（例: `preBuild` に対する `prebuild`）。zfb はそれを呼びません。zfb 10.1.0 にはありません。
+
+関数の名前を、メッセージにあるフックの名前に変えます。[プラグイン](../build-with-zfb/extensions-troubleshooting/plugins.mdx) を見てください。
+
+## ZB035
+
+設定ファイルに、zfb の知らないキーがあります（例: 書き間違えた `outDirr`）。そのキーは無視され、メッセージに一番近いキーが示されます。zfb 10.1.0 にはなく、知らないキーを黙って無視します。
+
+キーを直します。[defineConfig](./define-config.mdx) を見てください。
+
+## ZB036
+
+Content Collections のフォルダが無いため、そのコレクションは空です。zfb 10.1.0 にはありません。
+
+フォルダを作るか、コレクションの `path` を直します。
+
+## ZB037
+
+`tsconfig.json` か `jsconfig.json`、またはそれが extends するファイルが、コメント付きの JSON として正しくありません。その `paths` の別名は使われません。zfb 10.1.0 にはありません。
+
+示されたファイルの JSON を直します。
+
+## ZB038
+
+`pages/`、コレクションのフォルダ、`public/` の中のシンボリックリンクが、プロジェクトの外か、どこも指していないため、飛ばしました。zfb 10.1.0 にはありません。
+
+リンクの先をプロジェクトの中のファイルにするか、ファイルをコピーして入れます。
+
+## ZB039
+
+Markdown の画像が、ページの隣のファイルを指しています。zfb はそうしたファイルを出力へ写さないので、ページの画像が壊れます。zfb 10.1.0 にはありません。
+
+画像を `public/` に置き、公開されるパスでリンクします。[静的アセット](../build-with-zfb/styles-assets/static-assets.mdx) を見てください。
+
+## ZW コード
+
+zudo-wind は、ユーティリティのクラス、トークン、スタイルシートの問題を報告します。重さと例を含む全部の決まりは [Wind の診断](../zudo-wind/diagnostics-and-tools.mdx#診断コード) にあります。
+
+| コード | 意味 |
+| --- | --- |
+| ZW001 | クラス名がユーティリティの構文として正しくない。 |
+| ZW002 | 知らない、または設定されていない variant。 |
+| ZW003 | variant の重複、または正規の順でない並び。 |
+| ZW004 | Wind がわざと対応していない言語の機能。 |
+| ZW005 | 値、modifier、負の値が正しくない。 |
+| ZW006 | トークン、spacing の単位、既定値が無い。 |
+| ZW007 | `wind` の設定かトークンの値が正しくない。 |
+| ZW008 | safelist か manifest に知らないユーティリティがある。 |
+| ZW009 | スタイルシートのディレクティブか古い値の関数が残っている。 |
+| ZW010 | 必要なソースか manifest が無い、読めない、または正しくない。 |
+| ZW011 | 調べたソースが UTF-8 ではないので飛ばした。 |
+| ZW012 | クラス名を動的に組み立てているので、ユーティリティを作らない。 |
+| ZW013 | 1 つのクラスの並びの中で、2 つのユーティリティが同じプロパティを設定している。 |
+| ZW014 | Wind が対応していない Tailwind のユーティリティ（例: `float-left`）。 |
+| ZW015 | ホストのトークンがプリセットの値を置き換えている（audit のみ）。 |
+| ZW016 | Tailwind の既定テーマの変数を使っているが、どこにも宣言が無い（audit のみ）。 |
+| ZW017 | クラスに正しい解釈が複数あり、Wind はすべてを出力する。 |
+| ZW018 | 当てはまるトークンが複数あり、Wind は 1 つを使う。 |
+
+## ZR コード
+
+zudo-react は、サーバーでページを描画するときにこれらを投げ、ブラウザではランタイムの reporter を通して報告します。コードの後のメッセージに、コンポーネント、要素のパス、期待されたものが書かれます。失敗した Island がどう振る舞うかは [Hydration](../zudo-react/hydration.mdx) を見てください。
+
+| コード | 意味 | 直し方 |
+| --- | --- | --- |
+| ZR_ACTIVATION_ERROR | Island の起動のコードが例外を投げた。 | Island の setup か起動のエラーを直す。 |
+| ZR_ASYNC_CLEANUP | effect かその cleanup が promise を返した。 | effect は同期にする。非同期の処理は中で始め、自分で追う。 |
+| ZR_ASYNC_COMPONENT | コンポーネントが promise を返した。 | コンポーネントは同期で描画する。データは `getStaticProps()` か effect で読む。 |
+| ZR_ATTRIBUTE | その要素で使えない属性か、使えない値。 | 使える属性に、文字列か有限の数を渡す。 |
+| ZR_CANCELLED | ルートの hydration が中断されたか、ルートが文書から外れた。 | hydration が終わるまで Island をページに残す。 |
+| ZR_CHILD | `ErrorBoundary` に children か fallback の関数が無い、または `resetKey` が正しくない。 | `children` と `fallback` に関数を、`resetKey` に読める signal を渡す。 |
+| ZR_CLEANUP_ERROR | cleanup の関数が例外を投げた。 | cleanup のコードを直す。 |
+| ZR_CLIENT_HOST | Island が hydration する要素が、サーバーが描画したものと違う。zfb 10.1.0 にはない。 | hydration の前に Island のホスト要素を変えない。 |
+| ZR_COMMIT_ERROR | hydration した Island をページに反映できなかった。zfb 10.1.0 にはない。 | 付いているエラーを読む。 |
+| ZR_COMPUTED_CYCLE | computed の値が互いに循環して依存している。 | メッセージに示された循環を断つ。 |
+| ZR_COMPUTED_WRITE | computed の値が評価中に signal へ書いた。 | 書き込みを effect かイベントハンドラーへ移す。 |
+| ZR_DUPLICATE_KEY | `For` のリストに同じキーの項目が 2 つある。 | 各項目に重ならないキーを付ける。 |
+| ZR_DUPLICATE_ROOT | 1 つの要素を 2 回ルートとして hydration した。 | 各 Island のルートは 1 回だけ hydration する。 |
+| ZR_EFFECT_CLEANUP | effect の cleanup が例外を投げた。 | cleanup のコードを直す。 |
+| ZR_EFFECT_ERROR | effect が例外を投げた。 | effect を直す。 |
+| ZR_EVENT_ERROR | イベントハンドラーが例外を投げた。 | ハンドラーを直す。 |
+| ZR_FLUSH_LIMIT | 更新が更新を呼び続け、上限に達した。 | effect が自分の読む signal へ書かないようにする。 |
+| ZR_HYDRATION_MISMATCH | DOM が、Island の描画する内容と合わない。 | サーバーとクライアントで同じものを描画する。時刻や乱数で変わるマークアップを避ける。 |
+| ZR_IDENTITY | Island の転送用の識別子が無いか正しくない。 | ページとスクリプトが同じビルドから来るように、作り直す。 |
+| ZR_ISLAND_CHILD | `Island` の子が、ちょうど 1 つの関数コンポーネントではない。 | 各 Island にコンポーネントを 1 つ渡す。 |
+| ZR_ISLAND_IDENTITY | Island のコンポーネントが無名、名前が `displayName` とぶつかる、またはスキャナーが登録していない。 | 名前付きの関数コンポーネントにし、`displayName` を同じにする。 |
+| ZR_ISLAND_PERSIST | `persistProps` が boolean ではない。 | `true` か `false` を渡す。 |
+| ZR_ISLAND_PROPS | Island の props をブラウザへ送れなかった。 | メッセージの `ZR_PROPS_*` のコードを見る。 |
+| ZR_ISLAND_TEST | Island のテスト用の関数が、ちょうど 1 つの Island のホストを見つけられないか、文書に body が無い。 | body のある文書に Island を 1 つ描画する。 |
+| ZR_ISLAND_WHEN | Island の `when` が対応している値ではない。 | [Island](./island.mdx) にある値を使う。 |
+| ZR_KEY_TYPE | `For` のキーが文字列でも数でもない。 | 文字列か数のキーを返す。 |
+| ZR_LISTENER | イベントリスナーの prop が関数ではないか、対応していない形。 | `on…` に関数を渡す。 |
+| ZR_LISTENER_CONFLICT | 1 つの要素に、同じイベントのリスナーの prop と、インラインの `on…` 属性の両方がある。 | どちらか 1 つにする。 |
+| ZR_MODEL_CONFLICT | 同じ name のフォームの部品が別々の model を使っている、またはラジオとラジオ以外が 1 つを共有している。 | ラジオのグループごとに 1 つの model にする。 |
+| ZR_MODEL_READONLY | フォームの model が読み取り専用の signal に結び付いている。 | 書き込める signal を結び付ける。 |
+| ZR_MODEL_UNSUPPORTED | model か既定値を、対応していない部品に使った。 | 対応する種類の input、select、textarea に使う。 |
+| ZR_MODEL_VALUE | model の型が違う（例: チェックボックスに boolean 以外）、またはラジオの model がどの選択肢にも合わない。 | チェックボックスには boolean、ほかの部品には文字列を入れる。 |
+| ZR_NESTED_ISLAND | Island の中に別の Island がある。 | 内側の Island を外へ出すか、普通のコンポーネントにする。 |
+| ZR_NO_SCOPE | 同期の setup の外で `getScope()` を呼んだ。 | コールバックの中ではなく、コンポーネントの先頭で呼ぶ。 |
+| ZR_PARSER_CONTEXT | 文字だけを持つ要素（`<textarea>` や `<title>` など）に、ほかの子がある。 | 固定の文字を渡す。 |
+| ZR_PROP_DIALECT | prop がほかのフレームワークの書き方（例: `on:event`）を使っている。 | `onClick` のような zudo-react の書き方にする。 |
+| ZR_PROPS | Island の props をブラウザで読めなかった。 | メッセージの `ZR_PROPS_*` のコードを見る。 |
+| ZR_PROPS_BIGINT | Island の prop が BigInt。 | 文字列か数で送る。 |
+| ZR_PROPS_CHILDREN | Island が props で children を受け取った。 | Island の props はデータだけ。children は Island の中で描画する。 |
+| ZR_PROPS_CYCLE | Island の prop が自分自身を参照している。 | 循環するオブジェクトではなく、木の形で送る。 |
+| ZR_PROPS_FUNCTION | Island の prop が関数。 | 関数は Island の中で定義する。 |
+| ZR_PROPS_JSON | 直列化した Island の props が正しい JSON ではない。 | 作り直す。続くなら報告する。 |
+| ZR_PROPS_KEY | Island の prop が禁止されたキー（`__proto__`、`prototype`、`constructor`）を使っている。 | キーの名前を変える。 |
+| ZR_PROPS_NUMBER | Island の prop が `NaN` か無限大。 | 有限の数を送る。 |
+| ZR_PROPS_OBJECT_KIND | Island の prop が、普通のオブジェクトでも配列でもない（例: `Date`、`Map`）。 | 普通のデータに変える。 |
+| ZR_PROPS_PROPERTY | Island の prop に、symbol のキー、getter、列挙できないプロパティ、抜けのある配列の添字がある。 | 普通のプロパティにする。 |
+| ZR_PROPS_RUNTIME_VALUE | Island の prop が signal などのランタイムの値。 | 代わりに今の値を送る。 |
+| ZR_PROPS_SYMBOL | Island の prop が symbol。 | 文字列で送る。 |
+| ZR_PROPS_UNDEFINED | Island の prop が `undefined`、または配列に穴がある。 | キーを書かないか、`null` にする。 |
+| ZR_PROPS_VALUE | Island の prop が、送れない型。 | 文字列、数、boolean、`null`、配列、普通のオブジェクトを送る。 |
+| ZR_RAW_HTML | 生の HTML の値が正しい文字列ではない。 | 文字列を渡す。[コンポーネントと JSX](../zudo-react/components-and-jsx.mdx) を見る。 |
+| ZR_REF | `ref` がオブジェクトの ref ではない。 | オブジェクトの ref を渡す。 |
+| ZR_REGION_RANGE | 動的な範囲を囲むサーバーの目印が無いか、順番が違う。 | hydration の前に Island のサーバーのマークアップを変えない。 |
+| ZR_ROOT_HANDLE | Island のモジュールがルートのハンドルを返さなかった。 | 作り直す。続くなら報告する。 |
+| ZR_RUNTIME_DEFINITION | reactive の基本要素を、ランタイムが許さない形で定義した。 | メッセージと [リアクティビティ](../zudo-react/reactivity.mdx) の決まりを読む。 |
+| ZR_SCOPE_DISPOSED | 破棄された scope をコードが使った。 | タイマーとリスナーは cleanup で止める。 |
+| ZR_SCOPE_SETUP | 登録が、動いている setup の外で行われた。 | effect と cleanup は setup の中で登録する。 |
+| ZR_SETUP_ERROR | hydration 中に Island の setup が例外を投げた。zfb 10.1.0 にはない。 | コンポーネントのエラーを直す。 |
+| ZR_STYLE | `style` が文字列でも普通のオブジェクトでもない、または値が正しくない。 | 文字列か、CSS プロパティのオブジェクトを渡す。 |
+| ZR_SUBSCRIBER_ERROR | signal の購読者が例外を投げた。 | 購読者を直す。 |
+| ZR_TAG | 対応していない要素名。 | 対応している HTML か SVG の要素を使う。 |
+| ZR_UNKNOWN | ランタイムのエラーに正しい `ZR_` のコードが無かった。 | 付いているエラーを読む。 |
+| ZR_UNSUPPORTED_POSITION | HTML のパーサーが動かしてしまう場所に要素がある（例: `<p>` の中の `<div>`）ので、hydration できない。 | 正しい入れ子にする。 |
+| ZR_VOID_CHILDREN | `<img>` や `<input>` のような空要素に子がある。 | 子を消す。 |
