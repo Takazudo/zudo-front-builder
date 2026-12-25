@@ -340,8 +340,17 @@ function children<T>(
   return array(value, path, nodeType).map((child, index) => adapt(child, `${path}[${index}]`));
 }
 
+// `parseToAst({ pipeline: { math: true } })` returns these; the adapter has
+// no ecosystem type for them yet (#5195).
+const MATH_UNSUPPORTED = "math nodes from `pipeline.math` are not supported by toMdastRoot yet";
+
+function rejectMath(type: string | null, path: string): void {
+  if (type === "math" || type === "inlineMath") fail(path, type, MATH_UNSUPPORTED);
+}
+
 function adaptPhrasing(value: unknown, path: string): PhrasingContent {
   const type = observedType(value);
+  rejectMath(type, path);
   if (type === null || !PHRASING_TYPES.has(type)) {
     fail(path, type, "node is not valid phrasing content");
   }
@@ -352,6 +361,7 @@ function adaptPhrasing(value: unknown, path: string): PhrasingContent {
 
 function adaptFlow(value: unknown, path: string): FlowContent {
   const type = observedType(value);
+  rejectMath(type, path);
   if (type === null || !FLOW_TYPES.has(type)) fail(path, type, "node is not valid flow content");
   const node = adaptContent(value, path);
   if (!isFlow(node)) fail(path, type, "node is not valid flow content");
@@ -360,6 +370,7 @@ function adaptFlow(value: unknown, path: string): FlowContent {
 
 function adaptTopLevel(value: unknown, path: string): TopLevelContent {
   const type = observedType(value);
+  rejectMath(type, path);
   if (type === null || !TOP_LEVEL_TYPES.has(type)) {
     fail(path, type, "node is not valid top-level content");
   }
@@ -702,6 +713,7 @@ function adaptContent(value: unknown, path: string): RootContent {
       fail(path, type, "nested root nodes are not supported");
     case "math":
     case "inlineMath":
+      fail(path, type, MATH_UNSUPPORTED);
     case "toml":
     case "mdxjsEsm":
       fail(path, type, "node type is currently unsupported by the adapter");

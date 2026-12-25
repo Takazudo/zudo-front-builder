@@ -55,6 +55,17 @@ const CASES: &[Case] = &[
         extra: &["help: MDX reads `{…}` as a JavaScript expression; write `\\{` for a literal brace"],
     },
     Case {
+        name: "mdx prose that starts with export (R7)",
+        files: &[(
+            "pages/esm.mdx",
+            "---\ntitle: x\n---\n\n# Hi\n\nexport your data as CSV.\n",
+        )],
+        message: "This block starts with `export` but is not a valid JavaScript `export` statement: Expected '{', got 'ident'",
+        location: "pages/esm.mdx:7:8",
+        source_line: "export your data as CSV.",
+        extra: &["help: MDX reads a paragraph that starts with `import ` or `export ` as JavaScript"],
+    },
+    Case {
         name: "markdown heading attribute in a collection entry (R20)",
         files: &[
             ("zfb.config.json", COLLECTION_CONFIG),

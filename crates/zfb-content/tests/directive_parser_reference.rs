@@ -31,6 +31,7 @@ fn matches_pinned_remark_directive_oracle() {
                 dialect: case.dialect,
                 gfm: GfmOptions::default(),
                 frontmatter: false,
+                math: false,
             },
             &case.source,
         )

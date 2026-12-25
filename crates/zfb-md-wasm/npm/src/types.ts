@@ -21,6 +21,12 @@ export type FrontmatterPolicy = "extract" | "node" | "none";
 /** Raw-parser pipeline options. Visitor/serializer options are not accepted. */
 export interface ParsePipelineOptions {
   gfm?: GfmOptions;
+  /**
+   * Parse `$…$` and `$$…$$` into remark-math-shaped `inlineMath` / `math`
+   * nodes, with the site build's rule for when `$` opens math. Default:
+   * `false` (dollars stay text).
+   */
+  math?: boolean;
 }
 
 /**
@@ -107,6 +113,13 @@ export interface PipelineOptions {
    */
   codeHighlight?: CodeHighlightOptions | null;
   features?: MarkdownFeaturesConfig;
+  /**
+   * `renderHtml` only: parse `$…$` and `$$…$$` as math and write the site
+   * build's `<code class="language-math math-inline">` /
+   * `<pre><code class="language-math math-display">` markup. Default:
+   * `false`. `compile` always parses math, as the site build does.
+   */
+  math?: boolean;
 }
 
 /**

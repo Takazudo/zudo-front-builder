@@ -1,5 +1,7 @@
 [workspace]
 members = ["crates/*"]
+# A patched third-party copy, not ours to lint or format.
+exclude = ["third_party/markdown"]
 resolver = "2"
 
 # Shared package metadata. No crate is published to crates.io; the npm packages
@@ -112,3 +114,8 @@ opt-level = "z"
 lto = true
 codegen-units = 1
 panic = "abort"
+
+# markdown-rs 1.0.0 with zfb's rule for when a single `$` opens inline math
+# (#5195). Why, the diff and how to upgrade: third_party/markdown/ZFB-PATCH.md.
+[patch.crates-io]
+markdown = { path = "third_party/markdown" }

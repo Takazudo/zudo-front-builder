@@ -295,6 +295,9 @@ pub struct PipelineOptions {
     /// Opt-in feature set. Default: every feature disabled (the post-epic
     /// opt-in default — see [`MarkdownFeaturesConfig`]'s own docs).
     pub features: MarkdownFeaturesConfig,
+    /// Parse `$…$` and `$$…$$` as math and write the same markup as the
+    /// site build (#5195). Default: `false`.
+    pub math: bool,
 }
 
 impl Default for PipelineOptions {
@@ -306,6 +309,7 @@ impl Default for PipelineOptions {
             hard_breaks: false,
             code_highlight: None,
             features: MarkdownFeaturesConfig::default(),
+            math: false,
         }
     }
 }
@@ -390,6 +394,14 @@ pub fn parse_pipeline_options(config_json: &str) -> Result<PipelineOptions, Faca
 /// fields are inert in `"inline"` mode but must still reject malformed
 /// input exactly as native `config.rs` does.
 pub fn build_pipeline(options: &PipelineOptions) -> Result<Pipeline, FacadeError> {
+    let mut pipeline = build_pipeline_without_math(options)?;
+    if options.math {
+        pipeline.enable_math();
+    }
+    Ok(pipeline)
+}
+
+fn build_pipeline_without_math(options: &PipelineOptions) -> Result<Pipeline, FacadeError> {
     let resolved_gfm: ResolvedGfmConstructs = options.gfm.into();
     // Native config.rs (crates/zfb/src/config.rs:2184-2236) validates
     // classPrefix/roleClasses for ANY code_highlight present, not just
@@ -553,6 +565,9 @@ pub struct ParseMdastOptions {
     /// Disabled by default; zfb's wasm boundary enables it only after its
     /// stricter YAML-only recognizer has accepted the opening/closing fences.
     pub frontmatter: bool,
+    /// Parse `$…$` and `$$…$$` into `inlineMath` / `math` nodes, with the
+    /// same `$` rule as the site build (#5195). Off by default.
+    pub math: bool,
 }
 
 /// Recursive raw-mdast carrier used by interoperability boundaries which
@@ -607,6 +622,8 @@ pub fn parse_mdast(
     parse_options.constructs.gfm_footnote_definition = resolved_gfm.footnote_definition;
     parse_options.constructs.gfm_label_start_footnote = resolved_gfm.footnote_definition;
     parse_options.constructs.frontmatter = options.frontmatter;
+    parse_options.constructs.math_flow = options.math;
+    parse_options.constructs.math_text = options.math;
     zfb_md_ast::to_mdast_guarded(input, &parse_options)
         .map_err(|m| PipelineError::Parse(m.to_string()))
 }
