@@ -261,13 +261,13 @@ pub struct Config {
     /// Optional dev/preview server bind host. When absent, the consuming
     /// command (`zfb dev`) falls back to its built-in default (`localhost`).
     /// Made optional so the CLI can layer "flag > config > built-in" cleanly.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub host: Option<String>,
 
     /// Optional dev/preview server port. When absent, the consuming command
     /// falls back to its built-in default (`3000` for `zfb dev`, `4321`
     /// for `zfb preview`). Optional for the same reason as [`host`].
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub port: Option<u16>,
 
     /// Host header values the dev/preview server accepts when bound to
@@ -326,7 +326,7 @@ pub struct Config {
     /// emitted and no flag is set.
     ///
     /// Mirrors `PrefetchConfig` in `packages/zfb/src/config.ts`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub prefetch: Option<PrefetchConfig>,
 
     /// Whether production HTML pages should be minified after render.
@@ -443,7 +443,7 @@ pub struct Config {
     /// NOTE: This is unrelated to the `exclude` field on [`CollectionDef`]
     /// (collections / i18n locale filtering) — the two are namespaced
     /// separately so they never collide.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub bundle: Option<BundleConfig>,
 
     /// User-supplied plugins.
@@ -465,7 +465,7 @@ pub struct Config {
     ///
     /// See [`zfb_build::AdapterChoice::from_config`] for the parser
     /// the build orchestrator runs against this field.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub adapter: Option<String>,
 
     /// Strip `.md` / `.mdx` from internal `<a href>` paths during MDX
@@ -487,7 +487,7 @@ pub struct Config {
     /// Syntect code-highlight options; absent = default theme
     /// (`base16-ocean.dark`). See [`CodeHighlightConfig`] for accepted
     /// theme names and the built-in set.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code_highlight: Option<CodeHighlightConfig>,
 
     /// Markdown link resolver (port of `remarkResolveMarkdownLinks`).
@@ -500,7 +500,7 @@ pub struct Config {
     ///
     /// `#[serde(rename_all = "camelCase")]` on this struct deserialises
     /// the JSON/TS form `resolveMarkdownLinks` into this field.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub resolve_markdown_links: Option<ResolveMarkdownLinksConfig>,
 
     /// Public URL prefix mounted in front of every absolute HTML asset
@@ -525,7 +525,7 @@ pub struct Config {
     /// ([`asset_url_base_prefix`]) — the field stores the value as
     /// authored. `#[serde(rename_all = "camelCase")]` on this struct
     /// deserialises the JSON / TS form `base` 1:1.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub base: Option<String>,
 
     /// Whether the basePath rewriter should append a trailing `/` to
@@ -559,7 +559,7 @@ pub struct Config {
     ///
     /// `#[serde(rename_all = "camelCase")]` on this struct deserialises
     /// the JSON / TS form `markdown` into this field.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub markdown: Option<MarkdownConfig>,
 
     /// Whether `zfb build` writes the post-build route manifest to disk
@@ -578,7 +578,7 @@ pub struct Config {
     ///
     /// `#[serde(rename_all = "camelCase")]` on this struct deserialises
     /// the JSON / TS form `emitRoutesManifest` into this field.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub emit_routes_manifest: Option<bool>,
 
     /// Canonical origin URL for the site (e.g. `"https://example.com"`).
@@ -600,7 +600,7 @@ pub struct Config {
     ///
     /// `#[serde(rename_all = "camelCase")]` on this struct deserialises
     /// the JSON / TS form `site` 1:1.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub site: Option<String>,
 
     /// Extra absolute filesystem paths watched by the dev server in
@@ -671,7 +671,7 @@ pub struct Config {
     ///
     /// `#[serde(rename_all = "camelCase")]` on this struct deserialises
     /// the JSON / TS form `pluginHookTimeoutSecs` 1:1.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin_hook_timeout_secs: Option<u64>,
 
     /// Whether `copy_public_dir` copies `public/` under the `base`
@@ -742,7 +742,7 @@ pub struct Config {
     ///
     /// `#[serde(rename_all = "camelCase")]` on this struct deserialises
     /// the JSON / TS form `watchPollIntervalMs` 1:1.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub watch_poll_interval_ms: Option<u64>,
 
     /// Config presets to merge before validation (#1196, #1199, #1202).
@@ -865,7 +865,7 @@ pub struct CollectionDef {
     /// (unknown `"type"` values, non-object `"properties"`, etc.) are
     /// rejected before the build runs. See [`JsonSchema`] for the accepted
     /// dialect.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub schema: Option<JsonSchema>,
     /// Optional glob patterns (evaluated relative to `path`). When set
     /// and non-empty, an entry is kept only if at least one pattern
@@ -875,7 +875,7 @@ pub struct CollectionDef {
     /// Mirrors Astro's content-collection `glob({ pattern })` include
     /// shape. Patterns use the `globset` dialect (Unix-style globs:
     /// `*`, `**`, `?`, `[…]`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub include: Option<Vec<String>>,
     /// Optional glob patterns (evaluated relative to `path`). When set
     /// and non-empty, an entry is dropped if any pattern matches its
@@ -884,7 +884,7 @@ pub struct CollectionDef {
     ///
     /// Mirrors Astro's `['**/*.mdx', '!**/*.en.mdx']` pattern. zfb
     /// splits the negative side into its own field.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exclude: Option<Vec<String>>,
     /// Optional suffix to strip from each kept entry's slug. When the
     /// slug (filename minus extension) ends with the given suffix, the
@@ -901,7 +901,7 @@ pub struct CollectionDef {
     /// holds both `foo.mdx` (default locale) and `foo.en.mdx` (locale
     /// override). Pair with `include` / `exclude` to route each locale
     /// into its own collection.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub id_strip_suffix: Option<String>,
     /// Opt-in to a `path` that escapes the project root via `..`
     /// (e.g. a monorepo-shared content dir living outside this
@@ -1210,7 +1210,7 @@ impl Default for WindConfig {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WindTokens {
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub spacing_unit: Option<String>,
     #[serde(default)]
     pub colors: BTreeMap<String, String>,
@@ -1253,6 +1253,7 @@ pub struct WindTokens {
 #[serde(rename_all = "camelCase")]
 pub struct WindFontSize {
     pub size: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_height: Option<String>,
 }
 
@@ -1415,7 +1416,7 @@ fn default_wind_reset() -> String {
 #[serde(rename_all = "camelCase")]
 pub struct PrefetchConfig {
     /// Disable prefetch entirely. Default: `None` (equivalent to `false`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub disabled: Option<bool>,
 }
 
@@ -1446,7 +1447,7 @@ pub struct BundleConfig {
     ///
     /// NOTE: This is unrelated to the `exclude` field on [`CollectionDef`]
     /// (collections / i18n locale filtering).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exclude: Option<Vec<String>>,
 
     /// Ordered package.json main fields for the neutral page/SSR pass.
@@ -1454,7 +1455,7 @@ pub struct BundleConfig {
     /// empty leaves the backend's defaults in effect.
     ///
     /// Mirrors `BundleConfig.mainFields` in `packages/zfb/src/config.ts`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub main_fields: Option<Vec<String>>,
 
     /// Bare specifiers to externalize in the neutral page/SSR pass,
@@ -1464,14 +1465,14 @@ pub struct BundleConfig {
     /// Absent/empty -> no extra externals.
     ///
     /// Mirrors `BundleConfig.external` in `packages/zfb/src/config.ts`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external: Option<Vec<String>>,
 
     /// Additional native bundler loaders keyed by file extension (for example
     /// `".txt" -> "text"`). Only inline loaders are accepted; loaders that
     /// emit sibling assets (`file` / `copy`) are rejected during config
     /// validation because the client pipelines do not publish those outputs.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub loaders: Option<BTreeMap<String, String>>,
 
     /// Operator-authored bundler `define` substitutions.
@@ -1479,7 +1480,7 @@ pub struct BundleConfig {
     /// Values are raw JavaScript expressions. A string value therefore needs
     /// to be pre-quoted JSON (for example `"\"production\""`). Reserved
     /// mode keys are rejected during config validation.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub define: Option<BTreeMap<String, String>>,
 }
 
@@ -1510,7 +1511,7 @@ pub struct CodeHighlightConfig {
     /// — set only one mode per build.  This is a SYNTECT theme name (e.g.
     /// `"InspiredGitHub"`, `"Solarized (dark)"`), NOT a Shiki name like
     /// `"dracula"`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme: Option<String>,
 
     /// Path to a directory of `.tmTheme` files, relative to the
@@ -1525,7 +1526,7 @@ pub struct CodeHighlightConfig {
     /// start (before any pages are rendered).
     ///
     /// Applies to both single-theme and dual-theme mode.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub themes_dir: Option<std::path::PathBuf>,
 
     /// Light-mode syntect theme name for dual-theme highlighting.
@@ -1541,7 +1542,7 @@ pub struct CodeHighlightConfig {
     /// Mutually exclusive with [`Self::theme`].
     /// Must be a SYNTECT theme name (e.g. `"base16-ocean.light"`), NOT a
     /// Shiki name like `"dracula"`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme_light: Option<String>,
 
     /// Dark-mode syntect theme name for dual-theme highlighting.
@@ -1552,7 +1553,7 @@ pub struct CodeHighlightConfig {
     /// `"base16-ocean.dark"`), NOT a Shiki name.
     ///
     /// Mutually exclusive with [`Self::theme`].
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub theme_dark: Option<String>,
 
     /// Output mode for fenced-code highlighting (Highlight Tokens epic,
@@ -1583,7 +1584,7 @@ pub struct CodeHighlightConfig {
     /// names in [`CODE_HIGHLIGHT_ROLES`]; a value may hold multiple
     /// space-separated classes. `None` (the default) uses
     /// `{classPrefix}{role}` for every role.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_classes: Option<BTreeMap<String, String>>,
 
     /// Whether to inject the built-in `--zfb-hi-*` token stylesheet
@@ -1720,7 +1721,7 @@ pub struct ResolveMarkdownLinksDir {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 pub struct PluginConfig {
     pub name: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "serde_json::Value::is_null")]
     pub options: serde_json::Value,
     /// Absolute module specifier (file URL) the plugin host will load
     /// via dynamic `import()`. Populated by the TS-load path; `None`
@@ -1770,7 +1771,7 @@ pub struct MarkdownConfig {
     /// Absent / `None` defers to the conservative resolved default in
     /// [`MarkdownConfig::resolve_constructs`] (strikethrough, table, and
     /// autolink-literal on; task-list-item and footnote-definition off).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub gfm: Option<GfmFlag>,
 
     /// Table-of-contents options. When `Some`, a [`TocPlugin`] is wired
@@ -1781,14 +1782,14 @@ pub struct MarkdownConfig {
     ///
     /// `#[serde(rename_all = "camelCase")]` on [`TocConfig`] deserialises
     /// the TS shape `{ heading?: string; maxDepth?: number }`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub toc: Option<TocConfig>,
     /// External-link rewriter. When `Some`, every `<a>` whose href is
     /// classified as external gains `target` and `rel` attributes.
     /// `None` (absent) = feature disabled; output byte-identical to today.
     ///
     /// Mirrors `markdown.externalLinks` in `packages/zfb/src/config.ts`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub external_links: Option<ExternalLinksConfig>,
 
     /// Enable CJK-friendly markdown handling.
@@ -1811,7 +1812,7 @@ pub struct MarkdownConfig {
     ///
     /// [`CjkFriendlyPlugin`]: zfb_content::plugins::CjkFriendlyPlugin
     /// [`CjkAutolinkBoundaryPlugin`]: zfb_content::plugins::CjkAutolinkBoundaryPlugin
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cjk_friendly: Option<bool>,
 
     /// Convert every soft line break (a single `\n` inside a paragraph)
@@ -1823,7 +1824,7 @@ pub struct MarkdownConfig {
     /// - `Some(false)` — explicit opt-out; identical to absent.
     ///
     /// Mirrors `hardBreaks` in `packages/zfb/src/config.ts`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hard_breaks: Option<bool>,
 
     /// How `.md` files are read (R8 of the 2026-12 plan). Absent or
@@ -1832,7 +1833,7 @@ pub struct MarkdownConfig {
     /// indented code mean what they mean in Markdown. `.mdx` is always MDX.
     ///
     /// Mirrors `mdDialect` in `packages/zfb/src/config.ts`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub md_dialect: Option<MdDialect>,
 
     /// Per-feature markdown pipeline toggles. Each field is a
@@ -1849,7 +1850,7 @@ pub struct MarkdownConfig {
     ///
     /// Unknown keys in the `features` object are rejected with a clear
     /// deserialization error naming the unknown field.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub features: Option<MarkdownFeaturesConfig>,
 }
 
@@ -1891,11 +1892,11 @@ pub enum MdDialect {
 pub struct ExternalLinksConfig {
     /// `rel` tokens applied to external links.
     /// Default: `["noopener", "noreferrer"]`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub rel: Option<Vec<String>>,
     /// `target` value for external links.
     /// Default: `"_blank"`.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target: Option<String>,
 }
 
@@ -1945,20 +1946,20 @@ pub enum GfmFlag {
 #[serde(rename_all = "camelCase")]
 pub struct GfmConstructs {
     /// GFM strikethrough (`~~text~~` → `<del>text</del>`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub strikethrough: Option<bool>,
     /// GFM pipe-style tables.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub table: Option<bool>,
     /// GFM autolink literal — bare URLs like `https://example.com`
     /// become clickable without `<…>` brackets.
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub autolink_literal: Option<bool>,
     /// GFM task list items (`- [x]` / `- [ ]`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub task_list_item: Option<bool>,
     /// GFM footnote definitions (`[^ref]: …`).
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub footnote_definition: Option<bool>,
 }
 
