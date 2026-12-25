@@ -1,0 +1,615 @@
+//! `zfb dev` started while one page has a syntax error or one collection
+//! entry is half-written (#5327).
+//!
+//! zfb 10.1.0 failed the whole dev bundle in both cases and answered 404 on
+//! every route until the file was fixed. Now only the broken page fails,
+//! the half-written entry is left out (reported once, with its file and
+//! line), the other files keep updating, and each recovers once fixed. An
+//! entry that was read correctly and is then broken keeps its last content,
+//! as before.
+//!
+//! Takes the cross-binary flock, so the binary is in nextest's
+//! `e2e-heavy-locked` group.
+#![cfg(unix)]
+
+use std::fs;
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::{Path, PathBuf};
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
+
+use zfb_test_utils::{zfb_binary, CrossBinaryE2eLock};
+
+const BOOT_DEADLINE: Duration = Duration::from_secs(120);
+const REBUILD_DEADLINE: Duration = Duration::from_secs(60);
+const POLL: Duration = Duration::from_millis(100);
+
+const CONFIG: &str = r#"{ "collections": [{ "name": "posts", "path": "content/posts" }] }"#;
+
+const INDEX: &str = r#"import type { EntryMeta, StaticPropsContext } from "@takazudo/zfb/content";
+
+type PostData = { title: string };
+
+export async function getStaticProps({ content }: StaticPropsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  return { props: { posts: [...posts].sort((a, b) => a.id.localeCompare(b.id)) } };
+}
+
+export default function Home({ posts }: { posts: EntryMeta<PostData>[] }) {
+  return (
+    <html><body><ul>{posts.map((p) => <li>{`POST:${p.data.title}`}</li>)}</ul></body></html>
+  );
+}
+"#;
+
+const POST: &str = r#"import type { EntryMeta, PathsContext } from "@takazudo/zfb/content";
+
+type PostData = { title: string };
+
+export async function paths({ content }: PathsContext) {
+  const posts = await content.list<"posts", PostData>("posts");
+  return posts.map((post) => ({ params: { slug: post.id }, props: { post } }));
+}
+
+export default function Post({ post }: { post: EntryMeta<PostData> }) {
+  return <html><body><h1>{`TITLE:${post.data.title}`}</h1></body></html>;
+}
+"#;
+
+const BROKEN_PAGE: &str = "export default function Broken() {\n  return <main>;\n}\n";
+/// The fixed page brings an island no other page uses.
+const FIXED_PAGE: &str = "import { Island } from \"@takazudo/zfb\";\n\
+     import { FixedProbe } from \"../components/fixed-probe\";\n\
+     export default function Broken() { return <html><head><title>fixed</title></head>\
+     <body>BROKEN_FIXED<Island when=\"load\"><FixedProbe /></Island></body></html>; }\n";
+const FIXED_PROBE: &str = "\"use client\";\nexport function FixedProbe() { return <button>FIXED_ISLAND_MARKER</button>; }\n";
+const HALF_ENTRY: &str = "---\ntitle: Half\n\nno closing line yet\n";
+
+fn about(marker: &str) -> String {
+    format!(
+        "import {{ Island }} from \"@takazudo/zfb\";\n\
+         import {{ Probe }} from \"../components/probe\";\n\
+         export default function About() {{ return <html><head><title>about</title></head>\
+         <body>{marker}<Island when=\"load\"><Probe /></Island></body></html>; }}\n"
+    )
+}
+
+const PROBE: &str = "\"use client\";\nexport function Probe() { return <button>probe</button>; }\n";
+
+/// The other pages keep their islands while one page is broken.
+fn assert_island_script(body: &str) {
+    assert!(
+        body.contains("<script type=\"module\""),
+        "no islands script: {body}"
+    );
+}
+
+/// The islands bundle a page loads.
+fn islands_bundle(port: u16, body: &str) -> String {
+    let tag = "<script type=\"module\" src=\"";
+    let start = body
+        .find(tag)
+        .unwrap_or_else(|| panic!("no islands script: {body}"))
+        + tag.len();
+    let src = &body[start..start + body[start..].find('"').unwrap()];
+    let (status, bundle) = get(port, src, "*/*");
+    assert_eq!(status, 200, "{src}: {bundle}");
+    bundle
+}
+
+fn post(title: &str) -> String {
+    format!("---\ntitle: {title}\n---\n\nbody\n")
+}
+
+fn project() -> tempfile::TempDir {
+    let dir = tempfile::tempdir().unwrap();
+    let root = dir.path();
+    fs::create_dir_all(root.join("pages/posts")).unwrap();
+    fs::create_dir_all(root.join("content/posts")).unwrap();
+    fs::write(root.join("zfb.config.json"), CONFIG).unwrap();
+    fs::write(root.join("pages/index.tsx"), INDEX).unwrap();
+    fs::write(root.join("pages/posts/[slug].tsx"), POST).unwrap();
+    fs::create_dir_all(root.join("components")).unwrap();
+    fs::write(root.join("components/probe.tsx"), PROBE).unwrap();
+    fs::write(root.join("components/fixed-probe.tsx"), FIXED_PROBE).unwrap();
+    fs::write(root.join("pages/about.tsx"), about("ABOUT_V1")).unwrap();
+    fs::write(root.join("content/posts/a.md"), post("Alpha")).unwrap();
+    fs::write(root.join("content/posts/b.md"), post("Beta")).unwrap();
+    dir
+}
+
+struct Server {
+    child: Child,
+    stdout: PathBuf,
+    stderr: PathBuf,
+    _logs: tempfile::TempDir,
+}
+
+impl Server {
+    fn spawn(command: &mut Command) -> Self {
+        let logs = tempfile::tempdir().unwrap();
+        let stdout = logs.path().join("stdout.log");
+        let stderr = logs.path().join("stderr.log");
+        let child = command
+            .env("NO_COLOR", "1")
+            .env_remove("CLICOLOR_FORCE")
+            .env_remove("FORCE_COLOR")
+            .stdin(Stdio::null())
+            .stdout(fs::File::create(&stdout).unwrap())
+            .stderr(fs::File::create(&stderr).unwrap())
+            .spawn()
+            .expect("spawn zfb");
+        Self {
+            child,
+            stdout,
+            stderr,
+            _logs: logs,
+        }
+    }
+
+    fn stdout(&self) -> String {
+        fs::read_to_string(&self.stdout).unwrap_or_default()
+    }
+
+    fn stderr(&self) -> String {
+        fs::read_to_string(&self.stderr).unwrap_or_default()
+    }
+
+    fn logs(&self) -> String {
+        format!(
+            "--- stdout ---\n{}\n--- stderr ---\n{}",
+            self.stdout(),
+            self.stderr()
+        )
+    }
+
+    fn v8_off(&self) -> bool {
+        self.stderr().contains("direct-v8 = off")
+    }
+
+    /// Wait until stdout holds a line matching `want`, or the process exits.
+    fn wait_for_line(&mut self, deadline: Duration, want: impl Fn(&str) -> bool) -> Option<String> {
+        let start = Instant::now();
+        while start.elapsed() < deadline {
+            if let Some(line) = self.stdout().lines().find(|line| want(line)) {
+                return Some(line.to_string());
+            }
+            if self.child.try_wait().unwrap().is_some() {
+                return self
+                    .stdout()
+                    .lines()
+                    .find(|line| want(line))
+                    .map(String::from);
+            }
+            std::thread::sleep(POLL);
+        }
+        None
+    }
+}
+
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+fn zfb(root: &Path) -> Command {
+    let mut command = Command::new(zfb_binary!());
+    command.current_dir(root);
+    command
+}
+
+fn ready_port(line: &str) -> u16 {
+    let url = line
+        .split("http://")
+        .nth(1)
+        .and_then(|rest| rest.split_whitespace().next())
+        .unwrap_or_else(|| panic!("no URL in {line:?}"));
+    let port = url.rsplit_once(':').unwrap().1.trim_end_matches('/');
+    port.parse()
+        .unwrap_or_else(|_| panic!("no port in {line:?}"))
+}
+
+/// One HTTP/1.1 GET; returns the status and body.
+fn get(port: u16, path: &str, accept: &str) -> (u16, String) {
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
+    stream
+        .set_read_timeout(Some(Duration::from_secs(60)))
+        .unwrap();
+    write!(
+        stream,
+        "GET {path} HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: {accept}\r\nConnection: close\r\n\r\n"
+    )
+    .unwrap();
+    let mut response = String::new();
+    stream.read_to_string(&mut response).unwrap();
+    let status = response
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or_else(|| panic!("no status in {response:?}"));
+    let body = response
+        .split_once("\r\n\r\n")
+        .map(|(_, body)| body.to_string())
+        .unwrap_or_default();
+    (status, body)
+}
+
+/// Poll `path` until `check` accepts the response.
+fn poll(port: u16, path: &str, check: impl Fn(u16, &str) -> bool) -> (u16, String) {
+    let start = Instant::now();
+    loop {
+        let (status, body) = get(port, path, "text/html");
+        if check(status, &body) || start.elapsed() > REBUILD_DEADLINE {
+            return (status, body);
+        }
+        std::thread::sleep(POLL);
+    }
+}
+
+fn boot(root: &Path) -> Option<(Server, u16)> {
+    let mut server = Server::spawn(zfb(root).arg("dev").args(["--port", "0"]));
+    let ready = server.wait_for_line(BOOT_DEADLINE, |line| line.contains("ready on "));
+    if server.v8_off() {
+        eprintln!("skipping: binary built without V8");
+        return None;
+    }
+    let ready = ready.unwrap_or_else(|| panic!("no ready line\n{}", server.logs()));
+    let port = ready_port(&ready);
+    Some((server, port))
+}
+
+#[test]
+fn a_broken_page_and_a_half_written_entry_at_boot_leave_the_rest_served() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    fs::write(root.join("pages/broken.tsx"), BROKEN_PAGE).unwrap();
+    fs::write(root.join("content/posts/half.md"), HALF_ENTRY).unwrap();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+
+    let (status, body) = poll(port, "/", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(
+        body.contains("POST:Alpha") && body.contains("POST:Beta"),
+        "{body}"
+    );
+    assert!(!body.contains("POST:Half"), "{body}");
+    let (status, body) = get(port, "/posts/a", "text/html");
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("TITLE:Alpha"), "{body}");
+    let (status, body) = get(port, "/broken", "text/html");
+    assert!(status >= 500, "{status} {body}\n{}", server.logs());
+
+    let page_report = "syntax error in pages/broken.tsx:3:1";
+    let entry_report = "ZB024 content/posts/half.md:1: frontmatter unterminated";
+    let stderr = server.stderr();
+    assert_eq!(stderr.matches(page_report).count(), 1, "{}", server.logs());
+    assert_eq!(stderr.matches(entry_report).count(), 1, "{}", server.logs());
+
+    // Other files keep updating while both stay broken, without new reports.
+    fs::write(root.join("pages/about.tsx"), about("ABOUT_V2")).unwrap();
+    let (_, body) = poll(port, "/about", |_, body| body.contains("ABOUT_V2"));
+    assert!(body.contains("ABOUT_V2"), "{body}\n{}", server.logs());
+    assert_island_script(&body);
+    assert!(
+        !islands_bundle(port, &body).contains("FIXED_ISLAND_MARKER"),
+        "the broken page's island is not bundled yet"
+    );
+    fs::write(root.join("content/posts/a.md"), post("Alpha two")).unwrap();
+    let (_, body) = poll(port, "/", |_, body| body.contains("POST:Alpha two"));
+    assert!(body.contains("POST:Alpha two"), "{body}\n{}", server.logs());
+    let stderr = server.stderr();
+    assert_eq!(stderr.matches(page_report).count(), 1, "{}", server.logs());
+    assert_eq!(stderr.matches(entry_report).count(), 1, "{}", server.logs());
+
+    // Each recovers once fixed.
+    fs::write(root.join("pages/broken.tsx"), FIXED_PAGE).unwrap();
+    let (status, body) = poll(port, "/broken", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("BROKEN_FIXED"), "{body}");
+    // Its island joins the islands bundle without a restart.
+    let start = Instant::now();
+    loop {
+        let (_, body) = get(port, "/broken", "text/html");
+        let bundle = islands_bundle(port, &body);
+        if bundle.contains("FIXED_ISLAND_MARKER") {
+            break;
+        }
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "the fixed page's island never joined the bundle\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+    fs::write(root.join("content/posts/half.md"), post("Half")).unwrap();
+    let (_, body) = poll(port, "/", |_, body| body.contains("POST:Half"));
+    assert!(body.contains("POST:Half"), "{body}\n{}", server.logs());
+    let (status, body) = poll(port, "/posts/half", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("TITLE:Half"), "{body}");
+}
+
+const DOC_PAGE: &str = "export function paths() {\n  return [{ params: { slug: \"one\" } }];\n}\n\nexport default function Doc() {\n  return <html><body>DOC_PAGE</body></html>;\n}\n";
+const LIVE_PAGE: &str = "export const prerender = false;\n\nexport default function Live() {\n  return <html><body>LIVE_PAGE</body></html>;\n}\n";
+
+/// Breaks `page` by leaving its first JSX element unclosed.
+fn broken(page: &str, marker: &str) -> String {
+    page.replace(&format!("<html><body>{marker}</body></html>"), "<main>")
+}
+
+/// A broken dynamic page has no `paths()` once it stands in for its error,
+/// and a broken `prerender = false` page cannot say it is server-rendered.
+/// Neither may fail the other routes.
+#[test]
+fn a_broken_dynamic_or_server_rendered_page_at_boot_leaves_the_rest_served() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    fs::create_dir_all(root.join("pages/docs")).unwrap();
+    fs::write(
+        root.join("pages/docs/[slug].tsx"),
+        broken(DOC_PAGE, "DOC_PAGE"),
+    )
+    .unwrap();
+    fs::write(root.join("pages/live.tsx"), broken(LIVE_PAGE, "LIVE_PAGE")).unwrap();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+
+    let (status, body) = poll(port, "/", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("POST:Alpha"), "{body}");
+    let (status, body) = get(port, "/about", "text/html");
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert_island_script(&body);
+    let (status, body) = get(port, "/docs/one", "text/html");
+    assert_eq!(status, 404, "{body}\n{}", server.logs());
+    let (status, body) = get(port, "/live", "text/html");
+    assert!(status >= 500, "{status} {body}\n{}", server.logs());
+    let stderr = server.stderr();
+    for report in [
+        "syntax error in pages/docs/[slug].tsx:",
+        "syntax error in pages/live.tsx:",
+    ] {
+        assert_eq!(
+            stderr.matches(report).count(),
+            1,
+            "{report}\n{}",
+            server.logs()
+        );
+    }
+
+    fs::write(root.join("pages/docs/[slug].tsx"), DOC_PAGE).unwrap();
+    let (status, body) = poll(port, "/docs/one", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("DOC_PAGE"), "{body}");
+    fs::write(root.join("pages/live.tsx"), LIVE_PAGE).unwrap();
+    let (status, body) = poll(port, "/live", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("LIVE_PAGE"), "{body}");
+}
+
+#[test]
+fn breaking_an_entry_that_was_read_keeps_its_last_content() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    let (status, body) = poll(port, "/", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("POST:Alpha"), "{body}");
+
+    // Mid-save: the closing `---` is not written yet.
+    fs::write(
+        root.join("content/posts/a.md"),
+        "---\ntitle: Alpha new\n\nbody\n",
+    )
+    .unwrap();
+    // Requests keep the last content until the edit has been seen and
+    // rejected.
+    let start = Instant::now();
+    loop {
+        let (status, body) = get(port, "/", "text/html");
+        assert_eq!(status, 200, "{body}\n{}", server.logs());
+        assert!(
+            body.contains("POST:Alpha") && body.contains("POST:Beta"),
+            "{body}"
+        );
+        assert!(!body.contains("POST:Alpha new"), "{body}");
+        if server.stderr().contains("content/posts/a.md") || start.elapsed() > REBUILD_DEADLINE {
+            break;
+        }
+        std::thread::sleep(POLL);
+    }
+    assert!(
+        server.stderr().contains("content/posts/a.md"),
+        "the broken entry was never reported\n{}",
+        server.logs()
+    );
+    assert!(
+        !server.stderr().contains("this entry is left out"),
+        "{}",
+        server.logs()
+    );
+    let (status, body) = get(port, "/posts/a", "text/html");
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("TITLE:Alpha"), "{body}");
+
+    fs::write(root.join("content/posts/a.md"), post("Alpha new")).unwrap();
+    let (_, body) = poll(port, "/", |_, body| body.contains("POST:Alpha new"));
+    assert!(body.contains("POST:Alpha new"), "{body}\n{}", server.logs());
+}
+
+const BROKEN_PROBE: &str = "\"use client\";\nexport function Probe() { return <button>probe; }\n";
+const PROBE_V2: &str =
+    "\"use client\";\nexport function Probe() { return <button>PROBE_V2</button>; }\n";
+
+/// #5315: one syntax error in an island used to be printed by the islands
+/// scanner (ZB015), the owned-island preflight and the bundles. It is now
+/// printed once, the other reports name it as reported above, and the
+/// island returns to the islands bundle once fixed, without a restart.
+#[test]
+fn a_syntax_error_in_an_island_is_reported_once_and_its_island_returns() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    let (status, body) = poll(port, "/about", |status, body| {
+        status == 200 && body.contains("<script type=\"module\"")
+    });
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert_island_script(&body);
+
+    fs::write(root.join("components/probe.tsx"), BROKEN_PROBE).unwrap();
+    let start = Instant::now();
+    while !server.logs().contains("(reported above)") {
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "no later report pointed back at the first\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+    let logs = server.logs();
+    let full_reports = logs
+        .matches("syntax error in components/probe.tsx:")
+        .count()
+        + logs.matches("Rolldown native diagnostic").count();
+    assert_eq!(full_reports, 1, "{logs}");
+    assert!(!logs.contains("ZB015"), "{logs}");
+    assert!(!logs.contains("not exported"), "{logs}");
+
+    fs::write(root.join("components/probe.tsx"), PROBE_V2).unwrap();
+    let start = Instant::now();
+    loop {
+        let (status, body) = get(port, "/about", "text/html");
+        if status == 200
+            && body.contains("<script type=\"module\"")
+            && islands_bundle(port, &body).contains("PROBE_V2")
+        {
+            break;
+        }
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "the fixed island never returned to the bundle\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+}
+
+const WIDGETS_PAGE: &str = "import { Island } from \"@takazudo/zfb\";\n\
+     import { Panel } from \"../components/widgets\";\n\
+     export default function Widgets() { return <html><head><title>widgets</title></head>\
+     <body>WIDGETS<Island when=\"load\"><Panel /></Island></body></html>; }\n";
+const WIDGETS: &str = "export { Panel } from \"./panel\";\n";
+const BROKEN_WIDGETS: &str = "export { Panel } from \"./panel\";\nexport const broken = ;\n";
+
+fn panel(marker: &str) -> String {
+    format!("\"use client\";\nexport function Panel() {{ return <button>{marker}</button>; }}\n")
+}
+
+/// Write the widgets page, whose island is reached only through
+/// `components/widgets.ts`.
+fn add_widgets(root: &Path, widgets: &str) {
+    fs::write(root.join("pages/widgets.tsx"), WIDGETS_PAGE).unwrap();
+    fs::write(root.join("components/widgets.ts"), widgets).unwrap();
+    fs::write(root.join("components/panel.tsx"), panel("PANEL_V1")).unwrap();
+}
+
+/// Poll `/widgets` until its islands bundle holds `marker`.
+fn wait_for_panel(server: &Server, port: u16, marker: &str) {
+    let start = Instant::now();
+    loop {
+        let (status, body) = get(port, "/widgets", "text/html");
+        if status == 200
+            && body.contains("<script type=\"module\"")
+            && islands_bundle(port, &body).contains(marker)
+        {
+            return;
+        }
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "the island behind widgets.ts never showed {marker}\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+}
+
+/// Wait until the broken `widgets.ts` has been reported.
+fn wait_for_widgets_report(server: &Server) {
+    let start = Instant::now();
+    while !server.logs().contains("components/widgets.ts") {
+        assert!(
+            start.elapsed() < REBUILD_DEADLINE,
+            "widgets.ts was never reported\n{}",
+            server.logs()
+        );
+        std::thread::sleep(POLL);
+    }
+}
+
+/// Edit the hidden island while `widgets.ts` is broken, and give dev the
+/// chance to process that edit on its own before the fix: wait for the next
+/// rebuild to finish (it fails while the module is broken). The final check
+/// does not depend on this wait.
+fn edit_panel_while_broken(server: &Server, root: &Path) {
+    let finished = |logs: &str| {
+        logs.matches("rebuild tick failed").count() + logs.matches("panel.tsx").count()
+    };
+    let before = finished(&server.logs());
+    fs::write(root.join("components/panel.tsx"), panel("PANEL_V2")).unwrap();
+    let start = Instant::now();
+    while finished(&server.logs()) == before && start.elapsed() < REBUILD_DEADLINE / 4 {
+        std::thread::sleep(POLL);
+    }
+}
+
+/// #5315: a module the islands scan leaves out hides its imports from the
+/// scan. Broken at boot, its island returns once it is fixed, without a
+/// restart, with an edit made to that island while it was hidden.
+#[test]
+fn a_module_broken_at_boot_brings_its_islands_back_when_fixed() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    add_widgets(root, BROKEN_WIDGETS);
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    wait_for_widgets_report(&server);
+
+    edit_panel_while_broken(&server, root);
+    fs::write(root.join("components/widgets.ts"), WIDGETS).unwrap();
+    wait_for_panel(&server, port, "PANEL_V2");
+}
+
+/// #5315: the same when the module breaks while dev runs.
+#[test]
+fn a_module_broken_while_running_brings_its_islands_back_when_fixed() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    add_widgets(root, WIDGETS);
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    wait_for_panel(&server, port, "PANEL_V1");
+
+    fs::write(root.join("components/widgets.ts"), BROKEN_WIDGETS).unwrap();
+    wait_for_widgets_report(&server);
+    edit_panel_while_broken(&server, root);
+    fs::write(root.join("components/widgets.ts"), WIDGETS).unwrap();
+    wait_for_panel(&server, port, "PANEL_V2");
+}

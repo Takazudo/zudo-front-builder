@@ -15,6 +15,9 @@ pub(crate) mod module_specifiers;
 mod package_externals;
 #[cfg(test)]
 mod packages_tests;
+pub(crate) mod page_syntax;
+#[cfg(test)]
+mod page_syntax_tests;
 mod prepared;
 #[cfg(test)]
 mod splitting_tests;

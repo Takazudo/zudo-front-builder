@@ -469,9 +469,9 @@ def dev_row(rows, work, logs, env):
                                     stdout=out, stderr=err, interruptible=True)
         try:
             deadline = time.monotonic() + 90
-            while not (match := re.search(r"listening on \S+:(\d+)", text(stdout) + text(stderr))):
-                assert child.poll() is None, f"dev exited before listening: {child.returncode}"
-                assert time.monotonic() < deadline, "deadline waiting for dev listener"
+            while not (match := re.search(r"ready on https?://\S+:(\d+)", text(stdout) + text(stderr))):
+                assert child.poll() is None, f"dev exited before ready: {child.returncode}"
+                assert time.monotonic() < deadline, "deadline waiting for dev ready line"
                 time.sleep(0.05)
             base = f"http://127.0.0.1:{match[1]}"
 

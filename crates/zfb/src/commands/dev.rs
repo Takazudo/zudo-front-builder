@@ -1366,7 +1366,8 @@ fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
                 configs,
                 pipeline.clone(),
             )
-            .with_resolve_links_routes(resolve_links_routes.clone()),
+            .with_resolve_links_routes(resolve_links_routes.clone())
+            .with_entry_gate(&crate::runtime_content::DEV_CONTENT_ENTRIES),
         ));
     }
     let dev_source = (!cfg.collections.is_empty()).then(|| {
@@ -1382,7 +1383,8 @@ fn install_runtime_content_service(project_root: &Path, cfg: &config::Config) {
             )
             .with_executable_modules()
             .with_resolve_links_routes(resolve_links_routes)
-            .with_limits(retained, crate::runtime_content::PREPARED_PER_GENERATION),
+            .with_limits(retained, crate::runtime_content::PREPARED_PER_GENERATION)
+            .with_entry_gate(&crate::runtime_content::DEV_CONTENT_ENTRIES),
         )
     });
     if let Some(dev) = &dev_source {
@@ -4618,6 +4620,20 @@ fn dev_client_script_urls(url_prefix: &str, output_filenames: &HashSet<String>) 
         .collect();
     urls.sort();
     urls
+}
+
+/// A page's render failure in a dev tick. A page that stands in for an error
+/// module (#5327) has had its error shown already (#5315).
+fn report_page_render_error(page: &Path, err: &anyhow::Error) {
+    let message = format!("{err:#}");
+    if zfb_build::bundler::mentions_reported_page_error(&message) {
+        output::error(format!(
+            "renderer error for {}: its error is reported above",
+            page.display()
+        ));
+    } else {
+        output::error(format!("renderer error for {}: {message}", page.display()));
+    }
 }
 
 /// Re-bundle the project's `"use client"` islands once and publish the
@@ -10270,7 +10286,11 @@ fn assemble_and_bundle_dev(
     // Issue #4781: a failed snapshot is not an empty one. Rejecting it here
     // aborts the refresh before P4, so the last successful renderer, route
     // tables, outputs and provenance stay published.
-    let snapshot = crate::commands::build::dev_content_snapshot_json(project_root, cfg);
+    let snapshot = crate::commands::build::dev_content_snapshot_json(
+        project_root,
+        cfg,
+        Some(&crate::runtime_content::DEV_CONTENT_ENTRIES),
+    );
     let (content_snapshot_json, content_files) = match snapshot {
         crate::commands::build::DevContentSnapshot::Built { json, snapshot } => (
             Some(json),
@@ -10286,15 +10306,18 @@ fn assemble_and_bundle_dev(
     };
     // #4900 — the metadata-only index the entry embeds. A failure rejects
     // this candidate exactly like a failed snapshot.
-    let content_index_json =
-        match crate::commands::build::try_build_content_index_json(project_root, cfg) {
-            Ok(json) => json,
-            Err(e) => {
-                let message = format!("content index build failed ({e})");
-                crate::commands::build::warn_dev_content_snapshot_rejected(&message);
-                return Err(anyhow::Error::new(DevCandidateRejected(message)));
-            }
-        };
+    let content_index_json = match crate::commands::build::try_build_content_index_json(
+        project_root,
+        cfg,
+        Some(&crate::runtime_content::DEV_CONTENT_ENTRIES),
+    ) {
+        Ok(json) => json,
+        Err(e) => {
+            let message = format!("content index build failed ({e})");
+            crate::commands::build::warn_dev_content_snapshot_rejected(&message);
+            return Err(anyhow::Error::new(DevCandidateRejected(message)));
+        }
+    };
     let snapshot_ms = snap_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
 
     // The full ~25-field BundlerInput assembly is shared with `zfb build`
@@ -10928,10 +10951,17 @@ fn build_dev_route_tables_inner(
     // dev session (watch-time `paths()` invalidation) is OUT of scope and is
     // a documented follow-up — a content edit today requires a `zfb dev`
     // restart to pick up new/removed dynamic URLs.
+    // #5327: a dynamic page that does not compile stands in for an error
+    // module without `paths()`; its error was printed when it was bundled.
+    // Expanding it would fail and reject every route, so it gets no URLs
+    // until it is fixed.
     let ssg_deferred: Vec<crate::render_pipeline::PendingDynamicRoute> = plan
         .deferred_dynamic
         .iter()
         .filter(|d| !crate::render_pipeline::is_ssr_route(prerender_map, &d.template))
+        .filter(|d| {
+            zfb_build::bundler::broken_page_error(&project_root.join(&d.source_path)).is_none()
+        })
         .cloned()
         .collect();
     // PathsCache hit/miss DELTAS for this call — issue #991
@@ -12693,10 +12723,7 @@ fn lazy_render_tick(
                 // so the request-time path retries, and keep the
                 // watcher alive (same tolerance as the eager callback).
                 stale.extend(eager.iter().cloned());
-                output::error(format!(
-                    "renderer error for {}: {err:#}",
-                    page.path().display()
-                ));
+                report_page_render_error(page.path(), &err);
             }
         }
     }
@@ -12834,10 +12861,7 @@ fn make_render_callback(
                     }
                     // One page's render failure must not kill the
                     // watcher. Log and continue.
-                    output::error(format!(
-                        "renderer error for {}: {err:#}",
-                        page.path().display()
-                    ));
+                    report_page_render_error(page.path(), &err);
                 }
             }
         }

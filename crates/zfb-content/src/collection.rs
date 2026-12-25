@@ -396,6 +396,9 @@ pub struct WalkOptions {
     /// Populate [`Entry::render_metadata`] for markdown entries. Off
     /// means no SHA-256 over the raw bytes is computed at all.
     pub render_metadata: bool,
+    /// `zfb dev` (#5327): leave out an entry whose frontmatter has never
+    /// parsed in this process instead of failing the walk.
+    pub entry_gate: Option<&'static crate::entry_gate::EntryGate>,
 }
 
 /// Walk a collection directory, parsing + validating each `.md`, `.mdx`,
@@ -546,6 +549,9 @@ where
     }
 
     retain_filter_matches(dir, &mut files, filter);
+    if let Some(gate) = options.entry_gate {
+        gate.sync_collection(dir, &files);
+    }
 
     let mut entries: Vec<Entry<T>> = Vec::new();
     let mut errors: Vec<CollectionError> = Vec::new();
@@ -578,7 +584,16 @@ where
             p.set_resolve_links_source_file(path.clone());
         }
         match parse_entry::<T>(dir, &path, cache, pipeline.as_deref_mut(), filter, options) {
-            Ok(entry) => entries.push(entry),
+            Ok(entry) => {
+                if let Some(gate) = options.entry_gate {
+                    gate.record_read(&path);
+                }
+                entries.push(entry);
+            }
+            Err(CollectionError::Frontmatter { message, .. })
+                if options
+                    .entry_gate
+                    .is_some_and(|gate| gate.leave_out(&path, &message)) => {}
             Err(e) => errors.push(e),
         }
     }
@@ -1234,6 +1249,7 @@ mod tests {
             &CollectionFilter::none(),
             WalkOptions {
                 render_metadata: true,
+                ..Default::default()
             },
         )
         .unwrap();
