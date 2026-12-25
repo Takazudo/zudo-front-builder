@@ -13,23 +13,23 @@ use zfb_test_utils::zfb_binary;
 
 const PAGE: &str = "export default function P() { return <html><head><title>t</title></head><body><p>hi</p></body></html>; }\n";
 
-fn project(with_broken_anchor: bool) -> tempfile::TempDir {
+fn project(with_warning: bool) -> tempfile::TempDir {
     let dir = tempfile::tempdir().unwrap();
     let root = dir.path();
     fs::create_dir_all(root.join("pages")).unwrap();
     fs::write(root.join("pages/index.tsx"), PAGE).unwrap();
     fs::write(root.join("pages/about.tsx"), PAGE).unwrap();
     fs::create_dir_all(root.join("content/docs")).unwrap();
-    let body = if with_broken_anchor {
-        "See [nowhere](#does-not-exist-anchor).\n"
-    } else {
-        "Body.\n"
-    };
     fs::write(
         root.join("content/docs/source.mdx"),
-        format!("---\ntitle: Source\n---\n\n## Real\n\n{body}"),
+        "---\ntitle: Source\n---\n\n## Real\n\nBody.\n",
     )
     .unwrap();
+    if with_warning {
+        // Collections load whether or not a page reads them, and a data file
+        // in one is skipped with a ZB007 warning.
+        fs::write(root.join("content/docs/data.yaml"), "a: 1\n").unwrap();
+    }
     fs::write(
         root.join("zfb.config.json"),
         r#"{"wind":false,"collections":[{"name":"docs","path":"content/docs"}]}"#,
@@ -138,7 +138,11 @@ fn warnings_are_counted_as_printed() {
     };
     let (headline, _) = ending(&run);
     let printed = printed_warnings(&run.stderr);
-    assert!(printed >= 1, "the broken anchor must warn\n{}", run.stderr);
+    assert!(
+        printed >= 1,
+        "the skipped data file must warn\n{}",
+        run.stderr
+    );
     let expected = if printed == 1 {
         ", 1 warning)".to_owned()
     } else {
