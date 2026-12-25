@@ -680,10 +680,11 @@ pub struct TickReport<'a> {
 /// line per rebuild. Not called for a failed tick.
 pub type TickReportHook = Arc<dyn Fn(&TickReport<'_>) + Send + Sync>;
 
-/// Called after every failed watcher tick with its error. Returns `true`
-/// when the caller already printed the failure, so the generic
-/// "rebuild tick failed" line is left out.
-pub type TickFailureHook = Arc<dyn Fn(&anyhow::Error) -> bool + Send + Sync>;
+/// Called after every failed watcher tick with its error. Returns a short
+/// summary when the caller already printed the failure, so the
+/// "rebuild tick failed" line (which tests and users read as the end of a
+/// failed tick) does not repeat it.
+pub type TickFailureHook = Arc<dyn Fn(&anyhow::Error) -> Option<String> + Send + Sync>;
 
 /// `message` with `project_root` (as given and canonical) removed, so a
 /// failure reads `styles/global.css:1:1` rather than an absolute path.
@@ -3178,17 +3179,14 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 }
                 Err(e) => {
                     warn!(error = %e, "rebuild tick failed; watcher staying alive");
-                    let reported = this
-                        .config
-                        .tick_failure
-                        .as_ref()
-                        .is_some_and(|hook| hook(&e));
-                    if !reported {
-                        eprintln!(
-                            "[zfb] rebuild tick failed; watcher staying alive: {}",
-                            relative_to_project(&format!("{e:#}"), &this.config.project_root)
-                        );
-                    }
+                    let summary = this.config.tick_failure.as_ref().and_then(|hook| hook(&e));
+                    eprintln!(
+                        "[zfb] rebuild tick failed; watcher staying alive: {}",
+                        summary.unwrap_or_else(|| relative_to_project(
+                            &format!("{e:#}"),
+                            &this.config.project_root
+                        ))
+                    );
                 }
             }
             if tick_log {

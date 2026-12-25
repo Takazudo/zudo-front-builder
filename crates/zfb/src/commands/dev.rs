@@ -2762,7 +2762,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
             let overlay = Arc::clone(&error_overlay);
             Arc::new(move |error: &anyhow::Error| {
                 overlay.tick_failed(error);
-                is_reported_rejection(error)
+                reported_rejection_summary(error)
             })
         });
     // #4991 — an edit tick bundles before the pipeline's tick/request
@@ -10249,12 +10249,19 @@ impl std::fmt::Display for DevCandidateRejected {
 impl std::error::Error for DevCandidateRejected {}
 
 /// Every [`DevCandidateRejected`] is printed where it is raised (ZB024, or
-/// the `paths()` lines), so the failed tick does not print it again.
+/// the `paths()` lines), so the failed-tick line only names it, e.g.
+/// "content snapshot build failed (reported above)".
 #[cfg(feature = "direct-v8")]
-fn is_reported_rejection(error: &anyhow::Error) -> bool {
-    error
+fn reported_rejection_summary(error: &anyhow::Error) -> Option<String> {
+    let rejected = error
         .chain()
-        .any(|cause| cause.downcast_ref::<DevCandidateRejected>().is_some())
+        .find_map(|cause| cause.downcast_ref::<DevCandidateRejected>())?;
+    let message = rejected.0.as_str();
+    if message.ends_with("reported above") {
+        return Some(message.to_string());
+    }
+    let head = message.split(" (").next().unwrap_or(message);
+    Some(format!("{head} (reported above)"))
 }
 
 /// The content error of the last rejected candidate, cleared once a
@@ -10305,10 +10312,29 @@ mod content_rejection_report_tests {
         let rejected = anyhow::Error::new(DevCandidateRejected("snapshot".into()))
             .context("dev refresh: re-bundle failed")
             .context("edit-tick bundle refresh failed");
-        assert!(is_reported_rejection(&rejected));
-        assert!(!is_reported_rejection(&anyhow::anyhow!(
-            "bundler: could not bundle"
-        )));
+        assert_eq!(
+            reported_rejection_summary(&rejected).as_deref(),
+            Some("snapshot (reported above)")
+        );
+        let detailed = anyhow::Error::new(DevCandidateRejected(
+            "content snapshot build failed (collection `posts` failed to walk)".into(),
+        ))
+        .context("edit-tick bundle refresh failed");
+        assert_eq!(
+            reported_rejection_summary(&detailed).as_deref(),
+            Some("content snapshot build failed (reported above)")
+        );
+        let paths = anyhow::Error::new(DevCandidateRejected(
+            "paths() failed for 2 route(s), reported above".into(),
+        ));
+        assert_eq!(
+            reported_rejection_summary(&paths).as_deref(),
+            Some("paths() failed for 2 route(s), reported above")
+        );
+        assert_eq!(
+            reported_rejection_summary(&anyhow::anyhow!("bundler: could not bundle")),
+            None
+        );
     }
 
     #[test]
