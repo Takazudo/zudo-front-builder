@@ -861,7 +861,7 @@ pub fn render_all(input: RendererInput) -> Result<RendererOutput, RendererError>
             ))
         }
     };
-    let sourcemap = load_sourcemap(&sourcemap_path);
+    let sourcemap = LazySourceMap::deferred(sourcemap_path);
 
     let mut written: Vec<PathBuf> = Vec::with_capacity(ssg_routes.len());
     let mut static_html_written: Vec<PathBuf> = Vec::new();
@@ -872,7 +872,7 @@ pub fn render_all(input: RendererInput) -> Result<RendererOutput, RendererError>
             entry,
             &dist_dir,
             &project_root,
-            sourcemap.as_ref(),
+            &sourcemap,
             &expected_inner_bundle_basename,
             prod_head_assets.as_ref(),
         ) {
@@ -914,7 +914,7 @@ pub fn render_all(input: RendererInput) -> Result<RendererOutput, RendererError>
 /// to drive a single route, [`shutdown`] to tear down cleanly. Drop
 /// also tears down (idempotent) so a panicking dev loop still cleans up.
 pub struct RendererState {
-    sourcemap: Option<LoadedSourceMap>,
+    sourcemap: LazySourceMap,
     handle: BackendHandle,
     /// Basename of the inner bundle module (e.g. `"bundle.mjs"`), derived
     /// from `bundle_path` at [`start`]. Frame candidates whose specifier
@@ -929,7 +929,7 @@ pub struct RendererState {
 impl std::fmt::Debug for RendererState {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("RendererState")
-            .field("has_sourcemap", &self.sourcemap.is_some())
+            .field("has_sourcemap", &self.sourcemap.is_loaded_and_present())
             .field("handle", &self.handle)
             .field(
                 "expected_inner_bundle_basename",
@@ -1024,6 +1024,19 @@ fn locate_bundle_load_failure(
 
 /// Start the dev-mode renderer.
 pub fn start(input: RendererStartInput) -> Result<RendererState, RendererError> {
+    start_with(input, false)
+}
+
+/// [`start`] for a one-shot build, where the bundle map stays in place
+/// until the state is dropped: the map is read only when a page fails.
+pub fn start_for_build(input: RendererStartInput) -> Result<RendererState, RendererError> {
+    start_with(input, true)
+}
+
+fn start_with(
+    input: RendererStartInput,
+    defer_sourcemap: bool,
+) -> Result<RendererState, RendererError> {
     let RendererStartInput {
         bundle_path,
         sourcemap_path,
@@ -1033,7 +1046,11 @@ pub fn start(input: RendererStartInput) -> Result<RendererState, RendererError> 
     let timeout = request_timeout.unwrap_or(Duration::from_secs(30));
     let expected_inner_bundle_basename = inner_bundle_basename(&bundle_path);
     let handle = launch(&backend, &bundle_path, timeout)?;
-    let sourcemap = load_sourcemap(&sourcemap_path);
+    let sourcemap = if defer_sourcemap {
+        LazySourceMap::deferred(sourcemap_path)
+    } else {
+        LazySourceMap::eager(sourcemap_path)
+    };
     Ok(RendererState {
         sourcemap,
         handle,
@@ -1058,7 +1075,7 @@ pub fn render_one(
         entry,
         dist_dir,
         project_root,
-        state.sourcemap.as_ref(),
+        &state.sourcemap,
         &state.expected_inner_bundle_basename,
         // Dev mode never injects prod head assets — see the
         // `prod_head_assets` field doc on `RendererInput`.
@@ -1165,7 +1182,7 @@ fn render_one_inner(
     entry: &RouteUniverseEntry,
     dist_dir: &Path,
     project_root: &Path,
-    sourcemap: Option<&LoadedSourceMap>,
+    sourcemap: &LazySourceMap,
     expected_inner_bundle_basename: &str,
     prod_head_assets: Option<&crate::head_inject::ProdHeadAssets>,
 ) -> Result<PathBuf, RendererError> {
@@ -1249,6 +1266,7 @@ fn render_one_inner(
         // A render diagnostic is thrown inside the renderer, so its stack
         // frames never locate the authored element; only its site can. The
         // first mapped frame stays available as the internal debugging cause.
+        let sourcemap = sourcemap.get();
         let projection = sourcemap.map(|sm| {
             reproject_first_frame(&body_str, sm, expected_inner_bundle_basename, project_root)
         });
@@ -1501,6 +1519,37 @@ fn launch(
 struct LoadedSourceMap {
     map: sourcemap::SourceMap,
     dir: PathBuf,
+}
+
+/// A bundle map read on first use. Only a failing page needs it, and the
+/// map of a large site is tens of megabytes.
+struct LazySourceMap {
+    path: PathBuf,
+    map: std::sync::OnceLock<Option<LoadedSourceMap>>,
+}
+
+impl LazySourceMap {
+    fn deferred(path: PathBuf) -> Self {
+        Self {
+            path,
+            map: std::sync::OnceLock::new(),
+        }
+    }
+
+    /// For a caller that must read the map now, because the file at `path`
+    /// may be replaced while this value lives (the dev server).
+    fn eager(path: PathBuf) -> Self {
+        let map = std::sync::OnceLock::from(load_sourcemap(&path));
+        Self { path, map }
+    }
+
+    fn get(&self) -> Option<&LoadedSourceMap> {
+        self.map.get_or_init(|| load_sourcemap(&self.path)).as_ref()
+    }
+
+    fn is_loaded_and_present(&self) -> bool {
+        matches!(self.map.get(), Some(Some(_)))
+    }
 }
 
 fn load_sourcemap(path: &Path) -> Option<LoadedSourceMap> {
@@ -2473,6 +2522,38 @@ mod tests {
         .expect("render_all");
         let written = fs::read(dist.path().join("feed.xml")).unwrap();
         assert_eq!(written, xml_body);
+    }
+
+    /// perf-3: `render_all` reads the map only when a page fails. A missing,
+    /// unreadable or corrupt map must give what the eager read gave: no map.
+    #[test]
+    fn deferred_sourcemap_reads_on_first_use_and_matches_the_eager_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut builder = sourcemap::SourceMapBuilder::new(None);
+        let src = builder.add_source("pages/error.tsx");
+        builder.add_raw(0, 0, 4, 2, Some(src), None, false);
+        let good = dir.path().join("good.mjs.map");
+        builder
+            .into_sourcemap()
+            .to_writer(fs::File::create(&good).unwrap())
+            .unwrap();
+        let corrupt = dir.path().join("corrupt.mjs.map");
+        fs::write(&corrupt, "{ not a map").unwrap();
+        let missing = dir.path().join("missing.mjs.map");
+
+        let lazy = LazySourceMap::deferred(good.clone());
+        assert!(lazy.map.get().is_none(), "nothing is read up front");
+        let body = "TypeError: boom\n  at fetch (good.mjs:1:1)\n";
+        let projected = reproject_first_frame(body, lazy.get().unwrap(), "good.mjs", Path::new(""))
+            .authored
+            .expect("reprojection through the deferred map");
+        assert!(projected.starts_with("pages/error.tsx:5:"), "got {projected}");
+
+        for path in [corrupt, missing] {
+            assert!(load_sourcemap(&path).is_none());
+            assert!(LazySourceMap::deferred(path.clone()).get().is_none());
+            assert!(LazySourceMap::eager(path).get().is_none());
+        }
     }
 
     #[test]

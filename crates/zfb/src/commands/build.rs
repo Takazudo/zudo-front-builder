@@ -1500,7 +1500,7 @@ impl BuildRunner for DefaultRunner {
         // Start the embedded V8 host against the bundle to evaluate runtime
         // paths(). The host is dispatched in-process via
         // WorkerDispatch::EmbeddedV8 — no HTTP server, no base_url.
-        let mut state = zfb_build::renderer::start(zfb_build::renderer::RendererStartInput {
+        let mut state = zfb_build::renderer::start_for_build(zfb_build::renderer::RendererStartInput {
             bundle_path: bundle_out.bundle_path.clone(),
             sourcemap_path: bundle_out.sourcemap_path.clone(),
             backend: Backend::EmbeddedV8 {
