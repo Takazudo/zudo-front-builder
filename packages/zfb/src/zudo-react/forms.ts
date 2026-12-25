@@ -1,5 +1,5 @@
 import { batch } from "./scheduler.js";
-import { isReactive } from "./dom-bindings.js";
+import { focusedElement, isReactive } from "./dom-bindings.js";
 import { subscribe } from "./reactive.js";
 import type { Signal } from "./reactive-types.js";
 import type { RuntimeScope } from "./scope.js";
@@ -332,7 +332,7 @@ export function activateForms(
       textual && (node as unknown as Record<symbol, unknown>)[compositionKey] === "active";
     let unknown =
       textual &&
-      node.ownerDocument.activeElement === node &&
+      focusedElement(node) === node &&
       (node as unknown as Record<symbol, unknown>)[compositionKey] === undefined;
     const update = () => {
       model.value = binding.read();

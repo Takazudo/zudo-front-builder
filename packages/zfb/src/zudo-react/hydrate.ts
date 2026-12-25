@@ -16,7 +16,15 @@ import {
   type Description,
 } from "./description.js";
 import { RuntimeScope, withScope } from "./scope.js";
-import { isReactive, read, styleText, setAttribute, bind, listener } from "./dom-bindings.js";
+import {
+  bind,
+  focusedElement,
+  isReactive,
+  listener,
+  read,
+  setAttribute,
+  styleText,
+} from "./dom-bindings.js";
 import {
   createRoot,
   diagnostic,
@@ -336,31 +344,19 @@ function moveRange(start: Node, end: Node, before: Node): void {
   const parent = before.parentNode!;
   const nodes = range(start, end);
   if (nodes.includes(before)) return;
-  const focused = parent.ownerDocument?.activeElement;
-  const focusedInside =
-    focused &&
-    nodes.some((node) => node === focused || (node instanceof Element && node.contains(focused)));
-  const selection =
-    focusedInside && focused instanceof HTMLInputElement
-      ? [focused.selectionStart, focused.selectionEnd]
-      : null;
+  // No instanceof here: a host can live in the document of an iframe, which has its own classes.
+  const active = focusedElement(before) as HTMLElement | null | undefined;
+  const focused = active && nodes.some((node) => node.contains(active)) ? active : null;
+  const input = focused?.localName === "input" ? (focused as HTMLInputElement) : null;
+  const selection = input && ([input.selectionStart, input.selectionEnd] as const);
   for (const node of nodes) parent.insertBefore(node, before);
-  if (focusedInside && focused instanceof HTMLElement) {
-    focused.focus();
-    if (
-      selection &&
-      focused instanceof HTMLInputElement &&
-      selection[0] != null &&
-      selection[1] != null
-    )
-      focused.setSelectionRange(selection[0], selection[1]);
-  }
+  focused?.focus();
+  if (selection && selection[0] != null && selection[1] != null)
+    input.setSelectionRange(selection[0], selection[1]);
 }
 function containsRange(start: Node, end: Node, target: Node): boolean {
   if (!start.parentNode || start.parentNode !== end.parentNode) return false;
-  return range(start, end).some(
-    (node) => node === target || (node instanceof Element && node.contains(target)),
-  );
+  return range(start, end).some((node) => node.contains(target));
 }
 function scalar(value: unknown, path: string): string {
   if (value == null || typeof value === "boolean") return "";
@@ -372,8 +368,9 @@ function componentName(component: Component<any>): string {
   const { displayName } = component as { displayName?: unknown };
   return (typeof displayName === "string" && displayName) || component.name || "Anonymous";
 }
-function childKind(value: ReadonlySignal<unknown> | Description): string {
-  if (!isDescription(value)) return "signal";
+function childKind(value: unknown): string {
+  if (isReactive(value)) return "signal";
+  if (!isDescription(value)) return typeof value;
   if (typeof value.type === "string") return value.type;
   return value.type === Fragment ? "fragment" : "component";
 }
@@ -666,9 +663,9 @@ function element(
     const text = (value: unknown, at: string): string => {
       if (Array.isArray(value))
         return value.map((item, index) => text(item, `${at}[${index}]`)).join("");
-      if (isReactive(value) || isDescription(value))
-        fail("ZR_PARSER_CONTEXT", "preflight", `${tag} requires static text`, childKind(value), at);
-      return scalar(value, at);
+      if (value == null || ["string", "number", "boolean"].includes(typeof value))
+        return scalar(value, at);
+      fail("ZR_PARSER_CONTEXT", "preflight", `${tag} requires static text`, childKind(value), at);
     };
     const value = text(props.children, `${path}/${tag}`);
     if (value) append(element, context.document.createTextNode(value));
@@ -1036,7 +1033,7 @@ function render(
               entry.owned.scope.dispose();
               removeRange(entry.start, entry.end);
             }
-            const focused = end.ownerDocument?.activeElement;
+            const focused = focusedElement(end);
             const anchored =
               focused && end.parentNode?.contains(focused)
                 ? current.find((entry) => containsRange(entry.start, entry.end, focused))
@@ -1357,13 +1354,7 @@ function validateClient(node: Child, host: Element, options: RootOptions): void 
       storedRoot(host) ? "DOM kept by a disposed root" : content.nodeName.toLowerCase(),
     );
   if (!isDescription(node) || typeof node.type !== "function")
-    fail(
-      "ZR_CHILD",
-      "preflight",
-      "one component element",
-      isDescription(node) || isReactive(node) ? childKind(node) : typeof node,
-      path,
-    );
+    fail("ZR_CHILD", "preflight", "one component element", childKind(node), path);
 }
 function execute(
   node: Child,
@@ -1468,8 +1459,10 @@ function execute(
         /* preserve original error */
       }
     scope?.dispose();
-    // As after an activation failure: no dead copy stays behind (#5197).
-    if (committed && mode === "mount") container.replaceChildren();
+    // As after an activation failure: no dead copy stays behind (#5197). A cleanup may already
+    // have mounted the next root here.
+    if (committed && mode === "mount" && (storedRoot(container)?.disposed ?? true))
+      container.replaceChildren();
     const failure =
       error instanceof Failure
         ? error
@@ -1478,7 +1471,11 @@ function execute(
           : new Failure(
               error instanceof TypeError && /ZR_(DUPLICATE_KEY|KEY_TYPE):/.test(error.message)
                 ? error.message.match(/ZR_(DUPLICATE_KEY|KEY_TYPE):/)![0].slice(0, -1)
-                : "ZR_HYDRATION_MISMATCH",
+                : validate === validateIsland
+                  ? "ZR_HYDRATION_MISMATCH"
+                  : committed
+                    ? "ZR_COMMIT_ERROR"
+                    : "ZR_SETUP_ERROR",
               committed ? "commit" : "setup",
               "successful root",
               String(error),

@@ -1,6 +1,6 @@
 // Bundled and minified by mount-client.chromium.spec.mjs, then loaded into a page that
 // zudo-react did not render on the client.
-import { flush, getScope, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import { flush, For, getScope, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
 import { mountClient } from "@takazudo/zfb/zudo-react/client";
 
 const counts = { setup: 0, activate: 0, cleanup: 0, save: 0 };
@@ -33,6 +33,19 @@ function Editor(props: { saved: ReadonlySignal<string>; onSave: (text: string) =
 }
 Editor.displayName = "Workspace.Editor";
 
+const order = signal(["a", "b", "c", "d"]);
+function Fields() {
+  return (
+    <For each={order} by={(name) => name}>
+      {(name) => (
+        <p>
+          <input type="text" name={name} defaultValue="text" />
+        </p>
+      )}
+    </For>
+  );
+}
+
 const hosts = [document.createElement("div"), document.createElement("div")];
 const roots: Array<ReturnType<typeof mountClient>> = [null, null];
 
@@ -50,6 +63,10 @@ const app = {
     roots[index] = mountClient(<Editor saved={saved} onSave={onSave} />, hosts[index]!);
     return roots[index] !== null;
   },
+  mountFields(host: Element) {
+    return mountClient(<Fields />, host) !== null;
+  },
+  order,
   setBroken(value: boolean) {
     broken = value;
   },

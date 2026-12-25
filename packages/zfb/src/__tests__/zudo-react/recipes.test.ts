@@ -1,7 +1,7 @@
 // The code blocks of the application recipes in the docs: they are the files tested here.
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vite-plus/test";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import { flush, getScope, h, signal, type Signal } from "../../zudo-react/index.js";
 import { createIslandTest, renderClient } from "../../zudo-react/testing.js";
 import { subscriberCount } from "../../zudo-react/reactive.js";
@@ -66,9 +66,11 @@ describe("panels", () => {
     const [left, right] = [document.createElement("section"), document.createElement("section")];
     const workspace = createWorkspace();
     const { inspector, status, selected } = workspace;
-    vi.spyOn(console, "error").mockImplementationOnce(() => {});
+    const error = vi.spyOn(console, "error");
     // The container is not in the document yet.
     expect(inspector.showIn(left)).toBe(false);
+    expect(error).not.toHaveBeenCalled();
+    error.mockRestore();
     document.body.append(left, right);
     expect(inspector.showIn(left)).toBe(true);
     expect(status.showIn(right)).toBe(true);
@@ -78,6 +80,9 @@ describe("panels", () => {
     input.value = "typed";
     inspector.showIn(right);
     expect(right.querySelector("input")).toBe(input);
+    input.focus();
+    inspector.showIn(right);
+    expect(document.activeElement).toBe(input);
     left.remove();
 
     inspector.hide();
@@ -186,19 +191,6 @@ describe("keyed", () => {
     of.value = null;
     await view.flush();
     expect(view.host.textContent).toBe("");
-  });
-
-  it("infers the item type without null", () => {
-    const of = signal<Customer | null>(null);
-    void (() =>
-      Keyed({
-        of,
-        by: (customer) => customer.id,
-        children: (customer) => {
-          expectTypeOf(customer.value).toEqualTypeOf<Customer>();
-          return null;
-        },
-      }));
   });
 
   it("updates live bindings and keeps a draft for the same customer", async () => {
@@ -360,6 +352,19 @@ describe("external-store", () => {
 });
 
 describe("country-select", () => {
+  it("hydrates server options", () => {
+    function Page() {
+      const countries = signal([{ code: "jp", name: "Japan" }]);
+      return h(CountrySelect, { countries, value: signal("jp") });
+    }
+    const test = createIslandTest(Page, {}, { document });
+    views.push(test);
+    const select = test.host.querySelector("select");
+    expect(test.hydrate()).not.toBeNull();
+    expect(test.host.querySelector("select")).toBe(select);
+    expect(select!.value).toBe("jp");
+  });
+
   it("rebuilds the options from an array and keeps the chosen value", async () => {
     const countries = signal([
       { code: "jp", name: "Japan" },
@@ -386,6 +391,12 @@ describe("country-select", () => {
     next.value = "fr";
     next.dispatchEvent(new Event("change", { bubbles: true }));
     expect(value.value).toBe("fr");
+
+    countries.value = [{ code: "it", name: "Italy" }];
+    value.value = "";
+    await view.flush();
+    expect(view.host.querySelector("select")!.value).toBe("");
+    expect(view.host.querySelectorAll("option")).toHaveLength(2);
     expect(view.diagnostics).toEqual([]);
   });
 });

@@ -343,7 +343,7 @@ describe("mountClient() failures leave a host that can be used again", () => {
     throw new Error(message);
   };
   it.each<[string, Fail, string]>([
-    ["setup throws", throwing("setup"), "ZR_HYDRATION_MISMATCH setup"],
+    ["setup throws", throwing("setup"), "ZR_SETUP_ERROR setup"],
     ["validation fails", () => h("p", { className: "x" } as object, "x"), "ZR_PROP_DIALECT setup"],
     ["a ref callback is passed", () => h("p", { ref: () => {} } as object, "x"), "ZR_REF setup"],
     [
@@ -352,7 +352,7 @@ describe("mountClient() failures leave a host that can be used again", () => {
         h("p", {
           ref: Object.defineProperty({}, "current", { set: throwing("ref") }) as { current: null },
         }),
-      "ZR_HYDRATION_MISMATCH commit",
+      "ZR_COMMIT_ERROR commit",
     ],
     [
       "setup aborts",

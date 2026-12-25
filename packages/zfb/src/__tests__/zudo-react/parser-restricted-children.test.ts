@@ -126,6 +126,8 @@ describe("non-text children of text-only elements", () => {
     ["a component", "component", () => h(Label, null)],
     ["an element", "b", () => h("b", null, secret)],
     ["a fragment", "fragment", () => h(Fragment, null, secret)],
+    ["a function", "function", () => (() => secret) as unknown as Child],
+    ["an object", "object", () => ({ secret }) as unknown as Child],
   ];
   const cases = parents.flatMap(([name, tag, parent]) =>
     children.flatMap(([label, kind, child]) => [

@@ -102,6 +102,38 @@ test("updates a sibling root without taking focus or the selection", async ({ pa
   expectNoBrowserErrors(errors);
 });
 
+for (const place of ["a shadow root", "an iframe"])
+  test(`keeps focus and selection when a list is reordered in ${place}`, async ({ page }) => {
+    const errors = await open(page);
+    const result = await page.evaluate(async (place) => {
+      const { clientApp } = window;
+      const left = document.querySelector("#left");
+      let owner;
+      if (place === "an iframe") {
+        const frame = left.appendChild(document.createElement("iframe"));
+        owner = frame.contentDocument;
+        owner.body.append(owner.createElement("div"));
+      } else {
+        owner = left.attachShadow({ mode: "open" });
+        owner.append(document.createElement("div"));
+      }
+      const mounted = clientApp.mountFields(owner.querySelector("div"));
+      const input = owner.querySelector("[name=b]");
+      input.focus();
+      input.setSelectionRange(0, 1);
+      clientApp.order.value = ["d", "b", "c", "a"];
+      await clientApp.flush();
+      return {
+        mounted,
+        names: [...owner.querySelectorAll("input")].map((node) => node.name).join(""),
+        focused: owner.activeElement === input,
+        selection: [input.selectionStart, input.selectionEnd],
+      };
+    }, place);
+    expect(result).toEqual({ mounted: true, names: "dbca", focused: true, selection: [0, 1] });
+    expectNoBrowserErrors(errors);
+  });
+
 test("reports the stable display name after minification, then mounts on retry", async ({
   page,
 }) => {
@@ -120,7 +152,7 @@ test("reports the stable display name after minification, then mounts on retry",
   expect(errors.pageErrors).toEqual([]);
   expect(errors.consoleErrors).toHaveLength(1);
   expect(errors.consoleErrors[0]).toMatch(
-    /^\[zudo-react\] ZR_HYDRATION_MISMATCH setup Workspace\.Editor \/html/,
+    /^\[zudo-react\] ZR_SETUP_ERROR setup Workspace\.Editor \/html/,
   );
   await expect(page.getByLabel("Title")).toBeVisible();
 });
