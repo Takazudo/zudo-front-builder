@@ -49,8 +49,15 @@ pub fn find_unclosed_block(css: &str) -> Option<(usize, usize)> {
     open.last().map(|&offset| line_and_column(css, offset))
 }
 
-/// An error at the unclosed `{` in `css`, read from `file`.
+/// An error at the unclosed `{` in `css`, read from `file`. A file of an
+/// installed package (its real path is under `node_modules`, the pnpm store
+/// included) is left to close silently as before: its user cannot edit it.
+/// A workspace package linked into `node_modules` resolves to its own folder
+/// and is still checked.
 pub fn check_unclosed_block(file: &Path, css: &str) -> Result<(), CssSourceError> {
+    if is_installed_package_file(file) {
+        return Ok(());
+    }
     match find_unclosed_block(css) {
         Some((line, column)) => Err(CssSourceError {
             file: file.to_path_buf(),
@@ -60,6 +67,12 @@ pub fn check_unclosed_block(file: &Path, css: &str) -> Result<(), CssSourceError
         }),
         None => Ok(()),
     }
+}
+
+fn is_installed_package_file(file: &Path) -> bool {
+    let real = std::fs::canonicalize(file).unwrap_or_else(|_| file.to_path_buf());
+    real.components()
+        .any(|part| part.as_os_str() == "node_modules")
 }
 
 /// Skip a quoted string starting at `start`. A string also ends at an

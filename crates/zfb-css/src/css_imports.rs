@@ -1493,6 +1493,34 @@ mod tests {
         }
     }
 
+    /// #5301: a stylesheet of an installed package is closed silently as in
+    /// 10.1.0, because its user cannot fix it; the user's own files still stop.
+    #[test]
+    fn unclosed_block_in_an_installed_package_still_builds() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        let entry = root.join("entry.css");
+        let package = root.join("node_modules/.pnpm/open-pkg@1.0.0/node_modules/open-pkg");
+        fs::create_dir_all(&package).unwrap();
+        fs::write(package.join("package.json"), r#"{"style":"open.css"}"#).unwrap();
+        fs::write(package.join("open.css"), ".pkg { color: purple;\n").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&package, root.join("node_modules/open-pkg")).unwrap();
+        #[cfg(not(unix))]
+        {
+            let hoisted = root.join("node_modules/open-pkg");
+            fs::create_dir_all(&hoisted).unwrap();
+            fs::copy(package.join("package.json"), hoisted.join("package.json")).unwrap();
+            fs::copy(package.join("open.css"), hoisted.join("open.css")).unwrap();
+        }
+        let authored = "@import \"open-pkg\";\n.ok { color: blue; }\n";
+        fs::write(&entry, authored).unwrap();
+
+        let bundled = bundle_authored_css(&entry, root, authored).unwrap();
+        assert!(bundled.contains(".pkg"), "{bundled}");
+        bundle_authored_css_with_assets(&entry, root, authored).unwrap();
+    }
+
     #[test]
     fn bundles_package_import_through_existing_resolver() {
         let dir = tempfile::tempdir().unwrap();
