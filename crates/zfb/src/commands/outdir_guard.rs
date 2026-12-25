@@ -20,12 +20,11 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use sha2::{Digest, Sha256};
 use zfb_types::helpers::{canonicalize_existing_prefix, normalize_path_lexical};
-use zfb_types::scratch_layout::DEFAULT_SCRATCH_DIR_NAME;
+use zfb_types::scratch_layout::{DEFAULT_SCRATCH_DIR_NAME, OUTDIR_RECORDS_DIR_NAME};
 
 use crate::diagnostics::PlainReport;
 
 const DEFAULT_OUTDIR_NAME: &str = "dist";
-const RECORDS_DIR_NAME: &str = "outdir-records";
 const LEGACY_RECORD_REL_PATH: &str = "__zfb/routes.json";
 
 /// The flag that allows emptying an unrecorded output folder.
@@ -138,7 +137,7 @@ fn record_file_for(project_root: &Path, canonical_outdir: &Path) -> RecordFile {
     RecordFile {
         path: project_root
             .join(DEFAULT_SCRATCH_DIR_NAME)
-            .join(RECORDS_DIR_NAME)
+            .join(OUTDIR_RECORDS_DIR_NAME)
             .join(name),
         contents,
     }

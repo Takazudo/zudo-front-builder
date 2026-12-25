@@ -12,6 +12,8 @@ pub const DEV_PAGES_DIR_NAME: &str = "dev-pages";
 pub const DEV_ASSETS_DIR_NAME: &str = "dev-assets";
 pub const LIVENESS_PROBE_DIR_NAME: &str = "watcher-liveness-probe";
 pub const PLUGIN_SCRATCH_DIR_NAME: &str = "plugins";
+/// `zfb build`'s records of the output folders it may empty (R1).
+pub const OUTDIR_RECORDS_DIR_NAME: &str = "outdir-records";
 pub const GRAPH_BIN_FILE_NAME: &str = "graph.bin";
 pub const RUNTIME_BUNDLE_BASENAME: &str = "bundle-runtime.mjs";
 pub const RESERVED_CHILD_NAMES: &[&str] = &[
@@ -19,6 +21,7 @@ pub const RESERVED_CHILD_NAMES: &[&str] = &[
     DEV_ASSETS_DIR_NAME,
     LIVENESS_PROBE_DIR_NAME,
     PLUGIN_SCRATCH_DIR_NAME,
+    OUTDIR_RECORDS_DIR_NAME,
 ];
 
 #[derive(Clone, Debug, PartialEq, Eq)]

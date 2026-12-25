@@ -541,7 +541,7 @@ Each of these locations is a hard error. The message names the rule tag and the 
 | Tag | Rejected location |
 |---|---|
 | `R1` | The project root itself, or any ancestor of it. |
-| `R2` | An in-project path that is not strictly under `.zfb-build/`, including `.zfb-build` itself. Also any path below `.zfb-build/` with a component named `dev-pages`, `dev-assets`, `watcher-liveness-probe`, or `plugins`, because those are the default layout's own directories. |
+| `R2` | An in-project path that is not strictly under `.zfb-build/`, including `.zfb-build` itself. Also any path below `.zfb-build/` with a component named `dev-pages`, `dev-assets`, `watcher-liveness-probe`, `plugins`, or `outdir-records`, because those are the default layout's own directories. |
 | `R3` | A path that overlaps the command's output directory (`--outdir`, else config `outDir`) in either direction: inside it, or containing it. |
 | `R4` | A path that overlaps `publicDir` in either direction. |
 | `R5` | A path that overlaps an authored watch root in either direction. Watch roots are the default roots (`pages`, `content`, `components`, `layouts`, `styles`, `data`, `src`, and the `zfb.config.*` files), content collection directories, and `extraWatchPaths`. |

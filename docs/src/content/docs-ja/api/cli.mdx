@@ -543,7 +543,7 @@ ZFB_SCRATCH_DIR=.zfb-build/dev-preview zfb dev --port 3001
 | タグ | 拒否される場所 |
 |---|---|
 | `R1` | プロジェクトルートそのもの、またはその祖先ディレクトリ。 |
-| `R2` | `.zfb-build/` の配下ではないプロジェクト内のパス（`.zfb-build` そのものを含む）。また、`.zfb-build/` より下のパスで、`dev-pages`、`dev-assets`、`watcher-liveness-probe`、`plugins` という名前の階層を含むもの。これらはデフォルトレイアウト自身が使うディレクトリです。 |
+| `R2` | `.zfb-build/` の配下ではないプロジェクト内のパス（`.zfb-build` そのものを含む）。また、`.zfb-build/` より下のパスで、`dev-pages`、`dev-assets`、`watcher-liveness-probe`、`plugins`、`outdir-records` という名前の階層を含むもの。これらはデフォルトレイアウト自身が使うディレクトリです。 |
 | `R3` | そのコマンドの出力ディレクトリ（`--outdir`、なければ config の `outDir`）と重なるパス。内側にある場合も、出力ディレクトリを含む場合も該当します。 |
 | `R4` | `publicDir` と重なるパス（どちらの向きでも該当します）。 |
 | `R5` | 監視対象のルートと重なるパス（どちらの向きでも該当します）。監視対象のルートとは、デフォルトのルート（`pages`、`content`、`components`、`layouts`、`styles`、`data`、`src`、`zfb.config.*` ファイル）、コンテンツコレクションのディレクトリ、`extraWatchPaths` です。 |

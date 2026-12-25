@@ -330,6 +330,7 @@ mod tests {
         assert!(err(&root, &cfg, &root.join("tmp-scratch")).contains("R2"));
         assert!(err(&root, &cfg, &root.join(".zfb-build")).contains("R2"));
         assert!(err(&root, &cfg, &root.join(".zfb-build/dev-assets/x")).contains("R2"));
+        assert!(err(&root, &cfg, &root.join(".zfb-build/outdir-records")).contains("R2"));
     }
 
     #[cfg(unix)]
