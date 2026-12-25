@@ -3150,6 +3150,17 @@ impl<'s> ShadowWriter<'s> {
     }
 
     fn write_inner(&self, to: &Path, bytes: &[u8], mark_visited: bool) -> std::io::Result<()> {
+        zfb_content::perf_probe::timed(&zfb_content::perf_probe::WRITE, || {
+            self.write_inner_untimed(to, bytes, mark_visited)
+        })
+    }
+
+    fn write_inner_untimed(
+        &self,
+        to: &Path,
+        bytes: &[u8],
+        mark_visited: bool,
+    ) -> std::io::Result<()> {
         self.ensure_parent_contained("write", to)?;
         let Some(cell) = &self.session else {
             // Passthrough — pre-#993 semantics. The remove-first protects
@@ -3204,6 +3215,12 @@ impl<'s> ShadowWriter<'s> {
     /// cheap relative to writes — the dev snapshot walk already reads
     /// every content file each tick).
     fn copy_if_changed(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+        zfb_content::perf_probe::timed(&zfb_content::perf_probe::COPY, || {
+            self.copy_if_changed_inner(from, to)
+        })
+    }
+
+    fn copy_if_changed_inner(&self, from: &Path, to: &Path) -> std::io::Result<()> {
         if self.session.is_none() {
             self.ensure_parent_contained("copy to", to)?;
             unlink_shadow_file(to)?;
@@ -4703,6 +4720,8 @@ pub fn bundle_with_session(
     // dirty flag. `ZFB_KEEP_BUILD_SHADOW` never applies here — `zfb dev`
     // is the only session-mode caller and must be unaffected.
     let materialise_start = bundler_phase_start("materialise", timing_enabled);
+    let materialise_probe = zfb_content::perf_probe::mark();
+    let mut mlaps = zfb_content::perf_probe::Laps::new("materialise");
     let (owned_work, work) = match &session {
         Some(s) => (None, canonical_shadow_root(s.work.path())?),
         None => {
@@ -4894,6 +4913,7 @@ pub fn bundle_with_session(
     // the closure walk below, because `validate_first_party_path` hard-errors
     // on a symlink escape where an out-of-root entrypoint must merely be
     // skipped.
+    mlaps.lap("setup");
     let canonical_project_root = fs::canonicalize(&project_root).ok();
     for entrypoint in &input.injected_route_entrypoints {
         let lexical = normalize_path_lexical(entrypoint);
@@ -5244,6 +5264,7 @@ pub fn bundle_with_session(
 
     // The dev session's cross-call scan cache (#3178); `None` for a
     // sessionless build, which therefore always rescans.
+    mlaps.lap("exact-targets+imports");
     let mut session_guard = writer.session.as_ref().map(RefCell::borrow_mut);
     let mut pnpm_owner_staging_active = false;
     let node_modules_staging_stats = extend_node_modules_dependency_staging(
@@ -5271,6 +5292,7 @@ pub fn bundle_with_session(
     );
     drop(session_guard);
     node_modules_staging_stats.emit_if_enabled();
+    mlaps.lap("node-modules-staging");
 
     // WHERE staged `node_modules` targets land depends on `bundle.exclude`:
     //
@@ -5358,6 +5380,7 @@ pub fn bundle_with_session(
         }
     }
 
+    mlaps.lap("isolation");
     let shadow_pages = shadow.join("pages");
     let shadow_content = shadow.join("content");
     let shadow_components = shadow.join("components");
@@ -5398,6 +5421,7 @@ pub fn bundle_with_session(
         preflight_raw_tree(src_dir, &shadow.join(rel), &mat_ctx)?;
     }
     mat_ctx.raw_preflight_complete.set(true);
+    mlaps.lap("enumerate+preflight");
 
     let mut routes: Vec<RouteEntry> = Vec::new();
     {
@@ -5482,6 +5506,7 @@ pub fn bundle_with_session(
     // compiled MDX module at runtime. When the field is empty, fall
     // back to the legacy single-`content_dir` walk (no bridge entries)
     // so existing fixtures and tests keep compiling unchanged.
+    mlaps.lap("pages");
     let mut content_imports: Vec<ContentImport> = Vec::new();
     if !input.content_collections.is_empty() {
         for col in &input.content_collections {
@@ -5547,6 +5572,7 @@ pub fn bundle_with_session(
         all_cross_file_links.extend(cfl);
         all_file_headings.extend(fh);
     }
+    mlaps.lap("content-collections");
 
     {
         let mut broken = Vec::new();
@@ -5574,6 +5600,7 @@ pub fn bundle_with_session(
         all_cross_file_links.extend(cfl);
         all_file_headings.extend(fh);
     }
+    mlaps.lap("components");
     {
         let mut broken = Vec::new();
         let mut md_diags = Vec::new();
@@ -5600,6 +5627,7 @@ pub fn bundle_with_session(
         all_cross_file_links.extend(cfl);
         all_file_headings.extend(fh);
     }
+    mlaps.lap("layouts");
 
     // 2a-extra. Materialise any *other* directories at the project root
     // that the bundler does not own (e.g. `styles/`, `lib/`, `utils/`).
@@ -5648,6 +5676,7 @@ pub fn bundle_with_session(
             all_file_headings.extend(fh);
         }
     }
+    mlaps.lap("extra-source-dirs");
 
     // 2a-dot. First-party dot-path staging allowlist (issue #1840). Stage the
     // narrow zudo-doc 4.x compatibility surface — `.zudo-doc/routes-src/**`
@@ -5709,6 +5738,7 @@ pub fn bundle_with_session(
             })?;
         }
     }
+    mlaps.lap("first-party-staging");
 
     // 2a-sibling. Wholesale sibling mirror (issue #1692). For each claimed
     // mirror root, RAW-copy its whole tree (gitignore + skip-list honored,
@@ -5785,6 +5815,7 @@ pub fn bundle_with_session(
     // project-root / `bundle_exclude`) a second time. Only the
     // `raw_source_extension` filter is unique to enrolment, so it is the only
     // check still applied here.
+    mlaps.lap("sibling-mirror");
     let mut mirror_derived_preprocessing_files = BTreeSet::new();
     for src in mirrored_sibling_files {
         if !raw_source_extension(&src) {
@@ -5898,6 +5929,7 @@ pub fn bundle_with_session(
     //     `<shadow>/node_modules` symlink to the live tree would survive, and the
     //     staging loops' `ensure_dir` would follow it out of the shadow). When the
     //     session later returns to an empty exclude the branch below re-creates it.
+    mlaps.lap("mirror-derived+workspace");
     let shadow_nm = shadow.join("node_modules");
     writer.ensure_parent_contained("reconcile dependency root", &shadow_nm)?;
     if let Some(nm_dir) = input
@@ -6002,6 +6034,7 @@ pub fn bundle_with_session(
 
     // `linkValidation` and `resolveMarkdownLinks` both report an unresolved
     // link; report each link once, with the stricter severity (#5198).
+    mlaps.lap("node-modules-reconcile");
     merge_double_link_reports(
         &mut all_markdown_diagnostics,
         &mut all_broken_links,
@@ -6042,6 +6075,7 @@ pub fn bundle_with_session(
     // so a build with both failure classes surfaces the full set in one
     // pass instead of revealing the second class only after the first is
     // fixed.
+    mlaps.lap("merge-reports");
     let mut fatal_findings: Vec<String> = Vec::new();
     if !all_markdown_diagnostics.is_empty() {
         // Format a location prefix: "path" or "path:line" when available.
@@ -6237,6 +6271,7 @@ pub fn bundle_with_session(
     // source it was copied from)`. The dev metafile mapping uses it to name
     // the ORIGINAL file behind a staged copy that has no project-tree twin
     // (a nested host's hoisted workspace package), never the copy itself.
+    mlaps.lap("diagnostics+exclude");
     let mut staged_copy_sources: Vec<(PathBuf, PathBuf)> = Vec::new();
     for logical_root in &exact_target_staging_dirs {
         let isolated_node_modules =
@@ -6401,6 +6436,7 @@ pub fn bundle_with_session(
             })?;
         staged_copy_sources.push((to, physical.clone()));
     }
+    mlaps.lap("exact-target-staging");
     let excluded_plugin_preprocessing_files = plugin_preprocessing_files
         .iter()
         .filter(|path| is_plugin_preprocessing_excluded(path))
@@ -6566,6 +6602,7 @@ pub fn bundle_with_session(
     // fixed point. See [`stage_glob_matched_files_to_fixed_point`] for why
     // every match is staged here (including ones inside an already-claimed
     // `SiblingMirrorPlan` region) and the full queue shape.
+    mlaps.lap("plugin-preprocessing");
     stage_glob_matched_files_to_fixed_point(
         &mat_ctx,
         &project_root,
@@ -6578,6 +6615,7 @@ pub fn bundle_with_session(
     // 2g. CSS Modules — run after every explicit exact-target/package copy
     //     so raw staged `.module.css` files cannot overwrite the rewrite.
     //     Paired with `--loader:.module.css=js`, this emits scoped class maps.
+    mlaps.lap("glob-fixed-point");
     rewrite_css_modules_in_shadow(
         shadow,
         &input.project_root,
@@ -6622,6 +6660,7 @@ pub fn bundle_with_session(
     //    baseline. esbuild reads the array in order, first existing file
     //    wins, a miss is NOT an error — that fallthrough is what makes the
     //    real-root fallback safe.
+    mlaps.lap("css-modules+isolation");
     let rebased_paths =
         rebase_tsconfig_paths_to_shadow(&input.tsconfig_paths, &input.project_root, shadow);
     write_synthetic_tsconfig(
@@ -6642,6 +6681,7 @@ pub fn bundle_with_session(
     // `routes` vec is preserved for `BundlerOutput::manifest.routes` —
     // build-time bookkeeping (route table, post-build manifest) must keep
     // seeing every discovered route regardless of this filter.
+    mlaps.lap("tsconfig");
     let entry_routes_filtered_storage: Vec<RouteEntry>;
     let entry_routes_for_write: &[RouteEntry];
     let entry_content_imports_for_write: &[ContentImport];
@@ -6695,6 +6735,7 @@ pub fn bundle_with_session(
         },
     )
     .context("bundler: failed writing entry.mjs")?;
+    mlaps.lap("entry-module");
     let (build, linked_package_snapshots) = zudo_react_build_token_with_snapshots(
         &input.project_root,
         &input.plugin_alias_entries,
@@ -6733,6 +6774,7 @@ pub fn bundle_with_session(
     //     `.zfb-virtual-*.mjs` NamedTempFiles are created inside
     //     `run_native_bundle` AFTER this pass and self-delete — they never
     //     interact with the prune.
+    mlaps.lap("build-token+entry-rewrite");
     writer.prune_stale()?;
     // #3037: a virtual import alone must not authorize a pruned location.
     // Only explicit exact targets and their eligible closure grant access,
@@ -6749,6 +6791,8 @@ pub fn bundle_with_session(
             .filter(|relative| shadow.join(relative).is_file())
             .collect::<BTreeSet<_>>()
     };
+    mlaps.lap("prune+virtual");
+    zfb_content::perf_probe::report("materialise", &materialise_probe);
     let materialise_ms = materialise_start.map(|t| t.elapsed().as_millis());
 
     // 6. Resolve and run esbuild (or the mock).
@@ -9073,11 +9117,15 @@ fn mirror_sibling_root(
                             writer.record_visited(&dest).with_context(|| {
                                 format!("record visited (mirror skip) {}", dest.display())
                             })?;
+                            zfb_content::perf_probe::MIRROR_SKIP_HIT.bump();
                             continue;
                         }
                     }
                 }
             }
+        }
+        if writer.in_session() {
+            zfb_content::perf_probe::MIRROR_SKIP_MISS.bump();
         }
         if let Some(parent) = dest.parent() {
             writer.ensure_dir(parent).with_context(|| {
@@ -9557,6 +9605,12 @@ fn materialise_mdx_components_file(
 ///   incurs no regression on unprivileged Windows contexts).
 /// - **Other platforms**: unconditional `fs::copy`.
 fn symlink_or_copy(from: &Path, to: &Path) -> std::io::Result<()> {
+    zfb_content::perf_probe::timed(&zfb_content::perf_probe::LINK, || {
+        symlink_or_copy_inner(from, to)
+    })
+}
+
+fn symlink_or_copy_inner(from: &Path, to: &Path) -> std::io::Result<()> {
     unlink_shadow_file(to)?;
     #[cfg(unix)]
     {
@@ -11694,6 +11748,7 @@ fn materialise_mdx_with_skip(
     file_headings_out: &mut Vec<FileHeadings>,
     import_decision: impl FnOnce(&CompiledMdx) -> ImportDecision,
 ) -> Result<bool> {
+    let _probe = zfb_content::perf_probe::Scope::new(&zfb_content::perf_probe::MATERIALISE_FILE);
     // A source compiled a second time in this bundle reports nothing: its
     // first compile already reported every diagnostic it has (#5198).
     let mut repeat_broken = Vec::new();
@@ -11709,6 +11764,7 @@ fn materialise_mdx_with_skip(
                 file_headings_out,
             )
         } else {
+            zfb_content::perf_probe::MATERIALISE_REPEAT.bump();
             (
                 &mut repeat_broken,
                 &mut repeat_diagnostics,
@@ -11809,6 +11865,7 @@ fn materialise_mdx_with_skip(
                         ctx.writer.record_visited(to).with_context(|| {
                             format!("record visited (content skip) {}", to.display())
                         })?;
+                        zfb_content::perf_probe::CONTENT_SKIP_HIT.bump();
                         return Ok(true);
                     }
                 }
@@ -11817,6 +11874,9 @@ fn materialise_mdx_with_skip(
     }
 
     // ---- Full path: compile, write, and (re)store the skip entry. ----
+    if ctx.writer.in_session() {
+        zfb_content::perf_probe::CONTENT_SKIP_MISS.bump();
+    }
 
     // Reset per-document state (e.g. HeadingLinksPlugin's slug counter)
     // before each new MDX file (zfb#187).
@@ -12478,6 +12538,7 @@ fn materialise_source_file(
                         writer.record_visited(to).with_context(|| {
                             format!("record visited (source skip) {}", to.display())
                         })?;
+                        zfb_content::perf_probe::SOURCE_SKIP_HIT.bump();
                         return Ok(());
                     }
                 }
@@ -12486,6 +12547,9 @@ fn materialise_source_file(
     }
 
     // ---- Full path: the original materialise + (re)store the skip entry. ----
+    if writer.in_session() {
+        zfb_content::perf_probe::SOURCE_SKIP_MISS.bump();
+    }
     if raw_target_matches(&raw_import_edges.borrow(), physical_from, logical_from) {
         if copy_mode {
             writer.copy_if_changed(physical_from, to).with_context(|| {
@@ -12538,10 +12602,12 @@ fn materialise_source_file(
                     has_glob = true;
                     let file_dir = logical_from.parent().unwrap_or_else(|| Path::new("."));
                     let glob_expansion =
-                        expand_import_meta_glob_with_matches(&expanded, file_dir, is_excluded)
-                            .with_context(|| {
-                                format!("expand import.meta.glob in {}", logical_from.display())
-                            })?;
+                        zfb_content::perf_probe::timed(&zfb_content::perf_probe::GLOB, || {
+                            expand_import_meta_glob_with_matches(&expanded, file_dir, is_excluded)
+                        })
+                        .with_context(|| {
+                            format!("expand import.meta.glob in {}", logical_from.display())
+                        })?;
                     // #1695: every matched target feeds the fixed-point
                     // staging queue `bundle_with_session` drains after every
                     // materialise pass — this is the ONLY place a glob's
