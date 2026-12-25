@@ -36,7 +36,8 @@
 //! `<outdir>/`; a follow-up sub-task adds runtime evaluation for those.
 //!
 //! The other caller contracts (project-root sanity check and
-//! `✓ N pages built in X.XXs` summary) are unchanged.
+//! the `✓ Built N pages into <outdir> in X.XXs (size, warnings)` summary
+//! with its `Next:` line) are unchanged.
 
 // V8-off (issue #371, sub-task 4.1a): on the `!feature = "direct-v8"`
 // path the `pub async fn run` body and `DefaultRunner` are compiled

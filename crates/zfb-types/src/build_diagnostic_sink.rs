@@ -8,9 +8,15 @@ use std::sync::{
 
 use crate::build_diagnostics::{BuildDiagnostic, DiagnosticSeverity};
 
-/// Warning diagnostics printed by [`emit`] since the last
-/// [`reset_printed_warnings`]; `zfb build` reports the count in its summary.
+/// Warnings printed since the last [`reset_printed_warnings`]: those printed
+/// by [`emit`] plus the ones other crates write to stderr themselves and report
+/// with [`count_printed_warning`]. `zfb build` shows the count in its summary.
 static PRINTED_WARNINGS: AtomicUsize = AtomicUsize::new(0);
+
+/// Count one warning that the caller has just written to stderr itself.
+pub fn count_printed_warning() {
+    PRINTED_WARNINGS.fetch_add(1, Ordering::Relaxed);
+}
 
 pub fn reset_printed_warnings() {
     PRINTED_WARNINGS.store(0, Ordering::Relaxed);
@@ -107,7 +113,7 @@ pub fn with_sink<T>(sink: &BuildDiagnosticSink, f: impl FnOnce() -> T) -> T {
 pub fn emit(diagnostic: BuildDiagnostic) {
     eprintln!("{}", diagnostic.render());
     if diagnostic.severity == DiagnosticSeverity::Warning {
-        PRINTED_WARNINGS.fetch_add(1, Ordering::Relaxed);
+        count_printed_warning();
     }
     ACTIVE.with(|slot| {
         if let Some(sink) = slot.borrow().as_ref() {

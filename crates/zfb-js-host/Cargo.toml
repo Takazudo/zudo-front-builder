@@ -10,7 +10,7 @@ description = "Internal shared ZFB host services and the direct-V8 JS host"
 [features]
 default = []
 # Existing embedded-host transport, crypto and authorized module reads.
-services = ["dep:serde", "dep:serde_json", "dep:thiserror", "dep:getrandom", "dep:reqwest", "dep:sha1", "dep:sha2", "dep:tokio", "dep:url", "dep:base64"]
+services = ["dep:serde", "dep:serde_json", "dep:thiserror", "dep:getrandom", "dep:reqwest", "dep:sha1", "dep:sha2", "dep:tokio", "dep:url", "dep:base64", "dep:zfb-types"]
 # The default JS runtime of the zfb CLI (#4390).
 direct-v8 = ["services", "v8-platform", "dep:encoding_rs"]
 v8-platform = ["dep:v8"]
@@ -30,6 +30,8 @@ url = { version = "2", optional = true }
 # TextDecoder labels beyond UTF-8 (#5216); already in the zfb binary through lol_html.
 encoding_rs = { version = "0.8", optional = true }
 base64 = { workspace = true, optional = true }
+# Counts the warnings it prints into `zfb build`'s summary.
+zfb-types = { path = "../zfb-types", optional = true }
 v8 = { version = "=147.4.0", optional = true, default-features = false, features = ["use_custom_libcxx"] }
 
 [dev-dependencies]

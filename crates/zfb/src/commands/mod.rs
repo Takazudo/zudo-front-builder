@@ -6,6 +6,7 @@
 pub mod build;
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) mod build_summary;
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) mod build_timing;
 pub mod bundler_input;
 pub mod check;
