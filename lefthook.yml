@@ -6,11 +6,19 @@ pre-commit:
     # Oxfmt's ignorePatterns exclude (pnpm-lock.yaml, protected goldens) are
     # skipped, and --no-error-on-unmatched-pattern keeps a commit that stages
     # only such files from failing.
+    # The binaries are called directly: `pnpm exec` first syncs
+    # node_modules with the manifests, which can install packages and
+    # rewrite pnpm-lock.yaml in the middle of a commit. Without them
+    # installed, the job is skipped; CI checks the format anyway.
     format-ts:
       glob: "*.{js,mjs,cjs,ts,tsx,json,yml,yaml}"
-      run: "pnpm exec vp fmt --write --no-error-on-unmatched-pattern {staged_files}"
+      run: "node_modules/.bin/vp fmt --write --no-error-on-unmatched-pattern {staged_files}"
+      skip:
+        - run: test ! -x node_modules/.bin/vp
       stage_fixed: true
     format-mdx:
       glob: "*.{md,mdx}"
-      run: "pnpm exec mdx-formatter --write {staged_files}"
+      run: "node_modules/.bin/mdx-formatter --write {staged_files}"
+      skip:
+        - run: test ! -x node_modules/.bin/mdx-formatter
       stage_fixed: true
