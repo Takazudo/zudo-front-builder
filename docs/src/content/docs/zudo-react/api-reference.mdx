@@ -440,17 +440,26 @@ serializeProps validates JSON transport data and returns JSON text for the wrapp
 
 The client entry owns DOM hydration, client rendering, and island prop parsing.
 
-### RootOptions
+### MountClientOptions
 
 ~~~ts
-export interface RootOptions {
-  identity: IslandIdentity;
+export interface MountClientOptions {
   signal?: AbortSignal | undefined;
   report?: Reporter | undefined;
 }
 ~~~
 
-RootOptions supplies the identity, optional cancellation signal, and diagnostic reporter; see [Hydration](./hydration.mdx).
+MountClientOptions supplies an optional signal that cancels a mount before it is inserted, and a diagnostic reporter. Available after zfb 10.1.0; see [Client-only rendering](./client-rendering.mdx).
+
+### RootOptions
+
+~~~ts
+export interface RootOptions extends MountClientOptions {
+  identity: IslandIdentity;
+}
+~~~
+
+RootOptions adds the identity that must match the wrapper; see [Hydration](./hydration.mdx).
 
 ### RootHandle
 
@@ -482,6 +491,18 @@ export function mount(node: Child, container: Element, options: RootOptions): Ro
 
 mount creates client DOM under a validated wrapper and returns null on an expected failure; see [Hydration](./hydration.mdx).
 
+### mountClient
+
+~~~ts
+export function mountClient(
+  node: Description,
+  host: Element,
+  options?: MountClientOptions,
+): RootHandle | null;
+~~~
+
+mountClient renders one component element into an empty element that the caller owns, without identity attributes or serialized props, and returns null on an expected failure. The handle's `identity` holds the component name for diagnostics and the build `"client"`. Available after zfb 10.1.0; see [Client-only rendering](./client-rendering.mdx).
+
 ### parseProps
 
 ~~~ts
@@ -492,7 +513,7 @@ parseProps parses and validates the strict island props record, throwing a named
 
 ## Testing: @takazudo/zfb/zudo-react/testing
 
-The testing entry renders an island through the real server renderer, parses it with a caller-provided document, and exposes activation, diagnostics, flush, and disposal helpers. It is intended for test environments and is separate from the DOM-free server entry.
+The testing entry renders an island through the real server renderer and parses it with a caller-provided document, or mounts a client-only component. Both ways expose diagnostics, flush, and disposal helpers. It is intended for test environments and is separate from the DOM-free server entry.
 
 ### createIslandTest
 
@@ -505,6 +526,21 @@ export function createIslandTest<P extends Record<string, unknown>>(
 ~~~
 
 The returned `IslandTest` provides serialized `html`, the parsed `host`, mutable `identity`, a diagnostics array, `hydrate()`, `mount()`, `flush()`, and idempotent `dispose()`. See [Testing](./testing.mdx).
+
+### renderClient
+
+~~~ts
+export interface ClientTest {
+  readonly host: Element;
+  readonly root: RootHandle | null;
+  readonly diagnostics: Diagnostic[];
+  flush(): Promise<void>;
+  dispose(): void;
+}
+export function renderClient(node: Description, options: { document: Document }): ClientTest;
+~~~
+
+renderClient mounts a component element with `mountClient` on a new element in `document.body`. A failed mount leaves `root` null and is recorded in `diagnostics`. Available after zfb 10.1.0; see [Testing](./testing.mdx#test-a-client-only-component).
 
 ### withIslandTestContext
 
@@ -524,4 +560,5 @@ withIslandTestContext supplies actual component names to SDK `Island` rendering 
 - [Reactivity](./reactivity.mdx)
 - [Server rendering](./server-rendering.mdx)
 - [Hydration](./hydration.mdx)
+- [Client-only rendering](./client-rendering.mdx)
 - [Testing](./testing.mdx)

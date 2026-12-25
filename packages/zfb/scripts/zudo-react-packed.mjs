@@ -137,9 +137,9 @@ for (const { strategy, headings, expected } of fixture.allocate) for (const Allo
 }
 
 function writeConsumer(directory) {
-  const fixtures = readdirSync(join(packageDir, "type-tests-zudo-react")).filter((name) =>
-    name.endsWith(".tsx"),
-  );
+  const fixtures = readdirSync(join(packageDir, "type-tests-zudo-react"), {
+    recursive: true,
+  }).filter((name) => name.endsWith(".tsx"));
   for (const fixture of fixtures) {
     cpSync(join(packageDir, "type-tests-zudo-react", fixture), join(directory, fixture));
   }

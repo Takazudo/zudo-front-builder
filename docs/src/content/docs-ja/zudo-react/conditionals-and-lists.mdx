@@ -37,7 +37,7 @@ function Details() {
 **For** は読み取り専用の配列 signal を読み、各通常の項目に by を呼んで文字列または有限数のキーを得ます。
 
 ~~~tsx
-import { For, signal } from "@takazudo/zfb/zudo-react";
+import { computed, For, signal } from "@takazudo/zfb/zudo-react";
 
 function TodoList() {
   const todos = signal([
@@ -48,9 +48,10 @@ function TodoList() {
   return (
     <ul>
       <For each={todos} by={(todo) => todo.id}>
-        {(todo, index) => (
-          <li>{index}: {todo.value.title}</li>
-        )}
+        {(todo, index) => {
+          const title = computed(() => todo.value.title);
+          return <li>{index}: {title}</li>;
+        }}
       </For>
     </ul>
   );
@@ -59,9 +60,61 @@ function TodoList() {
 
 item と index の引数は読み取り専用の signal です。JSX に渡すと更新されるバインディングになり、value を読むとスナップショットになります。維持されたキーでは、領域、子スコープ、ref、イベントハンドラー、コントロールの状態、item/index の signal オブジェクトが保たれます。同じキーの別オブジェクトに置き換えると読み取り専用のビューは更新されますが、ファクトリは再実行されません。
 
+item が普通のオブジェクトではなく signal なのは、このためです。変化したときにどうしたいかで書き方を選びます。
+
+| データが変わったとき | 書き方 |
+| --- | --- |
+| 項目の 1 つのフィールドだけをその場で更新したい | フィールドを読む `computed` を JSX に渡す |
+| 項目を新しい状態でやり直したい | 一緒に変わる値をキーにする |
+| 対象が変わったら 1 つの領域全体をやり直したい | 1 項目のリストである [`Keyed`](./application-patterns.mdx#対象が変わったらやり直す) を使う |
+| 今だけ隠したい | signal を `hidden` に渡す |
+
 キーは文字列か有限数です。負のゼロはゼロに正規化されますが、数値の 1 と文字列の "1" は別のキーです。For は DOM やスコープの状態を変える前に次のキー全体を検証します。重複キーは ZR_DUPLICATE_KEY、未対応のキーは ZR_KEY_TYPE を報告し、元のリストはそのままです。初期キーの重複はサーバーレンダリングを失敗させ、ハイドレーション中の不正なキーはその Island を失敗させます。
 
 古い領域を置き換える前に、新しい項目を仮に構築します。セットアップに失敗したら仮のスコープを破棄し、元のリストを有効なまま残します。キーを削除するとそのスコープを一度だけ破棄し、後で同じキーを追加すると新しい項目を作ります。維持されたキーを移動する場合は既存の DOM を移動し、可能な限りフォーカスと選択範囲を保ちます。
+
+## 長いリスト
+
+リストに追加するときのコストは、新しい項目の分だけです。すでにある項目の分はかかりません。それでも最初の項目を作る時間は必要なので、大きなリストでは最初の表示が遅れることがあります。最初の一部をすぐに表示し、残りは続くフレームで追加してください。
+
+~~~tsx
+import { computed, For, getScope, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+
+export interface Row {
+  id: string;
+  title: string;
+}
+
+const STEP = 100;
+
+export function LongList({ rows }: { rows: ReadonlySignal<readonly Row[]> }) {
+  const limit = signal(STEP);
+  const visible = computed(() => rows.value.slice(0, limit.value));
+
+  getScope().effect(() => {
+    if (limit.value >= rows.value.length) return;
+    const frame = requestAnimationFrame(() => {
+      limit.value += STEP;
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  return (
+    <ul>
+      <For each={visible} by={(row) => row.id}>
+        {(row) => {
+          const title = computed(() => row.value.title);
+          return <li>{title}</li>;
+        }}
+      </For>
+    </ul>
+  );
+}
+~~~
+
+effect は 1 回に 1 段階ずつ予約し、すべての行がそろうと止まります。コンポーネントがなくなると、クリーンアップが予約済みのフレームを取り消します。zfb 10.1.0 以前では、段階ごとにそれまでの行もすべて調べ直すため、1 回の行数を増やして回数を減らしてください。
+
+この方法で短くなるのは最初の待ち時間です。ページ上の要素数は減りません。DOM の要素数を抑える必要がある場合は、スクロール位置から表示する行の範囲をアプリケーション側で計算してください。
 
 ## 動的なテーブル行
 
@@ -102,6 +155,40 @@ function ResultsTable() {
 ~~~
 
 revision が変わるたびに古いテーブルとそのスコープを破棄し、新しいテーブルを作ります。古いテーブル内のフォーカス、選択範囲、スクロール位置、フォームコントロールの状態は失われます。セルの値だけが変わる場合は、テーブルを入れ替えずにセルへ signal のライブバインディングを使えます。
+
+## 動的な select の選択肢
+
+領域は `select` の中にも置けず、`option` のテキストは静的です。領域を `select` の外側に置き、選択肢は `map` で作ります。
+
+~~~tsx
+import type { ReadonlySignal, Signal } from "@takazudo/zfb/zudo-react";
+import { Keyed } from "./keyed";
+
+export interface Country {
+  code: string;
+  name: string;
+}
+
+export function CountrySelect(props: {
+  countries: ReadonlySignal<readonly Country[]>;
+  value: Signal<string>;
+}) {
+  return (
+    <Keyed of={props.countries} by={(countries) => JSON.stringify(countries)}>
+      {(countries) => (
+        <select aria-label="Country" modelValue={props.value}>
+          <option value="">Choose a country</option>
+          {countries.value.map(({ code, name }) => (
+            <option value={code}>{name}</option>
+          ))}
+        </select>
+      )}
+    </Keyed>
+  );
+}
+~~~
+
+`Keyed` は[対象が変わったらやり直す](./application-patterns.mdx#対象が変わったらやり直す)で紹介している小さなヘルパーです。リストの内容をキーにしているので、選択肢が実際に変わったときだけ `select` を作り直します。選んだ値は領域の外にある `value` signal が持っているため、新しい `select` にも反映されます。古い `select` にあったフォーカスは失われます。
 
 ## パーサー上の位置と変換中の入力
 

@@ -164,37 +164,110 @@ effect のクリーンアップは、再実行の前と破棄時に実行され�
 
 「現在の値を読む」と「変更を購読する」を提供するコントローラー、サードパーティのストア、ブラウザ API は、小さなセットアップ関数でランタイムに接続できます。これが `useSyncExternalStore` の代わりになります。
 
-~~~ts
-import type { ReadonlySignal, Scope } from "@takazudo/zfb/zudo-react";
-import { signal } from "@takazudo/zfb/zudo-react";
+~~~tsx
+import { getScope, signal, type ReadonlySignal, type Scope } from "@takazudo/zfb/zudo-react";
 
-interface ExternalStore<T> {
+export interface ExternalStore<T> {
   get(): T;
   subscribe(listener: () => void): () => void;
 }
 
-function fromStore<T>(scope: Scope, store: ExternalStore<T>, initial: T): ReadonlySignal<T> {
+export function fromStore<T>(scope: Scope, store: ExternalStore<T>, initial: T): ReadonlySignal<T> {
   const value = signal(initial);
-  scope.onActivate(() => {
+  const update = () => {
     value.value = store.get();
-    return store.subscribe(() => { value.value = store.get(); });
+  };
+  scope.onActivate(() => {
+    const unsubscribe = store.subscribe(update);
+    try {
+      // Read after subscribing, so a change made before now is not missed.
+      update();
+    } catch (error) {
+      unsubscribe();
+      throw error;
+    }
+    return unsubscribe;
   });
   return value;
 }
-~~~
 
-~~~tsx
-import { getScope } from "@takazudo/zfb/zudo-react";
-
-function CartBadge({ store }: { store: ExternalStore<number> }) {
+export function CartBadge({ store }: { store: ExternalStore<number> }) {
   const count = fromStore(getScope(), store, 0);
   return <span>{count}</span>;
 }
 ~~~
 
-`initial` はサーバーがレンダリングした値です。セットアップから有効化までの間の変更を取りこぼさないよう、有効化時にストアを読み直します。購読はスコープとともに終了します。`ReadonlySignal` を返すことで、型の上では書き込めるのがストアだけになります。
+- **`initial` はサーバーがレンダリングした値です。** ブラウザ側の値がサーバーと違うとハイドレーションでテキストが一致しなくなるため、セットアップ中にはストアを読みません。クライアント専用のルートでは `store.get()` を渡してもかまいません。
+- **購読してから読みます。** 子は親より先に有効化されるので、この購読ができる前に子がストアへ書き込むことがあります。`subscribe` の後に読めば、その変更も反映されます。購読の途中で値が変わるストアにも対応できます。
+- **最初の読み取りに失敗したら、購読を解除します。** ルートの有効化は失敗しますが、リスナーは残りません。
 
-アダプターの形は、正当な理由で異なります。サーバー用のスナップショットを自分で提供するストアもあれば、不要な更新を避けるために代入前のフィールド比較が必要なストアもあります。この違いはストアの性質から生じます。アダプターをアプリケーション側に置くのはそのためです。
+ストアの側にも守ることがあります。何かが変わるまで `get()` は同じ値を返し、変わったらすべてのリスナーを呼び、解除されたリスナーは呼ばないことです。`get()` が毎回新しいオブジェクトを作るストアでは、代入の前にフィールドを比較してください。比較しないと、通知のたびにページが更新されます。
+
+`ReadonlySignal` を返すことで、型の上では書き込めるのがストアだけになります。ストアが違えばアダプターも変わるため、この関数はアプリケーション側に置きます。
+
+## 対象が変わったらやり直す
+
+詳細画面やエディターは、下書き、スクロール位置、リクエストなど、1 つの対象に属する状態を持つことがよくあります。対象が変わったら、その状態も捨てる必要があります。1 項目だけの `For` でこれを実現できます。小さな関数にして名前を付けておくと便利です。
+
+~~~tsx
+import { computed, For, type Child, type Key, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+
+/** One child for the current value, and none for `null` or `undefined`. */
+export function Keyed<T>(props: {
+  of: ReadonlySignal<T | null | undefined>;
+  by: (value: T) => Key;
+  children: (value: ReadonlySignal<T>) => Child;
+}) {
+  const items = computed(() => {
+    const value = props.of.value;
+    return value === null || value === undefined ? [] : [value];
+  });
+  return (
+    <For each={items} by={props.by}>
+      {(value) => props.children(value)}
+    </For>
+  );
+}
+~~~
+
+キーが同じ間は、子とその DOM、スコープを維持し、新しい値を signal で渡します。キーが変わると古い子を破棄し、`children` をもう一度実行します。`0` と `""` は普通の値として扱います。「何もない」を表すのは `null` と `undefined` だけです。
+
+~~~tsx
+import { computed, Show, signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import { Keyed } from "./keyed";
+
+export interface Customer {
+  id: number;
+  name: string;
+}
+
+function CustomerEditor({ customer }: { customer: ReadonlySignal<Customer> }) {
+  const name = computed(() => customer.value.name);
+  const draft = signal(customer.value.name);
+  return (
+    <form>
+      <h2>{name}</h2>
+      <input type="text" aria-label="New name" modelValue={draft} />
+    </form>
+  );
+}
+
+export function CustomerPage({ selected }: { selected: ReadonlySignal<Customer | null> }) {
+  const empty = computed(() => selected.value === null);
+  return (
+    <main>
+      <Show when={empty}>{() => <p>Select a customer.</p>}</Show>
+      <Keyed of={selected} by={(customer) => customer.id}>
+        {(customer) => <CustomerEditor customer={customer} />}
+      </Keyed>
+    </main>
+  );
+}
+~~~
+
+このエディターには両方の値の使い方があります。`name` は `computed` なので、同じ顧客の新しいオブジェクトが届くと表示も変わります。`draft` はセットアップ中に一度だけ読むため、保存済みの名前から始まり、入力中に上書きされません。別の顧客に変わると、新しい下書きから始まります。
+
+値が空のとき、`Keyed` は何も描画しません。メッセージは別の `Show` で表示します。こうすると、2 つの場合を分けて読めます。
 
 ## ダイアログとオーバーレイはプラットフォームの機能で作る
 
@@ -238,7 +311,7 @@ function Page() {
 
 effect は、読み取りが追跡されるよう最初に `open.value` を読みます。ネイティブの `close` イベントが Escape キーやフォームによる終了を所有者に伝えるため、signal と要素の状態が一致します。フォーカスの扱い、スクロールのロック、終了アニメーションはアプリケーションの判断であり、同じ方法で作れます。ダイアログが存在する間だけサブツリーを持たせたい場合は、内容を `Show` で囲みます。
 
-Island のラッパーの外にレンダリングする必要がある UI では、ホストが所有する 2 つ目のルートを mount し、signal を props として渡せます。[自分で所有するホストから mount する](./hydration.mdx#自分で所有するホストから-mount-する)を参照してください。
+Island のラッパーの外にレンダリングする必要がある UI では、自分で所有する要素に 2 つ目のルートをマウントし、signal を props として渡します。[ほかのコードが管理するページに複数のルートを置く](./client-rendering.mdx#ほかのコードが管理するページに複数のルートを置く)を参照してください。
 
 ## 抽象化は意図して追加する
 
@@ -268,7 +341,7 @@ Island のラッパーの外にレンダリングする必要がある UI では
 | prop をローカルの状態にコピーし、effect で同期する | signal を渡すか、`computed` で導出します。 |
 | ほかの signal から値を計算するために effect を使う | それは導出です。`computed` を使います。 |
 | props を渡す手間を省くために context を求める | props を渡すか、所有者が明確なモジュールレベルの signal を共有します。 |
-| `key` で再マウントを強制する | 1 項目のキー付き `For` を使います。[キーで再マウント](./coming-from-preact-hooks.mdx#移行パターン-キーで再マウント)を参照してください。 |
+| `key` で再マウントを強制する | 1 項目のキー付き `For` を使います。[対象が変わったらやり直す](#対象が変わったらやり直す)を参照してください。 |
 
 ## 仕上げ前の確認
 
@@ -288,6 +361,7 @@ Island を書いたのが人でも AI エージェントでも使える、短い
 - [概要](./overview.mdx)
 - [リアクティビティ](./reactivity.mdx)
 - [スコープとライフサイクル](./scopes-and-lifecycle.mdx)
+- [クライアントだけで描画する](./client-rendering.mdx)
 - [Preact hooks からの移行](./coming-from-preact-hooks.mdx)
 - [設計哲学](../architecture/design-philosophy.mdx)
 - [レシピ](../recipes/index.mdx)

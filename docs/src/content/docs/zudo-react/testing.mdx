@@ -1,6 +1,6 @@
 ---
 title: Testing
-description: Test real zudo-react island serialization, hydration, mounting, diagnostics, and cleanup with Vitest.
+description: Test real zudo-react islands and client-only components, including serialization, hydration, diagnostics, and cleanup, with Vitest.
 sidebar_position: 11
 ---
 
@@ -150,6 +150,48 @@ it("can override identity for a negative test", () => {
 
 `dispose()` is idempotent; it releases subscriptions and listeners, then removes the wrapper even if a test moved it elsewhere in the document.
 
+## Test a client-only component
+
+A component that is mounted with [`mountClient`](./client-rendering.mdx) can take callbacks and signals, which cannot be serialized. `renderClient` mounts it at once, on a new element in `document.body`:
+
+~~~tsx
+import { afterEach, expect, it, vi } from "vitest";
+import { signal, type ReadonlySignal } from "@takazudo/zfb/zudo-react";
+import { renderClient, type ClientTest } from "@takazudo/zfb/zudo-react/testing";
+
+function SaveButton(props: { status: ReadonlySignal<string>; onSave: () => void }) {
+  return (
+    <button type="button" on:click={props.onSave}>
+      {props.status}
+    </button>
+  );
+}
+
+let view: ClientTest | undefined;
+afterEach(() => view?.dispose());
+
+it("saves and shows the new status", async () => {
+  const status = signal("Save");
+  const onSave = vi.fn();
+  view = renderClient(<SaveButton status={status} onSave={onSave} />, { document });
+  const button = view.host.querySelector("button")!;
+
+  button.click();
+  expect(onSave).toHaveBeenCalledOnce();
+
+  status.value = "Saved";
+  await view.flush();
+  expect(button.textContent).toBe("Saved");
+  expect(view.diagnostics).toEqual([]);
+});
+~~~
+
+- A failed mount does not throw. `root` is `null`, and `diagnostics` says why. Diagnostics from later updates and from cleanup are added to the same array.
+- `flush()` waits for the runtime: computed values, DOM updates and effects, including the ones they cause. It does not wait for promises, timers or requests; wait for those yourself, and then call `flush()`.
+- `dispose()` unmounts the root and removes its element. It can be called again and touches nothing else.
+
+`renderClient` is available after zfb 10.1.0. Use `createIslandTest` for anything that ships as an Island, even if it would also pass here: only that helper checks the server output, the JSON props and hydration.
+
 ## Render a complete page with SDK Islands
 
 `Island` reads component registration metadata during synchronous page rendering. `withIslandTestContext` derives those names from the component values you pass, preserves unrelated `globalThis.__zfb` fields, and restores the previous global in `finally`, including when rendering throws.
@@ -187,4 +229,5 @@ The callback must be synchronous. Do asynchronous setup before entering it; an a
 
 - [Server rendering](./server-rendering.mdx)
 - [Hydration](./hydration.mdx)
+- [Client-only rendering](./client-rendering.mdx)
 - [API reference](./api-reference.mdx)
