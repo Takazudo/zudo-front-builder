@@ -232,7 +232,7 @@ describe("For update: DOM state of kept rows", () => {
     });
     observer.observe(typed.parentNode!, { childList: true });
     for (const next of ["dcba", "xbd", "bdx", "dxyb"]) {
-      each.value = [...next];
+      each.value = next.split("");
       await flush();
       expect(order()).toBe(next);
       expect(input("b")).toBe(typed);
@@ -438,7 +438,7 @@ describe("For update: writes to the list from its own rows", () => {
 describe("For update: model-bound controls", () => {
   it("binds created controls and releases everything on unmount", async () => {
     const each = signal(["a", "b"]);
-    const models = new Map([..."abcd"].map((key) => [key, signal(key)]));
+    const models = new Map(["a", "b", "c", "d"].map((key) => [key, signal(key)]));
     const cleanups: string[] = [];
     const { root, handle } = start(() =>
       For({

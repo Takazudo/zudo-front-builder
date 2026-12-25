@@ -256,7 +256,7 @@ describe("external-store", () => {
       get: vi.fn(() => value),
       set(next: T) {
         value = next;
-        for (const listener of [...listeners]) listener();
+        for (const listener of listeners) listener();
       },
       subscribe(listener: () => void) {
         listeners.add(listener);
