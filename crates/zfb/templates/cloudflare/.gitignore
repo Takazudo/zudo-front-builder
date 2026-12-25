@@ -1,3 +1,16 @@
-.cloudflare/
-dist/
 node_modules/
+dist/
+.cloudflare/
+.DS_Store
+
+# zfb caches and build output
+.zfb/
+.zfb-build/
+.zfb-cloudflare-stage-*/
+
+# Temporary files zfb deletes itself; they stay only if zfb is killed mid-build
+.zfb-esbuild-entry-*.tsx
+.zfb-islands-tsconfig-*.json
+.zfb-worker-tsconfig-*.json
+.zfb-virtual-*.mjs
+**/.zfb-plugin-bundle-*.mjs

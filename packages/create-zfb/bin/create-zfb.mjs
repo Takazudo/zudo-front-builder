@@ -5,24 +5,36 @@ import { constants as osConstants } from "node:os";
 import { dirname, join } from "node:path";
 import { checkForNewerVersion } from "./version-check.mjs";
 import { formatSpawnErrorMessage } from "./spawn-error-message.mjs";
+import { createZfbHelp, ownFlag } from "./own-flags.mjs";
 
 const require = createRequire(import.meta.url);
+const flag = ownFlag(process.argv.slice(2));
 
-try {
-  const ownPkg = require("../package.json");
-  const staleWarning = await checkForNewerVersion({ version: ownPkg.version });
-  if (staleWarning) {
-    process.stderr.write(staleWarning);
+if (flag === "version") {
+  process.stdout.write(`${require("../package.json").version}\n`);
+  process.exit(0);
+}
+
+if (flag !== "help") {
+  try {
+    const ownPkg = require("../package.json");
+    const staleWarning = await checkForNewerVersion({ version: ownPkg.version });
+    if (staleWarning) {
+      process.stderr.write(staleWarning);
+    }
+  } catch {
+    // silently skip on any error: network failure, timeout (AbortError), parse error, etc.
   }
-} catch {
-  // silently skip on any error: network failure, timeout (AbortError), parse error, etc.
 }
 
 const zfbPkgJson = require.resolve("@takazudo/zfb/package.json");
 const zfbBin = join(dirname(zfbPkgJson), "bin", "zfb.mjs");
 
-const args = ["new", ...process.argv.slice(2)];
-const result = spawnSync(process.execPath, [zfbBin, ...args], { stdio: "inherit" });
+const args = flag === "help" ? ["new", "--help"] : ["new", ...process.argv.slice(2)];
+const result = spawnSync(process.execPath, [zfbBin, ...args], {
+  stdio: flag === "help" ? ["inherit", "pipe", "inherit"] : "inherit",
+  encoding: "utf8",
+});
 
 // Surface spawn failures clearly. Without this check, an ENOENT/EACCES
 // failure to even launch the resolved @takazudo/zfb bin/zfb.mjs (e.g. a
@@ -48,5 +60,8 @@ if (result.signal) {
   // to the shell's 128+n convention for death-by-signal.
   const signum = osConstants.signals[result.signal];
   process.exit(signum ? 128 + signum : 1);
+}
+if (flag === "help" && result.status === 0) {
+  process.stdout.write(createZfbHelp(result.stdout));
 }
 process.exit(result.status ?? 1);

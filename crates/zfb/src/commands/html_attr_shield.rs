@@ -103,7 +103,8 @@ impl AttributeShield {
         let mut seen = vec![false; self.names.len()];
         let mut out = Vec::with_capacity(minified.len());
         let mut rest = minified;
-        while let Some(pos) = rest.windows(MARKER.len()).position(|w| w == MARKER) {
+        let finder = memchr::memmem::Finder::new(MARKER);
+        while let Some(pos) = finder.find(rest) {
             out.extend_from_slice(&rest[..pos]);
             let after = &rest[pos + MARKER.len()..];
             let token_len = after
@@ -275,7 +276,7 @@ fn is_attr_name_terminator(byte: u8) -> bool {
 }
 
 fn find_sub(haystack: &[u8], needle: &[u8]) -> Option<usize> {
-    haystack.windows(needle.len()).position(|w| w == needle)
+    memchr::memmem::find(haystack, needle)
 }
 
 #[cfg(test)]

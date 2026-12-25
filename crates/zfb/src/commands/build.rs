@@ -1500,15 +1500,16 @@ impl BuildRunner for DefaultRunner {
         // Start the embedded V8 host against the bundle to evaluate runtime
         // paths(). The host is dispatched in-process via
         // WorkerDispatch::EmbeddedV8 — no HTTP server, no base_url.
-        let mut state = zfb_build::renderer::start(zfb_build::renderer::RendererStartInput {
-            bundle_path: bundle_out.bundle_path.clone(),
-            sourcemap_path: bundle_out.sourcemap_path.clone(),
-            backend: Backend::EmbeddedV8 {
-                host_factory: factory.clone(),
-            },
-            request_timeout: None,
-        })
-        .context("could not start embedded V8 host for runtime paths() evaluation")?;
+        let mut state =
+            zfb_build::renderer::start_for_build(zfb_build::renderer::RendererStartInput {
+                bundle_path: bundle_out.bundle_path.clone(),
+                sourcemap_path: bundle_out.sourcemap_path.clone(),
+                backend: Backend::EmbeddedV8 {
+                    host_factory: factory.clone(),
+                },
+                request_timeout: None,
+            })
+            .context("could not start embedded V8 host for runtime paths() evaluation")?;
         let expansion = {
             // Borrow the live host from the RendererState and dispatch via
             // WorkerDispatch::EmbeddedV8 — no TCP hop, no HTTP base_url.
@@ -1523,11 +1524,8 @@ impl BuildRunner for DefaultRunner {
         };
         // Return Backend::EmbeddedV8 (with the same factory) for the
         // subsequent render_all call.  render_all will create its own fresh
-        // V8 host from the factory; the one in `state` here can then be
-        // dropped cleanly.  The WorkerHandle wraps the state so it is shut
-        // down after render_all finishes — this is belt-and-braces: the
-        // state is only kept alive through the WorkerHandle drop, which runs
-        // after render_all.
+        // V8 host from the factory; the caller drops the WorkerHandle, which
+        // shuts this one down, before rendering.
         let result = Ok((
             expansion,
             Backend::EmbeddedV8 {
@@ -8008,14 +8006,13 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // `eval_deferred_paths` returns `Backend::EmbeddedV8` (with a factory)
     // in both the empty-deferred and non-empty branches; `render_all` always
     // constructs a fresh host from that factory — there is no host reuse.
-    // `_worker_handle` keeps the eval-phase RendererState alive through the
-    // subsequent `render_all` call so its resources (e.g. temp files) are
-    // not dropped prematurely. The `_` prefix suppresses the unused-variable
-    // warning without triggering immediate drop (only `_` alone drops
-    // immediately; `_name` lives to end of scope).
-    let (runtime_expansion, backend, _worker_handle) = runner
+    // The eval-phase host holds a whole isolate with the bundle loaded and
+    // nothing after this point dispatches to it, so it is shut down here
+    // rather than kept alive through `render_all`.
+    let (runtime_expansion, backend, worker_handle) = runner
         .eval_deferred_paths(&still_deferred, &bundler_out, &mut paths_cache)
         .context("runtime paths() evaluation step failed")?;
+    drop(worker_handle);
     bail_on_invalid_paths(&runtime_expansion.invalid)?;
     // R6: every route left here ran its `paths()` and it failed.
     if let Some(diag) =
@@ -8125,6 +8122,8 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // rewrite pass entirely, a client-script stable URL
     // (`/assets/client/<name>.js`) referenced inside one is NOT
     // rewritten to its hashed equivalent — same as CSS/islands URLs.
+    let post_processing_started =
+        build_phase_start("html-post-processing", runner.timing_enabled());
     let static_html_set: std::collections::HashSet<&std::path::Path> = render_out
         .static_html_files_written
         .iter()
@@ -8232,23 +8231,38 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
     // the build succeeds; the warning is the signal.  Runs even when
     // `registered_marker_names` is empty (zero registered islands + a
     // rendered marker is exactly the scenario this check targets).
-    {
-        for page in &post_processable_pages {
+    let marker_names = zfb_build::page_pass::run_ordered(
+        &post_processable_pages,
+        zfb_build::page_pass::threads(),
+        |page| page.as_path(),
+        |page| {
             let html = std::fs::read_to_string(page)?;
-            for name in crate::commands::island_marker_check::collect_marker_names_in_page(&html) {
-                if !registered_marker_names.contains(&name) {
-                    anyhow::bail!(
-                        "owned island marker {name:?} in {} has no scanner registration",
-                        page.display()
-                    );
-                }
+            Ok(crate::commands::island_marker_check::collect_marker_names_in_page(&html))
+        },
+    )
+    .into_result()?;
+    for (page, names) in post_processable_pages.iter().zip(&marker_names) {
+        for name in names {
+            if !registered_marker_names.contains(name) {
+                anyhow::bail!(
+                    "owned island marker {name:?} in {} has no scanner registration",
+                    page.display()
+                );
             }
         }
     }
-    crate::commands::island_marker_check::check_island_markers(
-        &post_processable_pages,
+    let html_marker_names: Vec<(&Path, std::collections::BTreeSet<String>)> =
+        post_processable_pages
+            .iter()
+            .zip(marker_names)
+            .filter(|(page, _)| is_html_output_path(page))
+            .map(|(page, names)| (page.as_path(), names))
+            .collect();
+    crate::commands::island_marker_check::warn_unknown_markers(
+        &html_marker_names,
         &registered_marker_names,
     );
+    emit_build_phase_timing("html-post-processing", post_processing_started);
 
     // `render_out.runtime_logs` is not printed: the worker's console lines
     // already reached stderr live through the host's passthrough.
@@ -8659,28 +8673,42 @@ fn build_prod_rendered_files(
 }
 
 fn minify_rendered_html_files(outdir: &Path, paths: &[std::path::PathBuf]) -> Result<()> {
-    for path in paths {
-        if !is_html_output_path(path) {
-            continue;
+    let html_paths: Vec<&std::path::PathBuf> =
+        paths.iter().filter(|p| is_html_output_path(p)).collect();
+    // A fallback warning is printed after the page is written, in page order.
+    let done = zfb_build::page_pass::run_ordered(
+        &html_paths,
+        zfb_build::page_pass::threads(),
+        |path| path.as_path(),
+        |path| {
+            let bytes = std::fs::read(path).with_context(|| {
+                format!("failed to read HTML for minification: {}", path.display())
+            })?;
+            let minified = crate::commands::html_minify::minify_rendered_html(&bytes);
+            let warning = minified.fallback.map(|reason| {
+                let shown = path.strip_prefix(outdir).unwrap_or(path);
+                format!(
+                    "minifyHtml: {} was written unminified: {reason}",
+                    shown.display()
+                )
+            });
+            let written =
+                zfb_build::atomic_write_rebuildable(path, &minified.bytes).with_context(|| {
+                    format!(
+                        "failed to write minified HTML atomically: {}",
+                        path.display()
+                    )
+                });
+            Ok((warning, written))
+        },
+    );
+    for (warning, written) in done.outputs {
+        if let Some(warning) = warning {
+            crate::output::warn(warning);
         }
-        let bytes = std::fs::read(path)
-            .with_context(|| format!("failed to read HTML for minification: {}", path.display()))?;
-        let minified = crate::commands::html_minify::minify_rendered_html(&bytes);
-        if let Some(reason) = minified.fallback {
-            let shown = path.strip_prefix(outdir).unwrap_or(path);
-            crate::output::warn(format!(
-                "minifyHtml: {} was written unminified: {reason}",
-                shown.display()
-            ));
-        }
-        zfb_build::atomic_write(path, &minified.bytes).with_context(|| {
-            format!(
-                "failed to write minified HTML atomically: {}",
-                path.display()
-            )
-        })?;
+        written?;
     }
-    Ok(())
+    done.error.map_or(Ok(()), Err)
 }
 
 pub(crate) fn is_html_output_path(path: &Path) -> bool {

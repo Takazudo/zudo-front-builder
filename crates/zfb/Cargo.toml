@@ -79,6 +79,7 @@ ignore = { workspace = true }
 # island-marker-check pass (`commands/island_marker_check.rs`).  Same
 # workspace pin as the existing users (`zfb-build`, `zfb-islands`).
 lol_html = { workspace = true }
+memchr = "2.8"
 minify-html = "0.18.1"
 owo-colors = { version = "4", features = ["supports-colors"] }
 serde = { workspace = true }

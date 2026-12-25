@@ -38,6 +38,19 @@ static SEQ: AtomicU64 = AtomicU64::new(0);
 
 /// Atomically write `bytes` to `dest`. See module-level docs.
 pub fn atomic_write(dest: &Path, bytes: &[u8]) -> Result<()> {
+    write_then_rename(dest, bytes, true)
+}
+
+/// [`atomic_write`] without the `fsync`, for build output that every build
+/// writes again. Readers still never see half a file, because of the rename;
+/// what is given up is durability across a power cut, after which a rebuild
+/// repairs the file. Anything a later run reads and trusts, or that is
+/// skipped when unchanged, keeps [`atomic_write`].
+pub fn atomic_write_rebuildable(dest: &Path, bytes: &[u8]) -> Result<()> {
+    write_then_rename(dest, bytes, false)
+}
+
+fn write_then_rename(dest: &Path, bytes: &[u8], sync: bool) -> Result<()> {
     if let Some(parent) = dest.parent() {
         if !parent.as_os_str().is_empty() {
             fs::create_dir_all(parent)
@@ -53,8 +66,10 @@ pub fn atomic_write(dest: &Path, bytes: &[u8]) -> Result<()> {
             .with_context(|| format!("failed to create temp file {}", temp_path.display()))?;
         f.write_all(bytes)
             .with_context(|| format!("failed to write temp file {}", temp_path.display()))?;
-        f.sync_all()
-            .with_context(|| format!("failed to fsync temp file {}", temp_path.display()))?;
+        if sync {
+            f.sync_all()
+                .with_context(|| format!("failed to fsync temp file {}", temp_path.display()))?;
+        }
     }
 
     // Rust's `std::fs::rename` is documented to replace an existing
@@ -242,6 +257,20 @@ mod tests {
         atomic_write_string(&dest, "first").unwrap();
         atomic_write_string(&dest, "second").unwrap();
         assert_eq!(fs::read_to_string(&dest).unwrap(), "second");
+    }
+
+    #[test]
+    fn rebuildable_write_creates_replaces_and_leaves_no_temp_file() {
+        let dir = tempdir().unwrap();
+        let dest = dir.path().join("nested/page.html");
+        atomic_write_rebuildable(&dest, b"one").unwrap();
+        atomic_write_rebuildable(&dest, b"two").unwrap();
+        assert_eq!(fs::read(&dest).unwrap(), b"two");
+        let names: Vec<_> = fs::read_dir(dest.parent().unwrap())
+            .unwrap()
+            .map(|e| e.unwrap().file_name())
+            .collect();
+        assert_eq!(names, vec![std::ffi::OsString::from("page.html")]);
     }
 
     #[test]

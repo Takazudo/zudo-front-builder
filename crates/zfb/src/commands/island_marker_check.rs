@@ -34,7 +34,7 @@
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use lol_html::html_content::Element;
 use lol_html::{ElementContentHandlers, RewriteStrSettings, Selector};
@@ -52,9 +52,7 @@ use crate::output;
 /// Runs even when `registered_names` is empty (the "zero registered islands
 /// but at least one rendered marker" scenario is exactly the #984 case).
 pub fn check_island_markers(pages: &[PathBuf], registered_names: &BTreeSet<String>) {
-    // Collect (marker_name → first path that contained it, count of pages).
-    let mut unknown: BTreeMap<String, (PathBuf, usize)> = BTreeMap::new();
-
+    let mut found: Vec<(&Path, BTreeSet<String>)> = Vec::new();
     for page in pages {
         if !is_html_path(page) {
             continue;
@@ -75,13 +73,26 @@ pub fn check_island_markers(pages: &[PathBuf], registered_names: &BTreeSet<Strin
             Ok(s) => s,
             Err(_) => continue, // binary-ish file with .html extension — skip
         };
-        let names = collect_marker_names_in_page(html);
+        found.push((page.as_path(), collect_marker_names_in_page(html)));
+    }
+    warn_unknown_markers(&found, registered_names);
+}
+
+/// The warning half of [`check_island_markers`], for a caller that already
+/// collected each HTML page's marker names (in page order).
+pub fn warn_unknown_markers(
+    pages: &[(&Path, BTreeSet<String>)],
+    registered_names: &BTreeSet<String>,
+) {
+    // Collect (marker_name → first path that contained it, count of pages).
+    let mut unknown: BTreeMap<String, (PathBuf, usize)> = BTreeMap::new();
+    for (page, names) in pages {
         for name in names {
-            if !registered_names.contains(&name) {
+            if !registered_names.contains(name) {
                 unknown
-                    .entry(name)
+                    .entry(name.clone())
                     .and_modify(|(_, count)| *count += 1)
-                    .or_insert_with(|| (page.clone(), 1));
+                    .or_insert_with(|| (page.to_path_buf(), 1));
             }
         }
     }

@@ -187,10 +187,7 @@ fn restore_inline_whitespace(html: &[u8], runs: &[Vec<u8>]) -> Vec<u8> {
     }
     let mut out = Vec::with_capacity(html.len());
     let mut rest = html;
-    while let Some(pos) = rest
-        .windows(WS_PLACEHOLDER.len())
-        .position(|w| w == WS_PLACEHOLDER)
-    {
+    while let Some(pos) = memchr::memmem::find(rest, WS_PLACEHOLDER) {
         out.extend_from_slice(&rest[..pos]);
         let after = &rest[pos + WS_PLACEHOLDER.len()..];
         let digits = after.iter().take_while(|b| b.is_ascii_digit()).count();
@@ -249,13 +246,14 @@ fn is_inline_name(name: &[u8]) -> bool {
 }
 
 fn contains(haystack: &[u8], needle: &[u8]) -> bool {
-    haystack.windows(needle.len()).any(|w| w == needle)
+    memchr::memmem::find(haystack, needle).is_some()
 }
 
 fn replace_all(input: &[u8], from: &[u8], to: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(input.len());
     let mut rest = input;
-    while let Some(pos) = rest.windows(from.len()).position(|w| w == from) {
+    let finder = memchr::memmem::Finder::new(from);
+    while let Some(pos) = finder.find(rest) {
         out.extend_from_slice(&rest[..pos]);
         out.extend_from_slice(to);
         rest = &rest[pos + from.len()..];
