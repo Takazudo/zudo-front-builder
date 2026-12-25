@@ -1085,12 +1085,31 @@ fn reload_origin_gate(state: &AppState, headers: &HeaderMap) -> Option<Response>
     }
     let value = headers.get(header::ORIGIN)?;
     match value.to_str() {
+        Ok(origin) if origin_is_request_host(origin, headers) => None,
         Ok(origin) if validation.origin_allowed(origin) => None,
         shown => Some(crate::host_validation::origin_forbidden_response(
             shown.unwrap_or("<non-ASCII>"),
             validation.mode(),
         )),
     }
+}
+
+/// A page loaded from the address the request went to (the LAN URL that
+/// `zfb dev --host 0.0.0.0` prints) is same-origin: a WebSocket sends an
+/// Origin even then, and `origin_allowed` refuses IP literals (#1770). The
+/// Host layer has already refused a rebinding name.
+fn origin_is_request_host(origin: &str, headers: &HeaderMap) -> bool {
+    let Some(host) = headers
+        .get(header::HOST)
+        .and_then(|value| value.to_str().ok())
+    else {
+        return false;
+    };
+    let Some((_, rest)) = origin.trim().split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or(rest);
+    !authority.is_empty() && authority.eq_ignore_ascii_case(host.trim())
 }
 
 /// Browser live reload uses a WebSocket so tabs do not exhaust the HTTP/1.1
@@ -4583,6 +4602,71 @@ mod tests {
             .await
             .unwrap();
         assert_ne!(response.status(), StatusCode::FORBIDDEN);
+    }
+
+    /// cli-4: `zfb dev --host 0.0.0.0` prints a LAN URL. A page opened there
+    /// sends the same address as Host and Origin, which must reach live
+    /// reload; any other origin is still judged by `origin_allowed`.
+    #[tokio::test]
+    async fn reload_channels_accept_the_lan_url_they_were_opened_on() {
+        fn lan_state() -> AppState {
+            let mut state = test_state();
+            state.host_validation = crate::host_validation::HostValidation::for_bind(
+                std::net::IpAddr::from([0, 0, 0, 0]),
+                None,
+                &[],
+                crate::ServerMode::Dev,
+            );
+            state
+        }
+        fn request(uri: &str, host: &str, origin: &str) -> Request<Body> {
+            let mut builder = Request::builder()
+                .uri(uri)
+                .header("host", host)
+                .header("origin", origin);
+            if uri.ends_with("/ws") {
+                builder = builder
+                    .header("connection", "upgrade")
+                    .header("upgrade", "websocket")
+                    .header("sec-websocket-version", "13")
+                    .header("sec-websocket-key", "dGhlIHNhbXBsZSBub25jZQ==");
+            }
+            builder.body(Body::empty()).unwrap()
+        }
+        for uri in ["/__zfb/reload/ws", "/__zfb/reload"] {
+            let status = |host: &'static str, origin: &'static str| async move {
+                test_router(lan_state())
+                    .oneshot(request(uri, host, origin))
+                    .await
+                    .unwrap()
+                    .status()
+            };
+            assert_ne!(
+                status("192.168.1.5:3000", "http://192.168.1.5:3000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: same LAN address"
+            );
+            assert_eq!(
+                status("192.168.1.5:3000", "http://192.168.1.9:3000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: another LAN address"
+            );
+            assert_eq!(
+                status("192.168.1.5:3000", "http://192.168.1.5:4000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: another port is judged by origin_allowed"
+            );
+            assert_ne!(
+                status("192.168.1.5:3000", "http://localhost:4000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: origin_allowed still passes a localhost origin"
+            );
+            assert_eq!(
+                status("evil.example:3000", "http://evil.example:3000").await,
+                StatusCode::FORBIDDEN,
+                "{uri}: a rebinding Host with a matching Origin"
+            );
+        }
     }
 
     /// cli-4: a tab that connects while a rebuild failure is open (a reload,
