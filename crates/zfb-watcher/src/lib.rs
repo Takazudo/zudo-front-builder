@@ -1033,6 +1033,11 @@ impl Watcher {
         self.watch_file_parents(anchors, true);
     }
 
+    /// The boot roots, whether or not they exist now.
+    pub fn boot_root_paths(&self) -> Vec<PathBuf> {
+        self.boot_targets.clone()
+    }
+
     /// R4 (#5279): arm each boot root that has appeared since start and
     /// re-arm each one replaced at its path (deleted and recreated, renamed
     /// away and back, a branch switch), which inotify and Windows stop

@@ -202,7 +202,9 @@ impl ManifestDigest {
                 })
                 .filter_map(|e| match e {
                     Ok(entry) => Some(entry),
+                    // Loops and broken links are already named with ZB038.
                     Err(err) if err.loop_ancestor().is_some() => None,
+                    Err(err) if err.path().is_some_and(is_broken_link) => None,
                     Err(err) => {
                         tracing::warn!(
                             error = ?err,
@@ -246,6 +248,12 @@ impl ManifestDigest {
         buf.copy_from_slice(&out);
         Ok(Self(buf))
     }
+}
+
+fn is_broken_link(path: &Path) -> bool {
+    path.symlink_metadata()
+        .is_ok_and(|meta| meta.file_type().is_symlink())
+        && !path.exists()
 }
 
 #[derive(Debug, Clone, Copy)]

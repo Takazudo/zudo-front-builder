@@ -81,6 +81,11 @@ trait DynamicWatchRegistrar: Send + 'static {
     fn refresh_boot_roots(&mut self) -> Vec<PathBuf> {
         Vec::new()
     }
+
+    /// Every boot root, armed or not.
+    fn boot_root_paths(&self) -> Vec<PathBuf> {
+        Vec::new()
+    }
 }
 
 impl DynamicWatchRegistrar for Watcher {
@@ -110,6 +115,10 @@ impl DynamicWatchRegistrar for Watcher {
 
     fn refresh_boot_roots(&mut self) -> Vec<PathBuf> {
         Watcher::refresh_boot_roots(self)
+    }
+
+    fn boot_root_paths(&self) -> Vec<PathBuf> {
+        Watcher::boot_root_paths(self)
     }
 }
 
@@ -269,9 +278,6 @@ fn unobserved_dependency_edits(
         .collect()
 }
 
-/// [`unobserved_dependency_edits`] limited to the directories or files a registration
-/// call just started watching: every other dependency was already covered,
-/// so its edits arrived as ordinary events.
 /// #5279: an edit at a followed symlink's target also counts as an edit of
 /// the link, the path the page or entry is known by. zfb 10.1.0 did not
 /// follow links at all.
@@ -296,31 +302,65 @@ fn with_followed_link_paths(
 
 /// R4 (#5279): a boot root that appeared or was replaced while unwatched
 /// (a branch switch, a folder created after `zfb dev` started) may hold any
-/// files, none of which produced an event. Report each as created so the
-/// next tick discovers and re-renders them. zfb 10.1.0 kept serving the old
-/// pages and never saw a collection folder created after start.
-fn changes_in_armed_boot_roots(roots: &[PathBuf]) -> Vec<Change> {
-    let mut changes = Vec::new();
-    for root in roots {
-        let entries = walkdir::WalkDir::new(root)
-            .into_iter()
-            .filter_entry(|entry| {
-                entry.depth() == 0
-                    || !entry
-                        .file_name()
-                        .to_str()
-                        .is_some_and(|name| name.starts_with('.') || name == "node_modules")
-            })
-            .filter_map(Result::ok);
-        for entry in entries {
-            if entry.file_type().is_file() {
-                changes.push(Change::new(entry.into_path(), ChangeKind::Created));
-            }
-        }
+/// files, none of which produced an event. Each file in it is reported as
+/// created, and each file the root held when last listed and no longer has
+/// as removed: renaming a folder away sends no per-file removal. zfb 10.1.0
+/// kept serving the old pages and never saw a collection folder created
+/// after start.
+#[derive(Default)]
+struct BootRootFiles(BTreeMap<PathBuf, BTreeSet<PathBuf>>);
+
+impl BootRootFiles {
+    fn listing(roots: &[PathBuf]) -> Self {
+        Self(
+            roots
+                .iter()
+                .map(|root| (root.clone(), files_under(root)))
+                .collect(),
+        )
     }
-    changes
+
+    fn changes_in_armed(&mut self, roots: &[PathBuf]) -> Vec<Change> {
+        let mut changes = Vec::new();
+        for root in roots {
+            let now = files_under(root);
+            if let Some(before) = self.0.get(root) {
+                changes.extend(
+                    before
+                        .difference(&now)
+                        .filter(|path| !path.exists())
+                        .map(|path| Change::new(path.clone(), ChangeKind::Removed)),
+                );
+            }
+            changes.extend(
+                now.iter()
+                    .map(|path| Change::new(path.clone(), ChangeKind::Created)),
+            );
+            self.0.insert(root.clone(), now);
+        }
+        changes
+    }
 }
 
+fn files_under(root: &Path) -> BTreeSet<PathBuf> {
+    walkdir::WalkDir::new(root)
+        .into_iter()
+        .filter_entry(|entry| {
+            entry.depth() == 0
+                || !entry
+                    .file_name()
+                    .to_str()
+                    .is_some_and(|name| name.starts_with('.') || name == "node_modules")
+        })
+        .filter_map(Result::ok)
+        .filter(|entry| entry.file_type().is_file())
+        .map(walkdir::DirEntry::into_path)
+        .collect()
+}
+
+/// [`unobserved_dependency_edits`] limited to the directories or files a registration
+/// call just started watching: every other dependency was already covered,
+/// so its edits arrived as ordinary events.
 fn unobserved_edits_under(policy: &GranularityPolicy, newly_watched: &[PathBuf]) -> Vec<Change> {
     if newly_watched.is_empty() {
         return Vec::new();
@@ -2783,7 +2823,8 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
             &self.config.css_mirror_skip_dir_names,
         );
         pending.extend(unobserved_edits_under(&self.config.policy, &newly_watched));
-        pending.extend(changes_in_armed_boot_roots(&watcher.refresh_boot_roots()));
+        let mut boot_root_files = BootRootFiles::listing(&watcher.boot_root_paths());
+        pending.extend(boot_root_files.changes_in_armed(&watcher.refresh_boot_roots()));
 
         // Process-test rendezvous after boot publication and watch registration.
         // The channel can accept real deliveries, but no tick can inspect the
@@ -3014,7 +3055,7 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 &this.config.css_mirror_skip_dir_names,
             );
             pending = unobserved_edits_under(&this.config.policy, &newly_watched);
-            pending.extend(changes_in_armed_boot_roots(&watcher.refresh_boot_roots()));
+            pending.extend(boot_root_files.changes_in_armed(&watcher.refresh_boot_roots()));
             match result {
                 Ok(Some(outcome)) => on_outcome(&outcome),
                 Ok(None) => {
@@ -3125,11 +3166,11 @@ mod tests {
         std::fs::write(pages.join("blog/post.tsx"), "").unwrap();
         std::fs::write(pages.join(".git/HEAD"), "").unwrap();
         std::fs::write(pages.join("node_modules/x/index.js"), "").unwrap();
-        let mut changes: Vec<(PathBuf, ChangeKind)> =
-            changes_in_armed_boot_roots(std::slice::from_ref(&pages))
-                .into_iter()
-                .map(|change| (change.path, change.kind))
-                .collect();
+        let mut changes: Vec<(PathBuf, ChangeKind)> = BootRootFiles::default()
+            .changes_in_armed(std::slice::from_ref(&pages))
+            .into_iter()
+            .map(|change| (change.path, change.kind))
+            .collect();
         changes.sort_by(|a, b| a.0.cmp(&b.0));
         assert_eq!(
             changes,
@@ -3138,7 +3179,43 @@ mod tests {
                 (pages.join("index.tsx"), ChangeKind::Created),
             ]
         );
-        assert!(changes_in_armed_boot_roots(&[]).is_empty());
+        assert!(BootRootFiles::default().changes_in_armed(&[]).is_empty());
+    }
+
+    /// R4 (#5279): a root replaced by a folder that lacks a file reports
+    /// that file as removed; renaming the old folder away sent no per-file
+    /// removal, so the page would otherwise keep being served.
+    #[test]
+    fn a_replaced_boot_root_reports_its_missing_files_as_removed() {
+        let tmp = tempfile::tempdir().unwrap();
+        let pages = tmp.path().join("pages");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::write(pages.join("a.tsx"), "").unwrap();
+        std::fs::write(pages.join("b.tsx"), "").unwrap();
+        let mut files = BootRootFiles::listing(std::slice::from_ref(&pages));
+
+        std::fs::rename(&pages, tmp.path().join("pages-old")).unwrap();
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::write(pages.join("a.tsx"), "").unwrap();
+        let mut changes: Vec<(PathBuf, ChangeKind)> = files
+            .changes_in_armed(std::slice::from_ref(&pages))
+            .into_iter()
+            .map(|change| (change.path, change.kind))
+            .collect();
+        changes.sort_by(|a, b| a.0.cmp(&b.0));
+        assert_eq!(
+            changes,
+            vec![
+                (pages.join("a.tsx"), ChangeKind::Created),
+                (pages.join("b.tsx"), ChangeKind::Removed),
+            ]
+        );
+
+        // The listing is updated: b.tsx is not reported again.
+        let again = files.changes_in_armed(std::slice::from_ref(&pages));
+        assert!(again
+            .iter()
+            .all(|change| change.kind == ChangeKind::Created));
     }
 
     #[test]

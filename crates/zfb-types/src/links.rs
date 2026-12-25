@@ -34,11 +34,20 @@ static GENERATED: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
 /// the target and report an edit there as an edit of the link.
 static FOLLOWED: RwLock<BTreeMap<PathBuf, PathBuf>> = RwLock::new(BTreeMap::new());
 
-/// The links followed so far in this process, with their real targets.
+/// The links followed so far in this process that are still links to the
+/// same target. A link deleted, replaced by a plain file or pointed
+/// elsewhere is dropped, so an edit at its old target no longer stands for
+/// a file that is gone.
 pub fn followed_links() -> Vec<(PathBuf, PathBuf)> {
-    FOLLOWED
-        .read()
-        .unwrap_or_else(std::sync::PoisonError::into_inner)
+    let mut followed = FOLLOWED
+        .write()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    followed.retain(|link, target| {
+        link.symlink_metadata()
+            .is_ok_and(|meta| meta.file_type().is_symlink())
+            && std::fs::canonicalize(link).is_ok_and(|now| now == *target)
+    });
+    followed
         .iter()
         .map(|(link, target)| (link.clone(), target.clone()))
         .collect()
@@ -206,6 +215,43 @@ mod tests {
         symlink(root.join("shared/a.md"), &link).unwrap();
         assert_eq!(link_verdict(&link, &[root.as_path()]), LinkVerdict::Follow);
         assert!(followed_links().contains(&(link, root.join("shared/a.md"))));
+    }
+
+    // A link deleted, replaced by a plain file or pointed elsewhere no
+    // longer stands for its old target, so an edit there does not bring
+    // back a file that is gone.
+    #[test]
+    fn a_link_that_is_gone_or_changed_is_dropped() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("shared")).unwrap();
+        let target = root.join("shared/t.md");
+        let other = root.join("shared/other.md");
+        std::fs::write(&target, "a").unwrap();
+        std::fs::write(&other, "o").unwrap();
+        let deleted = root.join("deleted.md");
+        let replaced = root.join("replaced.md");
+        let repointed = root.join("repointed.md");
+        for link in [&deleted, &replaced, &repointed] {
+            symlink(&target, link).unwrap();
+            assert_eq!(link_verdict(link, &[root.as_path()]), LinkVerdict::Follow);
+        }
+        std::fs::remove_file(&deleted).unwrap();
+        std::fs::remove_file(&replaced).unwrap();
+        std::fs::write(&replaced, "plain").unwrap();
+        std::fs::remove_file(&repointed).unwrap();
+        symlink(&other, &repointed).unwrap();
+        std::fs::write(&target, "edited").unwrap();
+
+        let followed = followed_links();
+        for link in [&deleted, &replaced, &repointed] {
+            assert!(
+                !followed.iter().any(|(l, _)| l == link),
+                "{}",
+                link.display()
+            );
+        }
+        assert!(link_paths_for(&target, &followed).is_empty());
     }
 
     #[test]
