@@ -4635,6 +4635,20 @@ fn dev_client_script_urls(url_prefix: &str, output_filenames: &HashSet<String>) 
 /// components this run — in which case the handle and staged companion set
 /// are cleared.
 ///
+/// A page's render failure in a dev tick. A page that stands in for an error
+/// module (#5327) has had its error shown already (#5315).
+fn report_page_render_error(page: &Path, err: &anyhow::Error) {
+    let message = format!("{err:#}");
+    if zfb_build::bundler::mentions_reported_page_error(&message) {
+        output::error(format!(
+            "renderer error for {}: its error is reported above",
+            page.display()
+        ));
+    } else {
+        output::error(format!("renderer error for {}: {message}", page.display()));
+    }
+}
+
 /// Shared by the watcher-tick `run_islands` callback and the deferred boot
 /// build (issue #1170) so both write disk, stage companions, and publish the URL
 /// IDENTICALLY — the two paths cannot drift. Lock poisoning is recovered (a
@@ -12709,10 +12723,7 @@ fn lazy_render_tick(
                 // so the request-time path retries, and keep the
                 // watcher alive (same tolerance as the eager callback).
                 stale.extend(eager.iter().cloned());
-                output::error(format!(
-                    "renderer error for {}: {err:#}",
-                    page.path().display()
-                ));
+                report_page_render_error(page.path(), &err);
             }
         }
     }
@@ -12850,10 +12861,7 @@ fn make_render_callback(
                     }
                     // One page's render failure must not kill the
                     // watcher. Log and continue.
-                    output::error(format!(
-                        "renderer error for {}: {err:#}",
-                        page.path().display()
-                    ));
+                    report_page_render_error(page.path(), &err);
                 }
             }
         }

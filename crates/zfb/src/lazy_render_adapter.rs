@@ -516,13 +516,18 @@ impl LazyRenderAdapter {
                 // Same per-page tolerance as the tick fan-out: log
                 // verbosely, keep the stale file in place, keep the
                 // claim — the next request retries.
-                output::error(format!(
-                    "lazy render failed for {url_path}\n{}",
-                    output::format_error(&err).trim_end()
-                ));
-                return LazyRenderOutcome::RenderFailed {
-                    message: output::format_error_for_page(&err, self.session.project_root()),
-                };
+                let message = output::format_error_for_page(&err, self.session.project_root());
+                if zfb_build::bundler::mentions_reported_page_error(&message) {
+                    output::error(format!(
+                        "lazy render failed for {url_path}: its error is reported above"
+                    ));
+                } else {
+                    output::error(format!(
+                        "lazy render failed for {url_path}\n{}",
+                        output::format_error(&err).trim_end()
+                    ));
+                }
+                return LazyRenderOutcome::RenderFailed { message };
             }
         };
 
