@@ -285,10 +285,10 @@ tar -C "$SITE_DIR" --exclude=./node_modules --exclude=./pnpm-lock.yaml -cf - . |
 
 # ── Stage 5: install + build the scaffolded project ──────────────────────────
 # `zfb new` already attempted its own best-effort `pnpm install` against the
-# scaffolded package.json's exact-pinned version (which the registry has no
-# reason to satisfy for a local/dev binary build) — that failure is
-# non-fatal (crates/zfb/src/commands/new.rs's PnpmOutcome::Failed only
-# warns), but may have left a partial node_modules/lockfile. Clear it before
+# scaffolded package.json's version (which the registry has no reason to
+# satisfy for a local/dev binary build) — that failure is non-fatal
+# (crates/zfb/src/commands/new.rs only warns), but may have left a partial
+# node_modules/lockfile. Clear it before
 # our own override-driven install so Stage 5 starts from a known-clean state.
 rm -rf "$SITE_DIR/node_modules" "$SITE_DIR/pnpm-lock.yaml"
 
@@ -505,6 +505,62 @@ if grep -r -i -l -E '<script|modulepreload' --include='*.html' "$NO_ISLAND_DIR/d
   fail "a site without islands has a script tag or a modulepreload link (files above)"
 fi
 pass "a site without islands ships no JavaScript"
+
+# ── Stage 9: the cloudflare template builds from the packed packages (#5343) ─
+# No other PR check builds this template. It reads `.md` pages as plain
+# Markdown (`markdown.mdDialect: "markdown"`, #5282), so `{x}` in a `.md` page
+# stays text instead of failing as an MDX expression. Scaffolded with
+# `--no-install` so no registry install of the exact pin is attempted; the
+# template's own pnpm-workspace.yaml (allowBuilds) is kept and extended.
+CF_ROOM_DIR="$(mktemp -d)"
+CF_SITE_DIR="$CF_ROOM_DIR/cf-site"
+(cd "$CF_ROOM_DIR" && node "$CLEAN_ROOM_DIR/node_modules/create-zfb/bin/create-zfb.mjs" cf-site --template cloudflare --no-install)
+[[ -f "$CF_SITE_DIR/zfb.config.json" ]] || fail "cloudflare scaffold did not produce zfb.config.json"
+[[ ! -d "$CF_SITE_DIR/node_modules" ]] || fail "--no-install still installed dependencies"
+grep -q '"mdDialect": "markdown"' "$CF_SITE_DIR/zfb.config.json" ||
+  fail "the cloudflare template does not read .md as plain Markdown"
+printf -- '---\ntitle: Notes\n---\n\n# Notes\n\nPrice: {x} and 1 < 2.\n' >"$CF_SITE_DIR/pages/notes.md"
+
+ZFB_SLUGIFY_TARBALL="$ZFB_SLUGIFY_TARBALL" \
+ZFB_TARBALL="$ZFB_TARBALL" \
+ZFB_RUNTIME_TARBALL="$ZFB_RUNTIME_TARBALL" \
+ZFB_ADAPTER_CF_TARBALL="$ZFB_ADAPTER_CF_TARBALL" \
+PLATFORM_TARBALL_PATH="$PLATFORM_TARBALL_PATH" \
+PLATFORM_PKG="$PLATFORM_PKG" \
+CF_SITE_DIR="$CF_SITE_DIR" \
+node -e '
+const fs = require("node:fs");
+const path = require("node:path");
+const env = process.env;
+const overrides = {
+  "@takazudo/zfb": `file:${env.ZFB_TARBALL}`,
+  "@takazudo/zfb-slugify": `file:${env.ZFB_SLUGIFY_TARBALL}`,
+  "@takazudo/zfb-runtime": `file:${env.ZFB_RUNTIME_TARBALL}`,
+  "@takazudo/zfb-adapter-cloudflare": `file:${env.ZFB_ADAPTER_CF_TARBALL}`,
+  [`@takazudo/${env.PLATFORM_PKG}`]: `file:${env.PLATFORM_TARBALL_PATH}`,
+};
+const file = path.join(env.CF_SITE_DIR, "pnpm-workspace.yaml");
+const extra = [
+  "minimumReleaseAge: 0",
+  "overrides:",
+  ...Object.entries(overrides).map(([name, spec]) => `  "${name}": "${spec}"`),
+  "",
+].join("\n");
+fs.appendFileSync(file, extra);
+'
+(cd "$CF_SITE_DIR" && pnpm install && pnpm build) || fail "the cloudflare template did not install and build"
+[[ -f "$CF_SITE_DIR/dist/_worker.js" ]] || fail "the cloudflare build wrote no dist/_worker.js"
+CF_NOTES="$(find "$CF_SITE_DIR/dist" -path '*notes*' -name '*.html' | head -1)"
+[[ -n "$CF_NOTES" ]] || fail "the cloudflare build did not render pages/notes.md"
+grep -q 'Price: {x} and 1 &lt; 2.' "$CF_NOTES" ||
+  fail "pages/notes.md was not read as plain Markdown: $(cat "$CF_NOTES")"
+pass "the cloudflare template builds, with .md read as plain Markdown"
+
+# Every build output and cache must be gitignored by the template.
+(cd "$CF_SITE_DIR" && git init -q)
+CF_LEAKS="$(cd "$CF_SITE_DIR" && git status --porcelain --untracked-files=all | grep -E '^\?\? (node_modules|dist|\.zfb[^/]*|\.cloudflare)/' || true)"
+[[ -z "$CF_LEAKS" ]] || fail "generated files show up in git status of the cloudflare project: $CF_LEAKS"
+pass "generated files stay out of git status in the cloudflare project"
 
 echo "All packed-clean-room smoke assertions passed."
 
