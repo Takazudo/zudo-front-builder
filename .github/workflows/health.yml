@@ -189,6 +189,12 @@ jobs:
         with:
           fetch-depth: 0
 
+      # CI proof for #5258 (do not merge): a failing child must turn `health` red.
+      - name: Deliberate failure (CI proof)
+        run: |
+          echo "::error::Deliberate failure to prove the health gate fails closed."
+          exit 1
+
       # Syntax-only fail-fast gate (issue #791), kept before any toolchain
       # setup. bash -n is a pure parse check (bash parses the POSIX-sh scripts
       # fine) needing no node/toolchain, catching syntax errors in install.sh,
