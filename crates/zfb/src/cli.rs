@@ -717,6 +717,75 @@ pub struct CheckArgs {
 mod tests {
     use super::*;
 
+    /// Every visible long flag of every subcommand appears, as `--flag`, in
+    /// that command's section of the CLI reference (English and Japanese).
+    /// A nested command without a section of its own (`zfb wind audit`) uses
+    /// its parent's. Global flags (`--verbose`) need one mention anywhere;
+    /// `--help` and `--version` come from clap and are not checked. Hidden
+    /// flags are not user-facing and are skipped.
+    #[test]
+    fn every_cli_flag_is_in_the_cli_reference() {
+        use clap::CommandFactory;
+        let mut root = Cli::command();
+        root.build();
+        let docs = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/src/content");
+        for page in ["docs/api/cli.mdx", "docs-ja/api/cli.mdx"] {
+            let text = std::fs::read_to_string(format!("{docs}/{page}")).unwrap();
+            let section = |path: &[String]| -> Option<&str> {
+                let heading = format!("\n## `zfb {}`\n", path.join(" "));
+                let start = text.find(&heading)? + heading.len();
+                let end = text[start..]
+                    .find("\n## ")
+                    .map_or(text.len(), |i| start + i);
+                Some(&text[start..end])
+            };
+            let mut missing = Vec::new();
+            for global in root.get_arguments().filter(|a| a.is_global_set()) {
+                let flag = format!("`--{}", global.get_long().unwrap());
+                if !text.contains(&flag) {
+                    missing.push(format!("{flag}` (global)"));
+                }
+            }
+            // clap adds a `help` subcommand to every command that has some.
+            let visible = |c: &&clap::Command| c.get_name() != "help" && !c.is_hide_set();
+            let mut stack: Vec<(Vec<String>, &clap::Command)> = root
+                .get_subcommands()
+                .filter(visible)
+                .map(|c| (vec![c.get_name().to_owned()], c))
+                .collect();
+            while let Some((path, command)) = stack.pop() {
+                stack.extend(command.get_subcommands().filter(visible).map(|c| {
+                    let mut child = path.clone();
+                    child.push(c.get_name().to_owned());
+                    (child, c)
+                }));
+                let body = (1..=path.len())
+                    .rev()
+                    .find_map(|n| section(&path[..n]))
+                    .unwrap_or_else(|| panic!("{page}: no section for `zfb {}`", path.join(" ")));
+                for arg in command.get_arguments() {
+                    if arg.is_hide_set() || arg.is_global_set() {
+                        continue;
+                    }
+                    let Some(long) = arg.get_long() else { continue };
+                    if matches!(long, "help" | "version") {
+                        continue;
+                    }
+                    let flag = format!("--{long}");
+                    let mentioned = body.match_indices(&flag).any(|(i, _)| {
+                        !body[i + flag.len()..]
+                            .starts_with(|c: char| c.is_ascii_alphanumeric() || c == '-')
+                    });
+                    if !mentioned {
+                        missing.push(format!("zfb {} {flag}", path.join(" ")));
+                    }
+                }
+            }
+            missing.sort();
+            assert!(missing.is_empty(), "{page} lacks: {missing:#?}");
+        }
+    }
+
     #[test]
     fn define_override_parses_on_first_equals() {
         assert_eq!(parse_define_override("A=1"), Ok(("A".into(), "1".into())));

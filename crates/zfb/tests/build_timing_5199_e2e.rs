@@ -135,7 +135,18 @@ fn timing_flag_prints_phases_and_plugin_hooks_and_changes_nothing_else() {
     let summary = |stdout: &str| {
         stdout
             .lines()
-            .map(|line| line.split(" built in ").next().unwrap().to_owned())
+            // Drop the elapsed time (`0.59s`); the rest of the summary, the
+            // output size and the warning count included, must not change.
+            .map(|line| {
+                line.split_whitespace()
+                    .filter(|word| {
+                        !word
+                            .strip_suffix('s')
+                            .is_some_and(|n| n.parse::<f64>().is_ok())
+                    })
+                    .collect::<Vec<_>>()
+                    .join(" ")
+            })
             .collect::<Vec<_>>()
     };
     assert_eq!(summary(&plain.stdout), summary(&timed.stdout));
@@ -157,7 +168,7 @@ fn timing_flag_prints_phases_and_plugin_hooks_and_changes_nothing_else() {
         "plugin-setup",
         "plugin-pre-build",
         "content-snapshot",
-        "main-esbuild-bundle",
+        "render-bundle",
         "v8-boot-and-render",
         "production-assets",
         "css",

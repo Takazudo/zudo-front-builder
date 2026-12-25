@@ -133,6 +133,21 @@ pub fn success(msg: impl AsRef<str>) {
 /// Print a warning message to `stderr`, prefixed with a yellow `⚠`.
 pub fn warn(msg: impl AsRef<str>) {
     eprintln!("{}", fmt_warn(msg.as_ref()));
+    zfb_types::build_diagnostic_sink::count_printed_warning();
+}
+
+/// Start counting the warnings a command prints, from zero. Covers [`warn`],
+/// coded diagnostics printed through the build sink, and the warnings other
+/// crates print themselves (Rolldown, plugins, the JS host).
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+pub fn reset_warning_count() {
+    zfb_types::build_diagnostic_sink::reset_printed_warnings();
+}
+
+/// Warnings printed since the last [`reset_warning_count`].
+#[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
+pub fn warning_count() -> usize {
+    zfb_types::build_diagnostic_sink::printed_warnings()
 }
 
 /// Print an error message to `stderr`, prefixed with a red `✗`.

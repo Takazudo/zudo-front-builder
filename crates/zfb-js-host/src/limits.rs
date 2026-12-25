@@ -85,6 +85,7 @@ pub fn fetch_timeout_ms() -> u64 {
                     "[zfb-render] warning: ignoring {ZFB_SSR_FETCH_TIMEOUT_MS_ENV}={raw:?} \
                      ({reason}); using the default {DEFAULT_FETCH_TIMEOUT_MS}ms"
                 );
+                zfb_types::build_diagnostic_sink::count_printed_warning();
                 DEFAULT_FETCH_TIMEOUT_MS
             }
         }

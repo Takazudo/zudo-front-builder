@@ -38,6 +38,8 @@ const EXCLUSIONS = new Set([
   "version_report",
   // Spawns only `zfb new` with fake package managers; no V8, no build (#5343).
   "new_command",
+  // `zfb css` and `zfb check --skip-tsc` on a two-file project; no V8 (#5344).
+  "cli_windows",
   // Tests the shared support/process_guard.rs kill-tree guard; spawns only
   // `sh` / `powershell.exe`, never zfb, V8, or esbuild (#4481).
   "process_guard_support",

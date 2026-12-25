@@ -36,7 +36,8 @@
 //! `<outdir>/`; a follow-up sub-task adds runtime evaluation for those.
 //!
 //! The other caller contracts (project-root sanity check and
-//! `✓ N pages built in X.XXs` summary) are unchanged.
+//! the `✓ Built N pages into <outdir> in X.XXs (size, warnings)` summary
+//! with its `Next:` line) are unchanged.
 
 // V8-off (issue #371, sub-task 4.1a): on the `!feature = "direct-v8"`
 // path the `pub async fn run` body and `DefaultRunner` are compiled
@@ -104,6 +105,7 @@ use zfb_types::build_diagnostics::{codes, BuildDiagnostic, DiagnosticSeverity};
 pub async fn run(args: &BuildArgs) -> Result<()> {
     let sink = zfb_types::build_diagnostic_sink::BuildDiagnosticSink::default();
     let started = Instant::now();
+    output::reset_warning_count();
     // Replace stale evidence with an `incomplete` report before
     // configuration or setup can fail, so a bad path fails at once.
     if let Some(path) = &args.warnings_json {
@@ -123,17 +125,16 @@ pub async fn run(args: &BuildArgs) -> Result<()> {
         )),
         (Err(build), _) => Err(build),
         (Ok(_), Some(Err(report))) => Err(report),
-        (Ok(pages_built), _) => {
+        (Ok(summary), _) => {
             let total = started.elapsed();
-            output::success(format!(
-                "{pages_built} pages built in {:.2}s",
-                total.as_secs_f64()
-            ));
             if let Some(table) = super::build_timing::take_table() {
                 for line in table.render(total) {
                     eprintln!("{line}");
                 }
             }
+            let (headline, next) = summary.render(total.as_secs_f64(), output::warning_count());
+            output::success(headline);
+            println!("  Next: {next}");
             Ok(())
         }
     }
@@ -257,7 +258,7 @@ impl CloudflareBuildStage {
 async fn run_inner(
     args: &BuildArgs,
     sink: &zfb_types::build_diagnostic_sink::BuildDiagnosticSink,
-) -> Result<usize> {
+) -> Result<super::build_summary::BuildSummary> {
     super::build_timing::configure(build_timing_enabled(), args.timing);
     let timing_enabled = super::build_timing::event_lines() || args.timing;
 
@@ -369,6 +370,7 @@ async fn run_inner(
     )?;
     let _build_lock = crate::commands::scratch_dir::wait_for_default_build_lock(scratch.layout())?;
 
+    let published_outdir = outdir.clone();
     let outdir = stage.as_ref().map_or(outdir, CloudflareBuildStage::outdir);
 
     // Sub 3 / #108 — plugin lifecycle. Spawn the host before any heavy
@@ -586,7 +588,12 @@ async fn run_inner(
         if let Some(stage) = stage {
             stage.publish()?;
         }
-        Ok(pages_built)
+        Ok(super::build_summary::BuildSummary {
+            pages: pages_built,
+            project_root: project_root.clone(),
+            outdir: published_outdir,
+            outdir_arg: args.outdir.as_ref().map(|dir| dir.display().to_string()),
+        })
     }
     .await;
     if let Some(host) = plugin_host {
@@ -973,6 +980,17 @@ fn build_timing_enabled() -> bool {
             value.eq_ignore_ascii_case("1") || value.eq_ignore_ascii_case("true")
         })
         .unwrap_or(false)
+}
+
+/// Timing phase of one bundler run: the page render bundle, or the
+/// runtime-only bundle built for a deploy adapter.
+fn bundle_phase_name(input: &BundlerInput) -> &'static str {
+    if input.bundle_basename.as_deref() == Some(zfb_types::scratch_layout::RUNTIME_BUNDLE_BASENAME)
+    {
+        "runtime-bundle"
+    } else {
+        "render-bundle"
+    }
 }
 
 fn build_phase_start(phase: &str, enabled: bool) -> Option<Instant> {
@@ -1465,9 +1483,10 @@ impl BuildRunner for DefaultRunner {
     }
 
     fn bundle(&self, input: BundlerInput) -> Result<BundlerOutput> {
-        let started = build_phase_start("main-esbuild-bundle", self.timing_enabled);
+        let phase = bundle_phase_name(&input);
+        let started = build_phase_start(phase, self.timing_enabled);
         let result = bundle(input);
-        emit_build_phase_timing("main-esbuild-bundle", started);
+        emit_build_phase_timing(phase, started);
         result
     }
 
