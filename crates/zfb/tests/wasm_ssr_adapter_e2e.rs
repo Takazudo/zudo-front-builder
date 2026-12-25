@@ -308,6 +308,27 @@ fn assert_wasm_two_pass_contract(root: &Path) -> String {
     runtime_asset.to_owned()
 }
 
+/// Real `node` binary, not a version-manager shim.
+///
+/// Isolated-PATH tests symlink `node` into a directory that is then the
+/// whole `PATH`. A `mise` shim invoked from that directory cannot resolve a
+/// Node version, so the test asks the current `node` for `process.execPath`
+/// and falls back to the PATH lookup when that probe fails.
+fn real_node_binary() -> PathBuf {
+    if let Ok(output) = Command::new("node")
+        .args(["-p", "process.execPath"])
+        .output()
+    {
+        if output.status.success() {
+            let exec_path = PathBuf::from(String::from_utf8_lossy(&output.stdout).trim());
+            if exec_path.is_file() {
+                return exec_path;
+            }
+        }
+    }
+    zfb_build::find_program_on_path("node").expect("node resolved on PATH")
+}
+
 fn locate_pinned_wrangler() -> Option<PathBuf> {
     let configured = std::env::var_os("ZFB_WRANGLER_BIN").map(PathBuf::from);
     configured.or_else(|| {
@@ -458,7 +479,7 @@ fn adapter_build_passes_without_pnpm_on_path() {
     if !require_node("wasm_ssr_adapter_e2e") {
         return;
     }
-    let node = zfb_build::find_program_on_path("node").expect("node resolved on PATH");
+    let node = real_node_binary();
     let tools = tempfile::tempdir().expect("create node-only PATH directory");
     std::os::unix::fs::symlink(&node, tools.path().join("node")).expect("link node");
     assert!(
