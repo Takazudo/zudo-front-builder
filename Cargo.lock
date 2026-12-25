@@ -7078,6 +7078,7 @@ dependencies = [
  "thiserror",
  "tracing",
  "walkdir",
+ "zfb-types",
 ]
 
 [[package]]
