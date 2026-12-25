@@ -2205,3 +2205,66 @@ async fn dev_e2e_collection_folder_created_after_start_is_watched() {
         );
     }
 }
+
+/// #5279: a symlinked entry is followed since rob-3 (zfb 10.1.0 skipped
+/// it); an edit to the link's target outside the watched folders must
+/// reach the page.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_edit_to_a_symlink_target_is_served() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir");
+    let mut session = spawn_dev_with_setup(&tmp, &[], |root| {
+        fs::create_dir_all(root.join("drafts")).expect("create drafts/");
+        fs::write(
+            root.join("drafts/linked.md"),
+            "---\ntitle: R4 Link First Marker\n---\n\nbody\n",
+        )
+        .expect("write link target");
+        std::os::unix::fs::symlink(
+            "../../drafts/linked.md",
+            root.join("content/posts/linked.md"),
+        )
+        .expect("create symlinked entry");
+    });
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return;
+        };
+        let url = format!("{base}/");
+        poll_until_contains(
+            &client,
+            &url,
+            "R4 Link First Marker",
+            SCENARIO_DEADLINE,
+            "boot",
+            &session,
+        )
+        .await;
+        fs::write(
+            session.root.join("drafts/linked.md"),
+            "---\ntitle: R4 Link Second Marker\n---\n\nbody\n",
+        )
+        .expect("edit link target");
+        poll_until_contains(
+            &client,
+            &url,
+            "R4 Link Second Marker",
+            SCENARIO_DEADLINE,
+            "edit to the link target",
+            &session,
+        )
+        .await;
+    };
+    if tokio::time::timeout(OVERALL_DEADLINE_SHORT, body)
+        .await
+        .is_err()
+    {
+        panic!(
+            "[watchdog] symlink target test did not finish within {}s.\n{}",
+            OVERALL_DEADLINE_SHORT.as_secs(),
+            session.logs(),
+        );
+    }
+}

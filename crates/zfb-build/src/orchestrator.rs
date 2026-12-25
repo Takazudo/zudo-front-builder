@@ -206,10 +206,21 @@ fn register_dynamic_dependency_watches<R: DynamicWatchRegistrar>(
     let plugin_roots = policy.plugin_watch_directory_roots();
     watcher.set_recursive_dir_unfiltered_roots(plugin_roots.clone());
     exact.extend(plugin_roots.iter().cloned());
+    // #5279: the real target of each followed symlink, wherever it lies in
+    // the project, so an edit there reaches the link's page or entry.
+    let mut link_target_dirs = BTreeSet::new();
+    for (_, target) in zfb_types::links::followed_links() {
+        if target.is_dir() {
+            link_target_dirs.insert(target);
+        } else {
+            exact.insert(target);
+        }
+    }
     newly_watched.extend(watcher.watch_exact_files(exact));
     let mut recursive_roots = policy.css_mirror_root_paths();
     recursive_roots.extend(package_roots);
     recursive_roots.extend(plugin_roots);
+    recursive_roots.extend(link_target_dirs);
     let newly_watched_dirs =
         watcher.sync_recursive_dir_watches(recursive_roots, css_mirror_skip_dir_names);
     if dev_timing_enabled() {
@@ -261,6 +272,28 @@ fn unobserved_dependency_edits(
 /// [`unobserved_dependency_edits`] limited to the directories or files a registration
 /// call just started watching: every other dependency was already covered,
 /// so its edits arrived as ordinary events.
+/// #5279: an edit at a followed symlink's target also counts as an edit of
+/// the link, the path the page or entry is known by. zfb 10.1.0 did not
+/// follow links at all.
+fn with_followed_link_paths(
+    mut changes: Vec<(PathBuf, ChangeKind)>,
+    links: &[(PathBuf, PathBuf)],
+) -> Vec<(PathBuf, ChangeKind)> {
+    if links.is_empty() {
+        return changes;
+    }
+    let mut mapped = Vec::new();
+    for (path, kind) in &changes {
+        for link_path in zfb_types::links::link_paths_for(path, links) {
+            if !changes.iter().any(|(existing, _)| *existing == link_path) {
+                mapped.push((link_path, *kind));
+            }
+        }
+    }
+    changes.extend(mapped);
+    changes
+}
+
 /// R4 (#5279): a boot root that appeared or was replaced while unwatched
 /// (a branch switch, a folder created after `zfb dev` started) may hold any
 /// files, none of which produced an event. Report each as created so the
@@ -2874,8 +2907,10 @@ impl<P: AssetPipeline> BuildOrchestrator<P> {
                 eprintln!("[zfb-timing] intake paths: {paths}");
             }
 
-            let changes: Vec<(PathBuf, ChangeKind)> =
-                batch.iter().map(|c| (c.path.clone(), c.kind)).collect();
+            let changes: Vec<(PathBuf, ChangeKind)> = with_followed_link_paths(
+                batch.iter().map(|c| (c.path.clone(), c.kind)).collect(),
+                &zfb_types::links::followed_links(),
+            );
 
             // Watch-intake suppression (issue #2345) — applied to the raw
             // batch BEFORE the pre-tick refresh and the tick dispatch, so a
@@ -3051,6 +3086,31 @@ mod tests {
     use std::collections::BTreeSet;
     use std::path::PathBuf;
     use zfb_graph::{DepKind, PageDeps, PageId};
+
+    /// #5279: an edit at a link target is also reported at the link path.
+    #[test]
+    fn an_edit_at_a_link_target_is_reported_at_the_link() {
+        let links = vec![(
+            PathBuf::from("/p/content/posts/a.md"),
+            PathBuf::from("/p/drafts/a.md"),
+        )];
+        let changes = with_followed_link_paths(
+            vec![
+                (PathBuf::from("/p/drafts/a.md"), ChangeKind::Modified),
+                (PathBuf::from("/p/pages/x.tsx"), ChangeKind::Modified),
+            ],
+            &links,
+        );
+        assert_eq!(
+            changes,
+            vec![
+                (PathBuf::from("/p/drafts/a.md"), ChangeKind::Modified),
+                (PathBuf::from("/p/pages/x.tsx"), ChangeKind::Modified),
+                (PathBuf::from("/p/content/posts/a.md"), ChangeKind::Modified),
+            ]
+        );
+        assert_eq!(with_followed_link_paths(Vec::new(), &links), Vec::new());
+    }
 
     /// R4 (#5279): every file of a boot root armed late is reported as
     /// created, except hidden folders and `node_modules`.

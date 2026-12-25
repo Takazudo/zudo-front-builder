@@ -6,7 +6,7 @@
 //! folder it points to; a link that leaves the project, or points nowhere,
 //! is skipped with warning ZB038 naming the link.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, RwLock};
 
@@ -30,6 +30,38 @@ pub enum LinkVerdict {
 
 static GENERATED: RwLock<Vec<PathBuf>> = RwLock::new(Vec::new());
 
+/// Every followed link and its real target (#5279), so `zfb dev` can watch
+/// the target and report an edit there as an edit of the link.
+static FOLLOWED: RwLock<BTreeMap<PathBuf, PathBuf>> = RwLock::new(BTreeMap::new());
+
+/// The links followed so far in this process, with their real targets.
+pub fn followed_links() -> Vec<(PathBuf, PathBuf)> {
+    FOLLOWED
+        .read()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .map(|(link, target)| (link.clone(), target.clone()))
+        .collect()
+}
+
+/// The paths an edit at `path` stands for through followed links: `path`
+/// with a link's target prefix replaced by the link. Empty when `path` is
+/// not at or below any followed target.
+pub fn link_paths_for(path: &Path, links: &[(PathBuf, PathBuf)]) -> Vec<PathBuf> {
+    links
+        .iter()
+        .filter_map(|(link, target)| {
+            path.strip_prefix(target).ok().map(|rel| {
+                if rel.as_os_str().is_empty() {
+                    link.clone()
+                } else {
+                    link.join(rel)
+                }
+            })
+        })
+        .collect()
+}
+
 /// Record the folders this command writes (output, scratch, staging), so
 /// links into them, or to a folder that holds them, are never followed.
 pub fn register_generated_dirs<I: IntoIterator<Item = PathBuf>>(dirs: I) {
@@ -50,7 +82,16 @@ pub fn link_verdict(link: &Path, roots: &[&Path]) -> LinkVerdict {
     let generated = GENERATED
         .read()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    link_verdict_with(link, roots, &generated)
+    let verdict = link_verdict_with(link, roots, &generated);
+    if verdict == LinkVerdict::Follow {
+        if let Ok(target) = std::fs::canonicalize(link) {
+            FOLLOWED
+                .write()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .insert(link.to_path_buf(), target);
+        }
+    }
+    verdict
 }
 
 fn link_verdict_with(link: &Path, roots: &[&Path], generated: &[PathBuf]) -> LinkVerdict {
@@ -129,6 +170,43 @@ pub fn warn_skipped_link(link: &Path, verdict: &LinkVerdict) {
 mod tests {
     use super::*;
     use std::os::unix::fs::symlink;
+
+    /// #5279: an edit at a followed target stands for the link path.
+    #[test]
+    fn an_edit_below_a_followed_target_maps_to_the_link() {
+        let links = vec![
+            (
+                PathBuf::from("/p/pages/docs"),
+                PathBuf::from("/p/shared/docs"),
+            ),
+            (
+                PathBuf::from("/p/content/a.md"),
+                PathBuf::from("/p/drafts/a.md"),
+            ),
+        ];
+        assert_eq!(
+            link_paths_for(Path::new("/p/shared/docs/x/y.md"), &links),
+            vec![PathBuf::from("/p/pages/docs/x/y.md")]
+        );
+        assert_eq!(
+            link_paths_for(Path::new("/p/drafts/a.md"), &links),
+            vec![PathBuf::from("/p/content/a.md")]
+        );
+        assert!(link_paths_for(Path::new("/p/drafts/b.md"), &links).is_empty());
+        assert!(link_paths_for(Path::new("/p/shared/docsx/y.md"), &links).is_empty());
+    }
+
+    #[test]
+    fn a_followed_link_is_recorded_with_its_target() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().canonicalize().unwrap();
+        std::fs::create_dir_all(root.join("shared")).unwrap();
+        std::fs::write(root.join("shared/a.md"), "a").unwrap();
+        let link = root.join("a.md");
+        symlink(root.join("shared/a.md"), &link).unwrap();
+        assert_eq!(link_verdict(&link, &[root.as_path()]), LinkVerdict::Follow);
+        assert!(followed_links().contains(&(link, root.join("shared/a.md"))));
+    }
 
     #[test]
     fn links_inside_the_root_are_followed_and_others_are_named() {
