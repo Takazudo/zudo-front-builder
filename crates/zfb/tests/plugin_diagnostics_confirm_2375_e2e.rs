@@ -119,10 +119,6 @@ use zfb_test_utils::zfb_binary;
 /// the private constant.
 const STALE_BACKDATE: Duration = Duration::from_secs(1200);
 
-fn host_node_available() -> bool {
-    zfb_test_utils::require_node("plugin_diagnostics_confirm_2375_e2e")
-}
-
 fn dump(output: &std::process::Output) -> String {
     format!(
         "status={:?}\n--- stdout ---\n{}\n--- stderr ---\n{}",
@@ -218,11 +214,9 @@ fn find_plugin_bundle_temp_files(root: &Path) -> Vec<std::path::PathBuf> {
 #[test]
 fn setup_and_postbuild_logging_and_stderr_reach_the_terminal_and_temp_bundle_is_swept_and_cleaned()
 {
-    if !host_node_available() {
-        eprintln!(
-            "[plugin_diagnostics_confirm_2375_e2e] node not on PATH; skipping — the plugin \
-             host always spawns node, and bundling a .ts plugin entry additionally needs it."
-        );
+    // The plugin host always spawns node, and bundling a .ts plugin entry
+    // additionally needs it.
+    if !zfb_test_utils::require_node("plugin_diagnostics_confirm_2375_e2e") {
         return;
     }
 
