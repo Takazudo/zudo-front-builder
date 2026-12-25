@@ -45,14 +45,16 @@ import { computed, signal } from "@takazudo/zfb/zudo-react";
 
 ## コンポーネントをページに載せる方法を選ぶ
 
-コンポーネントの書き方は同じで、入り口が 3 種類あります。違いは、最初の HTML がどこから来るかと、誰が要素を所有するかです。
+どの場合も、コンポーネントの書き方は同じです。違うのは、最初の HTML がどこから来るかと、それを入れる要素を誰が所有するかです。
 
-| 用途 | 入り口 | props | 要素を作る側 | ルートを終了する側 |
-| --- | --- | --- | --- | --- |
-| zfb のページの中の、操作できる部分 | [`Island`](../api/island.mdx) | HTML に載せて運ぶため、JSON データのみ | zfb | zfb（ページ遷移時） |
-| ブラウザだけで描画する UI | [`mountClient`](./client-rendering.mdx) | コールバックや signal を含む任意の値 | 自分のコード | 自分のコード（`unmount()`） |
-| Island のテスト | [`createIslandTest`](./testing.mdx#island-をハイドレートしてマウントする) | 本番と同じ JSON データ | ヘルパー | テスト（`dispose()`） |
-| クライアント専用コンポーネントのテスト | [`renderClient`](./testing.mdx#クライアント専用コンポーネントをテストする) | 任意の値 | ヘルパー | テスト（`dispose()`） |
+| 用途 | 入り口 | props | 所有者 |
+| --- | --- | --- | --- |
+| zfb のページの中の操作できる部分 | [`Island`](../api/island.mdx) | JSON | zfb |
+| ブラウザだけで描画する UI | [`mountClient`](./client-rendering.mdx) | 任意の値 | 自分のコード |
+| Island のテスト | [`createIslandTest`](./testing.mdx#island-をハイドレートしてマウントする) | JSON | テスト |
+| クライアント専用コンポーネントのテスト | [`renderClient`](./testing.mdx#クライアント専用コンポーネントをテストする) | 任意の値 | テスト |
+
+Island の props は HTML に載せて運ぶため、JSON データに限られます。それ以外では props がメモリ上にあるので、コールバックや signal も渡せます。所有者は要素を用意し、ルートを終了します。zfb はページ遷移時に終了し、自分のコードでは `unmount()`、テストでは `dispose()` を呼びます。
 
 zfb の Island を使わず、自分のサーバーで HTML をレンダリングした場合は、[`hydrate`](./hydration.mdx) で引き継ぎます。`mountClient` と `renderClient` は zfb 10.1.0 より後で利用できます。
 

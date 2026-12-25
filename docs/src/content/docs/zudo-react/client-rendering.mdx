@@ -64,12 +64,12 @@ Diagnostics name the component by its `displayName`, or by its function name. A 
 
 ## Keep, stop or end a root
 
-| Goal | Call | DOM | Scopes, listeners and subscriptions |
-| --- | --- | --- | --- |
-| Show it somewhere else | Move the element | Kept | Keep running |
-| Take it off the page for a while | `element.remove()` | Kept, detached | Keep running |
-| Stop it and leave the last output visible | `root.dispose()` | Kept | Ended |
-| End it | `root.unmount()` | Removed. The element stays. | Ended |
+| Do this | DOM | Effects and listeners |
+| --- | --- | --- |
+| Move the element to show it somewhere else | Kept | Keep running |
+| `element.remove()` to hide it for a while | Kept | Keep running |
+| `root.dispose()` to freeze the last output | Kept | Ended |
+| `root.unmount()` to end it | Removed | Ended |
 
 Removing the element does not end the root. A removed element looks the same as one that is on its way to another place, so the runtime does not watch the document and guess. The code that created the root decides when it ends, and calls `unmount()`.
 

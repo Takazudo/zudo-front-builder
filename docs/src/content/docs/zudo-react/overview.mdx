@@ -45,14 +45,16 @@ import { computed, signal } from "@takazudo/zfb/zudo-react";
 
 ## Choose how a component reaches the page
 
-The same component model has three entry points. They differ in where the first HTML comes from and in who owns the element.
+A component is written the same way in each case. What differs is where the first HTML comes from, and who owns the element it is in.
 
-| Use | Entry | Props | Creates the element | Ends the root |
-| --- | --- | --- | --- | --- |
-| Interactive parts of a zfb page | [`Island`](../api/island.mdx) | JSON data, because they travel in the HTML | zfb | zfb, on navigation |
-| UI that only the browser renders | [`mountClient`](./client-rendering.mdx) | Any value, including callbacks and signals | Your code | Your code, with `unmount()` |
-| A test of an Island | [`createIslandTest`](./testing.mdx#hydrate-and-mount-an-island) | JSON data, as in production | The helper | The test, with `dispose()` |
-| A test of a client-only component | [`renderClient`](./testing.mdx#test-a-client-only-component) | Any value | The helper | The test, with `dispose()` |
+| Use | Entry | Props | Owner |
+| --- | --- | --- | --- |
+| Interactive part of a zfb page | [`Island`](../api/island.mdx) | JSON | zfb |
+| UI that only the browser renders | [`mountClient`](./client-rendering.mdx) | Any value | Your code |
+| Test of an Island | [`createIslandTest`](./testing.mdx#hydrate-and-mount-an-island) | JSON | The test |
+| Test of a client-only component | [`renderClient`](./testing.mdx#test-a-client-only-component) | Any value | The test |
+
+Props for an Island travel in the HTML, so they are JSON data. The other entries keep props in memory, where they can also be callbacks and signals. The owner provides the element and ends the root: zfb does it on navigation, your code calls `unmount()`, and a test calls `dispose()`.
 
 If your own server renders the HTML without zfb Islands, adopt it with [`hydrate`](./hydration.mdx). `mountClient` and `renderClient` are available after zfb 10.1.0.
 
