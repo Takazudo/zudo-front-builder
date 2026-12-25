@@ -172,6 +172,10 @@ describe("release.yml structure", () => {
       expect(check).toBeGreaterThan(run.indexOf("openssl dgst -sha512"));
       expect(install).toBeGreaterThan(run.indexOf("exit 1", check));
       expect(run.match(/npm install/g)).toHaveLength(1);
+      // The version check must not run a path bash hashed before the install.
+      const rehash = run.indexOf("hash -r", install);
+      expect(rehash).toBeGreaterThan(install);
+      expect(rehash).toBeLessThan(run.indexOf('NPM_VERSION="$(npm --version)"'));
       expect(run).toContain('if [[ "$NPM_VERSION" != "12.2.1" ]]; then');
     },
   );

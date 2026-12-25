@@ -1407,6 +1407,8 @@ jobs:
             exit 1
           fi
           npm install -g --offline --no-audit --no-fund "$tarball"
+          # Forget the npm path bash hashed for the install call.
+          hash -r
           NPM_VERSION="$(npm --version)"
           echo "node $(node --version), npm ${NPM_VERSION}"
           if [[ "$NPM_VERSION" != "12.2.1" ]]; then
@@ -1741,6 +1743,8 @@ jobs:
             exit 1
           fi
           npm install -g --offline --no-audit --no-fund "$tarball"
+          # Forget the npm path bash hashed for the install call.
+          hash -r
           NPM_VERSION="$(npm --version)"
           if [[ "$NPM_VERSION" != "12.2.1" ]]; then
             echo "::error::expected npm 12.2.1 (OIDC for dist-tag), got ${NPM_VERSION}"
