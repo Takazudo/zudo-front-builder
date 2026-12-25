@@ -383,7 +383,7 @@ async fn run_inner(
         Some(sink.clone()),
     )
     .await?;
-    let result: Result<usize> = async {
+    let result: Result<super::build_summary::BuildSummary> = async {
         emit_build_phase_timing("plugin-host-spawn", phase_started);
 
         // #255 / #260 / #261 / #268 — shared plugin setup phase:
