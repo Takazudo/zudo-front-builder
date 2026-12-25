@@ -576,8 +576,7 @@ pub(crate) fn assemble_bundler_input(
         let mut entries = Vec::new();
         let pages = project_root.join("pages");
         if pages.is_dir() {
-            for entry in walkdir::WalkDir::new(&pages) {
-                let entry = entry?;
+            for entry in crate::commands::build::page_tree_entries(&pages) {
                 if entry.file_type().is_file()
                     && entry
                         .path()

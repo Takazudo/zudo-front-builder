@@ -5128,6 +5128,29 @@ fn island_pass_emits_diagnostics(token_only: bool) -> bool {
     !token_only
 }
 
+/// Every entry under `pages`, following the links the router follows
+/// (R11, #5277: target inside the project), so a linked page seeds the
+/// islands scan like a plain one. Other links, loops and broken links are
+/// left out; the router scan names them with ZB038.
+pub(crate) fn page_tree_entries(pages: &Path) -> impl Iterator<Item = walkdir::DirEntry> {
+    let project_root = zfb_types::links::project_root_above(pages);
+    let pages_root = pages.to_path_buf();
+    walkdir::WalkDir::new(pages)
+        .follow_links(true)
+        .into_iter()
+        .filter_entry(move |entry| {
+            if !entry.path_is_symlink() {
+                return true;
+            }
+            let roots: Vec<&Path> = std::iter::once(pages_root.as_path())
+                .chain(project_root.as_deref())
+                .collect();
+            zfb_types::links::link_verdict(entry.path(), &roots)
+                == zfb_types::links::LinkVerdict::Follow
+        })
+        .filter_map(Result::ok)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) fn prepare_default_islands_payload(
     project_root: &Path,
@@ -5158,10 +5181,7 @@ pub(crate) fn prepare_default_islands_payload(
         // pipelines and would not be valid entry points here.
         for ext in zfb_types::SCRIPT_PAGE_EXTENSIONS {
             let ext = *ext;
-            for entry in walkdir::WalkDir::new(user_pages_dir)
-                .into_iter()
-                .filter_map(|r| r.ok())
-            {
+            for entry in page_tree_entries(user_pages_dir) {
                 if entry.file_type().is_file()
                     && entry.path().extension().and_then(|s| s.to_str()) == Some(ext)
                     // Conventional non-page sidecars (`*.d.ts`, `*.test.*`,
