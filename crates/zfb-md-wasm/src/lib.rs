@@ -1362,8 +1362,9 @@ pub fn render_html(source: &str, options_json: &str) -> String {
 /// markdown-rs's `serde` feature, with every `position` shifted back into
 /// original-source coordinates (see [`shift_interop_positions`]). Its
 /// distinct closed options document accepts only `filename`, `dialect`,
-/// `directives`, `frontmatter`, `pipeline.gfm` and `pipeline.math`; compile/visitor/serializer knobs are
-/// rejected rather than silently ignored. A missing filename defaults to
+/// `directives`, `frontmatter`, `pipeline.gfm` and `pipeline.math`;
+/// compile/visitor/serializer knobs are rejected rather than silently
+/// ignored. A missing filename defaults to
 /// `<anonymous>.mdx`.
 /// Otherwise `.md` infers Markdown and `.mdx` infers MDX; an explicit dialect
 /// overrides either valid extension without waiving the extension gate.

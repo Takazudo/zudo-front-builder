@@ -940,6 +940,15 @@ describe("parseToAst and renderHtml math option (#5195)", () => {
     expect(offRoot.children[0]!.children[0]!.value).toBe("Inline $a^2$ here.");
   });
 
+  it("toMdastRoot says that math nodes are not supported yet", async () => {
+    for (const source of ["Inline $a^2$ here.", "$$\nE=mc^2\n$$\n"]) {
+      const out = await parseToAst(source, { dialect: "markdown", pipeline: { math: true } });
+      expect(() => toMdastRoot(out.ast!)).toThrow(
+        /math nodes from `pipeline\.math` are not supported by toMdastRoot yet/,
+      );
+    }
+  });
+
   it("renders the site build's math markup only when the option is on", async () => {
     expect((await renderHtml(example, { pipeline: { math: true } })).html).toBe(
       '<p>Inline <code class="language-math math-inline">a^2</code> here.</p>' +
