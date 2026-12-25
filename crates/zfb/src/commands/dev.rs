@@ -10289,11 +10289,13 @@ static LAST_CONTENT_REJECTION: std::sync::Mutex<Option<String>> = std::sync::Mut
 /// Print a rejected content candidate under ZB024: the error in full the
 /// first time, and one short line while the same error stays unfixed.
 #[cfg(feature = "direct-v8")]
-fn report_content_rejection(message: &str) {
+fn report_content_rejection(message: &str, project_root: &Path) {
     if note_content_rejection(message) {
         crate::commands::build::warn_dev_content_still_rejected(message);
     } else {
-        crate::commands::build::warn_dev_content_snapshot_rejected(message);
+        crate::commands::build::warn_dev_content_snapshot_rejected(
+            &zfb_build::relative_to_project(message, project_root),
+        );
     }
     // The content source failed on the same files in this tick; its own
     // "failed to refresh" line would repeat this one.
@@ -10473,7 +10475,7 @@ fn assemble_and_bundle_dev(
             (None, std::collections::BTreeSet::new())
         }
         crate::commands::build::DevContentSnapshot::Failed(message) => {
-            report_content_rejection(&message);
+            report_content_rejection(&message, project_root);
             return Err(anyhow::Error::new(DevCandidateRejected(message, None)));
         }
     };
@@ -10487,7 +10489,7 @@ fn assemble_and_bundle_dev(
         Ok(json) => json,
         Err(e) => {
             let message = format!("content index build failed ({e})");
-            report_content_rejection(&message);
+            report_content_rejection(&message, project_root);
             return Err(anyhow::Error::new(DevCandidateRejected(message, None)));
         }
     };
