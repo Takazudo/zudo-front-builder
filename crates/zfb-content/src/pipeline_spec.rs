@@ -196,6 +196,10 @@ pub struct PipelineSpec {
     /// Mirrors `zfb::config::resolve_hard_breaks(config.markdown)`.
     /// `Default` is `false` (plugin off).
     pub hard_breaks: bool,
+    /// Read `.md` files as CommonMark with raw HTML instead of MDX.
+    /// Mirrors `zfb::config::resolve_md_as_markdown(config.markdown)`.
+    /// `Default` is `false` (MDX, the 10.1.0 behaviour).
+    pub md_as_markdown: bool,
     /// `markdown.features` from `zfb.config.ts`, threaded into the
     /// feature-aware [`Pipeline::with_defaults_and_full_config`]
     /// constructor. `Default` is `None` — treated as an empty feature
@@ -233,6 +237,7 @@ impl Default for PipelineSpec {
             external_links: None,
             cjk_friendly: true,
             hard_breaks: false,
+            md_as_markdown: false,
             features: None,
             build_context_roots: None,
         }
@@ -280,6 +285,7 @@ impl PipelineSpec {
             external_links,
             cjk_friendly,
             hard_breaks,
+            md_as_markdown,
             features,
             build_context_roots,
         } = self;
@@ -357,6 +363,9 @@ impl PipelineSpec {
         }
         if let Some((cfg, site)) = external_links {
             pipeline.add_external_links(cfg.clone(), site.as_deref());
+        }
+        if *md_as_markdown {
+            pipeline.read_md_as_markdown();
         }
         if let Some((root, public)) = build_context_roots.clone() {
             pipeline.set_build_context_roots(root, public);

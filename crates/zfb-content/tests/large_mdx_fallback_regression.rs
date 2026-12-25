@@ -381,6 +381,7 @@ fn large_mdx_with_inline_code_html_curly_braces_does_not_fall_back() {
         external_links: None,
         cjk_friendly: true,
         hard_breaks: false,
+        md_as_markdown: false,
         features: None,
         build_context_roots: None,
     };

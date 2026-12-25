@@ -351,6 +351,9 @@ pub struct Pipeline {
     /// Not a fingerprint input of its own: `hard_breaks` is already
     /// covered by the descriptor.
     hard_breaks: bool,
+    /// `markdown.mdDialect: "markdown"` (R8): the JSX emitter reads `.md`
+    /// files as CommonMark with raw HTML instead of MDX.
+    md_as_markdown: bool,
     /// When the `StripMdExtensionPlugin` is wired into the pipeline,
     /// this flag controls whether the plugin appends `/` to internal
     /// hrefs after stripping `.md`/`.mdx` (and to any extensionless
@@ -606,6 +609,7 @@ impl Pipeline {
             gfm_constructs: resolved,
             cjk_friendly: false,
             hard_breaks: false,
+            md_as_markdown: false,
             add_trailing_slash: true,
             resolve_links: None,
             jsx_nested_link_collector: None,
@@ -636,6 +640,19 @@ impl Pipeline {
         self.parse_options.constructs.math_flow = true;
         self.parse_options.constructs.math_text = true;
         self.extend_config_fingerprint("math=on".to_string());
+    }
+
+    /// Read `.md` files as CommonMark with raw HTML in the JSX emitter
+    /// (`markdown.mdDialect: "markdown"`, R8). `.mdx` stays MDX.
+    pub fn read_md_as_markdown(&mut self) {
+        self.md_as_markdown = true;
+        self.extend_config_fingerprint("md=markdown".to_string());
+    }
+
+    /// Whether [`Pipeline::read_md_as_markdown`] was called.
+    #[must_use]
+    pub fn reads_md_as_markdown(&self) -> bool {
+        self.md_as_markdown
     }
 
     /// Replace the primary MDX parser with CommonMark while retaining the

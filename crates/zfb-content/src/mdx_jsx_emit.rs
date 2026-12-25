@@ -316,10 +316,30 @@ fn mdx_to_jsx_module_inner(
         .as_deref()
         .map(|p| p.gfm_constructs())
         .unwrap_or(ResolvedGfmConstructs::CONSERVATIVE);
-    let parse_options = markdown::ParseOptions {
-        constructs: constructs_for_jsx_emit(resolved_gfm),
-        mdx_esm_parse: Some(esm_hook(input)),
-        ..markdown::ParseOptions::default()
+    let is_markdown = [Some(Path::new(&opts.filename)), opts.source_path.as_deref()]
+        .into_iter()
+        .flatten()
+        .any(|path| {
+            path.extension()
+                .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
+        });
+    // R8: `markdown.mdDialect: "markdown"` reads `.md` as CommonMark with
+    // raw HTML, so `<br>`, `{name}` and indented code are not MDX syntax.
+    let plain_markdown = is_markdown
+        && pipeline
+            .as_deref()
+            .is_some_and(Pipeline::reads_md_as_markdown);
+    let parse_options = if plain_markdown {
+        markdown::ParseOptions {
+            constructs: constructs_for_plain_markdown(resolved_gfm),
+            ..markdown::ParseOptions::default()
+        }
+    } else {
+        markdown::ParseOptions {
+            constructs: constructs_for_jsx_emit(resolved_gfm),
+            mdx_esm_parse: Some(esm_hook(input)),
+            ..markdown::ParseOptions::default()
+        }
     };
     let parse = |text: &str| {
         zfb_md_ast::to_mdast_guarded(text, &parse_options).map_err(|mut m| {
@@ -341,14 +361,7 @@ fn mdx_to_jsx_module_inner(
     // again with that keyword hidden, so the block is ordinary text in its
     // real context (reference links, a list that continues below it).
     #[cfg(feature = "compiler")]
-    {
-        let is_markdown = [Some(Path::new(&opts.filename)), opts.source_path.as_deref()]
-            .into_iter()
-            .flatten()
-            .any(|path| {
-                path.extension()
-                    .is_some_and(|ext| ext.eq_ignore_ascii_case("md"))
-            });
+    if !plain_markdown {
         let mut hidden: Vec<usize> = Vec::new();
         loop {
             let (offsets, first) = crate::mdx_esm_check::invalid_blocks(&root);
@@ -687,6 +700,9 @@ fn mdx_to_jsx_module_inner(
                 }
                 None => p.apply_hast_visitors(&mut hast),
             }
+        }
+        if plain_markdown {
+            merge_inline_raw_html(&mut hast);
         }
         let mut bridge = HastJsxBridge::new();
         let body = bridge.emit_root(&hast);
@@ -2003,6 +2019,57 @@ fn render_hast_attrs(attrs: &[(String, String)]) -> String {
         out.push_str(&jsx_string_attr(v));
     }
     out
+}
+
+/// Constructs for a `.md` file read as plain Markdown (R8): CommonMark
+/// with raw HTML, the configured GFM, and math as in every site page.
+fn constructs_for_plain_markdown(resolved: ResolvedGfmConstructs) -> markdown::Constructs {
+    markdown::Constructs {
+        autolink: true,
+        code_indented: true,
+        html_flow: true,
+        html_text: true,
+        mdx_esm: false,
+        mdx_expression_flow: false,
+        mdx_expression_text: false,
+        mdx_jsx_flow: false,
+        mdx_jsx_text: false,
+        ..constructs_for_jsx_emit(resolved)
+    }
+}
+
+/// markdown-rs splits inline HTML into one node per tag (`<b>`, text,
+/// `</b>`), and each would become its own raw-HTML span that cannot enclose
+/// the text. In a `.md` file read as plain Markdown (R8), an element whose
+/// children hold such a fragment gets them back as one raw fragment.
+/// Elements that carry MDX output (`JsxRaw`, e.g. GitHub alert components)
+/// are left alone.
+fn merge_inline_raw_html(node: &mut HastNode) {
+    let (children, is_element) = match node {
+        HastNode::Root { children } => (children, false),
+        HastNode::Element { children, .. } => (children, true),
+        _ => return,
+    };
+    if is_element
+        && children.len() > 1
+        && children.iter().any(|c| matches!(c, HastNode::Raw(_)))
+        && !children.iter().any(contains_jsx_raw)
+    {
+        let html: String = children.iter().map(crate::serializer::serialize).collect();
+        *children = vec![HastNode::Raw(html)];
+        return;
+    }
+    children.iter_mut().for_each(merge_inline_raw_html);
+}
+
+fn contains_jsx_raw(node: &HastNode) -> bool {
+    match node {
+        HastNode::JsxRaw(_) => true,
+        HastNode::Root { children } | HastNode::Element { children, .. } => {
+            children.iter().any(contains_jsx_raw)
+        }
+        _ => false,
+    }
 }
 
 fn raw_html_element(tag: &str, html: &str) -> String {
