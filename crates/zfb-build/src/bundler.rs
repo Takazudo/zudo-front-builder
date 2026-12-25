@@ -3123,16 +3123,23 @@ impl<'s> ShadowWriter<'s> {
         }
     }
 
+    /// The dependency root at `path` was (re-)linked or removed: forget what
+    /// this session wrote and cached below it. Entries elsewhere describe
+    /// files the link does not reach, so they stay. Clearing every skip cache
+    /// here threw away the whole first bundle's entries, because the first
+    /// call of a session always creates the link after the content pass
+    /// (#5269).
     fn forget_dependency_root(&self, path: &Path) {
         self.forget_verified_under(path);
         if let Some(cell) = &self.session {
             if let Ok(rel) = self.rel_of(path) {
                 let mut session = cell.borrow_mut();
-                session.written.retain(|p, _| !p.starts_with(&rel));
-                session.content_skip.clear();
-                session.source_skip.clear();
-                session.mirror_skip.clear();
-                session.copy_skip.clear();
+                let outside = |p: &PathBuf| !p.starts_with(&rel);
+                session.written.retain(|p, _| outside(p));
+                session.content_skip.retain(|p, _| outside(p));
+                session.source_skip.retain(|p, _| outside(p));
+                session.mirror_skip.retain(|p, _| outside(p));
+                session.copy_skip.retain(|p, _| outside(p));
             }
         }
     }
@@ -32800,6 +32807,54 @@ mod tests {
             fs::rename(&fresh, &store_b).unwrap();
             writer.copy_if_changed(&source, &dest).unwrap();
             assert_eq!(fs::read_to_string(&dest).unwrap(), "v3", "reinstalled");
+        });
+    }
+
+    /// #5269 — a (re-)linked dependency root drops only what lies below it.
+    /// The first bundle of a session creates the link after its content pass,
+    /// and dropping every entry there made the first edit miss them all.
+    #[test]
+    fn forgetting_a_dependency_root_keeps_entries_outside_it_5269() {
+        copy_skip_rig(|writer, shadow, outside| {
+            let source = outside.join("a.js");
+            fs::write(&source, "a").unwrap();
+            let staged = shadow.join("node_modules/pkg/index.js");
+            let page = shadow.join("pages/index.js");
+            for dest in [&staged, &page] {
+                fs::create_dir_all(dest.parent().unwrap()).unwrap();
+                writer.copy_if_changed(&source, dest).unwrap();
+            }
+            let entry = || SourceSkipEntry {
+                source: source.clone(),
+                mtime: mtime_of(&source),
+                size: 1,
+                has_glob: false,
+                has_raw: false,
+                has_worker: false,
+            };
+            writer.source_skip_store(PathBuf::from("node_modules/pkg/other.js"), entry());
+            writer.source_skip_store(PathBuf::from("pages/other.js"), entry());
+
+            writer.forget_dependency_root(&shadow.join("node_modules"));
+
+            let session = writer.session.as_ref().unwrap().borrow();
+            let kept = |keys: Vec<&PathBuf>| {
+                keys.iter()
+                    .map(|p| p.to_string_lossy().replace('\\', "/"))
+                    .collect::<BTreeSet<_>>()
+            };
+            assert_eq!(
+                kept(session.copy_skip.keys().collect()),
+                BTreeSet::from(["pages/index.js".to_string()])
+            );
+            assert_eq!(
+                kept(session.source_skip.keys().collect()),
+                BTreeSet::from(["pages/other.js".to_string()])
+            );
+            assert_eq!(
+                kept(session.written.keys().collect()),
+                BTreeSet::from(["pages/index.js".to_string()])
+            );
         });
     }
 
