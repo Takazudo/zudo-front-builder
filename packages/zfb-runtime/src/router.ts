@@ -404,11 +404,13 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
 
     const mod = await page.module();
     if (typeof mod.paths !== "function") {
-      return c.body(
-        `[zfb-runtime] /__paths__: page module for "${routeKey}" has no paths() export`,
-        404,
-        { "Content-Type": "text/plain; charset=utf-8" },
-      );
+      const what =
+        mod.paths === undefined
+          ? "has no paths() export"
+          : `exports \`paths\` as ${describeValue(mod.paths)}; it must be a function that returns the entries`;
+      return c.body(`[zfb-runtime] /__paths__: page module for "${routeKey}" ${what}`, 404, {
+        "Content-Type": "text/plain; charset=utf-8",
+      });
     }
 
     let result: readonly unknown[];
@@ -422,7 +424,27 @@ export function createPageRouter(opts: CreatePageRouterOptions<readonly unknown[
       });
     }
 
-    return c.body(JSON.stringify(result), 200, {
+    // R6: `undefined` and unserialisable values (BigInt, cycles) used to
+    // reach the build as an empty body or a bare "Internal Server Error".
+    let body: string | undefined;
+    try {
+      body = JSON.stringify(result);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : safeString(err);
+      return c.body(
+        `[zfb-runtime] /__paths__: paths() result for "${routeKey}" cannot be serialized: ${msg}`,
+        500,
+        { "Content-Type": "text/plain; charset=utf-8" },
+      );
+    }
+    if (body === undefined) {
+      return c.body(
+        `[zfb-runtime] /__paths__: paths() for "${routeKey}" returned ${describeValue(result)}; it must return an array of { params } entries`,
+        500,
+        { "Content-Type": "text/plain; charset=utf-8" },
+      );
+    }
+    return c.body(body, 200, {
       "Content-Type": "application/json; charset=utf-8",
     });
   });
@@ -1029,6 +1051,14 @@ function safeString(value: unknown): string {
   } catch {
     return Object.prototype.toString.call(value);
   }
+}
+
+// A short name for a value of the wrong kind, for error messages.
+function describeValue(value: unknown): string {
+  if (value === null) return "null";
+  if (value === undefined) return "undefined";
+  if (Array.isArray(value)) return "an array";
+  return `a ${typeof value}`;
 }
 
 // The stack plus one `Caused by:` line per `cause`, which the CLI turns into

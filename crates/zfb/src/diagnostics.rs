@@ -249,6 +249,65 @@ pub fn from_paths_error(
     Diagnostic::with_source(file, line, col, message, source)
 }
 
+/// R6: the build stops when a dynamic route's `paths()` ran and failed
+/// (threw, rejected, returned a non-array, or is not a function), instead
+/// of warning and publishing the site without the route's pages. The frame
+/// points at the first route's `paths` export; further routes are notes.
+pub fn from_failed_runtime_paths(
+    project_root: &Path,
+    routes: &[crate::render_pipeline::DeferredDynamicRoute],
+) -> Option<Diagnostic> {
+    let (first, rest) = routes.split_first()?;
+    let abs = project_root.join(&first.source_path);
+    let source = std::fs::read_to_string(&abs).ok();
+    let (line, col) = source
+        .as_deref()
+        .and_then(|src| locate_export_ident(src, "paths"))
+        .unwrap_or((1, 1));
+    let mut diag = Diagnostic::new(
+        display_path(&abs),
+        line,
+        col,
+        format!(
+            "route `{}` has no pages: {}",
+            first.template,
+            runtime_paths_reason(&first.reason, &first.template)
+        ),
+    );
+    diag.source = source;
+    for route in rest {
+        diag.notes.push(format!(
+            "route `{}` ({}) also has no pages: {}",
+            route.template,
+            display_path(&project_root.join(&route.source_path)),
+            runtime_paths_reason(&route.reason, &route.template)
+        ));
+    }
+    diag.notes.push(
+        "zfb build stops instead of publishing the site without these pages \
+         (zfb 10.1.0 only warned with ZB023 and exited 0)"
+            .to_string(),
+    );
+    diag.help = Some(
+        "fix the failing data source, or return `[]` from paths() to publish no pages for \
+         the route"
+            .to_string(),
+    );
+    Some(diag)
+}
+
+/// The runtime's reply without its transport prefix and the repeated route.
+fn runtime_paths_reason(reason: &str, template: &str) -> String {
+    let tail = reason
+        .split_once("[zfb-runtime] /__paths__: ")
+        .map_or(reason, |(_, tail)| tail);
+    let tail = tail.replace(&format!(" for \"{template}\""), "");
+    match tail.strip_prefix("page module ") {
+        Some(rest) => format!("the page {rest}"),
+        None => tail,
+    }
+}
+
 /// Build a [`Diagnostic`] for a `paths()` static-extraction parse failure.
 pub fn from_paths_extract_error(
     path: &Path,
@@ -1094,6 +1153,60 @@ mod tests {
                 "reported by plugin `demo` in hook `setup`".to_string()
             ]
         );
+    }
+
+    #[test]
+    fn failed_runtime_paths_frame_the_paths_export_and_name_every_route() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        std::fs::create_dir_all(root.join("pages")).unwrap();
+        std::fs::write(
+            root.join("pages/[slug].tsx"),
+            "// data\nexport async function paths() {\n  throw new Error(\"CMS down\");\n}\n",
+        )
+        .unwrap();
+        let route = |file: &str, template: &str, reason: &str| {
+            crate::render_pipeline::DeferredDynamicRoute {
+                source_path: root.join(file),
+                template: template.into(),
+                segments: Vec::new(),
+                output_extension: None,
+                reason: reason.into(),
+            }
+        };
+        let diag = from_failed_runtime_paths(
+            root,
+            &[
+                route(
+                    "pages/[slug].tsx",
+                    "/:slug",
+                    "worker returned 500 for /__paths__//:slug: [zfb-runtime] /__paths__: \
+                     paths() threw for \"/:slug\": CMS down",
+                ),
+                route(
+                    "pages/t/[tag].tsx",
+                    "/t/:tag",
+                    "worker returned 404 for /__paths__//t/:tag: [zfb-runtime] /__paths__: \
+                     page module for \"/t/:tag\" exports `paths` as an array; it must be a \
+                     function that returns the entries",
+                ),
+            ],
+        )
+        .unwrap();
+        assert_eq!(diag.line, 2);
+        assert_eq!(
+            diag.message,
+            "route `/:slug` has no pages: paths() threw: CMS down"
+        );
+        assert!(diag.source.is_some());
+        assert!(
+            diag.notes[0].contains("route `/t/:tag`")
+                && diag.notes[0].contains("the page exports `paths` as an array"),
+            "{:?}",
+            diag.notes
+        );
+        assert!(diag.help.as_deref().unwrap().contains("return `[]`"));
+        assert!(from_failed_runtime_paths(root, &[]).is_none());
     }
 
     #[test]

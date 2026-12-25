@@ -7974,8 +7974,13 @@ fn run_build<R: BuildRunner, A: AdapterRunner>(
         .eval_deferred_paths(&still_deferred, &bundler_out, &mut paths_cache)
         .context("runtime paths() evaluation step failed")?;
     bail_on_invalid_paths(&runtime_expansion.invalid)?;
+    // R6: every route left here ran its `paths()` and it failed.
+    if let Some(diag) =
+        crate::diagnostics::from_failed_runtime_paths(project_root, &runtime_expansion.deferred)
+    {
+        return Err(crate::diagnostics::FramedError(diag).into_anyhow());
+    }
     static_routes.extend(runtime_expansion.resolved);
-    warn_deferred_dynamic(&runtime_expansion.deferred);
 
     // Global collision check (issue #1768): now that the static and both
     // dynamic-expansion phases are folded into one universe, fail the build if
@@ -8661,21 +8666,6 @@ fn bail_on_invalid_paths(routes: &[DeferredDynamicRoute]) -> Result<()> {
         ));
     }
     anyhow::bail!(msg.trim_end().to_string())
-}
-
-fn warn_deferred_dynamic(routes: &[DeferredDynamicRoute]) {
-    for r in routes {
-        warn_build_with_file(
-            codes::DEFERRED_DYNAMIC_ROUTE,
-            format!(
-                "skipping {} ({}) — {}",
-                r.template,
-                r.source_path.display(),
-                r.reason,
-            ),
-            Some(&r.source_path),
-        );
-    }
 }
 
 /// Locate the project's `node_modules` directory so the bundler can
@@ -11061,12 +11051,11 @@ mod tests {
     }
 
     #[test]
-    fn run_build_defers_dynamic_routes_whose_source_is_unreadable() {
+    fn run_build_fails_when_a_dynamic_route_ends_without_paths() {
         // The router yielded a dynamic route whose source file doesn't
-        // exist on disk (e.g. it lives somewhere the test fixture
-        // didn't stage). expand_dynamic_routes must defer it with a
-        // reason and the build must continue with just the static
-        // route.
+        // exist on disk, so static expansion defers it, and the fake
+        // runtime evaluation leaves it deferred. R6: the build stops
+        // naming the route instead of publishing the site without it.
         let tmp = tempdir().unwrap();
         let project_root = tmp.path();
         let outdir = project_root.join("dist");
@@ -11078,7 +11067,7 @@ mod tests {
         let runner = FakeRunner::new(project_root.join(".zfb-build/bundle.mjs"));
         let cfg = Config::default();
         let fake_adapter = FakeAdapterRunner::new();
-        let (pages, _) = run_build(BuildArgsResolved {
+        let err = run_build(BuildArgsResolved {
             project_root,
             scratch: &default_layout(project_root),
             build_pages_root: project_root,
@@ -11093,13 +11082,10 @@ mod tests {
             plugin_virtual_modules: Vec::new(),
             minify_html: false,
         })
-        .unwrap();
-        // Only the static route reaches the renderer; the dynamic one
-        // was deferred because its source couldn't be read.
-        assert_eq!(pages, 1);
-        let render_input = runner.render_calls.borrow();
-        assert_eq!(render_input[0].route_universe.len(), 1);
-        assert_eq!(render_input[0].route_universe[0].url_path, "/");
+        .unwrap_err();
+        let shown = format!("{err:#}");
+        assert!(shown.contains("has no pages"), "{shown}");
+        assert!(runner.render_calls.borrow().is_empty());
     }
 
     #[test]
@@ -11172,9 +11158,9 @@ mod tests {
     }
 
     #[test]
-    fn run_build_with_no_static_routes_and_unresolvable_dynamic_routes_returns_zero() {
+    fn run_build_with_only_unresolvable_dynamic_routes_fails() {
         // When all dynamic routes fail both static AND runtime path
-        // expansion, the build returns 0 pages. With the runtime paths
+        // expansion, the build fails (R6; it used to return 0 pages). With the runtime paths
         // evaluation path enabled, the bundler IS invoked (the bundle is
         // needed to host the /__paths__ endpoint), but the renderer is
         // NOT called (no routes to render after all attempts).
@@ -11189,7 +11175,7 @@ mod tests {
         let runner = FakeRunner::new(project_root.join(".zfb-build/bundle.mjs"));
         let cfg = Config::default();
         let fake_adapter = FakeAdapterRunner::new();
-        let (pages, _) = run_build(BuildArgsResolved {
+        let err = run_build(BuildArgsResolved {
             project_root,
             scratch: &default_layout(project_root),
             build_pages_root: project_root,
@@ -11204,8 +11190,8 @@ mod tests {
             plugin_virtual_modules: Vec::new(),
             minify_html: false,
         })
-        .unwrap();
-        assert_eq!(pages, 0);
+        .unwrap_err();
+        assert!(format!("{err:#}").contains("has no pages"), "{err:#}");
         // The bundler is called (needed for runtime paths() evaluation).
         assert_eq!(runner.bundle_calls.borrow().len(), 1);
         // The renderer is NOT called (zero routes resolved).
@@ -20595,7 +20581,9 @@ mod tests {
             plugin_virtual_modules: Vec::new(),
             minify_html: false,
         })
-        .unwrap();
+        // Both routes stay deferred in the fake runtime, so the build
+        // fails (R6); the call count is what this test checks.
+        .unwrap_err();
 
         // eval_deferred_paths must be called exactly once per run_build,
         // not once per deferred route (which would be 2 here).

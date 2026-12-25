@@ -7,6 +7,8 @@
 //! from `dist/`. These tests run the real binary over a literal `paths()`
 //! (resolved statically in Phase 1) and a computed one (evaluated by the
 //! embedded V8 host in Phase 2) and assert a non-zero exit naming the cause.
+//! The same holds for a computed `paths()` that throws, rejects, returns a
+//! non-array or is not a function (R6, #5276).
 //!
 //! It also carries the #5162 build-output coverage for page filenames with
 //! reserved punctuation: each page must land at its decoded
@@ -121,6 +123,90 @@ export function paths() {
   return slugs.map((slug) => ({ params: { slug } }));
 }"#,
         "ambiguous",
+    );
+}
+
+// R6 (#5276): a `paths()` that ran and failed only produced warning ZB023
+// in zfb 10.1.0, the build exited 0 and the route's pages were missing. Each
+// case now fails the build with the route, the page and the cause.
+
+fn assert_runtime_paths_failure(paths_body: &str, cause: &str) {
+    let tmp = tempfile::tempdir().expect("tempdir");
+    let root = tmp.path();
+    write_project(root, &page_with_paths(paths_body));
+    let out = build(root);
+    assert!(
+        !out.status.success(),
+        "a failed paths() must fail the build\n{}",
+        dump(&out)
+    );
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    for expected in ["route `/:slug` has no pages", "pages/[slug].tsx", cause] {
+        assert!(
+            stderr.contains(expected),
+            "expected {expected:?} in stderr\n{}",
+            dump(&out)
+        );
+    }
+    assert!(!stderr.contains("ZB023"), "{}", dump(&out));
+}
+
+#[test]
+fn a_paths_that_throws_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export function paths() {
+  throw new Error("CMS down");
+}"#,
+        "paths() threw: CMS down",
+    );
+}
+
+#[test]
+fn a_paths_that_rejects_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export async function paths() {
+  throw new Error("CMS down");
+}"#,
+        "paths() threw: CMS down",
+    );
+}
+
+#[test]
+fn a_paths_that_returns_undefined_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export function paths() {
+  return undefined;
+}"#,
+        "paths() returned undefined",
+    );
+}
+
+#[test]
+fn an_exported_paths_array_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export const paths = [{ params: { slug: "a" } }];"#,
+        "it must be a function",
+    );
+}
+
+#[test]
+fn bigint_props_fail_the_build() {
+    assert_runtime_paths_failure(
+        r#"export async function paths() {
+  return [{ params: { slug: "a" }, props: { n: 1n } }];
+}"#,
+        "cannot be serialized",
+    );
+}
+
+#[test]
+fn a_misspelled_collection_fails_the_build() {
+    assert_runtime_paths_failure(
+        r#"export async function paths(ctx) {
+  const entries = await ctx.content.list("postz");
+  return entries.map((entry) => ({ params: { slug: entry.slug } }));
+}"#,
+        "postz",
     );
 }
 

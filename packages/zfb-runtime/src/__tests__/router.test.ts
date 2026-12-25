@@ -715,6 +715,39 @@ describe("createPageRouter — __paths__ endpoint", () => {
     expect(body).toContain("collection unavailable");
   });
 
+  // R6: these used to reach the build as an empty body, a bare "Internal
+  // Server Error" or "no paths() export", which the build only warned about.
+  async function pathsResponse(mod: unknown): Promise<Response> {
+    const router = createPageRouter({
+      pages: [{ route: "/r/:slug", module: () => Promise.resolve(mod as PageModule) }],
+      content: emptyContent(),
+    });
+    return router(new Request(`http://test.local/__paths__/${encodeURIComponent("/r/:slug")}`));
+  }
+
+  it("returns 500 naming the value when paths() returns undefined", async () => {
+    const res = await pathsResponse({ default: () => null, paths: () => undefined });
+    expect(res.status).toBe(500);
+    expect(await res.text()).toContain("returned undefined; it must return an array");
+  });
+
+  it("returns 500 with the serializer error when the result holds a BigInt", async () => {
+    const res = await pathsResponse({
+      default: () => null,
+      paths: () => [{ params: { slug: "a" }, props: { n: 1n } }],
+    });
+    expect(res.status).toBe(500);
+    const body = await res.text();
+    expect(body).toContain("cannot be serialized");
+    expect(body).toContain("BigInt");
+  });
+
+  it("says that an exported array is not a function", async () => {
+    const res = await pathsResponse({ default: () => null, paths: [{ params: { slug: "a" } }] });
+    expect(res.status).toBe(404);
+    expect(await res.text()).toContain("exports `paths` as an array; it must be a function");
+  });
+
   it("registers /__paths__ before user routes so a top-level catchall does not shadow it", async () => {
     // A user page authored as `pages/[...rest].tsx` would, after
     // `bracket_to_hono`, register as `/:rest{.+}`. If that route
