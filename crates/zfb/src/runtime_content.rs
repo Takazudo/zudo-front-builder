@@ -164,7 +164,7 @@ struct State {
     fingerprint: Option<Fingerprint>,
     current: Option<Arc<Generation>>,
     /// Generations still addressable, oldest first, each with the
-    /// [`content_host::supersede`] epoch at which it stopped being current.
+    /// [`content_host::LeaseTable::supersede`] epoch at which it stopped being current.
     retained: VecDeque<(Arc<Generation>, Option<u64>)>,
     serial: u64,
     force_new: bool,
@@ -206,6 +206,10 @@ pub struct RuntimeContentService {
     /// The `paths()` evaluation counter this service consults; the
     /// process-wide one outside unit tests.
     paths_expansions: &'static AtomicUsize,
+    /// The lease table that says which retired generations a running JS
+    /// call may still read; the JS host's process-wide one outside unit
+    /// tests.
+    leases: &'static content_host::LeaseTable,
 }
 
 #[derive(Deserialize)]
@@ -237,6 +241,7 @@ impl RuntimeContentService {
             compiles: AtomicU64::new(0),
             bodies_read_by_paths: AtomicBool::new(false),
             paths_expansions: &PATHS_EXPANSIONS,
+            leases: content_host::js_calls(),
         }
     }
 
@@ -343,7 +348,7 @@ impl RuntimeContentService {
                             index,
                             prepared: Mutex::new(PreparedCache::new(self.prepared_limit)),
                         });
-                        let superseded_at = content_host::supersede();
+                        let superseded_at = self.leases.supersede();
                         if let Some((_, previous)) = state.retained.back_mut() {
                             if previous.is_none() {
                                 *previous = Some(superseded_at);
@@ -382,7 +387,7 @@ impl RuntimeContentService {
         while state.retained.len() > self.retained_limit {
             let still_read = matches!(
                 state.retained.front(),
-                Some((_, Some(superseded_at))) if content_host::may_be_read(*superseded_at)
+                Some((_, Some(superseded_at))) if self.leases.may_be_read(*superseded_at)
             );
             if still_read {
                 break;
@@ -868,13 +873,27 @@ mod tests {
         }]
     }
 
+    /// Each test service has its own lease table: a lease that another
+    /// test (or a V8 render) holds on the process-wide table must not keep
+    /// this one's generations.
+    fn own_leases(mut s: RuntimeContentService) -> RuntimeContentService {
+        s.leases = Box::leak(Box::new(content_host::LeaseTable::new()));
+        s
+    }
+
     fn service(root: &Path) -> RuntimeContentService {
-        RuntimeContentService::new("runtime", config(root), PipelineSpec::default())
+        own_leases(RuntimeContentService::new(
+            "runtime",
+            config(root),
+            PipelineSpec::default(),
+        ))
     }
 
     fn dev_service(root: &Path) -> RuntimeContentService {
-        RuntimeContentService::new(DEV_SOURCE, config(root), PipelineSpec::default())
-            .with_executable_modules()
+        own_leases(
+            RuntimeContentService::new(DEV_SOURCE, config(root), PipelineSpec::default())
+                .with_executable_modules(),
+        )
     }
 
     fn commit(s: &RuntimeContentService, executable: BTreeSet<EntryKey>, inputs: &[&Path]) {
@@ -1079,7 +1098,7 @@ mod tests {
         let s = service(dir.path()).with_limits(1, 8);
         let entry = |r: &Value, id: &str| json!({"source": "runtime", "revision": r, "collection": "notes", "id": id});
 
-        let lease = content_host::JsCallLease::begin();
+        let lease = s.leases.lease();
         let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
         write(&dir.path().join("a.md"), "a, second\n");
         let r2 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
@@ -1107,7 +1126,7 @@ mod tests {
         let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
         write(&dir.path().join("a.md"), "a, second\n");
         call(&s, "open", json!({"source": "runtime"})).unwrap();
-        let _later = content_host::JsCallLease::begin();
+        let _later = s.leases.lease();
         write(&dir.path().join("a.md"), "a, third edit\n");
         call(&s, "open", json!({"source": "runtime"})).unwrap();
         let err = call(&s, "prepare", entry(&r1)).unwrap_err();
@@ -1333,8 +1352,7 @@ mod tests {
 
         // Out-of-root spelling: `site/../shared-docs`.
         let dotted = dir.path().join("site").join("..").join("shared-docs");
-        let s = RuntimeContentService::new(DEV_SOURCE, config(&dotted), PipelineSpec::default())
-            .with_executable_modules();
+        let s = dev_service(&dotted);
         commit(&s, BTreeSet::new(), &[]);
         write(&a, "---\ntitle: A\n---\nalpha, edited\n");
         assert_eq!(s.admit_body_only_edits(std::slice::from_ref(&a)), Ok(1));
@@ -1343,8 +1361,7 @@ mod tests {
         {
             let link = dir.path().join("linked-docs");
             std::os::unix::fs::symlink(&real, &link).unwrap();
-            let s = RuntimeContentService::new(DEV_SOURCE, config(&link), PipelineSpec::default())
-                .with_executable_modules();
+            let s = dev_service(&link);
             commit(&s, BTreeSet::new(), &[]);
             write(&a, "---\ntitle: A\n---\nalpha, edited via the link\n");
             assert_eq!(s.admit_body_only_edits(&[a]), Ok(1));

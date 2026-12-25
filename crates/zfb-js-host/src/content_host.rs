@@ -77,17 +77,20 @@ pub fn dispatch(op: &str, payload: &str) -> String {
 }
 
 /// Content-generation epochs (#5338). A source that replaces its current
-/// generation calls [`supersede`]; a JS call that may read content holds a
-/// [`JsCallLease`]. A generation superseded at epoch `e` can still be read
-/// by every lease that began at or before `e`, so the source keeps it while
-/// [`may_be_read`] says so.
-struct LeaseTable {
+/// generation calls [`LeaseTable::supersede`]; a JS call that may read
+/// content holds a [`Lease`]. A generation superseded at epoch `e` can still
+/// be read by every lease that began at or before `e`, so the source keeps
+/// it while [`LeaseTable::may_be_read`] says so. The JS host leases on
+/// [`js_calls`]; a source that is not tied to it (a unit test) can use its
+/// own table.
+pub struct LeaseTable {
     epoch: AtomicU64,
     active: Mutex<BTreeMap<u64, usize>>,
 }
 
 impl LeaseTable {
-    const fn new() -> Self {
+    #[must_use]
+    pub const fn new() -> Self {
         Self {
             epoch: AtomicU64::new(0),
             active: Mutex::new(BTreeMap::new()),
@@ -117,12 +120,22 @@ impl LeaseTable {
         }
     }
 
-    fn supersede(&self) -> u64 {
+    /// Begin a lease at the current epoch.
+    pub fn lease(&self) -> Lease<'_> {
+        Lease::on(self)
+    }
+
+    /// Record that a generation stops being current; returns the epoch it
+    /// was superseded at.
+    pub fn supersede(&self) -> u64 {
         let _active = self.active();
         self.epoch.fetch_add(1, Ordering::SeqCst)
     }
 
-    fn may_be_read(&self, superseded_at: u64) -> bool {
+    /// Whether a generation superseded at `superseded_at` may still be read
+    /// by a running lease.
+    #[must_use]
+    pub fn may_be_read(&self, superseded_at: u64) -> bool {
         self.active()
             .keys()
             .next()
@@ -130,7 +143,19 @@ impl LeaseTable {
     }
 }
 
+impl Default for LeaseTable {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 static LEASES: LeaseTable = LeaseTable::new();
+
+/// The process-wide table the JS host leases on around each call.
+#[must_use]
+pub fn js_calls() -> &'static LeaseTable {
+    &LEASES
+}
 
 /// Held while one JS call (a page render, an SSR request, a `paths()`
 /// evaluation) runs: every content revision it opened stays readable until
@@ -163,7 +188,7 @@ impl<'a> Lease<'a> {
 impl JsCallLease {
     /// Begin a lease at the current epoch.
     pub fn begin() -> Self {
-        Lease::on(&LEASES)
+        LEASES.lease()
     }
 }
 
@@ -171,19 +196,6 @@ impl Drop for Lease<'_> {
     fn drop(&mut self) {
         self.table.end(self.epoch);
     }
-}
-
-/// Record that a generation stops being current; returns the epoch it was
-/// superseded at.
-pub fn supersede() -> u64 {
-    LEASES.supersede()
-}
-
-/// Whether a generation superseded at `superseded_at` may still be read by
-/// a running JS call.
-#[must_use]
-pub fn may_be_read(superseded_at: u64) -> bool {
-    LEASES.may_be_read(superseded_at)
 }
 
 #[cfg(test)]
