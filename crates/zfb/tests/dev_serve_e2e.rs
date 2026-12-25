@@ -985,6 +985,155 @@ async fn dev_e2e_reserved_punctuation_static_and_ssr_routes() {
     }
 }
 
+/// cli-4 (#5342): a `prerender = false` page is not an SSG route, so an
+/// edit to it used to stale nothing and broadcast nothing: a tab on it
+/// never reloaded, also not after fixing a throw. A throw answered a
+/// browser with plain text and printed nothing in the terminal. Checked on
+/// the wire (SSE events, status, content type, body) because that is what
+/// the tab acts on; the overlay itself is covered in router-chromium.
+#[tokio::test(flavor = "multi_thread")]
+async fn dev_e2e_request_time_page_error_reaches_the_tab_and_clears() {
+    let _e2e_lock = CrossBinaryE2eLock::acquire();
+    let _serial = SERIAL.lock().await;
+
+    let tmp = tempfile::tempdir().expect("create tempdir for dev-loop-basic fixture");
+    let mut session = spawn_dev_with_setup(&tmp, &[], |root| {
+        write_marker_page(&root.join("pages/live.tsx"), "LIVE_SSR_V1", true);
+    });
+    let pgid = session.guard.pgid;
+
+    let body = async {
+        let Some((base, client)) = boot_and_handshake(&mut session).await else {
+            return ScenarioOutcome::Skipped;
+        };
+        let url = format!("{base}/live");
+        poll_until_contains(
+            &client,
+            &url,
+            "LIVE_SSR_V1",
+            SCENARIO_DEADLINE,
+            "SSR page",
+            &session,
+        )
+        .await;
+
+        let page = session.root.join("pages/live.tsx");
+        let sse = subscribe_sse(&base).await;
+        fs::write(
+            &page,
+            "export const prerender = false;\nexport default function Page() {\n  \
+             throw new Error(\"LIVE_SSR_BOOM <b>x</b>\");\n}\n",
+        )
+        .expect("break the SSR page");
+        let ev = next_sse_event_name(sse, SSE_DEADLINE)
+            .await
+            .expect("read SSE stream after breaking the SSR page");
+        assert_eq!(
+            ev.as_deref(),
+            Some("page"),
+            "editing a request-time page must reload its tab.\n{}",
+            session.logs()
+        );
+
+        let start = Instant::now();
+        let (html_status, html_type, html) = loop {
+            let response = client
+                .get(&url)
+                .header("accept", "text/html,application/xhtml+xml")
+                .send()
+                .await
+                .expect("GET the broken SSR page as a browser");
+            let status = response.status().as_u16();
+            let content_type = response
+                .headers()
+                .get("content-type")
+                .and_then(|v| v.to_str().ok())
+                .unwrap_or_default()
+                .to_string();
+            let text = response.text().await.unwrap_or_default();
+            if status == 500 || start.elapsed() > SCENARIO_DEADLINE {
+                break (status, content_type, text);
+            }
+            tokio::time::sleep(POLL_INTERVAL).await;
+        };
+        assert!(
+            html_status == 500
+                && html_type.starts_with("text/html")
+                && html.contains("LIVE_SSR_BOOM &lt;b&gt;x&lt;/b&gt;")
+                && !html.contains("<b>x</b>")
+                && html.contains("/__zfb/livereload.js"),
+            "a browser gets the escaped dev error page with live reload: \
+             {html_status} {html_type}\n{html}\n{}",
+            session.logs()
+        );
+        let response = client
+            .get(&url)
+            .header("accept", "application/json")
+            .send()
+            .await
+            .expect("GET the broken SSR page as fetch()");
+        let status = response.status().as_u16();
+        let content_type = response
+            .headers()
+            .get("content-type")
+            .and_then(|v| v.to_str().ok())
+            .unwrap_or_default()
+            .to_string();
+        let text = response.text().await.unwrap_or_default();
+        assert!(
+            status == 500
+                && content_type.starts_with("text/plain")
+                && text.starts_with("[zfb-runtime] "),
+            "a request that does not want HTML keeps the runtime's answer: \
+             {status} {content_type}\n{text}"
+        );
+        let printed = read_log(&session.stderr_path)
+            .matches("request-time render failed for /live")
+            .count();
+        assert_eq!(
+            printed,
+            1,
+            "the failure is printed once for both requests\n{}",
+            session.logs()
+        );
+
+        let sse = subscribe_sse(&base).await;
+        write_marker_page(&page, "LIVE_SSR_V2", true);
+        let ev = next_sse_event_name(sse, SSE_DEADLINE)
+            .await
+            .expect("read SSE stream after fixing the SSR page");
+        assert_eq!(
+            ev.as_deref(),
+            Some("page"),
+            "fixing the page must reload the tab showing its error page.\n{}",
+            session.logs()
+        );
+        poll_until_contains(
+            &client,
+            &url,
+            "LIVE_SSR_V2",
+            SCENARIO_DEADLINE,
+            "fixed SSR page",
+            &session,
+        )
+        .await;
+        ScenarioOutcome::Completed
+    };
+
+    let outcome = tokio::time::timeout(OVERALL_DEADLINE_EAGER, body).await;
+    match outcome {
+        Ok(ScenarioOutcome::Completed) | Ok(ScenarioOutcome::Skipped) => {}
+        Err(_) => {
+            panic!(
+                "[watchdog] dev E2E (request-time page error) did not finish within {}s — \
+                 this indicates a hang. Process group {pgid} will be killed.\n{}",
+                OVERALL_DEADLINE_EAGER.as_secs(),
+                session.logs(),
+            );
+        }
+    }
+}
+
 // ---------------------------------------------------------------------------
 // Boot + handshake
 // ---------------------------------------------------------------------------

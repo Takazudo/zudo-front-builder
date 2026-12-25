@@ -9413,6 +9413,19 @@ pub(crate) fn warn_dev_content_snapshot_rejected(message: &str) {
     );
 }
 
+/// The short ZB024 line for a later candidate rejected with the same error:
+/// the error's head ("content snapshot build failed") without its details.
+pub(crate) fn warn_dev_content_still_rejected(message: &str) {
+    let head = message.split(" (").next().unwrap_or(message);
+    warn_build(
+        codes::CONTENT_SNAPSHOT,
+        format!(
+            "{head} again, with the same error as above; this content generation was not \
+             published"
+        ),
+    );
+}
+
 /// Serialize a built snapshot for embedding in the worker bundle.
 ///
 /// Split out of [`build_content_snapshot_json`] so `zfb build` can hold

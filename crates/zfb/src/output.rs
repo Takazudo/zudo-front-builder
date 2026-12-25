@@ -419,22 +419,7 @@ fn is_internal_stack_frame(line: &str) -> bool {
 /// absolute path.
 #[cfg_attr(not(feature = "direct-v8"), allow(dead_code))]
 pub(crate) fn format_error_for_page(err: &anyhow::Error, project_root: &std::path::Path) -> String {
-    let mut text = strip_ansi(&format_error(err));
-    let mut roots = vec![project_root.to_path_buf()];
-    if let Ok(canonical) = project_root.canonicalize() {
-        roots.push(canonical);
-    }
-    for root in roots {
-        let root = root.to_string_lossy().into_owned();
-        if root.is_empty() || root == "/" {
-            continue;
-        }
-        for sep in ["/", "\\"] {
-            text = text.replace(&format!("{root}{sep}"), "");
-        }
-        text = text.replace(&root, ".");
-    }
-    text
+    zfb_build::relative_to_project(&strip_ansi(&format_error(err)), project_root)
 }
 
 /// Strip ANSI escape sequences (CSI ... m).
@@ -574,6 +559,16 @@ mod tests {
         assert!(text.contains("boom at pages/a.tsx:3:9 (root .)"), "{text}");
         assert!(!text.contains(&*root.path().to_string_lossy()), "{text}");
         assert!(!text.contains('\u{1b}'), "{text}");
+    }
+
+    /// cli-4: on Windows the root can be `\\?\`-prefixed while the message
+    /// prints it without; the browser must not get the absolute path either.
+    #[test]
+    fn format_error_for_page_removes_the_verbatim_root_spelling() {
+        let err = anyhow!(r"boom at C:\site\pages\a.tsx:3:9");
+        let text = format_error_for_page(&err, std::path::Path::new(r"\\?\C:\site"));
+        assert!(text.contains(r"boom at pages\a.tsx:3:9"), "{text}");
+        assert!(!text.contains(r"C:\site"), "{text}");
     }
 
     #[test]

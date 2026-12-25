@@ -414,8 +414,8 @@ pub use rewrite_prewarm::{
     prewarm_rewrite_targets, PrewarmPlan, PrewarmSkip, PrewarmSkipReason, PrewarmTarget,
 };
 pub use routes::{
-    build_router, content_type_for_extension, resolve_content_type, AppState, CachedPage,
-    PageCache, DEV_404_BODY,
+    build_router, content_type_for_extension, dev_render_error_page, resolve_content_type,
+    AppState, CachedPage, PageCache, DEV_404_BODY,
 };
 pub use ssr::{
     SsrDispatchError, SsrDispatcher, SsrRequest, SsrResponse, SsrRouteRecord, SsrRouteSet,
@@ -501,6 +501,9 @@ pub struct ServeOpts {
     /// crate sends [`ReloadEvent`]s into this from
     /// [`zfb_build::BuildOrchestrator::run`]'s `on_outcome` callback.
     pub broadcast: ReloadTx,
+    /// The rebuild failures `zfb dev` holds open (cli-4); a live-reload
+    /// client that connects is sent them first. Default: none.
+    pub dev_errors: livereload::DevErrorState,
 
     /// Dev-middleware registrations from user plugins (Sub 3 / #108).
     /// `None` = no plugins declared a `devMiddleware` hook; the dev
@@ -730,10 +733,16 @@ where
         &opts.allowed_hosts,
         opts.mode,
     );
+    let dev_errors = if opts.mode == ServerMode::Dev {
+        opts.dev_errors
+    } else {
+        crate::livereload::DevErrorState::default()
+    };
     let state = AppState {
         mode: opts.mode,
         pages: opts.pages,
         broadcast: opts.broadcast,
+        dev_errors,
         plugins: opts.plugins,
         injected_routes: opts.injected_routes,
         ssr_routes: opts.ssr_routes,

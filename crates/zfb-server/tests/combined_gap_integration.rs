@@ -155,6 +155,7 @@ async fn gap1_ssr_and_gap2_watcher_work_together() {
         addr,
         pages,
         broadcast: tx,
+        dev_errors: Default::default(),
         plugins: None,
         injected_routes: None,
         ssr_routes: Some(ssr_handle),

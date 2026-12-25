@@ -113,8 +113,9 @@ pub use module_worker::{
 };
 pub use orchestrator::{begin_tick_epoch, tick_epoch};
 pub use orchestrator::{
-    BuildOrchestrator, DiscoveryChanges, DiscoveryHook, DiscoveryOutcome, ExternalInvalidationHook,
-    OrchestratorConfig, PreTickRefreshFuture, PreTickRefreshHook, TickReport, TickReportHook,
+    relative_to_project, BuildOrchestrator, DiscoveryChanges, DiscoveryHook, DiscoveryOutcome,
+    ExternalInvalidationHook, OrchestratorConfig, PreTickRefreshFuture, PreTickRefreshHook,
+    TickFailureHook, TickReport, TickReportHook,
 };
 pub use pipeline::{
     apply_prod_asset_pipeline, normalize_finalized_assets, synthesize_page_id_from_output,
