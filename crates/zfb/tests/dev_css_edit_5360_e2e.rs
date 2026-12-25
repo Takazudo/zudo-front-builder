@@ -186,7 +186,12 @@ fn subscribe(port: u16) -> Arc<Mutex<String>> {
             .expect("SSE runtime");
         runtime.block_on(async move {
             let mut response = zfb_test_utils::open_sse(&format!("http://127.0.0.1:{port}")).await;
-            subscribed.send(response.status().as_u16()).unwrap();
+            let status = response.status().as_u16();
+            // Callers wait for the raw status line, as the stream used to be read over TCP.
+            sink.lock()
+                .unwrap()
+                .push_str(&format!("HTTP/1.1 {status}\r\n\r\n"));
+            subscribed.send(status).unwrap();
             while let Ok(Some(chunk)) = response.chunk().await {
                 sink.lock()
                     .unwrap()
