@@ -10292,15 +10292,19 @@ fn assemble_and_bundle_dev(
     // Issue #4781: a failed snapshot is not an empty one. Rejecting it here
     // aborts the refresh before P4, so the last successful renderer, route
     // tables, outputs and provenance stay published.
+    let mut plaps = zfb_types::perf_probe::Laps::new("dev-prepare");
     let snapshot = crate::commands::build::dev_content_snapshot_json(
         project_root,
         cfg,
         Some(&crate::runtime_content::DEV_CONTENT_ENTRIES),
     );
+    plaps.lap("snapshot+json");
     let (content_snapshot_json, content_files) = match snapshot {
         crate::commands::build::DevContentSnapshot::Built { json, snapshot } => (
             Some(json),
-            content_snapshot_files(project_root, cfg, &snapshot),
+            zfb_types::perf_probe::timed(&zfb_types::perf_probe::CONTENT_FILES_CANON, || {
+                content_snapshot_files(project_root, cfg, &snapshot)
+            }),
         ),
         crate::commands::build::DevContentSnapshot::NoCollections => {
             (None, std::collections::BTreeSet::new())
@@ -10324,6 +10328,7 @@ fn assemble_and_bundle_dev(
             return Err(anyhow::Error::new(DevCandidateRejected(message)));
         }
     };
+    plaps.lap("content-files+index");
     let snapshot_ms = snap_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
 
     // The full ~25-field BundlerInput assembly is shared with `zfb build`
@@ -10380,6 +10385,7 @@ fn assemble_and_bundle_dev(
         .map(|c| c.name.clone())
         .collect();
     let assemble_ms = asm_start.map(|t| t.elapsed().as_millis()).unwrap_or(0);
+    plaps.lap("assemble");
 
     let bnd_start = if timing_enabled {
         Some(std::time::Instant::now())

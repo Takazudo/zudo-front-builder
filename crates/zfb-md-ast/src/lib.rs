@@ -335,6 +335,11 @@ pub trait MdastVisitor {
     /// Markdown where [`MarkdownReading`] says so. Default: no-op (MDX).
     fn set_markdown_reading(&mut self, _reading: MarkdownReading) {}
 
+    /// Measurement only (#5269): the visitor's type name.
+    fn probe_name(&self) -> &'static str {
+        std::any::type_name::<Self>()
+    }
+
     /// Visit with optional build context (wave-6 seam).
     ///
     /// Plugins that need `BuildContext` (source path, project root) to

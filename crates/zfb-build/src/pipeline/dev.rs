@@ -1323,6 +1323,7 @@ impl DevAssetPipeline {
         mut prepared: Option<PreparedRefresh>,
         progress: &mut TickProgress,
     ) -> Result<BuildOutcome> {
+        let mut tlaps = zfb_types::perf_probe::Laps::new("apply-tick");
         let has_selected_documents = match &plan.pages {
             PageSelection::Specific(pages) => !pages.is_empty(),
             PageSelection::All => true,
@@ -1336,7 +1337,9 @@ impl DevAssetPipeline {
         // the renderer preparer for an edit (#4991), and is only adopted
         // below. A reload_renderer call rebundles under the lock; it is the
         // fallback when nothing was prepared.
+        tlaps.lap("enter");
         let _exclusion = self.shared.lock_exclusion("WriteShared.exclusion (apply)");
+        tlaps.lap("exclusion-lock");
         let failed_prunes = self.shared.failed_prunes_snapshot();
         let discovery_publication_pending = self
             .discovery_publication_pending_probe
@@ -1413,6 +1416,7 @@ impl DevAssetPipeline {
         // Its successful return also publishes the current-only URL set into
         // `DevPublicationState`, so the timing marker remains an honest
         // publication boundary rather than merely a bundle-start signal.
+        tlaps.lap("publication-begin");
         if plan.rerun_client_scripts {
             outcome.client_scripts_rerun = true;
             if ctx.run_client_scripts.is_none() {
@@ -1446,6 +1450,7 @@ impl DevAssetPipeline {
         // request racing the later write loop can inject the candidate entry
         // while readiness remains false. Removal keeps the committed entry and
         // companions until the document transaction commits.
+        tlaps.lap("client-scripts");
         if plan.rerun_islands {
             outcome.islands_rerun = true;
             if ctx.run_islands.is_none() {
@@ -1486,6 +1491,7 @@ impl DevAssetPipeline {
         //   - the renderer was not already refreshed this tick.
         // For mixed projects (some SSG pages) this block is skipped — the pages
         // loop below fires the reload as before, so there is no double-reload.
+        tlaps.lap("islands");
         if pages.is_empty() && plan.ssr_reload_needed && !plan.renderer_fresh {
             let refreshed = refresh_renderer(&mut prepared, ctx, plan)?;
             progress.renderer_settled = true;
@@ -1547,6 +1553,7 @@ impl DevAssetPipeline {
         // whatever the reloader reports. Hoisted out of the render block so
         // the Skipped path (issue #956) leaves them to the plan-prune block
         // (1b) below instead.
+        tlaps.lap("ssr-reload");
         let mut route_vanished: Vec<PathBuf> = plan.prune_paths.clone();
 
         // True when the reloader reported [`RefreshOutcome::Skipped`]
@@ -1588,6 +1595,7 @@ impl DevAssetPipeline {
             }
         }
 
+        tlaps.lap("route-prep");
         if !pages.is_empty() {
             // Reload the SSR renderer (embedded V8 host) before rendering
             // pages whenever the dirty set is non-empty — UNLESS the
@@ -1672,6 +1680,7 @@ impl DevAssetPipeline {
         // page's `output_path`), while the route-vanished half stays gated on
         // `!renderer_refresh_skipped` — on a skip the route table did not
         // move, so nothing vanished there.
+        tlaps.lap("render");
         let mut prune_candidates: Vec<PathBuf> = Vec::new();
         let mut live_dests: HashSet<PathBuf> = HashSet::new();
         if !pages.is_empty() {
@@ -1762,6 +1771,7 @@ impl DevAssetPipeline {
         // skip path too). NOTE: "exact complement of 1b" (below) applies to
         // the (b) route-vanished gate specifically, NOT to (a) — the next
         // reader must not re-derive it for all pruning.
+        tlaps.lap("prune-prep");
         if !pages.is_empty() {
             let mut removed = Vec::new();
             // (a) Per-page stale outputs — pruned whenever the render loop
@@ -1870,6 +1880,7 @@ impl DevAssetPipeline {
         // writes and both prune halves have completed, while unrelated CSS and
         // outcome probes have not started. A later CSS/probe failure must not
         // roll back a document/entry generation that is already observable.
+        tlaps.lap("write");
         if publication_relevant {
             if let (Some(probe), Some(hook)) =
                 (&self.lazy_fallback_probe, &self.document_publication_hook)
@@ -1907,6 +1918,7 @@ impl DevAssetPipeline {
         }
 
         // 2. CSS.
+        tlaps.lap("publication");
         progress.css_pass_reached = true;
         if plan.rerun_css {
             outcome.css_rerun = true;
@@ -1955,6 +1967,7 @@ impl DevAssetPipeline {
             outcome.dynamic_injected_restaled = probe();
         }
 
+        tlaps.lap("css+probes");
         Ok(outcome)
     }
 }

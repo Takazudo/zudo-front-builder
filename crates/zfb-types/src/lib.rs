@@ -19,6 +19,8 @@ pub mod module_workers;
 pub mod owned_runtime;
 pub mod page_extensions;
 pub mod page_privacy;
+#[doc(hidden)]
+pub mod perf_probe;
 pub mod render_region;
 pub mod scratch_layout;
 pub mod segment;

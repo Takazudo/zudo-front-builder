@@ -1121,6 +1121,7 @@ impl FsResolver {
     /// "ancestor walk" pattern, no canonicalisation (callers handle
     /// that on the resolved file).
     fn locate_tsconfig_dir(start: &Path) -> Option<PathBuf> {
+        let _probe = zfb_types::perf_probe::Scope::new(&zfb_types::perf_probe::ISL_TSCONFIG_LOCATE);
         let mut dir: Option<&Path> = Some(start);
         while let Some(d) = dir {
             if d.join("tsconfig.json").is_file() {
@@ -1483,7 +1484,11 @@ impl Resolver for FsResolver {
         // `..`-collapsed) form so the visited set and Island::source_path
         // are stable regardless of how many times the same file is reached
         // through different specifiers.
-        let canonicalize = |p: PathBuf| p.canonicalize().unwrap_or(p);
+        let _probe = zfb_types::perf_probe::Scope::new(&zfb_types::perf_probe::ISL_RESOLVE);
+        let canonicalize = |p: PathBuf| {
+            let _probe = zfb_types::perf_probe::Scope::new(&zfb_types::perf_probe::ISL_CANON);
+            p.canonicalize().unwrap_or(p)
+        };
 
         if is_bare_specifier(specifier) {
             // 1) tsconfig path aliases (issue #139). Bare specifiers
@@ -1729,6 +1734,7 @@ impl Resolver for FsResolver {
         if let Some(source) = self.virtual_sources.get(path) {
             return Ok(source.clone());
         }
+        let _probe = zfb_types::perf_probe::Scope::new(&zfb_types::perf_probe::ISL_READ);
         std::fs::read_to_string(path).map_err(|e| e.to_string())
     }
 }
@@ -1913,6 +1919,7 @@ pub fn scan_islands<R: Resolver>(pages: &[PathBuf], resolver: &R) -> ScanResult<
 /// caller-supplied `first_party_root` lines up with the already-canonicalised
 /// `package_dir` a [`Resolver::workspace_package_root`] impl returns.
 fn canonicalize_or_self(path: &Path) -> PathBuf {
+    let _probe = zfb_types::perf_probe::Scope::new(&zfb_types::perf_probe::ISL_CANON);
     std::fs::canonicalize(path).unwrap_or_else(|_| normalize_path_lexical(path))
 }
 
@@ -3371,6 +3378,7 @@ fn parse_or_skip(path: &Path, source: &str) -> ScanResult<Option<Module>> {
 
 /// Parse a single TS/TSX source string into an SWC [`Module`].
 fn parse_module(path: &Path, source: &str) -> ScanResult<Module> {
+    let _probe = zfb_types::perf_probe::Scope::new(&zfb_types::perf_probe::ISL_PARSE);
     let cm: Lrc<SourceMap> = Default::default();
     let fm = cm.new_source_file(
         FileName::Real(path.to_path_buf()).into(),

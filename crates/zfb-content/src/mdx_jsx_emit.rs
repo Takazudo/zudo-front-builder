@@ -356,7 +356,7 @@ fn mdx_to_jsx_module_inner(
         })
     };
     #[allow(unused_mut)]
-    let mut root = parse(input)?;
+    let mut root = crate::perf_probe::timed(&crate::perf_probe::MDX_PARSE, || parse(input))?;
     // R7 (2026-12 plan): every block that starts with `import ` or `export `
     // reaches the emitter as ESM, which it drops. A block that is not a
     // module is an error in `.mdx`; in `.md` the whole document is parsed
@@ -384,7 +384,9 @@ fn mdx_to_jsx_module_inner(
                 )));
             }
             hidden.extend(offsets);
-            root = parse(&crate::mdx_esm_check::hide_keywords(input, &hidden))?;
+            root = crate::perf_probe::timed(&crate::perf_probe::MDX_REPARSE, || {
+                parse(&crate::mdx_esm_check::hide_keywords(input, &hidden))
+            })?;
         }
         crate::mdx_esm_check::restore_keywords(&mut root, &hidden);
     }
@@ -455,6 +457,7 @@ fn mdx_to_jsx_module_inner(
         cross_file_links: Some(&mut local_cross_file_links),
     });
 
+    let _visitors_probe = crate::perf_probe::Scope::new(&crate::perf_probe::MDX_VISITORS);
     if let Some(p) = pipeline_mut.as_deref_mut() {
         p.set_plain_markdown_source(plain_markdown);
         match build_ctx.as_mut() {
@@ -463,6 +466,7 @@ fn mdx_to_jsx_module_inner(
         }
         p.set_plain_markdown_source(false);
     }
+    drop(_visitors_probe);
     // With a pipeline, JSX bodies join raw HTML runs while they are
     // rendered (`jsx_render_children`), after the headings are collected.
     if plain_markdown && !take_hast_detour {
@@ -4821,7 +4825,11 @@ fn compile_mdx_cached_with_deps_inner(
             .misses
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     }
-    let (jsx_source, headings) = mdx_to_jsx_module_inner(input, opts, pipeline.as_deref_mut())?;
+    crate::perf_probe::MDX_BYTES.add_units(input.len() as u64 / 1024);
+    let (jsx_source, headings) = crate::perf_probe::timed(&crate::perf_probe::MDX_EMIT, || {
+        mdx_to_jsx_module_inner(input, opts, pipeline.as_deref_mut())
+    })?;
+    let _post_probe = crate::perf_probe::Scope::new(&crate::perf_probe::MDX_POST);
     let content_hash = hash_8(&jsx_source);
     let specifier = format!("mdx://{collection}/{slug}#{content_hash}");
 

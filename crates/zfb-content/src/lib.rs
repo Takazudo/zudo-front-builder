@@ -24,7 +24,7 @@ mod mdx_expression_source;
 pub mod mdx_jsx_emit;
 pub(crate) mod path_norm;
 #[doc(hidden)]
-pub mod perf_probe;
+pub use zfb_types::perf_probe;
 pub mod pipeline;
 pub mod pipeline_spec;
 pub mod plugins;

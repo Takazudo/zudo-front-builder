@@ -260,6 +260,7 @@ pub(crate) fn assemble_bundler_input(
     // knew this field.
     injected_route_entrypoints: Vec<PathBuf>,
 ) -> Result<AssembledBundlerInput> {
+    let mut alaps = zfb_types::perf_probe::Laps::new("assemble");
     let mut bundler_input = BundlerInput::for_project(
         project_root.to_path_buf(),
         bundle_mode,
@@ -315,6 +316,7 @@ pub(crate) fn assemble_bundler_input(
     // still resolve `@takazudo/zfb` and `@takazudo/zfb-runtime`. The
     // `_node_modules_handle` keeps either the tempdir or the cache's shared
     // read lock alive through every bundle pass that uses the returned paths.
+    alaps.lap("for-project+authored-css");
     let mut _node_modules_handle = NodeModulesHandle::default();
     if let Some(nm) = crate::commands::build::detect_project_node_modules(project_root) {
         // Keep the project's own install as the primary root so a local
@@ -372,6 +374,7 @@ pub(crate) fn assemble_bundler_input(
         }
     }
 
+    alaps.lap("node-modules");
     bundler_input.tsconfig_paths = crate::commands::build::read_tsconfig_paths(project_root);
 
     // Per-collection content materialisation feeds the MDX content bridge
@@ -406,6 +409,7 @@ pub(crate) fn assemble_bundler_input(
     // virtual module (no direct alias) still lands in the class map. Folded
     // into the same fallible chain as the class-map computation below so a
     // discovery failure is handled by the identical `css_fail_mode` policy.
+    alaps.lap("tsconfig+collections");
     let css_worker_build_context = crate::commands::build::module_worker_build_context(
         matches!(bundle_mode, BundleMode::Production),
         config.bundle.as_ref(),
@@ -445,6 +449,7 @@ pub(crate) fn assemble_bundler_input(
     // agree on every knob and produce byte-identical `content_hash`
     // values. (`resolve_source_map` stays `None` here; `bundle()` derives
     // it from `resolve_markdown_links` below.)
+    alaps.lap("css-module-class-maps");
     bundler_input.pipeline_spec = pipeline_spec_from_config(project_root, config);
 
     // Thread the opt-in `resolveMarkdownLinks` config into the bundler so
@@ -458,6 +463,7 @@ pub(crate) fn assemble_bundler_input(
     // deterministic. This stays a separate bundler-side input (not a
     // `PipelineSpec` knob) — see the shape-decision note on
     // `BundlerInput::resolve_markdown_links`.
+    alaps.lap("pipeline-spec");
     if let Some(routes) =
         crate::commands::build::resolve_links_routes_from_config(project_root, config)
     {
@@ -486,6 +492,7 @@ pub(crate) fn assemble_bundler_input(
     // Thread the optional `site` canonical-origin URL from `zfb.config.ts`
     // so the bundler emits `globalThis.__zfb.site` in `entry.mjs` for
     // layout-side canonical tag, OG URL, and sitemap construction (sub #254).
+    alaps.lap("resolve-links-routes");
     bundler_input.site = config.site.clone();
 
     // Thread `prefetch.disabled` so the bundler emits
@@ -575,6 +582,7 @@ pub(crate) fn assemble_bundler_input(
     // setup_registries so both paths produce identical alias resolution.
     bundler_input.plugin_alias_entries = plugin_alias_entries;
     bundler_input.plugin_virtual_modules = plugin_virtual_modules;
+    alaps.lap("misc");
     {
         let mut entries = Vec::new();
         let pages = project_root.join("pages");
@@ -628,6 +636,7 @@ pub(crate) fn assemble_bundler_input(
         bundler_input.zudo_react_island_names = Some(validated_island_names(&islands)?);
     }
 
+    alaps.lap("islands-scan");
     bundler_input.zudo_react_build =
         Some(crate::commands::build::derive_default_islands_build_token(
             project_root,
@@ -645,6 +654,7 @@ pub(crate) fn assemble_bundler_input(
             },
         )?);
 
+    alaps.lap("build-token");
     Ok(AssembledBundlerInput {
         bundler_input,
         _node_modules_handle,

@@ -2218,7 +2218,11 @@ impl Pipeline {
         for v in &mut self.mdast_visitors {
             v.set_secondary_parse_target(SecondaryParseTarget::Jsx);
             v.set_markdown_reading(reading);
+            let started = std::time::Instant::now();
             v.visit(node);
+            if crate::perf_probe::enabled() {
+                crate::perf_probe::record_named(v.probe_name(), started.elapsed());
+            }
         }
         // Apply ResolveLinksPlugin last in the mdast phase (after the
         // directives step) when wired. See field doc.
@@ -2420,7 +2424,11 @@ impl Pipeline {
         for v in &mut self.mdast_visitors {
             v.set_secondary_parse_target(SecondaryParseTarget::Jsx);
             v.set_markdown_reading(reading);
+            let started = std::time::Instant::now();
             v.visit_with_context(node, ctx);
+            if crate::perf_probe::enabled() {
+                crate::perf_probe::record_named(v.probe_name(), started.elapsed());
+            }
         }
         if let Some(p) = self.resolve_links.as_mut() {
             p.visit(node);
