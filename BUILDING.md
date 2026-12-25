@@ -127,7 +127,7 @@ one immutable SHA and stay on it while development moves on, keep `CARGO_BUILD_J
 heavy guard on the command, run commands serially with zero retries, and record the toolchain,
 commands and first results. A compile that times out means the tests did not run, not that
 they failed or passed. Use [`scripts/capture-nextest-evidence.py`](./scripts/capture-nextest-evidence.py)
-(nextest 0.9.140, Python 3.11+) to keep each command's original JUnit report. The current
+(nextest 0.9.154, Python 3.11+) to keep each command's original JUnit report. The current
 native status and pending Mac prompts are tracked in the issues.
 
 ### darwin-x64 on an Apple Silicon Mac

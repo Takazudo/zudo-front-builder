@@ -81,6 +81,14 @@ set -uo pipefail
 #
 # Usage: scripts/pnpm-audit-with-retry.sh
 #   Runs `pnpm audit --prod --audit-level=high` in the current directory.
+#
+# PNPM_AUDIT_SCOPE selects the audit (#5188):
+#   prod (default) — `pnpm audit --prod --audit-level=high`, the required PR
+#     gate and the weekly production lane. Unchanged by the full scope.
+#   full — `pnpm audit`: development dependencies included and every severity
+#     counted, so any advisory anywhere in the workspace graph fails. Only
+#     security-audit.yml's weekly full-tree job uses it.
+# Classification and retries are identical for both scopes.
 
 MAX_ATTEMPTS=4
 
@@ -110,6 +118,16 @@ if [[ "$EXHAUSTION_EXIT" != "0" && "$EXHAUSTION_EXIT" != "1" ]]; then
   echo "::error::PNPM_AUDIT_EXHAUSTION_EXIT must be 0 or 1 (got '${EXHAUSTION_EXIT}')" >&2
   exit 2
 fi
+
+AUDIT_SCOPE="${PNPM_AUDIT_SCOPE:-prod}"
+case "$AUDIT_SCOPE" in
+  prod) AUDIT_ARGS=(--prod --audit-level=high) ;;
+  full) AUDIT_ARGS=() ;;
+  *)
+    echo "::error::PNPM_AUDIT_SCOPE must be prod or full (got '${AUDIT_SCOPE}')" >&2
+    exit 2
+    ;;
+esac
 
 DELAYS_OVERRIDE="${PNPM_AUDIT_RETRY_DELAYS:-}"
 if [[ -n "$DELAYS_OVERRIDE" ]]; then
@@ -163,7 +181,8 @@ is_infra_failure() {
 attempt=1
 while :; do
   echo "::group::pnpm audit attempt ${attempt}/${MAX_ATTEMPTS}"
-  output=$(pnpm audit --prod --audit-level=high 2>&1)
+  # The `+` form keeps an empty array safe under `set -u` on bash 3.2 (macOS).
+  output=$(pnpm audit ${AUDIT_ARGS[@]+"${AUDIT_ARGS[@]}"} 2>&1)
   rc=$?
   printf '%s\n' "$output"
   echo "::endgroup::"

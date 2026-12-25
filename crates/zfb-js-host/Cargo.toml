@@ -1,9 +1,10 @@
 [package]
 name = "zfb-js-host"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
-publish = false
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "Internal shared ZFB host services and the direct-V8 JS host"
 
 [features]
@@ -24,10 +25,10 @@ thiserror = { workspace = true, optional = true }
 getrandom = { version = "0.3", optional = true }
 # Bundled Mozilla roots plus the OS store, so a TLS-inspecting proxy CA the
 # user installed (or `SSL_CERT_FILE`) is trusted by SSR `fetch()`.
-reqwest = { version = "0.12", default-features = false, features = ["rustls-tls", "rustls-tls-native-roots"], optional = true }
+reqwest = { workspace = true, features = ["rustls-tls", "rustls-tls-native-roots"], optional = true }
 sha1 = { version = "0.10", optional = true }
-sha2 = { version = "0.10", optional = true }
-tokio = { version = "1", features = ["rt", "macros", "sync", "time"], optional = true }
+sha2 = { workspace = true, optional = true }
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time"], optional = true }
 url = { version = "2", optional = true }
 # TextDecoder labels beyond UTF-8 (#5216); already in the zfb binary through lol_html.
 encoding_rs = { version = "0.8", optional = true }
@@ -39,7 +40,7 @@ v8 = { version = "=147.4.0", optional = true, default-features = false, features
 [dev-dependencies]
 # The native loopback tests drive real TCP sockets; declare what they use
 # instead of relying on reqwest enabling these tokio features transitively.
-tokio = { version = "1", features = ["rt", "macros", "sync", "time", "net", "io-util"] }
+tokio = { workspace = true, features = ["rt", "macros", "sync", "time", "net", "io-util"] }
 # The HTTPS server behind tests/fetch_system_roots.rs; both are already in the
 # graph through reqwest's rustls backend.
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
@@ -48,3 +49,6 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["ring",
 [[test]]
 name = "fetch_system_roots"
 required-features = ["services"]
+
+[lints]
+workspace = true

@@ -92,7 +92,7 @@
     "build": "tsc",
     "prepublishOnly": "pnpm build && pnpm test",
     "test": "vp test run",
-    "test:watch": "vp test",
+    "test:watch": "vp test watch",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.type-tests.json"
   },
   "dependencies": {
@@ -104,7 +104,8 @@
   "devDependencies": {
     "@takazudo/zfb": "workspace:*",
     "@types/node": "^22.0.0",
-    "happy-dom": "^15.7.4",
+    "happy-dom": "21.0.4",
+    "jsdom": "31.3.0",
     "typescript": "7.1.2",
     "vite-plus": "catalog:"
   }

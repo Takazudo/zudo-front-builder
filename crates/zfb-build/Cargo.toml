@@ -1,8 +1,10 @@
 [package]
 name = "zfb-build"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "zfb build orchestrator: ties watcher + dependency graph + render/css/islands pipelines together for the dev loop, with atomic dist writes"
 
 [lib]
@@ -81,8 +83,8 @@ globset = { workspace = true }
 # brings `tokio::process::Command`, `io-util` brings `AsyncBufReadExt`
 # / `AsyncWriteExt`, `fs` brings `tokio::fs::write` for staging the
 # embedded `plugin-host.mjs` into a tempdir at spawn time.
-tokio = { version = "1", features = ["sync", "rt", "macros", "time", "process", "io-util", "fs", "net"] }
-tracing = "0.1"
+tokio = { workspace = true, features = ["sync", "rt", "macros", "time", "process", "io-util", "fs", "net"] }
+tracing = { workspace = true }
 # SWC umbrella crate — used by `expand_import_meta_glob` to parse
 # `.ts/.tsx/.js/.jsx` shadow files and collect the byte-spans of
 # `import.meta.glob(...)` call expressions (a Vite-only macro esbuild
@@ -106,7 +108,7 @@ swc_core = { workspace = true, features = [
 # loop synchronous to match the bundler's call style; `rustls-tls`
 # avoids depending on a system OpenSSL for what is in practice a
 # 127.0.0.1 connection.
-reqwest = { version = "0.12", default-features = false, features = ["blocking", "rustls-tls"] }
+reqwest = { workspace = true, features = ["blocking", "rustls-tls"] }
 # Source-map parsing for re-projecting embedded-V8 JS stack frames back
 # to the user's TSX/MDX source. The `sourcemap` crate is the canonical
 # Rust port of Mozilla's source-map library and handles `.map` files
@@ -117,8 +119,8 @@ sourcemap = { workspace = true }
 # 8 hex chars matches the existing convention used by `zfb-css` and
 # `zfb-islands` so all three crates produce comparable hashes for the
 # same byte stream.
-sha2 = "0.10"
-hex = "0.4"
+sha2 = { workspace = true }
+hex = { workspace = true }
 # KEEP: cross-platform bounded child waits with no extra transitive deps beyond target-gated libc; polling is not equivalent.
 wait-timeout = "0.2"
 # `file://` URL construction for staged plugin bundles (plugin_bundler.rs).
@@ -134,7 +136,7 @@ url = "2"
 # zero-dep leaf crate; lol_html is heavy enough to keep above that
 # layer. Same workspace pin as the existing `lol_html` users
 # (`zfb-server`, `zfb-islands`).
-lol_html = "2.8.1"
+lol_html = { workspace = true }
 
 # Issue #3190 — `policy::ssr_read_start` reads `CLOCK_REALTIME_COARSE`, the
 # clock Linux stamps file times from. Already in the tree via wait-timeout.
@@ -146,7 +148,7 @@ tempfile = { workspace = true }
 # `test-util` enables `start_paused` on `#[tokio::test]` for virtual-time
 # backoff in plugin_bundler.rs's ETXTBSY retry tests (zfb#2378), matching
 # the same dev-only opt-in in `zfb-config-loader` and `zfb` (zfb#1014).
-tokio = { version = "1", features = ["sync", "rt", "macros", "time", "rt-multi-thread", "test-util"] }
+tokio = { workspace = true, features = ["sync", "rt", "macros", "time", "rt-multi-thread", "test-util"] }
 # Route scanning for the e2e integration test: discovers pages and their
 # dynamic-route templates without re-authoring the zfb-router walk.
 zfb-router = { path = "../zfb-router" }
@@ -163,3 +165,6 @@ zfb-test-utils = { path = "../zfb-test-utils" }
 # (issue #1838's dangling-symlink warning assertion). Same version already
 # used by `zfb-router` for its own warning-capture test.
 tracing-test = "0.2"
+
+[lints]
+workspace = true

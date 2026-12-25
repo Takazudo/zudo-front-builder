@@ -3,7 +3,7 @@
 `capture-nextest-evidence.py` wraps one `cargo nextest run` and archives its original
 JUnit bytes before returning. Give every command a new evidence directory, outside
 the source checkout (required). It requires Python 3.11+, Git, Cargo, and nextest
-**0.9.140** on Linux or macOS. Other nextest versions fail before execution until
+**0.9.154** on Linux or macOS. Other nextest versions fail before execution until
 their configuration semantics have been audited. This helper does not run or
 qualify anything on the owner's Mac by itself.
 
@@ -34,16 +34,17 @@ absolute. `store.dir` defaults to `target/nextest`. `CARGO_TARGET_DIR` and Cargo
 
 Pass `--profile`, `--config-file`, `--tool-config-file TOOL:ABSOLUTE_PATH`,
 `--manifest-path`, and `--target-dir` before the separator. The helper reproduces
-0.9.140's built-in defaults, tool configuration precedence (first tool wins),
+0.9.154's built-in defaults, tool configuration precedence (first tool wins; a second file for the same tool is refused, as nextest does),
 workspace or explicit configuration, profile inheritance, and `NEXTEST_PROFILE`.
 JUnit must be enabled. Miri and archive/reused-metadata/remapped invocations are
 unsupported and fail closed. Cargo `--config` overrides are also unsupported.
 
-The resolver is audited against nextest tag `cargo-nextest-0.9.140`, commit
-`a9fef2964e34f64ed4fceeee7c0c3559ce560920`, specifically
-[store resolution and configuration merging](https://github.com/nextest-rs/nextest/blob/a9fef2964e34f64ed4fceeee7c0c3559ce560920/nextest-runner/src/config/core/imp.rs),
-[JUnit paths](https://github.com/nextest-rs/nextest/blob/a9fef2964e34f64ed4fceeee7c0c3559ce560920/nextest-runner/src/config/elements/junit.rs),
-and [default configuration](https://github.com/nextest-rs/nextest/blob/a9fef2964e34f64ed4fceeee7c0c3559ce560920/nextest-runner/default-config.toml).
+The resolver is audited against nextest tag `cargo-nextest-0.9.154`, commit
+`9849ad24192005e6bea8180681ceb80686fcd5ee`, specifically
+[store resolution and configuration merging](https://github.com/nextest-rs/nextest/blob/9849ad24192005e6bea8180681ceb80686fcd5ee/nextest-runner/src/config/core/imp.rs),
+[configuration sources](https://github.com/nextest-rs/nextest/blob/9849ad24192005e6bea8180681ceb80686fcd5ee/nextest-runner/src/config/core/sources.rs),
+[JUnit paths](https://github.com/nextest-rs/nextest/blob/9849ad24192005e6bea8180681ceb80686fcd5ee/nextest-runner/src/config/elements/junit.rs),
+and [default configuration](https://github.com/nextest-rs/nextest/blob/9849ad24192005e6bea8180681ceb80686fcd5ee/nextest-runner/default-config.toml).
 That version's `show-config` does not expose an effective JUnit destination.
 
 Each output directory contains:

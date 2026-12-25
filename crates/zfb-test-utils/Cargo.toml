@@ -1,8 +1,10 @@
 [package]
 name = "zfb-test-utils"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "Shared test helpers for zfb integration tests"
 
 [lib]
@@ -28,11 +30,14 @@ markup5ever_rcdom = "0.3"
 # 127.0.0.1 dev servers, so no TLS backend is needed.
 anyhow = { workspace = true }
 futures-util = "0.3"
-reqwest = { version = "0.12", default-features = false, features = ["stream"] }
-tokio = { version = "1", features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
+reqwest = { workspace = true, features = ["stream"] }
+tokio = { workspace = true, features = ["sync", "time", "rt", "rt-multi-thread", "macros"] }
 
 [dev-dependencies]
 # The cross-binary lock tests use throwaway lock directories.
 tempfile = { workspace = true }
 # Raw-TCP SSE fixtures need sockets and async reads/writes only in tests.
-tokio = { version = "1", features = ["net", "io-util"] }
+tokio = { workspace = true, features = ["net", "io-util"] }
+
+[lints]
+workspace = true
