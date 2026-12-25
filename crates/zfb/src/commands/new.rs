@@ -18,12 +18,14 @@
 //!    is derived from the binary's release version at compile time, so there is
 //!    nothing to hand-maintain or keep in lockstep across releases.
 //!
-//! After patching we attempt to run `pnpm install`; if pnpm is missing we
-//! print a friendly notice and continue successfully so the user can run
-//! install themselves later.
+//! After patching, dependencies are installed with the package manager that
+//! started zfb (`npm create zfb`, `pnpm create zfb`, ...), or with pnpm, then
+//! npm, when the binary runs directly. `--no-install` skips the step. When the
+//! install does not happen, the printed next steps start with the install
+//! command, and the scaffold stays in place.
 //!
 //! **Node-free templates** (currently: `node-free`) skip both the
-//! `patch_package_json` and `try_pnpm_install` steps entirely — they ship no
+//! `patch_package_json` and install steps entirely — they ship no
 //! `package.json` and are intended for users running zfb with no Node/pnpm on
 //! PATH. The gate is driven by [`NO_INSTALL_TEMPLATES`]; add a template name
 //! there to opt it out of the npm post-install pipeline.
@@ -52,7 +54,7 @@ static TEMPLATES: Dir<'_> = include_dir!("$CARGO_MANIFEST_DIR/templates");
 /// Templates that ship no `package.json` and require no `pnpm install` step.
 ///
 /// When a scaffolded template name appears in this list, the post-scaffold
-/// pipeline skips both `patch_package_json` and `try_pnpm_install`. Add a
+/// pipeline skips both `patch_package_json` and the dependency install. Add a
 /// new template name here to opt it out of the npm pipeline; existing
 /// templates (`basic-blog`, …) are unaffected.
 const NO_INSTALL_TEMPLATES: &[&str] = &["node-free"];
@@ -168,18 +170,48 @@ pub async fn run(args: &NewArgs) -> anyhow::Result<()> {
 
     let launcher =
         PackageManager::from_user_agent(std::env::var("npm_config_user_agent").ok().as_deref());
-    let install_ok = if skip_npm {
-        true
+    if launcher == Some(PackageManager::YarnBerry) && !skip_npm {
+        if let Err(e) = write_yarn_berry_files(dest) {
+            cleanup(dest);
+            return Err(e);
+        }
+    }
+    let installer = if skip_npm {
+        None
     } else {
-        match try_pnpm_install(dest).await {
-            PnpmOutcome::Ran => true,
-            PnpmOutcome::Missing => {
-                output::warn("pnpm not found on PATH \u{2014} skipping dependency install.");
-                false
-            }
-            PnpmOutcome::Failed(msg) => {
-                output::warn(format!("pnpm install failed: {msg}."));
-                false
+        launcher.or_else(|| {
+            [PackageManager::Pnpm, PackageManager::Npm]
+                .into_iter()
+                .find(|pm| zfb_build::find_program_on_path(pm.program()).is_some())
+        })
+    };
+    let installed = match installer {
+        _ if skip_npm => true,
+        _ if args.no_install => false,
+        None => {
+            output::warn(
+                "neither pnpm nor npm was found on PATH \u{2014} skipping dependency install.",
+            );
+            false
+        }
+        Some(pm) => {
+            output::info(format!(
+                "installing dependencies with {} (skip with --no-install)",
+                pm.program()
+            ));
+            match run_install(pm, dest).await {
+                InstallOutcome::Ran => true,
+                InstallOutcome::Missing => {
+                    output::warn(format!(
+                        "{} not found on PATH \u{2014} skipping dependency install.",
+                        pm.program()
+                    ));
+                    false
+                }
+                InstallOutcome::Failed(msg) => {
+                    output::warn(format!("{} failed: {msg}.", pm.install()));
+                    false
+                }
             }
         }
     };
@@ -190,7 +222,14 @@ pub async fn run(args: &NewArgs) -> anyhow::Result<()> {
         "Created {} (template: {}). Next: {}",
         args.name,
         args.template,
-        next_steps(&args.name, launcher, skip_npm, install_ok, cfg!(windows)),
+        next_steps(
+            &args.name,
+            launcher,
+            installer,
+            skip_npm,
+            installed,
+            cfg!(windows)
+        ),
     ));
 
     Ok(())
@@ -221,6 +260,15 @@ impl PackageManager {
             }
             "yarn" => Some(Self::YarnBerry),
             _ => None,
+        }
+    }
+
+    fn program(self) -> &'static str {
+        match self {
+            Self::Npm => "npm",
+            Self::Pnpm => "pnpm",
+            Self::YarnClassic | Self::YarnBerry => "yarn",
+            Self::Bun => "bun",
         }
     }
 
@@ -255,10 +303,12 @@ impl PackageManager {
 }
 
 /// The commands printed after `Next:`. `launcher` is the package manager
-/// that started zfb (`npm create zfb`, `pnpm create zfb`, ...), if any.
+/// that started zfb (`npm create zfb`, `pnpm create zfb`, ...), if any, and
+/// `installer` the one chosen to install dependencies.
 fn next_steps(
     dir: &str,
     launcher: Option<PackageManager>,
+    installer: Option<PackageManager>,
     node_free: bool,
     installed: bool,
     windows: bool,
@@ -271,21 +321,30 @@ fn next_steps(
                 .to_string(),
         );
     } else {
-        // Dependencies are installed with pnpm. Yarn 2+ refuses to run a
-        // script in a project missing from yarn.lock, so after that install
-        // it gets pnpm's command too. Without a launcher, a failed install
-        // falls back to npm, the one package manager every Node install has.
-        let pm = match launcher {
-            Some(PackageManager::YarnBerry) | None if installed => PackageManager::Pnpm,
-            Some(pm) => pm,
-            None => PackageManager::Npm,
-        };
+        // npm is the one package manager every Node install has.
+        let pm = launcher.or(installer).unwrap_or(PackageManager::Npm);
         if !installed {
             steps.push(pm.install().to_string());
         }
         steps.push(pm.run_dev().to_string());
     }
     steps.join(" && ")
+}
+
+/// zfb resolves packages from `node_modules`, so a Yarn 2+ project must not
+/// use Plug'n'Play. The empty `yarn.lock` makes the folder its own Yarn
+/// project even inside another one. Files the template already has are kept.
+fn write_yarn_berry_files(dest: &Path) -> anyhow::Result<()> {
+    for (name, contents) in [
+        (".yarnrc.yml", "nodeLinker: node-modules\n"),
+        ("yarn.lock", ""),
+    ] {
+        let path = dest.join(name);
+        if !path.exists() {
+            fs::write(path, contents)?;
+        }
+    }
+    Ok(())
 }
 
 fn shell_quote(word: &str, windows: bool) -> String {
@@ -528,26 +587,29 @@ fn is_valid_npm_name(name: &str) -> bool {
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '_' || c == '-')
 }
 
-enum PnpmOutcome {
+enum InstallOutcome {
     Ran,
     Missing,
     Failed(String),
 }
 
-async fn try_pnpm_install(dest: &Path) -> PnpmOutcome {
-    let mut cmd = Command::new(zfb_build::pnpm_program());
+async fn run_install(pm: PackageManager, dest: &Path) -> InstallOutcome {
+    let Some(program) = zfb_build::find_program_on_path(pm.program()) else {
+        return InstallOutcome::Missing;
+    };
+    let mut cmd = Command::new(program);
     cmd.arg("install").current_dir(dest);
 
     let mut child = match cmd.spawn() {
         Ok(child) => child,
-        Err(e) if e.kind() == ErrorKind::NotFound => return PnpmOutcome::Missing,
-        Err(e) => return PnpmOutcome::Failed(e.to_string()),
+        Err(e) if e.kind() == ErrorKind::NotFound => return InstallOutcome::Missing,
+        Err(e) => return InstallOutcome::Failed(e.to_string()),
     };
 
     match child.wait().await {
-        Ok(status) if status.success() => PnpmOutcome::Ran,
-        Ok(status) => PnpmOutcome::Failed(format!("pnpm exited with status {status}")),
-        Err(e) => PnpmOutcome::Failed(e.to_string()),
+        Ok(status) if status.success() => InstallOutcome::Ran,
+        Ok(status) => InstallOutcome::Failed(status.to_string()),
+        Err(e) => InstallOutcome::Failed(e.to_string()),
     }
 }
 
@@ -1108,7 +1170,9 @@ mod tests {
             ".zfb-virtual-*.mjs",
             plugin_bundle_glob.as_str(),
         ];
-        for template_name in ["basic-blog", "node-free"] {
+        let names = available_templates();
+        assert_eq!(names.len(), 3, "every template is checked: {names:?}");
+        for template_name in names.iter().map(String::as_str) {
             let dir = TEMPLATES
                 .get_dir(template_name)
                 .unwrap_or_else(|| panic!("{template_name} template missing from registry"));
@@ -1121,6 +1185,14 @@ mod tests {
                 assert!(
                     contents.contains(expected),
                     "{gitignore_path} must contain '{expected}', got:\n{contents}"
+                );
+            }
+            // `.zfb/` holds the dev graph (`graph.bin`) and `.zfb-build/` the
+            // build staging; neither may show up in `git status` (#5343).
+            for dir in [".zfb/", ".zfb-build/", "node_modules/", "dist/"] {
+                assert!(
+                    contents.lines().any(|line| line == dir),
+                    "{gitignore_path} must ignore '{dir}', got:\n{contents}"
                 );
             }
         }
@@ -1175,7 +1247,7 @@ mod tests {
             ),
             (
                 YarnBerry,
-                "cd my-site && pnpm dev",
+                "cd my-site && yarn dev",
                 "cd my-site && yarn install && yarn dev",
             ),
             (
@@ -1186,11 +1258,11 @@ mod tests {
         ];
         for (pm, installed, not_installed) in cases {
             assert_eq!(
-                next_steps("my-site", Some(pm), false, true, false),
+                next_steps("my-site", Some(pm), Some(pm), false, true, false),
                 installed
             );
             assert_eq!(
-                next_steps("my-site", Some(pm), false, false, false),
+                next_steps("my-site", Some(pm), Some(pm), false, false, false),
                 not_installed
             );
         }
@@ -1198,38 +1270,53 @@ mod tests {
 
     #[test]
     fn next_steps_without_a_launcher() {
+        use PackageManager::*;
+        // The binary ran directly and installed with pnpm, or with npm.
         assert_eq!(
-            next_steps("s", None, false, true, false),
+            next_steps("s", None, Some(Pnpm), false, true, false),
             "cd s && pnpm dev"
         );
         assert_eq!(
-            next_steps("s", None, false, false, false),
+            next_steps("s", None, Some(Npm), false, true, false),
+            "cd s && npm run dev"
+        );
+        // --no-install, or a failed install, names the chosen installer.
+        assert_eq!(
+            next_steps("s", None, Some(Pnpm), false, false, false),
+            "cd s && pnpm install && pnpm dev"
+        );
+        // Neither pnpm nor npm on PATH.
+        assert_eq!(
+            next_steps("s", None, None, false, false, false),
             "cd s && npm install && npm run dev"
         );
-        assert_eq!(next_steps("s", None, true, true, false), "cd s && zfb dev");
+        assert_eq!(
+            next_steps("s", None, None, true, true, false),
+            "cd s && zfb dev"
+        );
     }
 
     #[test]
     fn next_steps_for_node_free_run_the_published_cli() {
         use PackageManager::*;
         assert_eq!(
-            next_steps("s", Some(Npm), true, true, false),
+            next_steps("s", Some(Npm), None, true, true, false),
             "cd s && npx @takazudo/zfb dev"
         );
         assert_eq!(
-            next_steps("s", Some(YarnClassic), true, true, false),
+            next_steps("s", Some(YarnClassic), None, true, true, false),
             "cd s && npx @takazudo/zfb dev"
         );
         assert_eq!(
-            next_steps("s", Some(Pnpm), true, true, false),
+            next_steps("s", Some(Pnpm), None, true, true, false),
             "cd s && pnpm dlx @takazudo/zfb dev"
         );
         assert_eq!(
-            next_steps("s", Some(YarnBerry), true, true, false),
+            next_steps("s", Some(YarnBerry), None, true, true, false),
             "cd s && yarn dlx @takazudo/zfb dev"
         );
         assert_eq!(
-            next_steps("s", Some(Bun), true, true, false),
+            next_steps("s", Some(Bun), None, true, true, false),
             "cd s && bunx @takazudo/zfb dev"
         );
     }
@@ -1237,19 +1324,19 @@ mod tests {
     #[test]
     fn next_steps_quote_folder_names_that_need_it() {
         assert_eq!(
-            next_steps("my site", None, true, true, false),
+            next_steps("my site", None, None, true, true, false),
             "cd 'my site' && zfb dev"
         );
         assert_eq!(
-            next_steps("it's", None, true, true, false),
+            next_steps("it's", None, None, true, true, false),
             "cd 'it'\\''s' && zfb dev"
         );
         assert_eq!(
-            next_steps("my site", None, true, true, true),
+            next_steps("my site", None, None, true, true, true),
             "cd \"my site\" && zfb dev"
         );
         assert_eq!(
-            next_steps("my-site_1.0", None, true, true, false),
+            next_steps("my-site_1.0", None, None, true, true, false),
             "cd my-site_1.0 && zfb dev"
         );
     }
