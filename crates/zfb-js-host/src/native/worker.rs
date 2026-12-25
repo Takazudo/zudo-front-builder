@@ -138,6 +138,9 @@ impl NativeHost {
         &mut self,
         request: HttpRequestLike,
     ) -> Result<HttpResponseLike, NativeError> {
+        // #5338: content revisions this call opens stay readable until it
+        // returns, however it ends.
+        let _lease = crate::content_host::JsCallLease::begin();
         // R2: an endless loop or a promise that never settles is stopped
         // once the watchdog's budget passes without progress.
         self.watch_start()?;
@@ -300,6 +303,7 @@ impl NativeHost {
         handle: &ModuleHandle,
         props: serde_json::Value,
     ) -> Result<String, NativeError> {
+        let _lease = crate::content_host::JsCallLease::begin();
         let root = self.module_root(&handle.specifier)?;
         let value = {
             v8::scope!(let scope,&mut self.isolate);

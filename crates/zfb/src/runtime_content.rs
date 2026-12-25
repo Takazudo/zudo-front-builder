@@ -39,7 +39,7 @@ use zfb_content::plugins::util::source_map::{
     build_docs_source_map, CollectionRoute, DocsSourceMapOptions,
 };
 use zfb_content::{CollectionConfig, PipelineSpec};
-use zfb_render::content_host::{ContentHostError, ContentHostService};
+use zfb_render::content_host::{self, ContentHostError, ContentHostService};
 
 /// Generations kept addressable for views that are still rendering.
 pub(crate) const RETAINED_GENERATIONS: usize = 8;
@@ -163,7 +163,9 @@ impl Generation {
 struct State {
     fingerprint: Option<Fingerprint>,
     current: Option<Arc<Generation>>,
-    retained: VecDeque<Arc<Generation>>,
+    /// Generations still addressable, oldest first, each with the
+    /// [`content_host::supersede`] epoch at which it stopped being current.
+    retained: VecDeque<(Arc<Generation>, Option<u64>)>,
     serial: u64,
     force_new: bool,
     /// The published dev bundle's view of this source (#4902). Only the dev
@@ -341,10 +343,14 @@ impl RuntimeContentService {
                             index,
                             prepared: Mutex::new(PreparedCache::new(self.prepared_limit)),
                         });
-                        state.retained.push_back(Arc::clone(&generation));
-                        while state.retained.len() > self.retained_limit {
-                            state.retained.pop_front();
+                        let superseded_at = content_host::supersede();
+                        if let Some((_, previous)) = state.retained.back_mut() {
+                            if previous.is_none() {
+                                *previous = Some(superseded_at);
+                            }
                         }
+                        state.retained.push_back((Arc::clone(&generation), None));
+                        self.trim(&mut state);
                         state.current = Some(generation);
                     }
                     state.force_new = false;
@@ -367,6 +373,22 @@ impl RuntimeContentService {
         }
         let generation = state.current.as_ref().map(Arc::clone).expect("set above");
         Ok((generation, failure))
+    }
+
+    /// Retire the oldest generations beyond the table bound, but never one
+    /// that a running JS call may still read (#5338): a render that opened
+    /// it before it was superseded keeps it until the render returns.
+    fn trim(&self, state: &mut State) {
+        while state.retained.len() > self.retained_limit {
+            let still_read = matches!(
+                state.retained.front(),
+                Some((_, Some(superseded_at))) if content_host::may_be_read(*superseded_at)
+            );
+            if still_read {
+                break;
+            }
+            state.retained.pop_front();
+        }
     }
 
     fn open(&self) -> Result<Value, ContentHostError> {
@@ -509,6 +531,7 @@ impl RuntimeContentService {
             .retained
             .iter()
             .rev()
+            .map(|(generation, _)| generation)
             .chain(state.baseline.iter().map(|b| &b.generation))
             .find(|g| g.revision == revision)
             .map(Arc::clone)
@@ -1043,6 +1066,52 @@ mod tests {
         assert!(call(&s, "prepare", entry(&r4, "a")).unwrap()["document"]
             .to_string()
             .contains("third"));
+    }
+
+    /// #5338: with one retained generation (the e2e setting), a render that
+    /// opened r1 kept reading it while a watcher tick committed r2; zfb
+    /// 10.1.0 retired r1 at once and the render answered 500.
+    #[test]
+    fn a_running_js_call_keeps_the_revision_it_opened() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a.md"), "a\n");
+        write(&dir.path().join("b.md"), "b\n");
+        let s = service(dir.path()).with_limits(1, 8);
+        let entry = |r: &Value, id: &str| json!({"source": "runtime", "revision": r, "collection": "notes", "id": id});
+
+        let lease = content_host::JsCallLease::begin();
+        let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        write(&dir.path().join("a.md"), "a, second\n");
+        let r2 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        assert_ne!(r1, r2);
+        call(&s, "prepare", entry(&r1, "b")).expect("r1 is still being read");
+        drop(lease);
+
+        // Once the call is over, the bound applies again on the next commit.
+        write(&dir.path().join("a.md"), "a, third edit\n");
+        let r3 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        assert_ne!(r2, r3);
+        let err = call(&s, "prepare", entry(&r1, "b")).unwrap_err();
+        assert_eq!(err.code, "revision-retired");
+        let err = call(&s, "prepare", entry(&r2, "b")).unwrap_err();
+        assert_eq!(err.code, "revision-retired");
+        call(&s, "prepare", entry(&r3, "b")).unwrap();
+    }
+
+    #[test]
+    fn a_call_that_began_after_the_commit_does_not_keep_the_old_revision() {
+        let dir = tempfile::tempdir().unwrap();
+        write(&dir.path().join("a.md"), "a\n");
+        let s = service(dir.path()).with_limits(1, 8);
+        let entry = |r: &Value| json!({"source": "runtime", "revision": r, "collection": "notes", "id": "a"});
+        let r1 = call(&s, "open", json!({"source": "runtime"})).unwrap()["revision"].clone();
+        write(&dir.path().join("a.md"), "a, second\n");
+        call(&s, "open", json!({"source": "runtime"})).unwrap();
+        let _later = content_host::JsCallLease::begin();
+        write(&dir.path().join("a.md"), "a, third edit\n");
+        call(&s, "open", json!({"source": "runtime"})).unwrap();
+        let err = call(&s, "prepare", entry(&r1)).unwrap_err();
+        assert_eq!(err.code, "revision-retired");
     }
 
     #[test]
