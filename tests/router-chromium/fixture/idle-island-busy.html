@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>idle island on a page whose frames are always busy</title>
+  </head>
+  <body>
+    <div id="island"></div>
+    <script type="module">
+      import { scheduleHydrate } from "/zfb-dist/runtime.js";
+
+      // 20 ms of work in every animation frame leaves the browser no idle period (#5349).
+      function busyFrame() {
+        const until = performance.now() + 20;
+        while (performance.now() < until) {}
+        requestAnimationFrame(busyFrame);
+      }
+      requestAnimationFrame(busyFrame);
+
+      const island = document.getElementById("island");
+      const scheduledAt = performance.now();
+      scheduleHydrate(island, "idle", () => {
+        window.__startedAfterMs = performance.now() - scheduledAt;
+        island.setAttribute("data-started", "");
+      });
+      window.__ready = true;
+    </script>
+  </body>
+</html>

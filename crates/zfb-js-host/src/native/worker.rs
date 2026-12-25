@@ -159,7 +159,7 @@ impl NativeHost {
     }
 
     /// Arm the watchdog; fails when it fired before anything ran.
-    fn watch_start(&mut self) -> Result<(), NativeError> {
+    pub(super) fn watch_start(&mut self) -> Result<(), NativeError> {
         if self.heap_guard.exhausted() {
             return Err(self.heap_guard.error(false));
         }
@@ -172,7 +172,10 @@ impl NativeHost {
 
     /// Disarm the watchdog; a fired one replaces `result` with its error and
     /// leaves the isolate usable for the next call.
-    fn watch_end<T>(&mut self, result: Result<T, NativeError>) -> Result<T, NativeError> {
+    pub(super) fn watch_end<T>(
+        &mut self,
+        result: Result<T, NativeError>,
+    ) -> Result<T, NativeError> {
         let fired = self.watchdog.disarm();
         if fired || self.heap_guard.exhausted() {
             STOPPED_CALLS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
