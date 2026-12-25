@@ -337,7 +337,7 @@ function makeWorld(tweak = () => {}) {
     jobsPageSize: 100,
   };
   tweak(world);
-  for (const [name, pkg] of Object.entries(world.packages)) {
+  for (const pkg of Object.values(world.packages)) {
     pkg.bytes ??= tgz(pkg.files);
     pkg.integrity ??= integrityOf(pkg.bytes);
   }
@@ -2595,6 +2595,7 @@ const cleaned = (text) =>
   text
     .replace(/^﻿/, "")
     .split(/\r?\n/)
+    // oxlint-disable-next-line no-control-regex -- strips ANSI color codes
     .map((l) => l.replace(/^\d{4}-\d\d-\d\dT[\d:.]+Z ?/, "").replace(/\x1b\[[0-9;]*m/g, ""));
 const PROCESSING_ENTRY = `@takazudo/zfb-linux-arm64-gnu@${VERSION}`;
 const V71_PUBLISH_STEPS = [

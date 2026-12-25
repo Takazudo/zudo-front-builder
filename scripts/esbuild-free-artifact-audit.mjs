@@ -80,9 +80,9 @@ export function auditManifest(manifest, entries) {
 // real part of the install, so they are walked too.
 function childrenOf(node) {
   return Object.entries({
-    ...(node.dependencies ?? {}),
-    ...(node.optionalDependencies ?? {}),
-    ...(node.devDependencies ?? {}),
+    ...node.dependencies,
+    ...node.optionalDependencies,
+    ...node.devDependencies,
   });
 }
 
@@ -131,7 +131,7 @@ const DOWNLOADERS = new Set(["curl", "wget"]);
 const PACKAGE_MANAGERS = new Set(["npm", "npx", "pnpm", "yarn", "corepack"]);
 
 function isLoopback(address) {
-  return /^127\./.test(address) || address === "::1" || /^::ffff:127\./i.test(address);
+  return address.startsWith("127.") || address === "::1" || /^::ffff:127\./i.test(address);
 }
 
 /** Exec and connect findings from `strace -f -e trace=execve,connect` output. */

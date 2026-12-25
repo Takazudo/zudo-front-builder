@@ -346,15 +346,16 @@ function runScripts() {
   // Thus to be able to wait for the execution of all scripts, we make sure that the last inline module script
   // is always followed by an external module script
   for (const script of document.getElementsByTagName("script")) {
-    script.dataset["zfbExec"] === undefined &&
-      script.getAttribute("type") === "module" &&
-      (needsWaitForInlineModuleScript = script.getAttribute("src") === null);
+    if (script.dataset["zfbExec"] === undefined && script.getAttribute("type") === "module") {
+      needsWaitForInlineModuleScript = script.getAttribute("src") === null;
+    }
   }
-  needsWaitForInlineModuleScript &&
+  if (needsWaitForInlineModuleScript) {
     document.body.insertAdjacentHTML(
       "beforeend",
       `<script type="module" src="data:application/javascript,"/>`,
     );
+  }
 
   for (const script of document.getElementsByTagName("script")) {
     if (script.dataset["zfbExec"] === "") continue;
@@ -777,7 +778,7 @@ async function updateDOM(
   // For 'animate', wait for the new-page animation to complete first.
   // For other fallback modes (e.g. 'swap'), resolve immediately — no animation needed.
   if (fallback === "animate" && !currentTransition.transitionSkipped) {
-    animate("new").finally(() => currentTransition.viewTransitionFinished!());
+    void animate("new").finally(() => currentTransition.viewTransitionFinished!());
   } else {
     currentTransition.viewTransitionFinished?.();
   }
@@ -1017,7 +1018,7 @@ async function transition(
     }
 
     const links = preloadStyleLinks(preparationEvent.newDocument);
-    links.length && !preparationEvent.signal.aborted && (await Promise.all(links));
+    if (links.length && !preparationEvent.signal.aborted) await Promise.all(links);
 
     // W3C2: prepareForClientOnlyComponents() goes here. Astro's DEV-only iframe
     // trick that hoists Vite per-component CSS for client:only islands does not
@@ -1254,6 +1255,9 @@ export async function navigate(href: string, options?: Options) {
   await transition("forward", originalLocation, new URL(href, location.href), options ?? {});
 }
 
+// onPopState, handleClick and handleSubmit are event handlers and cannot await
+// a navigation. `void` detaches it on purpose: a rejection still reaches the
+// page as an unhandledrejection.
 function onPopState(ev: PopStateEvent) {
   // The browser moved to another entry; a stranded early entry is no longer current.
   strandedEarlyEntry = false;
@@ -1290,7 +1294,7 @@ function onPopState(ev: PopStateEvent) {
     // ?page=2): restore it. Without an index the direction is unknowable, so
     // it takes derivePopDirection's safe default. (#4165, #4179)
     onUnindexedEntry = true;
-    transition(
+    void transition(
       derivePopDirection(Number.NaN, currentHistoryIndex),
       originalLocation,
       to,
@@ -1314,7 +1318,7 @@ function onPopState(ev: PopStateEvent) {
   if (Number.isFinite(nextIndex)) {
     currentHistoryIndex = nextIndex;
   }
-  transition(
+  void transition(
     direction,
     originalLocation,
     new URL(location.href),
@@ -1494,7 +1498,8 @@ function registerNavigationListeners(): void {
         onScrollEnd();
         return;
       } else {
-        ((lastY = scrollY), (lastX = scrollX));
+        lastY = scrollY;
+        lastX = scrollX;
       }
     };
     // We can't know when or how often scroll events fire, so we'll just use them to start intervals
@@ -1502,7 +1507,9 @@ function registerNavigationListeners(): void {
       "scroll",
       () => {
         if (intervalId !== undefined) return;
-        ((lastIndex = history.state?.index), (lastY = scrollY), (lastX = scrollX));
+        lastIndex = history.state?.index;
+        lastY = scrollY;
+        lastX = scrollX;
         intervalId = window.setInterval(scrollInterval, 50);
       },
       { passive: true },
@@ -1795,7 +1802,7 @@ function handleClick(ev: MouseEvent): void {
   }
 
   ev.preventDefault();
-  navigate(href, {
+  void navigate(href, {
     // data-zfb-history="replace" opts a link into replaceState instead of pushState.
     history: (linkEl as HTMLElement).dataset["zfbHistory"] === "replace" ? "replace" : "auto",
     sourceElement: linkEl,
@@ -1893,7 +1900,7 @@ function handleSubmit(ev: SubmitEvent): void {
   }
 
   ev.preventDefault();
-  navigate(action.href, options);
+  void navigate(action.href, options);
 }
 
 export interface InitOptions {

@@ -359,10 +359,12 @@ export async function runEphemeralPromotion({
     }
     if (cleanupErrors.length) {
       if (operationError)
+        // oxlint-disable-next-line no-unsafe-finally -- a cleanup failure must surface, with the operation error
         throw new AggregateError(
           [operationError, ...cleanupErrors],
           "Bootstrap failed and ephemeral state cleanup reported an error",
         );
+      // oxlint-disable-next-line no-unsafe-finally -- a cleanup failure must surface
       throw cleanupErrors[0];
     }
   }

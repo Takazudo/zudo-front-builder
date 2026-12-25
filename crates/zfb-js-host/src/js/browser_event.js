@@ -47,6 +47,7 @@
 // the EventTarget stub with a real listener registry. Until then, the
 // methods are no-ops.
 
+// oxlint-disable-next-line no-shadow-restricted-names -- receives the host global object
 (function installBrowserEventGlobals(globalThis) {
   class Event {
     constructor(type, eventInitDict) {

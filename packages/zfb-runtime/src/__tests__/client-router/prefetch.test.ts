@@ -66,6 +66,7 @@ class StubIntersectionObserver implements StubIo {
 
   constructor(cb: IoCallback) {
     this._callback = cb;
+    // oxlint-disable-next-line typescript/no-this-alias -- records the constructed instance
     lastIo = this;
   }
 

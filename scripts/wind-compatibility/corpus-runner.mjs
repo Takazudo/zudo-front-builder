@@ -43,7 +43,7 @@ import {
   validateStructureContracts,
 } from "./corpus-structure.mjs";
 import { supplementalProbePlan } from "./corpus-supplemental.mjs";
-import { loadReference, treeDigest, verifyWindBuild } from "./differential-runner.mjs";
+import { loadReference, verifyWindBuild } from "./differential-runner.mjs";
 import { digest, fromRoot, outsideCheckout, readJson, sha256 } from "./reference.mjs";
 import { parseCssStructure } from "./structure.mjs";
 import { currentCorpusIdentity } from "./corpus-identity.mjs";

@@ -234,8 +234,6 @@ function buildPackages() {
 /** Build a complete, valid v5.2.2 world; `tweak(world)` mutates it per test. */
 const NEW_RELEASE_WORKFLOW =
   "jobs:\n  build:\n    name: Build\n  hosted-identity:\n    name: Resolve hosted CLI identity\n";
-const OLD_RELEASE_WORKFLOW =
-  "jobs:\n  build:\n    name: Build\n  release-assets:\n    name: Upload\n";
 
 function makeWorld(tweak = () => {}) {
   const { packages, manifestBytes } = buildPackages();
@@ -322,7 +320,7 @@ function makeWorld(tweak = () => {}) {
     jobsPageSize: 100,
   };
   tweak(world);
-  for (const [name, pkg] of Object.entries(world.packages)) {
+  for (const pkg of Object.values(world.packages)) {
     pkg.bytes ??= tgz(pkg.files);
     pkg.integrity ??= integrityOf(pkg.bytes);
   }

@@ -29,7 +29,7 @@ void defaultEnvAsString;
 
 // The default context deliberately exposes only the minimal execution shape.
 // @ts-expect-error The default context does not promise a cache binding.
-defaultContext.ctx.cache;
+void defaultContext.ctx.cache;
 
 const envOnlyContext = getCloudflareContext<Env>();
 const apiToken: string = envOnlyContext.env.API_TOKEN;
@@ -40,7 +40,7 @@ void envOnlyCtx;
 void envOnlyRequest;
 
 // @ts-expect-error Env-only calls do not add undeclared bindings.
-envOnlyContext.env.MISSING_BINDING;
+void envOnlyContext.env.MISSING_BINDING;
 
 const extendedContext = getCloudflareContext<Env, ExtendedCtx>();
 const extendedToken: string = extendedContext.env.API_TOKEN;

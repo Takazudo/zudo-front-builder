@@ -165,7 +165,7 @@ export function bodyHasDowngradeMarker(body) {
 export function isRealRunForTag(run, tag) {
   const escaped = tag.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const title = String(run.displayTitle ?? "");
-  if (/\(dry run\)$/.test(title)) return false;
+  if (title.endsWith("(dry run)")) return false;
   return new RegExp(`^Release ${escaped}( \\(finalize only\\))?$`).test(title);
 }
 

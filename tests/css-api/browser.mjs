@@ -3,9 +3,9 @@ import fs from "node:fs";
 import path from "node:path";
 import { chromium } from "@playwright/test";
 const room = process.argv[2];
-const browser = await chromium.launch({
-  ...(process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {}),
-});
+const browser = await chromium.launch(
+  process.env.CHROMIUM_EXECUTABLE ? { executablePath: process.env.CHROMIUM_EXECUTABLE } : {},
+);
 try {
   const page = await browser.newPage();
   for (const [placement, expected] of [

@@ -7,7 +7,7 @@ export type { JSX } from "./jsx-types.js";
 export function jsx(
   type: ElementType,
   props: Record<string, unknown> | null,
-  key?: Key | undefined,
+  key?: Key,
 ): Description {
   return recordSite(createDescription(type, props, key), undefined, jsx);
 }

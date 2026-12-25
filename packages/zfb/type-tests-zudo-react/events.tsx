@@ -9,10 +9,10 @@ const inferred = (
     <form
       on:submit={(event) => {
         const exact: Equal<typeof event, SubmitEvent & { currentTarget: HTMLFormElement }> = true;
-        event.submitter;
+        void event.submitter;
         event.currentTarget.reset();
         // @ts-expect-error A bubbling event may originate from another element.
-        event.target.value;
+        void event.target.value;
         void exact;
       }}
     />

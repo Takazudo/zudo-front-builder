@@ -9,7 +9,6 @@ test("R-A10 conditional lifetimes and keyed moves retain input identity, focus a
   try {
     await releaseScenario(page, state);
     const branch = page.locator("#conditional-branch");
-    const inputA = page.locator("#item-input-a");
     const inputB = page.locator("#item-input-b");
     await expect(branch).toBeVisible();
     expect(await page.evaluate(() => window.__zudoReactBrowser.roots[0].result)).toMatchObject({

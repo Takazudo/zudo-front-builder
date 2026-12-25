@@ -1,0 +1,14 @@
+# zizmor (the `health` workflow-security step). Each entry says why it is off.
+rules:
+  # GitHub's `$/` self-repository syntax (2026-07) is not adopted yet: the
+  # pinned actionlint and the workflow tests read `./.github/actions/...`.
+  self-repository:
+    disable: true
+  # release.yml is changed only in its own release work; its findings are
+  # tracked in the parent issue (#5203) instead of being fixed here.
+  adhoc-packages:
+    ignore:
+      - release.yml
+  cache-poisoning:
+    ignore:
+      - release.yml

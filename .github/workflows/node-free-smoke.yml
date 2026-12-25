@@ -158,7 +158,9 @@ on:
   push:
     branches:
       - main
-  workflow_run:
+  # workflow_run also fires for a same-named workflow in a fork pull request;
+  # smoke-released runs only for this repository's run of a v* ref.
+  workflow_run: # zizmor: ignore[dangerous-triggers]
     # Trigger the released-mode smoke after release.yml finishes on a tag.
     # release.yml only runs on v* tags, so this job only fires on real releases.
     workflows: ["Release"]
@@ -291,6 +293,8 @@ jobs:
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         if: ${{ env.BUILD_BINARY == 'true' }}
+        with:
+          persist-credentials: false
 
       # pnpm version is read from package.json's "packageManager" field.
       - if: ${{ env.BUILD_BINARY == 'true' }}
@@ -543,6 +547,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -774,6 +780,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
@@ -827,6 +835,8 @@ jobs:
     # resolution.
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -1010,6 +1020,8 @@ jobs:
       pull-requests: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
 
@@ -1158,6 +1170,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
 
@@ -1340,6 +1354,8 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - uses: ./.github/actions/setup-node-pnpm
         with:
@@ -1382,6 +1398,7 @@ jobs:
     if: >-
       (github.event_name == 'workflow_run' &&
       github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
       startsWith(github.event.workflow_run.head_branch, 'v')) ||
       (github.event_name == 'workflow_dispatch' &&
       startsWith(inputs.release_tag, 'v') &&
@@ -1396,6 +1413,7 @@ jobs:
           # fork pull request head on workflow_run; this ref is the same-repo
           # release tag SHA, so allow-unsafe-pr-checkout stays unset.
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
 
       # In released mode the Dockerfile overwrites zfb-bin with install.sh,
       # so we provide a placeholder to satisfy the unconditional COPY.

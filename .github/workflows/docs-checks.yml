@@ -203,6 +203,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: ./.github/actions/setup-node-pnpm
@@ -299,6 +301,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: ./.github/actions/setup-node-pnpm
@@ -345,6 +349,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - name: Setup Node.js
         uses: ./.github/actions/setup-node-pnpm
       # The workspace build script embeds Hono from node_modules/.pnpm.
@@ -397,6 +403,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Shell script syntax check
         run: |
@@ -428,6 +435,16 @@ jobs:
       - run: pnpm test:workspace
 
       - run: pnpm format:check
+
+      - run: pnpm lint
+
+      - name: Install zizmor (pinned)
+        uses: taiki-e/install-action@4fead11d320dd82fe0017341561c0da863a5896b # v2.91.7
+        with:
+          tool: zizmor@1.33.1
+
+      - name: Workflow security lint (zizmor)
+        run: zizmor --offline --no-progress .github
 
       - name: Wind policy, inventory, accounting and mutation contracts
         run: |

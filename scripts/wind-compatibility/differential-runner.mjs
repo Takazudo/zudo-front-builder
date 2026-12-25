@@ -11,7 +11,7 @@ import {
   realpath,
   lstat,
 } from "node:fs/promises";
-import { basename, dirname, extname, resolve } from "node:path";
+import { dirname, extname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { registerHooks } from "node:module";
 import { homedir } from "node:os";
