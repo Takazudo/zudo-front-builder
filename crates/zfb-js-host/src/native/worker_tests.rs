@@ -234,3 +234,64 @@ async fn native_resolver_error_without_source_position_cannot_overflow_diagnosti
         json!({"recovered":true})
     );
 }
+#[tokio::test(flavor = "current_thread")]
+async fn a_stopped_endless_dispatch_leaves_the_host_usable() {
+    let mut host = host();
+    host.watchdog
+        .set_budget(Some(std::time::Duration::from_millis(300)));
+    host.execute_worker_module(
+        "file:///zfb/worker.mjs",
+        "export default {fetch(req){if(req.url.endsWith('/loop')){for(;;){}}if(req.url.endsWith('/pending')){return new Promise(()=>{});}return Response.json({ok:true});}};",
+    )
+    .await
+    .unwrap();
+    for path in ["/loop", "/pending", "/loop"] {
+        let error = host
+            .dispatch_fetch(HttpRequestLike::get(format!("http://zfb.local{path}")))
+            .await
+            .unwrap_err();
+        let expected = if path == "/loop" {
+            "stopped after"
+        } else {
+            "never settles"
+        };
+        assert!(error.to_string().contains(expected), "{path}: {error}");
+        let fine = host
+            .dispatch_fetch(HttpRequestLike::get("http://zfb.local/"))
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&fine.body).unwrap(),
+            json!({"ok":true}),
+            "after {path}"
+        );
+    }
+}
+#[tokio::test(flavor = "current_thread")]
+async fn an_endless_loop_at_module_top_level_is_stopped() {
+    let mut host = host();
+    host.watchdog
+        .set_budget(Some(std::time::Duration::from_millis(300)));
+    let error = host
+        .execute_worker_module(
+            "file:///zfb/endless.mjs",
+            "for(;;){}\nexport default {fetch(){return new Response('never')}};",
+        )
+        .await
+        .unwrap_err();
+    assert!(error.to_string().contains("stopped after"), "{error}");
+    host.execute_worker_module(
+        "file:///zfb/fine.mjs",
+        "export default {fetch(){return Response.json({ok:true})}};",
+    )
+    .await
+    .unwrap();
+    let fine = host
+        .dispatch_fetch(HttpRequestLike::get("http://zfb.local/"))
+        .await
+        .unwrap();
+    assert_eq!(
+        serde_json::from_slice::<serde_json::Value>(&fine.body).unwrap(),
+        json!({"ok":true})
+    );
+}

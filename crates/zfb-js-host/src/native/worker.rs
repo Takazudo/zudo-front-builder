@@ -22,7 +22,10 @@ impl NativeHost {
         name: &str,
         source: &str,
     ) -> Result<ModuleHandle, NativeError> {
-        let specifier = self.load_worker_module(name, source, true).await?;
+        // R2: top-level code of the page bundle runs here, not in a dispatch.
+        self.watch_start()?;
+        let loaded = self.load_worker_module(name, source, true).await;
+        let specifier = self.watch_end(loaded)?;
         self.check_worker_shape(&specifier, name, true)?;
         self.last_install_error = None;
         Ok(ModuleHandle { specifier })
@@ -32,7 +35,9 @@ impl NativeHost {
         name: &str,
         source: &str,
     ) -> Result<ModuleHandle, NativeError> {
-        let specifier = self.load_worker_module(name, source, true).await?;
+        self.watch_start()?;
+        let loaded = self.load_worker_module(name, source, true).await;
+        let specifier = self.watch_end(loaded)?;
         match self.check_worker_shape(&specifier, name, true) {
             Ok(()) => self.last_install_error = None,
             Err(error) => self.last_install_error = Some(error.to_string()),
@@ -135,8 +140,23 @@ impl NativeHost {
     ) -> Result<HttpResponseLike, NativeError> {
         // R2: an endless loop or a promise that never settles is stopped
         // once the watchdog's budget passes without progress.
-        self.watchdog.arm();
+        self.watch_start()?;
         let result = self.dispatch_fetch_unguarded(request).await;
+        self.watch_end(result)
+    }
+
+    /// Arm the watchdog. Fails at once when `zfb` is already shutting down.
+    fn watch_start(&mut self) -> Result<(), NativeError> {
+        self.watchdog.arm();
+        if self.watchdog.fired() {
+            return self.watch_end(Ok(()));
+        }
+        Ok(())
+    }
+
+    /// Disarm the watchdog; a fired one replaces `result` with its error and
+    /// leaves the isolate usable for the next call.
+    fn watch_end<T>(&mut self, result: Result<T, NativeError>) -> Result<T, NativeError> {
         if self.watchdog.disarm() {
             self.isolate.cancel_terminate_execution();
             return Err(self.watchdog_error());

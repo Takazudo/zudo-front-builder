@@ -17,7 +17,7 @@ pub enum NativeError {
         "stopped after {} s without progress: the page or its paths() runs an endless loop \
          or waits on something that never finishes; set {} to a larger number of seconds, \
          or 0 to turn the limit off",
-        .0.as_secs(),
+        .0.as_secs_f64(),
         crate::dispatch_watchdog::BUDGET_ENV
     )]
     TimedOut(std::time::Duration),

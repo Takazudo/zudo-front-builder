@@ -18,6 +18,7 @@
 //!
 //! `NativeError::TimedOut` is the direct-V8 host's error for it.
 
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::task::Waker;
 use std::thread::JoinHandle;
@@ -29,18 +30,34 @@ pub const BUDGET_ENV: &str = "ZFB_RENDER_TIMEOUT_SECS";
 /// stuck, not slow.
 pub const DEFAULT_BUDGET_SECS: u64 = 60;
 
-/// The budget for `value` of [`BUDGET_ENV`]: unset, empty or unparsable
-/// means the default, `0` means no limit.
-pub fn budget_from(value: Option<&str>) -> Option<Duration> {
-    let secs = value
-        .map(str::trim)
-        .and_then(|v| v.parse::<u64>().ok())
-        .unwrap_or(DEFAULT_BUDGET_SECS);
-    (secs > 0).then(|| Duration::from_secs(secs))
+/// The budget for `value` of [`BUDGET_ENV`]: unset or empty means the
+/// default, `0` means no limit. Anything else that is not a whole number of
+/// seconds is an error naming why; the caller warns and keeps the default.
+pub fn budget_from(value: Option<&str>) -> Result<Option<Duration>, String> {
+    let secs = match value.map(str::trim) {
+        None | Some("") => DEFAULT_BUDGET_SECS,
+        Some(raw) => raw
+            .parse::<u64>()
+            .map_err(|_| "not a whole number of seconds".to_string())?,
+    };
+    Ok((secs > 0).then(|| Duration::from_secs(secs)))
 }
 
+/// [`BUDGET_ENV`], read once per process. An unusable value is ignored with
+/// a warning on stderr, as `ZFB_SSR_FETCH_TIMEOUT_MS` is.
 pub fn budget_from_env() -> Option<Duration> {
-    budget_from(std::env::var(BUDGET_ENV).ok().as_deref())
+    use std::sync::OnceLock;
+    static RESOLVED: OnceLock<Option<Duration>> = OnceLock::new();
+    *RESOLVED.get_or_init(|| {
+        let raw = std::env::var(BUDGET_ENV).ok();
+        budget_from(raw.as_deref()).unwrap_or_else(|reason| {
+            eprintln!(
+                "[zfb-render] warning: ignoring {BUDGET_ENV}={:?} ({reason}); using the default {DEFAULT_BUDGET_SECS} s",
+                raw.unwrap_or_default()
+            );
+            Some(Duration::from_secs(DEFAULT_BUDGET_SECS))
+        })
+    })
 }
 
 type Terminate = Box<dyn Fn() + Send + Sync>;
@@ -77,20 +94,36 @@ impl Shared {
     }
 }
 
-type Registry = Mutex<Vec<Weak<Shared>>>;
+struct Registry {
+    live: Mutex<Vec<Weak<Shared>>>,
+    /// Set once by [`stop_all_dispatches`]: every later dispatch fails at
+    /// once, so a queued request cannot start another endless render while
+    /// the process shuts down.
+    stopped: AtomicBool,
+}
+
+impl Registry {
+    const fn new() -> Self {
+        Self {
+            live: Mutex::new(Vec::new()),
+            stopped: AtomicBool::new(false),
+        }
+    }
+}
 
 /// Live watchdogs, so a shutting-down `zfb dev` can stop every dispatch at
 /// once instead of waiting for the budget.
-static LIVE: Registry = Mutex::new(Vec::new());
+static LIVE: Registry = Registry::new();
 
-/// Stop every armed dispatch in this process now. Returns how many were
-/// stopped.
+/// Stop every armed dispatch in this process now, and fail every dispatch
+/// armed after this call. Returns how many running dispatches were stopped.
 pub fn stop_all_dispatches() -> usize {
     stop_all_in(&LIVE)
 }
 
 fn stop_all_in(registry: &Registry) -> usize {
-    let mut live = registry.lock().unwrap_or_else(PoisonError::into_inner);
+    registry.stopped.store(true, Ordering::SeqCst);
+    let mut live = registry.live.lock().unwrap_or_else(PoisonError::into_inner);
     live.retain(|weak| weak.strong_count() > 0);
     let mut stopped = 0;
     for shared in live.iter().filter_map(Weak::upgrade) {
@@ -106,6 +139,7 @@ fn stop_all_in(registry: &Registry) -> usize {
 
 pub struct Watchdog {
     budget: Option<Duration>,
+    registry: &'static Registry,
     shared: Arc<Shared>,
     thread: Option<JoinHandle<()>>,
 }
@@ -115,18 +149,24 @@ impl Watchdog {
         Self::in_registry(budget, terminate, &LIVE)
     }
 
-    fn in_registry(budget: Option<Duration>, terminate: Terminate, registry: &Registry) -> Self {
+    fn in_registry(
+        budget: Option<Duration>,
+        terminate: Terminate,
+        registry: &'static Registry,
+    ) -> Self {
         let shared = Arc::new(Shared {
             state: Mutex::new(State::default()),
             wake: Condvar::new(),
             terminate,
         });
         registry
+            .live
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .push(Arc::downgrade(&shared));
         Self {
             budget,
+            registry,
             shared,
             thread: None,
         }
@@ -136,13 +176,26 @@ impl Watchdog {
         self.budget
     }
 
-    /// Start counting for one dispatch.
+    /// Replace the budget; it applies from the next [`arm`](Self::arm).
+    pub fn set_budget(&mut self, budget: Option<Duration>) {
+        self.budget = budget;
+    }
+
+    /// Start counting for one dispatch. After [`stop_all_dispatches`] the
+    /// watchdog is fired at once: check [`fired`](Self::fired) before
+    /// running anything.
     pub fn arm(&mut self) {
         {
             let mut state = self.shared.lock();
             state.armed = true;
-            state.fired = false;
-            state.by_shutdown = false;
+            // Checked under the state lock: a concurrent stop either is seen
+            // here or finds this watchdog armed.
+            let stopped = self.registry.stopped.load(Ordering::SeqCst);
+            state.fired = stopped;
+            state.by_shutdown = stopped;
+            if stopped {
+                return;
+            }
         }
         let Some(budget) = self.budget else { return };
         if self.thread.is_none() {
@@ -297,12 +350,14 @@ mod tests {
     }
 
     #[test]
-    fn budget_defaults_to_sixty_seconds_and_zero_turns_it_off() {
-        assert_eq!(budget_from(None), Some(Duration::from_secs(60)));
-        assert_eq!(budget_from(Some("")), Some(Duration::from_secs(60)));
-        assert_eq!(budget_from(Some("abc")), Some(Duration::from_secs(60)));
-        assert_eq!(budget_from(Some(" 5 ")), Some(Duration::from_secs(5)));
-        assert_eq!(budget_from(Some("0")), None);
+    fn budget_defaults_to_sixty_seconds_zero_turns_it_off_and_junk_is_an_error() {
+        assert_eq!(budget_from(None), Ok(Some(Duration::from_secs(60))));
+        assert_eq!(budget_from(Some("")), Ok(Some(Duration::from_secs(60))));
+        assert_eq!(budget_from(Some(" 5 ")), Ok(Some(Duration::from_secs(5))));
+        assert_eq!(budget_from(Some("0")), Ok(None));
+        for unusable in ["abc", "-1", "1.5"] {
+            assert!(budget_from(Some(unusable)).is_err(), "{unusable}");
+        }
     }
 
     #[test]
@@ -373,7 +428,7 @@ mod tests {
     fn stop_all_fires_only_armed_watchdogs() {
         // A private registry: the process-wide one would also stop the
         // watchdogs of tests running in parallel.
-        static REGISTRY: Registry = Mutex::new(Vec::new());
+        static REGISTRY: Registry = Registry::new();
         let make = || {
             let count = Arc::new(AtomicUsize::new(0));
             let seen = count.clone();
@@ -402,7 +457,7 @@ mod tests {
 
     #[test]
     fn stop_all_stops_a_dispatch_without_a_budget() {
-        static REGISTRY: Registry = Mutex::new(Vec::new());
+        static REGISTRY: Registry = Registry::new();
         let count = Arc::new(AtomicUsize::new(0));
         let seen = count.clone();
         let mut dog = Watchdog::in_registry(
@@ -418,6 +473,35 @@ mod tests {
         assert!(dog.fired());
         assert!(dog.stopped_by_shutdown());
         assert!(dog.disarm());
+    }
+
+    #[test]
+    fn a_dispatch_armed_after_stop_all_fails_at_once() {
+        static REGISTRY: Registry = Registry::new();
+        let count = Arc::new(AtomicUsize::new(0));
+        let seen = count.clone();
+        let mut dog = Watchdog::in_registry(
+            Some(Duration::from_secs(3600)),
+            Box::new(move || {
+                seen.fetch_add(1, Ordering::SeqCst);
+            }),
+            &REGISTRY,
+        );
+        assert_eq!(stop_all_in(&REGISTRY), 0, "nothing was running");
+        for _ in 0..2 {
+            dog.arm();
+            assert!(
+                dog.fired(),
+                "a queued dispatch must not start after the stop"
+            );
+            assert!(dog.stopped_by_shutdown());
+            assert!(dog.disarm());
+        }
+        assert_eq!(
+            count.load(Ordering::SeqCst),
+            0,
+            "nothing ran, so nothing was terminated"
+        );
     }
 }
 
