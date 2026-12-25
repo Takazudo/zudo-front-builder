@@ -120,21 +120,7 @@ export default function PreviewPage() {
 export const contentType: string;
 ```
 
-`contentType` は TSX ページのレスポンス `Content-Type` を上書きします。HTML 以外のページや、ファイル名拡張子だけでは足りない場合に使います。省略すると、zfb は出力拡張子から型を導出し、最後は `text/html; charset=utf-8` にフォールバックします。
-
-```tsx
-export const contentType = "application/xml";
-
-export default function Sitemap() {
-  return (
-    <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-      <url>
-        <loc>https://example.com/</loc>
-      </url>
-    </urlset>
-  );
-}
-```
+zfb はリテラルの `contentType` エクスポートを読み取りますが、10.1.0 ではプリレンダーされるページに効果はありません。`zfb build` が書き出すファイルは同じで、`zfb dev` と静的ホストは出力拡張子に対応する `Content-Type` を送り、最後は `text/html; charset=utf-8` にフォールバックします。たとえば `export const contentType = "application/feed+json"` を書いた `pages/feed.json.tsx` は `application/json` で配信されます。型はファイル名で選びます（`pages/sitemap.xml.tsx` → `application/xml`）。[HTML 以外のページ](../build-with-zfb/pages-routes/non-html-pages.mdx#content-type-メタデータ)を参照してください。リクエスト時のルートでは、返す `Response` にヘッダーを付けます。
 
 ## `headings`
 

@@ -1,8 +1,10 @@
 [package]
 name = "zfb-server"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "zfb dev server: axum + WebSocket live-reload + CSS hot-swap"
 
 [lib]
@@ -60,7 +62,7 @@ base64 = { workspace = true }
 mime_guess = "2"
 # `fs` (#903): request-path disk fallbacks in `routes.rs` read pages /
 # public assets via `tokio::fs` so they don't block request workers.
-tokio = { version = "1", features = ["sync", "rt", "macros", "time", "net", "signal", "fs"] }
+tokio = { workspace = true, features = ["sync", "rt", "macros", "time", "net", "signal", "fs"] }
 tower-http = { version = "0.6", features = ["fs", "trace"] }
 # Symlink-containment wrapper in `assets_containment.rs` replicates
 # ServeDir's percent-decode step to know the exact FS path before
@@ -76,8 +78,8 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 anyhow = { workspace = true }
 thiserror = { workspace = true }
-tracing = "0.1"
-lol_html = "2.8.1"
+tracing = { workspace = true }
+lol_html = { workspace = true }
 
 [dev-dependencies]
 tokio-tungstenite = "0.29"
@@ -88,9 +90,12 @@ zfb-graph = { path = "../zfb-graph" }
 zfb-watcher = { path = "../zfb-watcher" }
 tower = { version = "0.5", features = ["util"] }
 http-body-util = "0.1"
-tokio = { version = "1", features = ["sync", "rt", "macros", "time", "rt-multi-thread"] }
+tokio = { workspace = true, features = ["sync", "rt", "macros", "time", "rt-multi-thread"] }
 tempfile = { workspace = true }
-reqwest = { version = "0.12", default-features = false, features = ["stream"] }
+reqwest = { workspace = true, features = ["stream"] }
 # Shared SSE test helpers (next_sse_event_name / wait_for_subscribers),
 # promoted from this crate's integration.rs in #1018.
 zfb-test-utils = { path = "../zfb-test-utils" }
+
+[lints]
+workspace = true

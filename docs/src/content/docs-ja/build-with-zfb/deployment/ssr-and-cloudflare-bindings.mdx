@@ -106,6 +106,7 @@ export default async function Echo(
 `application/x-www-form-urlencoded` の場合は、`request.text()` で本文を一度だけ読み、`URLSearchParams` に渡します。
 `name=Alice+Bob&x=1&x=2` を送ると、名前は `Alice Bob` に変換され、2 つの `x` は送信順に返ります。
 この方法では `multipart/form-data` やアップロードしたファイルを解析できません。
+組み込み runtime で使える Web API と使えない Web API は、[組み込みホストの Web API](../../architecture/js-runtime.mdx#組み込みホストの-web-api) にまとめてあります。
 
 ### `zfb dev` で試す
 

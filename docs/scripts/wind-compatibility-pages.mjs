@@ -55,8 +55,15 @@ const labels = {
     config: "Configuration",
     behavior: "Behavior and difference",
     alternative: "Alternative or issue",
-    evidence: "Verification status",
-    environment: "Environment / report",
+    legend:
+      "Status: **Works** means the source review found a Wind mapping and nothing more is needed; **Needs a token** means Wind has this class root and takes the named tokens you configure, while the review did not check arbitrary or other values; **Values not checked** means Wind has this class root, but which values it accepts was not reviewed; **Needs configuration** means a variant or breakpoint must be enabled; **Partly** means Wind accepts only the subset in the Configuration column; **Works, differs** means Wind maps it with the difference described; **Not supported** means Wind has no mapping. These come from source review, not from browser tests.",
+    works: "Works",
+    token: "Needs a token",
+    unchecked: "Values not checked",
+    configure: "Needs configuration",
+    partly: "Partly",
+    differs: "Works, differs",
+    unsupported: "Not supported",
     notes:
       "The source tag is observed; its link to the npm artifact is unverified. Browser comparison and accepted-reference state are separate. Physical `mx-auto` differs from logical-axis conventions in writing modes. See the migration guide for reset, cascade, and variant differences.",
   },
@@ -80,8 +87,15 @@ const labels = {
     config: "必要な設定",
     behavior: "動作と相違",
     alternative: "代替または課題",
-    evidence: "検証状態",
-    environment: "環境 / レポート",
+    legend:
+      "状態の意味: **使える** はソースの確認で Wind の対応が見つかり、ほかに必要なものがないこと。**トークンが必要** は Wind にこのクラスの基部があり、設定した名前付きトークンを受け付けること（任意の値やほかの値は確認していません）。**値は未確認** は Wind にこのクラスの基部はあるものの、どの値を受け付けるかは確認していないこと。**設定が必要** はバリアントやブレークポイントの有効化が必要なこと。**一部** は「必要な設定」の列にある範囲だけを Wind が受け付けること。**使える（相違あり）** は記載の相違つきで対応していること。**未対応** は Wind に対応がないこと。いずれもソースの確認によるもので、ブラウザーでのテストの結果ではありません。",
+    works: "使える",
+    token: "トークンが必要",
+    unchecked: "値は未確認",
+    configure: "設定が必要",
+    partly: "一部",
+    differs: "使える（相違あり）",
+    unsupported: "未対応",
     notes:
       "ソースタグは観測値です。npm アーティファクトとの対応は未検証です。ブラウザー比較と受け入れ済み参照は別です。`mx-auto` の物理軸は書字方向による論理軸の慣例と異なります。リセット、カスケード、バリアントの相違は移行ガイドを参照してください。",
   },
@@ -111,16 +125,33 @@ const japaneseAlternative = new Map([
     "残す形式の stroke または stroke-width は CSS に記述してください。",
   ],
 ]);
-const japaneseStatus = {
-  "candidate-mapping-untested": "候補対応・未検証",
-  "unmapped-upstream-registration": "上流登録・Wind 対応なし",
-  "reviewed-difference": "相違を確認",
-  "excluded-deferred": "対象外・延期",
-  "native-css-review-candidate": "CSS での代替を確認中",
-  "requires-review": "要確認",
-  "partial-native-adoption-unverified": "一部実装・未検証",
-  "variant-unmapped": "バリアント対応なし",
+const NO_CONFIGURATION = "No configuration established for this row.";
+const NEEDS_TOKENS = /Configure Wind .+ for named tokens/;
+// Root-only mappings checked the class root, not the values; the status says so.
+const ROOT_ONLY = "root-only-unverified";
+const PATTERN_REVIEW_NOTE = {
+  en: "Pattern domain requires case-specific source review. ",
+  ja: "パターンの範囲には個別のソース確認が必要です。",
 };
+const UNSUPPORTED = new Set([
+  "unmapped-upstream-registration",
+  "excluded-deferred",
+  "native-css-review-candidate",
+  "variant-unmapped",
+]);
+// Reader-facing status; the inventory disposition stays the reviewed record.
+function readerStatus(row) {
+  if (UNSUPPORTED.has(row.disposition) || !row.windMapping) return "unsupported";
+  if (row.disposition === "partial-native-adoption-unverified") return "partly";
+  if (row.disposition === "reviewed-difference") return "differs";
+  const requirement = row.configurationRequirement ?? NO_CONFIGURATION;
+  if (NEEDS_TOKENS.test(requirement)) return "token";
+  if (row.windMapping.kind === ROOT_ONLY) return "unchecked";
+  if (row.disposition === "candidate-mapping-untested" && requirement !== NO_CONFIGURATION)
+    return "configure";
+  if (["candidate-mapping-untested", "requires-review"].includes(row.disposition)) return "works";
+  throw Error(`Unmapped compatibility disposition ${row.disposition} for ${row.id}`);
+}
 function japaneseSubset(value, field) {
   const capability = value.includes("negative ASCII integer")
     ? "負の ASCII 整数 0..2147483647 のみ"
@@ -155,8 +186,6 @@ function localizedNote(value, locale, field) {
     value === "State must be in Wind is_state allowlist; compound nesting and ordering unverified"
   )
     return "状態は Wind の is_state 許可リストに含まれる必要があります。複合ネストと順序は未検証です。";
-  if (value === "No configuration established for this row.")
-    return "この行の設定要件は未確定です。";
   const pattern = value.match(
     /^(?:Upstream theme keys: (.+?)|Pattern domain requires case-specific source review)\. (?:Configure Wind (.+?) for named tokens in zw-tokens\. No default theme\.|No default token guarantee\.)( Numeric spacingUnit is optional where applicable\.)?$/,
   );
@@ -189,7 +218,7 @@ function localizedNote(value, locale, field) {
 // Refresh it after the Wind checks pass, and only when one of those inputs changes;
 // say in the PR which input moved. A change outside that closure needs no refresh.
 export const REVIEWED_WIND_SOURCE_DIGEST =
-  "5053957a980be706ee262faa5bb78d7ab358a7010dada6a4d1851b472709df7d";
+  "f4f7b3360d59f881a3c79f8601438662ae7f2bfd555f606db4c17c315651f5f8";
 const WIND_PACKAGE = "zudo-wind";
 const WIND_SOURCE_FILE_COUNT = 123;
 
@@ -415,6 +444,8 @@ export function renderCompatibilityPages(inventory, catalog, profile, locale, fa
       "",
       `${t.rows}: ${code(data.rows.length)}. ${t.entries}: ${code(data.windEntries.length)}.`,
       "",
+      t.legend,
+      "",
       `## ${locale === "ja" ? "検索例" : "Class lookup examples"}`,
       "",
       `${locale === "ja" ? "プロファイル内の候補" : "Profile candidates"}: ${profileExamples.map(code).join(", ")}.`,
@@ -432,8 +463,8 @@ export function renderCompatibilityPages(inventory, catalog, profile, locale, fa
     const lines = [
       `<h2 id="compat-${key}">${key.toUpperCase()}</h2>`,
       "",
-      `| ${[t.class, t.wind, t.status, t.config, t.behavior, t.alternative, t.evidence, t.environment].join(" | ")} |`,
-      `| ${Array(8).fill("---").join(" | ")} |`,
+      `| ${[t.class, t.wind, t.status, t.config, t.behavior, t.alternative].join(" | ")} |`,
+      `| ${Array(6).fill("---").join(" | ")} |`,
     ];
     for (const row of rows) {
       const family = familyByEntry.get(
@@ -448,12 +479,16 @@ export function renderCompatibilityPages(inventory, catalog, profile, locale, fa
       const alt = [localizedNote(row.alternative, locale, "alternative"), issue]
         .filter(Boolean)
         .join("; ");
-      const status =
-        locale === "ja"
-          ? `${japaneseStatus[row.disposition]} (${code(row.disposition)})`
-          : code(row.disposition);
+      const status = t[readerStatus(row)];
+      const requirement =
+        row.configurationRequirement === NO_CONFIGURATION ? null : row.configurationRequirement;
+      const localizedRequirement = localizedNote(requirement, locale, "config");
+      const shownRequirement =
+        row.windMapping?.kind === ROOT_ONLY
+          ? localizedRequirement?.replace(PATTERN_REVIEW_NOTE[locale], "")
+          : localizedRequirement;
       lines.push(
-        `| ${[code(row.upstream.representation ?? row.upstream.name), mapping, status, prose(localizedNote(row.configurationRequirement, locale, "config")), prose(localizedNote(row.semanticDifference, locale, "behavior")), prose(alt), code(row.evidence.status), row.evidence.browserEnvironment ?? "—"].map(cell).join(" | ")} |`,
+        `| ${[code(row.upstream.representation ?? row.upstream.name), mapping, status, prose(shownRequirement), prose(localizedNote(row.semanticDifference, locale, "behavior")), prose(alt)].map(cell).join(" | ")} |`,
       );
     }
     pages.set("index.mdx", pages.get("index.mdx") + "\n" + lines.concat("").join("\n"));

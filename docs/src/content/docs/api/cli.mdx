@@ -143,6 +143,8 @@ zfb dev --host 192.168.1.10 --port 4321
 
 Build the project for production. Emits static HTML (and, when an adapter is configured, a server entry) to the output directory.
 
+The build empties the output directory before it writes, so a build that exits non-zero can leave a partial output directory: pages written before the failure are there, the rest are missing. Do not deploy after a non-zero exit. A configuration error stops the build before anything is removed.
+
 ```sh
 zfb build [--outdir <dir>] [--minify-html | --no-minify-html]
           [--strict-broken | --no-strict-broken]
@@ -279,7 +281,7 @@ Each record has `code`, `severity`, and `message`. `sourceId`, `file`, `line`, a
 | ZB033 | Build failure |
 | ZB034 | Misspelled plugin hook name |
 
-ZW001–ZW014 retain their existing Wind meanings. Wind `sourceId` values are opaque. Audit-only ZW015 and ZW016 do not appear in build warning JSON.
+ZW001–ZW014 retain their existing Wind meanings. Wind `sourceId` values are opaque. Audit-only ZW015 and ZW016 do not appear in build warning JSON. ZW017 (a class has more than one valid interpretation, and Wind emits all of them) and ZW018 (more than one token fits, and Wind uses one) do appear; their records also carry `candidate`, the class, and `collision`, which describes the applied and ignored interpretations and a suggested rename. See [Wind diagnostics](../zudo-wind/diagnostics-and-tools.mdx).
 
 ## `zfb css`
 
@@ -642,18 +644,17 @@ When a dev server uses a different `--define` than your last `zfb build`, give i
 
 ## Environment variables
 
-The following environment variables affect `zfb` globally (not specific to one subcommand):
+The following environment variables are not specific to one subcommand. The dev-server variables (`ZFB_DEV_EAGER`, `ZFB_LAZY_DEV_RENDER`, `ZFB_DEV_BOOT_LAZY`, `ZFB_DEV_DEFER_BUNDLE`, `ZFB_DEV_TIMING` and others) are listed under [`zfb dev`](#zfb-dev-environment-variables).
 
 | Variable | Default | Description |
 |---|---|---|
-| `ZFB_DEV_EAGER` | unset | Set to `1` to disable lazy dev rendering in `zfb dev`. Re-renders every affected route eagerly on each file change. |
-| `ZFB_LAZY_DEV_RENDER` | unset | Set to `0` or `1` for precise control over the lazy dev-render switch. Takes precedence over `ZFB_DEV_EAGER` when both are set. |
-| `ZFB_DEV_BOOT_LAZY` | `cold` | Default seedless lazy startup renders each route on request, so eager rendering of unrelated pages does not block edits after `ready`. Explicit `0`/`false` restores eager startup; `1` retains legacy seed-based mode. Requires lazy rendering. |
-| `ZFB_DEV_DEFER_BUNDLE` | unset | Set to `0` to opt out of the boot-lazy bundle deferral (either variant; build the renderer before bind instead of after the first request). On by default when boot-lazy is active. |
-| `ZFB_DEV_TIMING` | unset | Set to `1` or `true` to print dev-mode phase timings for each file-change tick. |
 | `ZFB_PLUGIN_HOOK_TIMEOUT` | `120` (seconds) | Maximum time (in seconds) any single plugin hook reply is awaited before the plugin host is force-killed and the build fails. Precedence: `pluginHookTimeoutSecs` in config > this env var > 120s built-in default. |
 | `ZFB_BUNDLER`, `ZFB_ROLLDOWN_PROTOTYPE` | unset | Removed. zfb always bundles natively with Rolldown and no longer ships or runs esbuild. Setting either variable, to any value, fails before a subcommand runs; unset it. `--help` and `--version` still print. `ZFB_ESBUILD_BIN` no longer exists and is ignored. |
 | `ZFB_DEBUG_SNAPSHOT` | unset | Set to `1` or `true` to log the content snapshot's entry count and serialized byte size to stderr during `zfb build`, for monitoring V8 memory pressure on large sites. See [Incremental Rebuild](../architecture/incremental-rebuild.mdx). |
+| `ZFB_BUILD_TIMING` | unset | Set to `1` or `true` to print how long each phase of `zfb build` took, to stderr. |
+| `ZFB_SSR_FETCH_TIMEOUT_MS` | `30000` | Time limit, in milliseconds, for each `fetch()` that page code makes while rendering, in `zfb build` and request-time routes in `zfb dev`. A value that is not a positive integer is ignored with a warning. |
+| `ZFB_EMBEDDED_NODE_MODULES_CACHE` | unset | Set to `1` or `true` to keep the zfb packages that the binary unpacks for a project without them in `node_modules` (for example a node-free project) in a shared cache, instead of unpacking them again on every run. |
+| `ZFB_DEBUG_CONFIG` | unset | Set to any non-empty value to print the whole evaluated configuration when a config field fails to parse. By default only the failing field's value is shown. |
 | `ZFB_SCRATCH_DIR` | unset | Scratch dir for `zfb dev`, `zfb build`, `zfb check`, and `zfb preview` when `--scratch-dir` is not passed. An empty or whitespace-only value counts as unset. See [Scratch dirs](#scratch-dirs). |
 
 <Note>

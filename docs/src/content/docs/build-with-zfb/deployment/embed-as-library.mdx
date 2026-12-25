@@ -252,6 +252,7 @@ let opts = ServeOpts {
     project_root: project_root.clone(),
     dist_root: dist_root.clone(),
     dev_assets_root: None,
+    dev_dist_seed: true,
     html_root: dist_root.clone(), // embed/preview callers alias dist_root
     public_root,
     addr: "127.0.0.1:0".parse()?,
@@ -268,6 +269,8 @@ let opts = ServeOpts {
     allowed_hosts: Vec::new(),
     bound_host: None,
     render_on_request_hook: None,
+    redirects: None,
+    dev_route_diagnostics: None,
 };
 
 let listener = TcpListener::bind(opts.addr).await?;

@@ -185,12 +185,13 @@
     "build": "tsc",
     "prepublishOnly": "pnpm build && pnpm test",
     "test": "vp test run && tsc -p tsconfig.zudo-react-fixture.json && tsc -p tsconfig.zudo-react-dev-fixture.json && tsc -p tsconfig.zudo-react-sdk-fixture.json",
-    "test:watch": "vp test",
+    "test:watch": "vp test watch",
     "typecheck": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "happy-dom": "^15.7.4",
+    "happy-dom": "21.0.4",
+    "jsdom": "31.3.0",
     "typescript": "7.1.2",
     "typescript-5.9": "npm:typescript@5.9.3",
     "typescript-6.0": "npm:typescript@6.0.3",

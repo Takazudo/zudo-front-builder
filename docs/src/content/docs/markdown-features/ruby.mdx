@@ -97,9 +97,9 @@ output and will remain supported, but it is no longer the primary syntax.
 Caret-form edge cases (both forms treated analogously for the pipe form):
 
 - `{これは}^{これ}` → `<ruby>` element
-- `2^{n}`, `x^{i}` (ASCII bare base) → left as literal text
-- `{base}^{}` (empty annotation) → left as literal text
-- `^{ruby}` (no base) → left as literal text
+- `2^{n}`, `x^{i}` (ASCII bare base), `{base}^{}` (empty annotation) and `^{ruby}` (no base) → not ruby
+
+A brace pair that does not become ruby is read as a JavaScript expression, in `.md` files as well as `.mdx`, so `2^{n}` fails the build with `render threw for "/page": n is not defined`. Escape the opening brace to keep it as text: `2^\{n}` renders `2^{n}`.
 
 ## Scope limitation — no auto-furigana
 

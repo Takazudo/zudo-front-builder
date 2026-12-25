@@ -24,7 +24,7 @@ Markdown / MDX を HTML に変換するパイプラインは
 |---|---|---|
 | JSX コンポーネントにコンパイルされる `:::name` / `::name` / `:name` 構文を追加する | ディレクティブを登録する | `Pipeline::with_defaults` + `DirectiveRegistry`（[Custom Directives](../build-with-zfb/extensions-troubleshooting/custom-directives.mdx)） |
 | 既存の AST ノードを書き換える（見出しのスラッグ化、コードブロックのラップ、`<img>` の JSX マーカーへの置き換え、リンクの正規化） | visitor を書く | `crates/zfb-content/src/plugins/` 配下の新規ファイル |
-| markdown-rs はパースするが zfb が現状捨てている Markdown 構文を表面化する（定義と参照スタイルのリンク・画像） | AST コンバーターを拡張する | `crates/zfb-content/src/pipeline.rs` の `mdast_to_hast` |
+| markdown-rs はパースするが zfb が現状捨てている Markdown 構文を表面化する | AST コンバーターを拡張する | `crates/zfb-content/src/pipeline.rs` の `mdast_to_hast` |
 | markdown-rs がパースできない、まったく新しい Markdown 構文を追加する | 対象外 | `markdown` クレートへのアップストリーム変更、その後 zfb のコンバーターアーム |
 
 ほとんどの貢献は 2 行目 — 新しい visitor — に収まります。
@@ -241,8 +241,10 @@ _ => HastNode::Raw(String::new()),
 コンバーター自体はパーサーの構文を有効にしないため、脚注や数式にはパーサー設定も必要です。
 数式の組版エンジンは別途統合するもので、このコンバーターの実装機能ではありません。
 
-参照スタイルのリンク・画像の定義と参照は、今もキャッチオールに落ちます。
-こうした未対応構文を実装するには、次の 2 つの変更が必要です。
+参照スタイルのリンクと画像は捨てられません。zfb はこの変換の前に、それらを
+普通のリンクと画像に解決します。そのため、`[ref]: https://…` の定義がある
+`[text][ref]` は通常の `<a>` になります。キャッチオールに落ちる構文を表面化
+するには、次の 2 つの変更が必要です。
 
 1. **match アーム**を `mdast_to_hast` に追加し、その mdast
    バリアントを適切な `HastNode::Element`（パススルーの JSX/HTML なら

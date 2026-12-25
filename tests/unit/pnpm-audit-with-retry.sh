@@ -79,6 +79,7 @@ if [ "${1:-}" != "audit" ]; then
 fi
 LOG="${MOCK_PNPM_CALL_LOG:-/dev/null}"
 printf 'call\n' >>"$LOG"
+printf '%s\n' "$*" >>"${MOCK_PNPM_ARGS_LOG:-/dev/null}"
 CALL_NUM=$(awk 'END{print NR}' "$LOG")
 
 case "${MOCK_PNPM_MODE:-}" in
@@ -435,6 +436,62 @@ if [ "$RC_7" -eq 2 ] && [ "$(call_count "$LOG")" -eq 0 ]; then
 else
   fail "delay values: expected exit 2 with 0 invocations, got $RC_7 / $(call_count "$LOG")"
 fi
+
+# ── Scope (#5188): prod stays the default command; full drops --prod and
+#    the severity floor; anything else is rejected before any audit runs. ───
+
+ARGS_LOG=$(mktemp)
+for scope in default prod full; do
+  : >"$LOG"
+  : >"$ARGS_LOG"
+  set +e
+  if [ "$scope" = default ]; then
+    MOCK_PNPM_MODE=infra-then-success MOCK_PNPM_SUCCEED_AT=1 MOCK_PNPM_CALL_LOG="$LOG" \
+      MOCK_PNPM_ARGS_LOG="$ARGS_LOG" PNPM_AUDIT_RETRY_DELAYS="0 0 0" \
+      bash "$SCRIPT" >/dev/null 2>&1
+  else
+    MOCK_PNPM_MODE=infra-then-success MOCK_PNPM_SUCCEED_AT=1 MOCK_PNPM_CALL_LOG="$LOG" \
+      MOCK_PNPM_ARGS_LOG="$ARGS_LOG" PNPM_AUDIT_RETRY_DELAYS="0 0 0" PNPM_AUDIT_SCOPE="$scope" \
+      bash "$SCRIPT" >/dev/null 2>&1
+  fi
+  RC_SCOPE=$?
+  set -e
+  case "$scope" in
+    full) want="audit" ;;
+    *) want="audit --prod --audit-level=high" ;;
+  esac
+  got=$(cat "$ARGS_LOG")
+  if [ "$RC_SCOPE" -eq 0 ] && [ "$got" = "$want" ]; then
+    pass "scope $scope: runs 'pnpm $want'"
+  else
+    fail "scope $scope: expected exit 0 running 'pnpm $want', got $RC_SCOPE running 'pnpm $got'"
+  fi
+done
+
+: >"$LOG"
+set +e
+MOCK_PNPM_MODE=finding MOCK_PNPM_CALL_LOG="$LOG" PNPM_AUDIT_RETRY_DELAYS="0 0 0" \
+  PNPM_AUDIT_SCOPE=full bash "$SCRIPT" >/dev/null 2>&1
+RC_SCOPE_FINDING=$?
+set -e
+if [ "$RC_SCOPE_FINDING" -ne 0 ] && [ "$(call_count "$LOG")" -eq 1 ]; then
+  pass "scope full: a finding fails immediately, no retry"
+else
+  fail "scope full: expected non-zero after 1 invocation, got $RC_SCOPE_FINDING / $(call_count "$LOG")"
+fi
+
+: >"$LOG"
+set +e
+PNPM_AUDIT_SCOPE=dev MOCK_PNPM_MODE=infra-always MOCK_PNPM_CALL_LOG="$LOG" \
+  bash "$SCRIPT" >/dev/null 2>&1
+RC_SCOPE_BAD=$?
+set -e
+if [ "$RC_SCOPE_BAD" -eq 2 ] && [ "$(call_count "$LOG")" -eq 0 ]; then
+  pass "scope: unknown value rejected before any audit runs"
+else
+  fail "scope: expected exit 2 with 0 invocations, got $RC_SCOPE_BAD / $(call_count "$LOG")"
+fi
+rm -f "$ARGS_LOG"
 
 # ── Summary ───────────────────────────────────────────────────────────────────
 

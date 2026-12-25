@@ -131,6 +131,8 @@ For `application/x-www-form-urlencoded`, read the body once with
 `name=Alice+Bob&x=1&x=2`. The response keeps both `x` entries in order
 and decodes the name as `Alice Bob`. This approach cannot parse
 `multipart/form-data` or uploaded files.
+[Web APIs in the embedded host](../../architecture/js-runtime.mdx#web-apis-in-the-embedded-host)
+lists which Web APIs the embedded runtime supplies and which it lacks.
 
 ### Try it under `zfb dev`
 

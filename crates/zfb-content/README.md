@@ -104,9 +104,8 @@ collection name) and entries are sorted by id. Two calls with identical input
 always produce byte-identical `serde_json` output, which the build cache and
 the index revision rely on.
 
-`schema` implements a minimal JSON-Schema subset used to (a) generate
-`.zfb/types.d.ts` TypeScript declarations and (b) validate frontmatter at
-`zfb check` time.
+`schema` implements a minimal JSON-Schema subset used to validate frontmatter
+at `zfb check` time.
 
 ### Syntax highlighting (`syntect_highlight`, `hi_roles`)
 

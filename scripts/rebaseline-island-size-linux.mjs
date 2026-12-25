@@ -2072,24 +2072,55 @@ function manifestLines(text) {
   });
 }
 
-// The `[package]` table of a manifest: name, version and publish, read with a
-// minimal single-table TOML reader (quoted strings and booleans only).
-export function readManifestPackage(text) {
+// One table of a manifest, read with a minimal single-table TOML reader
+// (quoted strings and booleans only). A key inherited from the workspace
+// (`key.workspace = true` or `key = { workspace = true }`) reads as
+// `{ workspace: true }`.
+function readManifestTable(text, header) {
   const lines = manifestLines(text);
-  const start = lines.findIndex((line) => line.trim() === "[package]");
+  const start = lines.findIndex((line) => line.trim() === header);
   if (start < 0) return null;
   const table = {};
   for (let i = start + 1; i < lines.length; i++) {
     const line = lines[i].trim();
     if (line.startsWith("[")) break;
+    const inherited = /^([A-Za-z_-]+)\.workspace\s*=\s*true$/.exec(line);
+    if (inherited) {
+      table[inherited[1]] = { workspace: true };
+      continue;
+    }
     const entry = /^([A-Za-z_-]+)\s*=\s*(.+?)\s*$/.exec(line);
     if (!entry) continue;
     const [, key, raw] = entry;
     if (/^"(?:[^"\\]|\\.)*"$/.test(raw)) table[key] = JSON.parse(raw);
     else if (raw === "true" || raw === "false") table[key] = raw === "true";
+    else if (/^\{\s*workspace\s*=\s*true\s*\}$/.test(raw)) table[key] = { workspace: true };
     else table[key] = { unsupported: raw };
   }
   return table;
+}
+
+// The `[package]` table of a manifest: name, version and publish.
+export function readManifestPackage(text) {
+  return readManifestTable(text, "[package]");
+}
+
+// Whether a crate's `[package] publish` value is false, resolving
+// `publish.workspace = true` against the root `[workspace.package]` table.
+// Returns null when it is false, or why it is not.
+export function unpublishedProblem(publish, rootManifest) {
+  if (publish === false) return null;
+  if (!isRecord(publish) || publish.workspace !== true || Object.keys(publish).length !== 1) {
+    return "does not set publish = false";
+  }
+  const shared = readManifestTable(rootManifest, "[workspace.package]");
+  if (!shared || !("publish" in shared)) {
+    return "inherits publish from a root [workspace.package] that does not set it";
+  }
+  if (shared.publish !== false) {
+    return "inherits a root [workspace.package] publish that is not false";
+  }
+  return null;
 }
 
 // Whether `manifestPath` (a repository-relative Cargo.toml) lies in one of the
@@ -2142,7 +2173,7 @@ function internalManifestProblem(id, manifestPath, readManifest) {
       id
     );
   }
-  if (pkg.publish !== false) {
+  if (pkg.publish !== false && !isRecord(pkg.publish)) {
     return id + ": " + manifestPath + " does not set publish = false";
   }
   let root;
@@ -2151,6 +2182,8 @@ function internalManifestProblem(id, manifestPath, readManifest) {
   } catch (error) {
     return id + ": cannot read the root Cargo.toml (" + error.message + ")";
   }
+  const unpublished = unpublishedProblem(pkg.publish, root);
+  if (unpublished) return id + ": " + manifestPath + " " + unpublished;
   const member = workspaceMemberProblem(root, manifestPath);
   return member ? id + ": " + member : null;
 }

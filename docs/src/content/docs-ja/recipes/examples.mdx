@@ -5,7 +5,7 @@ sidebar_position: 5
 category: Recipes
 ---
 
-[レシピと実例](./index.mdx) の独立したリポジトリ 13 件を比較できます。12 件はデモを公開しています。Agent Conversations のみローカル専用です。各解説に対象のコミット、パッケージのバージョン、必要なツールを記載しています。
+[レシピと実例](./index.mdx) の独立したリポジトリ 13 件を比較できます。12 件はデモを公開しています。Agent Conversations のみローカル専用です。各解説には、確認に使ったコミットへのリンクがあります。
 
 次の 2 つの表にある 10 件は、`zudolab.dev` 配下で **Cloudflare Workers** を使います。7 件はサーバーコードを実行し、3 件は静的ファイルを配信します。ページ遷移の実例は 1 つのリポジトリに 3 サイトを収録しています。
 
@@ -28,10 +28,10 @@ category: Recipes
 
 | サンプル | レンダリング | バインディングとシークレット | スタイリング | リンク |
 | --- | --- | --- | --- | --- |
-| [AI Summarizer](/ja/docs/recipes/ai-summarizer) | SSG と `prerender = false` の API ルート 1 つ（アダプタ） | Workers AI `AI`、名前付き環境 `ai` にのみ宣言 | CSS を記述、zudo-wind はリセットのみ | [リポジトリ](https://github.com/Takazudo/zfb-example-ai-summarizer) · [デモ](https://zfb-example-ai-summarizer.zudolab.dev/) |
+| [AI Summarizer](/ja/docs/recipes/ai-summarizer) | SSG と `prerender = false` の API ルート 1 つ（アダプタ） | Workers AI `AI`、本番モードでのみバインド | CSS を記述、zudo-wind はリセットのみ | [リポジトリ](https://github.com/Takazudo/zfb-example-ai-summarizer) · [デモ](https://zfb-example-ai-summarizer.zudolab.dev/) |
 | [JSON API](/ja/docs/recipes/json-api) | SSG と `prerender = false` の API ルート 2 つ（アダプタ） | なし | CSS を記述、zudo-wind はリセットのみ | [リポジトリ](https://github.com/Takazudo/zfb-example-json-api) · [デモ](https://zfb-example-json-api.zudolab.dev/) |
 | [KV Guestbook](/ja/docs/recipes/kv-guestbook) | `/404` を除く全ルートが SSR（アダプタ） | Workers KV `GUESTBOOK`、`ADMIN_TOKEN` シークレット | インライン CSS、zudo-wind のリセットは `/404` のみ | [リポジトリ](https://github.com/Takazudo/zfb-example-kv-guestbook) · [デモ](https://zfb-example-kv-guestbook.zudolab.dev/) |
-| [Password Gate](/ja/docs/recipes/password-gate) | 純粋 SSG を手書き Worker の後ろに配置、`run_worker_first = true`、アダプタなし | `SITE_PASSWORD` シークレット | CSS を記述、zudo-wind はリセットのみ | [リポジトリ](https://github.com/Takazudo/zfb-example-password-gate) · [デモ](https://zfb-example-password-gate.zudolab.dev/) |
+| [Password Gate](/ja/docs/recipes/password-gate) | 純粋 SSG を手書き Worker の後ろに配置、`runWorkerFirst: true`、アダプタなし | `SITE_PASSWORD` シークレット | CSS を記述、zudo-wind はリセットのみ | [リポジトリ](https://github.com/Takazudo/zfb-example-password-gate) · [デモ](https://zfb-example-password-gate.zudolab.dev/) |
 | [Reverse Proxy](/ja/docs/recipes/reverse-proxy) | SSG とキャッチオールの `prerender = false` ルート 1 つ（アダプタ） | なし、公開の `PROXY_ORIGIN` 変数が 1 つ | CSS を記述、zudo-wind はリセットのみ | [リポジトリ](https://github.com/Takazudo/zfb-example-reverse-proxy) · [デモ](https://zfb-example-reverse-proxy.zudolab.dev/) |
 | [Webshop](/ja/docs/recipes/webshop) | 全ルート SSR、HTML は出力されない（アダプタ） | D1 `DB` | zudo-wind のユーティリティと明示的なトークン | [リポジトリ](https://github.com/Takazudo/zfb-example-webshop) · [デモ](https://zfb-example-webshop.zudolab.dev/) |
 | [Workers Cache](/ja/docs/recipes/workers-cache) | 全ルート SSR、HTML は出力されない（アダプタ） | `PURGE_TOKEN` シークレット | インラインの CSS を記述、zudo-wind は無効 | [リポジトリ](https://github.com/Takazudo/zfb-example-workers-cache) · [デモ](https://zfb-example-workers-cache.zudolab.dev/) |

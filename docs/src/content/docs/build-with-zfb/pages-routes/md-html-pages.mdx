@@ -60,10 +60,30 @@ to `"about"`, and `pages/docs/intro.md` falls back to `"intro"` (not
 `"docs/intro"`). Use frontmatter `title:` when you need a more
 specific title.
 
-### Relative links
+### Links between pages
 
-Relative Markdown links go through the standard MDX pipeline and are
-resolved relative to the source file.
+Links in a `.md` page are written to the HTML as they are. `[Two](./two.md)`
+keeps the href `./two.md`, which 404s, because the built page is
+`/two/index.html`. Link to the route URL instead: `[Two](/two/)`.
+[`resolveMarkdownLinks`](../../markdown-features/resolve-links.mdx) only
+rewrites links into the directories it is configured for.
+
+### What `.md` pages cannot use
+
+A `.md` or `.mdx` file in `pages/` is compiled without the setup that
+content collections get:
+
+- Components from `mdx-components.tsx` are not passed. `<Note>` in
+  `pages/n.mdx` fails with ``MDX requires `Note` to be passed via the `components` prop``.
+- GitHub alerts, directives and code tabs are not rendered. `> [!NOTE]`
+  stays a plain blockquote.
+- Braces still follow MDX rules. `{name}` is evaluated as a JavaScript
+  expression and fails the build with `name is not defined`; write
+  `\{name}` for literal braces.
+
+For pages that need any of these, put the Markdown in a
+[content collection](../content-data/content-collections.mdx) and render
+it from a `.tsx` page with `ctx.content.prepare()`.
 
 ### v1 layout limitation
 
@@ -72,9 +92,11 @@ in frontmatter has no effect. The engine always produces a bare HTML
 document wrapping the MDX body — no `<DefaultLayout>`, no custom
 wrapper.
 
-If you need a shared layout (navigation, header, footer), write a
-`.tsx` page instead and import the Markdown content as a component, or
-use a content collection.
+If you need a shared layout (navigation, header, footer), use a content
+collection rendered from a `.tsx` page, or write the content as `.mdx`
+and import it into a `.tsx` page as a component. Importing a `.md` file
+that has frontmatter from TSX fails with
+`[PARSE_ERROR] Cannot assign to this expression`.
 
 <Warning title="No layout support for .md pages in v1">
 

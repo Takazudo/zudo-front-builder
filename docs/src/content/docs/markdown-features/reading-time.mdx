@@ -45,7 +45,7 @@ export default defineConfig({
 
 ## Usage in a TSX page
 
-Import the named export directly from the compiled MDX module:
+Import the named export directly from the compiled MDX module. Only a directly imported `.mdx` module has it: a content-collection entry prepared with `ctx.content.prepare()` carries no reading time.
 
 ```tsx
 // src/pages/blog/[...slug].tsx

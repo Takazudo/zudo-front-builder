@@ -1,8 +1,10 @@
 [package]
 name = "zfb-plugin-resolver"
 version = "0.0.0"
-edition = "2021"
-license = "MIT"
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+rust-version.workspace = true
 description = "Shared exact-match resolver inputs for esbuild — turns plugin-registered aliases + virtual modules into synthetic tsconfig `compilerOptions.paths` entries (no `--alias` wildcard semantics)."
 
 [lib]
@@ -11,8 +13,11 @@ description = "Shared exact-match resolver inputs for esbuild — turns plugin-r
 anyhow = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
-tracing = "0.1"
+tracing = { workspace = true }
 zfb-types = { path = "../zfb-types" }
 
 [dev-dependencies]
 tempfile = { workspace = true }
+
+[lints]
+workspace = true

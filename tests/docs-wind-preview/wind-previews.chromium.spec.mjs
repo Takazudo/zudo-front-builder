@@ -62,6 +62,8 @@ const LOCALES = {
     hideCode: "Hide code",
     copyCode: "Copy code",
     dark: "Dark",
+    compatWorks: "Works",
+    compatNotSupported: "Not supported",
     oldHashes: { gap: "gap-accepted-values", padding: "p-accepted-values" },
   },
   ja: {
@@ -75,6 +77,8 @@ const LOCALES = {
     hideCode: "コードを非表示",
     copyCode: "コードをコピー",
     dark: "ダーク",
+    compatWorks: "使える",
+    compatNotSupported: "未対応",
     oldHashes: { gap: "gap-受け入れる値", padding: "p-受け入れる値" },
   },
 };
@@ -1158,6 +1162,13 @@ for (const testCase of CASES) {
   });
 }
 
+function compatStatusCell(page, upstreamClass) {
+  const upstreamCell = page.locator("td:first-child code", {
+    hasText: new RegExp(`^${escapeRegExp(upstreamClass)}$`),
+  });
+  return page.locator("main tbody tr").filter({ has: upstreamCell }).locator("td").nth(2);
+}
+
 for (const [locale, labels] of Object.entries(LOCALES)) {
   test(`${locale} compatibility inventory keeps implemented and missing classes searchable`, async ({
     page,
@@ -1181,7 +1192,8 @@ for (const [locale, labels] of Object.entries(LOCALES)) {
     );
     await expect(page.locator("#compat-l")).toBeInViewport();
     await expect(page.locator("main")).toContainText("line-clamp");
-    await expect(page.locator("main")).toContainText("unmapped-upstream-registration");
+    await expect(compatStatusCell(page, "lining-nums")).toHaveText(labels.compatNotSupported);
+    await expect(compatStatusCell(page, "left-auto")).toHaveText(labels.compatWorks);
     await page.goto(
       `${PREVIEW_ORIGIN}${publicPath(`${labels.segment}docs/zudo-wind/compatibility/`)}#compat-m`,
     );

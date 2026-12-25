@@ -76,7 +76,7 @@
     "prepublishOnly": "pnpm build && pnpm test",
     "test": "pnpm typecheck:consumer && vp test run && pnpm test:packed-types",
     "test:packed-types": "pnpm build && node scripts/check-packed-types.mjs",
-    "test:watch": "vp test",
+    "test:watch": "vp test watch",
     "typecheck": "tsc --noEmit && pnpm typecheck:consumer",
     "typecheck:consumer": "tsc --project tsconfig.consumer.json --noEmit"
   },

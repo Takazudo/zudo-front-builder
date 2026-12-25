@@ -15,15 +15,19 @@ sidebar_position: 11
 import { defineConfig } from "vitest/config";
 
 export default defineConfig({
-  esbuild: {
-    jsx: "automatic",
-    jsxImportSource: "@takazudo/zfb/zudo-react",
+  oxc: {
+    jsx: {
+      runtime: "automatic",
+      importSource: "@takazudo/zfb/zudo-react",
+    },
   },
   test: {
     environment: "happy-dom",
   },
 });
 ~~~
+
+これは、今の Vitest が使う Vite 8 の `oxc` オプションです。Vite 8 は以前の `esbuild` の JSX 設定を警告を出して無視します。下の `tsconfig.json` の設定もないと、テストは `react/jsx-dev-runtime` を解決できずに失敗します。Vite 7 以前では、代わりに `esbuild: { jsx: "automatic", jsxImportSource: "@takazudo/zfb/zudo-react" }` を使います。
 
 テストの JSX をランタイムの型で検査できるよう、`tsconfig.json` にも同じ import source を設定します。
 
