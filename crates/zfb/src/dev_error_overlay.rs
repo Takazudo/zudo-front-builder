@@ -5,6 +5,10 @@
 //! later successful tick means its failure is fixed. The CSS pass is not
 //! carried: an unrelated tick can succeed while a stylesheet is still
 //! broken, so a CSS failure stays until the CSS pass itself builds again.
+//!
+//! A stub stands in for a module that does not parse in the dev bundle
+//! (#5350), so its tick succeeds; its error stays shown, one entry per
+//! module, while the bundle imports the stub.
 
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -29,6 +33,8 @@ struct State {
     /// The CSS pass failed since the last tick ended: the tick's own error
     /// is that failure, already held in `css`.
     css_failed_in_tick: bool,
+    /// The errors of the module stubs the bundle imports (#5350).
+    stubs: Vec<String>,
     sent: Vec<String>,
 }
 
@@ -73,7 +79,22 @@ impl DevErrorOverlay {
         let mut state = self.lock();
         state.css_failed_in_tick = false;
         state.tick = None;
+        state.stubs = self.stub_messages();
         self.publish(&mut state);
+    }
+
+    /// Show the module stubs of the bundle the dev server started with.
+    pub(crate) fn boot_bundled(&self) {
+        let mut state = self.lock();
+        state.stubs = self.stub_messages();
+        self.publish(&mut state);
+    }
+
+    fn stub_messages(&self) -> Vec<String> {
+        zfb_build::bundler::live_module_stub_errors()
+            .iter()
+            .map(|error| self.message(&anyhow::anyhow!("{error}")))
+            .collect()
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, State> {
@@ -104,6 +125,7 @@ impl DevErrorOverlay {
         let messages: Vec<String> = [&state.tick, &state.css]
             .into_iter()
             .flatten()
+            .chain(&state.stubs)
             .cloned()
             .collect();
         if messages == state.sent {

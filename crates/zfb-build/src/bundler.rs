@@ -7164,6 +7164,9 @@ pub fn bundle_with_session(
     // dropped at the end of this function's scope — inlined into the tail
     // expression it would outlive `mat_ctx` per this block's temporary-
     // lifetime rules.
+    if mat_ctx.isolate_page_errors {
+        refresh_live_module_stubs(&module_inputs);
+    }
     let content_bridge_fallback_pages = mat_ctx.content_bridge_fallbacks.borrow().clone();
     let content_executable_entries = content_imports
         .iter()
@@ -11055,10 +11058,12 @@ fn materialise_shadow(
                 }
                 Err(error) => return Err(error),
             }
-        } else if let Some(error) =
-            broken_page_syntax(from, &logical_from, &to, rel, is_pages_dir, ctx)
-        {
-            write_page_error_module(&to, from, &error, ctx)?;
+        } else if let Some((error, source)) = broken_script_syntax(from, &logical_from, &to, ctx) {
+            if is_pages_dir && derive_route(rel).is_some() {
+                write_page_error_module(&to, from, &error, ctx)?;
+            } else {
+                write_module_error_stub(&to, from, &error, &source, ctx)?;
+            }
         } else {
             // Non-MDX source: copy/symlink, expanding eager
             // `import.meta.glob(...)` in JS/TS files first. The SAME
@@ -15842,6 +15847,38 @@ pub fn broken_page_error(page: &Path) -> Option<String> {
         .map(|(_, error)| error.clone())
 }
 
+/// `zfb dev` (#5350): the module stubs written this session, module →
+/// its error, and the errors of those the last dev bundle imports.
+static MODULE_STUBS: std::sync::Mutex<BTreeMap<PathBuf, String>> =
+    std::sync::Mutex::new(BTreeMap::new());
+static LIVE_MODULE_STUBS: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+/// `zfb dev` (#5350): the errors of the module stubs the last dev bundle
+/// imports, in path order. Empty when every module it imports parses, so a
+/// broken file no page imports does not count.
+pub fn live_module_stub_errors() -> Vec<String> {
+    LIVE_MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .clone()
+}
+
+fn refresh_live_module_stubs(module_inputs: &BTreeSet<PathBuf>) {
+    let live = MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .iter()
+        .filter(|(module, _)| {
+            module_inputs.contains(module.as_path())
+                || fs::canonicalize(module).is_ok_and(|real| module_inputs.contains(&real))
+        })
+        .map(|(_, error)| error.clone())
+        .collect();
+    *LIVE_MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = live;
+}
+
 /// `zfb dev` (#5315): what the terminal has shown for render failures of
 /// pages standing in for an error module: page → (failure line, digest of
 /// the page when shown).
@@ -15850,18 +15887,21 @@ static REPORTED_PAGE_FAILURES: std::sync::Mutex<BTreeMap<PathBuf, BTreeMap<Strin
 
 /// `zfb dev` (#5315): `None` when `text` (a page's render failure) does not
 /// carry the error of a page standing in for an error module; the caller
-/// prints it in full. Otherwise the terminal has shown that error already,
-/// and the caller prints `line`, which names it as reported above, only
-/// when this returns `Some(true)`: once per content of the page, so an
-/// unrelated rebuild or request does not repeat it, and again after the
-/// page compiled and broke once more.
+/// prints it in full. Otherwise the terminal has shown that error already
+/// (a module stub's is printed now, once), and the caller prints `line`,
+/// which names it as reported above, only when this returns `Some(true)`:
+/// once per content of the page, so an unrelated rebuild or request does
+/// not repeat it, and again after the page compiled and broke once more.
 pub fn page_failure_reported_above(text: &str, line: &str) -> Option<bool> {
-    let page = REPORTED_PAGE_ERRORS
+    let (page, message) = REPORTED_PAGE_ERRORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .iter()
         .find(|(_, message)| text.contains(message.as_str()))
-        .map(|(page, _)| page.clone())?;
+        .map(|(page, message)| (page.clone(), message.clone()))?;
+    // A module stub (#5350) is printed here, by the first page that fails
+    // through it; a page error module was printed when it was written.
+    report_file_error_once(&page, &format!("zfb error: {message}"), true);
     let Some(digest) = file_digest(&page) else {
         return Some(true);
     };
@@ -15876,6 +15916,10 @@ pub fn page_failure_reported_above(text: &str, line: &str) -> Option<bool> {
 }
 
 fn clear_page_error(page: &Path) {
+    MODULE_STUBS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .remove(page);
     REPORTED_PAGE_ERRORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
@@ -15886,20 +15930,29 @@ fn clear_page_error(page: &Path) {
         .remove(page);
 }
 
-/// `zfb dev` only (#5327): the syntax error of a script page under
-/// `pages/`, parsed the way the SSR bundle loads it, so one page with a
-/// syntax error stands in for an error module instead of failing every
-/// page. A page that last materialised cleanly and has not changed since
-/// is not parsed again; a page in error has no skip entry, so it is.
-fn broken_page_syntax(
+/// `zfb dev` only: the syntax error of a first-party script, parsed the way
+/// the SSR bundle loads it, with its source. An error module stands in for a
+/// route page with one (#5327), and a stub that throws when used for any
+/// other module (#5350), instead of failing every page. Only files that are
+/// scripts on disk are parsed: a `.module.css` is loaded as JavaScript after
+/// materialising turns it into a module. A file that last materialised
+/// cleanly and has not changed since is not parsed again; a file in error
+/// has no skip entry, so it is.
+fn broken_script_syntax(
     physical_from: &Path,
     logical_from: &Path,
     to: &Path,
-    rel: &Path,
-    is_pages_dir: bool,
     ctx: &MaterialiseCtx<'_, '_>,
-) -> Option<anyhow::Error> {
-    if !ctx.isolate_page_errors || !is_pages_dir || derive_route(rel).is_none() {
+) -> Option<(anyhow::Error, String)> {
+    // page-extension-drift-guard: allow — every script module extension, not
+    // a page allowlist.
+    const SCRIPT_EXTENSIONS: &[&str] = &["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts"];
+    if !ctx.isolate_page_errors
+        || !logical_from
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| SCRIPT_EXTENSIONS.contains(&ext))
+    {
         return None;
     }
     let writer = ctx.writer;
@@ -15920,9 +15973,9 @@ fn broken_page_syntax(
     }
     let source = fs::read_to_string(physical_from).ok()?;
     match zfb_bundler::script_syntax_error(logical_from, &source, &ctx.page_loaders) {
-        Some(message) => Some(anyhow::anyhow!(
-            "syntax error in {}:{message}",
-            logical_from.display()
+        Some(message) => Some((
+            anyhow::anyhow!("syntax error in {}:{message}", logical_from.display()),
+            source,
         )),
         None => {
             clear_page_error(physical_from);
@@ -15942,6 +15995,25 @@ fn write_page_error_module(
     error: &anyhow::Error,
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> Result<()> {
+    let module = error_thrower(to, page, error, ctx, true)?.replacen(
+        "function ZfbPageError",
+        "export default function ZfbPageError",
+        1,
+    );
+    ctx.writer
+        .write_if_changed(to, module.as_bytes())
+        .with_context(|| format!("write page error module to {}", to.display()))
+}
+
+/// Record and print `error` for `page` once, and return a `ZfbPageError`
+/// function that throws it, for the module written to `to`.
+fn error_thrower(
+    to: &Path,
+    page: &Path,
+    error: &anyhow::Error,
+    ctx: &MaterialiseCtx<'_, '_>,
+    report_now: bool,
+) -> Result<String> {
     let mut message = format!("{error:#}");
     let root = ctx.project_root.display().to_string();
     for prefix in [format!("{root}/"), format!("{root}\\")] {
@@ -15964,7 +16036,9 @@ fn write_page_error_module(
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner)
         .insert(page.to_path_buf(), message.clone());
-    report_file_error_once(page, &format!("zfb error: {message}"), true);
+    if report_now {
+        report_file_error_once(page, &format!("zfb error: {message}"), true);
+    }
     // A cached compile of the page's last good version must not outlive
     // this module: restoring that version with the same mtime and size
     // (moving the file away and back) would otherwise skip the recompile
@@ -15974,11 +16048,310 @@ fn write_page_error_module(
         ctx.writer.source_skip_remove(&dest_rel);
     }
     let literal = serde_json::to_string(&message).context("encode page error")?;
-    let module =
-        format!("export default function ZfbPageError() {{\n  throw new Error({literal});\n}}\n");
+    Ok(format!(
+        "function ZfbPageError() {{\n  throw new Error({literal});\n}}\n"
+    ))
+}
+
+/// `zfb dev` only (#5350): a stub with the same export names stands in for
+/// a module that does not parse (a component, a layout, a `_` file). Each is
+/// a proxy that throws the module's error on any use: a call, `new`, a
+/// property read, `in`, a key listing, a coercion to text. Writing a
+/// property (`Card.displayName = …`) and evaluating the stub throw nothing,
+/// so only the pages that use the module fail, with its error and
+/// position; the others still bundle and serve. A name that a page calls
+/// or renders as a component is a function proxy; one read as a value is an
+/// object proxy, so rendering it as a child throws too. The names come from
+/// a scan of the broken source, since it cannot be parsed; a name the scan
+/// misses fails the bundle as before. A module with no exports found throws
+/// where it loads, as the bundle failed before. The error is printed only
+/// when a page that uses the module fails, so a broken file nothing imports
+/// stays quiet.
+fn write_module_error_stub(
+    to: &Path,
+    module: &Path,
+    error: &anyhow::Error,
+    source: &str,
+    ctx: &MaterialiseCtx<'_, '_>,
+) -> Result<()> {
+    let mut stub = error_thrower(to, module, error, ctx, false)?;
+    if let Some(message) = REPORTED_PAGE_ERRORS
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(module)
+    {
+        MODULE_STUBS
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .insert(module.to_path_buf(), message.clone());
+    }
+    stub.push_str(
+        "const zfbStub = (target) => new Proxy(target, {\n  \
+         apply: ZfbPageError,\n  construct: ZfbPageError,\n  get: ZfbPageError,\n  \
+         has: ZfbPageError,\n  ownKeys: ZfbPageError,\n  \
+         getOwnPropertyDescriptor: ZfbPageError,\n  \
+         set: (t, key, value) => Reflect.set(t, key, value),\n  \
+         defineProperty: (t, key, descriptor) => Reflect.defineProperty(t, key, descriptor),\n  \
+         deleteProperty: (t, key) => Reflect.deleteProperty(t, key),\n});\n",
+    );
+    let names = broken_module_export_names(source);
+    if names.has_default {
+        stub.push_str("export default zfbStub(function () {});\n");
+    }
+    for (name, callable) in &names.named {
+        let target = if *callable { "function () {}" } else { "{}" };
+        stub.push_str(&format!("export const {name} = zfbStub({target});\n"));
+    }
+    for specifier in &names.star_from {
+        stub.push_str(&format!("export * from {specifier};\n"));
+    }
+    if names == ExportNames::default() {
+        // Imported only for its side effects, which the stub cannot run:
+        // fail where it loads rather than drop them silently.
+        stub.push_str("ZfbPageError();\n");
+    }
     ctx.writer
-        .write_if_changed(to, module.as_bytes())
-        .with_context(|| format!("write page error module to {}", to.display()))
+        .write_if_changed(to, stub.as_bytes())
+        .with_context(|| format!("write module error stub to {}", to.display()))
+}
+
+#[derive(Debug, Default, PartialEq, Eq)]
+struct ExportNames {
+    has_default: bool,
+    /// Exported name → whether a page may call it or render it as a
+    /// component.
+    named: BTreeMap<String, bool>,
+    star_from: Vec<String>,
+}
+
+/// Words that cannot name a `const`, so a scan hit on one (from a comment
+/// or a string) would make the stub itself fail to parse.
+const RESERVED_WORDS: &[&str] = &[
+    "await",
+    "break",
+    "case",
+    "catch",
+    "class",
+    "const",
+    "continue",
+    "debugger",
+    "default",
+    "delete",
+    "do",
+    "else",
+    "enum",
+    "export",
+    "extends",
+    "false",
+    "finally",
+    "for",
+    "function",
+    "if",
+    "implements",
+    "import",
+    "in",
+    "instanceof",
+    "interface",
+    "let",
+    "new",
+    "null",
+    "package",
+    "private",
+    "protected",
+    "public",
+    "return",
+    "static",
+    "super",
+    "switch",
+    "this",
+    "throw",
+    "true",
+    "try",
+    "typeof",
+    "var",
+    "void",
+    "while",
+    "with",
+    "yield",
+    "arguments",
+    "eval",
+];
+
+fn script_ident(text: &str) -> Option<&str> {
+    let end = text
+        .char_indices()
+        .find(|&(_, c)| !(c.is_alphanumeric() || c == '_' || c == '$'))
+        .map_or(text.len(), |(i, _)| i);
+    (end > 0 && !text.starts_with(|c: char| c.is_ascii_digit())).then(|| &text[..end])
+}
+
+/// Whether a `const`/`let`/`var` initializer looks like a function: a
+/// `function`, `class` or `async` expression, a generic or parenthesised
+/// arrow, or `x => …`. A capitalised name counts as a component whatever
+/// its initializer (`memo(…)`, `forwardRef(…)`).
+fn initializer_is_callable(name: &str, init: &str) -> bool {
+    if name.starts_with(|c: char| c.is_uppercase()) {
+        return true;
+    }
+    let init = init.trim_start();
+    if ["function", "class", "async"]
+        .iter()
+        .any(|word| script_ident(init) == Some(word))
+        || init.starts_with('<')
+    {
+        return true;
+    }
+    if let Some(inner) = init.strip_prefix('(') {
+        let mut depth = 1usize;
+        for (i, c) in inner.char_indices() {
+            match c {
+                '(' => depth += 1,
+                ')' => {
+                    depth -= 1;
+                    if depth == 0 {
+                        let after = inner[i + 1..].trim_start();
+                        return after.starts_with("=>") || after.starts_with(':');
+                    }
+                }
+                _ => {}
+            }
+        }
+        return false;
+    }
+    script_ident(init).is_some_and(|param| init[param.len()..].trim_start().starts_with("=>"))
+}
+
+/// Whether the local binding `name` in `source` looks callable, from its
+/// declaration; a name with no declaration found is taken as callable.
+fn local_is_callable(source: &str, name: &str) -> bool {
+    for keyword in ["function", "class", "const", "let", "var"] {
+        let mut rest = source;
+        while let Some(at) = rest.find(keyword) {
+            let before_ok = rest[..at]
+                .chars()
+                .next_back()
+                .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '.'));
+            let tail = &rest[at + keyword.len()..];
+            rest = tail;
+            if !before_ok || !tail.starts_with(char::is_whitespace) {
+                continue;
+            }
+            let tail = tail.trim_start();
+            let tail = tail.strip_prefix('*').map_or(tail, str::trim_start);
+            if script_ident(tail) != Some(name) {
+                continue;
+            }
+            if matches!(keyword, "function" | "class") {
+                return true;
+            }
+            let after = tail[name.len()..].trim_start();
+            return match after.strip_prefix('=') {
+                Some(init) if !init.starts_with(['=', '>']) => initializer_is_callable(name, init),
+                _ => name.starts_with(|c: char| c.is_uppercase()),
+            };
+        }
+    }
+    true
+}
+
+/// The export names of a module that does not parse, from its
+/// `export` statements: declarations, `export { a, b as c }` lists,
+/// `export default`, `export * as ns` and `export * from "…"`. Type-only
+/// exports and reserved words are left out.
+fn broken_module_export_names(source: &str) -> ExportNames {
+    let mut names = ExportNames::default();
+    let add = |names: &mut ExportNames, name: &str, callable: bool| {
+        if !RESERVED_WORDS.contains(&name) {
+            names.named.insert(name.to_string(), callable);
+        }
+    };
+    let mut rest = source;
+    while let Some(at) = rest.find("export") {
+        let before_ok = rest[..at]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !(c.is_alphanumeric() || c == '_' || c == '$' || c == '.'));
+        let after = &rest[at + "export".len()..];
+        rest = after;
+        if !before_ok || !after.starts_with(|c: char| c.is_whitespace() || c == '{' || c == '*') {
+            continue;
+        }
+        let after = after.trim_start();
+        if let Some(list) = after.strip_prefix('{') {
+            let Some(end) = list.find('}') else { continue };
+            let reexport = list[end + 1..].trim_start().starts_with("from");
+            for item in list[..end].split(',') {
+                let mut words = item.split_whitespace();
+                let Some(first) = words.next() else { continue };
+                if first == "type" {
+                    continue;
+                }
+                let exported = match (words.next(), words.next()) {
+                    (Some("as"), Some(alias)) => alias,
+                    _ => first,
+                };
+                if exported == "default" {
+                    names.has_default = true;
+                } else if let Some(name) = script_ident(exported) {
+                    let callable = reexport || local_is_callable(source, first);
+                    add(&mut names, name, callable);
+                }
+            }
+            continue;
+        }
+        if let Some(star) = after.strip_prefix('*') {
+            let star = star.trim_start();
+            if let Some(alias) = star
+                .strip_prefix("as")
+                .map(str::trim_start)
+                .and_then(script_ident)
+            {
+                add(&mut names, alias, false);
+            } else if let Some(from) = star.strip_prefix("from") {
+                let from = from.trim_start();
+                if let Some(quote) = from.chars().next().filter(|c| matches!(c, '"' | '\'')) {
+                    if let Some(end) = from[1..].find(quote) {
+                        names.star_from.push(from[..end + 2].to_string());
+                    }
+                }
+            }
+            continue;
+        }
+        let Some(mut word) = script_ident(after) else {
+            continue;
+        };
+        let mut tail = after[word.len()..].trim_start();
+        while matches!(word, "declare" | "async" | "abstract")
+            || (word == "const" && script_ident(tail) == Some("enum"))
+        {
+            let Some(next) = script_ident(tail) else {
+                break;
+            };
+            word = next;
+            tail = tail[word.len()..].trim_start();
+        }
+        match word {
+            "default" => names.has_default = true,
+            "function" | "class" | "enum" => {
+                let tail = tail.strip_prefix('*').map_or(tail, str::trim_start);
+                if let Some(name) = script_ident(tail) {
+                    add(&mut names, name, word != "enum");
+                }
+            }
+            "const" | "let" | "var" => {
+                if let Some(name) = script_ident(tail) {
+                    let init = tail[name.len()..].trim_start();
+                    let callable = match init.strip_prefix('=') {
+                        Some(init) => initializer_is_callable(name, init),
+                        None => local_is_callable(source, name),
+                    };
+                    add(&mut names, name, callable);
+                }
+            }
+            _ => {}
+        }
+    }
+    names
 }
 
 /// The frontmatter of a `pages/*.md` file does not parse (#5280). The CLI
@@ -28431,6 +28804,63 @@ mod tests {
         assert!(restored.contains("GOOD_PAGE"), "{restored}");
     }
 
+    /// #5350: the export names a stub for a module that does not parse
+    /// keeps, and whether each is callable, from a scan of its source.
+    #[test]
+    fn broken_module_export_names_reads_every_export_form() {
+        let names = broken_module_export_names(
+            "import x from './x';\n\
+             // export function for rendering\n\
+             export default function Card() { return <div>; }\n\
+             export function plain() {}\n\
+             export async function* gen() {}\n\
+             export const a = 1, notCaught = 2;\n\
+             export const arrow = (x: number): string => `${x}`;\n\
+             export const short = x => x;\n\
+             export const Memo = memo(Card);\n\
+             export const enum Dir { Up }\n\
+             export let b;\nexport class C {}\nexport enum E { A }\n\
+             const local = { title: 't' };\nfunction helper() {}\n\
+             export { local, helper as h, g as default, type T, Unknown };\n\
+             export { fromElsewhere } from './elsewhere';\n\
+             export type U = string;\nexport interface I {}\n\
+             export * as ns from './ns';\nexport * from \"./all\";\n\
+             const reexport = 1; obj.export = 2; exported(3);\n",
+        );
+        assert!(names.has_default);
+        let named: Vec<(&str, bool)> = names
+            .named
+            .iter()
+            .map(|(name, callable)| (name.as_str(), *callable))
+            .collect();
+        assert_eq!(
+            named,
+            [
+                ("C", true),
+                ("Dir", false),
+                ("E", false),
+                ("Memo", true),
+                ("Unknown", true),
+                ("a", false),
+                ("arrow", true),
+                ("b", false),
+                ("fromElsewhere", true),
+                ("gen", true),
+                ("h", true),
+                ("local", false),
+                ("ns", false),
+                ("plain", true),
+                ("short", true),
+            ]
+        );
+        assert_eq!(names.star_from, ["\"./all\""]);
+        // A side-effect module: its stub throws where it loads.
+        assert_eq!(
+            broken_module_export_names("import './polyfill';\nsetup(;\n"),
+            ExportNames::default()
+        );
+    }
+
     /// #5327: zfb 10.1.0 bundled a `pages/*.tsx` with a JSX syntax error
     /// into the one SSR bundle, which then failed, so a dev server started
     /// with it served 404 on every route. In a dev session the page becomes
@@ -28449,6 +28879,9 @@ mod tests {
         fs::write(&page, good).unwrap();
         fs::write(pages.join("index.tsx"), "export default () => null;\n").unwrap();
         fs::write(pages.join("_part.tsx"), "export const P = () => <p>;\n").unwrap();
+        // A CSS module is loaded as JavaScript (`SSR_LOADERS`), but its CSS is
+        // not a script with a syntax error (#5350).
+        fs::write(pages.join("_style.module.css"), ".a { color: red; }\n").unwrap();
         let exclude = no_bundle_exclude();
         let mut session = ShadowSession::new(&project).unwrap();
         let work = session.shadow_root().to_path_buf();
@@ -28463,7 +28896,7 @@ mod tests {
                 copy_mode: false,
                 emit_render_artifacts: false,
                 isolate_page_errors: true,
-                page_loaders: Vec::new(),
+                page_loaders: ssr_loaders_with(&[]).unwrap(),
                 bundle_exclude: &exclude,
                 project_root: &project,
                 writer: &writer,
@@ -28534,10 +28967,20 @@ mod tests {
             .unwrap()
             .file_type()
             .is_symlink());
-        // A non-route file is the bundle's to report, as before.
-        assert!(fs::read_to_string(work.join("pages/_part.tsx"))
-            .unwrap()
-            .contains("<p>;"));
+        // #5350: a non-route file is a stub with its exports, which throw
+        // its error when used and nothing when evaluated.
+        let style = fs::read_to_string(work.join("pages/_style.module.css")).unwrap();
+        assert!(!style.contains("zfbStub"), "{style}");
+        let part = fs::read_to_string(work.join("pages/_part.tsx")).unwrap();
+        assert!(!part.contains("<p>;"), "{part}");
+        assert!(
+            part.contains("export const P = zfbStub(function () {});"),
+            "{part}"
+        );
+        assert!(
+            part.contains("syntax error in pages/_part.tsx:1:27"),
+            "{part}"
+        );
         // Unchanged and still broken: the same module, no new report.
         assert_eq!(tick(&mut session), error_module);
         assert!(broken_page_error(&page).is_some_and(|e| e.contains("broken.tsx:3:1")));

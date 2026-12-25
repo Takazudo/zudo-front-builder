@@ -6,7 +6,8 @@
 //! the half-written entry is left out (reported once, with its file and
 //! line), the other files keep updating, and each recovers once fixed. An
 //! entry that was read correctly and is then broken keeps its last content,
-//! as before.
+//! as before. A syntax error in a module pages import fails only the pages
+//! that use it (#5350).
 //!
 //! Takes the cross-binary flock, so the binary is in nextest's
 //! `e2e-heavy-locked` group.
@@ -646,4 +647,268 @@ fn a_module_broken_while_running_brings_its_islands_back_when_fixed() {
     edit_panel_while_broken(&server, root);
     fs::write(root.join("components/widgets.ts"), WIDGETS).unwrap();
     wait_for_panel(&server, port, "PANEL_V2");
+}
+
+const CARD: &str = "export function Card() { return <div>CARD_V2</div>; }\n\
+     export const label = \"LABEL_V2\";\n\
+     export const config = { title: \"TITLE_V2\" };\n";
+const BROKEN_CARD: &str = "export function Card() { return <div>; }\n\
+     export const label = \"LABEL\";\n\
+     export const config = { title: \"TITLE\" };\n";
+
+/// Pages that use `components/card.tsx` in each way a page reads an
+/// export: as a component, as child text, through a property, in a
+/// template string and spread into props.
+const CARD_USES: [(&str, &str); 5] = [
+    ("component", "<Card />"),
+    ("child", "<p>{label}</p>"),
+    ("property", "<p>{config.title}</p>"),
+    ("template", "<p>{`T:${label}`}</p>"),
+    ("spread", "<p {...config}>spread</p>"),
+];
+
+fn add_card_pages(root: &Path, card: &str) {
+    fs::write(root.join("components/card.tsx"), card).unwrap();
+    fs::write(
+        root.join("components/unused.tsx"),
+        "export const Unused = () => <p>;\n",
+    )
+    .unwrap();
+    for (name, body) in CARD_USES {
+        fs::write(
+            root.join(format!("pages/use-{name}.tsx")),
+            format!(
+                "import {{ Card, label, config }} from \"../components/card\";\n\
+                 export default function Use() {{ return <html><body>{body}</body></html>; }}\n"
+            ),
+        )
+        .unwrap();
+    }
+    fs::write(
+        root.join("pages/plain.tsx"),
+        "export default function Plain() { return <html><body>PLAIN_PAGE</body></html>; }\n",
+    )
+    .unwrap();
+}
+
+/// Every page that uses the card answers 500 with its error and position,
+/// and the page that does not answers 200.
+fn assert_card_pages_fail(server: &Server, port: u16) {
+    for (name, _) in CARD_USES {
+        let (status, body) = poll(port, &format!("/use-{name}"), |status, body| {
+            status == 500 && body.contains("components/card.tsx:1:")
+        });
+        assert_eq!(status, 500, "/use-{name}: {body}\n{}", server.logs());
+        assert!(
+            body.contains("components/card.tsx:1:"),
+            "/use-{name}: {body}"
+        );
+    }
+    let (status, body) = poll(port, "/plain", |status, _| status == 200);
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(body.contains("PLAIN_PAGE"), "{body}");
+}
+
+/// #5350: zfb 10.1.0 answered every page with the error of a broken
+/// component one page imports. Broken at boot, fixed and broken again
+/// while dev runs: only the pages that use it fail, in every way they read
+/// it, and a broken file no page imports is not reported.
+#[test]
+fn a_broken_component_fails_only_the_pages_that_use_it() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    add_card_pages(root, BROKEN_CARD);
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    assert_card_pages_fail(&server, port);
+
+    fs::write(root.join("components/card.tsx"), CARD).unwrap();
+    for (name, want) in [
+        ("component", "CARD_V2"),
+        ("child", "LABEL_V2"),
+        ("property", "TITLE_V2"),
+        ("template", "T:LABEL_V2"),
+        ("spread", "spread"),
+    ] {
+        let (status, body) = poll(port, &format!("/use-{name}"), |status, body| {
+            status == 200 && body.contains(want)
+        });
+        assert_eq!(status, 200, "/use-{name}: {body}\n{}", server.logs());
+        assert!(body.contains(want), "/use-{name}: {body}");
+    }
+
+    fs::write(root.join("components/card.tsx"), BROKEN_CARD).unwrap();
+    assert_card_pages_fail(&server, port);
+    assert!(!server.logs().contains("unused.tsx"), "{}", server.logs());
+}
+
+/// The live-reload events a tab receives, read from the SSE endpoint on a
+/// background thread.
+struct Events {
+    text: std::sync::Arc<std::sync::Mutex<String>>,
+}
+
+impl Events {
+    fn connect(port: u16) -> Self {
+        let text = std::sync::Arc::new(std::sync::Mutex::new(String::new()));
+        let sink = std::sync::Arc::clone(&text);
+        let (opened, wait_opened) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .unwrap();
+            runtime.block_on(async move {
+                let mut response =
+                    zfb_test_utils::open_sse(&format!("http://127.0.0.1:{port}")).await;
+                let _ = opened.send(());
+                while let Ok(Some(chunk)) = response.chunk().await {
+                    sink.lock()
+                        .unwrap()
+                        .push_str(&String::from_utf8_lossy(&chunk));
+                }
+            });
+        });
+        wait_opened
+            .recv_timeout(Duration::from_secs(30))
+            .expect("SSE stream opened");
+        Self { text }
+    }
+
+    fn len(&self) -> usize {
+        self.text.lock().unwrap().len()
+    }
+
+    /// The `(name, data)` events received after byte `from`.
+    fn since(&self, from: usize) -> Vec<(String, String)> {
+        let text = self.text.lock().unwrap();
+        text.get(from..)
+            .unwrap_or_default()
+            .split("\n\n")
+            .filter_map(|block| {
+                let name = block.lines().find_map(|l| l.strip_prefix("event: "))?;
+                let data = block
+                    .lines()
+                    .find_map(|l| l.strip_prefix("data: "))
+                    .unwrap_or_default();
+                Some((name.to_string(), data.to_string()))
+            })
+            .collect()
+    }
+
+    /// Wait until an event after byte `from` matches, and return it.
+    fn wait(
+        &self,
+        server: &Server,
+        from: usize,
+        what: &str,
+        want: impl Fn(&str, &str) -> bool,
+    ) -> String {
+        let start = Instant::now();
+        loop {
+            if let Some((_, data)) = self
+                .since(from)
+                .into_iter()
+                .rev()
+                .find(|(name, data)| want(name, data))
+            {
+                return data;
+            }
+            assert!(
+                start.elapsed() < REBUILD_DEADLINE,
+                "no {what} event: {:?}\n{}",
+                self.since(from),
+                server.logs()
+            );
+            std::thread::sleep(POLL);
+        }
+    }
+}
+
+const OTHER: &str = "export function Other() { return <b>OTHER_V2</b>; }\n";
+const BROKEN_OTHER: &str = "export function Other() { return <b>; }\n";
+
+/// #5350: open tabs while a component is broken. The dev bundle succeeds
+/// with a stub, but tabs are not reloaded into the error (which would drop
+/// typed input, also on pages that do not use the component): they get the
+/// error over the page, one entry per broken module, as for a failed
+/// rebuild. Fixing one of two keeps the other shown; fixing both clears it
+/// and reloads.
+#[test]
+fn open_tabs_keep_their_page_while_a_component_is_broken() {
+    let _lock = CrossBinaryE2eLock::acquire();
+    let dir = project();
+    let root = dir.path();
+    add_card_pages(root, BROKEN_CARD);
+    fs::write(root.join("components/other.tsx"), OTHER).unwrap();
+    fs::write(
+        root.join("pages/use-other.tsx"),
+        "import { Other } from \"../components/other\";\n\
+         export default function UseOther() { return <html><body><Other /></body></html>; }\n",
+    )
+    .unwrap();
+    let Some((server, port)) = boot(root) else {
+        return;
+    };
+    let card_error = |data: &str| data.contains("components/card.tsx:1:");
+    let other_error = |data: &str| data.contains("components/other.tsx:1:");
+
+    // Broken at boot: a tab that connects is shown the card's error.
+    let events = Events::connect(port);
+    events.wait(&server, 0, "boot error", |name, data| {
+        name == "error" && card_error(data)
+    });
+
+    // Fixed: the overlay clears and tabs reload.
+    let from = events.len();
+    fs::write(root.join("components/card.tsx"), CARD).unwrap();
+    events.wait(&server, from, "clear", |name, _| name == "clear");
+    events.wait(&server, from, "page", |name, _| name == "page");
+
+    // Two modules broken while running: both shown, no reload.
+    let from = events.len();
+    fs::write(root.join("components/card.tsx"), BROKEN_CARD).unwrap();
+    fs::write(root.join("components/other.tsx"), BROKEN_OTHER).unwrap();
+    events.wait(&server, from, "both errors", |name, data| {
+        name == "error" && card_error(data) && other_error(data)
+    });
+    assert_card_pages_fail(&server, port);
+    // A good edit elsewhere still does not reload, as for a failed rebuild.
+    fs::write(
+        root.join("pages/plain.tsx"),
+        "export default function Plain() { return <html><body>PLAIN_V2</body></html>; }\n",
+    )
+    .unwrap();
+    poll(port, "/plain", |status, body| {
+        status == 200 && body.contains("PLAIN_V2")
+    });
+    assert!(
+        !events.since(from).iter().any(|(name, _)| name == "page"),
+        "a tab reloaded while a component was broken: {:?}",
+        events.since(from)
+    );
+
+    // One fixed: the other's error stays, still no reload.
+    let from = events.len();
+    fs::write(root.join("components/card.tsx"), CARD).unwrap();
+    events.wait(&server, from, "the remaining error", |name, data| {
+        name == "error" && other_error(data) && !card_error(data)
+    });
+    let (status, body) = poll(port, "/use-component", |status, body| {
+        status == 200 && body.contains("CARD_V2")
+    });
+    assert_eq!(status, 200, "{body}\n{}", server.logs());
+    assert!(
+        !events.since(from).iter().any(|(name, _)| name == "page"),
+        "{:?}",
+        events.since(from)
+    );
+
+    // Both fixed: cleared and reloaded.
+    let from = events.len();
+    fs::write(root.join("components/other.tsx"), OTHER).unwrap();
+    events.wait(&server, from, "clear", |name, _| name == "clear");
+    events.wait(&server, from, "page", |name, _| name == "page");
 }

@@ -3280,7 +3280,13 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
         Arc::new(std::sync::OnceLock::new());
     let rewrite_prewarm_for_outcome = Arc::clone(&rewrite_prewarm_slot);
     let on_outcome = move |outcome: &BuildOutcome| {
-        let events = outcome_to_events(outcome);
+        let mut events = outcome_to_events(outcome);
+        // #5350: while the bundle imports a module stub, open tabs keep
+        // their page under the error overlay, as for a failed tick, instead
+        // of reloading into the error.
+        if !zfb_build::bundler::live_module_stub_errors().is_empty() {
+            events.retain(|event| !matches!(event, ReloadEvent::Page));
+        }
         // Issue #2004 — a cold-bootstrap recovery (#1809) republished the
         // route tables the failed deferred Cold bundle never produced. The
         // boot hook's pre-warm ran against those empty scaffold tables and
@@ -3350,6 +3356,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
     // and a stale `.zfb/graph.bin` could be reused.
     let digest_watch_roots = root_inventory.manifest_digest_roots();
     let dev_session_for_boot = dev_session.clone();
+    let error_overlay_for_boot = Arc::clone(&error_overlay);
     let graph_for_seed = Arc::clone(&graph_for_save);
     let graph_cache_path_for_boot = graph_cache_path.clone();
     let manifest_digest_slot_for_boot = Arc::clone(&manifest_digest_slot);
@@ -4012,6 +4019,7 @@ async fn run_dev(args: &DevArgs) -> Result<()> {
                 }
             }
             let render_outcome = boot_render.outcome;
+            error_overlay_for_boot.boot_bundled();
             if dev_timing_enabled() {
                 eprintln!("{}", format_boot_render_complete_line());
             }

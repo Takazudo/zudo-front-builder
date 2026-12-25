@@ -1147,6 +1147,94 @@ mod tests {
         );
     }
 
+    /// #5350: a syntax error in a component one page imports failed the
+    /// whole dev bundle, so every page answered with that error. Through the
+    /// real dev bundle entry (no V8): the bundle succeeds, the component is a
+    /// stub with its export names that throws its error with the position
+    /// when used, and `zfb build` still fails on it.
+    #[test]
+    fn a_dev_bundle_keeps_the_other_pages_when_an_imported_component_is_broken() {
+        let tmp = tempfile::tempdir().expect("tempdir");
+        let root = &tmp.path().canonicalize().unwrap();
+        let pages = root.join("pages");
+        let components = root.join("components");
+        std::fs::create_dir_all(&pages).unwrap();
+        std::fs::create_dir_all(&components).unwrap();
+        std::fs::write(
+            components.join("card.tsx"),
+            "export function Card() {\n  return <div>;\n}\nexport default Card;\n",
+        )
+        .unwrap();
+        std::fs::write(
+            pages.join("a.tsx"),
+            "import Card, { Card as Named } from \"../components/card\";\n\
+             export default function A() { return <html><body><Card /><Named /></body></html>; }\n",
+        )
+        .unwrap();
+        // A CSS module is loaded as JavaScript once materialised; its CSS is
+        // not a script with a syntax error.
+        std::fs::write(components.join("b.module.css"), ".b { color: red; }\n").unwrap();
+        std::fs::write(
+            pages.join("b.tsx"),
+            "import styles from \"../components/b.module.css\";\n\
+             export default function B() { return <html><body class={styles.b}>b</body></html>; }\n",
+        )
+        .unwrap();
+        let unused = components.join("unused.tsx");
+        std::fs::write(&unused, "export const Unused = () => <p>;\n").unwrap();
+        let assemble = |mode| {
+            assemble_bundler_input(
+                root,
+                &root.join(".zfb-build"),
+                &Config::default(),
+                mode,
+                CssModuleFailMode::WarnAndEmpty,
+                None,
+                Vec::new(),
+                Vec::new(),
+                None,
+                None,
+                Vec::new(),
+            )
+            .and_then(|assembled| zfb_build::bundler::bundle(assembled.bundler_input))
+        };
+
+        let output = assemble(BundleMode::Development).expect("dev bundle");
+        let bundle = std::fs::read_to_string(&output.bundle_path).unwrap();
+        assert!(
+            bundle.contains("syntax error in components/card.tsx:3:1"),
+            "the component is a stub that throws its error"
+        );
+        let stubbed_css: Vec<_> = walkdir::WalkDir::new(root.join(".zfb-build"))
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name() == "b.module.css")
+            .filter(|entry| {
+                std::fs::read_to_string(entry.path()).is_ok_and(|text| text.contains("zfbStub"))
+            })
+            .map(|entry| entry.path().to_path_buf())
+            .collect();
+        assert!(
+            stubbed_css.is_empty(),
+            "a CSS module is not a stub: {stubbed_css:?}"
+        );
+        let mut routes: Vec<_> = output
+            .manifest
+            .routes
+            .iter()
+            .map(|r| r.route.as_str())
+            .collect();
+        routes.sort();
+        assert_eq!(routes, ["/a", "/b"]);
+        assert!(
+            !zfb_build::bundler::syntax_error_reported(&unused),
+            "a broken file no page imports stays quiet"
+        );
+
+        let error = assemble(BundleMode::Production).expect_err("zfb build fails as before");
+        assert!(format!("{error:#}").contains("card.tsx"), "{error:#}");
+    }
+
     /// #5315: one syntax error in a module a page imports was printed by the
     /// islands scanner (ZB015, dropping every island) and again by the dev
     /// bundle. Through the real dev entries (no V8): the islands payload
@@ -1242,22 +1330,21 @@ mod tests {
             zfb_build::bundler::syntax_error_reported(&helper),
             "the islands scan reported the helper"
         );
-        let error = assemble(BundleMode::Development).expect_err("the page cannot bundle");
-        let error = format!("{error:#}");
-        assert!(
-            error.contains("syntax error in components/helper.ts (reported above)"),
-            "{error}"
-        );
+        // #5350: the helper stands in for a stub that throws when used, so
+        // the dev bundle succeeds and only the page using it fails.
+        let helper_stub = |output: &zfb_build::bundler::BundlerOutput| {
+            std::fs::read_to_string(&output.bundle_path)
+                .unwrap()
+                .contains("syntax error in components/helper.ts:1:")
+        };
+        let output = assemble(BundleMode::Development).expect("dev bundle with a stub");
+        assert!(helper_stub(&output), "the helper is a throwing stub");
 
         // A new change to the file is reported again.
         std::fs::write(&helper, "export const label = ;;\n").unwrap();
         assert!(!zfb_build::bundler::syntax_error_reported(&helper));
-        let error = assemble(BundleMode::Development).expect_err("still broken");
-        let error = format!("{error:#}");
-        assert!(
-            error.contains("syntax error in components/helper.ts"),
-            "{error}"
-        );
+        let output = assemble(BundleMode::Development).expect("still a stub");
+        assert!(helper_stub(&output));
         assert!(
             zfb_build::bundler::syntax_error_reported(&helper),
             "the preflight reported the changed helper"
@@ -1265,14 +1352,12 @@ mod tests {
 
         // Fixed, then the same break saved again (undo, redo): printed again.
         std::fs::write(&helper, "export const label = 'ok';\n").unwrap();
-        assemble(BundleMode::Development).expect("fixed");
+        let output = assemble(BundleMode::Development).expect("fixed");
+        assert!(!helper_stub(&output), "the fixed helper is bundled");
         std::fs::write(&helper, "export const label = ;;\n").unwrap();
         assert!(!zfb_build::bundler::syntax_error_reported(&helper));
-        let error = assemble(BundleMode::Development).expect_err("broken again");
-        assert!(
-            format!("{error:#}").contains("syntax error in components/helper.ts (reported above)"),
-            "{error:#}"
-        );
+        let output = assemble(BundleMode::Development).expect("broken again");
+        assert!(helper_stub(&output));
         assert!(zfb_build::bundler::syntax_error_reported(&helper));
     }
 
@@ -1814,13 +1899,14 @@ mod islands_scan_tests {
     }
 
     /// Run `step` until no tick started during it, so a tick another test
-    /// starts does not count as a miss here.
-    fn within_one_tick(mut step: impl FnMut()) {
+    /// starts does not count as a miss here, and check its result from that
+    /// run.
+    fn within_one_tick<T>(mut step: impl FnMut() -> T, check: impl FnOnce(T)) {
         for _ in 0..50 {
             let epoch = zfb_build::tick_epoch();
-            step();
+            let result = step();
             if zfb_build::tick_epoch() == epoch {
-                return;
+                return check(result);
             }
         }
         panic!("ticks kept starting");
@@ -1852,27 +1938,34 @@ mod islands_scan_tests {
             .expect("dev islands payload")
         };
 
-        within_one_tick(|| {
-            let before = slot.scans();
-            assemble_bundler_input_with_islands_scan(
-                root,
-                &root.join(".zfb-build"),
-                &Config::default(),
-                BundleMode::Development,
-                CssModuleFailMode::WarnAndEmpty,
-                None,
-                config.alias_entries.clone(),
-                config.virtual_modules.clone(),
-                None,
-                None,
-                Vec::new(),
-                &slot,
-            )
-            .expect("dev bundle input");
-            let (payload, _, token) = rebundle(&slot);
-            assert!(payload.is_some() && token.is_some());
-            assert_eq!(slot.scans(), before + 1, "one scan for the whole tick");
-        });
+        within_one_tick(
+            || {
+                // A retry must not reuse the scan of the interrupted run.
+                slot.clear();
+                let before = slot.scans();
+                assemble_bundler_input_with_islands_scan(
+                    root,
+                    &root.join(".zfb-build"),
+                    &Config::default(),
+                    BundleMode::Development,
+                    CssModuleFailMode::WarnAndEmpty,
+                    None,
+                    config.alias_entries.clone(),
+                    config.virtual_modules.clone(),
+                    None,
+                    None,
+                    Vec::new(),
+                    &slot,
+                )
+                .expect("dev bundle input");
+                let (payload, _, token) = rebundle(&slot);
+                (payload.is_some() && token.is_some(), slot.scans() - before)
+            },
+            |(published, scans)| {
+                assert!(published);
+                assert_eq!(scans, 1, "one scan for the whole tick");
+            },
+        );
 
         let before = slot.scans();
         zfb_build::begin_tick_epoch();
