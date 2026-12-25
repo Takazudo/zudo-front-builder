@@ -2,7 +2,9 @@
 // imports: TypeScript elides `import type {}` from `.d.ts` output, while these
 // remain in the published declaration and load both content-model registries.
 export type {} from "mdast-util-directive";
+export type {} from "mdast-util-math";
 export type {} from "mdast-util-mdx";
+import type { InlineMath, Math } from "mdast-util-math";
 import type {
   BlockContent,
   DefinitionContent,
@@ -38,6 +40,7 @@ const PHRASING_TYPES = new Set([
   "image",
   "imageReference",
   "inlineCode",
+  "inlineMath",
   "link",
   "linkReference",
   "mdxJsxTextElement",
@@ -57,6 +60,7 @@ const FLOW_TYPES = new Set([
   "html",
   "leafDirective",
   "list",
+  "math",
   "mdxFlowExpression",
   "mdxJsxFlowElement",
   "paragraph",
@@ -340,17 +344,8 @@ function children<T>(
   return array(value, path, nodeType).map((child, index) => adapt(child, `${path}[${index}]`));
 }
 
-// `parseToAst({ pipeline: { math: true } })` returns these; the adapter has
-// no ecosystem type for them yet (#5195).
-const MATH_UNSUPPORTED = "math nodes from `pipeline.math` are not supported by toMdastRoot yet";
-
-function rejectMath(type: string | null, path: string): void {
-  if (type === "math" || type === "inlineMath") fail(path, type, MATH_UNSUPPORTED);
-}
-
 function adaptPhrasing(value: unknown, path: string): PhrasingContent {
   const type = observedType(value);
-  rejectMath(type, path);
   if (type === null || !PHRASING_TYPES.has(type)) {
     fail(path, type, "node is not valid phrasing content");
   }
@@ -361,7 +356,6 @@ function adaptPhrasing(value: unknown, path: string): PhrasingContent {
 
 function adaptFlow(value: unknown, path: string): FlowContent {
   const type = observedType(value);
-  rejectMath(type, path);
   if (type === null || !FLOW_TYPES.has(type)) fail(path, type, "node is not valid flow content");
   const node = adaptContent(value, path);
   if (!isFlow(node)) fail(path, type, "node is not valid flow content");
@@ -370,7 +364,6 @@ function adaptFlow(value: unknown, path: string): FlowContent {
 
 function adaptTopLevel(value: unknown, path: string): TopLevelContent {
   const type = observedType(value);
-  rejectMath(type, path);
   if (type === null || !TOP_LEVEL_TYPES.has(type)) {
     fail(path, type, "node is not valid top-level content");
   }
@@ -711,15 +704,60 @@ function adaptContent(value: unknown, path: string): RootContent {
     }
     case "root":
       fail(path, type, "nested root nodes are not supported");
-    case "math":
-    case "inlineMath":
-      fail(path, type, MATH_UNSUPPORTED);
+    case "math": {
+      // `parseToAst({ pipeline: { math: true } })` (#5195): the same node
+      // remark-math builds, including the `data` that mdast-util-to-hast
+      // turns into `<pre><code class="language-math math-display">` (#5306).
+      assertOnlyKeys(value, ["type", "position", "data", "meta", "value"], path, type);
+      const text = requiredString(value, "value", path, type);
+      const node: Math = {
+        type,
+        ...nodeBase,
+        meta: optionalString(value, "meta", path, type) ?? null,
+        value: text,
+        data: mathData(data(value, path, type), {
+          hName: "pre",
+          hChildren: [mathCode(["language-math", "math-display"], text)],
+        }),
+      };
+      return node;
+    }
+    case "inlineMath": {
+      assertOnlyKeys(value, ["type", "position", "data", "value"], path, type);
+      const text = requiredString(value, "value", path, type);
+      const node: InlineMath = {
+        type,
+        ...nodeBase,
+        value: text,
+        data: mathData(data(value, path, type), {
+          hName: "code",
+          hProperties: { className: ["language-math", "math-inline"] },
+          hChildren: [{ type: "text", value: text }],
+        }),
+      };
+      return node;
+    }
     case "toml":
     case "mdxjsEsm":
       fail(path, type, "node type is currently unsupported by the adapter");
     default:
       fail(path, type, "unknown node type");
   }
+}
+
+function mathCode(className: string[], text: string) {
+  return {
+    type: "element",
+    tagName: "code",
+    properties: { className },
+    children: [{ type: "text", value: text }],
+  };
+}
+
+// The hast hints are mdast-util-to-hast's `Data` fields, which this package
+// does not load as types; a raw node's own `data` keeps its other fields.
+function mathData(own: RecordValue | undefined, hints: RecordValue): Math["data"] {
+  return { ...own, ...hints } as Math["data"];
 }
 
 function referenceKind(value: unknown, path: string, nodeType: string) {

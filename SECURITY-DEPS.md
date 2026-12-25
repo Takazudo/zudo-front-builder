@@ -23,7 +23,7 @@ dependency is the first-party `@takazudo/zfb-slugify`) and `create-zfb` (which d
 | `@takazudo/zfb-runtime` | `hono` | The page router is built on Hono; a Node built-in cannot replace an HTTP routing framework. |
 | `@takazudo/zfb-adapter-cloudflare` | `@cloudflare/config`, `@cloudflare/build-output-utils`, `ignore` | `package` loads the Cloudflare config, writes and reads Build Output, and applies the asset exclusion policy (`ignore` is an exact pin). |
 | `@takazudo/zfb-adapter-cloudflare` | `vite`, `@cloudflare/vite-plugin` | `preview` runs Build Output in Workerd. None of these reach the generated Worker or the zfb binary. |
-| `@takazudo/zfb-md-wasm` | `@types/mdast`, `mdast-util-directive`, `mdast-util-mdx` | The published declarations import and re-export these node types, so consumers must resolve them. |
+| `@takazudo/zfb-md-wasm` | `@types/mdast`, `mdast-util-directive`, `mdast-util-math`, `mdast-util-mdx` | The published declarations import and re-export these node types, so consumers must resolve them. `mdast-util-math` gives `toMdastRoot` remark-math's `inlineMath` and `math` types (#5306); a local copy of them would clash with a consumer that also loads it. |
 
 The Cloudflare toolchain (`@cloudflare/build-output-utils`, `@cloudflare/config`,
 `@cloudflare/vite-plugin`, `vite`) uses caret ranges, not exact pins, so a consumer that also
