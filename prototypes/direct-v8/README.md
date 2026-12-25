@@ -6,9 +6,10 @@ ownership rules and upgrade checklist are in
 [`crates/zfb-js-host/README.md`](../../crates/zfb-js-host/README.md) and
 [OWNERSHIP.md](OWNERSHIP.md).
 
-This folder keeps the scripts that qualify a V8 build on a native host. The
-opt-in `direct-v8.yml` lane runs them on Linux x64, Linux arm64 and Windows x64;
-Darwin rows run on the owner's Mac. A V8 upgrade runs them too.
+This folder keeps the scripts that qualify a V8 build on a native host.
+`windows-lib-tests.yml` runs the Windows rows on every relevant PR, and
+`health` runs the offline unit tests on Linux; the other rows run by hand, Darwin on the owner's Mac (see [PLATFORMS.md](PLATFORMS.md#ci-rows)).
+A V8 upgrade runs them all.
 
 | File | Purpose |
 | --- | --- |

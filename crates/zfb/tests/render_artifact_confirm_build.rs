@@ -62,7 +62,7 @@ use zfb_test_utils::zfb_binary;
 /// esbuild), matching the pattern used across sibling build-command tests
 /// (`html_minify_build.rs`, `end_to_end_basic_blog_build.rs`).
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("render_artifact_confirm_build", combined)
 }
 
 fn run_zfb_build(root: &Path) -> std::process::Output {

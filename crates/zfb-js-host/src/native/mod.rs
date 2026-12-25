@@ -20,12 +20,8 @@ pub use worker::ModuleHandle;
 
 pub use crate::dispatch_watchdog::stop_all_dispatches;
 pub use config::evaluate_config_bundle;
-#[cfg(feature = "renderer-memory-observe")]
-pub use core::HeapObservation;
 pub use core::NativeHost;
 pub use diagnostics::NativeError;
-
-pub const ENGINE_ID: &str = "direct v8 147.4.0";
 
 #[cfg(test)]
 mod tests;

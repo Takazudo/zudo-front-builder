@@ -25,7 +25,7 @@ pub use sse::{
 };
 pub use sse_client::{open_sse, sse_client};
 pub use test_phase::TestPhase;
-pub use tool_skip::{require_node, skip_or_fail};
+pub use tool_skip::{require_node, skip_if_v8_off, skip_or_fail};
 pub use watcher_handshake::{watcher_live_handshake, HandshakeOpts, HandshakeResult};
 
 use std::path::{Path, PathBuf};

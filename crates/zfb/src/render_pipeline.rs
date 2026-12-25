@@ -3147,7 +3147,7 @@ mod tests {
     /// the assertions below print the deferred reasons on failure.
     #[cfg(feature = "direct-v8")]
     #[test]
-    #[ignore = "heavy: run with --ignored — boots native Rolldown + real V8"]
+    #[ignore = "heavy: run with --ignored — boots native Rolldown and a real V8"]
     fn eval_deferred_paths_via_worker_embedded_v8_non_literal_paths() {
         let project_tmp = tempdir().unwrap();
         let project_root = project_tmp.path();

@@ -21,6 +21,17 @@ fn skip_or_fail_with(ci: bool, tag: &str, reason: &str) {
     eprintln!("[{tag}] {reason}; skipping.");
 }
 
+/// True when `output` says zfb was built without the embedded V8 host; then
+/// [`skip_or_fail`]s so the caller can `return`.
+#[track_caller]
+pub fn skip_if_v8_off(tag: &str, output: &str) -> bool {
+    let off = output.contains("direct-v8 = off");
+    if off {
+        skip_or_fail(tag, "zfb was built without the embedded V8 host");
+    }
+    off
+}
+
 /// True when `node --version` runs; otherwise [`skip_or_fail`]s and returns
 /// false so the caller can `return`.
 #[track_caller]
@@ -39,7 +50,12 @@ pub fn require_node(tag: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::skip_or_fail_with;
+    use super::{skip_if_v8_off, skip_or_fail_with};
+
+    #[test]
+    fn v8_build_output_is_not_a_skip() {
+        assert!(!skip_if_v8_off("tool_skip", "error: page failed to render"));
+    }
 
     #[test]
     fn skips_outside_ci() {

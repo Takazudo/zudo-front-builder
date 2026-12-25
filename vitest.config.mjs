@@ -25,19 +25,13 @@ import { defaultExclude, defineConfig } from "vite-plus";
 // names a suite, so the two cannot start overlapping and run it twice.
 const SUBPROCESS_SUITES = [
   "scripts/__tests__/admit-darwin-artifacts-cli.test.mjs",
-  "scripts/dev-browser-observe/__tests__/process-control.test.mjs",
-  "scripts/dev-browser-observe/__tests__/lock-helper-lifecycle.test.mjs",
-  "scripts/dev-browser-observe/__tests__/subprocess-children.test.mjs",
   "scripts/__tests__/docs-dev-supervisor.test.mjs",
-  "scripts/__tests__/harvest-supervisor-timelines.test.mjs",
   "scripts/__tests__/install-playwright-linux.test.mjs",
   "scripts/__tests__/plugin-logger-diagnostics.test.mjs",
   "scripts/__tests__/promote-release-channel-wait.test.mjs",
   "scripts/__tests__/release-context-scripts.test.mjs",
   "scripts/__tests__/release-darwin-admission.test.mjs",
   "scripts/__tests__/release-hosted-recovery.test.mjs",
-  "scripts/__tests__/supervisor-watch-handoff.test.mjs",
-  "scripts/__tests__/supervisor-watch.test.mjs",
   "scripts/__tests__/zfb-build-rs-rerun.test.mjs",
 ];
 
@@ -100,9 +94,9 @@ export default defineConfig({
           // case measured over 10 runs (one `yes` burner per core on a 10-core Mac)
           // -- #3058, findings on #3061 -- remains below this outer guard. The
           // loaded median is 3-10 s and the quiet-host max is 1.1 s, so this is a
-          // hang guardrail, not a budget. Harvest keeps its tighter 20 s
-          // describe-level timeout; docs-dev-supervisor's describe-level timeout
-          // matches this outer guard so its inner waits still name their phase.
+          // hang guardrail, not a budget. docs-dev-supervisor's describe-level
+          // timeout matches this outer guard so its inner waits still name their
+          // phase.
           testTimeout: 90_000,
         },
       },

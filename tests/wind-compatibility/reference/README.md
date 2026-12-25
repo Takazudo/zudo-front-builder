@@ -6,9 +6,9 @@ target identity are in [`manual-following.md`](./manual-following.md) and
 round keeps the admitted 4.3.2 state authoritative while it records complete
 4.3.3 assessment and three-way comparison evidence.
 
-## Release detection (optional, dispatch-only)
+## Release detection (local)
 
-The optional [Tailwind release watch](../../../.github/workflows/tailwind-release-watch.yml)
+[`scripts/detect-tailwind-release.mjs`](../../../scripts/detect-tailwind-release.mjs)
 compares the newest published `tailwindcss` version on the accepted channel
 with [`accepted.json`](./accepted.json) and
 [`reviewed-through.json`](./reviewed-through.json). It reads the current
@@ -29,27 +29,14 @@ process exit codes are:
 | `REVIEW_NEEDED` | 10 | A newer on-track version is above reviewed-through and needs a human assessment. |
 | `operational-failure` | 1 | Records, registry metadata, or a required tag lookup failed validation. |
 
-Local detector and filer runs are dry-run: `file-wind-release-review.mjs`
-prints a plan and makes no GitHub calls. The workflow is the supported issue
-mutation path; only its `file-review-issue` job passes `--apply yes` under
-GitHub Actions. Dispatch with `dry_run: true` to capture and retain a report
-without filing an issue or notifying. The workflow has no schedule. Any future
-schedule for #3822 requires a repository-reviewed decision.
-
-Issue deduplication is eventual. Workflow concurrency serializes runs; the
-filer checks issue identity markers, creates or refreshes the matching review
-issue, then lists again and closes any higher-numbered open duplicates. Repeated
-runs with the same report are quiet. The detector and filer never write
-`profile.json`, `accepted.json`, `reviewed-through.json`, or any other record.
-The `profile.json` deferred entry for #3822 stays stale until its next revision;
-do not edit it here because `accepted.json` pins the profile digest.
-
-The detector and filer use only the built-in `GITHUB_TOKEN`. The optional
-notification job uses the repository's existing `IFTTT_PROD_NOTIFY` webhook in
-the same way as sibling watch lanes; it has no consumer identifiers or other
-production secrets. The manual `reference-cli.mjs review` and `promote` flow
-remains responsible for classification and any separately authorized record
-apply after a human assessment.
+The detector never writes `profile.json`, `accepted.json`, `reviewed-through.json`,
+or any other record. The `profile.json` deferred entry for #3822 stays stale until
+its next revision; do not edit it here because `accepted.json` pins the profile
+digest. No workflow runs the detector (the dispatch-only watch and its issue filer
+were retired in #5254); the Tailwind follow-up skill runs it by hand. The manual
+`reference-cli.mjs review` and `promote` flow remains responsible for
+classification and any separately authorized record apply after a human
+assessment.
 
 ## Live state and history
 

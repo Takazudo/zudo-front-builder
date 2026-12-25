@@ -192,9 +192,12 @@ class Preparation(unittest.TestCase):
 
         def replace(source, destination):
             self.assertEqual(source.read_bytes(), DATA)
-            self.assertEqual(destination.read_bytes(), DATA)
-            staged.append(source)
-            barrier.wait()
+            # Both preparers rename at once. A Windows rename refused by the
+            # other one's comes back here after the destination is checked.
+            if source not in staged:
+                self.assertEqual(destination.read_bytes(), DATA)
+                staged.append(source)
+                barrier.wait()
             original(source, destination)
 
         with mock.patch.object(icu.os, "replace", side_effect=replace):
@@ -203,6 +206,50 @@ class Preparation(unittest.TestCase):
                 for future in futures:
                     future.result(timeout=10)
         self.assertEqual(len(set(staged)), 2)
+        self.assert_preserved()
+
+    def test_windows_refused_replace_onto_the_same_published_data_is_settled(self):
+        self.destination.write_bytes(DATA)
+        refused = PermissionError(5, "Access is denied")
+        with mock.patch.object(icu, "WINDOWS", True), \
+                mock.patch.object(icu.os, "replace", side_effect=refused) as replace:
+            icu.publish_verified_data(self.destination, DATA)
+        self.assertEqual(replace.call_count, 1)
+        self.assert_preserved()
+
+    def test_windows_refused_replace_waits_for_the_other_writer(self):
+        self.destination.write_bytes(b"older bytes")
+        original = icu.os.replace
+        calls = []
+
+        def replace(source, destination):
+            calls.append(source)
+            if len(calls) == 1:
+                raise PermissionError(5, "Access is denied")
+            original(source, destination)
+
+        with mock.patch.object(icu, "WINDOWS", True), mock.patch.object(icu.os, "replace", side_effect=replace):
+            icu.publish_verified_data(self.destination, DATA)
+        self.assertEqual(len(calls), 2)
+        self.assert_preserved()
+
+    def test_windows_refusal_over_other_bytes_is_raised_after_the_bound(self):
+        self.destination.write_bytes(b"older bytes")
+        with mock.patch.object(icu, "WINDOWS", True), mock.patch.object(icu, "CONTENDED_REPLACE_SECONDS", 0.2), \
+                mock.patch.object(icu.os, "replace", side_effect=PermissionError(5, "Access is denied")) as replace:
+            with self.assertRaises(PermissionError):
+                icu.publish_verified_data(self.destination, DATA)
+        self.assertGreater(replace.call_count, 1)
+        self.assertEqual(self.destination.read_bytes(), b"older bytes")
+        self.assertEqual(list(self.destination.parent.iterdir()), [self.destination])
+
+    def test_posix_refusal_is_raised_at_once(self):
+        self.destination.write_bytes(DATA)
+        with mock.patch.object(icu, "WINDOWS", False), \
+                mock.patch.object(icu.os, "replace", side_effect=PermissionError(13, "denied")) as replace:
+            with self.assertRaises(PermissionError):
+                icu.publish_verified_data(self.destination, DATA)
+        self.assertEqual(replace.call_count, 1)
         self.assert_preserved()
 
     def test_cleanup_failure_preserves_original_exception_and_reports_cause(self):

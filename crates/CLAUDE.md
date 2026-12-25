@@ -13,7 +13,7 @@ Every `#[ignore]` reason starts with one of five tags.
 | `verification: <why>` | it was a one-time proof | nowhere |
 
 - Add the test's full nextest name, module path included, to `exam.yml` in the same commit. A bare name does not match a nested test. `scripts/check-exam-ignore-parity.sh` fails on a gap and lists every ignored test with its lane, so there is no table to maintain.
-- A test that only lacks an optional tool on a laptop is not ignored. Let it skip itself at run time through `zfb_test_utils::skip_or_fail`, which skips locally and fails when `CI` is set, because CI has the tool.
+- A test that only lacks an optional tool on a laptop is not ignored. Let it skip itself at run time through `zfb_test_utils::skip_or_fail` (or `require_node` and `skip_if_v8_off`, which call it), which skips locally and fails when `CI` is set, because CI has the tool.
 - Say why a test exists, and how its failure was first shown, in the test file. Not here.
 - Write a `pending-feature` test with its final assertions. The fix lands under them; assertions are never rewritten to suit a fix. Then delete the attribute, or retag it `env-gate:`, and remove any `--skip` that names the test, in one commit.
 - Quarantine switches off a product guarantee. Before you tag `flaky:`, show that the test once passed for real and not by skipping itself, and compare the inputs of a failing and a passing run. Different inputs mean a product bug. A test that passes nowhere is broken: fix it or delete it.

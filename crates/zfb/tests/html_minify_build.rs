@@ -12,15 +12,11 @@ use std::process::Command;
 use zfb_test_utils::zfb_binary;
 
 fn node_available() -> bool {
-    Command::new("node")
-        .arg("--version")
-        .output()
-        .map(|out| out.status.success())
-        .unwrap_or(false)
+    zfb_test_utils::require_node("html_minify_build")
 }
 
 fn is_known_skip(combined: &str) -> bool {
-    combined.contains("direct-v8 = off") || combined.contains("no esbuild")
+    zfb_test_utils::skip_if_v8_off("html_minify_build", combined)
 }
 
 fn run_zfb_build(root: &Path, extra_args: &[&str]) -> std::process::Output {
