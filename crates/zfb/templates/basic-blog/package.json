@@ -14,7 +14,7 @@
     "@takazudo/zfb-runtime": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "typescript": "^5.6.0"
+    "@types/node": "^24.0.0",
+    "typescript": "^7.1.2"
   }
 }
