@@ -1816,6 +1816,43 @@ async fn wait_for_tick_on(session: &DevSession, offset: usize, file: &str, phase
     }
 }
 
+/// #5272: the handshake's warmup files keep ticking after its first SSE
+/// event, and a page request served while a warmup refresh evaluates
+/// `paths()` marks that route table as reading bodies. Wait until the tick
+/// naming the last warmup file has finished (its stale drain runs after the
+/// route refresh; a lazy tick writes no page) before the test's own edits
+/// and requests.
+async fn wait_for_warmup_ticks(session: &DevSession) {
+    let last = fs::read_dir(session.root.join("content/posts"))
+        .expect("read content/posts")
+        .filter_map(Result::ok)
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let index = name.strip_prefix("__warmup-")?.strip_suffix(".md")?;
+            index.parse::<u32>().ok()
+        })
+        .max()
+        .expect("the handshake wrote at least one warmup file");
+    let file = format!("__warmup-{last}.md:");
+    let start = Instant::now();
+    loop {
+        let log = stderr_since(session, 0);
+        let mut lines = log.lines();
+        if lines.any(|l| l.contains("tick(): kinds=") && l.contains(&file))
+            && lines.any(|l| l.contains("stale probe: drained"))
+        {
+            return;
+        }
+        assert!(
+            start.elapsed() < SCENARIO_DEADLINE,
+            "[warmup settled] no finished tick naming {file:?} within {}s.\n{}",
+            SCENARIO_DEADLINE.as_secs(),
+            session.logs(),
+        );
+        tokio::time::sleep(POLL_INTERVAL).await;
+    }
+}
+
 /// Entries of `dir` whose names start with `zfb-` (the prefix of every
 /// temp directory `zfb dev` creates: shadow sessions, plugin hosts,
 /// package-route staging).
@@ -1990,6 +2027,7 @@ async fn dev_e2e_atomic_save_keeps_content_fast_path() {
         let Some((base, client)) = boot_and_handshake(&mut session).await else {
             return ScenarioOutcome::Skipped;
         };
+        wait_for_warmup_ticks(&session).await;
         let entry = session.root.join("content/posts/a.md");
         let doc = |marker: &str| {
             format!(

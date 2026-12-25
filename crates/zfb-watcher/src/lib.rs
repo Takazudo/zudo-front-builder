@@ -873,6 +873,9 @@ impl Watcher {
                                 !filter.suppresses(path, &dependency_dirs_for_events)
                             });
                         }
+                        if is_folder_content_change(&evt.kind) {
+                            evt.paths.retain(|path| !path.is_dir());
+                        }
                         if evt.paths.is_empty() {
                             // Every path sat inside a skip directory: drop
                             // the event entirely so a skip-dir storm never
@@ -1817,6 +1820,26 @@ fn classify(kind: &EventKind) -> Option<ChangeKind> {
     }
 }
 
+/// #5299: an event kind that, on a folder, only says its contents or
+/// metadata changed. Windows reports a folder as modified whenever a file
+/// in it is written, and the poll backend when its mtime moves; the files'
+/// own events carry the change, so the folder's is dropped while the path
+/// is a folder. A rename (`Modify(Name)`) is kept: a folder renamed into a
+/// watched folder arrives that way and must still be discovered. A folder
+/// that vanished or was replaced by a file is no longer a folder, so its
+/// event still passes.
+fn is_folder_content_change(kind: &EventKind) -> bool {
+    matches!(
+        kind,
+        EventKind::Modify(
+            notify::event::ModifyKind::Any
+                | notify::event::ModifyKind::Data(_)
+                | notify::event::ModifyKind::Metadata(_)
+                | notify::event::ModifyKind::Other
+        )
+    )
+}
+
 /// Per-path pending state used by the debouncer.
 struct Pending {
     kind: ChangeKind,
@@ -2259,6 +2282,31 @@ fn drain_all_dropping(pending: &mut HashMap<PathBuf, Pending>, out_tx: &mpsc::Se
 
 #[cfg(test)]
 mod tests {
+    /// #5299: Windows reports `pages\posts` as `Modify(Any)` when a file in
+    /// it is written; that shape and the poll backend's mtime change are
+    /// folder-content changes, a rename and a create are not.
+    #[test]
+    fn folder_content_changes_are_the_non_rename_modifies() {
+        use notify::event::{CreateKind, DataChange, MetadataKind, ModifyKind, RenameMode};
+        for kind in [
+            EventKind::Modify(ModifyKind::Any),
+            EventKind::Modify(ModifyKind::Data(DataChange::Any)),
+            EventKind::Modify(ModifyKind::Metadata(MetadataKind::WriteTime)),
+            EventKind::Modify(ModifyKind::Other),
+        ] {
+            assert!(is_folder_content_change(&kind), "{kind:?}");
+        }
+        for kind in [
+            EventKind::Modify(ModifyKind::Name(RenameMode::To)),
+            EventKind::Modify(ModifyKind::Name(RenameMode::Any)),
+            EventKind::Create(CreateKind::Folder),
+            EventKind::Remove(notify::event::RemoveKind::Folder),
+            EventKind::Any,
+        ] {
+            assert!(!is_folder_content_change(&kind), "{kind:?}");
+        }
+    }
+
     use super::*;
     use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::Arc;
