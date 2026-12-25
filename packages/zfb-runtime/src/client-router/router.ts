@@ -263,6 +263,57 @@ let currentHistoryIndex = 0;
 // Forward onto that entry arrives with an equal index.
 let onUnindexedEntry = false;
 
+let loadedAddressChecked = false;
+const RELOAD_MARK = "zfb-router:loaded-address-reload";
+
+/**
+ * True when this document was loaded for another address than the current
+ * entry's, which happens when Back reaches a router-made entry of the same
+ * document before init() could listen for `popstate` (#5366). Checked once,
+ * before any navigation of this document: afterwards the two differ by design.
+ * An entry without a router index was not made by an in-place navigation, so a
+ * page that changes its own address before init() keeps it. At most one reload
+ * per mismatch: a page whose early script rewrites its address on every load
+ * (a timestamp query) would otherwise reload forever, so the document after
+ * this reload never reloads again, and no reload happens without the mark.
+ */
+function documentBelongsToAnotherEntry(): boolean {
+  if (loadedAddressChecked) return false;
+  loadedAddressChecked = true;
+  const reloaded = takeReloadMark();
+  if (reloaded || navigationStateSeeded || !Number.isFinite(history.state?.index)) return false;
+  const loaded = loadedAddress();
+  if (!loaded || samePage(loaded, new URL(location.href))) return false;
+  try {
+    sessionStorage.setItem(RELOAD_MARK, "1");
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function takeReloadMark(): boolean {
+  try {
+    if (sessionStorage.getItem(RELOAD_MARK) === null) return false;
+    sessionStorage.removeItem(RELOAD_MARK);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// `name` is the address the document was loaded for, also after a redirect, a
+// reload and Back. Early Navigation Timing drafts reported the literal
+// "document", which is no answer.
+function loadedAddress(): URL | undefined {
+  try {
+    const [loaded] = performance.getEntriesByType?.("navigation") ?? [];
+    return loaded?.name ? new URL(loaded.name) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Once-guard for the navigation bookkeeping below. `init()` sets it too, so a
 // later ensureNavigationState() can never clobber the activation-time seed.
 let navigationStateSeeded = false;
@@ -1946,6 +1997,11 @@ let initialized = false;
  */
 export function init(_options?: InitOptions): void {
   if (!inBrowser) return;
+
+  if (documentBelongsToAnotherEntry()) {
+    location.reload();
+    return;
+  }
 
   // Phase 1 — runs on every browser page, even a view-transition-ineligible
   // one, and therefore BEFORE the eligibility early-return below.

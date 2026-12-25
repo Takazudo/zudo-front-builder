@@ -438,6 +438,7 @@ describe("createPageRouter", () => {
     const router = createPageRouter({
       pages: [{ route: "/throws", module: () => Promise.resolve(throwingPage) }],
       content: emptyContent(),
+      includeErrorStack: true,
     });
     const res = await router(new Request("http://test.local/throws"));
     expect(res.status).toBe(500);
@@ -463,6 +464,7 @@ describe("createPageRouter", () => {
     const router = createPageRouter({
       pages: [{ route: "/ruby-page", module: () => Promise.resolve(page) }],
       content: emptyContent(),
+      includeErrorStack: true,
     });
     const res = await router(new Request("http://test.local/ruby-page"));
     expect(res.status).toBe(500);
@@ -476,26 +478,80 @@ describe("createPageRouter", () => {
   // Issue #607 — env-gate: stack absent in production, present with flag
   // -------------------------------------------------------------------------
 
-  it("omits the stack trace by default (production Workers path — no globalThis.__zfb.ssrDebug)", async () => {
-    // Default behaviour (no includeErrorStack option, no host flag):
-    // the 500 body must contain message + route but NO stack trace.
-    // Use includeErrorStack: false to keep the test hermetic against
-    // any globalThis.__zfb mutation by other suites.
-    const throwingPage: PageModule = {
-      default: () => {
-        throw new Error("boom");
-      },
-    };
-    const router = createPageRouter({
-      pages: [{ route: "/throws", module: () => Promise.resolve(throwingPage) }],
-      content: emptyContent(),
-      includeErrorStack: false,
-    });
-    const res = await router(new Request("http://test.local/throws"));
-    expect(res.status).toBe(500);
-    const body = await res.text();
-    // Exact body — message + route only, no trailing stack.
-    expect(body).toBe('[zfb-runtime] render threw for "/throws": boom');
+  it("hides the message and stack by default (production Workers path — no globalThis.__zfb.ssrDebug)", async () => {
+    // #5371: a thrown message can carry internal details, so a deployed
+    // router answers with a generic body and logs the report instead.
+    // includeErrorStack: false keeps the test hermetic against any
+    // globalThis.__zfb mutation by other suites.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const throwingPage: PageModule = {
+        default: () => {
+          throw new Error("boom /srv/secret.sql");
+        },
+      };
+      const router = createPageRouter({
+        pages: [{ route: "/throws", module: () => Promise.resolve(throwingPage) }],
+        content: emptyContent(),
+        includeErrorStack: false,
+      });
+      const res = await router(new Request("http://test.local/throws"));
+      expect(res.status).toBe(500);
+      expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
+      expect(await res.text()).toBe("Internal Server Error");
+      expect(logged).toHaveBeenCalledTimes(1);
+      const report = String(logged.mock.calls[0]?.[0]);
+      expect(
+        report.startsWith('[zfb-runtime] render threw for "/throws": boom /srv/secret.sql'),
+      ).toBe(true);
+      expect(report).toContain("\n    at ");
+    } finally {
+      logged.mockRestore();
+    }
+  });
+
+  it("hides thrown messages from paths(), getStaticProps(), the content view and the paths endpoint by default", async () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const fail = () => {
+        throw new Error("secret detail");
+      };
+      const router = createPageRouter({
+        pages: [
+          {
+            route: "/props",
+            module: () => Promise.resolve({ getStaticProps: fail, default: () => "x" }),
+          },
+          { route: "/p/:slug", module: () => Promise.resolve({ paths: fail, default: () => "x" }) },
+        ],
+        content: emptyContent(),
+        includeErrorStack: false,
+      });
+      const offline = createPageRouter({
+        pages: [{ route: "/", module: () => Promise.resolve({ default: () => "ok" }) }],
+        content: { providers: [], view: () => Promise.reject(new Error("secret detail")) },
+        includeErrorStack: false,
+      });
+      const requests: Array<[typeof router, string]> = [
+        [router, "http://test.local/props"],
+        [router, "http://test.local/p/a"],
+        [router, `http://test.local/__paths__/${encodeURIComponent("/p/:slug")}`],
+        [offline, "http://test.local/"],
+      ];
+      for (const [handler, url] of requests) {
+        const res = await handler(new Request(url));
+        expect(res.status).toBe(500);
+        expect(await res.text()).toBe("Internal Server Error");
+      }
+      const reports = logged.mock.calls.map((call) => String(call[0]));
+      expect(reports).toHaveLength(4);
+      expect(reports[0]).toContain('getStaticProps() threw for "/props": secret detail');
+      expect(reports[1]).toContain('paths() threw for "/p/:slug": secret detail');
+      expect(reports[2]).toContain('/__paths__: paths() threw for "/p/:slug": secret detail');
+      expect(reports[3]).toContain('content view failed for "/": secret detail');
+    } finally {
+      logged.mockRestore();
+    }
   });
 
   it("includes the full stack trace when includeErrorStack is true (embedded V8 / test path)", async () => {
@@ -748,6 +804,7 @@ describe("createPageRouter — __paths__ endpoint", () => {
     const router = createPageRouter({
       pages: [{ route: "/broken/:slug", module: () => Promise.resolve(brokenPage) }],
       content: emptyContent(),
+      includeErrorStack: true,
     });
 
     const encoded = encodeURIComponent("/broken/:slug");
@@ -1355,6 +1412,7 @@ describe("createPageRouter — content contexts (#4900)", () => {
       const router = createPageRouter({
         pages: [{ route: "/drafts", module: () => Promise.resolve(listingPage(undefined)) }],
         content,
+        includeErrorStack: true,
       });
       const res = await router(new Request("http://test.local/drafts"));
       expect(res.status).toBe(500);
@@ -1376,6 +1434,7 @@ describe("createPageRouter — content contexts (#4900)", () => {
       const router = createPageRouter({
         pages: [{ route: "/drafts/:slug", module: () => Promise.resolve(page) }],
         content,
+        includeErrorStack: true,
       });
       const res = await router(new Request("http://test.local/drafts/d1"));
       expect(res.status).toBe(500);
@@ -1409,6 +1468,7 @@ describe("createPageRouter — content contexts (#4900)", () => {
     const router = createPageRouter({
       pages: [{ route: "/", module: () => Promise.resolve({ default: () => "ok" }) }],
       content: broken,
+      includeErrorStack: true,
     });
     const res = await router(new Request("http://test.local/"));
     expect(res.status).toBe(500);

@@ -59,4 +59,16 @@ describe("prose that starts with `export ` (zfb#5304)", () => {
       expect(collectText(root.children[0])).toEqual([PROSE]);
     });
   }
+
+  // #5353: a real statement is module code, so the HTML leaves it out.
+  for (const [label, render] of [
+    ["index", renderHtml],
+    ["render entry", renderEntry.renderHtml],
+  ] as const) {
+    it(`renderHtml (${label}, mdx) leaves a real export statement out`, async () => {
+      const out = await render("export const x = 1;\n\n# Hi\n", { dialect: "mdx" });
+      expect(out.diagnostics).toEqual([]);
+      expect(out.html).toBe("<h1>Hi</h1>");
+    });
+  }
 });

@@ -244,6 +244,87 @@ fn render_html_full_fixture_with_frontmatter() {
     assert_eq!(out["diagnostics"].as_array().map(Vec::len), Some(0));
 }
 
+// #5353: MDX ESM is module code, as in `compile` and `zfb build`, so the HTML
+// leaves it out; a paragraph that only starts with the word stays text, and
+// Markdown mode has no ESM at all.
+#[cfg(feature = "render")]
+#[test]
+fn render_html_mdx_leaves_esm_out_and_keeps_prose() {
+    let mdx = r#"{"dialect":"mdx"}"#;
+    let html = |src: &str, options: &str| {
+        let out = parse(zfb_md_wasm::render_html(src, options));
+        assert_eq!(
+            out["diagnostics"].as_array().map(Vec::len),
+            Some(0),
+            "{src}"
+        );
+        out["html"].as_str().unwrap().to_string()
+    };
+    assert_eq!(html("export const x = 1;\n\n# Hi\n", mdx), "<h1>Hi</h1>");
+    assert_eq!(
+        html(
+            "import { A } from \"./a\"\nimport B from './b'\n\n# Hi\n\nexport default function Layout({ children }) {\n  return <main>{children}</main>\n}\n",
+            mdx
+        ),
+        "<h1>Hi</h1>"
+    );
+    assert_eq!(
+        html(
+            "export const meta = {\n  a: 1,\n\n  b: 2,\n}\n\n# Hi\n",
+            mdx
+        ),
+        "<h1>Hi</h1>",
+        "a blank line inside an open statement keeps it one block"
+    );
+    // A statement that never closes ends at the first blank line and is
+    // read as text, where its `{` is an unclosed MDX expression: the same
+    // error as before #5353, never a silent drop of the rest.
+    let unclosed = parse(zfb_md_wasm::render_html(
+        "export const x = {\n\n# Hi\n\nMore text.\n",
+        mdx,
+    ));
+    assert_eq!(unclosed["html"], Value::Null);
+    assert_eq!(unclosed["diagnostics"][0]["severity"], "error");
+    assert_eq!(unclosed["diagnostics"][0]["line"], 1);
+    let unclosed_paren = html("export const x = (\n\n# Hi\n\nMore text.\n", mdx);
+    assert_eq!(
+        unclosed_paren, "<p>export const x = (</p><h1>Hi</h1><p>More text.</p>",
+        "a statement that never closes is printed and keeps the rest"
+    );
+    assert_eq!(
+        html(
+            "export const A = () => { return <p>it's</p> }\n\n# Hi\n\nexport const re = /[(]/\n\nMore text.\n",
+            mdx
+        ),
+        "<h1>Hi</h1><p>More text.</p>"
+    );
+    for prose in [
+        "export default values to a CSV file.",
+        "import apples, oranges and pears.",
+        "export const values to JSON.",
+        "export function calls are logged.",
+        "export class names as strings.",
+    ] {
+        assert_eq!(html(&format!("{prose}\n"), mdx), format!("<p>{prose}</p>"));
+    }
+    let control = html("Plain **prose**.\n\n- a\n", mdx);
+    assert!(
+        control.starts_with("<p>Plain <strong>prose</strong>.</p>"),
+        "{control}"
+    );
+    assert_eq!(
+        html("export your **data** as CSV.\n\n- a\n", mdx),
+        control.replace(
+            "Plain <strong>prose</strong>.",
+            "export your <strong>data</strong> as CSV."
+        ),
+    );
+    assert_eq!(
+        html("export const x = 1;\n\n# Hi\n", r#"{"dialect":"markdown"}"#),
+        "<p>export const x = 1;</p><h1>Hi</h1>"
+    );
+}
+
 #[cfg(feature = "render")]
 #[test]
 fn render_html_preserves_directive_and_alert_body_markup() {

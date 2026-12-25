@@ -113,38 +113,7 @@ pub(crate) fn invalid_blocks(root: &Node) -> (Vec<usize>, Option<InvalidEsm>) {
     (offsets, first)
 }
 
-/// Upper-case the first letter of each block at `offsets` so markdown-rs
-/// reads it as text. The byte length does not change, so every position in
-/// the new parse still points into the original source.
-pub(crate) fn hide_keywords(input: &str, offsets: &[usize]) -> String {
-    let mut bytes = input.as_bytes().to_vec();
-    for &offset in offsets {
-        if let Some(byte) = bytes.get_mut(offset) {
-            byte.make_ascii_uppercase();
-        }
-    }
-    String::from_utf8(bytes).expect("only an ASCII letter changed")
-}
-
-/// Undo [`hide_keywords`] in the text nodes that start at `offsets`.
-pub(crate) fn restore_keywords(node: &mut Node, offsets: &[usize]) {
-    if let Node::Text(text) = node {
-        let starts_at_offset = text
-            .position
-            .as_ref()
-            .is_some_and(|p| offsets.contains(&p.start.offset));
-        if starts_at_offset {
-            if let Some(first) = text.value.get_mut(..1) {
-                first.make_ascii_lowercase();
-            }
-        }
-    }
-    if let Some(children) = node.children_mut() {
-        for child in children {
-            restore_keywords(child, offsets);
-        }
-    }
-}
+pub(crate) use crate::mdx_esm_shape::{hide_keywords, restore_keywords};
 
 #[cfg(test)]
 mod tests {

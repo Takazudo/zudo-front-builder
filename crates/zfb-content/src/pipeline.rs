@@ -358,6 +358,9 @@ pub struct Pipeline {
     /// a `.md` file read as plain Markdown. Re-parsing visitors learn it
     /// through [`MdastVisitor::set_markdown_reading`].
     plain_markdown_source: bool,
+    /// [`Pipeline::run`] reads top-level `import`/`export` statements as MDX
+    /// ESM and leaves them out of the HTML (#5353).
+    mdx_esm: bool,
     /// When the `StripMdExtensionPlugin` is wired into the pipeline,
     /// this flag controls whether the plugin appends `/` to internal
     /// hrefs after stripping `.md`/`.mdx` (and to any extensionless
@@ -615,6 +618,7 @@ impl Pipeline {
             hard_breaks: false,
             md_as_markdown: false,
             plain_markdown_source: false,
+            mdx_esm: false,
             add_trailing_slash: true,
             resolve_links: None,
             jsx_nested_link_collector: None,
@@ -645,6 +649,50 @@ impl Pipeline {
         self.parse_options.constructs.math_flow = true;
         self.parse_options.constructs.math_text = true;
         self.extend_config_fingerprint("math=on".to_string());
+    }
+
+    /// Read top-level `import`/`export` statements in [`Pipeline::run`] as
+    /// MDX ESM, which the HTML leaves out like the compile path does
+    /// (#5353). Prose that only starts with the word stays text.
+    pub(crate) fn recognize_mdx_esm(&mut self) {
+        self.mdx_esm = true;
+        self.extend_config_fingerprint("mdx-esm=on".to_string());
+    }
+
+    /// Parse `input` with the primary options, plus the ESM hook when
+    /// [`Pipeline::recognize_mdx_esm`] was called.
+    fn parse_primary(&self, input: &str) -> Result<MdastNode, PipelineError> {
+        let parse = |source: &str| {
+            let options;
+            let options = if self.mdx_esm {
+                let owned = input.to_string();
+                options = markdown::ParseOptions {
+                    constructs: self.parse_options.constructs.clone(),
+                    gfm_strikethrough_single_tilde: self
+                        .parse_options
+                        .gfm_strikethrough_single_tilde,
+                    math_text_single_dollar: self.parse_options.math_text_single_dollar,
+                    mdx_expression_parse: None,
+                    mdx_esm_parse: Some(Box::new(move |value: &str| {
+                        crate::mdx_esm_shape::hook(value, &owned)
+                    })),
+                };
+                &options
+            } else {
+                &self.parse_options
+            };
+            zfb_md_ast::to_mdast_guarded(source, options)
+                .map_err(|m| PipelineError::Parse(m.to_string()))
+        };
+        let mut root = parse(input)?;
+        if self.mdx_esm {
+            let prose = crate::mdx_esm_shape::prose_blocks(&root);
+            if !prose.is_empty() {
+                root = parse(&crate::mdx_esm_shape::hide_keywords(input, &prose))?;
+                crate::mdx_esm_shape::restore_keywords(&mut root, &prose);
+            }
+        }
+        Ok(root)
     }
 
     /// Read `.md` files as CommonMark with raw HTML in the JSX emitter
@@ -2326,8 +2374,7 @@ impl Pipeline {
     /// # Errors
     /// Returns [`PipelineError::Parse`] if markdown-rs rejects the input.
     pub fn run(&mut self, input: &str) -> Result<HastNode, PipelineError> {
-        let mut mdast = zfb_md_ast::to_mdast_guarded(input, &self.parse_options)
-            .map_err(|m| PipelineError::Parse(m.to_string()))?;
+        let mut mdast = self.parse_primary(input)?;
         crate::reference_links::resolve(&mut mdast);
         self.normalize_nested_links(&mut mdast);
         Self::normalize_table_paragraphs(&mut mdast);
@@ -2373,8 +2420,7 @@ impl Pipeline {
         input: &str,
         ctx: &mut BuildContext<'_>,
     ) -> Result<HastNode, PipelineError> {
-        let mut mdast = zfb_md_ast::to_mdast_guarded(input, &self.parse_options)
-            .map_err(|m| PipelineError::Parse(m.to_string()))?;
+        let mut mdast = self.parse_primary(input)?;
         crate::reference_links::resolve(&mut mdast);
         self.normalize_nested_links(&mut mdast);
         Self::normalize_table_paragraphs(&mut mdast);
