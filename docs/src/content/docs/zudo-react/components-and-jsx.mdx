@@ -46,7 +46,27 @@ Intrinsic attributes follow HTML and SVG spelling. Use class, for, readonly, tab
 
 Boolean HTML attributes use presence for true and absence for false. Enumerated attributes such as contenteditable are strings. Null and undefined omit ordinary attributes. A reactive value is allowed for a supported scalar attribute, subject to the form-control rules in the [forms guide](./forms.mdx), including its display-only exception for text inputs and textarea with static `readonly={true}` or `disabled={true}`.
 
-The hidden attribute accepts booleans only, not until-found, and inert is boolean. The runtime does not add hiding CSS, so the page's authored styles remain responsible for display behavior.
+`hidden` accepts `true`, `false`, or the exact string `until-found`, and `inert` is boolean. The runtime does not add hiding CSS, so the page's authored styles remain responsible for display behavior. `until-found` is available after zfb 10.1.0; 10.1.0 and earlier reject it with `ZR_ATTRIBUTE`.
+
+With `hidden="until-found"` the content stays hidden, but the browser can still reveal it for find-in-page or for a link to a fragment inside it. To do that, the browser fires `beforematch` and then removes the `hidden` attribute itself. A signal bound to `hidden` does not see the removal, so update it in `on:beforematch`; otherwise a later assignment of `"until-found"` changes nothing and the content stays visible.
+
+~~~tsx
+function ShippingAnswer() {
+  const hidden = signal<boolean | "until-found">("until-found");
+  return (
+    <section>
+      <button on:click={() => { hidden.value = hidden.value ? false : "until-found"; }}>
+        When do orders ship?
+      </button>
+      <div hidden={hidden} on:beforematch={() => { hidden.value = false; }}>
+        <p id="shipping">Orders ship within two days.</p>
+      </div>
+    </section>
+  );
+}
+~~~
+
+The browser can also reveal the content before the island is active, for example when the page opens at `#shipping`. Read the attribute in `onActivate` if the signal must be right in that case too. When `until-found` elements are nested, give each one a handler: the browser stops revealing outer elements once a handler has cleared the attribute.
 
 An `ol` accepts a numeric or string `start` value and a boolean `reversed` attribute.
 

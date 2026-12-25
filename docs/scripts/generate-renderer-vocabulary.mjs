@@ -150,6 +150,7 @@ function validateVocabularySemantics(source) {
     "if (value == null) return undefined;",
     'if (custom) return typeof value === "string" ? undefined : "requires a string";',
     'if (name === "style") return undefined;',
+    'if (name === "hidden") return typeof value === "boolean" || value === "until-found" ? undefined : \'requires true, false, or "until-found"\';',
     'if (booleanAttrs.has(name)) return typeof value === "boolean" ? undefined : "requires a boolean";',
     'if (overloadedBooleanAttrs.has(name) || enumeratedBooleanAttrs.has(name)) return typeof value === "string" || typeof value === "boolean" ? undefined : "requires a string or boolean";',
     'if (numericAttrs.has(name)) return typeof value === "string" || (typeof value === "number" && Number.isFinite(value)) ? undefined : "requires a string or finite number";',
@@ -300,8 +301,8 @@ function valueRows(vocabulary, locale) {
       japanese ? "真偽値（有無）" : "Boolean presence",
       vocabulary.booleanAttrs,
       japanese
-        ? "真偽値のみです。true は値なしの属性として出力し、false は省略します。"
-        : "Boolean only: true emits a bare attribute; false is omitted.",
+        ? "真偽値のみです。true は値なしの属性として出力し、false は省略します。例外として、`hidden` は文字列 `until-found` も受け付けます。"
+        : "Boolean only: true emits a bare attribute; false is omitted. `hidden` also accepts the exact string `until-found`.",
     ],
     [
       japanese ? "列挙型の真偽値" : "Enumerated boolean",
@@ -411,6 +412,8 @@ The following value rules apply to the names shown whenever those names are acce
 
 ${valueRows(v, "en")}
 
+HTML defines \`hidden="until-found"\` for HTML elements only. The JSX types reject it on SVG elements; the runtime checks values by attribute name, so it does not. See [Components and JSX](./components-and-jsx.mdx#use-html-and-svg-names) for how the browser reveals such content and which versions accept the value.
+
 \`style\` is common to both namespaces but has a dedicated handler: CSS strings pass through, while plain object styles are validated. It is not a string-only standard attribute. Custom element attributes take precedence over these standard categories and must be strings; reactive string values are supported, and null and undefined are omitted.
 
 ## Rejected React spellings and suggestions (${v.aliases.length})
@@ -495,6 +498,8 @@ ${attributeRows(v, "ja")}
 以下の値の規則は、対応する名前空間でその名前が使える場合に適用します。名前は共通、HTML、SVG の各集合と重なることがあります。
 
 ${valueRows(v, "ja")}
+
+HTML が \`hidden="until-found"\` を定義しているのは HTML 要素だけです。JSX の型は SVG 要素での指定を拒否しますが、ランタイムは属性名ごとに値を検証するため拒否しません。ブラウザが内容を表示する仕組みと対応バージョンは、[コンポーネントと JSX](./components-and-jsx.mdx#html-と-svg-の名前を使う)を参照してください。
 
 \`style\` は両方の名前空間で使える共通 prop ですが、専用のハンドラーで処理します。CSS 文字列はそのまま通し、プレーンオブジェクト形式は検証します。標準要素では文字列のみの属性ではありません。カスタム要素では標準属性の分類よりカスタム要素の規則が優先され、属性値は文字列のみです。リアクティブな文字列値も使え、null と undefined は省略します。
 
