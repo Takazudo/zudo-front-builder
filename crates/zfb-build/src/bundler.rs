@@ -15931,18 +15931,26 @@ fn clear_page_error(page: &Path) {
 }
 
 /// `zfb dev` only: the syntax error of a first-party script, parsed the way
-/// the SSR bundle loads it, with its source. A route page with one stands in
-/// for an error module (#5327), any other module for a stub that throws when
-/// used (#5350), instead of failing every page. A file that last
-/// materialised cleanly and has not changed since is not parsed again; a
-/// file in error has no skip entry, so it is.
+/// the SSR bundle loads it, with its source. An error module stands in for a
+/// route page with one (#5327), and a stub that throws when used for any
+/// other module (#5350), instead of failing every page. Only files that are
+/// scripts on disk are parsed: a `.module.css` is loaded as JavaScript after
+/// materialising turns it into a module. A file that last materialised
+/// cleanly and has not changed since is not parsed again; a file in error
+/// has no skip entry, so it is.
 fn broken_script_syntax(
     physical_from: &Path,
     logical_from: &Path,
     to: &Path,
     ctx: &MaterialiseCtx<'_, '_>,
 ) -> Option<(anyhow::Error, String)> {
-    if !ctx.isolate_page_errors {
+    const SCRIPT_EXTENSIONS: &[&str] = &["js", "jsx", "ts", "tsx", "mjs", "cjs", "mts", "cts"];
+    if !ctx.isolate_page_errors
+        || !logical_from
+            .extension()
+            .and_then(|ext| ext.to_str())
+            .is_some_and(|ext| SCRIPT_EXTENSIONS.contains(&ext))
+    {
         return None;
     }
     let writer = ctx.writer;
@@ -28869,6 +28877,9 @@ mod tests {
         fs::write(&page, good).unwrap();
         fs::write(pages.join("index.tsx"), "export default () => null;\n").unwrap();
         fs::write(pages.join("_part.tsx"), "export const P = () => <p>;\n").unwrap();
+        // A CSS module is loaded as JavaScript (`SSR_LOADERS`), but its CSS is
+        // not a script with a syntax error (#5350).
+        fs::write(pages.join("_style.module.css"), ".a { color: red; }\n").unwrap();
         let exclude = no_bundle_exclude();
         let mut session = ShadowSession::new(&project).unwrap();
         let work = session.shadow_root().to_path_buf();
@@ -28883,7 +28894,7 @@ mod tests {
                 copy_mode: false,
                 emit_render_artifacts: false,
                 isolate_page_errors: true,
-                page_loaders: Vec::new(),
+                page_loaders: ssr_loaders_with(&[]).unwrap(),
                 bundle_exclude: &exclude,
                 project_root: &project,
                 writer: &writer,
@@ -28956,6 +28967,8 @@ mod tests {
             .is_symlink());
         // #5350: a non-route file is a stub with its exports, which throw
         // its error when used and nothing when evaluated.
+        let style = fs::read_to_string(work.join("pages/_style.module.css")).unwrap();
+        assert!(!style.contains("zfbStub"), "{style}");
         let part = fs::read_to_string(work.join("pages/_part.tsx")).unwrap();
         assert!(!part.contains("<p>;"), "{part}");
         assert!(

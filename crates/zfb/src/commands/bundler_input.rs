@@ -1171,9 +1171,13 @@ mod tests {
              export default function A() { return <html><body><Card /><Named /></body></html>; }\n",
         )
         .unwrap();
+        // A CSS module is loaded as JavaScript once materialised; its CSS is
+        // not a script with a syntax error.
+        std::fs::write(components.join("b.module.css"), ".b { color: red; }\n").unwrap();
         std::fs::write(
             pages.join("b.tsx"),
-            "export default function B() { return <html><body>b</body></html>; }\n",
+            "import styles from \"../components/b.module.css\";\n\
+             export default function B() { return <html><body class={styles.b}>b</body></html>; }\n",
         )
         .unwrap();
         let unused = components.join("unused.tsx");
@@ -1200,6 +1204,19 @@ mod tests {
         assert!(
             bundle.contains("syntax error in components/card.tsx:3:1"),
             "the component is a stub that throws its error"
+        );
+        let stubbed_css: Vec<_> = walkdir::WalkDir::new(root.join(".zfb-build"))
+            .into_iter()
+            .filter_map(Result::ok)
+            .filter(|entry| entry.file_name() == "b.module.css")
+            .filter(|entry| {
+                std::fs::read_to_string(entry.path()).is_ok_and(|text| text.contains("zfbStub"))
+            })
+            .map(|entry| entry.path().to_path_buf())
+            .collect();
+        assert!(
+            stubbed_css.is_empty(),
+            "a CSS module is not a stub: {stubbed_css:?}"
         );
         let mut routes: Vec<_> = output
             .manifest
