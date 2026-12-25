@@ -173,26 +173,30 @@ fn get(port: u16, path: &str) -> (u16, String) {
 }
 
 /// Every byte of the live-reload event stream, appended as it arrives.
+/// Returns once the response headers are in, so later edits are observed.
 fn subscribe(port: u16) -> Arc<Mutex<String>> {
     let events = Arc::new(Mutex::new(String::new()));
-    let mut stream = TcpStream::connect(("127.0.0.1", port)).expect("connect");
-    write!(
-        stream,
-        "GET /__zfb/reload HTTP/1.1\r\nHost: localhost:{port}\r\nAccept: text/event-stream\r\n\r\n"
-    )
-    .unwrap();
     let sink = Arc::clone(&events);
+    let (subscribed, ready) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
-        let mut buffer = [0u8; 4096];
-        while let Ok(read) = stream.read(&mut buffer) {
-            if read == 0 {
-                break;
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .enable_all()
+            .build()
+            .expect("SSE runtime");
+        runtime.block_on(async move {
+            let mut response = zfb_test_utils::open_sse(&format!("http://127.0.0.1:{port}")).await;
+            subscribed.send(response.status().as_u16()).unwrap();
+            while let Ok(Some(chunk)) = response.chunk().await {
+                sink.lock()
+                    .unwrap()
+                    .push_str(&String::from_utf8_lossy(&chunk));
             }
-            sink.lock()
-                .unwrap()
-                .push_str(&String::from_utf8_lossy(&buffer[..read]));
-        }
+        });
     });
+    let status = ready
+        .recv_timeout(Duration::from_secs(10))
+        .expect("SSE subscription opened");
+    assert_eq!(status, 200, "SSE subscription status");
     events
 }
 
