@@ -10,8 +10,9 @@
  * - `"visible"` — hydrate when the island first intersects the viewport
  *   (IntersectionObserver, threshold 0). Cheapest deferral for content the
  *   user has not scrolled to yet.
- * - `"idle"` — hydrate during the next idle callback. Falls back to a
- *   `setTimeout(0)` on platforms without `requestIdleCallback`.
+ * - `"idle"` — hydrate during the next idle callback, or after 2 s when the
+ *   page never goes idle. Falls back to a `setTimeout(0)` on platforms
+ *   without `requestIdleCallback`.
  * - `"load"` — hydrate immediately and synchronously. Default when
  *   `when` is omitted.
  * - `"media"` — hydrate when a CSS media query first matches (matchMedia).

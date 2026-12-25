@@ -113,7 +113,7 @@ wrapper always has a `data-when` value.
 | --- | --- |
 | `"load"` | Adopt the server DOM as soon as the client bundle runs. |
 | `"visible"` | Adopt when the wrapper enters the viewport. |
-| `"idle"` | Adopt during the browser's next idle callback. |
+| `"idle"` | Adopt during the browser's next idle callback, or after 2 seconds if the page never goes idle. zfb 10.1.0 had no such limit, so a page whose frames were always busy never adopted the island. |
 | `"media"` | Adopt when the required `media` query first matches. |
 
 For media scheduling, pass both the strategy and a nonempty query. Any other `when` value, or `when="media"` without a query, fails the page render with `ZR_ISLAND_WHEN`; zfb 10.1.0 used `"load"` instead without a message.

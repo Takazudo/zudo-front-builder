@@ -22,16 +22,20 @@ describe("md-wasm Rust toolchain pin", () => {
     expect(pin).toMatch(/^1\.\d+\.\d+$/);
   });
 
-  for (const [workflow, jobName, buildStep] of [
+  // release.yml restores no Rust cache: a cache another run saved could feed
+  // the published build (#5314).
+  for (const [workflow, jobName, buildStep, cached] of [
     [
       ".github/workflows/health.yml",
       "wasm-md",
       "Build four @takazudo/zfb-md-wasm artifacts (timed)",
+      true,
     ],
     [
       ".github/workflows/release.yml",
       "build-wasm-md",
       "Build four @takazudo/zfb-md-wasm artifacts (timed)",
+      false,
     ],
   ]) {
     it(`${workflow} ${jobName} selects the pin before caching and building`, () => {
@@ -43,7 +47,8 @@ describe("md-wasm Rust toolchain pin", () => {
       const build = stepIndex(steps, (s) => s.name === buildStep);
       const firstCargo = stepIndex(steps, (s) => runs(s, "cargo "));
       expect(select).toBeGreaterThanOrEqual(0);
-      expect(select).toBeLessThan(cache);
+      if (cached) expect(select).toBeLessThan(cache);
+      else expect(cache).toBe(-1);
       expect(select).toBeLessThan(build);
       if (firstCargo >= 0) expect(select).toBeLessThan(firstCargo);
       // A bare target add on floating stable may only survive as the legacy fallback.

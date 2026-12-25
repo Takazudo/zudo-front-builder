@@ -554,7 +554,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.1
-          cache: "pnpm"
+          # No dependency cache in a release job: a cache another run saved
+          # could feed the published build (#5314).
+          package-manager-cache: false
 
       # Install node_modules before cargo build so that build.rs can read
       # Hono from node_modules/.pnpm/.
@@ -831,7 +833,9 @@ jobs:
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26.15.1
-          cache: "pnpm"
+          # No dependency cache in a release job: a cache another run saved
+          # could feed the published build (#5314).
+          package-manager-cache: false
 
       - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # stable (2026-11-15)
         with:
@@ -851,10 +855,6 @@ jobs:
             echo "::warning::source has no md-wasm Rust toolchain pin; building with floating stable"
             rustup target add wasm32-unknown-unknown
           fi
-
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          prefix-key: "v2-zfb-wasm-md"
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -1223,7 +1223,6 @@ jobs:
           # Automatic packageManager cache stays off. v5 cached it by default and
           # failed pnpm-less jobs (#2829). v6+ limits that cache to npm.
           package-manager-cache: false
-          cache: "pnpm"
 
       - name: Download hosted CLI identity and its bytes
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -1394,8 +1393,22 @@ jobs:
       # `npm dist-tag add/rm`; pin the exact reviewed release.
       - name: Install and assert pinned npm
         shell: bash
-        run: |
-          npm install -g npm@12.2.1
+        env:
+          NPM_TARBALL_URL: https://registry.npmjs.org/npm/-/npm-12.2.1.tgz
+          # dist.integrity of npm@12.2.1 in the npm registry.
+          NPM_TARBALL_INTEGRITY: sha512-bKCmFRVT/BB+YPEYbZwQ1XUI3N5t4xKSpU1MxOjo7z3iWzKBJ0ZXRC1xFdEN+TC7N5TdywaBzf2dMXGJq/e2PQ==
+        run: | # zizmor: ignore[adhoc-packages] -- npm 12.2.1 is needed for the OIDC dist-tag exchange; the tarball integrity is checked below
+          # The reviewed bytes only: a mismatch stops here, never a registry install.
+          tarball="${RUNNER_TEMP}/npm-12.2.1.tgz"
+          curl --fail --silent --show-error --location --retry 3 --output "$tarball" "$NPM_TARBALL_URL"
+          actual="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
+          if [[ "$actual" != "$NPM_TARBALL_INTEGRITY" ]]; then
+            echo "::error::npm-12.2.1.tgz integrity mismatch: expected ${NPM_TARBALL_INTEGRITY}, got ${actual}"
+            exit 1
+          fi
+          npm install -g --offline --no-audit --no-fund "$tarball"
+          # Forget the npm path bash hashed for the install call.
+          hash -r
           NPM_VERSION="$(npm --version)"
           echo "node $(node --version), npm ${NPM_VERSION}"
           if [[ "$NPM_VERSION" != "12.2.1" ]]; then
@@ -1716,8 +1729,22 @@ jobs:
 
       - name: Install and assert pinned npm
         shell: bash
-        run: |
-          npm install -g npm@12.2.1
+        env:
+          NPM_TARBALL_URL: https://registry.npmjs.org/npm/-/npm-12.2.1.tgz
+          # dist.integrity of npm@12.2.1 in the npm registry.
+          NPM_TARBALL_INTEGRITY: sha512-bKCmFRVT/BB+YPEYbZwQ1XUI3N5t4xKSpU1MxOjo7z3iWzKBJ0ZXRC1xFdEN+TC7N5TdywaBzf2dMXGJq/e2PQ==
+        run: | # zizmor: ignore[adhoc-packages] -- npm 12.2.1 is needed for the OIDC dist-tag exchange; the tarball integrity is checked below
+          # The reviewed bytes only: a mismatch stops here, never a registry install.
+          tarball="${RUNNER_TEMP}/npm-12.2.1.tgz"
+          curl --fail --silent --show-error --location --retry 3 --output "$tarball" "$NPM_TARBALL_URL"
+          actual="sha512-$(openssl dgst -sha512 -binary "$tarball" | base64 -w0)"
+          if [[ "$actual" != "$NPM_TARBALL_INTEGRITY" ]]; then
+            echo "::error::npm-12.2.1.tgz integrity mismatch: expected ${NPM_TARBALL_INTEGRITY}, got ${actual}"
+            exit 1
+          fi
+          npm install -g --offline --no-audit --no-fund "$tarball"
+          # Forget the npm path bash hashed for the install call.
+          hash -r
           NPM_VERSION="$(npm --version)"
           if [[ "$NPM_VERSION" != "12.2.1" ]]; then
             echo "::error::expected npm 12.2.1 (OIDC for dist-tag), got ${NPM_VERSION}"

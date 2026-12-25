@@ -70,6 +70,7 @@ describe("scheduleHydrate", () => {
       scheduleHydrate(target, "idle", fire);
 
       expect(ric).toHaveBeenCalledTimes(1);
+      expect(ric.mock.calls[0]?.[1]).toEqual({ timeout: 2000 });
       expect(fire).not.toHaveBeenCalled();
 
       // Drain the queued idle callback.
